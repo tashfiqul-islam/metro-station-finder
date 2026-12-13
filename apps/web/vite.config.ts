@@ -3,6 +3,8 @@ import babel from "@rolldown/plugin-babel";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { build, defineConfig } from "vite";
 
+import { BROWSER_TARGETS } from "../../scripts/build/browser-targets.ts";
+import { reactCompilerGate } from "../../scripts/build/react-compiler-gate.ts";
 import { siteOriginPlugin } from "../../scripts/build/site-origin.ts";
 import { serviceWorkerPlugin, type WorkerConfig } from "../../scripts/build/sw-plugin.ts";
 import { smokePort } from "../../scripts/smoke/smoke-port.ts";
@@ -34,6 +36,9 @@ async function bundleWorker(config: WorkerConfig): Promise<string> {
   return chunk.code;
 }
 
+// planning#171: a component or hook the React Compiler skips fails `vite build` (panicThreshold stays 'none').
+const compilerGate = reactCompilerGate();
+
 export default defineConfig({
   // The owner keeps the Maps key in the repository root `.env` (git-ignored). Only `VITE_`-prefixed
   // names reach the client bundle, so the other secrets in that file stay out of it.
@@ -42,13 +47,17 @@ export default defineConfig({
     // %SITE_ORIGIN% in index.html becomes the one origin constant (METRO-122).
     siteOriginPlugin(),
     react(),
-    babel({ presets: [reactCompilerPreset()] }),
+    babel({ presets: [reactCompilerPreset(compilerGate.options)] }),
+    compilerGate.plugin,
     cloudflare({ configPath: "../api/wrangler.jsonc" }),
     // METRO_SW_KILL=1 builds the worker that removes itself and its caches (the kill switch, ADR-0023).
     serviceWorkerPlugin({ bundle: bundleWorker, kill: process.env["METRO_SW_KILL"] === "1" }),
   ],
   // The first-visit bundle budget reads dist/client/.vite/manifest.json (METRO-104, ADR-0020).
   build: { manifest: true },
+  // The browser support matrix (ADR-0031), for the client only: a top-level target would be merged into the
+  // Worker environment's own target. CSS follows it, as build.cssTarget defaults to build.target.
+  environments: { client: { build: { target: BROWSER_TARGETS } } },
   server: { host: "127.0.0.1", port: 5173, strictPort: true },
   // METRO-130: SMOKE_PORT (set by scripts/smoke/smoke.ts) picks the preview port; strictPort makes a clash fail loudly.
   preview: { host: "127.0.0.1", port: smokePort(process.env), strictPort: true },

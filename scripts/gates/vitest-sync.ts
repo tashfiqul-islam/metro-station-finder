@@ -101,8 +101,9 @@ export function checkVitestSync(input: VitestSyncInput): string[] {
   else if (vitest !== undefined && !Bun.semver.satisfies(vitest, peer))
     problems.push(`vitest ${vitest} is outside the peer range "${peer}" that ${PLUGIN} declares`);
   // Bun lists a copy under the plugin only when the root one does not satisfy the plugin's pin; otherwise the
-  // plugin uses the root copy (METRO-164: plugin 1.8.2 pins the repository's wrangler, so only its miniflare is
-  // nested). Resolve the way Bun does, nearest entry first, so both layouts are held to the same rule.
+  // plugin uses the root copy (METRO-164: plugin 1.8.2 pinned the repository's wrangler; planning#171: 1.9.0 and
+  // later pin none, so only its miniflare is nested). Resolve the way Bun does, nearest entry first, so both
+  // layouts are held to the same rule.
   const pluginWranglerNested = lockVersion(table, `${PLUGIN}/wrangler`) !== undefined;
   const fromMiniflare = firstVersion(table, [
     `${PLUGIN}/miniflare/workerd`,

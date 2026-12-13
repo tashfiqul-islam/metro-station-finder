@@ -1,5 +1,5 @@
 name: Dependency audit
-# METRO-175. The weekly `bun run scan:dependencies` (bun audit with the one documented ignore, ADR-0004), so an
+# METRO-175. The weekly `bun run scan:dependencies` (bun audit with no ignore, ADR-0004), so an
 # advisory published after a merge still surfaces without a new pull request. Advisory: outside Quality gates (its
 # `security` job already audits every pull request). A failed run is announced only by GitHub's normal
 # workflow-failure notifications. It holds no secret.

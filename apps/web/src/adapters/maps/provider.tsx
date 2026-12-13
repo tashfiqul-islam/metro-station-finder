@@ -6,6 +6,9 @@ import { MapsContext, UNAVAILABLE } from "./context";
 import type { MapsState } from "./context";
 import type { LoaderFakes } from "./index";
 
+/** The adapter chunk, fetched on the first `load()`. Outside the component because the React Compiler cannot compile `import()` (planning#171). */
+const loadAdapter = () => import("./index");
+
 interface ProviderProps extends LoaderFakes {
   readonly children: ReactNode;
   /** Tests pass a key or `null`; the app reads the build-time key. */
@@ -48,7 +51,7 @@ export function MapsProvider({ children, apiKey = readMapsKey(), ...fakes }: Pro
                 if (asked.current) return;
                 asked.current = true;
                 setReported({ ...UNAVAILABLE, status: "loading" });
-                void import("./index").then(
+                void loadAdapter().then(
                   ({ startMaps }) =>
                     stop.current === null || (stop.current = startMaps(apiKey, setReported, fakes)),
                   () => setReported(UNAVAILABLE),

@@ -63,6 +63,7 @@ Windows `wrangler types --check` (RT-17): Wrangler 4.156.1 fixed `--check` on CR
 - `worker-configuration.d.ts` grows from 38 lines to about 626 KB. It stays ignored by oxlint and oxfmt, as before. Regenerate it with `bun run --cwd apps/api types` whenever `wrangler.jsonc`, `compatibility_date` or wrangler changes; `types:check` fails when its recorded inputs are stale but not when the body was hand-edited.
 - Bun-typed test projects still cannot include the generated file (its `*.txt` module declarations conflict with Bun's), so `apps/api/test-env.d.ts` stays.
 - The language levels above must be revisited when the browser matrix is written, when TypeScript 7.1 is stable (`es2026`), and when Node or workerd moves V8 below a feature in use.
+- 2026-12-13 (planning#171): the browser matrix is written ([ADR-0031](0031-browser-support-matrix.md)); it keeps the web at ES2022, so no level changes.
 
 ## Alternatives considered
 
