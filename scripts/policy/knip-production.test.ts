@@ -1,0 +1,56 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+import { isRecord } from "../lib/guards";
+
+const read = (file: string): unknown => JSON.parse(readFileSync(resolve(file), "utf8"));
+
+function scripts(): Record<string, unknown> {
+  const manifest = read("package.json");
+  if (!isRecord(manifest) || !isRecord(manifest["scripts"])) throw new Error("no scripts");
+  return manifest["scripts"];
+}
+
+function workspace(name: string): Record<string, unknown> {
+  const config = read("knip.json");
+  if (!isRecord(config) || !isRecord(config["workspaces"])) throw new Error("no workspaces");
+  const found = config["workspaces"][name];
+  if (!isRecord(found)) throw new Error(`no knip workspace ${name}`);
+  return found;
+}
+
+// planning#188: the production run sees only code that ships. Exports are left to the default run, which counts
+// tests as consumers, because 61 exports are deliberate test seams (pinned constants, unit-tested helpers and
+// the types of provider fakes); reporting them in production mode would need `@internal` tags or a rewrite.
+test("planning#188 check runs Knip in production mode for files and dependencies", () => {
+  expect(scripts()["unused:production"]).toBe(
+    "knip --production --include files,dependencies,unlisted,binaries",
+  );
+  const steps = String(scripts()["check"])
+    .split("&&")
+    .map((step) => step.trim());
+  expect(steps).toContain("bun run unused");
+  expect(steps).toContain("bun run unused:production");
+});
+
+test("planning#188 the web production entries are the app and the offline shell worker", () => {
+  expect(workspace("apps/web")["entry"]).toEqual(["src/main.tsx!", "src/sw/sw.ts!"]);
+});
+
+test("planning#188 every workspace project pattern marks production code with !", () => {
+  for (const name of ["apps/web", "apps/api", "packages/core", "packages/contracts"]) {
+    const project = workspace(name)["project"];
+    if (!Array.isArray(project)) throw new Error(`${name} has no project patterns`);
+    for (const pattern of project) expect(String(pattern), name).toMatch(/!$/u);
+  }
+});
+
+// Each exclusion is a whole file or folder that no production code imports yet, with the reason it stays.
+test("planning#188 the only files kept out of the web production set are the three agreed ones", () => {
+  const project = workspace("apps/web")["project"];
+  expect(Array.isArray(project) ? project.filter((p) => String(p).startsWith("!")) : null).toEqual([
+    "!src/**/*-fakes.ts!", // test helper that only tests import
+    "!src/icons/shapes/**!", // the handoff icon set, pinned by Icon.test.tsx; screens add icons as they land
+    "!src/shell/SectionNav.tsx!", // the handoff section nav; planning#160 wires it next
+  ]);
+});
