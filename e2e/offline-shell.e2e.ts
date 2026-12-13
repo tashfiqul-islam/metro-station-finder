@@ -440,6 +440,16 @@ function serve(deploy: Holder): Promise<{ server: Server; base: string }> {
 
 const V2_MARKER = "deploy-v2";
 
+/**
+ * The minifier writes the precache list either as an array of strings or, once it is long enough, as one
+ * comma-joined string split at run time (planning#160 tipped it). `second` edits whichever form is built and fails
+ * through this check if neither matched, so a deploy fixture never silently equals the first one.
+ */
+function edited(before: string, after: string, what: string): string {
+  if (after === before) throw new Error(`second(): could not ${what} in sw.js`);
+  return after;
+}
+
 /** A second deploy: new page marker, a new worker version, optionally without some of the v1 files. */
 function second(
   first: Deploy,
@@ -474,10 +484,22 @@ function second(
   if (options.inert === true) next = next.replace("skip-waiting", "ignored-message");
   if (options.kill === true) next = next.replace("kill:!1", "kill:!0");
   for (const path of options.gone ?? []) {
-    next = next.replace(new RegExp(`[\`"']${path.replaceAll(".", "\\.")}[\`"'],?`, "u"), "");
+    const escaped = path.replaceAll(".", "\\.");
+    const asArray = next.replace(new RegExp(`[\`"']${escaped}[\`"'],?`, "u"), "");
+    next = edited(
+      next,
+      asArray === next ? next.replace(`,${path}`, "") : asArray,
+      `remove ${path}`,
+    );
   }
   for (const path of options.broken ?? [])
-    next = next.replace(/(precache:\s*\[)/u, `$1\`${path}\`,`);
+    next = edited(
+      next,
+      next.replace(/(precache:\s*)(\[|[`"'])/u, (_match, head: string, quote: string) =>
+        quote === "[" ? `${head}[\`${path}\`,` : `${head}${quote}${path},`,
+      ),
+      `add ${path}`,
+    );
   files.set("/sw.js", Buffer.from(next));
   return { files, gone: new Set(options.gone) };
 }

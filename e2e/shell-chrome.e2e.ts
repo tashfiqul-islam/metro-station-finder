@@ -1,0 +1,203 @@
+import type { Page } from "@playwright/test";
+
+import { axeBuilder, expect, test } from "./fixtures";
+import { installMapsStub } from "./maps-stub";
+
+/**
+ * planning#160: the revision 10 shell chrome in the real build. No header bar at any width: a brand chip and the
+ * "App controls" cluster over the map below 768 px; from 768 px the brand on the sidebar's top row and the cluster
+ * floating top-right. One route ships, so no section nav is drawn (the four-tab layout is unit-tested). The offline
+ * chip follows `navigator.onLine`, which the page reads through a getter this spec controls, so every browser sees
+ * the same events (Playwright's `setOffline` differs between engines).
+ */
+async function open(page: Page, theme: "light" | "dark" = "light"): Promise<void> {
+  await page.addInitScript((value) => {
+    localStorage.setItem("msf:v1:theme", value);
+    Reflect.set(window, "__connected", true);
+    Object.defineProperty(navigator, "onLine", {
+      configurable: true,
+      get: () => Reflect.get(window, "__connected") !== false,
+    });
+  }, theme);
+  await installMapsStub(page);
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
+  ).toBeVisible();
+}
+
+/** Reports the connection as lost or back and fires the matching window event, as a browser does. */
+const connection = (page: Page, online: boolean): Promise<void> =>
+  page.evaluate((value) => {
+    Reflect.set(window, "__connected", value);
+    window.dispatchEvent(new Event(value ? "online" : "offline"));
+  }, online);
+
+async function box(page: Page, selector: string) {
+  const found = await page.locator(selector).boundingBox();
+  if (found === null) throw new Error(`${selector} has no box`);
+  return found;
+}
+
+const home = (page: Page) =>
+  page.getByRole("banner").getByRole("link", { name: "Metro Station Finder, home" });
+const controls = (page: Page) => page.getByRole("group", { name: "App controls" });
+const theme = (page: Page) => controls(page).getByRole("button", { name: /^Theme: /u });
+
+test.describe("below 768 px", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  // handoff.md "Breakpoints and layout": "Below 768px: full-bleed map, a brand chip top-left, the controls
+  // cluster top-right, a bottom sheet (`.panel`) and a bottom tab bar (`.tabs`)." Target size: "the brand chip
+  // and the controls cluster are 52px tall with 44px buttons inside".
+  test("planning#160 the brand chip sits top-left and the controls cluster top-right, 52 px tall, with a 44 px theme button", async ({
+    page,
+  }) => {
+    await open(page);
+    const brand = await box(page, ".brand");
+    const cluster = await box(page, ".ctl-cluster");
+    expect(brand).toMatchObject({ x: 12, y: 10, height: 52 });
+    expect(cluster.height).toBe(52);
+    expect(cluster.y).toBe(10);
+    expect(cluster.x + cluster.width).toBe(390 - 12);
+    expect(await theme(page).boundingBox()).toMatchObject({ width: 44, height: 44 });
+    // The palette trigger is absent until the palette ticket: the cluster holds one control.
+    await expect(controls(page).getByRole("button")).toHaveCount(1);
+    await expect(page.getByRole("navigation")).toHaveCount(0);
+    await expect(page.locator(".app")).toHaveClass("app app--plain");
+    await expect(home(page).locator(".brand__name-b")).toBeHidden();
+  });
+
+  // interactions.md "Bottom sheet": "clamped between peek (262px) and full [...] The sheet cannot be dragged
+  // below peek."
+  test("planning#160 a drag down from peek stays at peek and releases to peek", async ({
+    page,
+  }) => {
+    await open(page);
+    const app = page.locator(".app");
+    const grip = page.getByRole("button", { name: /^Resize panel/u });
+    await grip.focus();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect(app).toHaveAttribute("data-snap", "peek");
+    await expect.poll(async () => Math.round((await box(page, ".panel")).height)).toBe(262);
+    const handle = await grip.boundingBox();
+    if (handle === null) throw new Error("the grip has no box");
+    const x = handle.x + handle.width / 2;
+    const y = handle.y + handle.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + 200, { steps: 6 });
+    await expect(page.locator(".panel")).toHaveAttribute("data-dragging", "");
+    expect(await app.evaluate((node) => node.style.getPropertyValue("--sheet-h"))).toBe("262px");
+    await page.mouse.up();
+    await expect(app).toHaveAttribute("data-snap", "peek");
+    expect(await page.evaluate(() => document.querySelectorAll("[style]").length)).toBe(0);
+  });
+
+  // handoff.md "Offline chip (rev 3)": "Phone: in the header row, directly after the brand chip."
+  test("planning#160 offline, the chip shows after the brand chip in the header row and goes on reconnect", async ({
+    page,
+  }) => {
+    await open(page);
+    const chip = page.locator(".offline-chip");
+    await expect(chip).toHaveCount(0);
+    await connection(page, false);
+    await expect(chip).toHaveText("Offline");
+    await expect(chip.locator("svg")).toHaveAttribute("aria-hidden", "true");
+    const brand = await box(page, ".brand");
+    const placed = await box(page, ".offline-chip");
+    expect(placed.x).toBeGreaterThan(brand.x + brand.width);
+    expect(Math.round(placed.y + placed.height / 2)).toBe(Math.round(brand.y + brand.height / 2));
+    await connection(page, true);
+    await expect(chip).toHaveCount(0);
+  });
+
+  test("planning#160 axe passes at 390 px in dark with the offline chip shown", async ({
+    page,
+  }) => {
+    await open(page, "dark");
+    await connection(page, false);
+    await expect(page.locator(".offline-chip")).toBeVisible();
+    const results = await axeBuilder(page).analyze();
+    expect(results.violations.map((violation) => violation.id)).toEqual([]);
+  });
+});
+
+test.describe("from 768 px", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  // handoff.md "Breakpoints and layout": "768px and up (rev 2): there is no header bar. The sidebar panel [...]
+  // runs the full height and carries the brand at its top, then the tabs. The controls cluster [...] floats
+  // top-right over the map".
+  test("planning#160 there is no header bar: the brand is on the sidebar's top row and the cluster floats top-right", async ({
+    page,
+  }) => {
+    await open(page);
+    const header = await page.getByRole("banner").evaluate((node) => {
+      const style = getComputedStyle(node);
+      return { background: style.backgroundColor, shadow: style.boxShadow };
+    });
+    expect(header).toEqual({ background: "rgba(0, 0, 0, 0)", shadow: "none" });
+    const panel = await box(page, ".panel");
+    expect(panel).toMatchObject({ x: 12, y: 12, width: 400, height: 800 - 24 });
+    const brand = await box(page, ".brand");
+    expect(brand.height).toBe(44);
+    expect(brand.x).toBeGreaterThan(panel.x);
+    expect(brand.y).toBeGreaterThan(panel.y);
+    expect(brand.x + brand.width).toBeLessThan(panel.x + panel.width);
+    await expect(home(page).locator(".brand__name-b")).toBeVisible();
+    const cluster = await box(page, ".ctl-cluster");
+    expect(cluster).toMatchObject({ y: 12, height: 52 });
+    expect(cluster.x + cluster.width).toBe(1280 - 12);
+    // The panel content starts below the brand row, so nothing is drawn under the brand.
+    const content = await box(page, ".panel__scroll");
+    expect(content.y).toBeGreaterThanOrEqual(brand.y + brand.height);
+    await expect(page.getByRole("navigation")).toHaveCount(0);
+  });
+
+  // handoff.md "Offline chip (rev 3)": "Desktop: on the brand row at the top of the sidebar, right-aligned. It is a
+  // status, not a control, and is announced once through the polite live region together with the offline notice."
+  test("planning#160 offline, the chip is right-aligned on the brand row, not a Tab stop, and only the offline notice speaks", async ({
+    page,
+  }) => {
+    await open(page);
+    await connection(page, false);
+    const chip = page.locator(".offline-chip");
+    await expect(chip).toBeVisible();
+    const placed = await box(page, ".offline-chip");
+    const brand = await box(page, ".brand");
+    const panel = await box(page, ".panel");
+    expect(Math.round(placed.x + placed.width)).toBe(Math.round(panel.x + panel.width - 14));
+    expect(Math.round(placed.y + placed.height / 2)).toBe(Math.round(brand.y + brand.height / 2));
+    // Focus order: Home, then the theme button; the chip between them is skipped.
+    await page.keyboard.press("Tab");
+    await expect(home(page)).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(theme(page)).toBeFocused();
+    // One announcement: the chip is in no live region; the offline notice fills its polite region once.
+    expect(
+      await chip.evaluate((node) => node.closest("output, [role], [aria-live]") === null),
+    ).toBe(true);
+    const spoken = await page.evaluate(() =>
+      [...document.querySelectorAll("output, [role='status'], [role='alert'], [aria-live]")]
+        .map((node) => node.textContent ?? "")
+        .filter((text) => /offline/iu.test(text)),
+    );
+    expect(spoken).toEqual([
+      "You’re offline. Stations and fares still work. Place search returns when you reconnect.",
+    ]);
+  });
+
+  for (const scheme of ["light", "dark"] as const) {
+    test(`planning#160 axe passes at 1280 px in ${scheme} with the offline chip shown`, async ({
+      page,
+    }) => {
+      await open(page, scheme);
+      await connection(page, false);
+      await expect(page.locator(".offline-chip")).toBeVisible();
+      const results = await axeBuilder(page).analyze();
+      expect(results.violations.map((violation) => violation.id)).toEqual([]);
+    });
+  }
+});

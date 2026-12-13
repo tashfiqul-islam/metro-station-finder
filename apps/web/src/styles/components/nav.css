@@ -69,7 +69,7 @@
 @media (min-width: 768px) {
   .tabs {
     z-index: calc(var(--z-panel) + 1);
-    top: calc(76px + 12px);
+    top: 74px;
     bottom: auto;
     left: calc(var(--space-3) + 12px);
     right: auto;
@@ -105,5 +105,10 @@
   }
   .tabs__item[aria-current="page"] .icon {
     color: var(--color-accent);
+  }
+  /* The panel content fades out under the tabs instead of being cut (handoff rev 10). */
+  .tabs ~ .panel .panel__scroll {
+    -webkit-mask-image: linear-gradient(transparent 104px, var(--mask-ink) 124px);
+    mask-image: linear-gradient(transparent 104px, var(--mask-ink) 124px);
   }
 }

@@ -1,6 +1,8 @@
 import { isKnownStationId } from "@metro/core";
 import type { StationId } from "@metro/core";
 
+import type { IconShapes } from "./icons/Icon";
+import { locate } from "./icons/shapes/locate";
 import type { FeatureLoader } from "./lazy-feature";
 import { routePath } from "./navigation";
 import { looksLikePosition } from "./privacy";
@@ -36,15 +38,24 @@ export interface RouteProps {
  * One routed screen (METRO-159, METRO-169): its path, its document title, the query strings it takes and the lazy
  * loader of its chunk. Adding a screen is one `defineRoute` entry in `routes`: `AppRoutes` makes a lazy chunk of
  * the loader, fetched when the route first shows, keeps the screen alive once visited, sets the title and moves
- * focus to the screen's `h1` on arrival. The nav label and icon come with the tab bar (planning#160).
+ * focus to the screen's `h1` on arrival. A route with `nav` is a tab of the section nav, which is drawn once two
+ * routes have one (planning#160); a route without it (Station detail) is no tab.
  */
 export interface AppRoute {
   /** Pathname, with a leading slash and no trailing one (the root is `/`). */
   readonly path: string;
   readonly title: string;
+  /** The route's tab; left out, the route is not in the section nav. */
+  readonly nav?: RouteNav;
   /** Whether this route takes the query string; a refused one is dropped from the URL. */
   readonly accepts: (search: string) => boolean;
   readonly load: FeatureLoader<RouteProps>;
+}
+
+/** A route's tab: its short label (Route and fare is "Fare") and its icon. */
+interface RouteNav {
+  readonly label: string;
+  readonly icon: IconShapes;
 }
 
 /** The route table: at least one entry; the first is the home screen and the fallback for an unknown path. */
@@ -70,6 +81,7 @@ export function parseSearch<S extends ParamSpec>(spec: S, search: string): Param
 interface RouteSpec<S extends ParamSpec> {
   readonly path: string;
   readonly title: string;
+  readonly nav?: RouteNav;
   /** The query parameters the screen takes, by name. */
   readonly params: S;
   readonly load: FeatureLoader<ScreenProps<ParamValues<S>>>;
@@ -79,12 +91,14 @@ interface RouteSpec<S extends ParamSpec> {
 export function defineRoute<S extends ParamSpec>({
   path,
   title,
+  nav,
   params,
   load,
 }: RouteSpec<S>): AppRoute {
   return {
     path,
     title,
+    ...(nav === undefined ? {} : { nav }),
     accepts: (search) => parseSearch(params, search) !== null,
     load: async () => {
       const { default: Screen } = await load();
@@ -104,6 +118,7 @@ export const routes: RouteTable = [
   defineRoute({
     path: "/",
     title: "Nearest Metro station",
+    nav: { label: "Nearby", icon: locate },
     params: {},
     load: () => import("./features/nearby/Nearby"),
   }),

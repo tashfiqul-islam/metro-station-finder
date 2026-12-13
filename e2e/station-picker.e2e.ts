@@ -63,6 +63,22 @@ const animationsEnded = (page: Page): Promise<unknown> =>
     ),
   );
 
+// planning#160 (ticket-specified update in the style of METRO-122, not a loosening; CTO ruling 2026-12-13): the
+// offline chip is a status, not a claim (handoff rev 10, "Offline chip": "`.offline-chip` reads "Offline" with
+// the `wifi-off` icon. It shows whenever `navigator.onLine` is false and disappears on the `online` event."), and
+// an event name is not a claim either. So, and only so: references to the chip's chunk file name are stripped
+// before the scan (they are in `sw.js` and the entry); the online module's chunk may name the `offline` event
+// in its add and remove listener calls; the chip's chunk may hold the exact text "Offline" and its own class
+// name. Any other word around them ("Offline mode", "works offline") still fails, in those chunks too.
+const CHIP_CHUNK_NAME = /OfflineChip-[A-Za-z0-9_-]+\.(js|css)/gu;
+const read = (entry: { readonly parentPath: string; readonly name: string }): string =>
+  readFileSync(join(entry.parentPath, entry.name), "utf8").replaceAll(CHIP_CHUNK_NAME, "");
+const OFFLINE_EVENT = /(?:add|remove)EventListener\([`"']offline[`"']/gu;
+const CHIP_TEXT = /[`"']Offline[`"']/gu;
+const CHIP_CLASS = /[`"']offline-chip[`"']/gu;
+const isOnlineChunk = (name: string) => /^online-[A-Za-z0-9_-]+\.js$/u.test(name);
+const isChipChunk = (name: string) => /^OfflineChip-[A-Za-z0-9_-]+\.js$/u.test(name);
+
 test.describe("station picker", () => {
   // The fixture runs axe when each test ends, and several tests end just after the popup rose in.
   test.afterEach(async ({ page }) => {
@@ -458,18 +474,32 @@ test.describe("station picker", () => {
     // index.html, each with exactly the allowed sentence. Comments are stripped, so any "offline" in a built
     // script is a user-visible string. Any other file, sentence or place fails, as does the sentence without
     // the worker.
+    // planning#160: the offline chip and the event name are allowed only as `read` and the checks below say (see the
+    // comment above `CHIP_CHUNK_NAME`).
     const claims = names.filter(
-      (entry) =>
-        /\.(js|html)$/u.test(entry.name) &&
-        /offline/iu.test(readFileSync(join(entry.parentPath, entry.name), "utf8")),
+      (entry) => /\.(js|html)$/u.test(entry.name) && /offline/iu.test(read(entry)),
     );
+    for (const entry of claims.filter(({ name }) => isOnlineChunk(name))) {
+      const text = read(entry);
+      // One add and one remove call: the event name, never more often.
+      expect(text.match(OFFLINE_EVENT)?.length ?? 0, entry.name).toBeLessThanOrEqual(2);
+      expect(text.replaceAll(OFFLINE_EVENT, ""), entry.name).not.toMatch(/offline/iu);
+    }
+    for (const entry of claims.filter(({ name }) => isChipChunk(name))) {
+      const text = read(entry);
+      expect(text.match(CHIP_TEXT), entry.name).toHaveLength(1);
+      expect(text.match(CHIP_CLASS)?.length ?? 0, entry.name).toBeLessThanOrEqual(1);
+      expect(text.replaceAll(CHIP_TEXT, "").replaceAll(CHIP_CLASS, ""), entry.name).not.toMatch(
+        /offline/iu,
+      );
+    }
     // METRO-122 (ticket-specified update, not a loosening): index.html is the one other file that may say it, and
     // only as the owner-approved alt text of the share image (og:image:alt and twitter:image:alt), each with
     // exactly the allowed sentence. Every other file, and every other place in index.html, still fails.
     const ALLOWED_SENTENCE = "Stations and fares work offline.";
     const pages = claims.filter((entry) => entry.name === "index.html");
     expect(pages).toHaveLength(1);
-    const pageText = readFileSync(join(pages[0]?.parentPath ?? "", "index.html"), "utf8");
+    const pageText = read({ parentPath: pages[0]?.parentPath ?? "", name: "index.html" });
     expect(pageText.match(/offline/giu)).toHaveLength(2);
     for (const property of ["og:image:alt", "twitter:image:alt"]) {
       const tag = new RegExp(
@@ -480,13 +510,15 @@ test.describe("station picker", () => {
       expect(tag?.[1], property).toContain(ALLOWED_SENTENCE);
     }
     expect(pageText.replaceAll(ALLOWED_SENTENCE, "")).not.toMatch(/offline/iu);
-    const scriptClaims = claims.filter((entry) => entry.name !== "index.html");
+    const scriptClaims = claims.filter(
+      ({ name }) => name !== "index.html" && !isOnlineChunk(name) && !isChipChunk(name),
+    );
     expect(scriptClaims.map((entry) => entry.name)).toHaveLength(1);
     const [claimFile] = scriptClaims;
-    const claimText = readFileSync(
-      join(claimFile?.parentPath ?? "", claimFile?.name ?? ""),
-      "utf8",
-    );
+    const claimText = read({
+      parentPath: claimFile?.parentPath ?? "",
+      name: claimFile?.name ?? "",
+    });
     expect(claimFile?.name).toMatch(/^Nearby-.*\.js$/u);
     expect(claimText.match(/offline/giu)).toHaveLength(1);
     expect(claimText).toContain(

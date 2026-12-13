@@ -4,8 +4,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  height: var(--target);
-  padding: 0 var(--space-3) 0 6px;
+  height: var(--ctl-h);
+  padding: 0 14px 0 10px;
   border-radius: var(--radius-pill);
   color: var(--color-fg);
   text-decoration: none;
@@ -17,8 +17,16 @@
     0 0 0 1px var(--color-hair),
     var(--shadow-1);
 }
+/* From 768px: on the top row of the sidebar (handoff rev 10), 44px tall (the handoff's 40px is under the 44px
+   target), centred on the row of the offline chip. */
 @media (min-width: 768px) {
   .brand {
+    position: absolute;
+    top: 12px;
+    left: 14px;
+    height: var(--target);
+    padding: 0 var(--space-2) 0 4px;
+    gap: 10px;
     background: transparent;
     box-shadow: none;
     -webkit-backdrop-filter: none;
@@ -43,6 +51,11 @@
   white-space: nowrap;
   font-size: var(--fs-15);
   letter-spacing: -0.02em;
+}
+@media (min-width: 768px) {
+  .brand__name {
+    font-size: var(--fs-16);
+  }
 }
 .brand__name-a {
   font-weight: var(--fw-bold);

@@ -11,8 +11,6 @@ const PEEK_PX = 262;
 const HALF_RATIO = 0.58;
 const FULL_INSET_WITH_NAV_PX = 64 + 84;
 const FULL_INSET_PLAIN_PX = 64 + 8;
-/** Lowest height a drag may reach. */
-const MIN_PX = 120;
 /** Movement beyond this (px) turns a press on the grip into a drag; less is a tap. */
 export const DRAG_THRESHOLD_PX = 4;
 
@@ -30,8 +28,9 @@ export function snapHeights(viewportHeight: number, hasNav = true): Record<Snap,
   };
 }
 
+/** A drag stays between peek and full: the sheet is never dragged below its smallest snap (handoff rev 10). */
 export function clampHeight(height: number, viewportHeight: number, hasNav = true): number {
-  return Math.min(Math.max(height, MIN_PX), snapHeights(viewportHeight, hasNav).full);
+  return Math.min(Math.max(height, PEEK_PX), snapHeights(viewportHeight, hasNav).full);
 }
 
 /** The snap whose height is closest to `height`. */

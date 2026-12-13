@@ -1,4 +1,4 @@
-/* shell.css: App shell, header frame, theme button and the panel (bottom sheet below 768px, sidebar above). Entry set. Colours only via var(--…). Breakpoint 768px. */
+/* shell.css: App shell, header row, controls cluster, theme button and the panel (bottom sheet below 768px, sidebar above). Entry set. Colours only via var(--…). Breakpoint 768px. */
 
 /* ════════════ App shell ════════════ */
 .app {
@@ -42,7 +42,10 @@
   }
 }
 
-/* ════════════ Header ════════════ */
+/* ════════════ Header: brand + floating controls ════════════ */
+/* One <header>, two placements (handoff rev 10). Below 768px it is a row over the map: brand chip left, controls
+   right. From 768px there is no bar: the controls float top-right over the map and the brand sits at the top of
+   the sidebar. Same DOM and focus order at every width. */
 .app-header {
   position: absolute;
   z-index: var(--z-header);
@@ -67,13 +70,29 @@
     top: var(--space-3);
     left: var(--space-3);
     right: var(--space-3);
-    height: 56px; /* the rev 1 header bar; rev 2 removes the bar at 768px+, so it has no token */
-    padding: 0 6px;
-    gap: 6px;
-    border-radius: var(--radius-pill);
-    background: var(--color-glass-thick);
-    -webkit-backdrop-filter: var(--blur);
-    backdrop-filter: var(--blur);
+    padding: 0;
+  }
+}
+
+/* Controls cluster: palette trigger (not built yet) + theme, one glass pill. In the entry, so the theme button is
+   drawn in its pill on first paint. */
+.ctl-cluster {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: var(--ctl-h);
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--color-glass-thick);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  box-shadow:
+    var(--shadow-rim),
+    0 0 0 1px var(--color-hair),
+    var(--shadow-1);
+}
+@media (min-width: 768px) {
+  .ctl-cluster {
     box-shadow:
       var(--shadow-rim),
       0 0 0 1px var(--color-hair),
@@ -107,16 +126,14 @@
 .icon-btn:active {
   transform: scale(0.96);
 }
-@media (min-width: 768px) {
-  .app-header .icon-btn {
-    background: transparent;
-    box-shadow: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-  .app-header .icon-btn:hover {
-    background: var(--color-muted);
-  }
+.ctl-cluster .icon-btn {
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.ctl-cluster .icon-btn:hover {
+  background: var(--color-muted);
 }
 
 /* ════════════ Panel: bottom sheet (< 768) / sidebar (≥ 768) ════════════ */
@@ -239,7 +256,7 @@
 @media (min-width: 768px) {
   .panel {
     z-index: var(--z-panel);
-    top: 76px;
+    top: var(--space-3);
     left: var(--space-3);
     right: auto;
     bottom: var(--space-3);
@@ -255,10 +272,13 @@
   .panel__handle {
     display: none;
   }
+  /* 130px = brand row + tabs (handoff); nav.css fades the content out under the tabs. */
   .panel__scroll {
-    padding: 72px 20px 32px;
+    padding: 130px 20px 32px;
   }
+  /* No section nav: the content starts under the brand row (its bottom is 56px into the panel), cut, not faded. */
   .panel--plain .panel__scroll {
-    padding-top: 20px;
-  } /* no section nav drawn above the content */
+    margin-top: 56px;
+    padding-top: 16px;
+  }
 }

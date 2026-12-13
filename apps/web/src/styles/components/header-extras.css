@@ -1,40 +1,7 @@
-/* header-extras.css: Controls cluster, search / command-palette trigger, shortcut hint chip, divider and offline chip. Import with the component that renders them. Colours only via var(--…). Breakpoints 768px and 1180px. */
+/* header-extras.css: Search / command-palette trigger, shortcut hint chip and divider (the controls cluster is in shell.css, the offline chip in offline-chip.css). Import with the component that renders them. Colours only via var(--…). Breakpoints 768px and 1180px. */
 
 @import "../tokens-parts.css";
 
-/* Controls cluster: palette trigger + theme, one glass pill. */
-.ctl-cluster {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  height: var(--ctl-h);
-  padding: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--color-glass-thick);
-  -webkit-backdrop-filter: var(--blur);
-  backdrop-filter: var(--blur);
-  box-shadow:
-    var(--shadow-rim),
-    0 0 0 1px var(--color-hair),
-    var(--shadow-1);
-}
-@media (min-width: 768px) {
-  .ctl-cluster {
-    box-shadow:
-      var(--shadow-rim),
-      0 0 0 1px var(--color-hair),
-      var(--shadow-2);
-  }
-}
-.ctl-cluster .icon-btn {
-  background: transparent;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-.ctl-cluster .icon-btn:hover {
-  background: var(--color-muted);
-}
 .search-trigger {
   display: none;
 }
@@ -90,25 +57,4 @@
   height: 20px;
   margin: 0 2px;
   background: var(--color-hair);
-}
-.offline-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 24px;
-  padding: 0 9px 0 7px;
-  border-radius: var(--radius-pill);
-  background: var(--color-warn-soft);
-  color: var(--color-warn-ink);
-  font-size: var(--fs-12);
-  font-weight: var(--fw-strong);
-}
-/* Phone: after the brand chip. Desktop: right-aligned on the brand row in the sidebar. */
-@media (min-width: 768px) {
-  .offline-chip {
-    position: absolute;
-    top: 22px;
-    left: calc(var(--side-w) - 14px);
-    transform: translateX(-100%);
-  }
 }

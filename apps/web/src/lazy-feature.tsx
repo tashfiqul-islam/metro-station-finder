@@ -42,18 +42,20 @@ const loadErrors = new WeakSet();
  * Pending state (handoff rev 10, "Lazy-loaded sections"): the word "Loading" in a polite status region
  * (`<output>` is `role="status"`), under three shimmer bars that are `aria-hidden`; `skeleton.css` makes the
  * bars static under `prefers-reduced-motion`. The meaning is the text, never the motion. On a fast load it can
- * flash for a moment; accepted as a known minor (ADR-0020).
+ * flash for a moment; accepted as a known minor (ADR-0020). `quiet` draws the same box without the status role, for
+ * a place where another region already announces (a route after a navigation, planning#160).
  */
-function Pending(): ReactNode {
+export function Pending({ quiet = false }: { readonly quiet?: boolean }): ReactNode {
+  const Box = quiet ? "div" : "output";
   return (
-    <output className="lazy">
+    <Box className="lazy">
       <span className="lazy__text">{lazyCopy.loading}</span>
       <span className="lazy__bars" aria-hidden="true">
         <span className="skeleton__bar" />
         <span className="skeleton__bar" />
         <span className="skeleton__bar skeleton__bar--short" />
       </span>
-    </output>
+    </Box>
   );
 }
 

@@ -229,8 +229,9 @@ test("METRO-126 ending a drag removes only the sheet height and keeps another in
 test("METRO-105 a drag down to the bottom snaps to peek and a tap after a drag works again", () => {
   const { container } = render(<AppShell>x</AppShell>);
   pointer("pointerdown", { clientY: 100 });
-  pointer("pointermove", { clientY: 900 }); // 490 - 800 clamps to 120
-  expect(app(container).style.getPropertyValue("--sheet-h")).toBe("120px");
+  // 490 - 800 clamps to peek: revision 10 never lets a drag go below peek (was 120px).
+  pointer("pointermove", { clientY: 900 });
+  expect(app(container).style.getPropertyValue("--sheet-h")).toBe("262px");
   pointer("pointerup", { clientY: 900 });
   expect(app(container).getAttribute("data-snap")).toBe("peek");
   fireEvent.click(grip());
@@ -415,4 +416,66 @@ test("METRO-115 a full sheet leaves focus alone when it is not in the map", () =
   inPanel.focus();
   fireEvent.click(screen.getByRole("button", { name: "Make panel larger" }));
   expect(document.activeElement).toBe(inPanel);
+});
+
+// Revision 10, interactions.md "Chrome": "Controls cluster: palette trigger, then theme. It is a `role="group"`
+// labelled "App controls"." The palette trigger is absent until the palette ticket (CTO ruling on planning#160).
+test("planning#160 the header is the brand, then the App controls group holding the theme button; no palette trigger", () => {
+  render(<AppShell actions={<button type="button">extra</button>}>x</AppShell>);
+  const header = screen.getByRole("banner");
+  const group = screen.getByRole("group", { name: "App controls" });
+  expect(header.contains(group)).toBe(true);
+  expect(group.classList.contains("ctl-cluster")).toBe(true);
+  // The action slot comes first inside the cluster, the theme button last.
+  expect([...group.querySelectorAll("button")].map((button) => button.textContent)).toEqual([
+    "extra",
+    "",
+  ]);
+  expect(group.lastElementChild).toBe(screen.getByRole("button", { name: /^Theme: /u }));
+  // The brand link comes before the cluster in the DOM, so in focus order too.
+  const home = screen.getByRole("link", { name: "Metro Station Finder, home" });
+  expect(home.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  cleanup();
+  render(<AppShell>x</AppShell>);
+  expect(screen.queryByRole("button", { name: /search/iu })).toBeNull();
+  expect(
+    screen.getByRole("group", { name: "App controls" }).querySelectorAll("button"),
+  ).toHaveLength(1);
+});
+
+/** Sets what `navigator.onLine` reports and fires the matching window event, as a browser does. */
+function connection(online: boolean): void {
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(online);
+  act(() => {
+    window.dispatchEvent(new Event(online ? "online" : "offline"));
+  });
+}
+
+// Revision 10, handoff.md "Offline chip (rev 3)": "`.offline-chip` reads "Offline" with the `wifi-off` icon. It
+// shows whenever `navigator.onLine` is false and disappears on the `online` event. Phone: in the header row,
+// directly after the brand chip. [...] It is a status, not a control, and is announced once through the polite
+// live region together with the offline notice."
+test("planning#160 the offline chip shows while the browser reports no connection, after the brand, and is not a control or a live region", async () => {
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  render(<AppShell>x</AppShell>);
+  const chip = await screen.findByText("Offline");
+  expect(chip.classList.contains("offline-chip")).toBe(true);
+  expect(chip.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+  expect(screen.getByRole("banner").contains(chip)).toBe(true);
+  // Directly after the brand.
+  expect(screen.getByRole("link", { name: /home$/u }).nextElementSibling).toBe(chip);
+  // Not focusable, and not announced by itself: the offline notice's polite region is the one announcement.
+  expect(chip.hasAttribute("tabindex")).toBe(false);
+  expect(chip.closest("output, [role], [aria-live]")).toBeNull();
+  connection(true);
+  expect(screen.queryByText("Offline")).toBeNull();
+  connection(false);
+  expect(screen.getByText("Offline")).toBeTruthy();
+});
+
+test("planning#160 online, no offline chip is drawn", async () => {
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+  render(<AppShell>x</AppShell>);
+  await act(async () => {});
+  expect(screen.queryByText("Offline")).toBeNull();
 });

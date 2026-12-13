@@ -2,7 +2,7 @@ import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import type { ComponentType, Dispatch, ReactNode, SetStateAction } from "react";
 
 import { MapsProvider } from "./adapters/maps/provider";
-import { lazyFeature } from "./lazy-feature";
+import { Pending, lazyFeature } from "./lazy-feature";
 import { navigate, setRoutePaths, useNavigations, usePathname, useSearch } from "./navigation";
 import { matchRoute, routes as appRoutes } from "./routes";
 import type { AppRoute, RouteProps, RouteTable } from "./routes";
@@ -44,18 +44,31 @@ function Arrival({ children }: { readonly children: ReactNode }): ReactNode {
   );
 }
 
+/**
+ * A route's pending state. After a navigation the route status names the screen, so the pending text is shown but
+ * not announced: one navigation, one announcement (planning#160). The first load has no route status, so there
+ * the pending status speaks.
+ */
+function RoutePending(): ReactNode {
+  return <Pending quiet={useNavigations() > 0} />;
+}
+
 const toEntry = (route: AppRoute): Entry => ({
   ...route,
-  Screen: lazyFeature(async () => {
-    const { default: Screen } = await route.load();
-    return {
-      default: (props: RouteProps) => (
-        <Arrival>
-          <Screen {...props} />
-        </Arrival>
-      ),
-    };
-  }),
+  Screen: lazyFeature(
+    async () => {
+      const { default: Screen } = await route.load();
+      return {
+        default: (props: RouteProps) => (
+          <Arrival>
+            <Screen {...props} />
+          </Arrival>
+        ),
+      };
+    },
+    undefined,
+    <RoutePending />,
+  ),
 });
 
 /**
@@ -63,6 +76,13 @@ const toEntry = (route: AppRoute): Entry => ({
  * screen announces the page's one status), with the fixed failure region when its chunk cannot be fetched.
  */
 const MapLayer = lazyFeature(() => import("./shell/map/MapLayer"), undefined, null);
+
+/** The section nav, a deferred shell part (ADR-0029): loaded after first paint, silent while it loads. */
+const SectionNav = lazyFeature(
+  async () => ({ default: (await import("./shell/SectionNav")).SectionNav }),
+  undefined,
+  null,
+);
 
 /** Each visited route's map overlay, by path. */
 type Overlays = Readonly<Partial<Record<string, MapOverlay>>>;
@@ -101,6 +121,10 @@ function Kept({ entry: { path, Screen }, search, shown, setOverlays }: KeptProps
  * overlay of the shown route only (planning#177, ADR-0030).
  */
 export function AppRoutes({ routes = appRoutes }: AppRoutesProps) {
+  const tabs = useMemo(
+    () => routes.flatMap(({ path, nav }) => (nav === undefined ? [] : [{ path, nav }])),
+    [routes],
+  );
   const entries = useMemo((): readonly [Entry, ...Entry[]] => {
     const [head, ...tail] = routes;
     return [toEntry(head), ...tail.map(toEntry)];
@@ -136,7 +160,24 @@ export function AppRoutes({ routes = appRoutes }: AppRoutesProps) {
   return (
     <MapsProvider>
       {/* An overlay belongs to the route that set it; another route never shows it. */}
-      <AppShell map={<MapLayer overlay={overlays[route.path]} />}>
+      {/* The nav is drawn once two routes are tabs (planning#160); with one there is nothing to switch to. The
+        shell's geometry follows whether a nav is wanted, not whether its chunk has loaded, so the sheet never
+        jumps. */}
+      <AppShell
+        map={<MapLayer overlay={overlays[route.path]} />}
+        nav={
+          tabs.length < 2 ? undefined : (
+            <SectionNav
+              items={tabs.map(({ path, nav }) => ({
+                href: path,
+                label: nav.label,
+                icon: nav.icon,
+                current: path === route.path,
+              }))}
+            />
+          )
+        }
+      >
         <output className="visually-hidden route-status">
           {navigations === 0 ? "" : route.title}
         </output>
