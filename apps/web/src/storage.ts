@@ -1,7 +1,7 @@
 import { looksLikePosition } from "./privacy";
 
 /**
- * The one way the app keeps a value in `localStorage` (METRO-169, ADR-0027). Each entry is a closed set of
+ * The one way the app keeps a value in `localStorage` (METRO-169, ADR-0028). Each entry is a closed set of
  * strings with a guard, under a versioned key `msf:v<version>:<name>`; a new format is a new version that names
  * the old key as `legacyKey`, and the first read moves the value across. Privacy rule: a preference or a station
  * id only, never a position, a place or a coordinate (`writeStored` throws on anything that looks like one).

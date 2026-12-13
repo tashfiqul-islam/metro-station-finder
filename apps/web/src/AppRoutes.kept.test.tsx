@@ -47,8 +47,8 @@ test("METRO-169 AC3 text typed in Nearby is kept when the user switches route an
   render(<AppRoutes routes={table} />);
   await screen.findByRole("heading", { level: 1, name: "Nearest Metro station" });
   const field = screen.getByRole("combobox");
-  fireEvent.change(field, { target: { value: "Mirpur" } });
-  expect(screen.getByRole<HTMLInputElement>("combobox").value).toBe("Mirpur");
+  fireEvent.change(field, { target: { value: "Fictional Lane" } });
+  expect(screen.getByRole<HTMLInputElement>("combobox").value).toBe("Fictional Lane");
 
   await goTo("/other");
   await screen.findByRole("heading", { level: 1, name: "Other screen" });
@@ -56,7 +56,7 @@ test("METRO-169 AC3 text typed in Nearby is kept when the user switches route an
 
   await goTo("/");
   await screen.findByRole("heading", { level: 1, name: "Nearest Metro station" });
-  expect(screen.getByRole<HTMLInputElement>("combobox").value).toBe("Mirpur");
+  expect(screen.getByRole<HTMLInputElement>("combobox").value).toBe("Fictional Lane");
   // The same input element: the screen was kept, not mounted again.
   expect(screen.getByRole("combobox")).toBe(field);
 });

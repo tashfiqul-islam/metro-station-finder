@@ -75,7 +75,7 @@ test("METRO-169 navigate pushes a history entry and counts an arrival; a replace
 test("METRO-169 AC4 navigate refuses another origin and a position-like query before the URL changes", () => {
   window.history.replaceState(null, "", "/start");
   expect(() => navigate("https://example.com/")).toThrow(RangeError);
-  for (const to of ["/x?from=23.8%2C90.4", "/x?at=1.5", "/x?23.8=1"])
+  for (const to of ["/x?from=12.3%2C56.7", "/x?at=1.5", "/x?12.3=1"])
     expect(() => navigate(to), to).toThrow("A position never goes into the URL");
   expect(window.location.pathname + window.location.search).toBe("/start");
 });

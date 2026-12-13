@@ -4,7 +4,7 @@ Read when: starting a new feature, slice, adapter or screen. Copy the reference 
 
 ## Rules
 
-- Wiring ([ADR-0027](../adr/0027-screen-composition.md)): a screen is one `defineRoute({ path, title, params, load })` in `routes.tsx`, a lazy chunk in `AppShell`. Visited screens stay mounted under a hidden `Activity`: clean up in effects. Hand state over with `navigate`/`Link` and typed params (station ids, never a position or place). A screen has one `h1` (focused on arrival) and no `main`; storage goes through `storage.ts`.
+- Wiring ([ADR-0028](../adr/0028-screen-composition.md)): a screen is one `defineRoute({ path, title, params, load })` in `routes.tsx`, a lazy chunk in `AppShell`. Visited screens stay mounted under a hidden `Activity`: clean up in effects. Hand state over with `navigate`/`Link` and typed params (station ids, never a position or place). A screen has one `h1` (focused on arrival) and no `main`; storage goes through `storage.ts`.
 - Flow: pure rule in `packages/core` (browser-safe, public entry only) → port and adapter in `apps/web/src/adapters/<provider>` → feature in `apps/web/src/features/<name>` → a `routes.tsx` entry. Files to copy:
   - `adapters/maps/context.ts` (the port types a feature sees, `useMaps`), `provider.tsx` (loads once), `place-search.ts` and `session.ts` (suggestions with our own session token), `routes.ts`, `libraries.ts`, `config.ts` (pinned version, key reader).
   - `features/nearest-station/NearestStation.tsx` (receives `MapsAdapter` as a prop), `copy.ts`, `format.ts`, `geolocate.ts`.

@@ -111,7 +111,7 @@ export function axeBuilder(page: Page): AxeBuilder {
 }
 
 /**
- * METRO-169 AC4: the app never puts the user's position into the URL (ADR-0009, ADR-0027). Any decimal number or number
+ * METRO-169 AC4: the app never puts the user's position into the URL (ADR-0009, ADR-0028). Any decimal number or number
  * pair in a page URL's path, query or fragment is taken as one (the app's own values are station ids).
  */
 export function positionInUrl(url: string): boolean {

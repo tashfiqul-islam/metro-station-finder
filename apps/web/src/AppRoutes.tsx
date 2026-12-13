@@ -79,7 +79,7 @@ function Kept({ entry, search, shown, setSlot }: KeptProps): ReactNode {
 }
 
 /**
- * Wiring only (METRO-159, METRO-169, ADR-0027): the shell and every screen visited so far. The current one is
+ * Wiring only (METRO-159, METRO-169, ADR-0028): the shell and every screen visited so far. The current one is
  * visible; the others stay mounted under a hidden `Activity`, so they keep their state (typed text, a result)
  * while their effects, and so their subscriptions and the map they set, are gone. Each keeps the query string it
  * was last shown with. A query the route refuses is dropped from the URL in place. The document title follows

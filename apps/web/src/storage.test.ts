@@ -62,7 +62,7 @@ test("METRO-169 a write saves an accepted value and throws on a refused one", ()
 
 test("METRO-169 privacy: a value that looks like a position is never written, whatever the entry accepts", () => {
   const store = memory();
-  for (const value of ["23.81,90.36", "23.8", "1, 2"])
+  for (const value of ["12.34,56.78", "12.3", "1, 2"])
     expect(() => writeStored(stored("note", anyText), value, store), value).toThrow(
       "Refused a value for storage",
     );

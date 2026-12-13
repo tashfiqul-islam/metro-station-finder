@@ -1,4 +1,4 @@
-# ADR-0027: Compose screens on the History API with kept screens, typed URL params and one storage seam
+# ADR-0028: Compose screens on the History API with kept screens, typed URL params and one storage seam
 
 - Status: Proposed (the owner accepts by merging)
 - Date: 2026-12-13

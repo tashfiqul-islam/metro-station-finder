@@ -86,7 +86,7 @@ test("METRO-169 AC1 navigate('/trip?from=<station id>') renders the route with a
 test("METRO-169 AC1 an unknown param or a refused value is dropped from the URL and the screen gets none", async () => {
   render(<AppRoutes routes={table} />);
   await screen.findByRole("heading", { name: "Home screen" });
-  for (const search of ["?from=mirpur-11&extra=1", "?from=Mirpur%2011", "?to=pallabi"]) {
+  for (const search of ["?from=mirpur-11&extra=1", "?from=Sample%20Town", "?to=pallabi"]) {
     await go(`/trip${search}`);
     expect(await screen.findByText("From: none"), search).toBeTruthy();
     expect(window.location.pathname + window.location.search, search).toBe("/trip");
@@ -94,11 +94,11 @@ test("METRO-169 AC1 an unknown param or a refused value is dropped from the URL 
 });
 
 test("METRO-169 AC1 a deep link with a coordinate-shaped value is dropped from the URL in place", async () => {
-  window.history.replaceState(null, "", "/trip?from=23.81%2C90.36");
+  window.history.replaceState(null, "", "/trip?from=12.34%2C56.78");
   const length = window.history.length;
   render(<AppRoutes routes={table} />);
   expect(await screen.findByText("From: none")).toBeTruthy();
-  expect(window.location.href).not.toMatch(/23\.81/u);
+  expect(window.location.href).not.toMatch(/12\.34/u);
   expect(window.location.search).toBe("");
   expect(window.history.length).toBe(length);
 });

@@ -71,7 +71,7 @@ async function urlsAfter(page: Page): Promise<string[]> {
 }
 
 test("METRO-169 AC4 the URL guard catches a position in the path, query or fragment and ignores the host", () => {
-  for (const url of ["/x?from=23.8%2C90.4", "/23.87,90.367", "/#1.5", "/?at=23%20,%2090"])
+  for (const url of ["/x?from=12.3%2C56.7", "/12.34,56.78", "/#1.5", "/?at=12%20,%2056"])
     expect(positionInUrl(`http://127.0.0.1:4173${url}`), url).toBe(true);
   for (const url of ["/", "/x?from=mirpur-11", "/deep/link"])
     expect(positionInUrl(`http://127.0.0.1:4173${url}`), url).toBe(false);

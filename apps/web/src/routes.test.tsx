@@ -44,13 +44,13 @@ test("METRO-169 AC1 an unknown name, a repeated name, a refused value or a posit
   for (const search of [
     "?at=mirpur-11",
     "?from=mirpur-11&from=pallabi",
-    "?from=Mirpur%2011",
-    "?from=23.81%2C90.36",
+    "?from=Sample%20Town",
+    "?from=12.34%2C56.78",
     "?toString=x",
   ])
     expect(parseSearch(spec, search), search).toBeNull();
   // A value no param refuses on its own is still refused when it looks like a position.
-  expect(parseSearch({ any: (raw: string) => raw }, "?any=23.8")).toBeNull();
+  expect(parseSearch({ any: (raw: string) => raw }, "?any=12.3")).toBeNull();
   expect(parseSearch({ any: (raw: string) => raw }, "?any=word")).toEqual({ any: "word" });
 });
 

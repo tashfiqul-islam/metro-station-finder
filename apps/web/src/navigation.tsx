@@ -4,7 +4,7 @@ import type { ComponentProps, ReactElement } from "react";
 import { looksLikePosition } from "./privacy";
 
 /**
- * Client-side navigation on the History API, no library (METRO-159, METRO-169, ADR-0027). The Navigation API is
+ * Client-side navigation on the History API, no library (METRO-159, METRO-169, ADR-0028). The Navigation API is
  * Baseline only since 2026 and the app supports Safari 16.4, so it is not used. The URL is the state: it is read
  * from `location`, changed by `navigate` (and `Link`) or by the browser's Back and Forward (`popstate`). The page
  * also counts its navigations, so a screen can tell the first load from an arrival.
