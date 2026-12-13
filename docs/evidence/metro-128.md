@@ -49,10 +49,10 @@ Expected change: shard 1/3 gains one `vite build`, preview start and about 12 s 
 
 Quality run 49084317800 on `c491478`, attempts 1, 2 and 3 (reruns of the same run; all green, `Quality gates` included). In each attempt only `Build and smoke (1/3)` ran the step `Run the web-vitals lab spec alone`; shards 2/3 and 3/3 skipped it. Each log shows `Running 3 tests using 1 worker` and `3 passed`. The real check is the test that reports a CLS of 0.0000 and an LCP under 2,500 ms; the two controls fail on purpose (delayed script LCP above 2,500 ms, inserted block CLS above 0.1).
 
-| Attempt | Job `Build and smoke (1/3)` (job id) | Lab step               | Real check LCP / CLS | Controls: delayed script LCP, late block CLS | Build 1/3 job | Slowest WebKit shard        |
-| ------- | ------------------------------------ | ---------------------- | -------------------- | -------------------------------------------- | ------------- | --------------------------- |
-| 1       | 150986206000                         | 14 s (12.8 s of tests) | 440 ms / 0.0000      | 3436 ms, 0.1295                              | 134 s         | 312 s (35 percent of 900 s) |
-| 2       | 150988019580                         | 13 s (12.6 s of tests) | 424 ms / 0.0000      | 3416 ms, 0.1295                              | 158 s         | 289 s (32 percent)          |
-| 3       | 150989662641                         | 13 s (12.7 s of tests) | 440 ms / 0.0000      | 3420 ms, 0.1295                              | 136 s         | 261 s (29 percent)          |
+| Attempt | `Build and smoke (1/3)`: job id, duration | Lab step               | Real check LCP / CLS | Controls: delayed script LCP, late block CLS | Slowest WebKit shard        |
+| ------- | ----------------------------------------- | ---------------------- | -------------------- | -------------------------------------------- | --------------------------- |
+| 1       | 150986206000, 134 s                       | 14 s (12.8 s of tests) | 440 ms / 0.0000      | 3436 ms, 0.1295                              | 312 s (35 percent of 900 s) |
+| 2       | 150988019580, 158 s                       | 13 s (12.6 s of tests) | 424 ms / 0.0000      | 3416 ms, 0.1295                              | 289 s (32 percent)          |
+| 3       | 150989662641, 136 s                       | 13 s (12.7 s of tests) | 440 ms / 0.0000      | 3420 ms, 0.1295                              | 261 s (29 percent)          |
 
-Against the base (152 s for `Build and smoke 1/3`, 343 s for the longest job), shard 1/3 did not get slower and no job passed 38 percent of its timeout; the LCP of the real check is about 6 times under the 2,500 ms limit. Three runs are a sample, not a distribution.
+`Build and smoke (1/3)` took 134, 158 and 136 s against 152 s on the base (run 49081525859), within run-to-run spread. This covers only the two jobs read for these attempts: `Build and smoke (1/3)` stayed at most 158 s of its 600 s timeout (26 percent) and the slowest WebKit shard at most 312 s of 900 s (35 percent); the other jobs of these attempts were not read (the base's longest job was `Smoke mobile-chrome 2/2`, 343 s, 38 percent). The LCP of the real check is about 6 times under the 2,500 ms limit. Three runs are a sample, not a distribution.
