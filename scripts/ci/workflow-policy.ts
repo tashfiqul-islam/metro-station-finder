@@ -529,7 +529,13 @@ export function smokeProjectViolations(workflow: ParsedWorkflow, configText: str
     found.push(`${workflow.file}: smoke install step does not install "$BROWSERS"`);
   if (envOf(install, "BROWSERS") !== "${{ matrix.browsers }}")
     found.push(`${workflow.file}: smoke install step BROWSERS is not the matrix browsers`);
-  for (const id of ["build", "smoke"]) found.push(...shardRunViolations(workflow, id));
+  for (const id of ["build", "smoke"]) {
+    // A failed shard must not cancel its siblings: their results are the rest of the evidence.
+    const strategy = workflow.jobs[id]?.["strategy"];
+    if (!isRecord(strategy) || strategy["fail-fast"] !== false)
+      found.push(`${workflow.file}: job ${id} matrix does not set fail-fast: false`);
+    found.push(...shardRunViolations(workflow, id));
+  }
   for (const id of ["build", "smoke"]) {
     const job = workflow.jobs[id] ?? {};
     if (isDisabled(job["if"])) found.push(`${workflow.file}: job ${id} is switched off`);

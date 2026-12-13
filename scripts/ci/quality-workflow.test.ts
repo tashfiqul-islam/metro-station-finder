@@ -166,10 +166,27 @@ test("METRO-168 the shard check flags a missing, duplicated, malformed or uneven
     ]);
   }
   const unsharded = cloneQuality();
-  delete job(unsharded, "build")["strategy"];
+  job(unsharded, "build")["strategy"] = { "fail-fast": false };
   expect(smokeProjectViolations(unsharded, config)).toEqual([
     `${where} chromium has a shard that is not "k/N"`,
   ]);
+});
+
+test("METRO-168 a failed shard never cancels the other shards: both matrices set fail-fast false", () => {
+  for (const id of ["build", "smoke"]) {
+    const strategy = job(quality, id)["strategy"];
+    expect(isRecord(strategy) ? strategy["fail-fast"] : undefined, id).toBe(false);
+    for (const value of [undefined, true, "false"]) {
+      const copy = cloneQuality();
+      const changed = job(copy, id)["strategy"];
+      if (!isRecord(changed)) throw new Error("strategy is not an object");
+      if (value === undefined) delete changed["fail-fast"];
+      else changed["fail-fast"] = value;
+      expect(smokeProjectViolations(copy, config), `${id} ${String(value)}`).toEqual([
+        `quality.yml: job ${id} matrix does not set fail-fast: false`,
+      ]);
+    }
+  }
 });
 
 test("METRO-168 both smoke run steps pass the matrix shard and keep the printed shuffle seed", () => {
