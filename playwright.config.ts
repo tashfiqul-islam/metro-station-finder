@@ -70,3 +70,4 @@ export default defineConfig({
     gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
   },
 });
+// METRO-183 experiment: baseline measurement, no behaviour change.
