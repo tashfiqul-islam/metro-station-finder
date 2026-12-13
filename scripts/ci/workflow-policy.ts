@@ -595,7 +595,7 @@ const checkoutStepRule: StepRule = (step, uses, here, found) => {
  */
 export function checkoutCredentialViolations(
   workflows: ParsedWorkflow[],
-  readAction: ReadAction = () => null,
+  readAction: ReadAction,
   allowlist: Readonly<Record<string, string>> = CHECKOUT_CREDENTIAL_ALLOWLIST,
 ): string[] {
   const found: string[] = [];
