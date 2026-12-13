@@ -114,8 +114,11 @@ test("METRO-35 the repository bunfig randomizes without a fixed seed, so the ord
 test("METRO-35 CI runs the browser smoke in shuffled order", async () => {
   const workflow = await readFile(resolve(".github/workflows/quality.yml"), "utf8");
   // METRO-90: one chromium run in the build job and one run per matrix leg in the smoke job.
+  // METRO-168: both runs are sharded; each shard shuffles and prints its own seed.
   expect(
-    workflow.match(/run: bun run smoke -- --shuffle --project=(?:chromium|"\$PROJECT")\s*$/gmu),
+    workflow.match(
+      /run: bun run smoke -- --shuffle --project=(?:chromium|"\$PROJECT") --shard="\$SHARD"\s*$/gmu,
+    ),
   ).toHaveLength(2);
   expect(workflow).not.toMatch(/run: bun run smoke(?! -- --shuffle)/u);
 });

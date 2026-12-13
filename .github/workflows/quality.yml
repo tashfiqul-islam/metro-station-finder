@@ -87,12 +87,18 @@ jobs:
     name: Build and smoke
     # METRO-90: the four Playwright projects run in parallel, one runner each (this job is Chromium; `smoke`
     # below is Firefox, WebKit and the mobile viewport). Its setup steps must match `smoke`: a test compares them.
+    # METRO-168: each project is split into Playwright shards (`--shard k/N`), one runner per shard; a test checks
+    # that every project's shards are exactly 1/N to N/N. Shard counts follow the measured smoke time per project.
     needs: [changes]
     if: ${{ needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/3", "2/3", "3/3"]
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -181,13 +187,16 @@ jobs:
       - name: Build the application
         run: bun run build
       - name: Run browser smoke tests
-        # --shuffle picks a seed and prints it ("shuffle seed N"); reproduce with `bun run smoke -- --shuffle N`.
-        run: bun run smoke -- --shuffle --project=chromium
+        # --shuffle picks a seed per shard and prints it ("shard k of N, shuffle seed S"); reproduce with
+        # `bun run smoke -- --shuffle S --project=chromium --shard=k/N`. The shard split does not depend on the seed.
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: bun run smoke -- --shuffle --project=chromium --shard="$SHARD"
       - name: Upload Playwright report and traces
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report-chromium
+          name: playwright-report-chromium-${{ strategy.job-index }}
           path: |
             playwright-report/
             test-results/
@@ -195,7 +204,7 @@ jobs:
       - name: Check the bundle budget
         run: bun run bundle:check
   smoke:
-    name: Smoke ${{ matrix.project }}
+    name: Smoke ${{ matrix.project }} ${{ matrix.shard }}
     needs: [changes]
     if: ${{ needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
@@ -206,13 +215,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - project: firefox
-            browsers: firefox
-          - project: webkit
-            browsers: webkit
+          - { project: firefox, browsers: firefox, shard: "1/3" }
+          - { project: firefox, browsers: firefox, shard: "2/3" }
+          - { project: firefox, browsers: firefox, shard: "3/3" }
+          - { project: webkit, browsers: webkit, shard: "1/4" }
+          - { project: webkit, browsers: webkit, shard: "2/4" }
+          - { project: webkit, browsers: webkit, shard: "3/4" }
+          - { project: webkit, browsers: webkit, shard: "4/4" }
           # The Pixel 7 viewport runs in Chromium.
-          - project: mobile-chrome
-            browsers: chromium
+          - { project: mobile-chrome, browsers: chromium, shard: "1/2" }
+          - { project: mobile-chrome, browsers: chromium, shard: "2/2" }
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -303,15 +315,17 @@ jobs:
       - name: Build the application
         run: bun run build
       - name: Run browser smoke tests
-        # --shuffle picks a seed and prints it ("shuffle seed N"); reproduce with `bun run smoke -- --shuffle N`.
+        # --shuffle picks a seed per shard and prints it ("shard k of N, shuffle seed S"); reproduce with
+        # `bun run smoke -- --shuffle S --project=<project> --shard=k/N`. The shard split does not depend on the seed.
         env:
           PROJECT: ${{ matrix.project }}
-        run: bun run smoke -- --shuffle --project="$PROJECT"
+          SHARD: ${{ matrix.shard }}
+        run: bun run smoke -- --shuffle --project="$PROJECT" --shard="$SHARD"
       - name: Upload Playwright report and traces
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report-${{ matrix.project }}
+          name: playwright-report-${{ matrix.project }}-${{ strategy.job-index }}
           path: |
             playwright-report/
             test-results/

@@ -27,6 +27,8 @@ Run ids (newest first): 42010765013, 42009477347, 41988900500, 41988456309, 4198
 
 ## Decision on sharding
 
+> Superseded: METRO-90 split the smoke into one runner per Playwright project, and METRO-168 (2026-12) split each project into Playwright shards after WebKit smoke reached 10 to 13 minutes; its pull request holds the new baseline and the before and after times.
+
 No job dominates, so no sharding or browser matrix is proposed.
 
 - The `Quality gates` aggregate needs `changes`, `checks`, `build` and `security`. The `Cloudflare preview` job is outside that aggregate, so it is not on the gate path.
