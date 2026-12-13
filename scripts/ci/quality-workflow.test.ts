@@ -14,6 +14,7 @@ import {
   smokeShards,
   toParsedWorkflow,
   uncredentialedMiseCacheViolations,
+  vitalsLabViolations,
   type DriftOptions,
   type ParsedWorkflow,
 } from "./workflow-policy";
@@ -36,7 +37,8 @@ const DRIFT_IDENTICAL = [
 const DRIFT: DriftOptions = {
   identical: DRIFT_IDENTICAL,
   // The bundle budget is checked once, by the Chromium job, because the bundle does not depend on the browser.
-  onlyIn: { build: ["Check the bundle budget"] },
+  // METRO-128: the lab spec runs once per CI run, in one build shard.
+  onlyIn: { build: ["Check the bundle budget", "Run the web-vitals lab spec alone"] },
 };
 
 function job(workflow: ParsedWorkflow, id: string): Record<string, unknown> {
@@ -119,7 +121,13 @@ test("METRO-90 Quality gates and the preview wait for the parallel smoke job", (
 });
 
 test("METRO-90 the smoke runs every Playwright project, in the build job or the smoke matrix", () => {
-  expect(playwrightProjects(config)).toEqual(["chromium", "firefox", "webkit", "mobile-chrome"]);
+  expect(playwrightProjects(config)).toEqual([
+    "chromium",
+    "firefox",
+    "webkit",
+    "mobile-chrome",
+    "vitals-lab",
+  ]);
   expect(smokeProjectViolations(quality, config)).toEqual([]);
 });
 
@@ -222,6 +230,120 @@ test("METRO-168 each shard uploads its failure report under its own artifact nam
   }
 });
 
+const LAB_STEP = "Run the web-vitals lab spec alone";
+
+test("METRO-128 the lab spec runs once per CI run, alone, in the Chromium job after its smoke", () => {
+  expect(vitalsLabViolations(quality, config)).toEqual([]);
+  const step = stepNamed(quality, "build", LAB_STEP);
+  expect(textOf(step["run"])).toBe("bun run smoke -- --shuffle --vitals-lab");
+  // Not a project `dependencies` entry: a failed Chromium shard would skip the lab spec. `!cancelled()` runs it anyway.
+  expect(step["if"]).toBe("${{ !cancelled() && matrix.shard == '1/3' }}");
+  const names = stepsOf(job(quality, "build")).map((entry) => entry["name"]);
+  expect(names.indexOf(LAB_STEP)).toBe(names.indexOf("Run browser smoke tests") + 1);
+  // The three Chromium shards still cover every other test, and the lab step is not a smoke shard of its own.
+  expect(smokeShards(quality).get("chromium")).toEqual(["1/3", "2/3", "3/3"]);
+  expect(smokeShards(quality).has("vitals-lab")).toBe(false);
+});
+
+test("METRO-128 the lab step check flags a missing, repeated, unbounded or misplaced lab step", () => {
+  const where = "quality.yml: the web-vitals lab step";
+  const set = (change: (step: Record<string, unknown>) => void): string[] => {
+    const copy = cloneQuality();
+    change(stepNamed(copy, "build", LAB_STEP));
+    return vitalsLabViolations(copy, config);
+  };
+  const missing = cloneQuality();
+  const buildSteps = job(missing, "build")["steps"];
+  if (!Array.isArray(buildSteps)) throw new Error("steps is not a list");
+  buildSteps.splice(
+    buildSteps.findIndex((entry) => isRecord(entry) && entry["name"] === LAB_STEP),
+    1,
+  );
+  expect(vitalsLabViolations(missing, config)).toEqual([
+    `${where} must appear exactly once, found 0`,
+  ]);
+  const twice = withExtraStep("smoke", structuredClone(stepNamed(quality, "build", LAB_STEP)));
+  expect(vitalsLabViolations(twice, config)).toEqual([
+    `${where} must appear exactly once, found 2`,
+  ]);
+  // The `if` is exactly `!cancelled() && matrix.shard == '<shard>'` and the shard is in the matrix once: an `||`,
+  // a trailing `&& false`, `always()`, `!=`, no shard or no `if` all run it in every shard, in none, or never.
+  const shape = `${where} must have if: \${{ !cancelled() && matrix.shard == '<shard>' }}`;
+  for (const condition of [
+    "${{ !cancelled() }}",
+    "${{ matrix.shard == '1/3' }}",
+    "${{ !cancelled() || matrix.shard == '1/3' }}",
+    "${{ !cancelled() && matrix.shard == '1/3' && false }}",
+    "${{ always() && matrix.shard == '1/3' }}",
+    "${{ !cancelled() && matrix.shard != '1/3' }}",
+    "!cancelled() && matrix.shard == '1/3'",
+  ]) {
+    expect(
+      set((step) => (step["if"] = condition)),
+      condition,
+    ).toEqual([shape]);
+  }
+  expect(set((step) => delete step["if"])).toEqual([shape]);
+  expect(set((step) => (step["if"] = "${{ !cancelled() && matrix.shard == '1/9' }}"))).toEqual([
+    `${where} names shard 1/9, which is not in the build matrix exactly once`,
+  ]);
+  // It runs `bun run smoke`, not some other command that mentions the flag.
+  expect(set((step) => (step["run"] = "echo bun run smoke -- --shuffle --vitals-lab"))).toEqual([
+    `${where} must run bun run smoke`,
+  ]);
+  // One plain command: a chain or a list would let a failure of the lab run be swallowed.
+  for (const tail of [
+    " || true",
+    "; true",
+    " && true",
+    " | cat",
+    " &",
+    "\ntrue",
+    " $(true)",
+    " > /dev/null",
+  ]) {
+    expect(
+      set((step) => (step["run"] = `bun run smoke -- --shuffle --vitals-lab${tail}`)),
+      tail,
+    ).toEqual([
+      `${where} must be one plain command (no ||, &&, ;, |, &, redirect or substitution)`,
+    ]);
+  }
+  // Its own run: no project, shard or worker count of its own, and a failure is never swallowed.
+  for (const flag of ["--project=chromium", "--shard=1/3", "--workers=4"]) {
+    expect(
+      set((step) => (step["run"] = `bun run smoke -- --shuffle --vitals-lab ${flag}`)),
+      flag,
+    ).toEqual([`${where} must not pass --project, --shard or --workers`]);
+  }
+  expect(set((step) => (step["continue-on-error"] = true))).toEqual([
+    `${where} must not continue on error`,
+  ]);
+  // In the Chromium job, after the smoke step it follows.
+  const moved = cloneQuality();
+  const moveSteps = job(moved, "build")["steps"];
+  if (!Array.isArray(moveSteps)) throw new Error("steps is not a list");
+  const index = moveSteps.findIndex((entry) => isRecord(entry) && entry["name"] === LAB_STEP);
+  moveSteps.unshift(moveSteps.splice(index, 1).at(0) as unknown);
+  expect(vitalsLabViolations(moved, config)).toEqual([
+    `${where} does not run after the Chromium smoke step`,
+  ]);
+  const elsewhere = cloneQuality();
+  const smokeSteps = job(elsewhere, "smoke")["steps"];
+  if (!Array.isArray(smokeSteps)) throw new Error("steps is not a list");
+  smokeSteps.push(structuredClone(stepNamed(quality, "build", LAB_STEP)));
+  const buildOnly = job(elsewhere, "build")["steps"];
+  if (!Array.isArray(buildOnly)) throw new Error("steps is not a list");
+  buildOnly.splice(
+    buildOnly.findIndex((entry) => isRecord(entry) && entry["name"] === LAB_STEP),
+    1,
+  );
+  expect(vitalsLabViolations(elsewhere, config)).toEqual([`${where} is in job smoke, not build`]);
+  expect(
+    vitalsLabViolations(quality, config.replace('name: "vitals-lab"', 'name: "other"')),
+  ).toEqual(["quality.yml: the Playwright config has no vitals-lab project"]);
+});
+
 test("METRO-90 the smoke check flags a dropped project, an unknown one and a wrong browser", () => {
   const dropped = cloneQuality();
   const include = matrixInclude(dropped);
@@ -294,6 +416,7 @@ test("METRO-90 the setup check flags a changed pin, changed run text and an unli
   ]);
   // The bundle check is allowed only in build; without the allow-list it is a drift.
   expect(setupDriftViolations(quality, "build", "smoke", { identical: DRIFT_IDENTICAL })).toEqual([
+    'quality.yml: step "Run the web-vitals lab spec alone" is only in build',
     'quality.yml: step "Check the bundle budget" is only in build',
   ]);
   // A tail step dropped from build (the report upload) is reported as only in smoke.

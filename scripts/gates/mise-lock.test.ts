@@ -57,11 +57,17 @@ test("METRO-45 every workflow that uses jdx/mise-action installs tools in locked
 test("METRO-45 every mise-action pins the mise version that wrote the lock", async () => {
   const lock = await readFile(resolve("mise.lock"), "utf8");
   expect(lock).toContain("lockfile_version = 3");
+  // mise.toml min_version is the one place the version is written; Renovate moves it with every workflow input
+  // (scripts/policy/renovate-config.test.ts), so no literal here goes stale.
+  const minVersion = /^min_version = "([^"]+)"/mu.exec(
+    await readFile(resolve("mise.toml"), "utf8"),
+  );
+  expect(minVersion?.[1]).toMatch(/^\d{4}\.\d+\.\d+$/u);
   const dir = resolve(".github/workflows");
   for (const file of await readdir(dir)) {
     const text = await readFile(join(dir, file), "utf8");
     for (const match of text.matchAll(/jdx\/mise-action@[^\n]*\n\s+with:\n\s+version: (\S+)/gu))
-      expect(match[1]).toBe("2026.10.25");
+      expect(match[1]).toBe(minVersion?.[1]);
   }
 });
 
@@ -354,6 +360,24 @@ test("METRO-45 rejects mise.toml without the lockfile setting", async () => {
   await withFixture({ "mise.toml": (s) => s.replace("lockfile = true\n", "") }, async (root) => {
     await expectRejection(validateConfiguration(root), "settings.lockfile");
   });
+});
+
+test("METRO-182 rejects mise.toml without tool_config.locked (plain mise install must stay locked)", async () => {
+  await withFixture(
+    { "mise.toml": (s) => s.replace(/\[tool_config\]\nlocked = true\n\n/u, "") },
+    async (root) => {
+      await expectRejection(validateConfiguration(root), "tool_config.locked");
+    },
+  );
+});
+
+test("METRO-182 rejects mise.toml without a hard min_version", async () => {
+  await withFixture(
+    { "mise.toml": (s) => s.replace(/^min_version = [^\r\n]+\r?\n/mu, "") },
+    async (root) => {
+      await expectRejection(validateConfiguration(root), "min_version");
+    },
+  );
 });
 
 test("METRO-45 rejects mise.toml that does not lock both supported platforms", async () => {

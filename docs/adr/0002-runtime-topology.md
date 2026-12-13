@@ -36,4 +36,8 @@ Before this change the web app and the Worker ran as separate servers (Vite on 5
 ## Confirmation
 
 - Layering: `apps-never-import-each-other` in `.dependency-cruiser.mts`, proven red by `scripts/policy/layering.test.ts`, run by `bun run imports:check`.
-- Runtime shape: `apps/api/src/index.test.ts` (route contract), `e2e/` smoke against `vite preview` in workerd, and `bun run bundle:check` (client budget, CI build job; not in `check`). Wrangler, compatibility date and dev-server behaviour have no dedicated test.
+- Runtime shape: `apps/api/src/index.test.ts` (route contract), `e2e/` smoke against `vite preview` in workerd, and `bun run bundle:check` (client budget, CI build job; not in `check`). Wrangler and dev-server behaviour have no dedicated test; the compatibility date has `scripts/policy/compatibility-date.test.ts` (amendment below).
+
+## Amendment 2026-12-13 (planning#182): compatibility date 2026-12-01
+
+`compatibility_date` moves from `2026-10-30` to `2026-12-01`, the build date of the oldest workerd that `bun.lock` installs (1.20261201.1, nested under the Cloudflare Vite plugin's wrangler; wrangler and the Vitest plugin resolve 1.20261207.1). It supersedes only the sentence "`compatibility_date` is `2026-10-30`" above. A policy test now fails when the date is newer than the oldest installed workerd, the case that crashed the plugin on `2026-11-02`. The nine flags that become default in that window were read from Cloudflare's compatibility-flags source (Web-verified 2026-12-13); none changes a behaviour this Worker relies on, and the flag table is in the pull request that made the change. Re-do that review at the next bump.

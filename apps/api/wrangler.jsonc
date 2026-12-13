@@ -2,7 +2,7 @@
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "metro-scaffold",
   "main": "src/index.ts",
-  "compatibility_date": "2026-10-30",
+  "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "send_metrics": false,
   // Production and preview each set every observability key explicitly instead of relying on inheritance

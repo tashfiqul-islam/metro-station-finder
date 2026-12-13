@@ -110,3 +110,36 @@ test("METRO-56 the root tsconfig.base.json holds compiler options only", async (
   const base = await readConfig(join(root, "tsconfig.base.json"));
   expect(Object.keys(base)).toEqual(["compilerOptions"]);
 });
+
+async function configLists(file: string): Promise<{ include: string[]; exclude: string[] }> {
+  const parsed: unknown = JSON.parse(await readFile(join(root, file), "utf8"));
+  if (!isRecord(parsed)) throw new Error(`${file} is not an object`);
+  const list = (key: string): string[] => {
+    const value = parsed[key];
+    if (!Array.isArray(value)) throw new Error(`${file} has no ${key} list`);
+    return (value as unknown[]).map(String);
+  };
+  return { include: list("include"), exclude: list("exclude") };
+}
+
+test("METRO-182 every tsconfig.test.json include glob still matches a file after its excludes", async () => {
+  const { include, exclude } = await configLists("tsconfig.test.json");
+  const excluders = exclude.map((glob) => new Bun.Glob(glob));
+  for (const glob of include) {
+    const kept: string[] = [];
+    for await (const file of new Bun.Glob(glob).scan({ cwd: root, onlyFiles: true }))
+      if (!excluders.some((excluder) => excluder.match(file.replaceAll("\\", "/"))))
+        kept.push(file);
+    expect(kept.length, glob).toBeGreaterThan(0);
+  }
+});
+
+test("METRO-182 the gate files tsconfig.test.json checks are exactly those scripts/tsconfig.json excludes", async () => {
+  const tests = await configLists("tsconfig.test.json");
+  const scripts = await configLists("scripts/tsconfig.json");
+  const checkedHere = tests.include.filter((glob) => glob.startsWith("scripts/gates/"));
+  const excludedThere = scripts.exclude
+    .filter((glob) => glob.startsWith("./gates/"))
+    .map((glob) => glob.replace("./", "scripts/"));
+  expect(new Set(checkedHere)).toEqual(new Set(excludedThere));
+});

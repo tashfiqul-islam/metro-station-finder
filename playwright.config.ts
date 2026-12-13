@@ -4,15 +4,28 @@ import { smokePort } from "./scripts/smoke/smoke-port.ts";
 
 // METRO-130: `bun run smoke` (scripts/smoke/smoke.ts) resolves a free port and exports it as SMOKE_PORT; 4173 is the fallback.
 const origin = `http://127.0.0.1:${smokePort(process.env)}`;
-// The lab web-vitals spec runs on Chromium only (METRO-44 part C): see docs/evidence/metro-44c.md.
+// The lab web-vitals spec runs on Chromium only (METRO-44 part C): see docs/evidence/metro-44c.md. It measures LCP,
+// so no other test may share its CPU (METRO-128): it is the `vitals-lab` project below, in its own invocation
+// (`SMOKE_VITALS_LAB=1`, set by scripts/smoke/smoke-port.ts), and every other project ignores it.
 // The brand-asset regeneration check needs Chromium to rasterise (METRO-107).
-const chromiumOnly = ["**/web-vitals-lab.e2e.ts", "**/brand-assets.e2e.ts"];
+const vitalsLabSpec = "**/web-vitals-lab.e2e.ts";
+const chromiumOnly = [vitalsLabSpec, "**/brand-assets.e2e.ts"];
 const projects = [
-  { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+  { name: "chromium", testIgnore: vitalsLabSpec, use: { ...devices["Desktop Chrome"] } },
   { name: "firefox", testIgnore: chromiumOnly, use: { ...devices["Desktop Firefox"] } },
   { name: "webkit", testIgnore: chromiumOnly, use: { ...devices["Desktop Safari"] } },
   { name: "mobile-chrome", testIgnore: chromiumOnly, use: { ...devices["Pixel 7"] } },
 ];
+const labRun = process.env["SMOKE_VITALS_LAB"] === "1";
+const onCi = ["true", "1"].includes(process.env["CI"] ?? "");
+// One worker: its three tests never overlap either. Its results and report sit under the main run's folders, so a
+// main run that failed keeps its traces when the lab run follows (Playwright empties its own output folders).
+const vitalsLab = {
+  name: "vitals-lab",
+  testMatch: vitalsLabSpec,
+  workers: 1,
+  use: { ...devices["Desktop Chrome"] },
+};
 
 // Locally `bun run smoke` exercises Chromium; CI sets CI=true and runs every project.
 export default defineConfig({
@@ -23,8 +36,15 @@ export default defineConfig({
   retries: 0,
   fullyParallel: true,
   forbidOnly: true,
-  reporter: [["list"], ["html", { open: "never", outputFolder: "playwright-report" }]],
-  outputDir: "test-results",
+  // On GitHub Actions: failure annotations on the pull request, plus the HTML report the workflows upload.
+  reporter: [
+    [onCi ? "github" : "list"],
+    [
+      "html",
+      { open: "never", outputFolder: labRun ? "playwright-report/lab" : "playwright-report" },
+    ],
+  ],
+  outputDir: labRun ? "test-results/lab" : "test-results",
   // Service workers are blocked unless a spec opts in with `test.use({ serviceWorkers: "allow" })` (METRO-106,
   // `e2e/offline-shell.e2e.ts` and the lab web-vitals spec): a registered worker after idle would add requests
   // to journeys that assert exact request lists, and would carry state between tests of one context.
@@ -34,7 +54,7 @@ export default defineConfig({
     screenshot: "only-on-failure",
     serviceWorkers: "block",
   },
-  projects: ["true", "1"].includes(process.env["CI"] ?? "") ? projects : projects.slice(0, 1),
+  projects: labRun ? [vitalsLab] : onCi ? projects : projects.slice(0, 1),
   webServer: {
     // The built app, served by `vite preview` with the Worker running in workerd. The web app is rebuilt
     // first with the fake key below (METRO-88): the key is compiled in, and `bun run build` has none. A

@@ -8,6 +8,7 @@ import {
   DEFAULT_SMOKE_PORT,
   freePort,
   parsePort,
+  planSmokeRuns,
   portOf,
   resolveSmokePort,
   runSmoke,
@@ -34,9 +35,19 @@ async function fakeCli(dir: string): Promise<string> {
   const cli = join(dir, "cli.mjs");
   await writeFile(
     cli,
-    `const mode = process.argv[3];
+    `import { appendFileSync } from "node:fs";
+const mode = process.argv[3];
 if (mode === "--hang") setInterval(() => {}, 1000);
-else process.exit(process.argv[2] === "test" && mode === "--x" && process.env.SMOKE_PORT === "4999" ? 0 : 3);`,
+else if (mode === "--log-hang") {
+  // METRO-128: records the run, then hangs until the parent forwards a signal.
+  appendFileSync(process.env.METRO_SMOKE_LOG, "lab=" + process.env.SMOKE_VITALS_LAB + "\\n");
+  setInterval(() => {}, 1000);
+} else if (mode === "--log") {
+  // METRO-128: records each run (its arguments and whether it is the lab run); the main run fails with 4.
+  const lab = process.env.SMOKE_VITALS_LAB;
+  appendFileSync(process.env.METRO_SMOKE_LOG, process.argv.slice(4).join(" ") + " lab=" + lab + "\\n");
+  process.exit(lab === "1" ? 0 : Number(process.env.METRO_MAIN_EXIT));
+} else process.exit(process.argv[2] === "test" && mode === "--x" && process.env.SMOKE_PORT === "4999" ? 0 : 3);`,
   );
   return cli;
 }
@@ -128,8 +139,9 @@ test("METRO-130 runSmoke forwards SIGTERM and SIGINT to the child, waits for it 
       }
       await new Promise((resolve) => setTimeout(resolve, 500));
       process.emit(signal);
-      // The child was killed by the forwarded signal, so the run ends (it would hang for good otherwise).
-      expect(await run).toBe(1);
+      // The child was killed by the forwarded signal, so the run ends (it would hang for good otherwise) with the
+      // conventional exit code of that signal: 128 plus its number (METRO-128).
+      expect(await run).toBe(signal === "SIGTERM" ? 143 : 130);
     }
     expect([process.listenerCount("SIGTERM"), process.listenerCount("SIGINT")]).toEqual(before);
   } finally {
@@ -181,5 +193,157 @@ test("METRO-130 playwright.config.ts builds its origin from SMOKE_PORT", async (
   } finally {
     if (saved === undefined) delete process.env["SMOKE_PORT"];
     else process.env["SMOKE_PORT"] = saved;
+  }
+});
+
+const mainRun = (args: string[]) => ({ args, lab: false });
+const labRun = (args: string[]) => ({ args, lab: true });
+
+test("METRO-128 planSmokeRuns adds the lab run to a full run and to nothing else", () => {
+  // A full run (no project, shard or file filter) is the main run, then the lab spec alone.
+  expect(planSmokeRuns([])).toEqual([mainRun([]), labRun([])]);
+  expect(planSmokeRuns(["--shuffle"])).toEqual([mainRun(["--shuffle"]), labRun(["--shuffle"])]);
+  expect(planSmokeRuns(["--shuffle", "123"])).toEqual([
+    mainRun(["--shuffle", "123"]),
+    labRun(["--shuffle", "123"]),
+  ]);
+  // A subset is only the main run: CI shards must not each repeat the lab spec.
+  for (const subset of [
+    ["--project=chromium"],
+    ["--project", "chromium"],
+    ["--shuffle", "--project=firefox", "--shard=1/3"],
+    ["--shard=2/3"],
+    ["e2e/navigation.e2e.ts"],
+    // Any filter is a subset, in either spelling.
+    ["--grep=theme"],
+    ["--grep", "theme"],
+    ["-g", "theme"],
+    ["--grep-invert=theme"],
+    ["-G=theme"],
+    ["--tag=@smoke"],
+    ["--only-changed"],
+    ["--last-failed"],
+    ["--test-list=tests.txt"],
+    ["--test-list", "tests.txt"],
+    ["--test-list-invert=tests.txt"],
+  ]) {
+    expect(planSmokeRuns(subset), subset.join(" ")).toEqual([mainRun(subset)]);
+  }
+  // The explicit flag is only the lab run, whatever else is passed, and is not forwarded to Playwright.
+  expect(planSmokeRuns(["--vitals-lab"])).toEqual([labRun([])]);
+  expect(planSmokeRuns(["--shuffle", "--vitals-lab", "--project=chromium"])).toEqual([
+    labRun(["--shuffle", "--project=chromium"]),
+  ]);
+  // The lab project or the lab spec file named directly is only the lab run, so it can be run locally by name.
+  for (const named of [
+    ["--project=vitals-lab"],
+    ["--project", "vitals-lab"],
+    ["e2e/web-vitals-lab.e2e.ts"],
+    ["--shuffle", "e2e\\web-vitals-lab.e2e.ts"],
+  ]) {
+    expect(planSmokeRuns(named), named.join(" ")).toEqual([labRun(named)]);
+  }
+});
+
+test("METRO-128 smokeMain runs the lab spec in its own run after the main run, even when the main run fails", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "metro-smoke-port-"));
+  const err = quietStderr();
+  try {
+    const cli = await fakeCli(dir);
+    const log = join(dir, "runs.log");
+    const read = async () => (await Bun.file(log).text()).trimEnd().split("\n");
+    const env = (main: number) => ({
+      ...process.env,
+      SMOKE_PORT: "4999",
+      METRO_SMOKE_LOG: log,
+      METRO_MAIN_EXIT: String(main),
+    });
+    expect(await smokeMain(["--log", "--shuffle"], env(0), cli, process.execPath)).toBe(0);
+    expect(await read()).toEqual(["--shuffle lab=0", "--shuffle lab=1"]);
+    await rm(log);
+    // The main run failed: the lab run still happens and the exit code is the failure.
+    expect(await smokeMain(["--log"], env(4), cli, process.execPath)).toBe(4);
+    expect(await read()).toEqual([" lab=0", " lab=1"]);
+    await rm(log);
+    // A subset is one run; the explicit flag is one lab run.
+    expect(await smokeMain(["--log", "--project=chromium"], env(0), cli, process.execPath)).toBe(0);
+    expect(await read()).toEqual(["--project=chromium lab=0"]);
+    await rm(log);
+    expect(await smokeMain(["--log", "--vitals-lab"], env(4), cli, process.execPath)).toBe(0);
+    expect(await read()).toEqual([" lab=1"]);
+  } finally {
+    err.mockRestore();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("METRO-128 an interrupted main run stops the plan: no lab run and the signal's exit code", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "metro-smoke-port-"));
+  const err = quietStderr();
+  try {
+    const cli = await fakeCli(dir);
+    for (const [signal, code] of [
+      ["SIGTERM", 143],
+      ["SIGINT", 130],
+    ] as const) {
+      const log = join(dir, `${signal}.log`);
+      const env = { ...process.env, SMOKE_PORT: "4999", METRO_SMOKE_LOG: log };
+      const before = process.listenerCount(signal);
+      const run = smokeMain(["--log-hang"], env, cli, process.execPath);
+      // The main child has started once it has written its line (its listener is then registered too).
+      while (!(await Bun.file(log).exists()) || process.listenerCount(signal) === before) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      process.emit(signal);
+      expect(await run).toBe(code);
+      // Only the main run happened.
+      expect((await Bun.file(log).text()).trimEnd()).toBe("lab=0");
+    }
+  } finally {
+    err.mockRestore();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+/** The config's projects as built for one environment; a distinct specifier gives each its own import. */
+async function configFor(ci: string, lab: string): Promise<Record<string, unknown>[]> {
+  const saved = { ci: process.env["CI"], lab: process.env["SMOKE_VITALS_LAB"] };
+  try {
+    process.env["CI"] = ci;
+    process.env["SMOKE_VITALS_LAB"] = lab;
+    const specifier = `../../playwright.config.ts?ci=${ci}&lab=${lab}`;
+    const loaded: unknown = await import(specifier);
+    const config = isRecord(loaded) ? loaded["default"] : undefined;
+    const projects = isRecord(config) ? config["projects"] : undefined;
+    if (!Array.isArray(projects)) throw new Error("the config has no projects");
+    return projects.filter(isRecord);
+  } finally {
+    for (const [key, value] of [
+      ["CI", saved.ci],
+      ["SMOKE_VITALS_LAB", saved.lab],
+    ] as const) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
+test("METRO-128 no project of a main run can run the lab spec, and the lab project runs nothing else on one worker", async () => {
+  const lab = "**/web-vitals-lab.e2e.ts";
+  for (const ci of ["true", "false"]) {
+    const projects = await configFor(ci, "0");
+    expect(projects.map((project) => project["name"])).toEqual(
+      ci === "true" ? ["chromium", "firefox", "webkit", "mobile-chrome"] : ["chromium"],
+    );
+    for (const project of projects)
+      expect([project["testIgnore"]].flat(), String(project["name"])).toContain(lab);
+  }
+  // The lab run is that one project, with or without CI, limited to one worker.
+  for (const ci of ["true", "false"]) {
+    const projects = await configFor(ci, "1");
+    expect(projects).toHaveLength(1);
+    expect(projects[0]?.["name"]).toBe("vitals-lab");
+    expect(projects[0]?.["testMatch"]).toBe(lab);
+    expect(projects[0]?.["workers"]).toBe(1);
   }
 });

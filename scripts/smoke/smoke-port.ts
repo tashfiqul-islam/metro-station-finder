@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import type { AddressInfo } from "node:net";
+import { constants } from "node:os";
 
 /** The port every smoke consumer used before METRO-130; still the fallback when nothing resolved one. */
 export const DEFAULT_SMOKE_PORT = 4173;
@@ -54,25 +55,34 @@ export async function resolveSmokePort(env: Env): Promise<number> {
   return raw === undefined || raw === "" ? freePort() : parsePort(raw);
 }
 
+/** How a smoke child ended: its exit code, and whether a signal (forwarded to it or its own) ended it. */
+export interface SmokeOutcome {
+  readonly code: number;
+  readonly interrupted: boolean;
+}
+
 /**
- * Runs `<runner> <cli> test ...args` with the resolved port in its environment; resolves with the exit code.
+ * Runs `<runner> <cli> test ...args` with the resolved port in its environment; resolves with how it ended.
  * SIGINT and SIGTERM are forwarded to the child, and the parent waits for it, so a killed parent does not
- * leave Playwright and its preview server running on the port.
+ * leave Playwright and its preview server running on the port. A run that ended from a signal is `interrupted`
+ * and its code is the conventional 128 plus the signal number (METRO-128: the caller then stops).
  */
-export async function runSmoke(
+export async function spawnSmoke(
   args: readonly string[],
   env: Env,
   cli: string,
   runner = "node",
-): Promise<number> {
+): Promise<SmokeOutcome> {
   const port = await resolveSmokePort(env);
   process.stderr.write(`smoke port ${port}\n`);
-  return new Promise<number>((resolve, reject) => {
+  return new Promise<SmokeOutcome>((resolve, reject) => {
     const child = spawn(runner, [cli, "test", ...args], {
       env: { ...env, SMOKE_PORT: String(port) },
       stdio: "inherit",
     });
+    let forwarded: NodeJS.Signals | undefined;
     const forward = (signal: NodeJS.Signals): void => {
+      forwarded = signal;
       child.kill(signal);
     };
     const onInt = (): void => {
@@ -91,11 +101,67 @@ export async function runSmoke(
       release();
       reject(error);
     });
-    child.once("close", (code) => {
+    child.once("close", (code, signal) => {
       release();
-      resolve(code ?? 1);
+      const ended = forwarded ?? signal;
+      resolve(
+        ended === null || ended === undefined
+          ? { code: code ?? 1, interrupted: false }
+          : { code: 128 + constants.signals[ended], interrupted: true },
+      );
     });
   });
+}
+
+/** `spawnSmoke`'s exit code alone. */
+export async function runSmoke(
+  args: readonly string[],
+  env: Env,
+  cli: string,
+  runner = "node",
+): Promise<number> {
+  return (await spawnSmoke(args, env, cli, runner)).code;
+}
+
+/** The flag that asks for the lab web-vitals run alone (the CI step); it is not passed on to Playwright. */
+export const LAB_FLAG = "--vitals-lab";
+
+export interface SmokeRun {
+  readonly args: readonly string[];
+  /** The lab web-vitals project only (`SMOKE_VITALS_LAB=1`), else every other project. */
+  readonly lab: boolean;
+}
+
+/** Playwright options and flags that choose which tests run; a run with one is a subset. */
+const FILTER_FLAG =
+  /^(?:--(?:project|shard|grep|grep-invert|tag|only-changed|last-failed|test-list|test-list-invert)|-[gG])(?:=|$)/u;
+
+/** An argument that names the lab project or the lab spec file. */
+function namesLab(arg: string): boolean {
+  return arg === "--project=vitals-lab" || arg === "vitals-lab" || arg.includes("web-vitals-lab");
+}
+
+/**
+ * METRO-128: the lab web-vitals spec measures LCP, so no other test may share its CPU. It is its own Playwright
+ * project in its own invocation (one worker). A full run is the main run, then the lab run. `--vitals-lab` (the
+ * CI step, once per CI run), `--project=vitals-lab` or the lab spec's path is only the lab run. A run narrowed by
+ * any other filter (`--project`, `--shard`, `--grep`, a test-file path) is only the main run, so the sharded CI
+ * jobs never repeat the lab spec.
+ * shortcut: a flag value in a separate token (`--reporter line`) reads as a file filter and skips the lab run;
+ * write `--reporter=line`. A shuffle seed in its own token is recognised.
+ */
+export function planSmokeRuns(args: readonly string[]): SmokeRun[] {
+  const rest = args.filter((arg) => arg !== LAB_FLAG);
+  if (rest.length < args.length || rest.some(namesLab)) return [{ args: rest, lab: true }];
+  const subset = rest.some(
+    (arg) => FILTER_FLAG.test(arg) || !(arg.startsWith("-") || /^\d+$/u.test(arg)),
+  );
+  return subset
+    ? [{ args: rest, lab: false }]
+    : [
+        { args: rest, lab: false },
+        { args: rest, lab: true },
+      ];
 }
 
 /** The CLI body: the exit code, with only a fixed message on stderr (anything else could carry a path or URL). */
@@ -106,7 +172,20 @@ export async function smokeMain(
   runner = "node",
 ): Promise<number> {
   try {
-    return await runSmoke(args, env, cli, runner);
+    // Every run happens, so a failed main run still leaves the lab verdict; the first failure is the exit code.
+    let code = 0;
+    for (const run of planSmokeRuns(args)) {
+      const result = await spawnSmoke(
+        run.args,
+        { ...env, SMOKE_VITALS_LAB: run.lab ? "1" : "0" },
+        cli,
+        runner,
+      );
+      // A signal (Ctrl-C, a CI cancel) ends the whole plan: the user asked to stop, so no lab run follows.
+      if (result.interrupted) return result.code;
+      code ||= result.code;
+    }
+    return code;
   } catch (error) {
     const known = error instanceof Error && error.message.startsWith("SMOKE_PORT must");
     process.stderr.write(`${known ? error.message : "the smoke run could not start"}\n`);
