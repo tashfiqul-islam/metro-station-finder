@@ -33,6 +33,12 @@ test("planning#171 the client builds for the browser matrix and the Worker keeps
   expect(workers.map(([, environment]) => environment.build.target)).toEqual(["es2026"]);
 });
 
+test("METRO-182 only the client emits the manifest bundle:check reads; the Worker build has none", () => {
+  expect(config.environments["client"]?.build.manifest).toBe(true);
+  const workers = Object.entries(config.environments).filter(([name]) => name !== "client");
+  expect(workers.map(([, environment]) => environment.build.manifest)).toEqual([false]);
+});
+
 /** Calls a plugin hook the way Vite does: a hook is a function or an object with a `handler`. */
 async function callHook(hook: unknown, self: object, ...args: unknown[]): Promise<unknown> {
   const handler: unknown =

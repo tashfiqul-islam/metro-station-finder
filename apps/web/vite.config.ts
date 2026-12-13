@@ -53,11 +53,11 @@ export default defineConfig({
     // METRO_SW_KILL=1 builds the worker that removes itself and its caches (the kill switch, ADR-0023).
     serviceWorkerPlugin({ bundle: bundleWorker, kill: process.env["METRO_SW_KILL"] === "1" }),
   ],
-  // The first-visit bundle budget reads dist/client/.vite/manifest.json (METRO-104, ADR-0020).
-  build: { manifest: true },
-  // The browser support matrix (ADR-0031), for the client only: a top-level target would be merged into the
-  // Worker environment's own target. CSS follows it, as build.cssTarget defaults to build.target.
-  environments: { client: { build: { target: BROWSER_TARGETS } } },
+  // Client only, like the browser matrix (ADR-0031): a top-level build option is merged into the Worker
+  // environment too, and a top-level target would replace the Worker's own. CSS follows the target, as
+  // build.cssTarget defaults to build.target. The manifest feeds the first-visit bundle budget, which reads
+  // dist/client/.vite/manifest.json (METRO-104, ADR-0020); the Worker build needs none.
+  environments: { client: { build: { target: BROWSER_TARGETS, manifest: true } } },
   server: { host: "127.0.0.1", port: 5173, strictPort: true },
   // METRO-130: SMOKE_PORT (set by scripts/smoke/smoke.ts) picks the preview port; strictPort makes a clash fail loudly.
   preview: { host: "127.0.0.1", port: smokePort(process.env), strictPort: true },
