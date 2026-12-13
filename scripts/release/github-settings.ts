@@ -17,12 +17,12 @@ export interface SettingsManifest {
   /**
    * `GET /repos/{r}/code-scanning/default-setup` `state`. Advanced setup (`.github/workflows/codeql.yml`, METRO-175)
    * owns code scanning, so default setup must stay off: both at once is a conflict. `analysis` is the proof that it
-   * works (METRO-184): the newest `tool` analysis on `branch` (`GET /repos/{r}/code-scanning/analyses`) must be at most
-   * `maxAgeDays` old. `branch` is the integration branch until cutover runbook section 3 step 4 (after the default-branch switch), then `main`.
+   * works (METRO-184): the newest `tool` analysis (`GET /repos/{r}/code-scanning/analyses`) on the default branch must be
+   * at most `maxAgeDays` old. While the default branch is still the legacy `master` the integration branch is read.
    */
   codeScanning: {
     state: "not-configured";
-    analysis: { tool: string; branch: string; maxAgeDays: number };
+    analysis: { tool: string; maxAgeDays: number };
   };
   /** `security_and_analysis.secret_scanning` of `GET /repos/{r}` is `enabled` */
   secretScanning: boolean;
@@ -45,7 +45,7 @@ export const EXPECTED_SETTINGS: SettingsManifest = {
   // 8 days covers the weekly schedule plus a day of slack.
   codeScanning: {
     state: "not-configured",
-    analysis: { tool: "CodeQL", branch: "feature/metro-rebuild", maxAgeDays: 8 },
+    analysis: { tool: "CodeQL", maxAgeDays: 8 },
   },
   secretScanning: true,
   secretScanningPushProtection: true,
@@ -142,6 +142,10 @@ function checkCodeScanning(
   );
 }
 
+/** The pre-cutover default branch carries no CodeQL analysis; the integration branch does until cutover runbook step 6.3. */
+const LEGACY_DEFAULT_BRANCH = "master";
+const INTEGRATION_BRANCH = "feature/metro-rebuild";
+
 /** A `created_at` this far ahead of the local clock is clock skew; beyond it the answer cannot be trusted. */
 const MAX_CLOCK_SKEW_DAYS = 5 / (24 * 60);
 
@@ -150,11 +154,24 @@ function checkCodeScanningAnalysis(
   lines: Lines,
   gh: GhRunner,
   base: string,
+  repository: Read,
   manifest: SettingsManifest,
   now: Date,
 ): void {
   const name = "code scanning analysis";
-  const { tool, branch, maxAgeDays } = manifest.codeScanning.analysis;
+  const { tool, maxAgeDays } = manifest.codeScanning.analysis;
+  if (!repository.ok) {
+    lines.push(verdict(false, name, `default_branch is unknown: ${unreadable(base, repository)}`));
+    return;
+  }
+  const defaultBranch = field(repository.body, "default_branch");
+  if (typeof defaultBranch !== "string" || !/^[A-Za-z0-9._/-]+$/u.test(defaultBranch)) {
+    lines.push(
+      verdict(false, name, `default_branch is not reported as a plain branch name by ${base}`),
+    );
+    return;
+  }
+  const branch = defaultBranch === LEGACY_DEFAULT_BRANCH ? INTEGRATION_BRANCH : defaultBranch;
   const ref = `refs/heads/${branch}`;
   const path = `${base}/code-scanning/analyses?tool_name=${tool}&ref=${ref}&per_page=1`;
   const result = read(gh, path);
@@ -316,7 +333,7 @@ export function checkGithubSettings(
     hint: "actions must be pinned to a full commit SHA",
   });
   checkCodeScanning(lines, gh, base, manifest);
-  checkCodeScanningAnalysis(lines, gh, base, manifest, now);
+  checkCodeScanningAnalysis(lines, gh, base, repoRead, manifest, now);
   checkSecretScanning(lines, repoRead, base, manifest);
   checkFlag(lines, gh, {
     name: "private vulnerability reporting",

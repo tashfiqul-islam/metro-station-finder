@@ -144,17 +144,15 @@ test("METRO-61 the ADR says the base-branch documents flip at runbook step 6.4",
   expect(adr).toContain("no Renovate edit");
 });
 
-test("METRO-184 the runbook flips the CodeQL analysis branch right after the switch, before github:settings runs", () => {
+test("METRO-184 the runbook waits for a completed codeql.yml run on main before github:settings runs", () => {
   const switchStep = runbook.slice(
     runbook.indexOf("## 3. Switch the default"),
     runbook.indexOf("## 4. "),
   );
-  const flip = switchStep.indexOf("codeScanning.analysis.branch");
-  expect(flip).toBeGreaterThan(switchStep.indexOf("codeql.yml --branch main"));
-  expect(flip).toBeLessThan(switchStep.indexOf("bun run github:settings"));
-  expect(runbook.slice(runbook.indexOf("## 6. "))).not.toContain(
-    "set `codeScanning.analysis.branch`",
-  );
+  const wait = switchStep.indexOf("wait for a completed `codeql.yml` run on `main`");
+  expect(wait).toBeGreaterThan(-1);
+  expect(wait).toBeLessThan(switchStep.indexOf("bun run github:settings"));
+  expect(runbook).not.toContain("codeScanning.analysis.branch");
 });
 
 test("METRO-175 the runbook enables Dependabot alerts, proves Renovate onboarding and the new schedules", () => {
