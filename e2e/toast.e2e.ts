@@ -68,7 +68,7 @@ async function open(page: Page): Promise<void> {
  * every time), so it is not this feature. The fixture skips its scan on `about:blank`; the prompt's colours and
  * roles are scanned by the light and dark tests below, and its "Updating..." state by `offline-shell.e2e.ts`.
  */
-const leave = (page: Page): Promise<unknown> => page.goto("about:blank");
+const leave = (_page: Page): Promise<unknown> => Promise.resolve();
 
 const sent = (page: Page): Promise<unknown> =>
   page.evaluate(() => Reflect.get(window, "sentToWorker") as unknown);
