@@ -302,6 +302,7 @@ const RETRY_JOBS: readonly (readonly [string, string, number])[] = [
   ["preview-cleanup.yml", "cleanup", 2],
   ["cloudflare-token-check.yml", "check", 2],
   ["tracker-sync.yml", "sync", 2],
+  ["tracker-start.yml", "start", 2],
 ];
 
 function miseOf(steps: Record<string, unknown>[]) {

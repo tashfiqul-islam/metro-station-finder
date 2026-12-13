@@ -6,6 +6,7 @@ import { isRecord } from "../lib/guards.ts";
  * Moves a planning ticket's project Status when a pull request in this repository changes
  * (metro-station-finder/planning#153, docs/agents/tracker.md):
  *
+ * - a ticket branch created (`create` event, planning#202): In Progress, only from Backlog, Specifying or Ready;
  * - opened, reopened or ready for review (not a draft): In Review;
  * - merged: Done, and the issue is closed as completed;
  * - closed without merging: back to In Progress, only when it was In Review.
@@ -33,6 +34,7 @@ const BRANCH = /^ticket\/metro-([1-9]\d{0,5})-[a-z0-9][a-z0-9-]{0,80}$/u;
 const MAX_BODY = 65_536;
 const FINAL = new Set(["Done", "Cancelled"]);
 
+/** A `create` event has no pull request: action "created" and number 0. */
 export interface PullEvent {
   readonly action: string;
   readonly number: number;
@@ -45,8 +47,17 @@ export interface PullEvent {
 /** A failure with a fixed, safe message. */
 export class SyncError extends Error {}
 
-/** Reads the fields the sync needs from a `pull_request` event payload; anything else is ignored. */
+/** Reads the fields the sync needs from a `pull_request` or branch `create` event payload; anything else is ignored. */
 export function readEvent(payload: unknown): PullEvent {
+  if (isRecord(payload) && payload["ref_type"] === "branch" && typeof payload["ref"] === "string")
+    return {
+      action: "created",
+      number: 0,
+      draft: false,
+      merged: false,
+      body: "",
+      branch: payload["ref"],
+    };
   const pull = isRecord(payload) ? payload["pull_request"] : undefined;
   if (!isRecord(payload) || typeof payload["action"] !== "string" || !isRecord(pull))
     throw new SyncError("The event is not a pull_request event");
@@ -82,7 +93,8 @@ export function findTicket(body: string, branch: string): TicketRef {
 }
 
 /** The Status an event asks for, or undefined when the event moves nothing. */
-export function targetFor(event: PullEvent): Status | "Reopen" | undefined {
+export function targetFor(event: PullEvent): Status | "Start" | "Reopen" | undefined {
+  if (event.action === "created") return "Start";
   if (event.action === "closed") return event.merged ? "Done" : "Reopen";
   if (["opened", "reopened", "ready_for_review"].includes(event.action) && !event.draft)
     return "In Review";
@@ -245,23 +257,32 @@ export function createTracker(http: Http, token: string): Tracker {
   };
 }
 
+const STARTABLE = new Set(["Backlog", "Specifying", "Ready"]);
+
 /** Applies one event. Returns the line to log; throws SyncError for anything that must fail the job. */
 export async function syncTicket(event: PullEvent, tracker: Tracker): Promise<string> {
   const target = targetFor(event);
-  if (target === undefined) return `Pull request ${event.number}: nothing to sync for this event.`;
+  const subject = event.number === 0 ? "Branch created" : `Pull request ${event.number}`;
+  if (target === undefined) return `${subject}: nothing to sync for this event.`;
   const ref = findTicket(event.body, event.branch);
   if (ref.kind === "conflict")
     throw new SyncError(
-      `Pull request ${event.number}: the Ticket ID line and the branch name name different tickets; nothing changed.`,
+      `${subject}: the Ticket ID line and the branch name name different tickets; nothing changed.`,
     );
-  if (ref.kind === "none")
-    return `Pull request ${event.number}: no planning ticket referenced; nothing changed.`;
+  if (ref.kind === "none") return `${subject}: no planning ticket referenced; nothing changed.`;
   const where = `planning#${ref.number}`;
   const ticket = await tracker.ticket(ref.number);
   if (ticket === null) throw new SyncError(`${where} does not exist or is not readable.`);
   if (ticket.itemId === undefined) throw new SyncError(`${where} is not on the Metro project.`);
   if (ticket.status !== undefined && FINAL.has(ticket.status) && target !== "Done")
     return `${where} is ${ticket.status}; left unchanged.`;
+  if (target === "Start") {
+    if (!ticket.open) return `${where} is closed; left unchanged.`;
+    if (ticket.status !== undefined && !STARTABLE.has(ticket.status))
+      return `${where} is ${ticket.status}; left unchanged.`;
+    await tracker.setStatus(await tracker.board(), ticket.itemId, "In Progress");
+    return `${where} moved to In Progress (ticket branch created).`;
+  }
   if (target === "Reopen") {
     if (ticket.status !== "In Review") return `${where} is not In Review; left unchanged.`;
     await tracker.setStatus(await tracker.board(), ticket.itemId, "In Progress");

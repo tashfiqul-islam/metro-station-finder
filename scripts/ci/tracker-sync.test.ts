@@ -554,3 +554,62 @@ test("planning#153 the default dependencies read the real file and use the conso
     "log:Pull request 7: nothing to sync for this event.",
   ]);
 });
+
+const created = (branch = "ticket/metro-202-lighter-workflow"): PullEvent =>
+  readEvent({ ref: branch, ref_type: "branch" });
+
+test("planning#202 a branch create event is read as a started ticket branch; tags and bad payloads are not", () => {
+  expect(created()).toEqual({
+    action: "created",
+    number: 0,
+    draft: false,
+    merged: false,
+    body: "",
+    branch: "ticket/metro-202-lighter-workflow",
+  });
+  expect(targetFor(created())).toBe("Start");
+  for (const bad of [{ ref: "ticket/metro-1-x", ref_type: "tag" }, { ref_type: "branch" }])
+    expect(() => readEvent(bad)).toThrow("The event is not a pull_request event");
+});
+
+test("planning#202 AC2 a new ticket branch moves a Backlog, Ready or unset ticket to In Progress", async () => {
+  for (const status of ["Backlog", "Specifying", "Ready", undefined]) {
+    const { tracker, writes } = fakeTracker(open(status));
+    expect(await syncTicket(created(), tracker)).toBe(
+      "planning#202 moved to In Progress (ticket branch created).",
+    );
+    expect(writes).toEqual(["read 202", "status item In Progress"]);
+  }
+});
+
+test("planning#202 AC2 a new branch never moves a started, reviewed, finished or closed ticket back", async () => {
+  for (const status of ["In Progress", "In Review", "Done", "Cancelled"]) {
+    const { tracker, writes } = fakeTracker(open(status));
+    expect(await syncTicket(created(), tracker)).toBe(`planning#202 is ${status}; left unchanged.`);
+    expect(writes).toEqual(["read 202"]);
+  }
+  const closed = fakeTracker({ ...open("Ready"), open: false });
+  expect(await syncTicket(created(), closed.tracker)).toBe(
+    "planning#202 is closed; left unchanged.",
+  );
+  expect(closed.writes).toEqual(["read 202"]);
+});
+
+test("planning#202 a created branch that is not a ticket branch writes nothing", async () => {
+  const { tracker, writes } = fakeTracker(open("Ready"));
+  expect(await syncTicket(created("feature/other"), tracker)).toBe(
+    "Branch created: no planning ticket referenced; nothing changed.",
+  );
+  expect(writes).toEqual([]);
+});
+
+test("planning#202 AC2 a pull request marked ready for review moves the ticket to In Review", async () => {
+  const { tracker, writes } = fakeTracker(open("In Progress"));
+  expect(await syncTicket(event({ action: "ready_for_review" }), tracker)).toBe(
+    "planning#153 moved to In Review (pull request 7).",
+  );
+  expect(writes).toEqual(["read 153", "status item In Review"]);
+  const draft = fakeTracker(open("In Progress"));
+  await syncTicket(event({ draft: true }), draft.tracker);
+  expect(draft.writes).toEqual([]);
+});
