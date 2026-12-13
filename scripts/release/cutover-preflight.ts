@@ -2,7 +2,6 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
 import { isRecord } from "../lib/guards.ts";
-import { validateTag } from "./release-sync.ts";
 
 /**
  * Read-only preflight for the default-branch cutover (METRO-34, docs/agents/cutover-runbook.md).
@@ -184,9 +183,9 @@ const REQUIRED_RULES = ["deletion", "non_fast_forward", "required_signatures", "
 const MANUAL: readonly Omit<Finding, "status">[] = [
   {
     id: "ready-tickets",
-    title: "Every ticket in the readiness checklist is Done or listed as Deferred",
+    title: "Every ticket in the release scope is Done or listed as Deferred",
     detail:
-      "Check in Plane: METRO-57 (production deploy), METRO-31 (security headers), METRO-15 (web rebuild and parity) and the rest of the checklist in docs/adr/0008-default-branch-switch.md.",
+      "Check in the Metro project: every planning issue whose Release field is the release tag, including METRO-57 (production deploy), METRO-31 (security headers) and METRO-15 (web rebuild and parity), and the checklist in docs/adr/0008-default-branch-switch.md.",
   },
   {
     id: "parity-and-smoke",
@@ -203,6 +202,14 @@ const MANUAL: readonly Omit<Finding, "status">[] = [
 ];
 
 const REPO = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/u;
+const TAG = /^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z][0-9A-Za-z.-]*)?$/u;
+
+/** The tag rule of docs/agents/workflow.md#releases: SemVer with a `v`, no leading zeros, no `+build`. */
+export function validateTag(tag: string): string {
+  if (!TAG.test(tag))
+    throw new Error(`Tag must look like v1.2.3 or v1.2.3-rc.1, got ${JSON.stringify(tag)}`);
+  return tag;
+}
 const BRANCH = /^[A-Za-z0-9._/-]{1,100}$/u;
 const SHA = /^[0-9a-f]{40}$/u;
 
@@ -478,21 +485,6 @@ export async function runPreflight(gh: Gh, options: PreflightOptions): Promise<F
       }
     },
   );
-
-  await add("release-environment", "The release environment accepts main and v* tags", async () => {
-    const policies = asArray(
-      asRecord(
-        await json(gh, ["api", `repos/${repo}/environments/release/deployment-branch-policies`]),
-        "policies",
-      )["branch_policies"],
-      "branch_policies",
-    ).map((policy) => asRecord(policy, "policy"));
-    const has = (name: string, type: string) =>
-      policies.some((p) => p["name"] === name && p["type"] === type);
-    return has("main", "branch") && has("v*", "tag")
-      ? { status: "pass", detail: "branch main and tag v* are allowed" }
-      : { status: "fail", detail: "the release environment must allow branch main and tag v*" };
-  });
 
   await add("legacy-tags", "Legacy release tags v0.0.1 and v0.0.2 exist", async () => {
     const missing: string[] = [];

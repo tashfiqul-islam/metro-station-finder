@@ -1,5 +1,4 @@
 import { isRecord } from "../lib/guards.ts";
-import type { Deps, FetchedResponse } from "./release-sync.ts";
 
 /**
  * Fails when the Cloudflare API token that deploys previews is rejected, not active, or close to
@@ -20,6 +19,24 @@ import type { Deps, FetchedResponse } from "./release-sync.ts";
  * The token is sent only in the Authorization header. It is never logged, and no message here
  * includes any text that came back from the network.
  */
+
+interface FetchInit {
+  method?: string;
+  headers?: Record<string, string>;
+  body?: string;
+  signal?: AbortSignal;
+}
+export interface FetchedResponse {
+  status: number;
+  ok: boolean;
+  json(): Promise<unknown>;
+  text(): Promise<string>;
+}
+type Fetch = (url: string, init?: FetchInit) => Promise<FetchedResponse>;
+export interface Deps {
+  fetch: Fetch;
+  log: (message: string) => void;
+}
 
 export const EXPIRY_WARNING_DAYS = 14;
 const DAY_MS = 86_400_000;

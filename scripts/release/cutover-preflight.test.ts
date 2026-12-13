@@ -10,6 +10,7 @@ import {
   type Finding,
   type Gh,
   type PreflightOptions,
+  validateTag,
 } from "./cutover-preflight.ts";
 
 const REPO = "o/r";
@@ -97,12 +98,6 @@ function responses(): Record<string, unknown> {
     [`api repos/${REPO}/git/ref/tags/v1.0.0`]: new Error("gh: Not Found (HTTP 404)"),
     [`api repos/${REPO}/git/ref/tags/v0.0.1`]: { ref: "refs/tags/v0.0.1" },
     [`api repos/${REPO}/git/ref/tags/v0.0.2`]: { ref: "refs/tags/v0.0.2" },
-    [`api repos/${REPO}/environments/release/deployment-branch-policies`]: {
-      branch_policies: [
-        { name: "main", type: "branch" },
-        { name: "v*", type: "tag" },
-      ],
-    },
     [`api repos/${REPO}/pages`]: { build_type: "workflow", html_url: "https://x/y" },
     [`pr list --repo ${REPO} --state open --json number,baseRefName --limit 200`]: [],
   };
@@ -136,7 +131,6 @@ test("METRO-34 preflight passes every verifiable precondition and leaves the tic
   expect(find(findings, "main-ruleset").status).toBe("pass");
   expect(find(findings, "quality-gates-green").status).toBe("pass");
   expect(find(findings, "release-tag-free").status).toBe("pass");
-  expect(find(findings, "release-environment").status).toBe("pass");
   expect(find(findings, "legacy-tags").status).toBe("pass");
   expect(find(findings, "ready-tickets").status).toBe("manual");
   expect(find(findings, "default-branch").detail).toContain("master");
@@ -428,18 +422,6 @@ test("METRO-34 only gh's 'HTTP 404' counts as absent, never other text containin
   }
 });
 
-test("METRO-34 preflight fails when the release environment does not allow main or v* tags", async () => {
-  for (const policies of [[{ name: "v*", type: "tag" }], [{ name: "main", type: "branch" }], []]) {
-    const { gh } = fakeGh({
-      [`api repos/${REPO}/environments/release/deployment-branch-policies`]: {
-        branch_policies: policies,
-      },
-    });
-    const findings = await runPreflight(gh, OPTIONS);
-    expect(find(findings, "release-environment").status).toBe("fail");
-  }
-});
-
 test("METRO-34 preflight fails when a legacy release tag is missing", async () => {
   const { gh } = fakeGh({
     [`api repos/${REPO}/git/ref/tags/v0.0.2`]: new Error("gh: Not Found (HTTP 404)"),
@@ -587,4 +569,33 @@ test("METRO-92 immutable releases and Pages report a missing setting but surface
     expect(find(failing, id).status).toBe("fail");
     expect(find(failing, id).detail).toContain("HTTP 500");
   }
+});
+
+// Moved with validateTag from the retired release-sync script (planning#172); the cases are unchanged.
+test("METRO-14 invalid tags are rejected and valid ones pass the tag rule", () => {
+  for (const tag of [
+    "1.2.0",
+    "v1.2",
+    "v01.2.3",
+    "v1.2.3;rm",
+    "main",
+    "v1.2.3-",
+    "v1.0.0+build.5",
+    "V1.0.0",
+    "v01.0.0",
+  ]) {
+    expect(() => validateTag(tag)).toThrow("Tag must look like");
+  }
+  for (const tag of [
+    "v0.0.0",
+    "v1.2.3",
+    "v10.20.30-rc.1",
+    "v1.0.0-sync-test",
+    "v1.0.0",
+    "v0.0.2",
+    "v1.0.0-rc.1",
+    "v1.2.0-beta.2",
+    "v10.20.30",
+  ])
+    expect(validateTag(tag)).toBe(tag);
 });

@@ -54,7 +54,7 @@ export const OPEN_TICKET_LINKS: ReadonlyMap<string, string> = new Map([
   ["METRO-15", "Backlog, read from Plane 2026-11-05"],
 ]);
 
-const PLANE_BROWSE = /app\.plane\.so\/[^\s)]*\/browse\/(METRO-\d+)/gu;
+const BROWSE_LINK = /app\.plane\.so\/[^\s)]*\/browse\/(METRO-\d+)/gu;
 
 /** One message per stale line or per Plane browse link to a ticket not known to be open. */
 export function staleProblems(text: string): string[] {
@@ -62,7 +62,7 @@ export function staleProblems(text: string): string[] {
   for (const line of text.split(/\r?\n/u)) {
     for (const { pattern, why, except } of STALE_PATTERNS)
       if (pattern.test(line) && !except?.test(line)) problems.push(`${why}: ${line.slice(0, 80)}`);
-    for (const match of line.matchAll(PLANE_BROWSE)) {
+    for (const match of line.matchAll(BROWSE_LINK)) {
       const ticket = match[1] ?? "";
       if (!OPEN_TICKET_LINKS.has(ticket))
         problems.push(`links ${ticket}, not listed as open in OPEN_TICKET_LINKS`);

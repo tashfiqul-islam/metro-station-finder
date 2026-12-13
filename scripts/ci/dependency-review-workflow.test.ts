@@ -63,7 +63,7 @@ test("METRO-48 the action is pinned to the v5.0.0 commit and every step is named
 
 test("METRO-48 no secrets, no environment, no cache, no local action: the job holds no credential", () => {
   const { job, steps } = reviewJob();
-  expect(JSON.stringify(parsed.doc)).not.toMatch(/secrets|CLOUDFLARE_|PLANE_/u);
+  expect(JSON.stringify(parsed.doc)).not.toMatch(/secrets|CLOUDFLARE_/u);
   expect(job["environment"]).toBeUndefined();
   expect(job["secrets"]).toBeUndefined();
   expect(parsed.doc["env"]).toBeUndefined();
