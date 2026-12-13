@@ -33,6 +33,11 @@ test("planning#171 the client builds for the browser matrix and the Worker keeps
   expect(workers.map(([, environment]) => environment.build.target)).toEqual(["es2026"]);
 });
 
+test("planning#185 the client build injects no modulepreload polyfill (ADR-0031 note), and keeps dependency preloading", () => {
+  expect(config.environments["client"]?.build.modulePreload).toMatchObject({ polyfill: false });
+  expect(config.build.modulePreload).toMatchObject({ polyfill: false });
+});
+
 /** Calls a plugin hook the way Vite does: a hook is a function or an object with a `handler`. */
 async function callHook(hook: unknown, self: object, ...args: unknown[]): Promise<unknown> {
   const handler: unknown =

@@ -53,8 +53,10 @@ export default defineConfig({
     // METRO_SW_KILL=1 builds the worker that removes itself and its caches (the kill switch, ADR-0023).
     serviceWorkerPlugin({ bundle: bundleWorker, kill: process.env["METRO_SW_KILL"] === "1" }),
   ],
-  // The first-visit bundle budget reads dist/client/.vite/manifest.json (METRO-104, ADR-0020).
-  build: { manifest: true },
+  // The first-visit bundle budget reads dist/client/.vite/manifest.json (METRO-104, ADR-0020). No modulepreload
+  // polyfill (planning#185, ADR-0031 note): only Firefox 114 and Safari 16.4-16.x lack modulepreload, and they
+  // then fetch a lazy chunk's imports one round trip later; behaviour is unchanged.
+  build: { manifest: true, modulePreload: { polyfill: false } },
   // The browser support matrix (ADR-0031), for the client only: a top-level target would be merged into the
   // Worker environment's own target. CSS follows it, as build.cssTarget defaults to build.target.
   environments: { client: { build: { target: BROWSER_TARGETS } } },

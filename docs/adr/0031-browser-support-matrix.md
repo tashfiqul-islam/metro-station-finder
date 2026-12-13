@@ -43,3 +43,9 @@ We will support the browsers in Baseline Widely Available on 2026-01-01, written
 ## Confirmation
 
 `scripts/build/browser-targets.test.ts` (in `bun run check`) fails when the `Targets` line above and `BROWSER_TARGETS` differ; `scripts/build/vite-config.test.ts` resolves the real Vite config and fails when the client target is not `BROWSER_TARGETS` or when a browser target reaches the Worker environment. Whether a feature in use is inside the matrix is `None (policy)`: review checks it.
+
+## Note 2026-12-13 (planning#185): no modulepreload polyfill
+
+- CTO ruling: `apps/web/vite.config.ts` sets `build.modulePreload: { polyfill: false }` (Context7-verified, vite.dev build options: the polyfill can be disabled with `{ polyfill: false }`). It saves 534 raw / 231 gzip bytes of first-visit JS.
+- Cost: of the matrix, only Firefox 114 and Safari 16.4 to 16.x lack `modulepreload`. Vite's preload helper then falls back to `<link rel="preload">` (Repo-verified in the built entry). Whether those browsers reuse that preload for the module fetch is Unverified; at worst they fetch a lazy chunk's imports serially, one extra round trip. Behaviour is unchanged.
+- Confirmation: `scripts/build/vite-config.test.ts` fails when the resolved client config injects the polyfill.
