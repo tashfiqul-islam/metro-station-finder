@@ -1,0 +1,71 @@
+name: Tracker start
+# Moves the planning ticket a new ticket branch names to In Progress on the org project Metro
+# (metro-station-finder/planning#202, docs/agents/tracker.md). The sibling tracker-sync.yml handles pull requests;
+# it stays separate because every credentialed job there must be a same-repository pull request job
+# (scripts/ci/workflow-policy.ts). GITHUB_TOKEN cannot reach another owner's repository or project, so a GitHub
+# App token is minted, the same App and the same script as tracker-sync.yml.
+on:
+  create:
+permissions: {}
+env:
+  # METRO-45: install tools only from mise.lock URLs and checksums.
+  MISE_LOCKED: "1"
+jobs:
+  start:
+    name: Start the planning ticket
+    # Only a branch named ticket/metro-*, never created by a bot. A create event is always in this repository.
+    # Skipped, not failed, until the owner has set up the App (docs/agents/maintenance-runbook.md).
+    if: ${{ vars.TRACKER_APP_CLIENT_ID != '' && github.event.ref_type == 'branch' && startsWith(github.event.ref, 'ticket/metro-') && !endsWith(github.actor, '[bot]') && github.event.sender.type != 'Bot' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    concurrency:
+      group: tracker-start-${{ github.event.ref }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      # The new branch tip: it can hold code nobody has reviewed. `gh issue develop` creates it at the base commit,
+      # and a person who can push a branch could already change this workflow file on it, so no new trust is given.
+      - name: Check out the new branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      # METRO-99 pattern: a GitHub release 504 must not fail the job on one try. Node only; no dependencies are
+      # installed, so no node_modules code ever runs next to the App token.
+      - name: Install pinned tools with mise
+        id: mise1
+        continue-on-error: true
+        timeout-minutes: 4
+        uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        with:
+          version: 2026.10.25
+          install_args: node
+          cache: false # this job holds the tracker App key; never restore a cache into it
+      - name: Wait before the second tool install
+        if: ${{ steps.mise1.outcome == 'failure' }}
+        run: sleep 30
+      - name: Install pinned tools with mise (second attempt)
+        id: mise2
+        if: ${{ steps.mise1.outcome == 'failure' }}
+        timeout-minutes: 4
+        uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        with:
+          version: 2026.10.25
+          install_args: node
+          cache: false # this job holds the tracker App key; never restore a cache into it
+      - name: Mint a planning token from the tracker App
+        id: token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.TRACKER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.TRACKER_APP_PRIVATE_KEY }}
+          owner: metro-station-finder
+          repositories: planning
+          permission-issues: write
+          permission-organization-projects: write
+      - name: Move the ticket to In Progress
+        # The script reads the event payload file itself; the body never enters the environment or a command.
+        run: node scripts/ci/tracker-sync.ts
+        env:
+          TRACKER_TOKEN: ${{ steps.token.outputs.token }}
