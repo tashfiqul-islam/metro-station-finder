@@ -27,6 +27,7 @@ Read when: choosing a process skill, preparing a specification or tickets, or ch
 
 ## Enforced by
 
+- `scripts/policy/agent-docs.test.ts`: fails if the lock loses `agent: claude-code` or records a user home path.
 - `scripts/windows/verify-metro-preparation.ps1`: fails on missing, escaped or changed files. Fix the install or review and re-pin; do not edit the check.
 
 ## Read more
