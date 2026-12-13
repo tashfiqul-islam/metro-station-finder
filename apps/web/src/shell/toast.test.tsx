@@ -7,8 +7,17 @@ import { shellCopy } from "./copy";
 import { ToastLive, ToastRegion, useToast } from "./toast";
 import type { ToastApi } from "./toast";
 
-beforeAll(() => {
+beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+  // The visible toast is a lazy chunk (planning#185; its first load is `toast.lazy.test.tsx`). React loads it once
+  // and caches it, so after this first toast every test below sees its toast in the same commit as `show`.
+  const { api } = mount();
+  act(() => api().show({ text: "First toast" }));
+  await act(async () => {
+    await vi.dynamicImportSettled();
+  });
+  toast();
+  cleanup();
 });
 beforeEach(() => {
   vi.useFakeTimers();

@@ -1,30 +1,17 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
-import { Icon } from "../icons/Icon";
-import { alert } from "../icons/shapes/alert";
-import { check } from "../icons/shapes/check";
-import { x } from "../icons/shapes/x";
-import { shellCopy } from "./copy";
+import { lazyFeature } from "../lazy-feature";
+import type { ToastShown } from "./toast-view";
 
+// With the shell, not the lazy view: the service-worker update prompt (`sw/register.ts`) uses these classes too.
 import "../styles/components/toast.css";
 
-/** How long a toast stays (handoff, Toast): 4 s, 6 s with Undo, 2.5 s for "Change undone". */
+/** How long a toast stays (handoff, Toast): 4 s, 6 s with Undo; "Change undone" is the view's (`toast-view.tsx`). */
 const PLAIN_MS = 4000;
 const UNDO_MS = 6000;
-const UNDONE_MS = 2500;
-/** The leaving fade (toast.css `transition: opacity 180ms`); removal waits for it unless motion is reduced. */
-const LEAVE_MS = 180;
 
-type ToastTone = "ok" | "error";
+type ToastTone = ToastShown["tone"];
 
 interface ToastOptions {
   /** Fixed catalogue text. Never an error message or anything that can carry a position. */
@@ -42,17 +29,9 @@ export interface ToastApi {
   readonly dismiss: () => void;
 }
 
-interface Current {
-  readonly id: number;
-  readonly text: string;
-  readonly tone: ToastTone;
-  readonly undo: (() => void) | undefined;
-  readonly ms: number;
-  readonly leaving: boolean;
-}
-
-interface State {
-  readonly current: Current | null;
+/** What the region and the view read: the toast on screen and the provider's actions. */
+interface ToastState {
+  readonly current: ToastShown | null;
   readonly show: (options: ToastOptions, ms?: number) => void;
   readonly leave: () => void;
   readonly gone: () => void;
@@ -64,7 +43,7 @@ interface State {
  * `ToastLive` and `ToastRegion`.
  */
 const ApiContext = createContext<ToastApi | null>(null);
-const StateContext = createContext<State | null>(null);
+const StateContext = createContext<ToastState | null>(null);
 
 /** The toast API for a screen. Throws outside `AppShell`, so a misplaced caller fails visibly. */
 export function useToast(): ToastApi {
@@ -82,7 +61,7 @@ const reducedMotion = (): boolean => window.matchMedia("(prefers-reduced-motion:
  * toast), and shares the `.toast-region` element with it: React owns only its own child there.
  */
 export function ToastProvider({ children }: { readonly children: ReactNode }): ReactElement {
-  const [current, setCurrent] = useState<Current | null>(null);
+  const [current, setCurrent] = useState<ToastShown | null>(null);
   const seq = useRef(0);
 
   const show = useCallback((options: ToastOptions, ms?: number): void => {
@@ -112,7 +91,7 @@ export function ToastProvider({ children }: { readonly children: ReactNode }): R
     () => ({ show: (options) => show(options), dismiss: leave }),
     [show, leave],
   );
-  const state = useMemo<State>(
+  const state = useMemo<ToastState>(
     () => ({ current, show, leave, gone }),
     [current, show, leave, gone],
   );
@@ -140,123 +119,16 @@ export function ToastLive(): ReactElement {
   );
 }
 
+/**
+ * The visible toast is a deferred shell chunk (planning#185, ADR-0029), fetched with the first toast: silent while
+ * it loads (`ToastLive` has already spoken the text), and if it cannot be fetched, the fixed failure text as a
+ * polite status that takes no focus, as for the map layer (`lazy-feature.tsx`).
+ */
+const Toast = lazyFeature(() => import("./toast-view"), undefined, null);
+
 /** The content of the shell's toast region: the one toast on screen, if any. */
 export function ToastRegion(): ReactElement | null {
   const state = useContext(StateContext);
   if (state === null || state.current === null) return null;
   return <Toast key={state.current.id} toast={state.current} state={state} />;
-}
-
-/**
- * Keyboard focus was on a toast control that is about to go. The panel's scroll area takes it, except while the
- * sheet peeks: focus entering that content opens a peeking sheet to half (AppShell), which a toast must not do.
- * So at peek the sheet's grip takes it (the handle controls do not open the sheet, ADR-0021). From 768 px the
- * handle is not drawn, so the grip cannot take focus; then the `main` panel does, through a programmatic
- * `tabindex="-1"` (it is outside the scroll area, so it does not open the sheet either).
- */
-function handOffFocus(): void {
-  const peeking = document.querySelector(".app")?.getAttribute("data-snap") === "peek";
-  if (!peeking) {
-    document.querySelector<HTMLElement>(".panel__scroll")?.focus();
-    return;
-  }
-  const grip = document.querySelector<HTMLElement>(".panel__grip");
-  grip?.focus();
-  if (document.activeElement === grip) return;
-  const panel = document.querySelector<HTMLElement>("main.panel");
-  panel?.setAttribute("tabindex", "-1");
-  panel?.focus();
-}
-
-function Toast({ toast, state }: { readonly toast: Current; readonly state: State }): ReactElement {
-  const { show, leave, gone } = state;
-  const root = useRef<HTMLDivElement>(null);
-  const used = useRef(false);
-  const left = useRef(toast.ms);
-  const [hovered, setHovered] = useState(false);
-  const [focused, setFocused] = useState(false);
-  const paused = hovered || focused;
-  const { leaving } = toast;
-
-  // The timer runs while nothing holds the toast. Pausing banks what is left, leaving resumes with it.
-  useEffect(() => {
-    if (paused || leaving) return () => {};
-    const started = Date.now();
-    const timer = setTimeout(() => leave(), left.current);
-    return () => {
-      clearTimeout(timer);
-      left.current -= Date.now() - started;
-    };
-  }, [paused, leaving, leave]);
-  useEffect(() => {
-    if (!leaving) return () => {};
-    const timer = setTimeout(() => gone(), LEAVE_MS);
-    return () => clearTimeout(timer);
-  }, [leaving, gone]);
-
-  /** The pressed button is about to go; keep keyboard focus in the page, not on the body. */
-  const close = (action: () => void): void => {
-    const hadFocus = root.current?.contains(document.activeElement) === true;
-    action();
-    if (hadFocus) handOffFocus();
-  };
-  const undo = toast.undo;
-  return (
-    <div
-      className="toast"
-      ref={root}
-      data-tone={toast.tone}
-      data-leaving={leaving ? "" : undefined}
-      onPointerEnter={() => setHovered(true)}
-      onPointerLeave={() => setHovered(false)}
-      onFocus={() => setFocused(true)}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
-      }}
-    >
-      <span className="toast__chip" aria-hidden="true">
-        <Icon icon={toast.tone === "error" ? alert : check} size={14} />
-      </span>
-      {toast.tone === "error" ? (
-        <span className="toast__text" role="alert">
-          {toast.text}
-        </span>
-      ) : (
-        <span className="toast__text" aria-hidden="true">
-          {toast.text}
-        </span>
-      )}
-      {undo === undefined ? null : (
-        <button
-          type="button"
-          className="toast__action"
-          onClick={() => {
-            // A double tap presses the same button twice before the screen re-renders: only the first counts.
-            if (used.current) return;
-            used.current = true;
-            close(() => {
-              try {
-                undo();
-              } catch (error) {
-                // A callback that throws leaves the change in place: the button must work again.
-                used.current = false;
-                throw error;
-              }
-              show({ text: shellCopy.undone }, UNDONE_MS);
-            });
-          }}
-        >
-          {shellCopy.undo}
-        </button>
-      )}
-      <button
-        type="button"
-        className="toast__close"
-        aria-label={shellCopy.dismiss}
-        onClick={() => close(leave)}
-      >
-        <Icon icon={x} size={16} />
-      </button>
-    </div>
-  );
 }
