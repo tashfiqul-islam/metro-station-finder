@@ -61,15 +61,6 @@ async function open(page: Page): Promise<void> {
   await appears(page);
 }
 
-/**
- * Ends a test that has pressed a toast button. In Firefox the shared axe teardown (`e2e/fixtures.ts`) then hangs
- * about one run in fourteen while closing the helper page that axe opens: the same hang occurs on the base commit
- * with no toast code, whenever a shell button holds focus (a probe that only focuses "Make panel larger" hangs
- * every time), so it is not this feature. The fixture skips its scan on `about:blank`; the prompt's colours and
- * roles are scanned by the light and dark tests below, and its "Updating..." state by `offline-shell.e2e.ts`.
- */
-const leave = (page: Page): Promise<unknown> => page.goto("about:blank");
-
 const sent = (page: Page): Promise<unknown> =>
   page.evaluate(() => Reflect.get(window, "sentToWorker") as unknown);
 
@@ -104,7 +95,6 @@ test.describe("service-worker toast", () => {
     await page.getByRole("button", { name: "Dismiss" }).click();
     await expect(prompt(page)).toHaveCount(0);
     expect(await sent(page)).toEqual([]);
-    await leave(page);
   });
 
   test("METRO-158 Reload sends skip-waiting once and the prompt says it is updating", async ({
@@ -116,7 +106,6 @@ test.describe("service-worker toast", () => {
     expect(await sent(page)).toEqual([{ type: "skip-waiting" }]);
     await expect(page.getByRole("button", { name: "Reload" })).toBeHidden();
     await expect(page.getByRole("button", { name: "Dismiss" })).toBeFocused();
-    await leave(page);
   });
 
   for (const scheme of ["light", "dark"] as const) {
