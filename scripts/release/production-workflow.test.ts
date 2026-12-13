@@ -331,15 +331,18 @@ test("planning#173 the build exemption fails for the Cloudflare token or another
   const index = steps.indexOf(stepNamed(steps, "Build"));
   const reviewed = steps[index] ?? {};
   expect(unreviewedSecretRunners(steps)).toEqual([]);
-  for (const extra of ["CLOUDFLARE_API_TOKEN", "OTHER"]) {
-    const mutated = {
+  const mutations: Record<string, unknown>[] = [];
+  for (const extra of ["CLOUDFLARE_API_TOKEN", "OTHER"])
+    mutations.push({
       ...reviewed,
       env: { ...record(reviewed["env"], "env"), [extra]: `\${{ secrets.${extra} }}` },
-    };
+    });
+  // Another command in the same step, and the same step under another name, are not the reviewed build.
+  mutations.push({ ...reviewed, run: "bun run build && node x" }, { ...reviewed, name: "Compile" });
+  for (const mutated of mutations)
     expect(unreviewedSecretRunners(steps.map((step, i) => (i === index ? mutated : step)))).toEqual(
       [mutated],
     );
-  }
 });
 
 test("METRO-57 the Wrangler outputs are parsed by steps that hold no secret", () => {

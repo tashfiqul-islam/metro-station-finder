@@ -80,6 +80,16 @@ test("planning#173 the key is in no other step, job or workflow, and no reposito
   }
 });
 
+test("planning#173 the smoke after a rollback names no commit, so it does not require the key", () => {
+  const { steps } = job("production-deploy.yml", "deploy");
+  const smoke = stepNamed(steps, "Smoke production after the rollback");
+  expect(smoke["run"]).toBe('node scripts/release/production.ts smoke "$PRODUCTION_URL"');
+  expect(smoke["env"]).toBeUndefined();
+  // Every smoke that proves the released commit passes it.
+  for (const name of ["Smoke production and prove", "Smoke production again"])
+    expect(String(stepNamed(steps, name)["run"])).toContain('"$PRODUCTION_URL" "$COMMIT"');
+});
+
 test("planning#173 the Quality build job and its smoke hold no key and do not set the flag", () => {
   const quality = text("quality.yml");
   const { steps: build } = job("quality.yml", "build");

@@ -68,9 +68,10 @@ interface SmokeOptions {
 // A Google API key is `AIza` and 35 URL-safe characters. The smoke has no key to compare with (the deploy steps
 // after the build hold none), so it looks for the shape; shortcut: a key of another shape would fail it.
 const MAPS_KEY_SHAPE = /AIza[0-9A-Za-z_-]{35}/u;
-const ENTRY_SCRIPT = /<script\b[^>]*\bsrc="(\/assets\/[^"]+\.js)"/gu;
+// Entry scripts and modulepreload links, so a chunk split cannot fail a good deploy.
+const ENTRY_SCRIPT = /<(?:script|link)\b[^>]*\b(?:src|href)="(\/assets\/[^"]+\.js)"/gu;
 
-/** Fails unless an entry script of the page holds a Maps key. Never prints any part of the script or the key. */
+/** Fails unless a script or modulepreload chunk of the page holds a Maps key. Never prints any part of the script or the key. */
 async function assertMapsKeyShipped(fetchFn: Fetch, base: string, html: string): Promise<void> {
   const scripts = [...html.matchAll(ENTRY_SCRIPT)].flatMap((match) => match[1] ?? []);
   if (scripts.length === 0)

@@ -411,15 +411,13 @@ export async function runProductionCli(
     case "smoke": {
       if (first === undefined) throw new Error("usage: smoke <url> [sha] [version-id]");
       const origin = productionOrigin(first);
+      const sha = second === undefined || second === "" ? undefined : second;
+      // planning#173: only a smoke that names the released commit proves a build of this release, so only it
+      // requires the key. The smoke after a rollback names none: it may land on a version built before the key.
+      const checked = { ...smokeOptions, mapsKey: sha !== undefined };
       const options =
-        third === undefined
-          ? { ...smokeOptions, mapsKey: true }
-          : { ...smokeOptions, mapsKey: true, headers: versionOverrideHeader(third) };
-      await smokePreview(
-        origin,
-        second === undefined || second === "" ? undefined : second,
-        options,
-      );
+        third === undefined ? checked : { ...checked, headers: versionOverrideHeader(third) };
+      await smokePreview(origin, sha, options);
       return `Smoke passed for ${origin}`;
     }
     default:
