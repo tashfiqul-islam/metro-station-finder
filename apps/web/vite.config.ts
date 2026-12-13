@@ -3,6 +3,7 @@ import babel from "@rolldown/plugin-babel";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { build, defineConfig } from "vite";
 
+import { BROWSER_TARGETS } from "../../scripts/build/browser-targets.ts";
 import { siteOriginPlugin } from "../../scripts/build/site-origin.ts";
 import { serviceWorkerPlugin, type WorkerConfig } from "../../scripts/build/sw-plugin.ts";
 import { smokePort } from "../../scripts/smoke/smoke-port.ts";
@@ -47,8 +48,9 @@ export default defineConfig({
     // METRO_SW_KILL=1 builds the worker that removes itself and its caches (the kill switch, ADR-0023).
     serviceWorkerPlugin({ bundle: bundleWorker, kill: process.env["METRO_SW_KILL"] === "1" }),
   ],
-  // The first-visit bundle budget reads dist/client/.vite/manifest.json (METRO-104, ADR-0020).
-  build: { manifest: true },
+  // The first-visit bundle budget reads dist/client/.vite/manifest.json (METRO-104, ADR-0020). The target is the
+  // browser support matrix (ADR-0031); CSS follows it, as build.cssTarget defaults to build.target.
+  build: { manifest: true, target: BROWSER_TARGETS },
   server: { host: "127.0.0.1", port: 5173, strictPort: true },
   // METRO-130: SMOKE_PORT (set by scripts/smoke/smoke.ts) picks the preview port; strictPort makes a clash fail loudly.
   preview: { host: "127.0.0.1", port: smokePort(process.env), strictPort: true },
