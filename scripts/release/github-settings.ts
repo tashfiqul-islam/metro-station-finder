@@ -14,8 +14,11 @@ import { ghFailure, runGh, type GhRunner } from "./production.ts";
 export interface SettingsManifest {
   /** `GET /repos/{r}/actions/permissions` `sha_pinning_required` */
   shaPinningRequired: boolean;
-  /** `GET /repos/{r}/code-scanning/default-setup`: the state and the languages that must all be present. */
-  codeScanning: { state: "configured"; languages: readonly string[] };
+  /**
+   * `GET /repos/{r}/code-scanning/default-setup` `state`. Advanced setup (`.github/workflows/codeql.yml`, METRO-175)
+   * owns code scanning, so default setup must stay off: both at once is a conflict.
+   */
+  codeScanning: { state: "not-configured" };
   /** `security_and_analysis.secret_scanning` of `GET /repos/{r}` is `enabled` */
   secretScanning: boolean;
   /** `security_and_analysis.secret_scanning_push_protection` of `GET /repos/{r}` is `enabled` */
@@ -31,17 +34,17 @@ export interface SettingsManifest {
   };
 }
 
-/** What the owner turns on (METRO-48). Dependabot items stay reported until the owner decides to enforce them. */
+/** What the owner turns on (METRO-48). Dependabot security updates stay reported until the owner decides to enforce them. */
 export const EXPECTED_SETTINGS: SettingsManifest = {
   shaPinningRequired: true,
-  codeScanning: { state: "configured", languages: ["javascript-typescript", "actions"] },
+  codeScanning: { state: "not-configured" },
   secretScanning: true,
   secretScanningPushProtection: true,
   privateVulnerabilityReporting: true,
   immutableReleases: true,
   reported: {
     dependabotSecurityUpdates: { enforce: false },
-    vulnerabilityAlerts: { enforce: false },
+    vulnerabilityAlerts: { enforce: true },
   },
 };
 
@@ -121,19 +124,11 @@ function checkCodeScanning(
     return;
   }
   const state = field(result.body, "state");
-  const languages = field(result.body, "languages");
-  const present = Array.isArray(languages) ? (languages as unknown[]).map(String) : [];
-  const missing = manifest.codeScanning.languages.filter((language) => !present.includes(language));
-  const ok =
-    state === manifest.codeScanning.state && Array.isArray(languages) && missing.length === 0;
-  const detail = Array.isArray(languages)
-    ? `state=${String(state)}, languages=${present.join(",") || "none"}`
-    : `state=${String(state)}, languages not a list`;
   lines.push(
     verdict(
-      ok,
+      state === manifest.codeScanning.state,
       name,
-      `${detail} (expected state ${manifest.codeScanning.state} with ${manifest.codeScanning.languages.join(", ")}${missing.length > 0 ? `; missing ${missing.join(", ")}` : ""})`,
+      `state=${String(state)} (expected ${manifest.codeScanning.state}: advanced setup in codeql.yml owns scanning)`,
     ),
   );
 }
