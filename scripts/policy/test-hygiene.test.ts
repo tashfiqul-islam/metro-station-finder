@@ -320,3 +320,65 @@ test("METRO-80 the Vitest-owned directories may still import vitest", async () =
     expect(result.exitCode, file).toBe(0);
   }
 });
+
+// METRO-189: the oxlint `vitest` plugin runs its correctness rules over the test files of apps/ and packages/ (the
+// directories on Vitest). scripts/ stays on `bun test`, where the plugin does not apply. The jest/* rules above keep
+// covering every test file; the plugin adds the Vitest-only rules, chiefly typed mocks (`vi.fn<Type>()`).
+const VITEST_TEST_FILES = [
+  "apps/web/src/fixture.test.ts",
+  "apps/web/src/fixture.test.tsx",
+  "apps/api/src/fixture.test.ts",
+  "packages/core/src/fixture.test.ts",
+  "packages/contracts/src/fixture.test.ts",
+];
+
+const UNTYPED_MOCK = `import { expect, test, vi } from "vitest";
+
+test("calls the mock", () => {
+  const spy = vi.fn();
+  spy();
+  expect(spy).toHaveBeenCalledWith();
+});
+`;
+
+for (const file of VITEST_TEST_FILES)
+  test(`METRO-189 an untyped vi.fn() is rejected in ${file}`, async () => {
+    const result = await lintFixture(UNTYPED_MOCK, file);
+    expect(result.output).toContain("vitest(require-mock-type-parameters)");
+    expect(result.exitCode).not.toBe(0);
+  }, 30000);
+
+test("METRO-189 a mock typed with its real function type passes", async () => {
+  const result = await lintFixture(
+    UNTYPED_MOCK.replace("vi.fn()", "vi.fn<(name: string) => number>()")
+      .replace("spy()", 'spy("a")')
+      .replace("toHaveBeenCalledWith()", 'toHaveBeenCalledWith("a")'),
+    "apps/web/src/fixture.test.ts",
+  );
+  expect(result.output).toBe("");
+  expect(result.exitCode).toBe(0);
+});
+
+test("METRO-189 the plugin does not reach Bun-owned scripts/ tests", async () => {
+  const result = await lintFixture(
+    `test("calls the mock", () => {\n  const spy = vi.fn();\n  spy();\n  expect(spy).toHaveBeenCalledWith();\n});\n`,
+    "scripts/fixture.test.ts",
+  );
+  expect(result.output).not.toContain("require-mock-type-parameters");
+});
+
+test("METRO-189 expect with a failure message stays valid for the vitest plugin too", async () => {
+  const result = await lintFixture(
+    `import { expect, test } from "vitest";\n\ntest("named", () => {\n  const label = "one";\n  expect(1, label).toBe(1);\n});\n`,
+    "apps/web/src/fixture.test.ts",
+  );
+  expect(result.output).toBe("");
+  expect(result.exitCode).toBe(0);
+});
+
+test("METRO-189 no vitest/* rule is switched off in the oxlint config", async () => {
+  const parsed: unknown = Bun.JSON5.parse(await readFile(resolve(".oxlintrc.json"), "utf8"));
+  const text = JSON.stringify(parsed);
+  expect(text).toContain('"vitest"');
+  expect(text).not.toMatch(/"vitest\/[a-z-]+":\s*"(?:off|allow)"/u);
+});
