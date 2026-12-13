@@ -1,15 +1,19 @@
 import { act } from "react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
+import { COLD_GRAPH_MS, preloadLazy } from "../test-support/lazy";
+
 let mounted: HTMLElement | undefined;
 
-// The first `import()` of the screen loads and transforms its whole module graph (about 0.4 s alone, over 1 s on
-// a loaded machine, METRO-125), which the 1 s default of `vi.waitFor` could not wait for. Loading it here warms
-// the transform cache that `vi.resetModules()` in the test leaves in place, with a hook timeout sized for a cold graph.
-const COLD_GRAPH_MS = 30_000;
+// Loads the lazy chunks the tests render, with a hook timeout sized for a cold graph (METRO-125, planning#206).
+// Loading the chunks here also warms the transform cache that `vi.resetModules()` in the test leaves in place.
 beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-  await Promise.all([import("./features/nearby/Nearby"), import("./shell/map/MapLayer")]);
+  await preloadLazy(
+    () => import("./features/nearby/Nearby"),
+    () => import("./shell/map/MapLayer"),
+    () => import("./shell/SectionNav"),
+  );
 }, COLD_GRAPH_MS);
 afterEach(() => {
   mounted?.remove(); // leave no rendered app behind for the next test file

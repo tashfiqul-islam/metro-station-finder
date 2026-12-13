@@ -1,18 +1,16 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { COLD_GRAPH_MS, preloadLazy } from "../../test-support/lazy";
 import { locate } from "../icons/shapes/locate";
 import { search } from "../icons/shapes/search";
 import { AppShell, useSheet } from "./AppShell";
 import { SectionNav } from "./SectionNav";
 
-// The offline chip is a lazy chunk (ADR-0029). Its first `import()` loads and transforms the module graph, which on a
-// loaded machine outlasts a 1 s `findBy` (planning#206). Loading it here, with a hook timeout sized for a cold
-// graph, leaves each test to wait only for the lazy boundary to resolve (the same pattern as `AppRoutes.test.tsx`).
-const COLD_GRAPH_MS = 30_000;
+// Loads the offline chip's lazy chunk (ADR-0029), with a hook timeout sized for a cold graph (METRO-125, planning#206).
 beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-  await import("./OfflineChip");
+  await preloadLazy(() => import("./OfflineChip"));
 }, COLD_GRAPH_MS);
 beforeEach(() => {
   vi.stubGlobal("innerHeight", 844);

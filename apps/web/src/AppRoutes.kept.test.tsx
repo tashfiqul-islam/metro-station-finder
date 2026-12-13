@@ -1,20 +1,20 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 
+import { COLD_GRAPH_MS, preloadLazy } from "../test-support/lazy";
 import { AppRoutes } from "./AppRoutes";
 import { routes } from "./routes";
 import type { RouteTable } from "./routes";
 
-// The real Nearby screen beside a second route. Loading its module graph first, with a hook timeout sized for a
-// cold graph (METRO-125), leaves the test to wait only for what it checks.
-const COLD_GRAPH_MS = 30_000;
+// Loads the lazy chunks the tests render, with a hook timeout sized for a cold graph (METRO-125, planning#206).
+// The real Nearby screen beside a second route.
 beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-  await Promise.all([
-    import("./features/nearby/Nearby"),
-    import("./shell/map/MapLayer"),
-    import("./shell/SectionNav"),
-  ]);
+  await preloadLazy(
+    () => import("./features/nearby/Nearby"),
+    () => import("./shell/map/MapLayer"),
+    () => import("./shell/SectionNav"),
+  );
 }, COLD_GRAPH_MS);
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
