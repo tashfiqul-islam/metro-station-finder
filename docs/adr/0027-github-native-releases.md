@@ -24,11 +24,11 @@ We will release with GitHub alone, by hand, and with no release automation:
 2. Scope: the planning issues whose org field Release equals the tag are the release scope record. Each is Done or is named under the `Deferred` heading of the notes.
 3. Tag first: the owner pushes a signed annotated tag on a `main` commit that passed `Quality gates`. The push runs `production-deploy.yml`, which deploys and smokes that commit through the approval-gated `production` environment.
 4. Draft from the existing tag: after that deploy succeeded, the owner runs `gh release create <tag> --verify-tag --draft --generate-notes --notes-start-tag <previous release tag> --title <tag>`. `--verify-tag` means the release can never create or move a tag; `--notes-start-tag` makes the start point explicit instead of relying on GitHub's choice (for `v1.0.0` it is `v0.0.2`).
-5. Notes: GitHub's generated notes plus the owner's edits on the draft (the METRO tickets and a `Deferred` heading). The published GitHub release is the canonical record; nothing is copied elsewhere.
+5. Notes: GitHub's generated notes plus the owner's edits on the draft (the METRO tickets and a `Deferred` heading). The owner then publishes with `gh release edit <tag> --draft=false --latest` (a prerelease uses `--prerelease` instead of `--latest`). The published GitHub release is the canonical record; nothing is copied elsewhere.
 6. No `.github/release.yml`: with one author and almost no labels, categories would put everything in one bucket and an author exclusion would drop everything. Revisit when bot or labelled pull requests start merging.
 7. `release-draft.yml`, `release-sync.yml`, their scripts and tests, and the `sync` job of `production-deploy.yml` are removed. The tag rule check (`validateTag`) moves to `scripts/release/cutover-preflight.ts`, its only remaining user. The `release` environment and `PLANE_API_KEY` are no longer used; removing them is an owner step.
 
-This supersedes [ADR-0007](0007-release-sync.md) and amends [ADR-0008](0008-default-branch-switch.md) items 3, 9 and 13 and the [ADR-0012](0012-production-deploy.md) `sync` job (dated notes in each).
+This supersedes [ADR-0007](0007-release-sync.md) and amends [ADR-0008](0008-default-branch-switch.md) decision items 3, 8 and 9 and checklist items 4, 9 and 13, and the [ADR-0012](0012-production-deploy.md) `sync` job (dated notes in each).
 
 ## Consequences
 
@@ -49,7 +49,7 @@ This supersedes [ADR-0007](0007-release-sync.md) and amends [ADR-0008](0008-defa
 
 ## Confirmation
 
-- `scripts/policy/no-plane.test.ts`: fails when a workflow, script or tool configuration names `PLANE_`.
+- `scripts/policy/no-plane.test.ts`: fails when a workflow, script or tool configuration names `PLANE_`, or when the cutover runbook names Plane, `release-sync` or `release-draft`.
 - `scripts/release/production-workflow.test.ts`: fails when the tag deploy workflow has any job besides `deploy`, dispatches a workflow or asks for `actions: write`.
-- `scripts/release/cutover-preflight.test.ts`: the tag rule and the preflight. `scripts/release/cutover-plan.test.ts` and `scripts/gates/links.test.ts` read the runbook.
+- `scripts/release/cutover-preflight.test.ts`: the tag rule and the preflight. `scripts/release/cutover-plan.test.ts` and `scripts/gates/links.test.ts` also read the runbook.
 - Who may write releases and the notes content are `None (policy)`.

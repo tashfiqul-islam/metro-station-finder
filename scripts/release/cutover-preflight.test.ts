@@ -571,7 +571,7 @@ test("METRO-92 immutable releases and Pages report a missing setting but surface
   }
 });
 
-// Moved with validateTag from the retired release-sync script (planning#172); the cases are unchanged.
+// Moved with validateTag from the retired release-sync script (planning#172); cases and assertions unchanged.
 test("METRO-14 invalid tags are rejected and valid ones pass the tag rule", () => {
   for (const tag of [
     "1.2.0",
@@ -598,4 +598,16 @@ test("METRO-14 invalid tags are rejected and valid ones pass the tag rule", () =
     "v10.20.30",
   ])
     expect(validateTag(tag)).toBe(tag);
+});
+
+test("METRO-14 a tag with control characters cannot inject into the log", () => {
+  const evil = "v1.0.0\n::error::boom";
+  let message = "";
+  try {
+    validateTag(evil);
+  } catch (error) {
+    message = String(error);
+  }
+  expect(message).not.toContain("\n::error::");
+  expect(message).toContain("\\n::error::");
 });
