@@ -69,6 +69,13 @@ test.describe("security headers and caching (METRO-31)", () => {
     for (const banned of ["'unsafe-eval'", "'unsafe-hashes'", "'strict-dynamic'", "blob:", "*"]) {
       expect(policy.split(/[\s;]+/u)).not.toContain(banned);
     }
+    // `'unsafe-inline'` only in style-src, in no other directive (planning#196).
+    const inline = policy
+      .split(";")
+      .map((part) => part.trim())
+      .filter((part) => part.split(/\s+/u).includes("'unsafe-inline'"))
+      .map((part) => part.split(/\s+/u)[0]);
+    expect(inline).toEqual(["style-src"]);
     expect(policy).not.toMatch(/'(?:sha256|sha384|sha512|nonce)-/u);
   });
 

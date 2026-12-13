@@ -46,10 +46,20 @@ function directives(policy: string): Record<string, string[]> {
   const result: Record<string, string[]> = {};
   for (const part of policy.split(";")) {
     const [name, ...sources] = part.trim().split(/\s+/u);
-    if (name) result[name] = sources;
+    if (name === undefined || name === "") continue;
+    if (name in result) throw new Error(`duplicate directive ${name}`);
+    result[name] = sources;
   }
   return result;
 }
+
+test("planning#196 directives throws on a duplicated directive name", () => {
+  expect(() =>
+    directives(
+      "script-src 'self' 'unsafe-inline'; script-src 'self' https://maps.googleapis.com https://maps.gstatic.com",
+    ),
+  ).toThrow("duplicate directive script-src");
+});
 
 test("METRO-88 directives reads a CSP header into directive and sources", () => {
   expect(directives("default-src 'self'; img-src 'self' data:; object-src 'none'")).toEqual({
@@ -83,7 +93,7 @@ test("METRO-88 the CSP is enforced, not Report-Only", () => {
  * Every source in a policy that the rules refuse, as `directive source`. Keywords: `'self'` everywhere, `'none'` outside
  * script-src and style-src, and `'unsafe-inline'` on style-src only (planning#196, ADR-0011 amendment 2026-11-17). Hashes,
  * nonces, `'strict-dynamic'`, `'unsafe-eval'`, `'unsafe-hashes'` and every other keyword are refused, so a hash or nonce
- * next to `'unsafe-inline'` fails (a browser would ignore `'unsafe-inline'` then). Hosts: no wildcard, `blob:`, `http:`, `https:`.
+ * next to `'unsafe-inline'` fails (a browser would ignore `'unsafe-inline'` then). Hosts: no wildcard, `blob:`, `http:`, `https:`; script-src also no `data:`, `ws:`, `wss:`.
  */
 function refusedSources(csp: Record<string, string[]>): string[] {
   const refused: string[] = [];
@@ -97,7 +107,13 @@ function refusedSources(csp: Record<string, string[]>): string[] {
     for (const source of sources) {
       const bad = source.startsWith("'")
         ? !allowedKeywords.includes(source)
-        : source.includes("*") || ["blob:", "http:", "https:"].includes(source);
+        : source.includes("*") ||
+          [
+            "blob:",
+            "http:",
+            "https:",
+            ...(name === "script-src" ? ["data:", "ws:", "wss:"] : []),
+          ].includes(source);
       if (bad) refused.push(`${name} ${source}`);
     }
   }
@@ -136,6 +152,13 @@ test("planning#196 refusedSources refuses every banned source and accepts the sh
     "img-src *.example.test",
   ]);
   expect(refuse("script-src 'none'")).toEqual(["script-src 'none'"]);
+  expect(refuse("script-src 'self' data: ws: wss:")).toEqual([
+    "script-src data:",
+    "script-src ws:",
+    "script-src wss:",
+  ]);
+  // data: stays allowed where the policy needs it: images.
+  expect(refuse("img-src 'self' data:")).toEqual([]);
 });
 
 test("METRO-88 the CSP allows exactly the justified Google hosts and nothing broader", () => {
