@@ -18,11 +18,19 @@ import {
 import type { Snap } from "./sheet";
 import { ToastLive, ToastProvider, ToastRegion } from "./toast";
 
+/** Draws nothing: what the offline chip becomes when its chunk cannot be loaded. */
+const NoChip = (): null => null;
+
 /**
  * The offline chip loads after first paint with the deferred shell (ADR-0029): its colours are lazy tokens. It is
- * mounted at once, so its chunk is fetched while the page is still online.
+ * mounted at once, so its chunk is fetched while the page is still online. A status fails quietly (planning#160
+ * review): a chunk that cannot be loaded draws nothing, never a failure region or a Tab stop in the header.
  */
-const OfflineChip = lazyFeature(() => import("./OfflineChip"), undefined, null);
+const OfflineChip = lazyFeature(
+  () => import("./OfflineChip").catch(() => ({ default: NoChip })),
+  undefined,
+  null,
+);
 
 interface Sheet {
   readonly snap: Snap;

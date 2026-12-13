@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { axeBuilder, expect, test } from "./fixtures";
+import { axeBuilder, emulateMedia, expect, test } from "./fixtures";
 import { installMapsStub } from "./maps-stub";
 
 /**
@@ -187,6 +187,29 @@ test.describe("from 768 px", () => {
     expect(spoken).toEqual([
       "You’re offline. Stations and fares still work. Place search returns when you reconnect.",
     ]);
+  });
+
+  // planning#160 review: under forced colours the glass edges are gone, so the cluster and the chip get a
+  // system-colour border (base.css), like the other controls.
+  test("planning#160 forced colours: the cluster and the offline chip keep a visible border and axe passes", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName === "webkit", "WebKit does not emulate forced colours");
+    await emulateMedia(page, { forcedColors: "active" });
+    await open(page);
+    expect(await page.evaluate(() => matchMedia("(forced-colors: active)").matches)).toBe(true);
+    await connection(page, false);
+    await expect(page.locator(".offline-chip")).toBeVisible();
+    for (const selector of [".ctl-cluster", ".offline-chip"]) {
+      const border = await page.locator(selector).evaluate((node) => {
+        const style = getComputedStyle(node);
+        return { width: style.borderTopWidth, style: style.borderTopStyle };
+      });
+      expect(border, selector).toEqual({ width: "1px", style: "solid" });
+    }
+    const results = await axeBuilder(page).analyze();
+    expect(results.violations.map((violation) => violation.id)).toEqual([]);
   });
 
   for (const scheme of ["light", "dark"] as const) {

@@ -479,3 +479,30 @@ test("planning#160 online, no offline chip is drawn", async () => {
   await act(async () => {});
   expect(screen.queryByText("Offline")).toBeNull();
 });
+
+// planning#160 review: a status chip fails quietly. A chip chunk that cannot load draws nothing: no failure region
+// and no extra Tab stop in the header.
+test("planning#160 a chip chunk that cannot load leaves the header with no extra focusable element", async () => {
+  vi.resetModules();
+  vi.doMock("./OfflineChip", () => {
+    throw new TypeError("chunk failed");
+  });
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  try {
+    const { AppShell: Fresh } = await import("./AppShell");
+    render(<Fresh>x</Fresh>);
+    await act(async () => {});
+    const header = screen.getByRole("banner");
+    const focusable = [
+      ...header.querySelectorAll("a[href], button, input, select, textarea, [tabindex]"),
+    ];
+    expect(focusable).toEqual([
+      screen.getByRole("link", { name: "Metro Station Finder, home" }),
+      screen.getByRole("button", { name: /^Theme: /u }),
+    ]);
+    expect(header.querySelector("section, output, [role]")).toBeNull();
+    expect(screen.queryByText("Offline")).toBeNull();
+  } finally {
+    vi.doUnmock("./OfflineChip");
+  }
+});

@@ -209,7 +209,9 @@ html.vt-theme *::after {
   .seg,
   .notice,
   .toast,
-  .card-like {
+  .card-like,
+  .ctl-cluster,
+  .offline-chip {
     border: 1px solid CanvasText;
   }
   .icon {

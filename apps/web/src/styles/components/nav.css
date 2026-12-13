@@ -106,9 +106,11 @@
   .tabs__item[aria-current="page"] .icon {
     color: var(--color-accent);
   }
-  /* The panel content fades out under the tabs instead of being cut (handoff rev 10). */
+  /* The panel content fades out under the tabs instead of being cut (handoff rev 10). A focused item is scrolled
+     clear of the faded band: the scroll padding ends where the mask is fully opaque (WCAG 2.4.11). */
   .tabs ~ .panel .panel__scroll {
     -webkit-mask-image: linear-gradient(transparent 104px, var(--mask-ink) 124px);
     mask-image: linear-gradient(transparent 104px, var(--mask-ink) 124px);
+    scroll-padding-top: 124px;
   }
 }

@@ -486,11 +486,16 @@ function second(
   for (const path of options.gone ?? []) {
     const escaped = path.replaceAll(".", "\\.");
     const asArray = next.replace(new RegExp(`[\`"']${escaped}[\`"'],?`, "u"), "");
-    next = edited(
-      next,
-      asArray === next ? next.replace(`,${path}`, "") : asArray,
-      `remove ${path}`,
+    // The joined form: drop the entry wherever it stands in the list, first and last included.
+    const asJoined = next.replace(
+      /(precache:\s*)([`"'])([^`"']*)\2/u,
+      (_match, head: string, quote: string, list: string) =>
+        `${head}${quote}${list
+          .split(",")
+          .filter((entry) => entry !== path)
+          .join(",")}${quote}`,
     );
+    next = edited(next, asArray === next ? asJoined : asArray, `remove ${path}`);
   }
   for (const path of options.broken ?? [])
     next = edited(
