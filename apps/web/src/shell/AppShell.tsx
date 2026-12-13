@@ -93,7 +93,7 @@ export function AppShell({
             className={nav === undefined ? "panel panel--plain" : "panel"}
             id="panel"
             ref={panel}
-            {...(label === undefined ? {} : { "aria-label": label })}
+            aria-label={label}
           >
             <PanelHandle
               snap={snap}
@@ -178,10 +178,14 @@ function PanelHandle({ snap, setSnap, app, panel, hasNav }: HandleProps): ReactE
     };
   }, [app, panel]);
 
-  /** Ends the drag of `pointerId` (events of any other pointer are ignored). */
-  function finish(pointerId: number, commit: boolean): void {
+  /**
+   * Ends the drag of the event's pointer (events of any other pointer are ignored). Only a release (`pointerup`)
+   * sets the nearest snap; a cancelled or lost pointer restores the sheet.
+   */
+  function finish(event: PointerEvent<HTMLElement>): void {
     const current = drag.current;
-    if (current?.pointerId !== pointerId) return;
+    if (current?.pointerId !== event.pointerId) return;
+    const commit = event.type === "pointerup";
     drag.current = null;
     clearDrag(mounted(app), mounted(panel));
     if (current.moved) {
@@ -233,9 +237,9 @@ function PanelHandle({ snap, setSnap, app, panel, hasNav }: HandleProps): ReactE
         aria-label={shellCopy.gripLabel(shellCopy.snapName[snap])}
         onPointerDown={down}
         onPointerMove={move}
-        onPointerUp={(event) => finish(event.pointerId, true)}
-        onPointerCancel={(event) => finish(event.pointerId, false)}
-        onLostPointerCapture={(event) => finish(event.pointerId, false)}
+        onPointerUp={finish}
+        onPointerCancel={finish}
+        onLostPointerCapture={finish}
         onClick={() => {
           if (dragged.current) dragged.current = false;
           else setSnap(cycleSnap(snap));

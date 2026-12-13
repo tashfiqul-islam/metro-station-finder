@@ -5,7 +5,6 @@ import { Icon } from "../icons/Icon";
 import { alert } from "../icons/shapes/alert";
 import { check } from "../icons/shapes/check";
 import { x } from "../icons/shapes/x";
-import { shellCopy } from "./copy";
 
 /** The toast on screen, as the provider (`toast.tsx`) keeps it. */
 export interface ToastShown {
@@ -22,7 +21,12 @@ interface ToastActions {
   readonly show: (options: { readonly text: string }, ms: number) => void;
   readonly leave: () => void;
   readonly gone: () => void;
+  /** Tells the provider this view now runs the toast's time (its own fallback then stops). */
+  readonly drawn: (id: number) => void;
 }
+
+/** The toast's fixed copy (English only), with the view that shows it. */
+export const toastCopy = { undo: "Undo", dismiss: "Dismiss", undone: "Change undone" } as const;
 
 /** "Change undone" stays 2.5 s (handoff, Toast); the 4 s and 6 s times are set by the provider. */
 const UNDONE_MS = 2500;
@@ -52,7 +56,8 @@ function handOffFocus(): void {
 
 /**
  * The visible toast (METRO-158). Its own lazy chunk (planning#185): `ToastRegion` in `toast.tsx` loads it with the
- * first toast, so the first visit carries none of it; the announcement does not wait for it (`ToastLive`).
+ * first toast, so the first visit carries none of it. It announces nothing itself: `ToastLive` does, at once. Once
+ * drawn it runs the toast's time; until then the provider's fallback does (`toast.tsx`).
  */
 export default function Toast({
   toast,
@@ -61,15 +66,18 @@ export default function Toast({
   readonly toast: ToastShown;
   readonly state: ToastActions;
 }): ReactElement {
-  const { show, leave, gone } = state;
+  const { show, leave, gone, drawn } = state;
   const root = useRef<HTMLDivElement>(null);
   const used = useRef(false);
   const left = useRef(toast.ms);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const paused = hovered || focused;
-  const { leaving } = toast;
+  const { id, leaving } = toast;
 
+  useEffect(() => {
+    drawn(id);
+  }, [drawn, id]);
   // The timer runs while nothing holds the toast. Pausing banks what is left, leaving resumes with it.
   useEffect(() => {
     if (paused || leaving) return () => {};
@@ -109,15 +117,10 @@ export default function Toast({
       <span className="toast__chip" aria-hidden="true">
         <Icon icon={toast.tone === "error" ? alert : check} size={14} />
       </span>
-      {toast.tone === "error" ? (
-        <span className="toast__text" role="alert">
-          {toast.text}
-        </span>
-      ) : (
-        <span className="toast__text" aria-hidden="true">
-          {toast.text}
-        </span>
-      )}
+      {/* Announced by the shell's live regions (`ToastLive`), so the copy here is not read a second time. */}
+      <span className="toast__text" aria-hidden="true">
+        {toast.text}
+      </span>
       {undo === undefined ? null : (
         <button
           type="button"
@@ -134,17 +137,17 @@ export default function Toast({
                 used.current = false;
                 throw error;
               }
-              show({ text: shellCopy.undone }, UNDONE_MS);
+              show({ text: toastCopy.undone }, UNDONE_MS);
             });
           }}
         >
-          {shellCopy.undo}
+          {toastCopy.undo}
         </button>
       )}
       <button
         type="button"
         className="toast__close"
-        aria-label={shellCopy.dismiss}
+        aria-label={toastCopy.dismiss}
         onClick={() => close(leave)}
       >
         <Icon icon={x} size={16} />

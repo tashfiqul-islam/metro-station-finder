@@ -316,7 +316,7 @@ test("METRO-105 focus in the content leaves a half or full sheet where it is", (
 
 test("METRO-105 each snap change is announced politely as panel text", () => {
   render(<AppShell>x</AppShell>);
-  const status = must(document.querySelector("output:not(.toast-live)"));
+  const status = must(document.querySelector(".panel__handle output"));
   expect(status.textContent).toBe("Panel half height");
   expect(status.className).toBe("visually-hidden");
   fireEvent.click(grip());

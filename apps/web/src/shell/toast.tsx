@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ReactElement, ReactNode } from "react";
 
 import { lazyFeature } from "../lazy-feature";
@@ -16,7 +24,7 @@ type ToastTone = ToastShown["tone"];
 interface ToastOptions {
   /** Fixed catalogue text. Never an error message or anything that can carry a position. */
   readonly text: string;
-  /** `error` is announced through `role="alert"`, the default through the polite status region. */
+  /** `error` is announced through the shell's assertive region, the default through the polite one. */
   readonly tone?: ToastTone;
   /** Reverts the change. Run at most once; the toast is then replaced by "Change undone". */
   readonly undo?: () => void;
@@ -35,6 +43,8 @@ interface ToastState {
   readonly show: (options: ToastOptions, ms?: number) => void;
   readonly leave: () => void;
   readonly gone: () => void;
+  /** The lazy view has drawn this toast and runs its time from now on. */
+  readonly drawn: (id: number) => void;
 }
 
 /**
@@ -52,7 +62,9 @@ export function useToast(): ToastApi {
   return api;
 }
 
-const reducedMotion = (): boolean => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** Whether the person asked for reduced motion; the theme button reads it too. */
+export const reducedMotion = (): boolean =>
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
  * The toast provider (METRO-158): one toast at a time, owned by `AppShell`; the region is `ToastRegion`.
@@ -86,13 +98,19 @@ export function ToastProvider({ children }: { readonly children: ReactNode }): R
     });
   }, []);
   const gone = useCallback((): void => setCurrent(null), []);
+  /** The toast the lazy view has drawn; from then on the view runs its time (`toast-view.tsx`). */
+  const [viewed, drawn] = useState(0);
 
-  const api = useMemo<ToastApi>(
-    () => ({ show: (options) => show(options), dismiss: leave }),
-    [show, leave],
-  );
+  // A toast the view has not drawn (its chunk is loading or failed) still ends after its time.
+  useEffect(() => {
+    if (current === null || current.id === viewed) return () => {};
+    const timer = setTimeout(gone, current.ms);
+    return () => clearTimeout(timer);
+  }, [current, viewed, gone]);
+
+  const api = useMemo<ToastApi>(() => ({ show, dismiss: leave }), [show, leave]);
   const state = useMemo<ToastState>(
-    () => ({ current, show, leave, gone }),
+    () => ({ current, show, leave, gone, drawn }),
     [current, show, leave, gone],
   );
   return (
@@ -103,26 +121,30 @@ export function ToastProvider({ children }: { readonly children: ReactNode }): R
 }
 
 /**
- * The polite announcement. This empty `<output>` (implicit `role="status"`) region is always in the page, so assistive technology is
- * already watching when text arrives. The text is a new element each time, so the same words shown twice are
- * announced twice. The visible copy of such a toast is `aria-hidden`, so it is not read a second time (the buttons
- * stay in the accessibility tree). An error toast is not spoken here: its visible text is `role="alert"`.
+ * The announcement, in two regions that are always in the page, so assistive technology is already watching when
+ * text arrives: an `<output>` (implicit `role="status"`, polite) for a toast and an `aria-live="assertive"` region
+ * for an error toast (not `role="alert"`, so the page has no empty alert at rest). Both are here, not in the lazy view (planning#185), so a toast is announced before its view
+ * has loaded and also when it cannot load. The text is a new element each time, so the same words shown twice are
+ * announced twice. The visible copy is `aria-hidden`, so it is not read a second time (the buttons stay in the
+ * accessibility tree).
  */
 export function ToastLive(): ReactElement {
-  const state = useContext(StateContext);
-  const current = state === null ? null : state.current;
-  const spoken = current !== null && !current.leaving && current.tone === "ok";
+  const current = useContext(StateContext)?.current;
+  const text = current && !current.leaving ? <span key={current.id}>{current.text}</span> : null;
   return (
-    <output className="toast-live visually-hidden">
-      {spoken ? <span key={current.id}>{current.text}</span> : null}
-    </output>
+    <>
+      <output className="visually-hidden">{current?.tone === "ok" && text}</output>
+      <div className="visually-hidden" aria-live="assertive">
+        {current?.tone === "error" && text}
+      </div>
+    </>
   );
 }
 
 /**
  * The visible toast is a deferred shell chunk (planning#185, ADR-0029), fetched with the first toast: silent while
- * it loads (`ToastLive` has already spoken the text), and if it cannot be fetched, the fixed failure text as a
- * polite status that takes no focus, as for the map layer (`lazy-feature.tsx`).
+ * it loads (`ToastLive` has already announced the text), and if it cannot be fetched, the fixed failure text as a
+ * polite status that takes no focus, as for the map layer (`lazy-feature.tsx`), until the toast's time is up.
  */
 const Toast = lazyFeature(() => import("./toast-view"), undefined, null);
 

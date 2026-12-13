@@ -15,9 +15,11 @@ const markShapes = (id: string): string =>
   '<stop offset="0" class="mark__stop-a"/><stop offset="1" class="mark__stop-b"/></linearGradient>' +
   `<mask id="${id}k" maskUnits="userSpaceOnUse" x="-4" y="-4" width="32" height="32">` +
   '<rect x="-4" y="-4" width="32" height="32" fill="white"/><circle cx="12" cy="12" r="2" fill="black"/></mask></defs>' +
-  `<path class="mark__ping mark-anim-ping" d="M3.72 10.09A8.5 8.5 0 0 1 10.09 3.72" stroke="url(#${id}g)" stroke-width="2.25" stroke-linecap="round" fill="none"/>` +
-  `<path class="mark__ping mark-anim-ping" d="M20.28 13.91A8.5 8.5 0 0 1 13.91 20.28" stroke="url(#${id}g)" stroke-width="2.25" stroke-linecap="round" fill="none"/>` +
-  `<g mask="url(#${id}k)"><path class="mark__line mark-anim-line" pathLength="1" d="M5.5 18.5 18.5 5.5" stroke="url(#${id}g)" stroke-width="3" stroke-linecap="round" fill="none"/></g>` +
+  // The pings and the line share their stroke through inherited presentation attributes on their groups.
+  `<g stroke="url(#${id}g)" stroke-linecap="round" fill="none"><g stroke-width="2.25">` +
+  '<path class="mark__ping mark-anim-ping" d="M3.72 10.09A8.5 8.5 0 0 1 10.09 3.72"/>' +
+  '<path class="mark__ping mark-anim-ping" d="M20.28 13.91A8.5 8.5 0 0 1 13.91 20.28"/></g>' +
+  `<g mask="url(#${id}k)" stroke-width="3"><path class="mark__line mark-anim-line" pathLength="1" d="M5.5 18.5 18.5 5.5"/></g></g>` +
   '<circle class="mark__station mark-anim-station" cx="12" cy="12" r="3.5" stroke-width="3" fill="none"/>';
 
 /**

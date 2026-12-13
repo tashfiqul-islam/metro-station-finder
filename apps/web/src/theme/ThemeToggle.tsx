@@ -7,6 +7,7 @@ import { monitor } from "../icons/shapes/monitor";
 import { moon } from "../icons/shapes/moon";
 import { sun } from "../icons/shapes/sun";
 import { shellCopy } from "../shell/copy";
+import { reducedMotion } from "../shell/toast";
 import {
   THEME_KEY,
   applyPreference,
@@ -83,8 +84,7 @@ export function ThemeToggle(): ReactElement {
     const target = nextPreference(latest.current);
     latest.current = target;
     // Without the API, or under reduced motion, the change is immediate and the reveal module is never fetched.
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!("startViewTransition" in document) || reduced) {
+    if (!("startViewTransition" in document) || reducedMotion()) {
       applyTheme(target, setPreference);
       return;
     }
