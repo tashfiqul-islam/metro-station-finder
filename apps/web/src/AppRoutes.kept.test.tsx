@@ -1,0 +1,62 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
+
+import { AppRoutes } from "./AppRoutes";
+import { routes } from "./routes";
+import type { RouteTable } from "./routes";
+
+// The real Nearby screen beside a second route. Loading its module graph first, with a hook timeout sized for a
+// cold graph (METRO-125), leaves the test to wait only for what it checks.
+const COLD_GRAPH_MS = 30_000;
+beforeAll(async () => {
+  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+  await Promise.all([import("./features/nearby/Nearby"), import("./adapters/maps")]);
+}, COLD_GRAPH_MS);
+beforeEach(() => {
+  window.history.replaceState(null, "", "/");
+});
+afterEach(cleanup);
+afterAll(() => {
+  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+});
+
+function Other() {
+  return <h1>Other screen</h1>;
+}
+
+const [nearby] = routes;
+const table: RouteTable = [
+  nearby,
+  {
+    path: "/other",
+    title: "Other",
+    accepts: (search) => search === "",
+    load: () => Promise.resolve({ default: Other }),
+  },
+];
+
+/** Back and Forward: the browser changes the URL, then fires `popstate`. */
+const goTo = async (path: string): Promise<void> => {
+  await act(async () => {
+    window.history.pushState(null, "", path);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+};
+
+test("METRO-169 AC3 text typed in Nearby is kept when the user switches route and returns", async () => {
+  render(<AppRoutes routes={table} />);
+  await screen.findByRole("heading", { level: 1, name: "Nearest Metro station" });
+  const field = screen.getByRole("combobox");
+  fireEvent.change(field, { target: { value: "Mirpur" } });
+  expect(screen.getByRole<HTMLInputElement>("combobox").value).toBe("Mirpur");
+
+  await goTo("/other");
+  await screen.findByRole("heading", { level: 1, name: "Other screen" });
+  expect(screen.queryByRole("heading", { level: 1, name: "Nearest Metro station" })).toBeNull();
+
+  await goTo("/");
+  await screen.findByRole("heading", { level: 1, name: "Nearest Metro station" });
+  expect(screen.getByRole<HTMLInputElement>("combobox").value).toBe("Mirpur");
+  // The same input element: the screen was kept, not mounted again.
+  expect(screen.getByRole("combobox")).toBe(field);
+});

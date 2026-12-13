@@ -111,8 +111,17 @@ export function axeBuilder(page: Page): AxeBuilder {
 }
 
 /**
- * Every test fails on any console error or uncaught page error, and every page a test leaves open
- * must have zero axe violations in every project.
+ * METRO-169 AC4: the user's position never goes into the URL (ADR-0009, ADR-0027). Any decimal number or number
+ * pair in a page URL's path, query or fragment is taken as one (the app's own values are station ids).
+ */
+export function positionInUrl(url: string): boolean {
+  const { pathname, search, hash } = new URL(url);
+  return /\d\s*[.,]\s*-?\d/u.test(decodeURIComponent(pathname + search + hash));
+}
+
+/**
+ * Every test fails on any console error or uncaught page error, on a page URL that carries a position, and every
+ * page a test leaves open must have zero axe violations in every project.
  */
 export const test = base.extend<{ guards: void } & Options>({
   allowedConsoleError: [null, { option: true }],
@@ -121,6 +130,12 @@ export const test = base.extend<{ guards: void } & Options>({
       const pageErrors: string[] = [];
       const entries: ConsoleEntry[] = [];
       const unstubbed: string[] = [];
+      const positions: string[] = [];
+      // Same-document navigations (pushState, replaceState) are reported here too.
+      page.on("framenavigated", (frame) => {
+        if (frame === page.mainFrame() && positionInUrl(frame.url()))
+          positions.push(`position in the URL: ${frame.url()}`);
+      });
       page.on("pageerror", (error) => pageErrors.push(`pageerror: ${error.message}`));
       page.on("console", (message) => entries.push({ type: message.type(), text: message.text() }));
       // Registered first, so a test's own route (the Maps stub) takes precedence over it.
@@ -133,6 +148,7 @@ export const test = base.extend<{ guards: void } & Options>({
         ...pageErrors,
         ...consoleProblems(entries, allowedConsoleError, browserName),
         ...unstubbed,
+        ...positions,
       ];
       expect(problems, "console and page errors").toEqual([]);
       if (page.url() !== "about:blank") {

@@ -1,0 +1,107 @@
+import type { Page } from "@playwright/test";
+
+import { expect, positionInUrl, test } from "./fixtures";
+import { installMapsStub, placeQuery, searchForPlace, stubGeolocation } from "./maps-stub";
+
+/**
+ * METRO-169 AC2: an in-app navigation (the header's Home link, then the browser's Back) keeps the page (no
+ * reload), gives the document the route's title, moves focus to the screen's `h1` and announces the title once
+ * in a polite status. A first load moves no focus. A marker on `window` proves the page was not reloaded.
+ */
+const TITLE = "Nearest Metro station";
+const heading = (page: Page) => page.getByRole("heading", { level: 1, name: TITLE });
+const home = (page: Page) => page.getByRole("link", { name: "Metro Station Finder, home" });
+const announcement = (page: Page) => page.locator("output.route-status");
+
+async function openDeepLink(page: Page): Promise<void> {
+  await installMapsStub(page);
+  await page.goto("/deep/link");
+  await expect(heading(page)).toBeVisible();
+  await page.evaluate(() => Reflect.set(window, "metroKept", true));
+}
+
+const kept = (page: Page) => page.evaluate(() => Reflect.get(window, "metroKept") === true);
+
+test("METRO-169 AC2 a first load sets the title and moves no focus", async ({ page }) => {
+  await openDeepLink(page);
+  await expect(page).toHaveTitle(TITLE);
+  await expect(heading(page)).not.toBeFocused();
+  await expect(announcement(page)).toHaveText("");
+});
+
+test("METRO-169 AC2 the Home link navigates in the page: the route's title, focus on its h1, one announcement", async ({
+  page,
+}) => {
+  await openDeepLink(page);
+  await home(page).click();
+  await expect(page).toHaveURL(/\/$/u);
+  await expect(heading(page)).toBeFocused();
+  await expect(page).toHaveTitle(TITLE);
+  await expect(announcement(page)).toHaveText(TITLE);
+  expect(await kept(page)).toBe(true);
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/deep\/link$/u);
+  await expect(heading(page)).toBeFocused();
+  await expect(page).toHaveTitle(TITLE);
+  expect(await kept(page)).toBe(true);
+});
+
+test("METRO-169 AC2 Enter on the focused Home link navigates in the page and focuses the h1", async ({
+  page,
+}) => {
+  await openDeepLink(page);
+  await home(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/$/u);
+  await expect(heading(page)).toBeFocused();
+  expect(await kept(page)).toBe(true);
+});
+
+/** METRO-169 AC4: a page URL carries no position or place text. Synthetic position near Uttara North only. */
+const NEAR_UTTARA_NORTH = { lat: 23.87, lng: 90.367 } as const;
+
+/** The URL after the journey, then after an in-page navigation from it. */
+async function urlsAfter(page: Page): Promise<string[]> {
+  const urls = [page.url()];
+  await home(page).click();
+  await expect(heading(page)).toBeFocused();
+  urls.push(page.url());
+  return urls;
+}
+
+test("METRO-169 AC4 the URL guard catches a position in the path, query or fragment and ignores the host", () => {
+  for (const url of ["/x?from=23.8%2C90.4", "/23.87,90.367", "/#1.5", "/?at=23%20,%2090"])
+    expect(positionInUrl(`http://127.0.0.1:4173${url}`), url).toBe(true);
+  for (const url of ["/", "/x?from=mirpur-11", "/deep/link"])
+    expect(positionInUrl(`http://127.0.0.1:4173${url}`), url).toBe(false);
+});
+
+test("METRO-169 AC4 after a location fix, no position appears in location.href", async ({
+  page,
+}) => {
+  await stubGeolocation(page, NEAR_UTTARA_NORTH);
+  await installMapsStub(page);
+  await page.goto("/");
+  await page.locator("button.locate").click();
+  await expect(page.getByRole("heading", { level: 2, name: "Uttara North" })).toBeFocused();
+  for (const url of await urlsAfter(page)) {
+    expect(positionInUrl(url), url).toBe(false);
+    for (const fragment of ["23.87", "90.367", "lat", "lng"]) expect(url).not.toContain(fragment);
+  }
+});
+
+test("METRO-169 AC4 after a place is chosen, neither the place text nor its position appears in location.href", async ({
+  page,
+}) => {
+  await installMapsStub(page);
+  await page.goto("/");
+  await searchForPlace(page, "uttara");
+  await expect(page.getByRole("heading", { level: 2, name: "Uttara North" })).toBeVisible();
+  const words = placeQuery("uttara").split(" ");
+  for (const url of await urlsAfter(page)) {
+    expect(positionInUrl(url), url).toBe(false);
+    for (const word of [...words, encodeURIComponent(placeQuery("uttara"))])
+      expect(url.toLowerCase()).not.toContain(word.toLowerCase());
+  }
+});
