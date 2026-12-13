@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { errors, type Page } from "@playwright/test";
 
 import { animationsSettled, axeBuilder, expect, test } from "./fixtures";
 import { expectTabReachesEveryControl, linksAreTabbable } from "./keyboard";
@@ -85,6 +85,43 @@ test.describe("animations settle before axe (METRO-125)", () => {
     expect(await fadeState(page)).toBe("paused");
     await animationsSettled(page);
     expect(await fadeState(page)).toBe("paused");
+  });
+
+  test("METRO-183 a wait that times out names the unsettled animation and how often it polled", async ({
+    page,
+  }) => {
+    await page.setContent(FADING);
+    await page.evaluate(() => {
+      document
+        .getElementById("p")
+        ?.animate({ opacity: [0.05, 1] }, { duration: 60_000, id: "slow" });
+    });
+    const failure = await animationsSettled(page).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    try {
+      expect(failure).toBeInstanceOf(Error);
+      const message = failure instanceof Error ? failure.message : "";
+      // Playwright's own timeout text comes first, so it shows even where a reporter drops `cause`.
+      expect(message).toMatch(/^page\.waitForFunction: Timeout 5000ms exceeded\./u);
+      expect(failure instanceof Error ? failure.cause : null).toBeInstanceOf(errors.TimeoutError);
+      const report: unknown = JSON.parse(message.slice(message.indexOf("{")));
+      // Polled many times over the 5 s, and only the slow fade is named as unsettled.
+      expect(report).toMatchObject({
+        polls: expect.any(Number),
+        unsettled: [{ kind: "Animation", name: "slow", playState: "running" }],
+      });
+      expect(report).toHaveProperty("unsettled.length", 1);
+      const polls =
+        typeof report === "object" && report !== null && "polls" in report ? report.polls : 0;
+      expect(Number(polls)).toBeGreaterThan(1);
+    } finally {
+      // The guard runs axe after the test: end the 60 s fade so its own wait settles.
+      await page.evaluate(() => {
+        for (const animation of document.getAnimations()) animation.finish();
+      });
+    }
   });
 
   test("METRO-125 an infinite animation does not hang the wait", async ({ page }) => {
