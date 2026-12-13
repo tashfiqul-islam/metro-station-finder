@@ -28,7 +28,7 @@ Playwright 1.64.1 (`bun.lock`), `CI=true`, `playwright test --list`:
 
 So the spec never runs in a parallel project, in any shard or in a local four-project run. `scripts/smoke/smoke-port.test.ts` pins this (project lists with and without `CI`, `testIgnore` on every main project, `testMatch` and `workers: 1` on the lab project) and the run plan; `scripts/ci/quality-workflow.test.ts` pins the CI step. Each new test failed on the base before the change.
 
-The acceptance line "20 consecutive local four-project shuffled runs show no LCP failure" was replaced by this structural proof plus three hosted runs (CTO decision, 2026-12-13); the 20 local runs were not run: other agents share the Windows machine and saturate its CPU, which is the contention this ticket removes. The structural proof above replaces it; hosted evidence is below.
+The acceptance line "20 consecutive local four-project shuffled runs show no LCP failure" was replaced, by CTO decision on 2026-12-13 (planning#128 comment), by this structural proof plus the three hosted runs in the next section. The 20 local runs were not run: other agents share the Windows machine and saturate its CPU, which is the contention this ticket removes.
 
 Local check after the change (Windows, one run each, Repo-verified): `bun run smoke -- e2e/theme-colour.e2e.ts` (15 passed) then `bun run smoke -- --vitals-lab` (3 passed, `Running 3 tests using 1 worker`, `web-vitals-lab LCP=436ms CLS=0.0000`; controls LCP 3432 ms and CLS 0.1302). `test-results/` and `playwright-report/` of the first run were still there after the second, next to `lab/`.
 
@@ -44,3 +44,15 @@ Base: Quality run 49081525859 on `30fadab` (Hosted-measured, job durations from 
 | Smoke mobile-chrome 2/2 (longest) | 343     | 38 percent       |
 
 Expected change: shard 1/3 gains one `vite build`, preview start and about 12 s of tests (local), and every Chromium shard loses the lab spec's share. The longest job is a `smoke` shard, not touched.
+
+## Hosted runs where the lab step ran alone (Hosted-measured)
+
+Quality run 49084317800 on `c491478`, attempts 1, 2 and 3 (reruns of the same run; all green, `Quality gates` included). In each attempt only `Build and smoke (1/3)` ran the step `Run the web-vitals lab spec alone`; shards 2/3 and 3/3 skipped it. Each log shows `Running 3 tests using 1 worker` and `3 passed`. The real check is the test that reports a CLS of 0.0000 and an LCP under 2,500 ms; the two controls fail on purpose (delayed script LCP above 2,500 ms, inserted block CLS above 0.1).
+
+| Attempt | Job `Build and smoke (1/3)` (job id) | Lab step               | Real check LCP / CLS | Controls: delayed script LCP, late block CLS | Build 1/3 job | Slowest WebKit shard        |
+| ------- | ------------------------------------ | ---------------------- | -------------------- | -------------------------------------------- | ------------- | --------------------------- |
+| 1       | 150986206000                         | 14 s (12.8 s of tests) | 440 ms / 0.0000      | 3436 ms, 0.1295                              | 134 s         | 312 s (35 percent of 900 s) |
+| 2       | 150988019580                         | 13 s (12.6 s of tests) | 424 ms / 0.0000      | 3416 ms, 0.1295                              | 158 s         | 289 s (32 percent)          |
+| 3       | 150989662641                         | 13 s (12.7 s of tests) | 440 ms / 0.0000      | 3420 ms, 0.1295                              | 136 s         | 261 s (29 percent)          |
+
+Against the base (152 s for `Build and smoke 1/3`, 343 s for the longest job), shard 1/3 did not get slower and no job passed 38 percent of its timeout; the LCP of the real check is about 6 times under the 2,500 ms limit. Three runs are a sample, not a distribution.

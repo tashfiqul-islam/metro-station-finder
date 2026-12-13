@@ -291,8 +291,26 @@ test("METRO-128 the lab step check flags a missing, repeated, unbounded or mispl
   expect(set((step) => (step["run"] = "echo bun run smoke -- --shuffle --vitals-lab"))).toEqual([
     `${where} must run bun run smoke`,
   ]);
+  // One plain command: a chain or a list would let a failure of the lab run be swallowed.
+  for (const tail of [
+    " || true",
+    "; true",
+    " && true",
+    " | cat",
+    " &",
+    "\ntrue",
+    " $(true)",
+    " > /dev/null",
+  ]) {
+    expect(
+      set((step) => (step["run"] = `bun run smoke -- --shuffle --vitals-lab${tail}`)),
+      tail,
+    ).toEqual([
+      `${where} must be one plain command (no ||, &&, ;, |, &, redirect or substitution)`,
+    ]);
+  }
   // Its own run: no project, shard or worker count of its own, and a failure is never swallowed.
-  for (const flag of ["--project=chromium", '--shard="$SHARD"', "--workers=4"]) {
+  for (const flag of ["--project=chromium", "--shard=1/3", "--workers=4"]) {
     expect(
       set((step) => (step["run"] = `bun run smoke -- --shuffle --vitals-lab ${flag}`)),
       flag,

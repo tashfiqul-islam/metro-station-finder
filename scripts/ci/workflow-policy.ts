@@ -503,6 +503,8 @@ export function vitalsLabViolations(workflow: ParsedWorkflow, configText: string
     found.push(`${where} names shard ${shard}, which is not in the build matrix exactly once`);
   if (!/^bun run smoke(?:\s|$)/u.test(String(lab.step["run"])))
     found.push(`${where} must run bun run smoke`);
+  if (/[;&|<>`$\n]/u.test(String(lab.step["run"])))
+    found.push(`${where} must be one plain command (no ||, &&, ;, |, &, redirect or substitution)`);
   if (/--(?:project|shard|workers)\b/u.test(String(lab.step["run"])))
     found.push(`${where} must not pass --project, --shard or --workers`);
   if (lab.step["continue-on-error"] !== undefined && lab.step["continue-on-error"] !== false)

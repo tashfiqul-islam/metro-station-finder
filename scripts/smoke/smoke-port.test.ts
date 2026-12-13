@@ -223,6 +223,9 @@ test("METRO-128 planSmokeRuns adds the lab run to a full run and to nothing else
     ["--tag=@smoke"],
     ["--only-changed"],
     ["--last-failed"],
+    ["--test-list=tests.txt"],
+    ["--test-list", "tests.txt"],
+    ["--test-list-invert=tests.txt"],
   ]) {
     expect(planSmokeRuns(subset), subset.join(" ")).toEqual([mainRun(subset)]);
   }

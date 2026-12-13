@@ -134,7 +134,7 @@ export interface SmokeRun {
 
 /** Playwright options and flags that choose which tests run; a run with one is a subset. */
 const FILTER_FLAG =
-  /^(?:--(?:project|shard|grep|grep-invert|tag|only-changed|last-failed)|-[gG])(?:=|$)/u;
+  /^(?:--(?:project|shard|grep|grep-invert|tag|only-changed|last-failed|test-list|test-list-invert)|-[gG])(?:=|$)/u;
 
 /** An argument that names the lab project or the lab spec file. */
 function namesLab(arg: string): boolean {
