@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { axeBuilder, expect, test } from "./fixtures";
+import { axeBuilder, emulateMedia, expect, test } from "./fixtures";
 import { installMapsStub, searchForPlace } from "./maps-stub";
 
 /**
@@ -325,7 +325,7 @@ for (const size of [
     test(`METRO-115 the map has no inline style and passes axe in ${scheme} at ${size.name}`, async ({
       page,
     }) => {
-      await page.emulateMedia({ colorScheme: scheme });
+      await emulateMedia(page, { colorScheme: scheme });
       await open(page, size);
       await pick(page, "Karwan Bazar");
       expect(await page.locator(".app__map [style]").count()).toBe(0);

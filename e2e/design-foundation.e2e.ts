@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { axeBuilder, expect, test } from "./fixtures";
+import { axeBuilder, emulateMedia, expect, test } from "./fixtures";
 import { installMapsStub } from "./maps-stub";
 
 /**
@@ -43,7 +43,7 @@ test.describe("themes", () => {
     test(`METRO-105 with no saved theme the OS ${scheme} preference decides, without a data-theme`, async ({
       page,
     }) => {
-      await page.emulateMedia({ colorScheme: scheme });
+      await emulateMedia(page, { colorScheme: scheme });
       await open(page);
       expect(await page.evaluate(() => document.documentElement.hasAttribute("data-theme"))).toBe(
         false,
@@ -83,7 +83,7 @@ test.describe("themes", () => {
         },
       });
     });
-    await page.emulateMedia({ colorScheme: "dark" });
+    await emulateMedia(page, { colorScheme: "dark" });
     await open(page);
     expect(await page.evaluate(() => document.documentElement.hasAttribute("data-theme"))).toBe(
       false,
@@ -97,7 +97,7 @@ test.describe("themes", () => {
   test("METRO-105 the header button cycles System, Light, Dark, System and the choice survives a reload", async ({
     page,
   }) => {
-    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    await emulateMedia(page, { colorScheme: "dark", reducedMotion: "reduce" });
     await open(page);
     const attribute = (): Promise<string | null> =>
       page.evaluate(() => document.documentElement.getAttribute("data-theme"));

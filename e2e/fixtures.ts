@@ -144,4 +144,21 @@ export const test = base.extend<{ guards: void } & Options>({
   ],
 });
 
+/**
+ * Emulates media features (colour scheme, reduced motion) so they hold for the page's first load of the app.
+ * Firefox (Playwright 1.64.1) drops an emulation made before the page's first navigation to a document that
+ * sends `Cross-Origin-Opener-Policy: same-origin` (METRO-174): the document gets a new browsing context group
+ * and the emulation stays behind, so an OS-dark test silently ran light. Measured here: set before `goto("/")`
+ * it is lost; set after one earlier visit to a static file of the same origin, or after the load, it holds
+ * (and survives a reload). Chromium and WebKit keep it either way. A real user's OS setting is not affected.
+ * Call this in place of `page.emulateMedia` for anything that must apply from the first paint.
+ */
+export async function emulateMedia(
+  page: Page,
+  media: Parameters<Page["emulateMedia"]>[0],
+): Promise<void> {
+  await page.goto("/robots.txt");
+  await page.emulateMedia(media);
+}
+
 export { expect };

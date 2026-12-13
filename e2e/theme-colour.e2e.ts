@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, test } from "./fixtures";
+import { emulateMedia, expect, test } from "./fixtures";
 import { installMapsStub } from "./maps-stub";
 
 /**
@@ -54,7 +54,7 @@ async function open(
   scheme: Scheme,
   saved?: "light" | "dark" | "system",
 ): Promise<void> {
-  await page.emulateMedia({ colorScheme: scheme });
+  await emulateMedia(page, { colorScheme: scheme });
   if (saved !== undefined) {
     await page.addInitScript((value) => localStorage.setItem("msf-theme", value), saved);
   }
