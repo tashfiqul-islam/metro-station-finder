@@ -88,3 +88,15 @@ The token is limited in the workflow to `planning`, Issues write and organizatio
 revoked when the job ends. Rotate by generating a new key, replacing the secret, then deleting the old key
 in the App settings. The job runs the base commit's script, so a change to the script takes effect after it merges, and on the pull request that added it (planning#153, including its merge) the job only warned; the job is skipped while `TRACKER_APP_CLIENT_ID` is unset. If the job fails or the App is missing, move Status and close by hand. The workflow
 moves with the repository at the transfer: after it, the App can be installed on the code repository too.
+
+## Monthly dependency bump (planning#171)
+
+Renovate reads its configuration only from the default branch, so it does not open pull requests against `feature/metro-rebuild` until the cutover ([ADR-0008](../adr/0008-default-branch-switch.md)). Until then an agent bumps the pins by hand once a month, in one ticket and one pull request per run.
+
+1. List candidates. For every direct dependency in each `package.json` (and the root `overrides`) and every tool in `mise.toml`, find the newest stable release in the same major that is at least three days old: `npm view <package> time --json` (or the tool's GitHub releases). Never a `-beta`, `-rc`, `canary` or `experimental` tag. Majors go to their own ticket.
+2. Read the release notes for every version crossed (official changelog or release page; Context7 where it has the package) and note breaking or behavioural changes for the pull request.
+3. Bump the exact pins. npm packages: edit the manifests and run `mise exec -- bun install`, which rewrites `bun.lock`. Tools: edit `mise.toml` (Bun and Node also in the root `engines` and `packageManager`, hk in `hk.pkl`), run `mise lock`, review `git diff mise.lock .mise`, then `mise install --locked` and `mise exec -- hk install --mise`.
+4. Regenerate what a version owns: `bun run --cwd apps/api types` after a wrangler bump; tests that edit real lock text (`scripts/gates/mise-lock.test.ts`, `scripts/gates/vitest-sync.test.ts`) name versions and follow the new ones. Never loosen a guard to pass.
+5. Re-check every standing exception in [ADR-0004](../adr/0004-supply-chain-and-ci-policy.md): the `bun audit` result with no `--ignore`, the `ws` override's removal condition, the Renovate trust exception (`@yarnpkg/libzip` version in the Renovate sidecar lock).
+6. Run `bun run check`, `bun run build`, `bun run bundle:check` (report first-visit and bucket numbers before and after; a bump that breaks a limit stops the run) and the Chromium smoke; hosted CI runs all four projects.
+7. The pull request carries a table of package, old and new version, release date and notable changes, and needs independent review like any other change.
