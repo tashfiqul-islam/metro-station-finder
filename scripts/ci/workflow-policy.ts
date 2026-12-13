@@ -407,15 +407,64 @@ function matrixEntries(workflow: ParsedWorkflow): Record<string, unknown>[] {
   return Array.isArray(include) ? (include as unknown[]).filter(isRecord) : [];
 }
 
-function smokedProjects(workflow: ParsedWorkflow): Set<string> {
-  const projects = new Set<string>();
-  for (const step of stepsOf(workflow.jobs["build"] ?? {})) {
+/**
+ * The Playwright shards each project runs as (METRO-168): the `build` job's `--project=` with its `matrix.shard`
+ * list, then every `smoke` matrix entry's project and shard. A job without a shard list yields `undefined`.
+ */
+export function smokeShards(workflow: ParsedWorkflow): Map<string, unknown[]> {
+  const shards = new Map<string, unknown[]>();
+  const add = (project: string, shard: unknown) =>
+    shards.set(project, [...(shards.get(project) ?? []), shard]);
+  const build = workflow.jobs["build"] ?? {};
+  const strategy = build["strategy"];
+  const matrix = isRecord(strategy) ? strategy["matrix"] : undefined;
+  const list = isRecord(matrix) && Array.isArray(matrix["shard"]) ? matrix["shard"] : [undefined];
+  for (const step of stepsOf(build)) {
     const run = typeof step["run"] === "string" ? step["run"] : "";
-    for (const match of run.matchAll(/--project=(\S+)/gu)) projects.add(match[1] ?? "");
+    for (const match of run.matchAll(/--project=(\S+)/gu))
+      for (const shard of list) add(match[1] ?? "", shard);
   }
   for (const entry of matrixEntries(workflow))
-    if (typeof entry["project"] === "string") projects.add(entry["project"]);
-  return projects;
+    if (typeof entry["project"] === "string") add(entry["project"], entry["shard"]);
+  return shards;
+}
+
+const SHARD_PATTERN = /^([1-9]\d*)\/([1-9]\d*)$/u;
+
+/** Each project's shards must be exactly 1/N to N/N, once each, so the shards together run every test once. */
+function shardSetViolations(file: string, shards: Map<string, unknown[]>): string[] {
+  const found: string[] = [];
+  for (const [project, list] of shards) {
+    const parsed = list.map((shard) =>
+      typeof shard === "string" ? SHARD_PATTERN.exec(shard) : null,
+    );
+    const total = Number(parsed[0]?.[2]);
+    if (parsed.some((match) => match === null)) {
+      found.push(`${file}: project ${project} has a shard that is not "k/N"`);
+      continue;
+    }
+    const want = Array.from({ length: total }, (_, index) => `${index + 1}/${total}`);
+    // Same length and every wanted shard present means each appears exactly once.
+    if (list.length !== total || !want.every((shard) => list.includes(shard)))
+      found.push(
+        `${file}: project ${project} shards ${list.join(", ")} do not cover 1/${total} to ${total}/${total} once each`,
+      );
+  }
+  return found;
+}
+
+/** The job's smoke run step passes the matrix shard and keeps `--shuffle`, which prints the seed per shard. */
+function shardRunViolations(workflow: ParsedWorkflow, id: string): string[] {
+  const run = stepWith(workflow.jobs[id] ?? {}, "bun run smoke");
+  const text = String(run?.["run"]);
+  const where = `${workflow.file}: job ${id} smoke run step`;
+  const found: string[] = [];
+  if (!/--shuffle(?:\s|$)/u.test(text)) found.push(`${where} does not pass --shuffle`);
+  if (!/--shard="\$SHARD"(?:\s|$)/u.test(text))
+    found.push(`${where} does not pass --shard="$SHARD"`);
+  if (envOf(run, "SHARD") !== "${{ matrix.shard }}")
+    found.push(`${where} SHARD is not the matrix shard`);
+  return found;
 }
 
 function isDisabled(condition: unknown): boolean {
@@ -444,10 +493,12 @@ function envOf(step: Record<string, unknown> | undefined, key: string): unknown 
  * the `smoke` matrix cover exactly the projects in the Playwright config, the matrix names no unknown one,
  * every matrix entry installs the browser its project needs, the matrix run step really passes the matrix
  * project and installs the matrix browsers, and no build or smoke job or step is switched off with `if: false`.
+ * METRO-168: each project's shards are exactly 1/N to N/N, and both run steps pass the matrix shard and `--shuffle`.
  */
 export function smokeProjectViolations(workflow: ParsedWorkflow, configText: string): string[] {
   const declared = new Set(playwrightProjects(configText));
-  const smoked = smokedProjects(workflow);
+  const shards = smokeShards(workflow);
+  const smoked = new Set(shards.keys());
   const found: string[] = [];
   for (const project of declared)
     if (!smoked.has(project)) found.push(`${workflow.file}: project ${project} is not smoked`);
@@ -461,6 +512,12 @@ export function smokeProjectViolations(workflow: ParsedWorkflow, configText: str
         `${workflow.file}: smoke matrix project ${String(project)} installs ${JSON.stringify(entry["browsers"])}, needs ${want}`,
       );
   }
+  found.push(
+    ...shardSetViolations(
+      workflow.file,
+      new Map([...shards].filter(([project]) => declared.has(project))),
+    ),
+  );
   const smoke = workflow.jobs["smoke"] ?? {};
   const run = stepWith(smoke, "bun run smoke");
   if (run === undefined || !/--project="?\$PROJECT"?(?:\s|$)/u.test(String(run["run"])))
@@ -472,6 +529,7 @@ export function smokeProjectViolations(workflow: ParsedWorkflow, configText: str
     found.push(`${workflow.file}: smoke install step does not install "$BROWSERS"`);
   if (envOf(install, "BROWSERS") !== "${{ matrix.browsers }}")
     found.push(`${workflow.file}: smoke install step BROWSERS is not the matrix browsers`);
+  for (const id of ["build", "smoke"]) found.push(...shardRunViolations(workflow, id));
   for (const id of ["build", "smoke"]) {
     const job = workflow.jobs[id] ?? {};
     if (isDisabled(job["if"])) found.push(`${workflow.file}: job ${id} is switched off`);

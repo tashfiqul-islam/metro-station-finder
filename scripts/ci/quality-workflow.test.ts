@@ -11,6 +11,7 @@ import {
   playwrightProjects,
   setupDriftViolations,
   smokeProjectViolations,
+  smokeShards,
   toParsedWorkflow,
   uncredentialedMiseCacheViolations,
   type DriftOptions,
@@ -122,10 +123,96 @@ test("METRO-90 the smoke runs every Playwright project, in the build job or the 
   expect(smokeProjectViolations(quality, config)).toEqual([]);
 });
 
+test("METRO-168 every project runs as Playwright shards 1/N to N/N, each exactly once", () => {
+  expect(Object.fromEntries(smokeShards(quality))).toEqual({
+    chromium: ["1/2", "2/2"],
+    firefox: ["1/3", "2/3", "3/3"],
+    webkit: ["1/4", "2/4", "3/4", "4/4"],
+    "mobile-chrome": ["1/2", "2/2"],
+  });
+  expect(job(quality, "build")["strategy"]).toEqual({
+    "fail-fast": false,
+    matrix: { shard: ["1/2", "2/2"] },
+  });
+});
+
+test("METRO-168 the shard check flags a missing, duplicated, malformed or uneven shard", () => {
+  const where = "quality.yml: project";
+  const lost = cloneQuality();
+  matrixInclude(lost).pop();
+  expect(smokeProjectViolations(lost, config)).toEqual([
+    `${where} mobile-chrome shards 1/2 do not cover 1/2 to 2/2 once each`,
+  ]);
+  const twice = cloneQuality();
+  const include = matrixInclude(twice);
+  include.push(structuredClone(include[0]));
+  expect(smokeProjectViolations(twice, config)).toEqual([
+    `${where} firefox shards 1/3, 2/3, 3/3, 1/3 do not cover 1/3 to 3/3 once each`,
+  ]);
+  const uneven = cloneQuality();
+  const first = matrixInclude(uneven)[0];
+  if (!isRecord(first)) throw new Error("matrix entry is not an object");
+  first["shard"] = "1/2";
+  expect(smokeProjectViolations(uneven, config)).toEqual([
+    `${where} firefox shards 1/2, 2/3, 3/3 do not cover 1/2 to 2/2 once each`,
+  ]);
+  for (const shard of [undefined, "0/2", "1-2", 1]) {
+    const bad = cloneQuality();
+    const entry = matrixInclude(bad)[0];
+    if (!isRecord(entry)) throw new Error("matrix entry is not an object");
+    entry["shard"] = shard;
+    expect(smokeProjectViolations(bad, config), String(shard)).toEqual([
+      `${where} firefox has a shard that is not "k/N"`,
+    ]);
+  }
+  const unsharded = cloneQuality();
+  delete job(unsharded, "build")["strategy"];
+  expect(smokeProjectViolations(unsharded, config)).toEqual([
+    `${where} chromium has a shard that is not "k/N"`,
+  ]);
+});
+
+test("METRO-168 both smoke run steps pass the matrix shard and keep the printed shuffle seed", () => {
+  for (const id of ["build", "smoke"]) {
+    const run = stepNamed(quality, id, "Run browser smoke tests");
+    expect(textOf(run["run"]), id).toContain('--shard="$SHARD"');
+    expect(textOf(run["run"]), id).toContain("bun run smoke -- --shuffle ");
+    expect(isRecord(run["env"]) ? run["env"]["SHARD"] : undefined, id).toBe("${{ matrix.shard }}");
+  }
+  const where = "quality.yml: job";
+  const noShard = cloneQuality();
+  const step = stepNamed(noShard, "build", "Run browser smoke tests");
+  step["run"] = textOf(step["run"]).replace(' --shard="$SHARD"', "");
+  step["env"] = { SHARD: "1/1" };
+  expect(smokeProjectViolations(noShard, config)).toEqual([
+    `${where} build smoke run step does not pass --shard="$SHARD"`,
+    `${where} build smoke run step SHARD is not the matrix shard`,
+  ]);
+  const unshuffled = cloneQuality();
+  const smokeRun = stepNamed(unshuffled, "smoke", "Run browser smoke tests");
+  smokeRun["run"] = textOf(smokeRun["run"]).replace("--shuffle ", "");
+  expect(smokeProjectViolations(unshuffled, config)).toEqual([
+    `${where} smoke smoke run step does not pass --shuffle`,
+  ]);
+});
+
+test("METRO-168 each shard uploads its failure report under its own artifact name", () => {
+  for (const id of ["build", "smoke"]) {
+    const upload = stepNamed(quality, id, "Upload Playwright report and traces")["with"];
+    expect(textOf(isRecord(upload) ? upload["name"] : undefined), id).toContain(
+      "${{ strategy.job-index }}",
+    );
+  }
+});
+
 test("METRO-90 the smoke check flags a dropped project, an unknown one and a wrong browser", () => {
   const dropped = cloneQuality();
   const include = matrixInclude(dropped);
-  include.pop();
+  include.splice(
+    0,
+    include.length,
+    ...include.filter((entry) => isRecord(entry) && entry["project"] !== "mobile-chrome"),
+  );
   expect(smokeProjectViolations(dropped, config)).toEqual([
     "quality.yml: project mobile-chrome is not smoked",
   ]);
@@ -145,10 +232,11 @@ test("METRO-90 the smoke check flags a run step that ignores the matrix project 
   stepNamed(fixed, "smoke", "Run browser smoke tests")["run"] = "bun run smoke -- --shuffle";
   expect(smokeProjectViolations(fixed, config)).toEqual([
     'quality.yml: smoke run step does not pass --project="$PROJECT"',
+    'quality.yml: job smoke smoke run step does not pass --shard="$SHARD"',
   ]);
   const env = cloneQuality();
   const run = stepNamed(env, "smoke", "Run browser smoke tests");
-  run["env"] = { PROJECT: "chromium" };
+  run["env"] = { PROJECT: "chromium", SHARD: "${{ matrix.shard }}" };
   expect(smokeProjectViolations(env, config)).toEqual([
     "quality.yml: smoke run step PROJECT is not the matrix project",
   ]);
