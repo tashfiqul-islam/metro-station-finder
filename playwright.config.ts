@@ -17,6 +17,7 @@ const projects = [
   { name: "mobile-chrome", testIgnore: chromiumOnly, use: { ...devices["Pixel 7"] } },
 ];
 const labRun = process.env["SMOKE_VITALS_LAB"] === "1";
+const onCi = ["true", "1"].includes(process.env["CI"] ?? "");
 // One worker: its three tests never overlap either. Its results and report sit under the main run's folders, so a
 // main run that failed keeps its traces when the lab run follows (Playwright empties its own output folders).
 const vitalsLab = {
@@ -35,8 +36,9 @@ export default defineConfig({
   retries: 0,
   fullyParallel: true,
   forbidOnly: true,
+  // On GitHub Actions: failure annotations on the pull request, plus the HTML report the workflows upload.
   reporter: [
-    ["list"],
+    [onCi ? "github" : "list"],
     [
       "html",
       { open: "never", outputFolder: labRun ? "playwright-report/lab" : "playwright-report" },
@@ -52,11 +54,7 @@ export default defineConfig({
     screenshot: "only-on-failure",
     serviceWorkers: "block",
   },
-  projects: labRun
-    ? [vitalsLab]
-    : ["true", "1"].includes(process.env["CI"] ?? "")
-      ? projects
-      : projects.slice(0, 1),
+  projects: labRun ? [vitalsLab] : onCi ? projects : projects.slice(0, 1),
   webServer: {
     // The built app, served by `vite preview` with the Worker running in workerd. The web app is rebuilt
     // first with the fake key below (METRO-88): the key is compiled in, and `bun run build` has none. A
