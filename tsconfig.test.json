@@ -5,7 +5,6 @@
   },
   "include": [
     "scripts/**/*.test.ts",
-    "apps/**/*.test.ts",
     "scripts/gates/configuration.ts",
     "scripts/gates/hooks-status.ts",
     "scripts/gates/mise-lock.ts",

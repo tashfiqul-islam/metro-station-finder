@@ -23,6 +23,7 @@ const BACKENDS: Readonly<Record<string, string>> = {
   hk: "packslip:github.com/jdx/hk",
   pkl: "aqua:apple/pkl",
   actionlint: "aqua:rhysd/actionlint",
+  shellcheck: "aqua:koalaman/shellcheck",
   zizmor: "aqua:zizmorcore/zizmor",
 };
 
@@ -103,6 +104,10 @@ export async function validateMiseLock(
   if (settings["lockfile"] !== true) throw new Error("mise.toml settings.lockfile must be true");
   if (JSON.stringify(settings["lockfile_platforms"]) !== JSON.stringify(PLATFORMS))
     throw new Error(`mise.toml settings.lockfile_platforms must be ${JSON.stringify(PLATFORMS)}`);
+  const toolConfig = isRecord(mise["tool_config"]) ? mise["tool_config"] : {};
+  if (toolConfig["locked"] !== true) throw new Error("mise.toml tool_config.locked must be true");
+  if (typeof mise["min_version"] !== "string")
+    throw new Error("mise.toml min_version must be a version string (the hard minimum)");
 
   let lock: unknown;
   try {

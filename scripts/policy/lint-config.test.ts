@@ -1,5 +1,6 @@
-import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 
 import { isRecord } from "../lib/guards";
 
@@ -43,14 +44,42 @@ test("METRO-50 bun-types (test globals) is pinned to the version @types/bun depe
   expect(isRecord(dev) ? dev["@types/bun"] : undefined).toBe(pinned);
 });
 
-test("the lint script runs type-aware and denies warnings over every source folder", async () => {
+async function script(name: string): Promise<string> {
   const manifest: unknown = JSON.parse(await readFile(resolve("package.json"), "utf8"));
   const scripts = isRecord(manifest) ? manifest["scripts"] : undefined;
-  const lint = isRecord(scripts) ? scripts["lint"] : undefined;
-  expect(typeof lint === "string" && lint).toContain("--type-aware");
-  expect(typeof lint === "string" && lint).toContain("--deny-warnings");
-  for (const folder of ["apps", "packages", "scripts", "e2e", "playwright.config.ts"])
-    expect(typeof lint === "string" && lint).toContain(folder);
+  const command = isRecord(scripts) ? scripts[name] : undefined;
+  if (typeof command !== "string") throw new Error(`package.json scripts.${name} is missing`);
+  return command;
+}
+
+/** Root-level source files: oxlint and dependency-cruiser only see the paths a script names. */
+async function rootSourceFiles(): Promise<string[]> {
+  const entries = await readdir(resolve("."), { withFileTypes: true });
+  return entries
+    .filter((entry) => entry.isFile() && /\.(?:[cm]?[jt]s|[jt]sx)$/u.test(entry.name))
+    .map((entry) => entry.name);
+}
+
+test("the lint script denies warnings over every source folder; type-aware comes from the config", async () => {
+  const lint = await script("lint");
+  expect(lint).toContain("--deny-warnings");
+  // options.typeAware in .oxlintrc.json is the single source (proven above); the flag would repeat it.
+  expect(lint).not.toContain("--type-aware");
+  for (const folder of ["apps", "packages", "scripts", "e2e"]) expect(lint).toContain(folder);
+});
+
+test("METRO-182 the lint script names every root-level source file", async () => {
+  const lint = await script("lint");
+  const files = await rootSourceFiles();
+  expect(files).toContain("vitest.shared.ts");
+  for (const file of files) expect(lint, file).toContain(file);
+});
+
+test("METRO-182 the import check names every root-level source file but its own config", async () => {
+  const imports = await script("imports:check");
+  const files = (await rootSourceFiles()).filter((file) => file !== ".dependency-cruiser.mts");
+  expect(files).toContain("vitest.shared.ts");
+  for (const file of files) expect(imports, file).toContain(file);
 });
 
 test("oxfmt sorts imports and package.json and ignores only generated or output paths", async () => {
@@ -65,3 +94,72 @@ test("oxfmt sorts imports and package.json and ignores only generated or output 
       /^(apps|packages|scripts|e2e)\/(?!api\/worker-configuration)/u,
     );
 });
+
+test("METRO-182 the src test-runner ban says what it covers: every message names production code (src/)", async () => {
+  const lint = await config(".oxlintrc.json");
+  const overrides: unknown = lint["overrides"];
+  const list: unknown[] = Array.isArray(overrides) ? overrides : [];
+  const ban = list.find(
+    (entry) =>
+      isRecord(entry) && Array.isArray(entry["files"]) && entry["files"].includes("apps/**/src/**"),
+  );
+  const text = JSON.stringify(ban);
+  expect(text).toContain("eslint/no-restricted-imports");
+  const messages = [...text.matchAll(/"message":"([^"]*)"/gu)].map((match) => match[1]);
+  expect(messages).toHaveLength(3);
+  for (const message of messages)
+    expect(message).toBe("Production code (src/) does not import the test runner.");
+});
+
+/**
+ * Runs the repository's oxlint config with the flags of the `lint` script (its paths replaced by a throwaway
+ * project) over one source file, so the result is what `bun run lint` would say about that file.
+ */
+async function lintLikeTheScript(source: string): Promise<{ exitCode: number; output: string }> {
+  const flags = (await script("lint")).split(/\s+/u).filter((part) => part.startsWith("--"));
+  const root = await mkdtemp(join(tmpdir(), "metro-typeaware-"));
+  try {
+    await writeFile(
+      join(root, ".oxlintrc.json"),
+      await readFile(resolve(".oxlintrc.json"), "utf8"),
+    );
+    await writeFile(
+      join(root, "tsconfig.json"),
+      JSON.stringify({
+        compilerOptions: { strict: true, noEmit: true, types: [] },
+        include: ["*.ts"],
+      }),
+    );
+    await writeFile(join(root, "fixture.ts"), source);
+    const result = Bun.spawnSync(
+      [
+        "node",
+        resolve("node_modules/oxlint/bin/oxlint"),
+        "-c",
+        join(root, ".oxlintrc.json"),
+        ...flags,
+        root,
+      ],
+      { stdout: "pipe", stderr: "pipe" },
+    );
+    return {
+      exitCode: result.exitCode ?? -1,
+      output: result.stdout.toString() + result.stderr.toString(),
+    };
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+test("METRO-182 the lint invocation is still type-aware without --type-aware: a floating promise is rejected", async () => {
+  const handled = await lintLikeTheScript(
+    "async function work(): Promise<void> {}\n\nexport async function run(): Promise<void> {\n  await work();\n}\n",
+  );
+  expect(handled.output).not.toContain("no-floating-promises");
+  expect(handled.exitCode).toBe(0);
+  const floating = await lintLikeTheScript(
+    "async function work(): Promise<void> {}\n\nexport function run(): void {\n  work();\n}\n",
+  );
+  expect(floating.output).toContain("no-floating-promises");
+  expect(floating.exitCode).not.toBe(0);
+}, 30000);

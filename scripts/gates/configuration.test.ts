@@ -296,7 +296,7 @@ test("FND-S2 rejects a Renovate configuration without minimumReleaseAge", async 
   }
 });
 
-for (const tool of ["actionlint", "zizmor"]) {
+for (const tool of ["actionlint", "shellcheck", "zizmor"]) {
   test(`rejects a missing or non-exact ${tool} pin`, async () => {
     await withMise(
       (source) => source.replace(new RegExp(`${tool} = "[^"]+"`, "u"), `${tool} = "latest"`),
@@ -349,10 +349,7 @@ test("FND-S2 a Renovate fixture with an unknown option fails the pinned validato
   try {
     const file = join(root, ".github/renovate.json5");
     await editFile(root, ".github/renovate.json5", (source) =>
-      source.replace(
-        "dependencyDashboard: { enabled: true },",
-        "dependencyDashboard: { enabled: true },\n  bogusOption: true,",
-      ),
+      source.replace("prConcurrentLimit: 5,", "prConcurrentLimit: 5,\n  bogusOption: true,"),
     );
     const result = spawnRenovate(file);
     expect(result.exitCode).not.toBe(0);

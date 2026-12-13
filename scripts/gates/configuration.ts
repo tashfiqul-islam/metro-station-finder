@@ -32,7 +32,8 @@ export async function validateConfiguration(root: string): Promise<void> {
         `mise.toml tools.${runtime} must match package.json engines.${runtime} (${version})`,
       );
   }
-  for (const tool of ["gitleaks", "actionlint", "zizmor"]) exactToolVersion(tools, tool);
+  for (const tool of ["gitleaks", "actionlint", "shellcheck", "zizmor"])
+    exactToolVersion(tools, tool);
   await validateMiseLock(root, mise, tools);
   for (const [name, task] of Object.entries(record(mise["tasks"], "mise.toml tasks"))) {
     const description = record(task, `mise.toml tasks.${name}`)["description"];
