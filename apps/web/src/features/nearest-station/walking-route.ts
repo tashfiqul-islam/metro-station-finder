@@ -22,6 +22,25 @@ export const ROUTE_WATCHDOG_MS = 15_000;
 function noop(): void {}
 
 /**
+ * Waits for one request: `answer` gets the route, or null when it failed, and `done` runs either way. Outside the
+ * hook because the React Compiler cannot compile a `finally` clause (planning#171). The cause is dropped on
+ * purpose: its message can carry coordinates or a URL.
+ */
+async function settle(
+  pending: Promise<WalkingRoute>,
+  answer: (route: WalkingRoute | null) => void,
+  done: () => void,
+): Promise<void> {
+  try {
+    answer(await pending);
+  } catch {
+    answer(null);
+  } finally {
+    done();
+  }
+}
+
+/**
  * The walking route of one result (METRO-114): exactly one request per mounted result, made from this effect
  * and nowhere else. The caller mounts it only for a good device fix or a chosen place (never for a rough
  * position or a picked station), so a null origin or station asks for nothing. The first request also asks the
@@ -65,17 +84,13 @@ export function useWalkingRoute(
       setResult({ key, route: null });
       current = false;
     }, ROUTE_WATCHDOG_MS);
-    void (async () => {
-      try {
-        const route = await pending;
-        if (current) setResult({ key, route });
-      } catch {
-        // The cause is dropped on purpose: its message can carry coordinates or a URL.
-        if (current) setResult({ key, route: null });
-      } finally {
-        clearTimeout(timer);
-      }
-    })();
+    void settle(
+      pending,
+      (route) => {
+        if (current) setResult(route === null ? { key, route: null } : { key, route });
+      },
+      () => clearTimeout(timer),
+    );
     return () => {
       current = false;
       clearTimeout(timer);

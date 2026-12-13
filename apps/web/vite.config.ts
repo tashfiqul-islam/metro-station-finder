@@ -4,6 +4,7 @@ import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { build, defineConfig } from "vite";
 
 import { BROWSER_TARGETS } from "../../scripts/build/browser-targets.ts";
+import { reactCompilerGate } from "../../scripts/build/react-compiler-gate.ts";
 import { siteOriginPlugin } from "../../scripts/build/site-origin.ts";
 import { serviceWorkerPlugin, type WorkerConfig } from "../../scripts/build/sw-plugin.ts";
 import { smokePort } from "../../scripts/smoke/smoke-port.ts";
@@ -35,6 +36,9 @@ async function bundleWorker(config: WorkerConfig): Promise<string> {
   return chunk.code;
 }
 
+// planning#171: a component or hook the React Compiler skips fails `vite build` (panicThreshold stays 'none').
+const compilerGate = reactCompilerGate();
+
 export default defineConfig({
   // The owner keeps the Maps key in the repository root `.env` (git-ignored). Only `VITE_`-prefixed
   // names reach the client bundle, so the other secrets in that file stay out of it.
@@ -43,7 +47,8 @@ export default defineConfig({
     // %SITE_ORIGIN% in index.html becomes the one origin constant (METRO-122).
     siteOriginPlugin(),
     react(),
-    babel({ presets: [reactCompilerPreset()] }),
+    babel({ presets: [reactCompilerPreset(compilerGate.options)] }),
+    compilerGate.plugin,
     cloudflare({ configPath: "../api/wrangler.jsonc" }),
     // METRO_SW_KILL=1 builds the worker that removes itself and its caches (the kill switch, ADR-0023).
     serviceWorkerPlugin({ bundle: bundleWorker, kill: process.env["METRO_SW_KILL"] === "1" }),
