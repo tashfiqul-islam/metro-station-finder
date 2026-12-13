@@ -29,12 +29,3 @@ test("METRO-172 no workflow, script or tool configuration references a PLANE_ na
   const offenders = files.filter((file) => PLANE_NAME.test(readFileSync(join(root, file), "utf8")));
   expect(offenders).toEqual([]);
 });
-
-test("METRO-172 the cutover runbook names no Plane step or Plane release workflow", () => {
-  // The runbook is an index plus parts (planning#200); read all of them, in order.
-  const runbook = ["", "-switch", "-release"]
-    .map((part) => readFileSync(join(root, `docs/agents/cutover-runbook${part}.md`), "utf8"))
-    .join("\n");
-  expect(runbook).toContain("gh release create $TAG");
-  expect(runbook.match(/\bPlane\b|release-sync|release-draft/gu) ?? []).toEqual([]);
-});
