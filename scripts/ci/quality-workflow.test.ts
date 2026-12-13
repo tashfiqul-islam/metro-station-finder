@@ -125,14 +125,14 @@ test("METRO-90 the smoke runs every Playwright project, in the build job or the 
 
 test("METRO-168 every project runs as Playwright shards 1/N to N/N, each exactly once", () => {
   expect(Object.fromEntries(smokeShards(quality))).toEqual({
-    chromium: ["1/2", "2/2"],
+    chromium: ["1/3", "2/3", "3/3"],
     firefox: ["1/3", "2/3", "3/3"],
     webkit: ["1/4", "2/4", "3/4", "4/4"],
     "mobile-chrome": ["1/2", "2/2"],
   });
   expect(job(quality, "build")["strategy"]).toEqual({
     "fail-fast": false,
-    matrix: { shard: ["1/2", "2/2"] },
+    matrix: { shard: ["1/3", "2/3", "3/3"] },
   });
 });
 
