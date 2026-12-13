@@ -230,6 +230,31 @@ describe("budget model v2 (planning#170)", () => {
     expect(navBuild({ raw: 32_000 - 571, gzip: 1270 }).problems).toEqual([SHELL_OVER]);
     expect(navBuild({ raw: 4243, gzip: 14_000 - 371 }).problems).toEqual([SHELL_OVER]);
   });
+
+  test("a deferred shell root whose static closure reaches a src/features/ chunk fails closed, with no listing", () => {
+    // A lazily loaded shell part that statically imports a screen would hide the screen in the deferred shell.
+    const leaking = manifest({
+      "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [NAV] },
+      [NAV]: { file: "assets/SectionNav.js", isDynamicEntry: true, imports: ["_x.js"] },
+      "_x.js": { file: "assets/x.js", imports: [ROUTE] },
+      [ROUTE]: { file: "assets/route.js", isDynamicEntry: true },
+    });
+    const files = [
+      asset("assets/index.js", 100, 50),
+      asset("assets/SectionNav.js", 1, 1),
+      asset("assets/x.js", 1, 1),
+      asset("assets/route.js", 1, 1),
+    ];
+    const expected = {
+      lines: [],
+      problems: [
+        `A deferred shell root statically imports a screen module under src/features/ (ADR-0029): ${ROUTE}`,
+      ],
+    };
+    expect(evaluateBundle(files, leaking)).toEqual(expected);
+    // Even when the feature is a named screen, the shell may not carry it.
+    expect(evaluateBundle(files, leaking, null, TWO_SCREENS)).toEqual(expected);
+  });
 });
 
 test("the limits are pinned: first-visit JS 250000 / 80000 and CSS 20000 / 6000 (unchanged), screen 120000 / 30000, deferred shell 32000 / 14000, total lazy 147000 / 45000", () => {

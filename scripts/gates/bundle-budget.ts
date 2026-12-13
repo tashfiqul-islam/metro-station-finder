@@ -79,6 +79,10 @@ export const LAZY_MODEL: LazyModel = {
 export const UNCLASSIFIED_PREFIX =
   "Unclassified lazy chunk, add it to the per-screen limits or the deferred shell roots (ADR-0029): ";
 
+/** Fixed prefix; the `src/features/` keys a deferred shell root statically reaches follow, in manifest order. */
+export const SHELL_SCREEN_PREFIX =
+  "A deferred shell root statically imports a screen module under src/features/ (ADR-0029): ";
+
 /**
  * Classic scripts that `index.html` loads from `apps/web/public/` by their own name (METRO-105, ADR-0021).
  * Vite copies them unhashed and leaves them out of the manifest, but they are on the first-visit path, so they
@@ -230,11 +234,13 @@ const total = (assets: readonly Asset[]) => ({
  * Buckets of each lazy JS/CSS file: the screens and the deferred shell whose roots reach it. Each root (a screen
  * or a deferred shell root) counts its own file, its CSS and the full static `imports` closure below it, minus
  * first-visit files, so a chunk two roots import counts in both (ADR-0029). Chunks no root reaches are returned
- * as keys. `dynamicImports` are never followed: a dynamic entry is a root or it is unclassified.
+ * as keys, and so are `src/features/` keys a deferred shell root reaches (a screen hidden in the shell). `dynamicImports`
+ * are never followed: a dynamic entry is a root or it is unclassified.
  */
 function classifyLazy(manifest: Manifest, first: ReadonlySet<string>, model: LazyModel) {
   const buckets = new Map<string, Set<string>>();
   const reached = new Set<string>();
+  const shellReached = new Set<string>();
   for (const root of manifest.keys()) {
     const bucket =
       model.screens.get(root)?.name ??
@@ -246,6 +252,7 @@ function classifyLazy(manifest: Manifest, first: ReadonlySet<string>, model: Laz
       const chunk = manifest.get(key);
       if (chunk === undefined) continue;
       reached.add(key);
+      if (bucket === SHELL) shellReached.add(key);
       for (const file of [chunk.file, ...chunk.css]) {
         if (!isCode(file) || first.has(file)) continue;
         buckets.set(file, (buckets.get(file) ?? new Set<string>()).add(bucket));
@@ -263,7 +270,10 @@ function classifyLazy(manifest: Manifest, first: ReadonlySet<string>, model: Laz
         !reached.has(key) && [chunk.file, ...chunk.css].some((f) => isCode(f) && !first.has(f)),
     )
     .map(([key]) => key);
-  return { buckets, unclassified };
+  const shellScreens = [...manifest.keys()].filter(
+    (key) => shellReached.has(key) && key.startsWith("src/features/"),
+  );
+  return { buckets, unclassified, shellScreens };
 }
 
 /** The buckets that count a lazy file, sorted, for its listing label. */
@@ -312,10 +322,13 @@ export function evaluateBundle(
   }
   if (assets.some((asset) => !listed.has(asset.path)))
     return { lines: [], problems: [MANIFEST_STALE] };
-  // Fail closed: a lazy chunk no screen or shared root reaches has no limit, so it cannot pass.
-  const { buckets, unclassified } = classifyLazy(manifest, files, model);
+  // Fail closed: a lazy chunk no screen or deferred shell root reaches has no limit, so it cannot pass.
+  const { buckets, unclassified, shellScreens } = classifyLazy(manifest, files, model);
   if (unclassified.length > 0)
     return { lines: [], problems: [UNCLASSIFIED_PREFIX + unclassified.join(", ")] };
+  // Fail closed: a deferred shell root must not carry a screen into the shell bucket.
+  if (shellScreens.length > 0)
+    return { lines: [], problems: [SHELL_SCREEN_PREFIX + shellScreens.join(", ")] };
 
   const sorted = [...assets];
   sorted.sort((a, b) => b.raw - a.raw || a.path.localeCompare(b.path));
