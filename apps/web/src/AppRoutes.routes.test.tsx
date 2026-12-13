@@ -1,7 +1,7 @@
 import { isKnownStationId } from "@metro/core";
 import type { StationId } from "@metro/core";
-import { act, cleanup, render, screen } from "@testing-library/react";
-import { useState } from "react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useContext, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
@@ -12,6 +12,7 @@ import { defineRoute } from "./routes";
 import type { RouteTable } from "./routes";
 import { NO_OVERLAY, useMapOverlay } from "./shell/map/overlay";
 import type { MapOverlay } from "./shell/map/overlay";
+import { MapOverlayContext } from "./shell/map/overlay-context";
 
 /** A known station id, typed; throws on a typo, so a fixture never names a station the line lacks. */
 const stationId = (raw: string): StationId => {
@@ -191,4 +192,45 @@ test("METRO-159 AC4 a screen's own render error reaches the root error boundary 
   });
   host.remove();
   errorSpy.mockRestore();
+});
+
+/** A screen whose handler calls the overlay setter it currently holds, as a late callback would while hidden. */
+function Leaky() {
+  const set = useContext(MapOverlayContext);
+  return (
+    <>
+      <h1>First screen</h1>
+      <button type="button" onClick={() => set?.(FIRST_OVERLAY)}>
+        Mark late
+      </button>
+    </>
+  );
+}
+
+test("METRO-177 a hidden screen's setter, called while another route shows, never draws on the shown route's map", async () => {
+  const table: RouteTable = [
+    defineRoute({
+      path: "/",
+      title: "First",
+      params: {},
+      load: () => Promise.resolve({ default: Leaky }),
+    }),
+    defineRoute({ path: "/second", title: "Second", params: {}, load: loadSecond }),
+  ];
+  render(<AppRoutes routes={table} />);
+  await screen.findByRole("heading", { name: "First screen" });
+  await screen.findByRole("region", { name: "Line map" });
+  await goTo("/second");
+  await screen.findByRole("heading", { name: "Second screen" });
+  await settle();
+
+  // The first screen is hidden (kept), and its handler runs anyway, with the setter it holds now.
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Mark late", hidden: true }));
+  });
+  expect(mapDesc()).not.toContain("Highlighted");
+  await goTo("/");
+  await screen.findByRole("heading", { name: "First screen" });
+  // It was kept for the hidden route's own path, and is drawn once that route shows.
+  expect(mapDesc()).toContain("Highlighted: Pallabi.");
 });
