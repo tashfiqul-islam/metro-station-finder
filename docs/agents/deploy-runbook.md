@@ -1,6 +1,6 @@
 # Production deploy runbook
 
-Status: plan. Nothing here has been run. Decisions and sources are in [ADR-0012](../adr/0012-production-deploy.md); the workflow is `.github/workflows/production-deploy.yml`, its logic `scripts/release/production.ts`. Every write below is an owner action; an agent runs only the read-only checks in steps 5 (settings check) and 6. Commands are PowerShell or Git Bash.
+Status: plan. Nothing here has been run. Decisions and sources are in [ADR-0012](../adr/0012-production-deploy.md); the workflow is `.github/workflows/production-deploy.yml`, its logic `scripts/release/production.ts`. Every write below is an owner action; an agent runs only the read-only checks in steps 5 (settings check), 6 and 9 (verification A). Commands are PowerShell or Git Bash.
 
 ```powershell
 $R = "tashfiqul-islam/metro-station-finder"
@@ -30,7 +30,7 @@ gh secret set CLOUDFLARE_API_TOKEN --env production --repo $R      # paste the v
 gh variable set CLOUDFLARE_ACCOUNT_ID --env production --repo $R --body "<account id>"
 ```
 
-Never put the token in a repository secret, a file, an issue or a chat. Rotate it before its expiry and record the date in [maintenance](maintenance.md).
+Never put the token in a repository secret, a file, an issue or a chat. Rotate it before its expiry and record the date in [maintenance](maintenance.md). Every deploy checks the token first (step 5): it fails with the token inactive or with 14 days or less left.
 
 ## 3. Bootstrap the production Worker once (Cloudflare write, owner only)
 
@@ -96,7 +96,7 @@ Create the tag only on a commit that is already merged to `main`: the first step
 
 The lineage check accepts any commit that is an ancestor of `main`, so a tag on an older, already merged commit would deploy that older reviewed code. That is accepted. On the approval prompt, verify that the tag points at the commit you intend to ship (compare the commit SHA shown with the tag's commit and with the `main` commit you mean to release) before approving.
 
-Approve the `production` prompt after checking the ref and commit. The job: records the serving version; uploads the new version; stages it at 0 percent; smokes it through a version override; moves it to 100 percent; smokes; soaks 120 seconds; smokes again. Any failure runs `wrangler rollback` to the recorded version and smokes that. On a tag run a green deploy is what lets the owner publish that tag's release ([workflow](workflow.md#releases)).
+Approve the `production` prompt after checking the ref and commit. The job: checks that the token is active with more than 14 days left (METRO-174; `scripts/release/cloudflare-token-check.ts`, before the build and any upload); records the serving version; uploads the new version; stages it at 0 percent; smokes it through a version override; moves it to 100 percent; smokes; soaks 120 seconds; smokes again. Any failure runs `wrangler rollback` to the recorded version and smokes that. On a tag run a green deploy is what lets the owner publish that tag's release ([workflow](workflow.md#releases)).
 
 Queued runs: the workflow uses the concurrency group `production-deploy` with `cancel-in-progress: false`, so a running deploy is never cancelled by a newer one. GitHub still keeps only one _pending_ run per group and replaces an older pending run with a newer one, so a queued tag deploy can be dropped when a second run is queued behind it. After pushing a tag, open the Actions tab; if the run for your tag is missing or cancelled, re-run it (or dispatch again from `main`). Never queue two deploys at once.
 
@@ -143,3 +143,46 @@ curl.exe -s https://metro-station-finder.com/ | Select-String 'og:image|canonica
 - Not served from the service worker: the worker ignores the path and the build excludes it from the precache, so in a browser the request must show no "(ServiceWorker)" label in the Network panel.
 - Owner step, the only real proof the card works: paste the page URL once into the Facebook Sharing Debugger and the LinkedIn Post Inspector, and confirm the 1200 x 630 image and alt text appear. Scrapers cache, so use their "scrape again" button after a change.
 - `https://www.metro-station-finder.com/` answers a 301 to the apex. The redirect is live (METRO-127; rule in step 4). Check: `curl.exe -sI https://www.metro-station-finder.com/` must show `301` and `location: https://metro-station-finder.com/`.
+
+## 9. Rate-limit the vitals endpoint (METRO-174, Cloudflare write, owner only)
+
+`POST /api/vitals` accepts anonymous beacons and every one is a Worker request and a log line ([ADR-0019](../adr/0019-telemetry-endpoint.md)). No rate-limiting rule exists yet. An agent never creates it; the owner does it in the dashboard.
+
+What the Free plan allows (Web-verified 2026-12-13, [Cloudflare rate limiting rules](https://developers.cloudflare.com/waf/rate-limiting-rules/) availability table, and its [create-in-dashboard](https://developers.cloudflare.com/waf/rate-limiting-rules/create-zone-dashboard/) page): one rule per zone; counting period fixed at 10 seconds; mitigation timeout fixed at 10 seconds; the action runs for the mitigation period; the only counting characteristic is the client IP; expression fields are Path and Verified Bot; no custom response body. The account is on Workers Free and the zone on Free Website, so these limits apply. Not claimed here because the pages do not state it: that the Free plan offers the Block action (dashboard check), and that the Starts-with operator is offered on Path (use Contains if not).
+
+What that can and cannot do. It caps one IP at the threshold per 10 seconds and blocks that IP for the next 10. It does not stop a flood spread over many IPs, and it uses the zone's only free rule, so no second rule (for example for `/api/*`) can be added without a paid plan. A block happens before the Worker runs (Inferred from the WAF running ahead of Workers; not tested here), so blocked beacons should not count as Worker requests. Phones behind a shared carrier address can share an IP, so the threshold is deliberately loose.
+
+Create it (Cloudflare dashboard, zone `metro-station-finder.com`, Security, Security rules, Create rule, Rate limiting rules):
+
+- Name: `vitals per-IP limit`
+- Expression (edit as expression): `starts_with(http.request.uri.path, "/api/vitals")`
+- Characteristics: IP (the only choice on Free)
+- Requests: `30` per `10 seconds`. A page view sends at most three reports (LCP, INP, CLS), so 30 allows about ten page views from one address within 10 seconds.
+- Action: Block, duration 10 seconds (the only duration on Free)
+
+Percent-encoding caveat (ADR-0019): the route answers `/api/%76itals` as `/api/vitals`, so a rule that only matched the literal path could be bypassed. Cloudflare's URL normalization of incoming URLs is on by default with the RFC 3986 type and runs before WAF custom rules, Workers and Access; whether it also runs before rate limiting rules is Unverified (the pages name the others, not rate limiting). Do not assume it: run check C below. If the encoded path is not limited, tell the CTO; the Free plan has no field that decodes the path.
+
+Read-only verification (these only read; the bursts send harmless GET requests that the Worker answers 405):
+
+A. The rule exists and is enabled. Use a token with only "Zone, Zone WAF, Read" in `$env:CF_READ_TOKEN`, and the zone id from the dashboard overview:
+
+```powershell
+$Z = "<zone id>"
+curl.exe -s -H "Authorization: Bearer $env:CF_READ_TOKEN" "https://api.cloudflare.com/client/v4/zones/$Z/rulesets/phases/http_ratelimit/entrypoint" | ConvertFrom-Json | ForEach-Object { $_.result.rules | Select-Object description, expression, action, enabled, ratelimit | ConvertTo-Json -Depth 5 }
+```
+
+Expect one rule with the expression above, `action` `block`, `enabled` true and `ratelimit` with `period` 10, `requests_per_period` 30, `mitigation_timeout` 10.
+
+B. It blocks the plain path. Sixty parallel requests inside one window; expect both `405` (the Worker) and `429` (Cloudflare) in the counts. Wait 15 seconds afterwards before check C:
+
+```powershell
+1..60 | ForEach-Object -Parallel { curl.exe -s -o NUL -w "%{http_code}" "https://metro-station-finder.com/api/vitals" } -ThrottleLimit 60 | Group-Object | Select-Object Name, Count
+```
+
+C. It blocks the encoded path (the caveat). Same command with `/api/%76itals`; expect `429` among the answers. Only `405` means the rule can be bypassed:
+
+```powershell
+1..60 | ForEach-Object -Parallel { curl.exe -s -o NUL -w "%{http_code}" "https://metro-station-finder.com/api/%76itals" } -ThrottleLimit 60 | Group-Object | Select-Object Name, Count
+```
+
+Rollback: in the same dashboard page disable or delete the rule. Nothing else depends on it.
