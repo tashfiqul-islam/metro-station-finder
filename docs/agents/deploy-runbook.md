@@ -162,7 +162,7 @@ Create it (Cloudflare dashboard, zone `metro-station-finder.com`, Security, Secu
 
 Percent-encoding caveat (ADR-0019): the route answers `/api/%76itals` as `/api/vitals`, so a rule that only matched the literal path could be bypassed. Cloudflare's URL normalization of incoming URLs is on by default with the RFC 3986 type and runs before WAF custom rules, Workers and Access; whether it also runs before rate limiting rules is Unverified (the pages name the others, not rate limiting). Do not assume it: run check C below. If the encoded path is not limited, tell the CTO; the Free plan has no field that decodes the path.
 
-Read-only verification (these only read; the bursts send harmless GET requests that the Worker answers 405):
+Verification. Only A is read-only: it reads the rule from Cloudflare. B and C are not: each sends 60 real GET requests from your address at once, which the Worker answers 405 (nothing is stored), and when the rule works Cloudflare really blocks your own IP for 10 seconds (429). The owner runs B and C, not an agent, and only after the rule exists:
 
 A. The rule exists and is enabled. Use a token with only "Zone, Zone WAF, Read" in `$env:CF_READ_TOKEN`, and the zone id from the dashboard overview:
 

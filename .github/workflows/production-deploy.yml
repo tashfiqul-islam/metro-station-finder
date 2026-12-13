@@ -95,8 +95,9 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
         run: node scripts/release/production.ts guard
       - name: Require the Cloudflare credentials
-        # An inline test: the token is in the environment of this one trivial step and of the Wrangler steps
-        # only, never of Node, Bun or any repository script.
+        # An inline test: the token is in the environment of this one trivial step, of the token check below and
+        # of the Wrangler steps only. The token check is the one repository script that sees it (ADR-0012
+        # item 9, amended 2026-12-13); no other Node or Bun step does.
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -105,7 +106,8 @@ jobs:
           test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "CLOUDFLARE_ACCOUNT_ID is missing in the GitHub environment production; nothing was deployed." >&2; exit 1; }
       - name: Verify the Cloudflare token is active and not expiring within 14 days
         # METRO-174. Fails the job before the build and every Wrangler step. The one script that sees the
-        # token outside Wrangler: it sends it only in an Authorization header and prints no network text.
+        # token outside Wrangler: it sends it only in an Authorization header and prints no token and no
+        # response body (only fixed text, HTTP status codes, the token's status word and its expiry date).
         timeout-minutes: 3
         run: node scripts/release/cloudflare-token-check.ts
         env:
