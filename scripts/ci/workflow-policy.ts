@@ -32,7 +32,7 @@ export function toParsedWorkflow(file: string, doc: unknown): ParsedWorkflow {
   return { file, doc, jobs };
 }
 
-const CREDENTIAL_NAME = /CLOUDFLARE_|PLANE_/u;
+const CREDENTIAL_NAME = /CLOUDFLARE_/u;
 // An expression that reads the secrets context: secrets.X, secrets['X'], toJSON(secrets).
 const SECRETS_EXPRESSION = /\$\{\{[^}]*\bsecrets\b[^}]*\}\}/u;
 
@@ -63,7 +63,7 @@ function onPullRequest(doc: Record<string, unknown>): boolean {
 }
 
 /**
- * Structural test for "this job can see a credential": a Cloudflare or Plane name, any read of the secrets
+ * Structural test for "this job can see a credential": a Cloudflare name, any read of the secrets
  * context, workflow or job `env` holding either, a GitHub `environment:`, `secrets:` (including
  * `secrets: inherit`), a local reusable workflow or composite action (`uses: ./...`), or a job in a
  * `workflow_call` workflow (it can be handed secrets by any caller).

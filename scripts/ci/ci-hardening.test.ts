@@ -74,7 +74,7 @@ test("METRO-47 every workflow in the directory is parsed, not a fixed list", () 
   expect(real.map((workflow) => workflow.file)).toContain("quality.yml");
 });
 
-test("METRO-47 no job holding Cloudflare or Plane credentials restores a cache", () => {
+test("METRO-47 no job holding Cloudflare credentials restores a cache", () => {
   expect(credentialedCacheViolations(real, readAction)).toEqual([]);
 });
 
@@ -281,13 +281,8 @@ ${DEPLOY_JOB}`);
   ]);
 });
 
-test("METRO-59 deploy, release and token-check workflows never cancel in progress", () => {
-  for (const name of [
-    "production-deploy.yml",
-    "release-sync.yml",
-    "release-draft.yml",
-    "cloudflare-token-check.yml",
-  ])
+test("METRO-59 deploy and token-check workflows never cancel in progress", () => {
+  for (const name of ["production-deploy.yml", "cloudflare-token-check.yml"])
     expect(find(name).doc["concurrency"]).toMatchObject({ "cancel-in-progress": false });
 });
 
@@ -306,8 +301,6 @@ const RETRY_JOBS: readonly (readonly [string, string, number])[] = [
   ["production-deploy.yml", "deploy", 3],
   ["preview-cleanup.yml", "cleanup", 2],
   ["cloudflare-token-check.yml", "check", 2],
-  ["release-sync.yml", "sync", 2],
-  ["release-draft.yml", "draft", 2],
   ["tracker-sync.yml", "sync", 2],
 ];
 

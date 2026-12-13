@@ -5,7 +5,7 @@ Read when: following a historical link to the Plane adapter.
 ## Rules
 
 - Plane was retired on 2026-11-11. Tickets 1-137 were copied to GitHub issues in `metro-station-finder/planning` with the same numbers (METRO-NN is `planning#NN`); Plane is read-only and no agent writes to it. Use the [tracker](tracker.md).
-- Release wording that still names a Plane release (workflow and maintenance guides, release scripts) describes the old release flow until its replacement ticket lands.
+- Releases no longer use Plane: they are GitHub-native ([ADR-0027](../adr/0027-github-native-releases.md), planning#172).
 
 ## Enforced by
 

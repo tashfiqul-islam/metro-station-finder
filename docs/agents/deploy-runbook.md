@@ -96,7 +96,7 @@ Create the tag only on a commit that is already merged to `main`: the first step
 
 The lineage check accepts any commit that is an ancestor of `main`, so a tag on an older, already merged commit would deploy that older reviewed code. That is accepted. On the approval prompt, verify that the tag points at the commit you intend to ship (compare the commit SHA shown with the tag's commit and with the `main` commit you mean to release) before approving.
 
-Approve the `production` prompt after checking the ref and commit. The job: records the serving version; uploads the new version; stages it at 0 percent; smokes it through a version override; moves it to 100 percent; smokes; soaks 120 seconds; smokes again. Any failure runs `wrangler rollback` to the recorded version and smokes that. On a tag run a green deploy then dispatches `release-sync` for the tag; approve its `release` prompt.
+Approve the `production` prompt after checking the ref and commit. The job: records the serving version; uploads the new version; stages it at 0 percent; smokes it through a version override; moves it to 100 percent; smokes; soaks 120 seconds; smokes again. Any failure runs `wrangler rollback` to the recorded version and smokes that. On a tag run a green deploy is what lets the owner publish that tag's release ([workflow](workflow.md#releases)).
 
 Queued runs: the workflow uses the concurrency group `production-deploy` with `cancel-in-progress: false`, so a running deploy is never cancelled by a newer one. GitHub still keeps only one _pending_ run per group and replaces an older pending run with a newer one, so a queued tag deploy can be dropped when a second run is queued behind it. After pushing a tag, open the Actions tab; if the run for your tag is missing or cancelled, re-run it (or dispatch again from `main`). Never queue two deploys at once.
 
@@ -112,7 +112,7 @@ To switch it off at any time: `gh variable set PRODUCTION_DEPLOY_ENABLED --repo 
 gh api repos/$R/environments/production --jq '{reviewers: [.protection_rules[]? | select(.type=="required_reviewers") | .reviewers[].reviewer.login], policy: .deployment_branch_policy}'
 gh api repos/$R/environments/production/deployment-branch-policies --jq '.branch_policies[] | {name, type}'
 gh variable list --repo $R
-gh api "repos/$R/deployments?environment=production&sha=<commit>" --jq '.[].id'     # what release-sync reads
+gh api "repos/$R/deployments?environment=production&sha=<commit>" --jq '.[].id'     # what the owner checks before publishing
 gh api repos/$R/deployments/<id>/statuses --jq '.[].state'                         # needs a "success"
 ```
 

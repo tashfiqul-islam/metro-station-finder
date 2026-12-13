@@ -48,7 +48,7 @@ test("METRO-44 the job holds no secret, no environment and only read access", ()
   expect(doc["permissions"]).toEqual({});
   expect(job["permissions"]).toEqual({ contents: "read" });
   expect(job["environment"]).toBeUndefined();
-  expect(text).not.toMatch(/secrets\.|id-token|contents: write|CLOUDFLARE_|PLANE_/u);
+  expect(text).not.toMatch(/secrets\.|id-token|contents: write|CLOUDFLARE_/u);
   // Not credentialed, so the repository policy requires mise's own cache to stay on (METRO-97).
   expect(isCredentialed(toParsedWorkflow("uptime-probe.yml", Bun.YAML.parse(text)), job)).toBe(
     false,

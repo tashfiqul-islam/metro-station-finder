@@ -61,10 +61,9 @@ The vulnerability alerts "enabled" path (HTTP 204, empty body) was not observed 
 
 GitHub documents (Web-verified, <https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases>, read 2026-11-05): once a release is published its tag and assets are locked; the title and notes remain editable, as do the pre-release flag and "latest"; the recommended flow is to create a draft, attach assets, then publish. A tag of an immutable release cannot be moved or deleted while the release exists, and after the release is deleted the tag name cannot be reused. Immutability applies only to releases published after the setting is on.
 
-Finding, by reading [ADR-0007](../adr/0007-release-sync.md), `release-sync.yml`, `release-draft.yml` and `production-deploy.yml`:
+Finding, by reading [ADR-0027](../adr/0027-github-native-releases.md) and `production-deploy.yml` (updated 2026-12-13, planning#172; the Plane release workflows were removed):
 
-- No conflict with release sync on `edited`: it reacts to notes and title edits, which stay editable. No workflow uploads assets, so the locked-assets rule changes nothing today.
-- No conflict with the draft flow: `release-draft.yml` creates a draft only, the tag is created when the owner publishes, and `production-deploy.yml` runs on the pushed `vX.Y.Z` tag.
+- No conflict with the release flow: the owner pushes the tag first (which runs `production-deploy.yml`), then creates a draft with `gh release create --verify-tag` and publishes it, so the tag already exists and is locked only at publication. Notes and title stay editable. No workflow uploads assets, so the locked-assets rule changes nothing today.
 - Conflict 1, rehearsal: the cutover runbook's optional rehearsal with a deletable throwaway tag (`v0.0.0-cutover-test`) is impossible once immutable releases are on. The preflight already reports this (`immutable-releases` is `INFO`, "do not rehearse with a tag"); the rehearsal must be done before enabling the setting or skipped.
 - Conflict 2, retraction: [maintenance](maintenance.md) says to retract by deleting or unpublishing the GitHub release. With immutability on, a published `vX.Y.Z` cannot be retried under the same name after deletion. A bad release needs a new version (a patch tag). Unverified: whether GitHub allows converting a published immutable release back to a draft; do not rely on "unpublish".
 - A wrong tag or wrong target commit cannot be fixed after publish: check the draft's target before publishing.

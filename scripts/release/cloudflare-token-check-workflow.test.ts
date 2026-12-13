@@ -64,16 +64,16 @@ test("METRO-33 the token is set only on the one check step and nothing is echoed
   for (const step of steps.slice(0, -1)) expect(step["env"]).toBeUndefined();
 });
 
-test("METRO-33 every step is named and the action pins match release-sync", () => {
+test("METRO-33 every step is named and the action pins match production-deploy", () => {
   const { steps } = checkJob();
   for (const step of steps)
     expect(typeof step["name"] === "string" && step["name"] !== "").toBe(true);
-  const sync = readFileSync(".github/workflows/release-sync.yml", "utf8");
+  const deploy = readFileSync(".github/workflows/production-deploy.yml", "utf8");
   for (const action of ["actions/checkout@", "jdx/mise-action@"]) {
     const pin = (text: string): string | undefined =>
       text.split("\n").find((l) => l.includes(action));
     expect(pin(workflow)).toBeDefined();
-    expect(pin(workflow)?.trim()).toBe(pin(sync)?.trim());
+    expect(pin(workflow)?.trim()).toBe(pin(deploy)?.trim());
   }
   expect(workflow).toContain("version: 2026.10.25");
 });

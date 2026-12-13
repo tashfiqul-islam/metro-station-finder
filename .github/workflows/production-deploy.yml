@@ -24,7 +24,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     # The environment requires the owner's approval and holds the Cloudflare token. A job-level
-    # environment makes GitHub create the `production` deployment that release-sync looks for.
+    # environment makes GitHub record a `production` deployment for the commit, which the owner checks
+    # before publishing a release (docs/agents/workflow.md#releases).
     environment:
       name: production
       url: ${{ vars.PRODUCTION_URL }}
@@ -186,20 +187,3 @@ jobs:
             echo "- Previous version: ${PREVIOUS:-unknown}"
             echo "- Automatic rollback: ${ROLLBACK:-not needed}"
           } >> "$GITHUB_STEP_SUMMARY"
-  sync:
-    name: Ask release-sync to reconcile the release
-    # A tag deploy normally finishes after the release was published, so release-sync (which ran when the
-    # release was published) saw no production deployment yet. Dispatch it again once the deploy succeeded.
-    needs: [deploy]
-    if: ${{ needs.deploy.result == 'success' && github.ref_type == 'tag' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      actions: write # the minimum GitHub requires to dispatch a workflow; no checkout, no secrets
-    steps:
-      - name: Dispatch release-sync for this tag
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-        run: gh workflow run release-sync.yml --ref "$TAG" -f tag="$TAG"

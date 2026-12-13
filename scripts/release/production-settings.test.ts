@@ -35,7 +35,7 @@ const goodSettings = (): SettingsInput => ({
   owner,
   environment: environmentWith([reviewerEntry(OWNER_ID, "tashfiqul-islam")]),
   policies: policiesOf(["v*", "tag"], ["main", "branch"]),
-  repoSecrets: secretsOf("PLANE_API_KEY"),
+  repoSecrets: secretsOf("UNRELATED_KEY"),
   repoVariables: variablesOf("PRODUCTION_URL"),
   organizationSecrets: secretsOf(),
   organizationVariables: variablesOf(),
