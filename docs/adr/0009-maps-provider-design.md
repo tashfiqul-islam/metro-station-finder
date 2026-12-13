@@ -186,3 +186,12 @@ These six notes record amendments 1 to 6 of the redesign proposal ([metro-statio
 ### Follow-up tickets this record unblocks
 
 In order: the place-search rewrite (amendments 5 and 6, then recents); the CSP change (ADR-0011 amendment 2026-11-17, after the rewrite); the Google base map and marks overlay (amendments 3 and 4, last). Amendments 1 and 2 unblock the planning pipeline, trip options and the result card.
+
+## Amendment 2026-12-13 (planning#177): one provider above the screens, the adapter on first request
+
+This adds to the decision; the options and text above are unchanged, and the rule that nothing from Google loads with the page stands. Recorded in [ADR-0030](0030-persistent-map-layer-and-app-maps-provider.md).
+
+- One `MapsProvider` sits in `AppRoutes` above every screen, so a screen kept hidden and shown again (ADR-0028) never asks for the Maps libraries again; before, the provider inside Nearby re-ran its load and only the loader's module cache kept it to one script request.
+- The adapter's Google-facing code (`@googlemaps/js-api-loader` 2.1.3, the Places and Routes services) is a separate chunk fetched on the first request (the first place search or the first walking route), not with the Nearby screen. A request now fetches that same-origin chunk, then the Maps script; neither carries the user's position.
+- The golden path's "load the API only while the slice is mounted" becomes "only on the first request": once loaded, the libraries serve every later screen of the page.
+- The user's position stays in the browser: it is drawn on the shell's map only for the route that set it, and is never stored, logged, put in a URL or sent to our Worker.

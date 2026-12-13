@@ -1,8 +1,10 @@
 # ADR-0028: Compose screens on the History API with kept screens, typed URL params and one storage seam
 
-- Status: Proposed (the owner accepts by merging)
+- Status: Accepted
 - Date: 2026-12-13
 - Ticket and specification: METRO-169 (`metro-station-finder/planning#169`); the ticket and the CTO decisions recorded in it are the contract.
+
+> Amendment 2026-12-13 (planning#177, [ADR-0030](0030-persistent-map-layer-and-app-maps-provider.md)). Supersedes "and gives each its own stable `setMap`", "(and so its map in the shell slot)" and "`setMap` semantics are otherwise unchanged" (Decision), and the Consequences line that Nearby's Maps provider and Places session live inside the screen. Each visited route now gets its own stable overlay setter through `MapOverlayContext`; only the shown route's overlay is drawn on the shell's one map, which stays mounted. One Maps provider sits above every screen. The rest of this record stands.
 
 ## Context
 
