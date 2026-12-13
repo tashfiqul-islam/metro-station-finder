@@ -22,16 +22,18 @@ class FakeToken {
 
 type Located = { lat(): number; lng(): number } | null | undefined;
 
+type FetchFields = (request: { fields: string[] }) => Promise<unknown>;
+
 /** A place as Google gives it: `location` is not there until `fetchFields` has resolved, so reading it early throws. */
 interface FakePlace {
-  fetchFields: Mock<(request: { fields: string[] }) => Promise<unknown>>;
+  fetchFields: Mock<FetchFields>;
   readonly location: Located;
 }
 
 function place(lat: number, lng: number, answer: "found" | "null" | "undefined" = "found") {
   let fetched = false;
   const fake: FakePlace = {
-    fetchFields: vi.fn(() => {
+    fetchFields: vi.fn<FetchFields>(() => {
       fetched = true;
       return Promise.resolve({});
     }),
@@ -70,16 +72,17 @@ function prediction(
   };
 }
 
+type Respond = (
+  request: SuggestRequest,
+) => Promise<{ readonly suggestions: readonly SuggestionLike[] }>;
+
 /** A fake `places` library: `respond` answers each request, by default with the same suggestions every time. */
 function fakeApi(
   suggestions: SuggestionLike[],
-  respond: (
-    request: SuggestRequest,
-  ) => Promise<{ readonly suggestions: readonly SuggestionLike[] }> = () =>
-    Promise.resolve({ suggestions }),
+  respond: Respond = () => Promise.resolve({ suggestions }),
 ) {
   const requests: SuggestRequest[] = [];
-  const fetchAutocompleteSuggestions = vi.fn((request: SuggestRequest) => {
+  const fetchAutocompleteSuggestions = vi.fn<Respond>((request) => {
     requests.push(request);
     return respond(request);
   });

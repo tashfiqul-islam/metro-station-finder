@@ -8,8 +8,8 @@ import type { RouteTable } from "./routes";
 // Stands in for the Maps script: each call is one script request, because this fake keeps no cache of its own.
 // The answer never comes, so the test sees only how often the app asks.
 const libraries = vi.hoisted(() => ({
-  loadLibraries: vi.fn(() => new Promise<never>(() => {})),
-  resetLibraries: vi.fn(),
+  loadLibraries: vi.fn<(apiKey: string) => Promise<never>>(() => new Promise<never>(() => {})),
+  resetLibraries: vi.fn<() => void>(),
 }));
 vi.mock("./adapters/maps/libraries", () => libraries);
 

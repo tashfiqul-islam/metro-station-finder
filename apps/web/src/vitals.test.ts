@@ -9,6 +9,7 @@ import {
   startVitals,
   toPayload,
   VITALS_PATH,
+  type LoadObservers,
   type Observer,
   type Schedule,
 } from "./vitals";
@@ -101,7 +102,7 @@ test("METRO-44 startVitals registers every observer and sends each reported metr
 });
 
 test("METRO-104 startVitals loads nothing until the scheduler runs the task", async () => {
-  const load = vi.fn(() => Promise.resolve([]));
+  const load = vi.fn<LoadObservers>(() => Promise.resolve([]));
   let task: (() => void) | undefined;
   startVitals(true, load, vi.fn(), (scheduled) => {
     task = scheduled;
@@ -113,8 +114,8 @@ test("METRO-104 startVitals loads nothing until the scheduler runs the task", as
 });
 
 test("METRO-44 startVitals is off by default under test: nothing is scheduled, loaded or sent", () => {
-  const load = vi.fn(() => Promise.resolve([]));
-  const schedule = vi.fn();
+  const load = vi.fn<LoadObservers>(() => Promise.resolve([]));
+  const schedule = vi.fn<Schedule>();
   startVitals(undefined, load, vi.fn(), schedule);
   expect(schedule).not.toHaveBeenCalled();
   expect(load).not.toHaveBeenCalled();
@@ -124,7 +125,7 @@ test("METRO-44 startVitals is off by default under test: nothing is scheduled, l
 test("METRO-104 a failed chunk load or registration is swallowed: no log, no throw, no unhandled rejection", async () => {
   const error = vi.spyOn(console, "error");
   const warn = vi.spyOn(console, "warn");
-  const unhandled = vi.fn();
+  const unhandled = vi.fn<(reason: unknown) => void>();
   process.on("unhandledRejection", unhandled);
   startVitals(
     true,
@@ -156,8 +157,8 @@ test("METRO-104 a failed chunk load or registration is swallowed: no log, no thr
 
 test("METRO-104 a throwing first observer does not stop the others from registering", async () => {
   const error = vi.spyOn(console, "error");
-  const second = vi.fn();
-  const third = vi.fn();
+  const second = vi.fn<Observer>();
+  const third = vi.fn<Observer>();
   startVitals(
     true,
     () =>
@@ -190,9 +191,9 @@ describe("METRO-104 afterIdle", () => {
 
   test("waits for the load event when the page is still loading, then uses requestIdleCallback", () => {
     vi.spyOn(document, "readyState", "get").mockReturnValue("loading");
-    const idle = vi.fn();
+    const idle = vi.fn<typeof requestIdleCallback>();
     vi.stubGlobal("requestIdleCallback", idle);
-    const task = vi.fn();
+    const task = vi.fn<() => void>();
     afterIdle(task);
     expect(idle).not.toHaveBeenCalled();
     dispatchEvent(new Event("load"));
@@ -203,7 +204,7 @@ describe("METRO-104 afterIdle", () => {
     vi.useFakeTimers();
     vi.spyOn(document, "readyState", "get").mockReturnValue("complete");
     vi.stubGlobal("requestIdleCallback", null);
-    const task = vi.fn();
+    const task = vi.fn<() => void>();
     afterIdle(task);
     vi.advanceTimersByTime(999);
     expect(task).not.toHaveBeenCalled();
@@ -213,7 +214,7 @@ describe("METRO-104 afterIdle", () => {
 
   test("with a loaded page it asks for an idle callback at once", () => {
     vi.spyOn(document, "readyState", "get").mockReturnValue("complete");
-    const idle = vi.fn();
+    const idle = vi.fn<typeof requestIdleCallback>();
     vi.stubGlobal("requestIdleCallback", idle);
     afterIdle(vi.fn());
     expect(idle).toHaveBeenCalledTimes(1);
@@ -221,7 +222,7 @@ describe("METRO-104 afterIdle", () => {
 });
 
 test("METRO-44 sendVital posts the payload as JSON to the fixed path with keepalive, no credentials and no referrer", () => {
-  const fetcher = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
+  const fetcher = vi.fn<typeof fetch>(() => Promise.resolve(new Response(null, { status: 204 })));
   vi.stubGlobal("fetch", fetcher);
   const payload = expectPayload(metric());
   sendVital(payload);
@@ -246,7 +247,7 @@ test("METRO-44 a failed send is swallowed and reports nothing", async () => {
 });
 
 test("METRO-106 sendVital sends nothing while the browser reports no connection, and sends again when it returns", () => {
-  const fetcher = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
+  const fetcher = vi.fn<typeof fetch>(() => Promise.resolve(new Response(null, { status: 204 })));
   vi.stubGlobal("fetch", fetcher);
   vi.stubGlobal("navigator", { onLine: false });
   sendVital(expectPayload(metric()));

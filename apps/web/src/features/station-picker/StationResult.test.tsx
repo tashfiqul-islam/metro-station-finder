@@ -35,7 +35,9 @@ const station = (() => {
 })();
 
 function show(): void {
-  render(<StationResult station={station} headingRef={createRef()} onShowOnMap={vi.fn()} />);
+  render(
+    <StationResult station={station} headingRef={createRef()} onShowOnMap={vi.fn<() => void>()} />,
+  );
 }
 
 test("METRO-112 a station with a single fare value shows it once, with no range", () => {

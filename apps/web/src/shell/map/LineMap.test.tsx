@@ -8,7 +8,7 @@ import { LineMap } from "./LineMap";
 // Every render of the map calls the layout once: the spy counts renders.
 vi.mock("./labels", async (importOriginal) => {
   const original = await importOriginal<typeof labels>();
-  return { ...original, layoutLabels: vi.fn(original.layoutLabels) };
+  return { ...original, layoutLabels: vi.fn<typeof labels.layoutLabels>(original.layoutLabels) };
 });
 const renders = vi.mocked(labels.layoutLabels);
 

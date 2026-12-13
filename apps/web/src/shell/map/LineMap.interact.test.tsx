@@ -245,9 +245,9 @@ test("METRO-111 a drag or key before the map has a size changes nothing", () => 
 test("METRO-111 using the map does not call fetch, XHR, sendBeacon or Image and adds no style attribute", () => {
   const fetchSpy = vi.spyOn(globalThis, "fetch");
   const open = vi.spyOn(XMLHttpRequest.prototype, "open");
-  const beacon = vi.fn(() => true);
+  const beacon = vi.fn<typeof navigator.sendBeacon>(() => true);
   Object.defineProperty(navigator, "sendBeacon", { value: beacon, configurable: true });
-  const image = vi.fn();
+  const image = vi.fn<typeof Image>();
   vi.stubGlobal("Image", image);
   const { container } = render(<LineMap />);
   press("+");

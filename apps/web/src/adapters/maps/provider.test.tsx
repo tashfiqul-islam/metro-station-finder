@@ -12,10 +12,16 @@ interface Loaded {
   readonly routes: RouteService;
 }
 
+type Load = () => Promise<Loaded>;
+
 /** Fake services: the provider publishes what its loader answered. */
 const loaded: Loaded = {
-  places: { suggest: vi.fn(), choose: vi.fn(), abandon: vi.fn() },
-  routes: { walk: vi.fn() },
+  places: {
+    suggest: vi.fn<PlaceSearchService["suggest"]>(),
+    choose: vi.fn<PlaceSearchService["choose"]>(),
+    abandon: vi.fn<PlaceSearchService["abandon"]>(),
+  },
+  routes: { walk: vi.fn<RouteService["walk"]>() },
 };
 
 function noop(): void {}
@@ -83,7 +89,7 @@ afterAll(() => {
 });
 
 test("METRO-88 without a key nothing is loaded, even when asked, and the status is unavailable", () => {
-  const load = vi.fn(() => Promise.resolve(loaded));
+  const load = vi.fn<Load>(() => Promise.resolve(loaded));
   mount({ apiKey: null, load });
   expect(screen.getByText("unavailable/no-routes/no-places")).toBeTruthy();
   ask();
@@ -111,7 +117,7 @@ function Services() {
 }
 
 test("METRO-177 the services the loader answers are the ones published", async () => {
-  const load = vi.fn(() => Promise.resolve(loaded));
+  const load = vi.fn<Load>(() => Promise.resolve(loaded));
   render(
     <MapsProvider apiKey="fake-key-for-tests" load={load}>
       <Services />
@@ -122,14 +128,14 @@ test("METRO-177 the services the loader answers are the ones published", async (
 });
 
 test("METRO-88 the default key comes from the build environment, which has none in tests", () => {
-  const load = vi.fn(() => Promise.resolve(loaded));
+  const load = vi.fn<Load>(() => Promise.resolve(loaded));
   mount({ load });
   expect(screen.getByText("unavailable/no-routes/no-places")).toBeTruthy();
   expect(load).not.toHaveBeenCalled();
 });
 
 test("METRO-114 mounting loads nothing: the status is idle until something asks", async () => {
-  const load = vi.fn(() => Promise.resolve(loaded));
+  const load = vi.fn<Load>(() => Promise.resolve(loaded));
   mount({ apiKey: "fake-key-for-tests", load });
   await act(async () => {
     await Promise.resolve();
@@ -140,7 +146,7 @@ test("METRO-114 mounting loads nothing: the status is idle until something asks"
 
 test("METRO-114 asking loads once (however often it is asked), shows loading, then publishes routes and places", async () => {
   const pending = deferred<Loaded>();
-  const load = vi.fn(() => pending.promise);
+  const load = vi.fn<Load>(() => pending.promise);
   mount({ apiKey: "fake-key-for-tests", load });
   ask();
   ask();
@@ -157,7 +163,7 @@ test("METRO-114 asking loads once (however often it is asked), shows loading, th
 });
 
 test("METRO-88 a failed load is the unavailable state and logs nothing", async () => {
-  const load = vi.fn(() => Promise.reject(new Error("script blocked key=abc")));
+  const load = vi.fn<Load>(() => Promise.reject(new Error("script blocked key=abc")));
   const errors = vi.spyOn(console, "error").mockImplementation(() => {});
   mount({ apiKey: "fake-key-for-tests", load });
   ask();
@@ -215,7 +221,7 @@ test("METRO-114 a load that failed offline is tried again when the connection re
       .fn<() => Promise<Loaded>>()
       .mockRejectedValueOnce(new Error("offline key=abc"))
       .mockResolvedValue(loaded);
-    const reset = vi.fn();
+    const reset = vi.fn<() => void>();
     mount({ apiKey: "fake-key-for-tests", load, reset });
     ask();
     expect(await screen.findByText("unavailable/no-routes/no-places")).toBeTruthy();
@@ -234,8 +240,8 @@ test("METRO-114 a load that failed offline is tried again when the connection re
 });
 
 test("METRO-114 a load that failed while online is not retried by an online event", async () => {
-  const load = vi.fn(() => Promise.reject(new Error("blocked")));
-  const reset = vi.fn();
+  const load = vi.fn<Load>(() => Promise.reject(new Error("blocked")));
+  const reset = vi.fn<() => void>();
   mount({ apiKey: "fake-key-for-tests", load, reset });
   ask();
   expect(await screen.findByText("unavailable/no-routes/no-places")).toBeTruthy();
@@ -269,7 +275,7 @@ test("METRO-88 unmounting before the load settles updates nothing", async () => 
 });
 
 test("METRO-88 StrictMode re-runs the effect and still ends ready", async () => {
-  const load = vi.fn(() => Promise.resolve(loaded));
+  const load = vi.fn<Load>(() => Promise.resolve(loaded));
   mount({ apiKey: "fake-key-for-tests", load }, true);
   ask();
   expect(await screen.findByText("ready/routes/places")).toBeTruthy();
@@ -300,7 +306,7 @@ function Capture() {
 }
 
 test("METRO-177 load() called twice in one commit starts one loader", async () => {
-  const load = vi.fn(() => Promise.resolve(loaded));
+  const load = vi.fn<Load>(() => Promise.resolve(loaded));
   render(
     <MapsProvider apiKey="fake-key-for-tests" load={load}>
       <Capture />
@@ -324,7 +330,7 @@ test("METRO-177 a StrictMode mount that asks from an effect starts one loader an
       .fn<() => Promise<Loaded>>()
       .mockRejectedValueOnce(new Error("offline key=abc"))
       .mockResolvedValue(loaded);
-    const reset = vi.fn();
+    const reset = vi.fn<() => void>();
     render(
       <StrictMode>
         <MapsProvider apiKey="fake-key-for-tests" load={load} reset={reset}>
@@ -350,7 +356,7 @@ test("METRO-177 a StrictMode mount that asks from an effect starts one loader an
 });
 
 test("METRO-177 a provider gone before the adapter chunk arrives starts no loader", async () => {
-  const load = vi.fn(() => Promise.resolve(loaded));
+  const load = vi.fn<Load>(() => Promise.resolve(loaded));
   const view = mount({ apiKey: "fake-key-for-tests", load });
   ask();
   view.unmount();
@@ -361,7 +367,7 @@ test("METRO-177 a provider gone before the adapter chunk arrives starts no loade
 
 test("METRO-177 a loader that throws synchronously reads as unavailable and logs nothing", async () => {
   const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-  const load = vi.fn((): Promise<Loaded> => {
+  const load = vi.fn<Load>(() => {
     throw new Error("sync failure key=abc");
   });
   mount({ apiKey: "fake-key-for-tests", load });

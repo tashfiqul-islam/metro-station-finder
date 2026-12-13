@@ -151,7 +151,7 @@ describe("route", () => {
 describe("installShell", () => {
   test("stores every shell file under its path and a marker in this version's cache", async () => {
     const caches = fakeCaches();
-    const fetcher = vi.fn((input: string | Request, _init?: RequestInit) =>
+    const fetcher = vi.fn<Deps["fetch"]>((input) =>
       Promise.resolve(input === "/" ? page() : script(urlOf(input))),
     );
     await installShell(depsWith(fetcher, caches));
@@ -165,7 +165,7 @@ describe("installShell", () => {
 
   test("Data Saver: nothing is fetched or stored and the install still succeeds", async () => {
     const caches = fakeCaches();
-    const fetcher = vi.fn(noNetwork);
+    const fetcher = vi.fn<Deps["fetch"]>(noNetwork);
     await installShell(depsWith(fetcher, caches, undefined, { saveData: () => true }));
     expect(fetcher).not.toHaveBeenCalled();
     expect(caches.stores.size).toBe(0);
@@ -380,7 +380,7 @@ describe("cacheFirst", () => {
   test("a hit never touches the network", async () => {
     const caches = fakeCaches();
     await (await caches.open(cacheName(config))).put("/assets/app-2.js", script("cached"));
-    const fetcher = vi.fn(noNetwork);
+    const fetcher = vi.fn<Deps["fetch"]>(noNetwork);
     const response = await cacheFirst(depsWith(fetcher, caches), asset);
     expect(await response.text()).toBe("cached");
     expect(fetcher).not.toHaveBeenCalled();

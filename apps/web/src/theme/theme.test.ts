@@ -39,8 +39,8 @@ test("METRO-105 isThemePreference accepts exactly the three values", () => {
 /** A store holding at most one theme value under `key`. */
 const holding = (value: string | null, key = THEME_KEY) => ({
   getItem: (asked: string) => (asked === key ? value : null),
-  setItem: vi.fn(),
-  removeItem: vi.fn(),
+  setItem: vi.fn<Storage["setItem"]>(),
+  removeItem: vi.fn<Storage["removeItem"]>(),
 });
 
 test("METRO-105 readPreference returns a saved value and System for anything else", () => {

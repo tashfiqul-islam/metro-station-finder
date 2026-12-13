@@ -199,7 +199,7 @@ test("METRO-158 AC2 a toast that replaces one that is leaving is not removed by 
 
 test("METRO-158 AC3 Undo runs the callback once and the toast becomes Change undone for 2.5 s", () => {
   const { api } = mount();
-  const undo = vi.fn();
+  const undo = vi.fn<() => void>();
   act(() => api().show({ text: "Destination set to Shahbag", undo }));
   const button = undoButton();
   // A double tap before the screen has re-rendered presses the same button twice.
@@ -223,7 +223,7 @@ test("METRO-158 AC3 Undo runs the callback once and the toast becomes Change und
 
 test("METRO-158 AC3 a later toast with the same Undo callback gets its own single use", () => {
   const { api } = mount();
-  const undo = vi.fn();
+  const undo = vi.fn<() => void>();
   act(() => api().show({ text: "One", undo }));
   fireEvent.click(undoButton());
   act(() => api().show({ text: "Two", undo }));
@@ -406,7 +406,7 @@ test("METRO-158 an Undo callback that throws leaves a working Undo and the error
 });
 
 test("METRO-158 a screen that calls useToast is not re-rendered when a toast shows or leaves", () => {
-  const rendered = vi.fn();
+  const rendered = vi.fn<() => void>();
   let show: ToastApi["show"] | null = null;
   function Consumer(): null {
     const api = useToast();

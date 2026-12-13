@@ -321,7 +321,7 @@ test("METRO-106 with the browser's own container the defaults register, reload a
     expect(container.registration.updates).toBe(1);
     Reflect.deleteProperty(document, "visibilityState");
     // The default reload is location.reload(); the takeover path is covered above with a fake.
-    const reload = vi.fn();
+    const reload = vi.fn<() => void>();
     vi.stubGlobal("location", { reload });
     action()?.click();
     container.takeOver();
@@ -352,7 +352,9 @@ test("METRO-126 a registration that fails once the connection returns is swallow
   const { container, env, online, onlineTasks } = setup();
   online.value = false;
   await registerWorker(container, env);
-  const attempts = vi.fn(() => Promise.reject(new Error("registration refused")));
+  const attempts = vi.fn<FakeContainer["register"]>(() =>
+    Promise.reject(new Error("registration refused")),
+  );
   container.register = attempts;
   online.value = true;
   onlineTasks[0]?.();

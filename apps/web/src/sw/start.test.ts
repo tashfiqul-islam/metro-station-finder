@@ -1,18 +1,20 @@
 import { expect, test, vi } from "vitest";
 
+import type { Schedule } from "../vitals";
 import { startServiceWorker } from "./start";
+import type { LoadRegistration } from "./start";
 
 test("METRO-106 nothing is scheduled, let alone loaded, unless enabled (dev server, unit tests)", () => {
-  const schedule = vi.fn();
-  const load = vi.fn();
+  const schedule = vi.fn<Schedule>();
+  const load = vi.fn<LoadRegistration>();
   startServiceWorker(false, schedule, load);
   expect(schedule).not.toHaveBeenCalled();
   expect(load).not.toHaveBeenCalled();
 });
 
 test("METRO-106 the registration chunk loads only when the scheduler runs the task, then registers", async () => {
-  const registerWorker = vi.fn(() => Promise.resolve());
-  const load = vi.fn(() => Promise.resolve({ registerWorker }));
+  const registerWorker = vi.fn<() => Promise<void>>(() => Promise.resolve());
+  const load = vi.fn<LoadRegistration>(() => Promise.resolve({ registerWorker }));
   const tasks: (() => void)[] = [];
   startServiceWorker(
     true,

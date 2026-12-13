@@ -26,7 +26,10 @@ afterAll(() => {
 
 test("METRO-105 when the reveal module cannot load the theme still changes once and nothing is rendered about it", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
-  Object.defineProperty(document, "startViewTransition", { configurable: true, value: vi.fn() });
+  Object.defineProperty(document, "startViewTransition", {
+    configurable: true,
+    value: vi.fn<Document["startViewTransition"]>(),
+  });
   const save = vi.spyOn(Storage.prototype, "setItem");
   const { container } = render(<ThemeToggle />);
   fireEvent.click(screen.getByRole("button", { name: "Theme: System. Switch to Light" }));

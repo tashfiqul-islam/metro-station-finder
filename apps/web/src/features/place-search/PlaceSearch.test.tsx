@@ -1,5 +1,5 @@
 import { baselineDataset } from "@metro/core";
-import type { Station } from "@metro/core";
+import type { Coordinate, Station } from "@metro/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import type { ReactNode } from "react";
@@ -52,11 +52,11 @@ interface Setup {
 
 const callbacks = {
   onStation: vi.fn<(station: Station, source: "keyboard" | "pointer") => void>(),
-  onPlace: vi.fn(),
-  onPlaceFailure: vi.fn(),
-  onLocate: vi.fn(),
-  onEngage: vi.fn(),
-  load: vi.fn(),
+  onPlace: vi.fn<(location: Coordinate) => void>(),
+  onPlaceFailure: vi.fn<() => void>(),
+  onLocate: vi.fn<() => void>(),
+  onEngage: vi.fn<() => void>(),
+  load: vi.fn<() => void>(),
 };
 
 function tree(state: MapsState): ReactNode {
@@ -908,7 +908,7 @@ test("METRO-163 StrictMode runs the effects twice and still asks once per text",
 });
 
 test("METRO-163 the field uses no network, no inline style and no style attribute", async () => {
-  const fetchSpy = vi.fn();
+  const fetchSpy = vi.fn<typeof fetch>();
   vi.stubGlobal("fetch", fetchSpy);
   setup();
   await typeAndWait("mirp");

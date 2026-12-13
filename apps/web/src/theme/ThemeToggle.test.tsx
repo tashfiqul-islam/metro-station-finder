@@ -1,8 +1,11 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import type { TransitionHost } from "./reveal";
 import { THEME_KEY } from "./theme";
 import { ThemeToggle } from "./ThemeToggle";
+
+type StartViewTransition = NonNullable<TransitionHost["startViewTransition"]>;
 
 beforeAll(() => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
@@ -53,9 +56,9 @@ test("METRO-105 each press cycles System, Light, Dark, System, saving and applyi
 });
 
 test("METRO-105 where View Transitions exist the change runs inside one, loaded on first use", async () => {
-  const animate = vi.fn();
+  const animate = vi.fn<HTMLElement["animate"]>();
   Reflect.set(document.documentElement, "animate", animate);
-  const startViewTransition = vi.fn((update: () => void) => {
+  const startViewTransition = vi.fn<StartViewTransition>((update) => {
     update();
     return { ready: Promise.resolve(), finished: Promise.resolve() };
   });
@@ -81,7 +84,7 @@ test("METRO-105 where View Transitions exist the change runs inside one, loaded 
 
 test("METRO-105 under reduced motion the change is immediate even where View Transitions exist", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
-  const startViewTransition = vi.fn();
+  const startViewTransition = vi.fn<StartViewTransition>();
   Object.defineProperty(document, "startViewTransition", {
     configurable: true,
     value: startViewTransition,
@@ -111,9 +114,9 @@ test("METRO-105 two quick presses before React re-renders move two steps, not on
 });
 
 test("METRO-105 two quick presses while a reveal is running still cycle twice", async () => {
-  const animate = vi.fn();
+  const animate = vi.fn<HTMLElement["animate"]>();
   Reflect.set(document.documentElement, "animate", animate);
-  const startViewTransition = vi.fn((update: () => void) => {
+  const startViewTransition = vi.fn<StartViewTransition>((update) => {
     queueMicrotask(update);
     return { ready: Promise.resolve(), finished: Promise.resolve() };
   });
