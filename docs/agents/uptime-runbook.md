@@ -1,6 +1,6 @@
 # Uptime probe, SLO and triage runbook
 
-Status: written for METRO-44 part A on 2026-11-08; the hosted scheduled behaviour is Unverified until the default-branch switch. Labels: Repo-verified (read in this repository), Unverified (not run or not checked here). Standing log rules: [observability](observability.md). Rollback: [deploy runbook](deploy-runbook.md), section 7. Evidence: [metro-44a](../evidence/metro-44a.md).
+Status: written for METRO-44 part A on 2026-11-08; the hosted scheduled behaviour is Unverified until the default-branch switch. Labels: Repo-verified (read in this repository), Unverified (not run or not checked here). Standing log rules: [observability](observability.md). Rollback: [deploy runbook](deploy-runbook-checks.md), section 7. Evidence: [metro-44a](../evidence/metro-44a.md).
 
 ## What the probe is (Repo-verified)
 
@@ -13,13 +13,13 @@ The six expected header values are compared by a test with `_headers` and with `
 
 ## Set it up
 
-- `PRODUCTION_URL` is one repository variable shared with `production-deploy.yml` (its environment URL and its smoke read it). It is created in [deploy runbook](deploy-runbook.md) section 5 (`gh variable set PRODUCTION_URL --repo $R --body "https://<domain>"`, origin only). Do not change it for the probe's sake: a trailing path or query breaks the deploy smoke, and a value the deploy needs but the probe refuses (an IP address, a local name) breaks the probe. This document records no URL.
+- `PRODUCTION_URL` is one repository variable shared with `production-deploy.yml` (its environment URL and its smoke read it). It is created in [deploy runbook](deploy-runbook-setup.md) section 5 (`gh variable set PRODUCTION_URL --repo $R --body "https://<domain>"`, origin only). Do not change it for the probe's sake: a trailing path or query breaks the deploy smoke, and a value the deploy needs but the probe refuses (an IP address, a local name) breaks the probe. This document records no URL.
 - A dispatched run may pass `base-url` instead; it wins over the variable.
 - Unset variable: a scheduled run skips the whole job (job-level `if`). GitHub shows it as Skipped, not green, with no notification. A dispatch with no URL, and a variable that is set but invalid, still fail loudly.
-- The window to know: the default-branch switch ([cutover runbook](cutover-runbook.md) step 3) comes before `PRODUCTION_URL` is set, so from the switch until the variable exists the schedule runs and every run is Skipped. Nothing is watching production in that window.
+- The window to know: the default-branch switch ([cutover runbook](cutover-runbook-switch.md) step 3) comes before `PRODUCTION_URL` is set, so from the switch until the variable exists the schedule runs and every run is Skipped. Nothing is watching production in that window.
 - Residual risk: someone deletes or blanks the variable later and the probe goes quiet, because skipped runs raise no alarm. Mitigations: the cutover gate in the cutover runbook (variable set, dispatch green, a recent non-skipped scheduled run) and the monthly check below.
 - The schedule is inert until the default-branch switch (GitHub runs schedules only from the default branch). Dispatch needs the file on the default branch too (a dispatch from a pull request branch answered HTTP 404), so before the switch run the script by hand: `bun scripts/release/uptime-probe.ts <origin>`. After the switch: `gh workflow run uptime-probe.yml --repo $R --ref main` or Actions, Uptime probe, Run workflow (Unverified until run).
-- A failed run is announced only by GitHub's normal workflow-failure notifications (same decision as the token check, [maintenance runbook](maintenance-runbook.md)); routing to the owner depends on their notification settings (Unverified). No pager exists.
+- A failed run is announced only by GitHub's normal workflow-failure notifications (same decision as the token check, [maintenance runbook](maintenance-runbook-tokens.md)); routing to the owner depends on their notification settings (Unverified). No pager exists.
 
 ## Monthly owner check
 
@@ -29,7 +29,7 @@ GitHub disables scheduled workflows in a repository with no activity for 60 days
 gh run list --repo $R --workflow uptime-probe.yml --event schedule --limit 1 --json conclusion,createdAt
 ```
 
-The newest run must be `success` and less than 2 hours old; `skipped` means the variable is missing, and no recent run means schedules stopped. Fix the variable ([deploy runbook](deploy-runbook.md) section 5) or run `gh workflow enable uptime-probe.yml --repo $R`, then dispatch once. No existing owner-run check script fits this (`cutover-preflight` and `github-settings` run at other moments), so none was extended.
+The newest run must be `success` and less than 2 hours old; `skipped` means the variable is missing, and no recent run means schedules stopped. Fix the variable ([deploy runbook](deploy-runbook-setup.md) section 5) or run `gh workflow enable uptime-probe.yml --repo $R`, then dispatch once. No existing owner-run check script fits this (`cutover-preflight` and `github-settings` run at other moments), so none was extended.
 
 ## SLO
 
@@ -55,7 +55,7 @@ The newest run must be `success` and less than 2 hours old; `skipped` means the 
 | did not echo the x-request-id the probe sent                                                                                               | something in front of or inside the Worker replaces the id, so logs cannot be matched to requests | step 3, then the middleware in `apps/api/src/app.ts`                                                                                    |
 
 3. Workers Logs: in the Cloudflare dashboard open the Worker's Logs and filter on `requestId` equal to the printed id (the app echoes a client id that matches `^[A-Za-z0-9_-]{8,64}$` and logs it). A healthy request is one line with `path` `/api/*` and `status` 404. A `status` of 5xx, or a line with `event` `error` and an `errorName`, shows the app failed. No line at all means the request never reached the app: `invocation_logs` is off by design, so turn it on to diagnose such an outage ([observability](observability.md)). Search soon: Workers Logs keeps 3 to 7 days. The dashboard path is not recorded here (Unknown).
-4. If the last deploy is the likely cause, roll back first and investigate after: [deploy runbook](deploy-runbook.md), section 7. Re-dispatch the probe to confirm recovery; a green dispatch is the observation that proves it.
+4. If the last deploy is the likely cause, roll back first and investigate after: [deploy runbook](deploy-runbook-checks.md), section 7. Re-dispatch the probe to confirm recovery; a green dispatch is the observation that proves it.
 5. Count the incident's failed runs against the month's budget.
 
 ## Not verified

@@ -1,7 +1,7 @@
 # scripts
 
 Repository tooling, one folder per concern. Each script sits next to its test (`name.ts`, `name.test.ts`).
-Tests that pin one rule across the repository, with no single script, live in `policy/`. A layout test (`policy/script-layout.test.ts`) keeps every `.ts` file in `scripts/<folder>/` and every folder listed here.
+Tests that pin one rule across the repository, with no single script, live in `policy/`. A layout test (`policy/script-layout.test.ts`) keeps every `.ts` file in `scripts/<folder>/`.
 Run scripts from the repository root (`node scripts/gates/links.ts`); most are wired in `package.json`,
 `hk.pkl` or `.github/workflows/`. Folders are one level deep.
 

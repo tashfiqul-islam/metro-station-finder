@@ -10,6 +10,7 @@ import { locate } from "../../icons/shapes/locate";
 import { mapPin } from "../../icons/shapes/map-pin";
 import { search } from "../../icons/shapes/search";
 import { x } from "../../icons/shapes/x";
+import { revealOption } from "../../ui/reveal-option";
 import { copy as nearestCopy } from "../nearest-station/copy";
 import { splitName } from "../station-picker/match";
 import { stopLabel } from "../station-picker/station-facts";
@@ -45,12 +46,6 @@ interface PlaceSearchProps {
   readonly onLocate: () => void;
   /** The rider typed, cleared or asked for the full list: the sheet opens to full so the list has room. */
   readonly onEngage: () => void;
-}
-
-/** Scrolls the active option into the list; a browser without the method just skips it. */
-function revealOption(id: string): void {
-  const node = document.getElementById(id);
-  if (typeof node?.scrollIntoView === "function") node.scrollIntoView({ block: "nearest" });
 }
 
 /** True when a key press lands in something the rider types into, where "/" is a character. */

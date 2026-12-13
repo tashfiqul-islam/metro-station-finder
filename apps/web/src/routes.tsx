@@ -4,6 +4,7 @@ import type { StationId } from "@metro/core";
 import type { IconShapes } from "./icons/Icon";
 import { locate } from "./icons/shapes/locate";
 import { settings } from "./icons/shapes/settings";
+import { ticket } from "./icons/shapes/ticket";
 import type { FeatureLoader } from "./lazy-feature";
 import { routePath } from "./navigation";
 import { looksLikePosition } from "./privacy";
@@ -119,9 +120,10 @@ export function defineRoute<S extends ParamSpec>({
 }
 
 /**
- * Only Nearby exists today. It is the app at every unknown path (a deep link gets the SPA shell and this screen).
- * One lazy boundary loads the whole screen: the nearest-station page and the station picker (METRO-112,
- * ADR-0022). The Maps provider and the map layer are the shell's (planning#177, ADR-0030).
+ * Nearby is the app at every unknown path (a deep link gets the SPA shell and this screen). One lazy boundary loads
+ * the whole screen: the nearest-station page and the station picker (METRO-112, ADR-0022). Route and fare takes a
+ * From and a To station id (planning#190). The Maps provider and the map layer are the shell's (planning#177,
+ * ADR-0030).
  */
 export const routes: RouteTable = [
   defineRoute({
@@ -131,6 +133,13 @@ export const routes: RouteTable = [
     params: {},
     mapLoadsGoogle: true,
     load: () => import("./features/nearby/Nearby"),
+  }),
+  defineRoute({
+    path: "/fare",
+    title: "Route and fare",
+    nav: { label: "Fare", icon: ticket },
+    params: { from: stationParam, to: stationParam },
+    load: () => import("./features/fare/FareScreen"),
   }),
   defineRoute({
     path: "/settings",

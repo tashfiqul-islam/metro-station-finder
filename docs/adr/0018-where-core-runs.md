@@ -112,7 +112,7 @@ Delegated to the agent ("take the best decisions"), not read in full by the owne
 
 ## Confirmation
 
-Follow-up 1 (METRO-89) landed: the replacement rule `web-imports-core-public-entry-only` is enforced with violating fixtures in `scripts/policy/layering.test.ts`. `scripts/policy/adr.test.ts` checks only the structure of this file. Future checks, which the remaining follow-ups would add (they do not exist now): web tests with real core; browser e2e for the nearest-station slice in Chromium, Firefox and WebKit.
+Follow-up 1 (METRO-89) landed: the replacement rule `web-imports-core-public-entry-only` is enforced with violating fixtures in `scripts/policy/layering.test.ts`. Future checks, which the remaining follow-ups would add (they do not exist now): web tests with real core; browser e2e for the nearest-station slice in Chromium, Firefox and WebKit.
 
 ## Repository changes the recommendation requires (ticket drafts; not created in Plane)
 

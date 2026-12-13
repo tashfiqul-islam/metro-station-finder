@@ -10,7 +10,7 @@ Identity lookup: the filtered external-identity request returned 404 (ambiguous)
 
 ## Decisions
 
-- Tracker is Plane, not GitHub Issues, because [Plane adapter](../agents/plane.md) governs tickets; GitHub is the code host.
+- Tracker is Plane, not GitHub Issues, because Plane adapter governs tickets; GitHub is the code host.
 - Triage roles map to existing Plane states because Plane forbids a duplicate Ready label and reserves System Triage; no label or state was created. The agent/human split inside Ready lives in the work-item body.
 - No `CONTEXT.md`: [reviewed skills](../agents/skills.md) forbid competing canonical `CONTEXT` documents, so the glossary is the vocabulary source. This corrected an earlier draft that pointed skills at a root `CONTEXT.md`.
 
