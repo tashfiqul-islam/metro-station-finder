@@ -161,7 +161,14 @@ test.describe("script and style delivery under the enforced CSP", () => {
     expect(response.status()).toBe(200);
     expect(response.headers()["content-type"]).toMatch(/javascript/u);
     expect(response.headers()["content-security-policy"]).toContain("script-src 'self' ");
-    expect(response.headers()["content-security-policy"]).not.toContain("unsafe-inline");
+    // `style-src` carries `'unsafe-inline'` for Google's map styles (planning#196); `script-src` never does.
+    const scriptParts = (response.headers()["content-security-policy"] ?? "")
+      .split(";")
+      .map((part) => part.trim())
+      .filter((part) => /^(?:script-src(?:-elem|-attr)?|default-src)\s/u.test(part));
+    // At least default-src and script-src; none of them, including the fallback ones, may allow inline script.
+    expect(scriptParts.length).toBeGreaterThanOrEqual(2);
+    for (const part of scriptParts) expect(part).not.toContain("unsafe-inline");
   });
 
   test("METRO-105 the Hanken Grotesk file is preloaded from /assets and the text is set in it", async ({
