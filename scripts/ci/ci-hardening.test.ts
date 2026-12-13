@@ -452,11 +452,11 @@ function checkoutMutated(
   );
   if (checkout === undefined || !isRecord(checkout["with"])) throw new Error(`${file} ${id}`);
   change(checkout["with"]);
-  return checkoutCredentialViolations([copy], {});
+  return checkoutCredentialViolations([copy], readAction, {});
 }
 
 test("planning#205 every checkout in every workflow sets persist-credentials: false", () => {
-  expect(checkoutCredentialViolations(real)).toEqual([]);
+  expect(checkoutCredentialViolations(real, readAction)).toEqual([]);
   const checkouts = real.flatMap((workflow) =>
     Object.keys(workflow.jobs).flatMap((id) =>
       stepList(workflow, id).filter((step) => String(step["uses"]).startsWith("actions/checkout@")),
@@ -486,28 +486,82 @@ test("planning#205 only the boolean false passes: a string or an expression fail
     const parsed = fixture(
       CHECKOUT_JOB(`        with:\n          persist-credentials: ${value}\n`),
     );
-    expect(checkoutCredentialViolations([parsed], {}), value).toHaveLength(1);
+    expect(checkoutCredentialViolations([parsed], readAction, {}), value).toHaveLength(1);
   }
   const without = fixture(CHECKOUT_JOB(""));
-  expect(checkoutCredentialViolations([without], {})).toHaveLength(1);
+  expect(checkoutCredentialViolations([without], readAction, {})).toHaveLength(1);
   const fine = fixture(CHECKOUT_JOB("        with:\n          persist-credentials: false\n"));
-  expect(checkoutCredentialViolations([fine], {})).toEqual([]);
+  expect(checkoutCredentialViolations([fine], readAction, {})).toEqual([]);
 });
 
 test("planning#205 a named allowlist entry exempts one job and nothing else", () => {
   const parsed = fixture(CHECKOUT_JOB(""));
   expect(
-    checkoutCredentialViolations([parsed], { "fixture.yml/one": "pushes a release tag" }),
+    checkoutCredentialViolations([parsed], readAction, {
+      "fixture.yml/one": "pushes a release tag",
+    }),
   ).toEqual([]);
-  expect(checkoutCredentialViolations([parsed], { "fixture.yml/other": "pushes" })).toHaveLength(1);
+  expect(
+    checkoutCredentialViolations([parsed], readAction, { "fixture.yml/other": "pushes" }),
+  ).toHaveLength(1);
   expect(CHECKOUT_CREDENTIAL_ALLOWLIST).toEqual({});
 });
 
 test("planning#205 jobs without a checkout step and other actions are not flagged", () => {
-  expect(checkoutCredentialViolations([fixture(PLAIN_JOB)], {})).toEqual([]);
+  expect(checkoutCredentialViolations([fixture(PLAIN_JOB)], readAction, {})).toEqual([]);
   const other = fixture(`    steps:
       - name: Other
         uses: actions/checkout-helper@x
 `);
-  expect(checkoutCredentialViolations([other], {})).toEqual([]);
+  expect(checkoutCredentialViolations([other], readAction, {})).toEqual([]);
+});
+
+const compositeCheckout = (inputs?: Record<string, unknown>) => () => ({
+  runs: {
+    using: "composite",
+    steps: [
+      {
+        name: "Fetch",
+        uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+        ...(inputs === undefined ? {} : { with: inputs }),
+      },
+    ],
+  },
+});
+
+test("planning#205 a local composite action's checkout must set persist-credentials: false", () => {
+  const job = `    steps:
+      - name: Setup
+        uses: ./.github/actions/setup
+`;
+  const where = "fixture.yml job one step Setup (action ./.github/actions/setup) step Fetch";
+  const message = `${where}: actions/checkout must set persist-credentials: false`;
+  expect(checkoutCredentialViolations([fixture(job)], compositeCheckout(), {})).toEqual([message]);
+  expect(
+    checkoutCredentialViolations(
+      [fixture(job)],
+      compositeCheckout({ "persist-credentials": true }),
+      {},
+    ),
+  ).toEqual([message]);
+  expect(
+    checkoutCredentialViolations(
+      [fixture(job)],
+      compositeCheckout({ "persist-credentials": false }),
+      {},
+    ),
+  ).toEqual([]);
+  expect(checkoutCredentialViolations([fixture(job)], () => null, {})).toEqual([
+    "fixture.yml job one step Setup: local action ./.github/actions/setup cannot be read",
+  ]);
+});
+
+test("planning#205 the action name is matched in any letter case", () => {
+  const parsed = fixture(`    steps:
+      - name: Checkout
+        uses: Actions/Checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+`);
+  expect(checkoutCredentialViolations([parsed], readAction, {})).toEqual([
+    "fixture.yml job one step Checkout: actions/checkout must set persist-credentials: false",
+  ]);
 });
