@@ -74,3 +74,15 @@ test("planning#197 the app reads a token from the root's computed style, trimmed
     document.documentElement.style.removeProperty("--color-map-test-only");
   }
 });
+
+const roadAs = (value: string) => (name: string) =>
+  name === "--color-map-road" ? value : read(name);
+const roadFill = (style: MapStyleRule[]) =>
+  style.find((r) => r.featureType === "road" && r.elementType === "geometry.fill")?.stylers;
+
+test("planning#197 a minified three-digit token is written out in full, and a non-hex value throws", () => {
+  expect(roadFill(resolveMapStyle(roadAs("#FFF")))).toEqual([{ color: "#ffffff" }]);
+  expect(roadFill(resolveMapStyle(roadAs("#0B7A84")))).toEqual([{ color: "#0b7a84" }]);
+  for (const bad of ["white", "rgb(1 2 3)", "#12345", "#1234567"])
+    expect(() => resolveMapStyle(roadAs(bad)), bad).toThrow(MissingMapToken);
+});

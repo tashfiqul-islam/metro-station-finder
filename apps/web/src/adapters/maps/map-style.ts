@@ -66,16 +66,24 @@ export type ReadToken = (name: string) => string;
 export const readRootToken: ReadToken = (name) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-/** A map token the stylesheet does not define: the base map is not drawn with a guessed colour. */
+/**
+ * A map token the stylesheet does not define, or not as a hex colour: the base map is not drawn with a guessed
+ * colour.
+ */
 export class MissingMapToken extends Error {
   override readonly name = "MissingMapToken";
 }
 
-/** The value of one token; throws `MissingMapToken` when it is empty (never a default colour). */
+/**
+ * The value of one token as `#rrggbb`, the form Google documents for a `color` styler. The built stylesheet is
+ * minified, so `#ffffff` reaches the page as `#fff`; a three-digit value is written out. Anything else (empty, a
+ * name, a function) throws `MissingMapToken`, never a default colour.
+ */
 export function mapToken(read: ReadToken, name: string): string {
-  const value = read(name);
-  if (value === "") throw new MissingMapToken(name);
-  return value;
+  const value = read(name).toLowerCase();
+  if (/^#[0-9a-f]{6}$/u.test(value)) return value;
+  if (/^#[0-9a-f]{3}$/u.test(value)) return `#${value.slice(1).replaceAll(/./gu, "$&$&")}`;
+  throw new MissingMapToken(name);
 }
 
 /** The styler array of the shown theme, every colour read from its token now. */

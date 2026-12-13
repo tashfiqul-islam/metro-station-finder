@@ -274,3 +274,20 @@ test("planning#197 AC4 under System the OS preference picks the theme the map is
     window.matchMedia = original;
   }
 });
+
+test("planning#197 AC7 offline, a map interaction asks for nothing", () => {
+  const load = vi.fn<() => void>();
+  const offline = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  try {
+    render(
+      withMaps(
+        state({ status: "idle", load }),
+        <MapLayer overlay={NO_OVERLAY} loadsOnInteraction />,
+      ),
+    );
+    fireEvent.keyDown(map(), { key: "ArrowUp" });
+    expect(load).not.toHaveBeenCalled();
+  } finally {
+    offline.mockRestore();
+  }
+});

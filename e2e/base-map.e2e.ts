@@ -1,0 +1,304 @@
+import type { Page } from "@playwright/test";
+
+import { isRecord } from "../scripts/lib/guards";
+import { emulateMedia, expect, mediaMatches, test } from "./fixtures";
+import { installMapsStub, placeSearch } from "./maps-stub";
+import type { MapRecord, MapsStub, StubOptions } from "./maps-stub";
+
+/**
+ * planning#197: the Google base map under our own marks, with the Maps stub in place of Google (no test reaches
+ * Google). The stub records each `Map` made, its options and `setOptions` calls; what Google itself draws with our
+ * styler arrays, and how a hit map-load cap shows, only the owner-run `bun run smoke:live` can show.
+ */
+
+const mapSvg = (page: Page) => page.locator(".line-map svg.map");
+const gmap = (page: Page) => page.locator(".gmap");
+const toggle = (page: Page) => page.getByRole("button", { name: /^Theme: /u });
+
+async function open(page: Page, options: StubOptions = {}, path = "/"): Promise<MapsStub> {
+  const stub = await installMapsStub(page, options);
+  await page.goto(path);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(mapSvg(page)).toBeVisible();
+  return stub;
+}
+
+/** The schematic is drawn: its own background, no overlay class. */
+async function expectSchematic(page: Page): Promise<void> {
+  await expect(page.locator(".map__bg")).toHaveCount(1);
+  await expect(mapSvg(page)).not.toHaveClass(/map--overlay/u);
+}
+
+/** The marks are the overlay over a painted base map. */
+async function expectOverlay(page: Page): Promise<void> {
+  await expect(mapSvg(page)).toHaveClass(/map--overlay/u);
+  await expect(gmap(page)).toHaveAttribute("data-ready", "");
+  await expect(page.locator(".map__bg")).toHaveCount(0);
+}
+
+/** Each colour of a map in the stub, keyed by `featureType|elementType`. */
+function coloursOf(styles: unknown): Record<string, string> {
+  if (!Array.isArray(styles)) throw new Error("the map was made with no styles array");
+  const out: Record<string, string> = {};
+  for (const rule of styles) {
+    if (!isRecord(rule) || !Array.isArray(rule["stylers"])) throw new Error("a malformed rule");
+    for (const styler of rule["stylers"])
+      if (isRecord(styler) && typeof styler["color"] === "string")
+        out[`${String(rule["featureType"])}|${String(rule["elementType"])}`] = styler["color"];
+  }
+  return out;
+}
+
+/** Live values of map tokens in the page, as `getComputedStyle` gives them. */
+const liveTokens = (page: Page, names: readonly string[]) =>
+  page.evaluate(
+    (list) =>
+      list.map((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()),
+    names,
+  );
+
+/** Rules and the token each must carry (a sample of the 28 that covers every new role and the background). */
+const SAMPLE = [
+  ["all|geometry", "--color-map-bg"],
+  ["all|labels.text.stroke", "--color-map-label-stroke"],
+  ["landscape.man_made|geometry.fill", "--color-map-land-built"],
+  ["landscape.natural|geometry.fill", "--color-map-land-natural"],
+  ["administrative|geometry.stroke", "--color-map-boundary"],
+  ["administrative.locality|labels.text.fill", "--color-map-locality"],
+  ["road.highway|geometry.fill", "--color-map-highway"],
+  ["road.highway|geometry.stroke", "--color-map-highway-edge"],
+  ["road.local|geometry.fill", "--color-map-road-local"],
+  ["water|geometry.fill", "--color-map-water"],
+] as const;
+
+async function expectStylesMatchTokens(page: Page, styles: unknown): Promise<void> {
+  const colours = coloursOf(styles);
+  const values = await liveTokens(
+    page,
+    SAMPLE.map(([, token]) => token),
+  );
+  expect(Object.keys(colours)).toHaveLength(20);
+  for (const [index, [rule, token]] of SAMPLE.entries()) {
+    // The built stylesheet is minified (`#fff`); Google gets the full `#rrggbb` form.
+    const value = (values[index] ?? "").toLowerCase();
+    const full = value.length === 4 ? `#${value.slice(1).replaceAll(/./gu, "$&$&")}` : value;
+    expect(full, token).toMatch(/^#[0-9a-f]{6}$/u);
+    expect(colours[rule], rule).toBe(full);
+  }
+}
+
+const onlyMap = async (stub: MapsStub): Promise<MapRecord> => {
+  const { maps } = await stub.calls();
+  expect(maps).toHaveLength(1);
+  const [map] = maps;
+  if (map === undefined) throw new Error("no map");
+  return map;
+};
+
+test("planning#197 AC1 the app loads with no Google request and draws the schematic", async ({
+  page,
+}) => {
+  const stub = await open(page);
+  await expectSchematic(page);
+  await expect(gmap(page)).toHaveCount(0);
+  expect((await stub.calls()).scriptUrls).toEqual([]);
+  expect(stub.blocked).toEqual([]);
+});
+
+test("planning#197 AC2 the first focus of the search field loads one script and one Map, shown only after idle", async ({
+  page,
+}) => {
+  const stub = await open(page, { holdIdle: true });
+  await placeSearch(page).focus();
+  await expect.poll(async () => (await stub.calls()).maps.length).toBe(1);
+  const calls = await stub.calls();
+  expect(calls.scriptUrls).toHaveLength(1);
+  expect(calls.librariesImported.toSorted()).toEqual(["maps", "places", "routes"]);
+  const map = await onlyMap(stub);
+  expect(map.options).not.toHaveProperty("mapId");
+  expect(map.options["colorScheme"]).toBe("LIGHT");
+  expect(map.options["keyboardShortcuts"]).toBe(false);
+  await expectStylesMatchTokens(page, map.options["styles"]);
+  // Made, but Google has not painted: the schematic stays.
+  await expectSchematic(page);
+  await expect(gmap(page)).not.toHaveAttribute("data-ready");
+  await stub.releaseIdle();
+  await expectOverlay(page);
+  await expect(page.locator(".map__pin")).toHaveCount(16);
+  // A second focus asks for nothing more.
+  await page.locator("body").click({ position: { x: 1, y: 1 } });
+  await placeSearch(page).focus();
+  expect((await stub.calls()).scriptUrls).toHaveLength(1);
+  expect((await stub.calls()).maps).toHaveLength(1);
+});
+
+test("planning#197 AC2 dragging the schematic on Nearby loads the base map", async ({ page }) => {
+  const stub = await open(page);
+  const box = await mapSvg(page).boundingBox();
+  if (box === null) throw new Error("the map has no box");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 30, box.y + box.height / 2);
+  await page.mouse.up();
+  await expectOverlay(page);
+  expect((await stub.calls()).scriptUrls).toHaveLength(1);
+});
+
+test("planning#197 AC3 the map on a route that does not opt in (Settings) loads nothing when used", async ({
+  page,
+}) => {
+  const stub = await open(page, {}, "/settings");
+  await mapSvg(page).focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("+");
+  await expectSchematic(page);
+  expect((await stub.calls()).scriptUrls).toEqual([]);
+  expect(stub.blocked).toEqual([]);
+});
+
+test("planning#197 AC3 a base map loaded on Nearby stays the same map on another route", async ({
+  page,
+}) => {
+  const stub = await open(page);
+  await placeSearch(page).focus();
+  await expectOverlay(page);
+  await page.getByRole("link", { name: "Settings" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+  await expectOverlay(page);
+  expect((await stub.calls()).maps).toHaveLength(1);
+  expect((await stub.calls()).scriptUrls).toHaveLength(1);
+});
+
+test("planning#197 AC4 the theme toggle restyles the same map with setOptions({ styles }) only", async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem("msf:v1:theme", "light"));
+  const stub = await open(page);
+  await placeSearch(page).focus();
+  await expectOverlay(page);
+  expect((await onlyMap(stub)).setOptions).toEqual([]);
+  await toggle(page).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect.poll(async () => (await onlyMap(stub)).setOptions.length).toBe(1);
+  const map = await onlyMap(stub);
+  expect(map.options["colorScheme"]).toBe("LIGHT");
+  const [dark] = map.setOptions;
+  expect(Object.keys(dark ?? {})).toEqual(["styles"]);
+  await expectStylesMatchTokens(page, dark?.["styles"]);
+  expect((await stub.calls()).scriptUrls).toHaveLength(1);
+});
+
+test("planning#197 AC4 under System an OS change to dark restyles the same map", async ({
+  page,
+}) => {
+  const stub = await open(page);
+  await emulateMedia(page, { colorScheme: "light" });
+  await placeSearch(page).focus();
+  await expectOverlay(page);
+  await emulateMedia(page, { colorScheme: "dark" });
+  expect(await mediaMatches(page, "(prefers-color-scheme: dark)")).toBe(true);
+  await expect.poll(async () => (await onlyMap(stub)).setOptions.length).toBe(1);
+  await expectStylesMatchTokens(page, (await onlyMap(stub)).setOptions[0]?.["styles"]);
+  expect((await stub.calls()).maps).toHaveLength(1);
+});
+
+test("planning#197 AC2 a map made in dark carries the dark scheme and the dark token values", async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem("msf:v1:theme", "dark"));
+  const stub = await open(page);
+  await placeSearch(page).focus();
+  await expectOverlay(page);
+  const map = await onlyMap(stub);
+  expect(map.options["colorScheme"]).toBe("DARK");
+  await expectStylesMatchTokens(page, map.options["styles"]);
+});
+
+test.describe("failures fall back to the schematic", () => {
+  test.use({ allowedConsoleError: /Failed to load resource|ERR_FAILED/u });
+
+  test("planning#197 AC6 a script that fails leaves the schematic and is not retried by a later interaction", async ({
+    page,
+  }) => {
+    const stub = await open(page, { scriptFails: true });
+    await placeSearch(page).focus();
+    await expect.poll(async () => (await stub.calls()).scriptUrls.length).toBe(1);
+    await page.locator("body").click({ position: { x: 1, y: 1 } });
+    await placeSearch(page).focus();
+    await mapSvg(page).focus();
+    await page.keyboard.press("ArrowLeft");
+    await expectSchematic(page);
+    await expect(gmap(page)).toHaveCount(0);
+    expect((await stub.calls()).scriptUrls).toHaveLength(1);
+    await expect(page.getByText("key=abc")).toHaveCount(0);
+  });
+});
+
+test("planning#197 AC6 gm_authFailure turns a shown base map back into the schematic", async ({
+  page,
+}) => {
+  const stub = await open(page);
+  await placeSearch(page).focus();
+  await expectOverlay(page);
+  await stub.failAuth();
+  await expectSchematic(page);
+  await expect(gmap(page)).toHaveCount(0);
+  await mapSvg(page).focus();
+  await page.keyboard.press("ArrowLeft");
+  expect((await stub.calls()).scriptUrls).toHaveLength(1);
+  expect((await stub.calls()).maps).toHaveLength(1);
+});
+
+test("planning#197 AC6 a Map constructor that throws leaves the schematic, with nothing of the error shown", async ({
+  page,
+}) => {
+  const stub = await open(page, { mapThrows: true });
+  await placeSearch(page).focus();
+  await expect.poll(async () => (await stub.calls()).librariesImported.length).toBe(3);
+  await expectSchematic(page);
+  await expect(gmap(page)).toHaveCount(0);
+  await expect(page.getByText("key=abc")).toHaveCount(0);
+  expect((await stub.calls()).maps).toEqual([]);
+});
+
+test("planning#197 AC7 offline, nothing loads until an interaction, and going online loads nothing by itself", async ({
+  page,
+  context,
+}) => {
+  const stub = await open(page);
+  await context.setOffline(true);
+  await expectSchematic(page);
+  await context.setOffline(false);
+  // A round trip through the page: any load the online event started would have asked for the script by now.
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+  expect((await stub.calls()).scriptUrls).toEqual([]);
+  await expectSchematic(page);
+});
+
+for (const width of [390, 1280]) {
+  for (const theme of ["light", "dark"] as const) {
+    test(`planning#197 AC8 over the base map at ${String(width)} px in ${theme}: one map stop, its keys and the station list`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.addInitScript((value) => localStorage.setItem("msf:v1:theme", value), theme);
+      await open(page);
+      await placeSearch(page).focus();
+      await expectOverlay(page);
+      const svg = mapSvg(page);
+      await expect(svg).toHaveAttribute("role", "application");
+      await expect(svg).toHaveAttribute("tabindex", "0");
+      await expect(page.getByRole("list", { name: /stations/iu })).toBeAttached();
+      await expect(page.locator(".line-map g[tabindex]")).toHaveCount(0);
+      // The overlay takes no pointer events: drags and the wheel reach Google.
+      expect(await svg.evaluate((element) => getComputedStyle(element).pointerEvents)).toBe("none");
+      if (width === 1280) {
+        await svg.focus();
+        await page.keyboard.press("ArrowRight");
+        await page.keyboard.press("0");
+        await expect(svg).toBeFocused();
+      }
+      // The fixture scans the page with axe after the test.
+    });
+  }
+}

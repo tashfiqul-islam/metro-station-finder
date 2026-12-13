@@ -423,8 +423,9 @@ export function PlaceSearch({
           onKeyDown={onKeyDown}
           onFocus={() => {
             hold.cancelClose();
-            // The first focus of the search field loads Google (ADR-0009 amendment 3); idempotent.
-            load();
+            // The first focus of the search field loads Google (ADR-0009 amendment 3); idempotent. Offline it
+            // asks nothing, so nothing loads without an interaction made online (planning#197 AC7).
+            if (online) load();
           }}
           onBlur={() => {
             if (hold.isPressed()) {

@@ -13,7 +13,7 @@ export const copy = {
   searchLabel: "Search for a place",
   locateButton: "Use my location",
   consent:
-    "Your position and the place you choose are not sent to our server. What you type in the search goes to Google to suggest places. Your position goes to Google only to work out the walking route.",
+    "Your position and the place you choose are not sent to our server. What you type in the search goes to Google to suggest places. Your position goes to Google only to work out the walking route. Searching or moving the map loads Google’s map service, which receives your IP address and the address of this page.",
   // METRO-113: the handoff's locating status (nearby-locating.light.html): a title and one line under it.
   locating: "Finding your position",
   locatingSub: "This can take a few seconds indoors.",

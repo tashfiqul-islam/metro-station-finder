@@ -28,14 +28,16 @@ async function open(page: Page, saved?: "light" | "dark"): Promise<MapsStub> {
 }
 
 /**
- * A whole station name asks Google nothing (METRO-163): no script and no Autocomplete request, read from what the
- * stub recorded, so the guarantee does not depend on the stub answering anything.
+ * A whole station name asks Places nothing (METRO-163): no Autocomplete request and no place details, read from what
+ * the stub recorded, so the guarantee does not depend on the stub answering anything. The field's first focus loads
+ * the Maps script once (planning#197, ADR-0009 amendment 3), and nothing more is asked of Google.
  */
 async function expectNoGoogleAsked(stub: MapsStub): Promise<void> {
   const calls = await stub.calls();
   expect(calls.autocomplete).toEqual([]);
-  expect(calls.scriptUrls).toEqual([]);
+  expect(calls.scriptUrls).toHaveLength(1);
   expect(calls.fetchFields).toEqual([]);
+  expect(calls.routes).toEqual([]);
 }
 
 const combo = (page: Page): Locator =>

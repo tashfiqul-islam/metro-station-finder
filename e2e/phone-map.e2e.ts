@@ -24,7 +24,8 @@ const SIZES = [
 
 async function open(page: Page, size: { width: number; height: number }): Promise<Locator> {
   await page.setViewportSize(size);
-  await installMapsStub(page);
+  // The stub's map never reports idle, so the schematic under test stays drawn after a place search (planning#197).
+  await installMapsStub(page, { holdIdle: true });
   await page.goto("/");
   const map = page.getByRole("application", { name: MAP_NAME, exact: true });
   await expect(map).toBeVisible();

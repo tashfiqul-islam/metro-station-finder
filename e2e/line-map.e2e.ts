@@ -7,7 +7,8 @@ import { installMapsStub } from "./maps-stub";
 /**
  * METRO-111: the schematic line map in the real build with the enforced CSP. The map is pure SVG: it needs no
  * network, so it is also checked with the browser context offline. The maps stub keeps every Google request off
- * the network for the Nearby slice that sits beside it.
+ * the network for the Nearby slice that sits beside it. A map interaction on Nearby asks for Google (planning#197);
+ * the stub's map never reports idle here, so the schematic stays drawn, as it is until Google has painted.
  */
 const MAP_NAME = "Schematic map of MRT Line 6";
 const FIT = "100 70 470 880";
@@ -16,7 +17,7 @@ async function open(page: Page, saved?: "light" | "dark"): Promise<void> {
   if (saved !== undefined) {
     await page.addInitScript((value) => localStorage.setItem("msf:v1:theme", value), saved);
   }
-  await installMapsStub(page);
+  await installMapsStub(page, { holdIdle: true });
   await page.goto("/");
   await expect(page.getByRole("application", { name: MAP_NAME, exact: true })).toBeVisible();
 }

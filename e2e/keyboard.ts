@@ -135,6 +135,10 @@ export async function expectTabReachesEveryControl(
           [0.5, 0.25],
           [0.5, 0.75],
         ];
+        // Hit testing skips an element that takes no pointer events (the map's overlay over the Google base map,
+        // planning#197), so for this measurement only it takes them: whatever covers it is still found.
+        const transparent = getComputedStyle(element).pointerEvents === "none";
+        if (transparent) element.style.setProperty("pointer-events", "auto");
         const hits = partlyVisible
           ? points.filter(([x, y]) => {
               const hit = document.elementFromPoint(
@@ -144,6 +148,7 @@ export async function expectTabReachesEveryControl(
               return hit !== null && element.contains(hit);
             }).length
           : 0;
+        if (transparent) element.style.removeProperty("pointer-events");
         const style = getComputedStyle(element);
         return {
           index: Number(element.getAttribute("data-tab-index")),

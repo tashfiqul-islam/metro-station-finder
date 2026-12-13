@@ -68,6 +68,10 @@ export default function MapLayer({
   readonly loadsOnInteraction?: boolean;
 }): ReactElement {
   const { load } = useMaps();
+  // Offline nothing is asked: a later interaction online asks then (AC7).
+  const interact = (): void => {
+    if (navigator.onLine) load();
+  };
   const position = overlay?.position ?? null;
   const trip = overlay?.trip ?? null;
   const marks: LineMapProps = {
@@ -78,7 +82,7 @@ export default function MapLayer({
   return (
     <MapBoundary>
       <MapBoundary fallback={<LineMap {...marks} />}>
-        <MapView {...marks} {...(loadsOnInteraction ? { onInteract: load } : {})} />
+        <MapView {...marks} {...(loadsOnInteraction ? { onInteract: interact } : {})} />
       </MapBoundary>
     </MapBoundary>
   );
