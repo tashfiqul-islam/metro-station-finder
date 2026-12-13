@@ -15,7 +15,7 @@ export const FIRST_VISIT_JS_BUDGET = { raw: 250_000, gzip: 80_000 } as const;
  */
 export const FIRST_VISIT_CSS_BUDGET = { raw: 20_000, gzip: 6_000 } as const;
 
-/** A lazy screen: its dynamic-entry chunk, the chunks only it imports and their CSS share these limits. */
+/** A lazy screen: its dynamic-entry chunk, its full static `imports` closure and their CSS share these limits. */
 export interface ScreenLimit {
   readonly name: string;
   readonly raw: number;
@@ -25,46 +25,59 @@ export interface ScreenLimit {
 /**
  * Lazy screens by Vite manifest key (the source path of the dynamic entry; stable, unlike the hashed file
  * name). A new screen is added here with its own fixed limits, in the PR that adds it, with the owner's
- * approval (ADR-0023). Nearby measures 90,842 raw / 22,798 gzip (JS 41,730 / 14,647, CSS 49,112 / 8,151);
- * 120,000 / 30,000 leaves 32 percent over each.
+ * approval (ADR-0023, ADR-0029). The limit counts the screen's full static closure, chunks it shares with other
+ * roots included (ADR-0029). Nearby's closure measures 91,364 raw / 25,641 gzip at 287f3a8; 120,000 / 30,000 is
+ * unchanged and leaves 31 percent raw and 17 percent gzip.
  */
 export const LAZY_SCREEN_LIMITS: ReadonlyMap<string, ScreenLimit> = new Map([
   ["src/features/nearby/Nearby.tsx", { name: "nearby", raw: 120_000, gzip: 30_000 }],
 ]);
 
 /**
- * One allowance for everything lazy that no single screen owns: the shared roots below and every chunk two
- * or more roots import. Measured 20,435 raw / 9,179 gzip with the service worker registration chunk (METRO-106,
- * 2,164 / 1,041 of it); 27,000 / 12,000 leaves 32 percent raw and 31 percent gzip.
+ * The deferred shell (ADR-0029): shell parts loaded after first paint, counted as the union of the static
+ * closures of the deferred shell roots below. Measured 20,061 raw / 8,979 gzip at 287f3a8, plus the rev-10 section
+ * nav measured lazy on a trial build (4,815 / 1,642): 24,876 / 10,621. 32,000 / 14,000 leaves 29 percent raw
+ * and 32 percent gzip.
  */
-export const SHARED_LAZY_ALLOWANCE = { raw: 27_000, gzip: 12_000 } as const;
+export const DEFERRED_SHELL_LIMIT = { raw: 32_000, gzip: 14_000 } as const;
 
 /**
- * Lazy roots that are not screens, by manifest key: the reveal helper, the Maps adapter, the service worker registration and web-vitals. The
- * web-vitals key is `../../node_modules/.bun/web-vitals@<version>/node_modules/web-vitals/dist/web-vitals.js`
- * under Vite 8 with Bun's isolated install; the pattern ignores the version and any directory layout before
- * `web-vitals/dist`. A key in another format matches nothing, so the chunk is unclassified and fails closed.
+ * One ceiling on every lazy file, each counted once however many buckets count it (ADR-0029); the worker has
+ * its own bucket and is not in it. Measured 108,045 raw / 33,028 gzip at 287f3a8, plus the lazy nav: 112,860 /
+ * 34,670. 147,000 / 45,000 leaves 30 percent of each. A new screen raises it by that screen's measured need in
+ * the PR that adds the screen.
  */
-const SHARED_LAZY_ROOTS: readonly RegExp[] = [
+export const TOTAL_LAZY_CEILING = { raw: 147_000, gzip: 45_000 } as const;
+
+/**
+ * Lazy roots that are not screens, by manifest key: the reveal helper, the Maps adapter (the map layer), the
+ * service worker registration, web-vitals and any top-level module of `src/shell/` (the section nav and the other
+ * rev-10 shell parts). The web-vitals key is
+ * `../../node_modules/.bun/web-vitals@<version>/node_modules/web-vitals/dist/web-vitals.js` under Vite 8 with
+ * Bun's isolated install; the pattern ignores the version and any directory layout before `web-vitals/dist`. A
+ * key in another format matches nothing, so the chunk is unclassified and fails closed.
+ */
+const DEFERRED_SHELL_ROOTS: readonly RegExp[] = [
   /^src\/theme\/reveal\.ts$/u,
   /^src\/adapters\/maps\/index\.ts$/u,
   /^src\/sw\/register\.ts$/u,
+  /^src\/shell\/[A-Za-z][\w-]*\.tsx?$/u,
   /(?:^|\/)node_modules\/(?:.+\/)?web-vitals\/dist\/web-vitals\.js$/u,
 ];
 
 /** Which lazy roots exist. Tests pass their own; the gate uses `LAZY_MODEL`. */
 export interface LazyModel {
   readonly screens: ReadonlyMap<string, ScreenLimit>;
-  readonly sharedRoots: readonly RegExp[];
+  readonly shellRoots: readonly RegExp[];
 }
 export const LAZY_MODEL: LazyModel = {
   screens: LAZY_SCREEN_LIMITS,
-  sharedRoots: SHARED_LAZY_ROOTS,
+  shellRoots: DEFERRED_SHELL_ROOTS,
 };
 
 /** Fixed prefix; the keys of the unclassified chunks follow, in manifest order. */
 export const UNCLASSIFIED_PREFIX =
-  "Unclassified lazy chunk, add it to the per-screen limits or the shared allowance (ADR-0023): ";
+  "Unclassified lazy chunk, add it to the per-screen limits or the deferred shell roots (ADR-0029): ";
 
 /**
  * Classic scripts that `index.html` loads from `apps/web/public/` by their own name (METRO-105, ADR-0021).
@@ -205,7 +218,7 @@ export interface BudgetReport {
   readonly problems: string[];
 }
 
-const SHARED = "shared";
+const SHELL = "deferred-shell";
 const isCode = (file: string) => /\.(js|css)$/u.test(file);
 
 const total = (assets: readonly Asset[]) => ({
@@ -214,21 +227,19 @@ const total = (assets: readonly Asset[]) => ({
 });
 
 /**
- * Class of each lazy JS/CSS file: a screen name or "shared". Each root (a screen or a shared root) owns its
- * own file, its CSS and the static `imports` closure below it, minus first-visit files. A file reached from
- * two or more roots is shared. Chunks no root reaches are returned as keys. `dynamicImports` are never
- * followed: a dynamic entry is a root or it is unclassified.
+ * Buckets of each lazy JS/CSS file: the screens and the deferred shell whose roots reach it. Each root (a screen
+ * or a deferred shell root) counts its own file, its CSS and the full static `imports` closure below it, minus
+ * first-visit files, so a chunk two roots import counts in both (ADR-0029). Chunks no root reaches are returned
+ * as keys. `dynamicImports` are never followed: a dynamic entry is a root or it is unclassified.
  */
 function classifyLazy(manifest: Manifest, first: ReadonlySet<string>, model: LazyModel) {
-  const owners = new Map<string, Set<string>>();
-  const bucketOf = new Map<string, string>();
+  const buckets = new Map<string, Set<string>>();
   const reached = new Set<string>();
   for (const root of manifest.keys()) {
     const bucket =
       model.screens.get(root)?.name ??
-      (model.sharedRoots.some((rule) => rule.test(root)) ? SHARED : null);
+      (model.shellRoots.some((rule) => rule.test(root)) ? SHELL : null);
     if (bucket === null) continue;
-    bucketOf.set(root, bucket);
     const seen = new Set<string>([root]);
     const pending = [root];
     for (let key = pending.pop(); key !== undefined; key = pending.pop()) {
@@ -237,7 +248,7 @@ function classifyLazy(manifest: Manifest, first: ReadonlySet<string>, model: Laz
       reached.add(key);
       for (const file of [chunk.file, ...chunk.css]) {
         if (!isCode(file) || first.has(file)) continue;
-        owners.set(file, (owners.get(file) ?? new Set<string>()).add(root));
+        buckets.set(file, (buckets.get(file) ?? new Set<string>()).add(bucket));
       }
       for (const next of chunk.imports) {
         if (seen.has(next)) continue;
@@ -246,16 +257,20 @@ function classifyLazy(manifest: Manifest, first: ReadonlySet<string>, model: Laz
       }
     }
   }
-  const classes = new Map<string, string>();
-  for (const [file, roots] of owners)
-    classes.set(file, roots.size === 1 ? (bucketOf.get([...roots][0] ?? "") ?? SHARED) : SHARED);
   const unclassified = [...manifest]
     .filter(
       ([key, chunk]) =>
         !reached.has(key) && [chunk.file, ...chunk.css].some((f) => isCode(f) && !first.has(f)),
     )
     .map(([key]) => key);
-  return { classes, unclassified };
+  return { buckets, unclassified };
+}
+
+/** The buckets that count a lazy file, sorted, for its listing label. */
+function bucketNames(names: ReadonlySet<string> = new Set()): string {
+  const list = [...names];
+  list.sort((a, b) => a.localeCompare(b));
+  return list.join(", ");
 }
 
 const percent = (used: number, limit: number) => ((used * 100) / limit).toFixed(1);
@@ -298,7 +313,7 @@ export function evaluateBundle(
   if (assets.some((asset) => !listed.has(asset.path)))
     return { lines: [], problems: [MANIFEST_STALE] };
   // Fail closed: a lazy chunk no screen or shared root reaches has no limit, so it cannot pass.
-  const { classes, unclassified } = classifyLazy(manifest, files, model);
+  const { buckets, unclassified } = classifyLazy(manifest, files, model);
   if (unclassified.length > 0)
     return { lines: [], problems: [UNCLASSIFIED_PREFIX + unclassified.join(", ")] };
 
@@ -310,7 +325,7 @@ export function evaluateBundle(
       ? "first-visit"
       : workers.some((worker) => worker === path)
         ? "worker"
-        : `lazy (${classes.get(path) ?? SHARED})`;
+        : `lazy (${bucketNames(buckets.get(path))})`;
     lines.push(`  ${path}: ${raw} raw; ${gzip} gzip; ${kind}`);
   }
   const first = assets.filter((asset) => files.has(asset.path));
@@ -330,18 +345,24 @@ export function evaluateBundle(
       `Bundle budget exceeded for the first visit CSS: ${FIRST_VISIT_CSS_BUDGET.raw} raw / ${FIRST_VISIT_CSS_BUDGET.gzip} gzip bytes`,
     );
   const usedBy = (name: string) =>
-    total(sorted.filter((asset) => classes.get(asset.path) === name));
+    total(sorted.filter((asset) => buckets.get(asset.path)?.has(name) === true));
   for (const { name, raw, gzip } of model.screens.values()) {
     const used = usedBy(name);
     lines.push(bucketLine(`Lazy screen ${name}`, "limit", used, { raw, gzip }));
     if (used.raw > raw || used.gzip > gzip)
       problems.push(`Lazy screen limit exceeded for ${name}: ${raw} raw / ${gzip} gzip bytes`);
   }
-  const shared = usedBy(SHARED);
-  lines.push(bucketLine("Shared lazy", "allowance", shared, SHARED_LAZY_ALLOWANCE));
-  if (shared.raw > SHARED_LAZY_ALLOWANCE.raw || shared.gzip > SHARED_LAZY_ALLOWANCE.gzip)
+  const shell = usedBy(SHELL);
+  lines.push(bucketLine("Deferred shell", "limit", shell, DEFERRED_SHELL_LIMIT));
+  if (shell.raw > DEFERRED_SHELL_LIMIT.raw || shell.gzip > DEFERRED_SHELL_LIMIT.gzip)
     problems.push(
-      `Shared lazy allowance exceeded: ${SHARED_LAZY_ALLOWANCE.raw} raw / ${SHARED_LAZY_ALLOWANCE.gzip} gzip bytes`,
+      `Deferred shell limit exceeded: ${DEFERRED_SHELL_LIMIT.raw} raw / ${DEFERRED_SHELL_LIMIT.gzip} gzip bytes`,
+    );
+  const lazy = total(sorted.filter((asset) => buckets.has(asset.path)));
+  lines.push(bucketLine("Total lazy", "ceiling", lazy, TOTAL_LAZY_CEILING));
+  if (lazy.raw > TOTAL_LAZY_CEILING.raw || lazy.gzip > TOTAL_LAZY_CEILING.gzip)
+    problems.push(
+      `Total lazy ceiling exceeded: ${TOTAL_LAZY_CEILING.raw} raw / ${TOTAL_LAZY_CEILING.gzip} gzip bytes`,
     );
   if (workers.length > 0) {
     const worker = total(sorted.filter((asset) => workers.some((name) => name === asset.path)));
