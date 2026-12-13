@@ -96,6 +96,13 @@ async function offlineJourney(page: Page, reportsOffline: boolean): Promise<void
   await page.reload();
   await expect(page.getByRole("application", { name: MAP_NAME, exact: true })).toBeVisible();
   await expect(combo(page)).toBeVisible();
+  // Where only the server is gone (Firefox), the browser still reports a connection, and the field's first focus would
+  // load the Maps script (planning#197): this page must ask no other origin, so the browser goes offline too, after
+  // the reload (Firefox fails navigations offline). The result's mono font is fetched from the cache first.
+  if (!reportsOffline) {
+    await page.evaluate(async () => document.fonts.load('600 1em "JetBrains Mono"'));
+    await page.context().setOffline(true);
+  }
   // Picker, result with fares, and the highlight on the schematic map.
   // A whole station name, so Places is not asked (METRO-163: a partial name would ask Google).
   await combo(page).fill("Karwan Bazar");
@@ -686,6 +693,12 @@ test.describe("update flow", () => {
     await goOffline(context, browserName);
     await page.reload();
     expect(await versionMarker(page)).toBe(V2_MARKER);
+    // Firefox: only the server is gone, so the browser goes offline too before the field is focused (see
+    // `offlineJourney`, planning#197).
+    if (browserName === "firefox") {
+      await page.evaluate(async () => document.fonts.load('600 1em "JetBrains Mono"'));
+      await context.setOffline(true);
+    }
     await combo(page).fill("motijheel");
     await combo(page).press("Enter");
     await expect(page.getByRole("article")).toContainText("Motijheel");
@@ -778,7 +791,7 @@ test.describe("update flow", () => {
     // No reload is forced; the open page still works, and so does a fresh load with no worker. The pick is made
     // offline: the field's first focus online would load the Maps script (planning#197), and this page must not
     // ask another origin for anything. With no worker and no cache left, the result's mono font is fetched first.
-    await page.evaluate(async () => document.fonts.load('400 1em "JetBrains Mono"'));
+    await page.evaluate(async () => document.fonts.load('600 1em "JetBrains Mono"'));
     await context.setOffline(true);
     await combo(page).fill("motijheel");
     await combo(page).press("Enter");
@@ -805,7 +818,8 @@ test.describe("update flow", () => {
     expect(await versionMarker(page)).toBeNull();
     // Still v1 and still working: the picker answers from the page.
     // A whole station name, picked offline: a worker-controlled page must not ask Google (METRO-163), and the
-    // field's first focus online would load the Maps script (planning#197).
+    // field's first focus online would load the Maps script (planning#197). The result's mono font is loaded first.
+    await page.evaluate(async () => document.fonts.load('600 1em "JetBrains Mono"'));
     await context.setOffline(true);
     await combo(page).fill("Uttara North");
     await combo(page).press("Enter");

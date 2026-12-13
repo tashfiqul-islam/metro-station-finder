@@ -33,9 +33,10 @@ async function open(page: Page, saved?: "light" | "dark"): Promise<MapsStub> {
  * the Maps script once (planning#197, ADR-0009 amendment 3), and nothing more is asked of Google.
  */
 async function expectNoGoogleAsked(stub: MapsStub): Promise<void> {
+  // The focus asks through a lazy chunk, so the script request is waited for, never assumed.
+  await expect.poll(async () => (await stub.calls()).scriptUrls.length).toBe(1);
   const calls = await stub.calls();
   expect(calls.autocomplete).toEqual([]);
-  expect(calls.scriptUrls).toHaveLength(1);
   expect(calls.fetchFields).toEqual([]);
   expect(calls.routes).toEqual([]);
 }

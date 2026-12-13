@@ -191,11 +191,12 @@ test("planning#197 AC4 the theme toggle restyles the same map with setOptions({ 
 test("planning#197 AC4 under System an OS change to dark restyles the same map", async ({
   page,
 }) => {
-  const stub = await open(page);
+  // Before the load (Firefox needs the helper's same-origin visit first); a change after the load holds.
   await emulateMedia(page, { colorScheme: "light" });
+  const stub = await open(page);
   await placeSearch(page).focus();
   await expectOverlay(page);
-  await emulateMedia(page, { colorScheme: "dark" });
+  await page.emulateMedia({ colorScheme: "dark" });
   expect(await mediaMatches(page, "(prefers-color-scheme: dark)")).toBe(true);
   await expect.poll(async () => (await onlyMap(stub)).setOptions.length).toBe(1);
   await expectStylesMatchTokens(page, (await onlyMap(stub)).setOptions[0]?.["styles"]);
