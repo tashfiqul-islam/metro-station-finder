@@ -26,7 +26,7 @@ interface Props<P extends object> {
   readonly Feature: ComponentType<P>;
   readonly featureProps: P;
   readonly reload: Reload;
-  /** What shows while the chunk loads. */
+  /** What shows while the chunk loads; `null` or `false` for a secondary feature (see `lazyFeature`). */
   readonly pending: ReactNode;
 }
 interface State {
@@ -105,8 +105,11 @@ class FeatureBoundary<P extends object> extends Component<Props<P>, State> {
     }
     if (this.state.failed) {
       // A secondary feature (no pending status, such as the shell's map layer) does not take focus from the
-      // screen: its failure text is a polite status (an <output>) instead (planning#177, ADR-0030).
-      const secondary = this.props.pending === null;
+      // screen: its failure text is a polite status (an <output>) instead (planning#177, ADR-0030), or plain text
+      // when it must not be announced (the toast view, planning#185).
+      const { pending } = this.props;
+      // `null` or `false` (see `lazyFeature`); the default pending status is an element, never falsy.
+      const secondary = !pending;
       return (
         <section
           className="lazy"
@@ -117,7 +120,7 @@ class FeatureBoundary<P extends object> extends Component<Props<P>, State> {
           <span className="empty__icon" aria-hidden="true">
             <Icon icon={refresh} size={24} />
           </span>
-          {secondary ? (
+          {pending === null ? (
             <output className="lazy__text" id={this.messageId} ref={this.speak} />
           ) : (
             <p className="lazy__text" id={this.messageId}>
@@ -147,7 +150,8 @@ class FeatureBoundary<P extends object> extends Component<Props<P>, State> {
  * `reload` is injectable for tests. `pending` replaces the status text while loading: a feature that is not
  * the page's main content (the line map beside the screen, METRO-111) passes `null` so one load does not
  * announce two statuses. Its failure region has the same text and Reload button, but it takes no focus and is a
- * polite status (the screen keeps focus, planning#177).
+ * polite status (the screen keeps focus, planning#177). `false` instead of `null` shows that text without speaking
+ * it, for a feature whose own content is announced elsewhere (the toast view, whose text the shell announces).
  */
 export function lazyFeature<P extends object>(
   load: FeatureLoader<P>,

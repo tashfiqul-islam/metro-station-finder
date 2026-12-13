@@ -4,7 +4,9 @@ import { Icon } from "../icons/Icon";
 import type { IconShapes } from "../icons/Icon";
 
 import "../styles/components/nav.css";
-import { shellCopy } from "./copy";
+
+/** The nav's name (English only), with the nav: it loads lazily with the deferred shell (ADR-0029). */
+const NAV_LABEL = "Sections";
 
 interface NavItem {
   readonly href: string;
@@ -25,7 +27,7 @@ interface SectionNavProps {
  */
 export function SectionNav({ items }: SectionNavProps): ReactElement {
   return (
-    <nav className="tabs" aria-label={shellCopy.navLabel}>
+    <nav className="tabs" aria-label={NAV_LABEL}>
       {items.map((item) => (
         <a
           key={item.href}

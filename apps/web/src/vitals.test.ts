@@ -5,13 +5,12 @@ import type { Metric } from "web-vitals";
 import {
   afterIdle,
   loadObservers,
-  sendVital,
+  loadReport,
   startVitals,
-  toPayload,
-  VITALS_PATH,
   type Observer,
   type Schedule,
 } from "./vitals";
+import { reporter, sendVital, toPayload, VITALS_PATH } from "./vitals-report";
 
 // Synthetic metric. The library fields that carry a URL or a position (navigationURL, entries) are
 // filled with coordinate- and query-like values to prove none of them can reach a payload.
@@ -89,13 +88,14 @@ test("METRO-44 startVitals registers every observer and sends each reported metr
   startVitals(
     true,
     () => Promise.resolve([observer, observer, observer]),
-    (payload) => sent.push(payload),
+    () => Promise.resolve(reporter((payload) => sent.push(payload))),
     now,
   );
   await settle();
   expect(reporters).toHaveLength(3);
   reporters[0]?.(metric());
   reporters[1]?.(metric({ navigationType: "soft-navigation" }));
+  await settle();
   expect(sent).toHaveLength(1);
   expect(sent[0]?.name).toBe("LCP");
 });
@@ -103,9 +103,14 @@ test("METRO-44 startVitals registers every observer and sends each reported metr
 test("METRO-104 startVitals loads nothing until the scheduler runs the task", async () => {
   const load = vi.fn(() => Promise.resolve([]));
   let task: (() => void) | undefined;
-  startVitals(true, load, vi.fn(), (scheduled) => {
-    task = scheduled;
-  });
+  startVitals(
+    true,
+    load,
+    () => Promise.resolve(vi.fn()),
+    (scheduled) => {
+      task = scheduled;
+    },
+  );
   await settle();
   expect(load).not.toHaveBeenCalled();
   task?.();
@@ -115,7 +120,7 @@ test("METRO-104 startVitals loads nothing until the scheduler runs the task", as
 test("METRO-44 startVitals is off by default under test: nothing is scheduled, loaded or sent", () => {
   const load = vi.fn(() => Promise.resolve([]));
   const schedule = vi.fn();
-  startVitals(undefined, load, vi.fn(), schedule);
+  startVitals(undefined, load, () => Promise.resolve(vi.fn()), schedule);
   expect(schedule).not.toHaveBeenCalled();
   expect(load).not.toHaveBeenCalled();
   expect(import.meta.env.PROD).toBe(false);
@@ -132,7 +137,7 @@ test("METRO-104 a failed chunk load or registration is swallowed: no log, no thr
       Promise.reject(
         new TypeError("Failed to fetch dynamically imported module: https://x.test/?lat=23.81"),
       ),
-    vi.fn(),
+    () => Promise.resolve(vi.fn()),
     now,
   );
   startVitals(
@@ -143,7 +148,7 @@ test("METRO-104 a failed chunk load or registration is swallowed: no log, no thr
           throw new RangeError("lat=23.81");
         },
       ]),
-    vi.fn(),
+    () => Promise.resolve(vi.fn()),
     now,
   );
   await settle();
@@ -168,13 +173,98 @@ test("METRO-104 a throwing first observer does not stop the others from register
         second,
         third,
       ]),
-    vi.fn(),
+    () => Promise.resolve(vi.fn()),
     now,
   );
   await settle();
   expect(second).toHaveBeenCalledTimes(1);
   expect(third).toHaveBeenCalledTimes(1);
   expect(error).not.toHaveBeenCalled();
+});
+
+test("planning#185 the sender chunk starts loading in the idle task after load, beside the library, before any metric", () => {
+  const order: string[] = [];
+  let task: (() => void) | undefined;
+  startVitals(
+    true,
+    () => {
+      order.push("library");
+      return new Promise(() => {});
+    },
+    () => {
+      order.push("sender");
+      return new Promise(() => {});
+    },
+    (scheduled) => {
+      task = scheduled;
+    },
+  );
+  expect(order).toEqual([]);
+  task?.();
+  // Both requests leave in that one task, with no metric needed: the sender is usually in long before a page hide.
+  expect(order).toEqual(["sender", "library"]);
+});
+
+test("planning#185 loadReport resolves the sender from its dynamic import, which drops what the contract does not carry", async () => {
+  const fetcher = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
+  vi.stubGlobal("fetch", fetcher);
+  const report = await loadReport();
+  report(metric({ name: "FCP" }));
+  expect(fetcher).not.toHaveBeenCalled();
+  report(metric());
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  vi.unstubAllGlobals();
+});
+
+test("planning#185 the observers register without waiting for the sender, and an early metric is sent once it arrives", async () => {
+  const sent: WebVitalPayload[] = [];
+  const reporters: ((metric: Metric) => void)[] = [];
+  let arrive: ((report: (metric: Metric) => void) => void) | undefined;
+  startVitals(
+    true,
+    () => Promise.resolve([(report: (metric: Metric) => void) => reporters.push(report)]),
+    () =>
+      new Promise((resolve) => {
+        arrive = resolve;
+      }),
+    now,
+  );
+  await settle();
+  expect(reporters).toHaveLength(1);
+  reporters[0]?.(metric());
+  await settle();
+  expect(sent).toHaveLength(0);
+  arrive?.(reporter((payload) => sent.push(payload)));
+  await settle();
+  expect(sent.map((payload) => payload.name)).toEqual(["LCP"]);
+});
+
+/** A sender chunk that cannot be fetched; the URL in the message must never be logged. */
+const failing = () =>
+  Promise.reject(
+    new TypeError("Failed to fetch dynamically imported module: https://x.test/?lat=23.81"),
+  );
+
+test("planning#185 a sender chunk that fails is swallowed, with or without a metric: no log, no unhandled rejection", async () => {
+  const error = vi.spyOn(console, "error");
+  const unhandled = vi.fn();
+  process.on("unhandledRejection", unhandled);
+  const reporters: ((metric: Metric) => void)[] = [];
+  startVitals(true, () => Promise.resolve([]), failing, now);
+  startVitals(
+    true,
+    () => Promise.resolve([(report: (metric: Metric) => void) => reporters.push(report)]),
+    failing,
+    now,
+  );
+  await settle();
+  reporters[0]?.(metric());
+  await settle();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  process.off("unhandledRejection", unhandled);
+  expect(reporters).toHaveLength(1);
+  expect(error).not.toHaveBeenCalled();
+  expect(unhandled).not.toHaveBeenCalled();
 });
 
 test("METRO-104 loadObservers resolves the three web-vitals observers from a dynamic import", async () => {
