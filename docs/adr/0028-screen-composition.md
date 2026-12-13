@@ -1,6 +1,6 @@
 # ADR-0028: Compose screens on the History API with kept screens, typed URL params and one storage seam
 
-- Status: Accepted
+- Status: Accepted (the owner accepted by merging on 2026-12-13, PR #169)
 - Date: 2026-12-13
 - Ticket and specification: METRO-169 (`metro-station-finder/planning#169`); the ticket and the CTO decisions recorded in it are the contract.
 

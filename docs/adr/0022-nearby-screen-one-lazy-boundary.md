@@ -1,6 +1,6 @@
 # ADR-0022: Load the whole Nearby screen as one lazy boundary, and build the station picker as a WAI-ARIA combobox
 
-- Status: Accepted
+- Status: Accepted (the owner accepted by merging on 2026-11-09, PR #114)
 - Date: 2026-11-09
 - Ticket and specification: METRO-112 (Plane), parent METRO-109; the ticket description and the owner decisions of 2026-11-09 are the contract.
 

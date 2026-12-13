@@ -1,6 +1,6 @@
 # ADR-0023: Bundle budget model: first-visit JS and CSS limits, per-screen and shared lazy limits
 
-- Status: Proposed (the owner accepts by merging; the numbers below are the owner's to confirm)
+- Status: Accepted (the owner accepted by merging on 2026-11-09, PR #117; the per-screen ownership rule and the shared lazy allowance are superseded by ADR-0029)
 - Date: 2026-11-09
 - Ticket and specification: METRO-116 (Plane); no separate specification, the ticket and the owner's approval of 2026-11-09 ("both changes") are the contract. Supersedes the combined first-visit limit and the all-files ceiling of [ADR-0020](0020-first-visit-budget-and-lazy-features.md); the rest of ADR-0020 (first-visit set, manifest rules, `lazyFeature`) stands.
 
