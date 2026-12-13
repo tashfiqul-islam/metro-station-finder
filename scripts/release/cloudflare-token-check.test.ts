@@ -3,9 +3,10 @@ import {
   checkCloudflareToken,
   cloudflareTokenCheckMain,
   EXPIRY_WARNING_DAYS,
+  type Deps,
+  type FetchedResponse,
   type TokenCheckConfig,
 } from "./cloudflare-token-check";
-import type { Deps, FetchedResponse } from "./release-sync";
 
 const SECRET = "cfat_super-secret-token-value";
 const ACCOUNT = "0123456789abcdef0123456789abcdef";

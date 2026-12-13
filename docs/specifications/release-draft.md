@@ -1,5 +1,7 @@
 # Specification: Plane release to draft GitHub release (METRO-24)
 
+> Retired 2026-12-13 (planning#172): `release-draft.yml` and `scripts/release/release-draft.ts` were removed with Plane; releases are GitHub-native ([ADR-0027](../adr/0027-github-native-releases.md)). This specification no longer describes current behavior and stays so historical links resolve.
+
 Identity: release-draft. Immutable revision: 2026-11-04-r2 (r2 after independent review: name match for untagged drafts, empty-page pagination stop, null log is empty). Decision owner: Tashfiqul Islam. Requested in chat on 2026-11-04 ("either I create the release on Plane or on Github, it syncs automatically"); the owner asked to start METRO-24 and the ticket's own recommendations are adopted as the defaults, to be corrected by the owner if wrong. Builds on [release-sync](release-sync.md) (METRO-14), which carries the return direction.
 
 ## Decisions (defaults taken from the ticket recommendations)

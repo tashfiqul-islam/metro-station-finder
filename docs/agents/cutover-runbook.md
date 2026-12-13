@@ -32,11 +32,10 @@ Stop at the first unexpected output. Never force-push, never move a tag, never s
 
    ```powershell
    gh api repos/$R/rulesets/26426527 > ruleset-26426527.json
-   gh api repos/$R/environments/release/deployment-branch-policies > release-env-policies.json
    ```
 
 4. Owner decisions before the window (delegated and recorded 2026-11-04): the legacy Pages site is unpublished at cutover after production is live; soak 24 hours to 14 days; the offline bundle is accepted as the only copy of the later `master` history. Still to name: the rollback owner and the time window.
-5. No dress rehearsal before the switch. `release-draft` is `workflow_dispatch` only, and a dispatch needs the workflow file on the default branch (the manual-run page says "your workflow must be in the default branch", Web-verified); the live-test trick that registered it with a throwaway tag is not repeated. The rehearsal is step 3.6, after the switch, and never uses a `v1.0.0-rc.N` tag.
+5. No dress rehearsal before the switch. Releases are GitHub-native and need no workflow ([ADR-0027](../adr/0027-github-native-releases.md)), so the only rehearsal is the optional step 3.6, after the switch, and it never uses a `v1.0.0-rc.N` tag.
 6. Cutover-prep pull request to `feature/metro-rebuild` (its own ticket; ADR-0008 item 8). It must pass `bun run check` (including `branches:check`) and have a recorded independent review. It keeps a push trigger for `feature/metro-rebuild` in `quality.yml` until step 6.3 (a comment in the file and `scripts/release/cutover-plan.test.ts` say so). Step 6.3 retires the branch; the step 6.4 pull request then removes the trigger and flips the docs. The window between 6.3 and 6.4 leaves a trigger for a deleted branch, which is harmless. The prep pull request also:
    - names `feature/metro-rebuild` as the current base branch in CONTRIBUTING.md, workflow.md and tracker.md and points each at step 6.4, which flips all three at once (`branches:check` keeps them in agreement);
    - lists in the step 6.4 pull request the deletion of `docs/agents/current-phase.md` and the links to it (in `AGENTS.md`), because that file holds only text that is true before the switch;
@@ -102,34 +101,46 @@ Then, in order:
    gh api -X DELETE repos/$R/pages
    ```
 
-6. Optional rehearsal of draft, publish and sync, only when the preflight line `immutable-releases` says PASS (off), because the throwaway tag must be deletable. Create the Plane release `v0.0.0-cutover-test` first:
+6. Optional rehearsal of tag, draft and publish, only when the preflight line `immutable-releases` says PASS (off), because the throwaway tag must be deletable:
 
    ```powershell
-   gh workflow run release-draft.yml --repo $R --ref main -f tag=v0.0.0-cutover-test -f target=<MAIN_SHA>
+   git tag -s v0.0.0-cutover-test <MAIN_SHA> -m "Cutover rehearsal"
+   git push origin v0.0.0-cutover-test
+   gh release create v0.0.0-cutover-test --repo $R --verify-tag --draft --prerelease --generate-notes --notes-start-tag v0.0.2
    gh release edit v0.0.0-cutover-test --repo $R --draft=false --prerelease
    ```
 
-   Approve the runs, check the Plane release and its tag, then delete everything: `gh release delete v0.0.0-cutover-test --repo $R --cleanup-tag --yes`, and the Plane release and release tag by hand. Skip this step if anything about it is unclear; the production release does not depend on it.
+   The tag is not a stable tag, so `production-deploy` must not deploy it: its guard refuses it; if a production approval prompt appears anyway, reject it. Check the release, its tag and the generated notes, then delete both: `gh release delete v0.0.0-cutover-test --repo $R --cleanup-tag --yes`. Skip this step if anything about it is unclear; the production release does not depend on it.
 
 ## 4. Production, then the release
 
-1. Deploy `MAIN_SHA` to production with the METRO-57 workflow and run its smoke. This must succeed on exactly `MAIN_SHA` or the Plane release cannot become `released`. The workflow and its owner setup are in the [deploy runbook](deploy-runbook.md) and [ADR-0012](../adr/0012-production-deploy.md): after its setup steps, `gh workflow run production-deploy.yml --repo $R --ref main`.
-2. Ensure the Plane release `v1.0.0` exists, is `unreleased` and has no external source; fill its release log with the tickets, pull requests and a `Deferred` heading ([policy](workflow.md#releases)).
-3. Create the draft on the exact commit and approve the `release` environment prompt after checking tag and commit:
+1. Deploy `MAIN_SHA` to production with the METRO-57 workflow and run its smoke. This must succeed on exactly `MAIN_SHA`, or stop: no tag and no release. The workflow and its owner setup are in the [deploy runbook](deploy-runbook.md) and [ADR-0012](../adr/0012-production-deploy.md): after its setup steps, `gh workflow run production-deploy.yml --repo $R --ref main`.
+2. Check the release scope in the Metro project: every planning issue whose Release field is `v1.0.0` is Done, or will be named under the `Deferred` heading of the notes ([policy](workflow.md#releases)).
+3. Tag the exact commit and push the tag. The push runs `production-deploy` on the tag: approve the `production` prompt after checking ref and commit, and wait until the run is green.
 
    ```powershell
-   gh workflow run release-draft.yml --repo $R --ref main -f tag=$TAG -f target=<MAIN_SHA>
-   gh release view $TAG --repo $R --json tagName,isDraft,isPrerelease,targetCommitish
+   git fetch origin
+   git tag -s $TAG <MAIN_SHA> -m $TAG
+   git push origin $TAG
+   gh api repos/$R/commits/$TAG --jq .sha                                          # must equal MAIN_SHA
+   gh api "repos/$R/deployments?environment=production&sha=<MAIN_SHA>" --jq '.[].id'   # then check a status is success
    ```
 
-4. Review and edit the draft on GitHub, then publish (this creates the tag):
+4. Create the draft from the existing tag, with GitHub's generated notes since `v0.0.2` ([ADR-0027](../adr/0027-github-native-releases.md)); `--verify-tag` stops if the tag is missing, so the release never creates a tag:
+
+   ```powershell
+   gh release create $TAG --repo $R --verify-tag --draft --generate-notes --notes-start-tag v0.0.2 --title $TAG
+   gh release view $TAG --repo $R --json tagName,isDraft,isPrerelease
+   ```
+
+5. Edit the draft on GitHub: keep the generated pull request list, add the METRO tickets and a `Deferred` heading naming every in-scope issue that is not Done. Then publish and read it back:
 
    ```powershell
    gh release edit $TAG --repo $R --draft=false --latest
-   gh api repos/$R/git/ref/tags/$TAG --jq .object.sha   # must equal MAIN_SHA
+   gh release view $TAG --repo $R --json tagName,isDraft,isPrerelease,publishedAt
    ```
 
-5. Approve the `release-sync` run it starts. Verify: the Plane release `v1.0.0` is `released` with the tag and commit hash and the notes as its log; if the run failed, re-run it by hand: Actions, Release sync, Run workflow, tag `v1.0.0`.
+   Move the Release field of each issue under `Deferred` to the next version.
 
 ## 5. Soak
 
@@ -175,7 +186,7 @@ Removing `master` is separately authorized by the owner; nothing before this sec
    gh api -X DELETE repos/$R/git/refs/heads/master
    ```
 
-3. Retire `feature/metro-rebuild`: retarget any pull request, then in Settings, Rules, delete ruleset 26426527 (its `deletion` rule blocks removing the branch; a ruleset change is owner-only), remove the `feature/metro-rebuild` (and `master`) branch policies from the `release` and `github-pages` environments, then:
+3. Retire `feature/metro-rebuild`: retarget any pull request, then in Settings, Rules, delete ruleset 26426527 (its `deletion` rule blocks removing the branch; a ruleset change is owner-only), remove the `feature/metro-rebuild` (and `master`) branch policies from the `github-pages` environment (and delete the unused `release` environment if it still exists), then:
 
    ```powershell
    gh api -X DELETE repos/$R/git/refs/heads/feature/metro-rebuild
@@ -187,7 +198,7 @@ Removing `master` is separately authorized by the owner; nothing before this sec
 
 ## Rollback by stage
 
-The rollback owner is the repository owner. The deployment rollback is `wrangler rollback` on the production Worker only (METRO-57 procedure). `main` is never rewritten; fix forward by a reviewed pull request. A faulty version number is never reused; if the faulty release was published, delete it and its tag (`gh release delete $TAG --repo $R --cleanup-tag --yes`; `release-sync` then resets the Plane release to `unreleased`, or dispatch it by hand) and release the next number. The preflight reported immutable releases off on 2026-11-04; if that changes, a published tag cannot be deleted.
+The rollback owner is the repository owner. The deployment rollback is `wrangler rollback` on the production Worker only (METRO-57 procedure). `main` is never rewritten; fix forward by a reviewed pull request. A faulty version number is never reused; if the faulty release was published, delete it and its tag (`gh release delete $TAG --repo $R --cleanup-tag --yes`) and release the next number. The preflight reported immutable releases off on 2026-11-04; if that changes, a published tag cannot be deleted.
 
 **Stage A, after step 3 and before step 6.2 (`master` and `feature/metro-rebuild` both exist).** Full rollback:
 

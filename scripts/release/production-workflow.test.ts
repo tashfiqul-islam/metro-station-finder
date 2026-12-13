@@ -54,7 +54,6 @@ test("METRO-57 permissions are minimal and nothing else gets write access", () =
   const { doc, job: deploy } = job("deploy");
   expect(doc["permissions"]).toEqual({});
   expect(deploy["permissions"]).toEqual({ contents: "read" });
-  expect(record(job("sync").job["permissions"], "sync.permissions")).toEqual({ actions: "write" });
   expect(workflow).not.toMatch(/id-token|pull-requests|contents: write|deployments:/u);
 });
 
@@ -174,23 +173,19 @@ test("METRO-57 the Cloudflare token is set only on steps that call Wrangler, in 
 });
 
 test("METRO-57 untrusted values reach shell code only through environment variables", () => {
-  const runs = ["deploy", "sync"].flatMap((name) =>
+  const runs = ["deploy"].flatMap((name) =>
     job(name).steps.flatMap((step) => (typeof step["run"] === "string" ? [step["run"]] : [])),
   );
   expect(runs.length).toBeGreaterThan(0);
   for (const run of runs) expect(run).not.toContain("${{");
 });
 
-test("METRO-57 release-sync is dispatched only after a successful tag deploy, without secrets", () => {
-  const { job: sync, steps } = job("sync");
-  expect(sync["needs"]).toEqual(["deploy"]);
-  expect(String(sync["if"])).toContain("needs.deploy.result == 'success'");
-  expect(String(sync["if"])).toContain("github.ref_type == 'tag'");
-  expect(sync["environment"]).toBeUndefined();
-  expect(JSON.stringify(steps)).not.toContain("secrets.");
-  expect(String(steps[0]?.["run"])).toBe(
-    'gh workflow run release-sync.yml --ref "$TAG" -f tag="$TAG"',
-  );
+test("METRO-172 the tag path deploys only: no Plane job, no release-sync dispatch, no Actions write", () => {
+  const { doc } = job("deploy");
+  expect(Object.keys(record(doc["jobs"], "jobs"))).toEqual(["deploy"]);
+  expect(workflow).not.toMatch(/release-sync|release-draft|PLANE[_]|\bPlane\b/u);
+  expect(workflow).not.toContain("actions: write");
+  expect(workflow).not.toContain("gh workflow run");
 });
 
 function deployTimeout(): number {
