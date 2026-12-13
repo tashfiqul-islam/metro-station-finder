@@ -35,6 +35,7 @@ export default defineConfig({
   // A flaky test is a defect: no retries anywhere.
   retries: 0,
   fullyParallel: true,
+  workers: onCi ? 1 : undefined,
   forbidOnly: true,
   // On GitHub Actions: failure annotations on the pull request, plus the HTML report the workflows upload.
   reporter: [
