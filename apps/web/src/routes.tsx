@@ -3,6 +3,7 @@ import type { StationId } from "@metro/core";
 
 import type { IconShapes } from "./icons/Icon";
 import { locate } from "./icons/shapes/locate";
+import { settings } from "./icons/shapes/settings";
 import type { FeatureLoader } from "./lazy-feature";
 import { routePath } from "./navigation";
 import { looksLikePosition } from "./privacy";
@@ -121,6 +122,13 @@ export const routes: RouteTable = [
     nav: { label: "Nearby", icon: locate },
     params: {},
     load: () => import("./features/nearby/Nearby"),
+  }),
+  defineRoute({
+    path: "/settings",
+    title: "Settings",
+    nav: { label: "Settings", icon: settings },
+    params: {},
+    load: () => import("./features/settings/SettingsScreen"),
   }),
 ];
 

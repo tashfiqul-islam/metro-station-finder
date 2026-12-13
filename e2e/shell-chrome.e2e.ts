@@ -6,7 +6,8 @@ import { installMapsStub } from "./maps-stub";
 /**
  * planning#160: the revision 10 shell chrome in the real build. No header bar at any width: a brand chip and the
  * "App controls" cluster over the map below 768 px; from 768 px the brand on the sidebar's top row and the cluster
- * floating top-right. One route ships, so no section nav is drawn (the four-tab layout is unit-tested). The offline
+ * floating top-right. Two routes have a tab since planning#193 (Nearby, Settings), so the section nav is drawn with
+ * two tabs; the one-route state without a nav is unit-tested (AppRoutes.tabs.test.tsx). The offline
  * chip follows `navigator.onLine`, which the page reads through a getter this spec controls, so every browser sees
  * the same events (Playwright's `setOffline` differs between engines).
  */
@@ -63,8 +64,12 @@ test.describe("below 768 px", () => {
     expect(await theme(page).boundingBox()).toMatchObject({ width: 44, height: 44 });
     // The palette trigger is absent until the palette ticket: the cluster holds one control.
     await expect(controls(page).getByRole("button")).toHaveCount(1);
-    await expect(page.getByRole("navigation")).toHaveCount(0);
-    await expect(page.locator(".app")).toHaveClass("app app--plain");
+    // planning#193: the two tabs, Nearby and Settings, make the section nav; the shell is no longer plain.
+    await expect(page.getByRole("navigation", { name: "Sections" }).getByRole("link")).toHaveText([
+      "Nearby",
+      "Settings",
+    ]);
+    await expect(page.locator(".app")).toHaveClass("app");
     await expect(home(page).locator(".brand__name-b")).toBeHidden();
   });
 
@@ -150,10 +155,16 @@ test.describe("from 768 px", () => {
     const cluster = await box(page, ".ctl-cluster");
     expect(cluster).toMatchObject({ y: 12, height: 52 });
     expect(cluster.x + cluster.width).toBe(1280 - 12);
-    // The panel content starts below the brand row, so nothing is drawn under the brand.
-    const content = await box(page, ".panel__scroll");
-    expect(content.y).toBeGreaterThanOrEqual(brand.y + brand.height);
-    await expect(page.getByRole("navigation")).toHaveCount(0);
+    // planning#193: the section nav is drawn under the brand row, and the screen's content starts below the tabs,
+    // so nothing is drawn under the brand or the tabs (the scroller itself spans the panel and fades under them).
+    await expect(page.getByRole("navigation", { name: "Sections" }).getByRole("link")).toHaveText([
+      "Nearby",
+      "Settings",
+    ]);
+    const tabs = await box(page, ".tabs");
+    expect(tabs.y).toBeGreaterThanOrEqual(brand.y + brand.height);
+    const content = await box(page, ".panel__body");
+    expect(content.y).toBeGreaterThanOrEqual(tabs.y + tabs.height);
   });
 
   // handoff.md "Offline chip (rev 3)": "Desktop: on the brand row at the top of the sidebar, right-aligned. It is a

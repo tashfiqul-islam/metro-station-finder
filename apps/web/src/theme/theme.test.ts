@@ -3,10 +3,12 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   THEME_KEY,
   applyPreference,
+  appliedPreference,
   isThemePreference,
   nextPreference,
   readPreference,
   savePreference,
+  subscribePreference,
   syncThemeColor,
 } from "./theme";
 
@@ -168,4 +170,27 @@ test("METRO-119 a scheme tag without data-system lends nothing, so each tag keep
 
 beforeEach(() => {
   localStorage.clear();
+});
+
+test("planning#193 appliedPreference reads the page's theme from data-theme, System without one", () => {
+  const root = document.documentElement;
+  expect(appliedPreference()).toBe("system");
+  root.setAttribute("data-theme", "dark");
+  expect(appliedPreference()).toBe("dark");
+  root.setAttribute("data-theme", "light");
+  expect(appliedPreference(root)).toBe("light");
+  root.setAttribute("data-theme", "purple");
+  expect(appliedPreference()).toBe("system");
+});
+
+test("planning#193 every applyPreference tells each subscriber on this page, until it unsubscribes", () => {
+  const heard: string[] = [];
+  const first = subscribePreference(() => heard.push(`a:${appliedPreference()}`));
+  const second = subscribePreference(() => heard.push(`b:${appliedPreference()}`));
+  applyPreference("dark", document.documentElement);
+  first();
+  applyPreference("system", document.documentElement);
+  second();
+  applyPreference("light", document.documentElement);
+  expect(heard).toEqual(["a:dark", "b:dark", "b:system"]);
 });

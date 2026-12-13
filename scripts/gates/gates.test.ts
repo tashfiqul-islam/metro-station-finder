@@ -227,16 +227,18 @@ test("bundle gate: a deferred shell chunk over its limit fails on that limit alo
 test("bundle gate: lazy buckets each within their limits but one byte over the total lazy ceiling fail on the ceiling alone", () =>
   fixture(async (root) => {
     await writeFile(join(root, "entry.js"), "x".repeat(1000));
-    // 119,000 + 28,001 = 147,001 raw: the screen and the deferred shell are each under their own limit.
+    // 119,000 + 28,000 + 12,701 = 159,701 raw: both screens and the deferred shell are each under their own limit.
     await writeFile(join(root, "lazy.js"), "y".repeat(119_000));
-    await writeFile(join(root, "reveal.js"), "z".repeat(28_001));
+    await writeFile(join(root, "settings.js"), "s".repeat(28_000));
+    await writeFile(join(root, "reveal.js"), "z".repeat(12_701));
     await writeManifest(root, "entry.js", {
       [SCREEN_KEY]: "lazy.js",
+      "src/features/settings/SettingsScreen.tsx": "settings.js",
       "src/theme/reveal.ts": "reveal.js",
     });
     const result = runBundle(root);
     expect(result.stderr.toString().trim()).toBe(
-      "Total lazy ceiling exceeded: 147000 raw / 45000 gzip bytes",
+      "Total lazy ceiling exceeded: 159700 raw / 49400 gzip bytes",
     );
     expect(result.exitCode).not.toBe(0);
   }));

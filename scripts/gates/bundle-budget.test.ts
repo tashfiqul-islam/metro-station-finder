@@ -177,18 +177,20 @@ describe("budget model v2 (planning#170)", () => {
   });
 
   test("AC2: the total lazy ceiling counts each lazy file once; at the ceiling passes, one byte over fails", () => {
-    // 60,000 + 57,000 + 30,000 = 147,000 raw; the shared 30,000 counts once although both screens count it.
-    const at = sharing({ raw: 60_000, gzip: 10_000 }, { raw: 57_000, gzip: 10_000 });
+    // 60,000 + 69,700 + 30,000 = 159,700 raw; the shared 30,000 counts once although both screens count it.
+    const rest = TOTAL_LAZY_CEILING.raw - 60_000 - 30_000;
+    const at = sharing({ raw: 60_000, gzip: 10_000 }, { raw: rest, gzip: 10_000 });
     expect(evaluateBundle(at, SHARING, null, TWO_SCREENS).problems).toEqual([]);
     expect(evaluateBundle(at, SHARING, null, TWO_SCREENS).lines).toContain(
-      "Total lazy: 147000 bytes raw (ceiling 147000; 100.0 percent used); 29000 bytes gzip (ceiling 45000; 64.4 percent used)",
+      "Total lazy: 159700 bytes raw (ceiling 159700; 100.0 percent used); 29000 bytes gzip (ceiling 49400; 58.7 percent used)",
     );
-    const overRaw = sharing({ raw: 60_001, gzip: 10_000 }, { raw: 57_000, gzip: 10_000 });
+    const overRaw = sharing({ raw: 60_001, gzip: 10_000 }, { raw: rest, gzip: 10_000 });
     expect(evaluateBundle(overRaw, SHARING, null, TWO_SCREENS).problems).toEqual([TOTAL_OVER]);
-    // Gzip: 18,000 + 18,000 + 9,000 = 45,000, each screen at 27,000 of its 30,000.
-    const atGzip = sharing({ raw: 1000, gzip: 18_000 }, { raw: 1000, gzip: 18_000 });
+    // Gzip: 20,200 + 20,200 + 9,000 = 49,400, each screen at 29,200 of its 30,000.
+    const half = (TOTAL_LAZY_CEILING.gzip - 9000) / 2;
+    const atGzip = sharing({ raw: 1000, gzip: half }, { raw: 1000, gzip: half });
     expect(evaluateBundle(atGzip, SHARING, null, TWO_SCREENS).problems).toEqual([]);
-    const overGzip = sharing({ raw: 1000, gzip: 18_001 }, { raw: 1000, gzip: 18_000 });
+    const overGzip = sharing({ raw: 1000, gzip: half + 1 }, { raw: 1000, gzip: half });
     expect(evaluateBundle(overGzip, SHARING, null, TWO_SCREENS).problems).toEqual([TOTAL_OVER]);
   });
 
@@ -311,7 +313,7 @@ describe("map layer bucket (planning#177)", () => {
       "Deferred shell: 0 bytes raw (limit 32000; 0.0 percent used); 0 bytes gzip (limit 14000; 0.0 percent used)",
     );
     expect(report.lines).toContain(
-      "Total lazy: 14600 bytes raw (ceiling 147000; 9.9 percent used); 5900 bytes gzip (ceiling 45000; 13.1 percent used)",
+      "Total lazy: 14600 bytes raw (ceiling 159700; 9.1 percent used); 5900 bytes gzip (ceiling 49400; 11.9 percent used)",
     );
   });
 
@@ -393,15 +395,16 @@ describe("map layer bucket (planning#177)", () => {
   });
 });
 
-test("the limits are pinned: first-visit JS 250000 / 80000 and CSS 20000 / 6000 (unchanged), screen 120000 / 30000, deferred shell 32000 / 14000, map layer 28400 / 10600, total lazy 147000 / 45000", () => {
+test("the limits are pinned: first-visit JS 250000 / 80000 and CSS 20000 / 6000 (unchanged), screens nearby 120000 / 30000 and settings 29100 / 9300, deferred shell 32000 / 14000, map layer 28400 / 10600, total lazy 159700 / 49400", () => {
   expect(FIRST_VISIT_JS_BUDGET).toEqual({ raw: 250_000, gzip: 80_000 });
   expect(FIRST_VISIT_CSS_BUDGET).toEqual({ raw: 20_000, gzip: 6_000 });
   expect([...LAZY_SCREEN_LIMITS]).toEqual([
     [SCREEN, { name: "nearby", raw: 120_000, gzip: 30_000 }],
+    ["src/features/settings/SettingsScreen.tsx", { name: "settings", raw: 29_100, gzip: 9_300 }],
   ]);
   expect(DEFERRED_SHELL_LIMIT).toEqual({ raw: 32_000, gzip: 14_000 });
   expect(MAP_LAYER_LIMIT).toEqual({ raw: 28_400, gzip: 10_600 });
-  expect(TOTAL_LAZY_CEILING).toEqual({ raw: 147_000, gzip: 45_000 });
+  expect(TOTAL_LAZY_CEILING).toEqual({ raw: 159_700, gzip: 49_400 });
 });
 
 test("collectAssets lists nested JS and CSS largest first and ignores other files", () =>
@@ -488,9 +491,10 @@ test("evaluateBundle marks each file with its class, prints every total and pass
     "First-visit JS: 1500 bytes raw; 600 bytes gzip (budget 250000 / 80000)",
     "First-visit CSS: 30 bytes raw; 30 bytes gzip (budget 20000 / 6000)",
     "Lazy screen nearby: 2080 bytes raw (limit 120000; 1.7 percent used); 180 bytes gzip (limit 30000; 0.6 percent used)",
+    "Lazy screen settings: 0 bytes raw (limit 29100; 0.0 percent used); 0 bytes gzip (limit 9300; 0.0 percent used)",
     "Deferred shell: 90 bytes raw (limit 32000; 0.3 percent used); 90 bytes gzip (limit 14000; 0.6 percent used)",
     "Map layer: 0 bytes raw (limit 28400; 0.0 percent used); 0 bytes gzip (limit 10600; 0.0 percent used)",
-    "Total lazy: 2120 bytes raw (ceiling 147000; 1.4 percent used); 220 bytes gzip (ceiling 45000; 0.5 percent used)",
+    "Total lazy: 2120 bytes raw (ceiling 159700; 1.3 percent used); 220 bytes gzip (ceiling 49400; 0.4 percent used)",
   ]);
 });
 
@@ -614,7 +618,7 @@ describe("per-screen limit", () => {
     expect(lineOf(grown, "First-visit CSS")).toBe(lineOf(small, "First-visit CSS"));
   });
 
-  test("a screen and the deferred shell each fail alone; both full together hit the total lazy ceiling", () => {
+  test("a screen and the deferred shell each fail alone; full screens together hit the total lazy ceiling", () => {
     // The screen exactly full: lazy.css and common.js add 80.
     const screenFull = build({ screenJsRaw: SCREEN_RAW - 80, screenJsGzip: SCREEN_GZIP - 80 });
     expect(evaluateBundle(screenFull, SPLIT).problems).toEqual([]);
@@ -629,14 +633,45 @@ describe("per-screen limit", () => {
       a.path === "assets/reveal.js" ? asset(a.path, a.raw + 1, a.gzip) : a,
     );
     expect(evaluateBundle(shellOver, SPLIT).problems).toEqual([SHELL_OVER]);
-    // Both full: each bucket passes, but 119,920 + 30 + 31,950 + 50 = 151,950 raw is over the ceiling.
-    const both = build({
-      screenJsRaw: SCREEN_RAW - 80,
-      screenJsGzip: SCREEN_GZIP - 80,
-      sharedRaw: SHELL_RAW - 50,
-      sharedGzip: SHELL_GZIP - 50,
-    });
-    expect(evaluateBundle(both, SPLIT).problems).toEqual([TOTAL_OVER]);
+    // Two screens full: each passes its own limit, but 90,000 + 90,000 + the shared 30,000 = 210,000 raw is over
+    // the ceiling.
+    const full = { raw: SCREEN_RAW - 30_000, gzip: 1000 };
+    expect(evaluateBundle(sharing(full, full), SHARING, null, TWO_SCREENS).problems).toEqual([
+      TOTAL_OVER,
+    ]);
+  });
+
+  test("with the real limits, full Nearby plus a full deferred shell fits the ceiling; full Settings as well does not", () => {
+    // planning#193 raised the ceiling to 159,700 / 49,400, so Nearby (120,000 / 30,000) and the deferred shell
+    // (32,000 / 14,000) both full, 152,000 / 44,000, now fit. Adding Settings full (29,100 / 9,300) makes
+    // 181,100 / 53,300: every bucket is exactly at its own limit and only the total fails.
+    const SETTINGS = "src/features/settings/SettingsScreen.tsx";
+    const settings = LAZY_SCREEN_LIMITS.get(SETTINGS);
+    if (settings === undefined) throw new Error("no settings bucket");
+    const text = (withSettings: boolean) =>
+      manifest({
+        "index.html": {
+          file: "assets/index.js",
+          isEntry: true,
+          dynamicImports: [SCREEN, "src/theme/reveal.ts", ...(withSettings ? [SETTINGS] : [])],
+        },
+        [SCREEN]: { file: "assets/nearby.js", isDynamicEntry: true },
+        "src/theme/reveal.ts": { file: "assets/reveal.js", isDynamicEntry: true },
+        ...(withSettings
+          ? { [SETTINGS]: { file: "assets/settings.js", isDynamicEntry: true } }
+          : {}),
+      });
+    const base = [
+      asset("assets/index.js", 100, 50),
+      asset("assets/nearby.js", SCREEN_RAW, SCREEN_GZIP),
+      asset("assets/reveal.js", SHELL_RAW, SHELL_GZIP),
+    ];
+    expect(evaluateBundle(base, text(false)).problems).toEqual([]);
+    const all = [...base, asset("assets/settings.js", settings.raw, settings.gzip)];
+    expect(SCREEN_RAW + SHELL_RAW + settings.raw).toBe(181_100);
+    const report = evaluateBundle(all, text(true));
+    expect(report.problems).toEqual([TOTAL_OVER]);
+    expect(lineOf(report.lines, "Total lazy")).toContain("181100 bytes raw");
   });
 
   test("a screen absent from the build reports zero use and passes", () => {
@@ -660,7 +695,7 @@ describe("per-screen limit", () => {
       "Deferred shell: 16000 bytes raw (limit 32000; 50.0 percent used); 7000 bytes gzip (limit 14000; 50.0 percent used)",
     );
     expect(lines).toContain(
-      "Total lazy: 75950 bytes raw (ceiling 147000; 51.7 percent used); 21950 bytes gzip (ceiling 45000; 48.8 percent used)",
+      "Total lazy: 75950 bytes raw (ceiling 159700; 47.6 percent used); 21950 bytes gzip (ceiling 49400; 44.4 percent used)",
     );
   });
 });
@@ -1197,14 +1232,17 @@ test("bundleMain reads the manifest from disk: exit 0 within budget, 1 over (out
     } finally {
       console.log = log;
     }
-    expect(lines.at(-6)).toMatch(
+    expect(lines.at(-7)).toMatch(
       /^First-visit JS: \d+ bytes raw; \d+ bytes gzip \(budget \d+ \/ \d+\)$/u,
     );
-    expect(lines.at(-5)).toMatch(
+    expect(lines.at(-6)).toMatch(
       /^First-visit CSS: \d+ bytes raw; \d+ bytes gzip \(budget \d+ \/ \d+\)$/u,
     );
-    expect(lines.at(-4)).toMatch(
+    expect(lines.at(-5)).toMatch(
       /^Lazy screen nearby: \d+ bytes raw \(limit \d+; \d+\.\d percent used\); \d+ bytes gzip \(limit \d+; \d+\.\d percent used\)$/u,
+    );
+    expect(lines.at(-4)).toMatch(
+      /^Lazy screen settings: \d+ bytes raw \(limit \d+; \d+\.\d percent used\); \d+ bytes gzip \(limit \d+; \d+\.\d percent used\)$/u,
     );
     expect(lines.at(-3)).toMatch(
       /^Deferred shell: \d+ bytes raw \(limit \d+; \d+\.\d percent used\); \d+ bytes gzip \(limit \d+; \d+\.\d percent used\)$/u,

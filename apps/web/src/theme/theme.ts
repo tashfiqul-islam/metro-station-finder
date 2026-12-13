@@ -27,9 +27,38 @@ export function readPreference(storage?: Store | null): ThemePreference {
   return readStored(themeStore, storage) ?? "system";
 }
 
+/** This visit's choice when the store did not keep it (blocked or full); null while storage holds the truth. */
+let unsaved: ThemePreference | null = null;
+
 /** Saves the preference; a blocked store is ignored, the choice then lasts for this page only. */
 export function savePreference(preference: ThemePreference, storage?: Store | null): void {
   writeStored(themeStore, preference, storage);
+  unsaved = readStored(themeStore, storage) === preference ? null : preference;
+}
+
+/**
+ * The preference to restore on `pageshow` or another tab's change (planning#193): this visit's choice when storage
+ * could not keep it, else the saved one, so blocked or full storage never takes a visit's choice back.
+ */
+export function restorePreference(storage?: Store | null): ThemePreference {
+  return unsaved ?? readPreference(storage);
+}
+
+/**
+ * The same-page change signal (planning#193): the header button and the Settings screen both show the theme, and
+ * every `applyPreference` tells both. The `storage` event reaches other tabs only, never the page that wrote.
+ */
+const listeners = new Set<() => void>();
+
+export function subscribePreference(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** The theme this page shows: its `data-theme`, System without one. Holds when storage is blocked. */
+export function appliedPreference(root: HTMLElement = document.documentElement): ThemePreference {
+  const value = root.getAttribute("data-theme");
+  return value === "light" || value === "dark" ? value : "system";
 }
 
 /** "light" and "dark" set `data-theme`; "system" removes it so `prefers-color-scheme` decides (tokens.css). */
@@ -37,6 +66,7 @@ export function applyPreference(preference: ThemePreference, root: HTMLElement):
   if (preference === "system") root.removeAttribute("data-theme");
   else root.setAttribute("data-theme", preference);
   syncThemeColor(preference, root.ownerDocument);
+  for (const listener of listeners) listener();
 }
 
 /**
