@@ -252,8 +252,9 @@ export async function emulateMedia(
   page: Page,
   media: Parameters<Page["emulateMedia"]>[0],
 ): Promise<void> {
-  // Firefox only: WebKit logs its built-in text-document stylesheet against the CSP for the visit, and it
-  // does not need it.
+  // Firefox only: only Firefox loses the emulation, and on WebKit the visit would fail the test, because WebKit
+  // (still with Playwright 1.66.0, build 2405) logs its built-in text-document stylesheet against the CSP for
+  // `/robots.txt`, and the fixture allows no console error (planning#165).
   if (page.context().browser()?.browserType().name() === "firefox") await page.goto("/robots.txt");
   await page.emulateMedia(media);
 }

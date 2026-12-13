@@ -157,12 +157,16 @@ test.describe("security headers and caching (METRO-31)", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
     ).toBeVisible();
-    await page.evaluate(() => {
+    // Settle point: reading the computed style and size makes WebKit style and lay out the <select> before
+    // the call returns, which is where it applied its menu stylesheet and logged the notice. A console
+    // message logged inside the call reaches the listener before the call's result does.
+    const height = await page.evaluate(() => {
       const select = document.createElement("select");
       select.setAttribute("aria-label", "probe");
       document.querySelector("main")?.append(select);
+      return getComputedStyle(select).display === "none" ? 0 : select.offsetHeight;
     });
-    // Visible means WebKit has styled and laid out the <select>, the point where it used to log the notice.
+    expect(height).toBeGreaterThan(0);
     await expect(page.getByRole("combobox", { name: "probe", exact: true })).toBeVisible();
     expect(errors).toEqual([]);
   });

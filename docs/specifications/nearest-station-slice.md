@@ -139,7 +139,7 @@ Independent review (code). Owner: the live check before merge.
 | Free-tier numbers change (the pricing page is undated)                   | Re-read the page on each implementation; caps are project quotas set by the owner.                                            |
 | A future test reaches real Google with the fake key                      | The shared e2e fixture aborts and fails any unstubbed Google request.                                                         |
 | Google types leak into features through the ambient global               | `scripts/gates/google-containment.test.ts` fails on `google.maps` or `window.google` outside the adapter.                     |
-| WebKit logs its own select stylesheet under the CSP                      | Tolerated once per test by exact match, WebKit only, kept honest by a test.                                                   |
+| WebKit logs its own select stylesheet under the CSP                      | Not since Playwright 1.66.0 WebKit (planning#165): nothing is tolerated, and a test asserts a `<select>` logs no error.       |
 
 ## Unverified items
 
