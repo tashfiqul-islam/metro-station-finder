@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { consoleProblems, expect, isWebKitStylesheetNotice, test } from "./fixtures";
+import { consoleProblems, expect, test } from "./fixtures";
 import { installMapsStub } from "./maps-stub";
 
 const shared = {
@@ -143,12 +143,10 @@ test.describe("security headers and caching (METRO-31)", () => {
     });
   });
 
-  // Keeps the WebKit allowance in fixtures.ts honest: the notice must still be there for a bare <select>
-  // (when WebKit stops logging it this fails and the allowance goes), and nothing else is tolerated.
-  test("METRO-88 WebKit reports its own menu stylesheet for a <select>, and only that", async ({
-    page,
-    browserName,
-  }) => {
+  // WebKit used to report its own menu stylesheet for a <select> under this CSP (METRO-88), and the fixture
+  // allowed that one notice. Playwright 1.66.0 WebKit (build 2405) logs nothing, locally on Windows and on
+  // hosted Linux (planning#165), so the allowance is gone; this keeps a bare <select> free of console errors.
+  test("METRO-88 WebKit logs no console error for a <select>", async ({ page, browserName }) => {
     test.skip(browserName !== "webkit", "WebKit-only behaviour");
     const errors: string[] = [];
     page.on("console", (message) => {
@@ -159,38 +157,34 @@ test.describe("security headers and caching (METRO-31)", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
     ).toBeVisible();
-    await page.evaluate(() => {
+    // Settle point: reading the computed style and size makes WebKit style and lay out the <select> before
+    // the call returns, which is where it applied its menu stylesheet and logged the notice. A console
+    // message logged inside the call reaches the listener before the call's result does.
+    const height = await page.evaluate(() => {
       const select = document.createElement("select");
       select.setAttribute("aria-label", "probe");
       document.querySelector("main")?.append(select);
+      return getComputedStyle(select).display === "none" ? 0 : select.offsetHeight;
     });
-    await expect.poll(() => errors.length).toBe(1);
-    expect(errors[0]).toMatch(/^Refused to apply a stylesheet because /u);
-    expect(isWebKitStylesheetNotice("webkit", errors[0] ?? "")).toBe(true);
-    expect(isWebKitStylesheetNotice("chromium", errors[0] ?? "")).toBe(false);
-    expect(isWebKitStylesheetNotice("webkit", "Refused to load the image")).toBe(false);
+    expect(height).toBeGreaterThan(0);
+    await expect(page.getByRole("combobox", { name: "probe", exact: true })).toBeVisible();
+    expect(errors).toEqual([]);
   });
 
-  // The rule behind the proof below, checked directly so the reason is explicit: a CSP console error is a
-  // problem, a tolerated entry is not, and the WebKit notice is tolerated once per test only.
-  test("METRO-88 consoleProblems reports a CSP console error and tolerates one WebKit notice", () => {
+  // The rule behind the proof below, checked directly so the reason is explicit: every console error is a
+  // problem unless the test allows it, and entries that are not errors are not.
+  test("METRO-88 consoleProblems reports a CSP console error", () => {
     const csp = {
       type: "error",
       text: "Refused to load the image 'http://x.test/a.png' because it violates the following Content Security Policy directive: \"img-src 'self'\".",
     };
-    const notice = {
-      type: "error",
-      text: "Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy.",
-    };
-    expect(consoleProblems([csp], null, "chromium")).toEqual([`console.error: ${csp.text}`]);
-    expect(consoleProblems([csp], /violates the following/u, "chromium")).toEqual([]);
-    expect(consoleProblems([{ type: "info", text: csp.text }], null, "chromium")).toEqual([]);
-    expect(consoleProblems([notice], null, "webkit")).toEqual([]);
-    expect(consoleProblems([notice, notice], null, "webkit")).toEqual([
-      `console.error: ${notice.text}`,
+    expect(consoleProblems([csp], null)).toEqual([`console.error: ${csp.text}`]);
+    expect(consoleProblems([csp], /violates the following/u)).toEqual([]);
+    expect(consoleProblems([{ type: "info", text: csp.text }], null)).toEqual([]);
+    expect(consoleProblems([csp, csp], null)).toEqual([
+      `console.error: ${csp.text}`,
+      `console.error: ${csp.text}`,
     ]);
-    expect(consoleProblems([notice], null, "chromium")).toEqual([`console.error: ${notice.text}`]);
-    expect(consoleProblems([csp, notice], null, "webkit")).toEqual([`console.error: ${csp.text}`]);
   });
 
   // Fail closed: a test that forgets the Maps stub must not reach Google. Since METRO-114 the slice loads the Maps
