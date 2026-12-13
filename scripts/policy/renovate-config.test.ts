@@ -75,7 +75,7 @@ test("METRO-182 the hk.pkl manager finds the one hk version, equal to the mise.t
   expect(hits.map((hit) => hit.file)).toEqual(["hk.pkl"]);
   expect(hits[0]?.value).toBe(await miseTool("hk"));
   const template = String(manager["autoReplaceStringTemplate"]);
-  expect(template.replaceAll("{{{newValue}}}", hits[0]?.value ?? "")).toBe(hits[0]?.text);
+  expect(template.replaceAll("{{{newValue}}}", hits[0]?.value ?? "")).toBe(hits[0]?.text ?? "");
 });
 
 test("METRO-182 the mise manager finds every mise-action version and min_version, all one version", async () => {
