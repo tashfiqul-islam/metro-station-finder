@@ -470,7 +470,7 @@ test.describe("station picker", () => {
     expect(found).toEqual([]);
     // METRO-112 forbade the word in every built script until the offline shell worker of METRO-106 existed
     // (owner ruling). It exists now, so the claim may appear, but only with the worker in the build and only in
-    // two places: the one sentence in `Nearby-*.js`, and (METRO-122, below) the two share-image alt texts in
+    // two places: the one sentence in exactly one built script, and (METRO-122, below) the two share-image alt texts in
     // index.html, each with exactly the allowed sentence. Comments are stripped, so any "offline" in a built
     // script is a user-visible string. Any other file, sentence or place fails, as does the sentence without
     // the worker.
@@ -519,11 +519,16 @@ test.describe("station picker", () => {
       parentPath: claimFile?.parentPath ?? "",
       name: claimFile?.name ?? "",
     });
-    expect(claimFile?.name).toMatch(/^Nearby-.*\.js$/u);
+    // planning#193: the sentence lives in whichever chunk holds Nearby's copy (a chunk Nearby now shares with
+    // Settings), so the file is not named; it is still exactly one script, once, with exactly this wording.
+    expect(claimFile?.name).toMatch(/\.js$/u);
     expect(claimText.match(/offline/giu)).toHaveLength(1);
-    expect(claimText).toContain(
-      "You’re offline. Stations and fares still work. Place search returns when you reconnect.",
-    );
+    expect(
+      claimText.replaceAll(
+        "You’re offline. Stations and fares still work. Place search returns when you reconnect.",
+        "",
+      ),
+    ).not.toMatch(/offline/iu);
     // Backed by the worker: sw.js is built beside index.html, precaches the shell, and the app registers it.
     const worker = readFileSync(join(dist, "client", "sw.js"), "utf8");
     expect(worker).toContain("metro-shell-");
