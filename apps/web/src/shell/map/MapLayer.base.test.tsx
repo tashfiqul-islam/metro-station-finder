@@ -1,0 +1,276 @@
+import type { Coordinate } from "@metro/core";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+
+import { MapsContext } from "../../adapters/maps/context";
+import type {
+  BaseMap,
+  BaseMapFactory,
+  MapsState,
+  ViewportPoint,
+} from "../../adapters/maps/context";
+import { MissingMapToken } from "../../adapters/maps/map-style";
+import { applyPreference } from "../../theme/theme";
+import MapLayer from "./MapLayer";
+import { NO_OVERLAY } from "./overlay";
+
+/** planning#197: the map layer over the Google base map, with a fake handle in place of Google. */
+beforeAll(() => {
+  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+});
+afterEach(() => {
+  cleanup();
+  document.documentElement.removeAttribute("data-theme");
+});
+afterAll(() => {
+  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+});
+
+function fakeHandle(scale = 100) {
+  const listeners = new Set<() => void>();
+  return {
+    // A linear projection: one degree is `scale` pixels.
+    project: ({ lat, lng }: Coordinate): ViewportPoint | null => ({
+      x: lng * scale,
+      y: -lat * scale,
+    }),
+    zoom: () => 12,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    setTheme: vi.fn<BaseMap["setTheme"]>(),
+    panBy: vi.fn<BaseMap["panBy"]>(),
+    zoomBy: vi.fn<BaseMap["zoomBy"]>(),
+    fit: vi.fn<BaseMap["fit"]>(),
+    destroy: vi.fn<BaseMap["destroy"]>(),
+    draw: () => {
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
+const state = (patch: Partial<MapsState>): MapsState => ({
+  status: "ready",
+  routes: null,
+  places: null,
+  load: vi.fn<() => void>(),
+  ...patch,
+});
+
+function withMaps(value: MapsState, children: ReactNode) {
+  return <MapsContext value={value}>{children}</MapsContext>;
+}
+
+const svg = (): SVGSVGElement | null => document.querySelector(".line-map svg");
+/** The map's svg, which must be there. */
+const map = (): SVGSVGElement => {
+  const element = svg();
+  if (element === null) throw new Error("no map");
+  return element;
+};
+
+test("planning#197 AC2 the schematic stays until Google reports idle, then the svg is the overlay over .gmap", () => {
+  const handle = fakeHandle();
+  let ready: (() => void) | null = null;
+  const factory = vi.fn<BaseMapFactory>((_element, _theme, onReady) => {
+    ready = onReady;
+    return handle;
+  });
+  render(withMaps(state({ baseMap: factory }), <MapLayer overlay={NO_OVERLAY} />));
+  expect(factory).toHaveBeenCalledTimes(1);
+  expect(factory.mock.calls[0]?.[0]).toBe(document.querySelector(".gmap"));
+  expect(factory.mock.calls[0]?.[1]).toBe("light");
+  expect(document.querySelector(".gmap")?.hasAttribute("data-ready")).toBe(false);
+  expect(svg()?.classList.contains("map--overlay")).toBe(false);
+  expect(document.querySelector(".map__bg")).not.toBeNull();
+  act(() => ready?.());
+  expect(document.querySelector(".gmap")?.hasAttribute("data-ready")).toBe(true);
+  expect(svg()?.classList.contains("map--overlay")).toBe(true);
+  expect(document.querySelector(".map__bg")).toBeNull();
+  // The keyboard model is unchanged: one application stop, its keys move Google's camera.
+  expect(svg()?.getAttribute("role")).toBe("application");
+  fireEvent.keyDown(map(), { key: "ArrowRight" });
+  fireEvent.keyDown(map(), { key: "+" });
+  fireEvent.keyDown(map(), { key: "0" });
+  expect(handle.panBy).toHaveBeenCalledWith(60, 0);
+  expect(handle.zoomBy).toHaveBeenCalledWith(1);
+  expect(handle.fit).toHaveBeenCalledTimes(1);
+  // Each Google draw re-places the marks.
+  act(() => handle.draw());
+  expect(document.querySelectorAll(".map__pin")).toHaveLength(16);
+});
+
+test("planning#197 AC4 a theme change restyles the same map, and no new map is made", () => {
+  const handle = fakeHandle();
+  let ready: (() => void) | null = null;
+  const factory = vi.fn<BaseMapFactory>((_element, _theme, onReady) => {
+    ready = onReady;
+    return handle;
+  });
+  render(withMaps(state({ baseMap: factory }), <MapLayer overlay={NO_OVERLAY} />));
+  act(() => ready?.());
+  act(() => applyPreference("dark", document.documentElement));
+  expect(handle.setTheme).toHaveBeenLastCalledWith("dark");
+  act(() => applyPreference("light", document.documentElement));
+  expect(handle.setTheme).toHaveBeenLastCalledWith("light");
+  expect(factory).toHaveBeenCalledTimes(1);
+});
+
+test("planning#197 AC6 when Maps becomes unavailable the map is let go and the schematic is drawn again", () => {
+  const handle = fakeHandle();
+  let ready: (() => void) | null = null;
+  const factory: BaseMapFactory = (_element, _theme, onReady) => {
+    ready = onReady;
+    return handle;
+  };
+  const view = render(withMaps(state({ baseMap: factory }), <MapLayer overlay={NO_OVERLAY} />));
+  act(() => ready?.());
+  expect(svg()?.classList.contains("map--overlay")).toBe(true);
+  view.rerender(withMaps(state({ status: "unavailable" }), <MapLayer overlay={NO_OVERLAY} />));
+  expect(handle.destroy).toHaveBeenCalledTimes(1);
+  expect(document.querySelector(".gmap")).toBeNull();
+  expect(svg()?.classList.contains("map--overlay")).toBe(false);
+  expect(document.querySelector(".map__bg")).not.toBeNull();
+});
+
+const missingToken: BaseMapFactory = () => {
+  throw new MissingMapToken("--color-map-land-built");
+};
+
+test("planning#197 a missing map token draws the schematic alone, with no message from the error", () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  render(withMaps(state({ baseMap: missingToken }), <MapLayer overlay={NO_OVERLAY} />));
+  expect(document.querySelector(".map__bg")).not.toBeNull();
+  expect(document.querySelector(".gmap")).toBeNull();
+  expect(document.body.textContent).not.toContain("--color-map");
+  vi.restoreAllMocks();
+});
+
+test("planning#197 AC2 a map interaction asks for Google only on a route that opts in", () => {
+  const load = vi.fn<() => void>();
+  const view = render(withMaps(state({ status: "idle", load }), <MapLayer overlay={NO_OVERLAY} />));
+  fireEvent.pointerDown(map(), { button: 0, pointerId: 1 });
+  fireEvent.keyDown(map(), { key: "ArrowUp" });
+  expect(load).not.toHaveBeenCalled();
+  view.rerender(
+    withMaps(state({ status: "idle", load }), <MapLayer overlay={NO_OVERLAY} loadsOnInteraction />),
+  );
+  fireEvent.keyDown(map(), { key: "Tab" });
+  expect(load).not.toHaveBeenCalled();
+  fireEvent.keyDown(map(), { key: "ArrowUp" });
+  expect(load).toHaveBeenCalledWith();
+  load.mockClear();
+  fireEvent.wheel(map(), { deltaY: 100 });
+  fireEvent.pointerDown(map(), { button: 0, pointerId: 2 });
+  for (const name of ["Zoom in", "Zoom out", "Show whole line"])
+    fireEvent.click(document.querySelector(`[aria-label="${name}"]`) ?? map());
+  expect(load).toHaveBeenCalledTimes(5);
+});
+
+/** Renders the map over a fake base map that has reported idle. */
+function overBase(handle: BaseMap) {
+  let ready: (() => void) | null = null;
+  const factory: BaseMapFactory = (_element, _theme, onReady) => {
+    ready = onReady;
+    return handle;
+  };
+  const view = render(withMaps(state({ baseMap: factory }), <MapLayer overlay={NO_OVERLAY} />));
+  act(() => ready?.());
+  return view;
+}
+
+test("planning#197 AC8 every map key and button moves Google's camera; other keys stay the browser's", () => {
+  const handle = fakeHandle();
+  overBase(handle);
+  for (const key of ["=", "-", "_", "ArrowDown"]) fireEvent.keyDown(map(), { key });
+  expect(handle.zoomBy.mock.calls).toEqual([[1], [-1], [-1]]);
+  expect(handle.panBy).toHaveBeenCalledWith(0, 60);
+  expect(fireEvent.keyDown(map(), { key: "x" })).toBe(true);
+  expect(fireEvent.keyDown(map(), { key: "ArrowLeft", ctrlKey: true })).toBe(true);
+  fireEvent.click(document.querySelector('[aria-label="Zoom in"]') ?? map());
+  fireEvent.click(document.querySelector('[aria-label="Zoom out"]') ?? map());
+  fireEvent.click(document.querySelector('[aria-label="Show whole line"]') ?? map());
+  expect(handle.zoomBy.mock.calls.slice(3)).toEqual([[1], [-1]]);
+  expect(handle.fit).toHaveBeenCalledWith();
+});
+
+test("planning#197 every station name is drawn from one Google level past the fit", () => {
+  // Far apart, so no label collides with another and each is drawn.
+  const handle = { ...fakeHandle(100_000), zoom: () => 14 };
+  overBase(handle);
+  act(() => handle.draw());
+  expect(document.querySelectorAll(".map__label, .map__pill-text")).toHaveLength(16);
+});
+
+test("planning#197 a mark Google cannot place leaves the schematic, and a position it cannot place is drawn schematic", () => {
+  const blind = { ...fakeHandle(), project: () => null, zoom: () => null };
+  const view = overBase(blind);
+  expect(map().classList.contains("map--overlay")).toBe(false);
+  view.unmount();
+  // Stations placed, the (synthetic) position not: it falls back to the schematic projection.
+  const partial = fakeHandle();
+  const placeOnlyNorth: BaseMap["project"] = (c) => (c.lat < 0 ? null : partial.project(c));
+  let ready: (() => void) | null = null;
+  const factory: BaseMapFactory = (_element, _theme, onReady) => {
+    ready = onReady;
+    return { ...partial, project: placeOnlyNorth };
+  };
+  render(
+    withMaps(
+      state({ baseMap: factory }),
+      <MapLayer overlay={{ ...NO_OVERLAY, position: { lat: -1.5, lng: 2.5 } }} />,
+    ),
+  );
+  act(() => ready?.());
+  expect(map().classList.contains("map--overlay")).toBe(true);
+  expect(document.querySelector(".map__me")).not.toBeNull();
+});
+
+test("planning#197 Google answering after the map layer is gone changes nothing", () => {
+  let ready: (() => void) | null = null;
+  const handle = fakeHandle();
+  const factory: BaseMapFactory = (_element, _theme, onReady) => {
+    ready = onReady;
+    return handle;
+  };
+  const view = render(withMaps(state({ baseMap: factory }), <MapLayer overlay={NO_OVERLAY} />));
+  view.unmount();
+  expect(() => act(() => ready?.())).not.toThrow();
+  expect(handle.destroy).toHaveBeenCalledTimes(1);
+});
+
+test("planning#197 AC4 under System the OS preference picks the theme the map is made in", () => {
+  const original = window.matchMedia;
+  let dark = true;
+  const lists: EventTarget[] = [];
+  const media = (query: string): MediaQueryList => {
+    const list = Object.assign(new EventTarget(), {
+      matches: query.includes("dark") && dark,
+      media: query,
+      onchange: null,
+      addListener() {},
+      removeListener() {},
+    });
+    lists.push(list);
+    return list;
+  };
+  window.matchMedia = media;
+  try {
+    const handle = fakeHandle();
+    const factory = vi.fn<BaseMapFactory>((_element, _theme, onReady) => {
+      queueMicrotask(onReady);
+      return handle;
+    });
+    render(withMaps(state({ baseMap: factory }), <MapLayer overlay={NO_OVERLAY} />));
+    expect(factory.mock.calls[0]?.[1]).toBe("dark");
+    dark = false;
+    act(() => {
+      for (const list of lists) list.dispatchEvent(new Event("change"));
+    });
+    expect(factory).toHaveBeenCalledTimes(1);
+  } finally {
+    window.matchMedia = original;
+  }
+});

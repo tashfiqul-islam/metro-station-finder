@@ -38,6 +38,52 @@ export interface RouteService {
   readonly walk: (origin: Coordinate, destination: Coordinate) => Promise<WalkingRoute>;
 }
 
+/** The theme the base map is drawn in. */
+export type MapTheme = "light" | "dark";
+
+/** A point in CSS pixels from the top left of the viewport. */
+export interface ViewportPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+/**
+ * The Google base map as the shell sees it (planning#197, ADR-0030): plain TypeScript, nothing Google-shaped. The
+ * shell draws its own SVG marks over it with `project`, redrawn on each `subscribe` call (the `OverlayView` draw).
+ */
+export interface BaseMap {
+  /** Where a coordinate is on screen now; null until Google has a projection. */
+  readonly project: (coordinate: Coordinate) => ViewportPoint | null;
+  /** Google's zoom level; null until the map has one. */
+  readonly zoom: () => number | null;
+  /** Calls `listener` after each change of the view; returns the unsubscribe. */
+  readonly subscribe: (listener: () => void) => () => void;
+  /**
+   * Restyles the map for `theme` with `setOptions({ styles })` only, the colours read from the tokens again. Never a
+   * new map (each one is a billable map load). The same theme again does nothing.
+   */
+  readonly setTheme: (theme: MapTheme) => void;
+  /** Moves the centre by screen pixels (the arrow keys). */
+  readonly panBy: (dx: number, dy: number) => void;
+  /** Zooms in (+1) or out (-1) one level. */
+  readonly zoomBy: (levels: number) => void;
+  /** Fits the whole line inside the map frame (the element's parent). */
+  readonly fit: () => void;
+  /** Detaches the marks layer and every listener. */
+  readonly destroy: () => void;
+}
+
+/**
+ * Draws the base map into `element` (the shell's `.gmap`) in `theme`; `onReady` runs once, after Google first reports
+ * idle. Returns null when the map could not be made: the provider is then unavailable and the schematic is drawn.
+ * Throws `MissingMapToken` when a map token is not defined (a visible failure, never a guessed colour).
+ */
+export type BaseMapFactory = (
+  element: HTMLElement,
+  theme: MapTheme,
+  onReady: () => void,
+) => BaseMap | null;
+
 /**
  * What a feature reads under `MapsProvider` (one, above every screen). Nothing loads until something asks (METRO-114): `idle` is
  * "not asked yet", `load()` asks (idempotent, a no-op without a key), `unavailable` is a missing key or a load
@@ -49,8 +95,10 @@ export interface MapsState {
   readonly routes: RouteService | null;
   /** Null until the places library is ready. */
   readonly places: PlaceSearchService | null;
-  /** Asks for the Maps libraries (the first search that needs places, or the first walking route). */
+  /** Asks for the Maps libraries (the first search focus, the first route, or the first map interaction). */
   readonly load: () => void;
+  /** Present once the `maps` library is ready (planning#197); absent before, and whenever Maps is unavailable. */
+  readonly baseMap?: BaseMapFactory;
 }
 
 function noop(): void {}

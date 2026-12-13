@@ -30,6 +30,12 @@ const fakeLibraries = {
       ),
     },
   },
+  maps: {
+    Map: vi.fn<(element: HTMLElement, options: unknown) => never>(() => {
+      throw new Error("secret key=abc");
+    }),
+    OverlayView: vi.fn<() => object>(),
+  },
 };
 
 beforeEach(() => {
@@ -49,4 +55,15 @@ test("METRO-177 loadMaps loads the libraries with the key and wraps them in the 
     distance: 1234,
     durationSeconds: 900,
   });
+});
+
+test("planning#197 loadMaps binds the maps library to the base map maker", async () => {
+  const { makeMap } = await loadMaps("fake-key-for-tests");
+  const element = document.createElement("div");
+  // This fake's Map constructor throws, so no map is made; the library reached it with the element.
+  expect(makeMap(element, "light", vi.fn<() => void>(), () => "#000000")).toBeNull();
+  expect(fakeLibraries.maps.Map).toHaveBeenCalledWith(
+    element,
+    expect.objectContaining({ colorScheme: "LIGHT" }),
+  );
 });

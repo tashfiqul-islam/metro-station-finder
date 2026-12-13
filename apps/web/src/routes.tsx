@@ -50,6 +50,11 @@ export interface AppRoute {
   readonly nav?: RouteNav;
   /** Whether this route takes the query string; a refused one is dropped from the URL. */
   readonly accepts: (search: string) => boolean;
+  /**
+   * True when an interaction with the map on this screen may load the Google base map (ADR-0009 amendment 3,
+   * planning#197). Left out, it never does: the Fare page must never load Google.
+   */
+  readonly mapLoadsGoogle?: true;
   readonly load: FeatureLoader<RouteProps>;
 }
 
@@ -85,6 +90,7 @@ interface RouteSpec<S extends ParamSpec> {
   readonly nav?: RouteNav;
   /** The query parameters the screen takes, by name. */
   readonly params: S;
+  readonly mapLoadsGoogle?: true;
   readonly load: FeatureLoader<ScreenProps<ParamValues<S>>>;
 }
 
@@ -94,12 +100,14 @@ export function defineRoute<S extends ParamSpec>({
   title,
   nav,
   params,
+  mapLoadsGoogle,
   load,
 }: RouteSpec<S>): AppRoute {
   return {
     path,
     title,
     ...(nav === undefined ? {} : { nav }),
+    ...(mapLoadsGoogle === undefined ? {} : { mapLoadsGoogle }),
     accepts: (search) => parseSearch(params, search) !== null,
     load: async () => {
       const { default: Screen } = await load();
@@ -121,6 +129,7 @@ export const routes: RouteTable = [
     title: "Nearest Metro station",
     nav: { label: "Nearby", icon: locate },
     params: {},
+    mapLoadsGoogle: true,
     load: () => import("./features/nearby/Nearby"),
   }),
   defineRoute({

@@ -14,9 +14,16 @@
 /* Production: Google Maps is the base (.gmap), styled by the map style, and this SVG is a transparent overlay of our own
    marks (.map--overlay) positioned through the OverlayView projection. Only stations take pointer events there.
    Fallback (Google failed or offline): the same SVG draws the whole schematic and handles its own pan and zoom. */
+/* The base map fills the whole map slot (the viewport: .app is fixed at inset 0), not just the frame it sits in,
+   so Google's tiles reach behind the panels; the frame is its camera padding (base-map.ts). It stays hidden until
+   Google first reports idle, so the schematic is replaced only by a painted map. */
 .gmap {
-  position: absolute;
+  position: fixed;
   inset: 0;
+  background: var(--color-map-bg);
+}
+.gmap:not([data-ready]) {
+  visibility: hidden;
 }
 .map--overlay {
   position: absolute;

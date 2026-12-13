@@ -1,10 +1,13 @@
 import type { Coordinate, StationId } from "@metro/core";
-import type { ReactElement } from "react";
+import { useEffect, useState } from "react";
+import type { ReactElement, RefObject } from "react";
 
+import type { BaseMap } from "../../adapters/maps/context";
 import { Icon } from "../../icons/Icon";
 import { maximize } from "../../icons/shapes/maximize";
 import { minus } from "../../icons/shapes/minus";
 import { plus } from "../../icons/shapes/plus";
+import { mounted } from "../mounted";
 import { mapCopy } from "./copy";
 import { layoutLabels } from "./labels";
 import { lineStops, project, round1 } from "./projection";
@@ -23,12 +26,56 @@ export interface LineMapProps {
   readonly walk?: readonly Coordinate[];
   /** A trip between two stations; the stretch between them is drawn over the dimmed line. */
   readonly trip?: { readonly from: StationId; readonly to: StationId };
+  /** The Google base map once it has painted (planning#197): the marks are then drawn over it. */
+  readonly base?: BaseMap | null;
+  /** The first interaction with the schematic may load the base map (ADR-0009 amendment 3). */
+  readonly onInteract?: () => void;
 }
 
 const NONE: readonly StationId[] = [];
 const STOPS = lineStops();
 const FIRST = STOPS[0];
 const LAST = STOPS[STOPS.length - 1];
+/** Google zoom from which every station name is drawn: one level past the fit of the whole line. */
+const BASE_LABELS_ZOOM = 13;
+
+/** The overlay at one Google draw: a coordinate in the svg's own pixels (null without a projection), and the zoom. */
+interface Frame {
+  readonly place: (coordinate: Coordinate) => Point | null;
+  readonly zoom: number;
+}
+
+/** Re-reads the overlay's frame on each Google draw, so the marks follow the camera. */
+function useFrame(base: BaseMap | null, svg: RefObject<SVGSVGElement | null>): Frame | null {
+  const [frame, setFrame] = useState<Frame | null>(null);
+  useEffect(() => {
+    if (base === null) return () => {};
+    const redraw = (): void => {
+      const { left, top } = mounted(svg).getBoundingClientRect();
+      setFrame({
+        place: (coordinate) => {
+          const at = base.project(coordinate);
+          return at === null ? null : { x: at.x - left, y: at.y - top };
+        },
+        zoom: base.zoom() ?? 0,
+      });
+    };
+    redraw();
+    return base.subscribe(redraw);
+  }, [base, svg]);
+  return base === null ? null : frame;
+}
+
+/** The stops placed over the base map, or null while one cannot be placed (the schematic is drawn then). */
+function overStops(frame: Frame): readonly LineStop[] | null {
+  const placed: LineStop[] = [];
+  for (const stop of STOPS) {
+    const at = frame.place(stop.coordinate);
+    if (at === null) return null;
+    placed.push({ ...stop, ...at });
+  }
+  return placed;
+}
 
 const points = (list: readonly Point[]): string =>
   list.map((p) => `${round1(p.x)},${round1(p.y)}`).join(" ");
@@ -44,12 +91,12 @@ function nameOf(id: StationId): string {
   return STOPS.find((stop) => stop.id === id)?.name ?? "";
 }
 
-function tripStops(trip: LineMapProps["trip"]): readonly LineStop[] {
+function tripStops(stops: readonly LineStop[], trip: LineMapProps["trip"]): readonly LineStop[] {
   if (trip === undefined) return [];
-  const a = STOPS.findIndex((stop) => stop.id === trip.from);
-  const b = STOPS.findIndex((stop) => stop.id === trip.to);
+  const a = stops.findIndex((stop) => stop.id === trip.from);
+  const b = stops.findIndex((stop) => stop.id === trip.to);
   if (a < 0 || b < 0) return [];
-  return STOPS.slice(Math.min(a, b), Math.max(a, b) + 1);
+  return stops.slice(Math.min(a, b), Math.max(a, b) + 1);
 }
 
 /**
@@ -59,16 +106,46 @@ function tripStops(trip: LineMapProps["trip"]): readonly LineStop[] {
  *
  * The svg is `role="application"` (named by its title, described by its desc) because it is a keyboard
  * stop that pans and zooms (`use-map-view.ts`, `view.ts`); the station list beside it is the text equivalent.
+ *
+ * Over the Google base map (planning#197, ADR-0030) the same svg is a transparent overlay (`map--overlay`, no
+ * background or dot grid) whose view box is its own pixels: every mark is placed through `base.project` (the
+ * `OverlayView` projection) and redrawn on each Google draw. The keyboard model is unchanged.
  */
-export function LineMap({ highlighted = NONE, position, walk, trip }: LineMapProps): ReactElement {
+export function LineMap({
+  highlighted = NONE,
+  position,
+  walk,
+  trip,
+  base = null,
+  onInteract,
+}: LineMapProps): ReactElement {
   if (FIRST === undefined || LAST === undefined) throw new Error("The station dataset is empty");
-  const { view, unit, svg, handlers, zoomIn, zoomOut, fit } = useMapView();
-  const labels = layoutLabels(STOPS, highlighted, view.zoom >= LABELS_ZOOM, unit);
+  const {
+    view,
+    unit: schematicUnit,
+    size,
+    svg,
+    handlers,
+    zoomIn,
+    zoomOut,
+    fit,
+  } = useMapView(base, onInteract);
+  const frame = useFrame(base, svg);
+  const over = frame === null ? null : overStops(frame);
+  const stops = over === null ? STOPS : over;
+  const place = (coordinate: Coordinate): Point =>
+    (over === null || frame === null ? null : frame.place(coordinate)) ?? project(coordinate);
+  const unit = over === null ? schematicUnit : 1;
+  const allLabels =
+    over === null || frame === null ? view.zoom >= LABELS_ZOOM : frame.zoom >= BASE_LABELS_ZOOM;
+  const labels = layoutLabels(stops, highlighted, allLabels, unit);
   const marked = new Set<StationId>(highlighted);
-  const stretch = tripStops(trip);
-  const user = position === undefined ? null : project(position);
-  const path = walk === undefined || walk.length < 2 ? null : walk.map((c) => project(c));
-  const all = points(STOPS);
+  const stretch = tripStops(stops, trip);
+  const user = position === undefined ? null : place(position);
+  const path = walk === undefined || walk.length < 2 ? null : walk.map((c) => place(c));
+  const all = points(stops);
+  const head = place(FIRST.coordinate);
+  const tail = place(LAST.coordinate);
   const description = mapCopy.describe({
     stations: STOPS.length,
     first: FIRST.name,
@@ -85,9 +162,9 @@ export function LineMap({ highlighted = NONE, position, walk, trip }: LineMapPro
   return (
     <section className="line-map" aria-label={mapCopy.region}>
       <svg
-        className="map"
+        className={over === null ? "map" : "map map--overlay"}
         ref={svg}
-        viewBox={viewBoxOf(view)}
+        viewBox={over === null ? viewBoxOf(view) : `0 0 ${size.width} ${size.height}`}
         preserveAspectRatio="xMidYMid meet"
         role="application"
         aria-labelledby="map-title"
@@ -103,10 +180,10 @@ export function LineMap({ highlighted = NONE, position, walk, trip }: LineMapPro
           <linearGradient
             id="map-line"
             gradientUnits="userSpaceOnUse"
-            x1={round1(FIRST.x)}
-            y1={round1(FIRST.y)}
-            x2={round1(LAST.x)}
-            y2={round1(LAST.y)}
+            x1={round1(head.x)}
+            y1={round1(head.y)}
+            x2={round1(tail.x)}
+            y2={round1(tail.y)}
           >
             <stop offset="0" className="map__stop-a" />
             <stop offset="1" className="map__stop-b" />
@@ -115,8 +192,12 @@ export function LineMap({ highlighted = NONE, position, walk, trip }: LineMapPro
             <circle className="map__dot" cx="9" cy="9" r="0.9" />
           </pattern>
         </defs>
-        <rect className="map__bg" x="-3000" y="-3000" width="6710" height="7055" />
-        <rect x="-600" y="-600" width="1910" height="2255" fill="url(#map-dots)" />
+        {over === null ? (
+          <>
+            <rect className="map__bg" x="-3000" y="-3000" width="6710" height="7055" />
+            <rect x="-600" y="-600" width="1910" height="2255" fill="url(#map-dots)" />
+          </>
+        ) : null}
         <polyline
           className="map__shadow"
           points={all}
@@ -167,7 +248,7 @@ export function LineMap({ highlighted = NONE, position, walk, trip }: LineMapPro
             <circle className="map__me" r="8" strokeWidth="3" />
           </g>
         )}
-        {STOPS.map((stop) => (
+        {stops.map((stop) => (
           <g key={stop.id} transform={placeAt(stop, unit)}>
             {marked.has(stop.id) ? (
               <>
@@ -179,7 +260,7 @@ export function LineMap({ highlighted = NONE, position, walk, trip }: LineMapPro
             )}
           </g>
         ))}
-        {STOPS.map((stop) => {
+        {stops.map((stop) => {
           const label = labels.get(stop.id);
           if (label === undefined) return null;
           return (

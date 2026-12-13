@@ -421,7 +421,11 @@ export function PlaceSearch({
           value={text}
           onChange={onChange}
           onKeyDown={onKeyDown}
-          onFocus={hold.cancelClose}
+          onFocus={() => {
+            hold.cancelClose();
+            // The first focus of the search field loads Google (ADR-0009 amendment 3); idempotent.
+            load();
+          }}
           onBlur={() => {
             if (hold.isPressed()) {
               hold.closeWhenReleased();

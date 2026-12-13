@@ -41,10 +41,16 @@ const PLACEMENT: Readonly<Record<string, Placement>> = {
   "bangladesh-secretariat": "below",
 };
 
-function stop(station: Station, index: number, last: number): LineStop {
+/** A stop with its coordinate, so it can also be placed over the Google base map (planning#197). */
+export interface MapStop extends LineStop {
+  readonly coordinate: Coordinate;
+}
+
+function stop(station: Station, index: number, last: number): MapStop {
   return {
     id: station.id,
     name: station.name,
+    coordinate: station.coordinate,
     ...project(station.coordinate),
     terminus: index === 0 || index === last,
     placement: PLACEMENT[station.id] ?? "right",
@@ -52,7 +58,7 @@ function stop(station: Station, index: number, last: number): LineStop {
 }
 
 /** The line's stops in order, projected from the core dataset (no copied coordinates). */
-export function lineStops(): readonly LineStop[] {
+export function lineStops(): readonly MapStop[] {
   const { stations } = baselineDataset;
   return stations.map((station, index) => stop(station, index, stations.length - 1));
 }

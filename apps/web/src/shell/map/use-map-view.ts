@@ -1,7 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
 
-import { FIT, ZOOM_STEP, keyView, panPx, toMap, unitsPerPixel, wheelPixels, zoomBy } from "./view";
+import type { BaseMap } from "../../adapters/maps/context";
+import {
+  ARROW,
+  FIT,
+  KEY_PAN_PX,
+  ZOOM_STEP,
+  keyView,
+  panPx,
+  toMap,
+  unitsPerPixel,
+  wheelPixels,
+  zoomBy,
+} from "./view";
 import type { View } from "./view";
 
 /** Wheel zoom: one 100-pixel notch is about 22 percent. */
@@ -12,13 +24,28 @@ interface Touch {
   readonly y: number;
 }
 
+/** One of the map's own keys over the base map: true when the key was ours. */
+function baseKey(base: BaseMap, key: string): boolean {
+  const arrow = ARROW[key];
+  if (arrow !== undefined) base.panBy(arrow[0] * KEY_PAN_PX, arrow[1] * KEY_PAN_PX);
+  else if (key === "+" || key === "=") base.zoomBy(1);
+  else if (key === "-" || key === "_") base.zoomBy(-1);
+  else if (key === "0") base.fit();
+  else return false;
+  return true;
+}
+
 /**
  * The zoom and pan of the map as state (METRO-111). Every change is applied at once: the view box attribute is
  * set from state with no animation, so reduced motion is honoured by construction. Pointer drag pans, two
  * pointers pinch, the wheel zooms around the pointer, and the keys are the ones in the handoff's interactions
  * (arrows pan 60 px, plus and minus zoom, 0 shows the whole line). Nothing here reads or sends a position.
+ *
+ * Over the Google base map (planning#197) the same keys and buttons move Google's camera instead, and pointer, wheel
+ * and pinch reach Google directly (the overlay takes no pointer events). `onInteract` runs on each interaction with
+ * the schematic (a press, the wheel, one of our keys, a button): the first map interaction may load the base map.
  */
-export function useMapView() {
+export function useMapView(base: BaseMap | null = null, onInteract?: () => void) {
   const [view, setView] = useState<View>(FIT);
   const svg = useRef<SVGSVGElement>(null);
   const pointers = useRef(new Map<number, Touch>());
@@ -58,6 +85,7 @@ export function useMapView() {
       // WCAG 1.4.4 Resize Text keeps working over the map.
       if (event.ctrlKey || event.metaKey) return;
       event.preventDefault();
+      onInteract?.();
       const rect = element.getBoundingClientRect();
       const pixels = wheelPixels(event.deltaY, event.deltaMode, rect.height);
       setView((current) =>
@@ -71,11 +99,12 @@ export function useMapView() {
     // Not a React prop: React registers wheel listeners as passive, and a passive listener cannot stop the page.
     element.addEventListener("wheel", onWheel, { passive: false });
     return () => element.removeEventListener("wheel", onWheel);
-  }, []);
+  }, [onInteract]);
 
   function down(event: PointerEvent<SVGSVGElement>): void {
     // Primary button only; Ctrl with a mouse button is a context click on a Mac, not a drag.
     if (event.button !== 0 || (event.pointerType === "mouse" && event.ctrlKey)) return;
+    onInteract?.();
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
     } catch {
@@ -119,9 +148,14 @@ export function useMapView() {
 
   function key(event: KeyboardEvent<SVGSVGElement>): void {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (base !== null) {
+      if (baseKey(base, event.key)) event.preventDefault();
+      return;
+    }
     const next = keyView(view, event.key, event.currentTarget.getBoundingClientRect());
     if (next === null) return;
     event.preventDefault();
+    onInteract?.();
     setView(next);
   }
 
@@ -138,8 +172,22 @@ export function useMapView() {
       onLostPointerCapture: release,
       onKeyDown: key,
     },
-    zoomIn: () => setView((current) => zoomBy(current, ZOOM_STEP)),
-    zoomOut: () => setView((current) => zoomBy(current, 1 / ZOOM_STEP)),
-    fit: () => setView(FIT),
+    /** Width and height of the map's box in whole pixels (the overlay's view box). */
+    size,
+    zoomIn: () => {
+      if (base !== null) return base.zoomBy(1);
+      onInteract?.();
+      return setView((current) => zoomBy(current, ZOOM_STEP));
+    },
+    zoomOut: () => {
+      if (base !== null) return base.zoomBy(-1);
+      onInteract?.();
+      return setView((current) => zoomBy(current, 1 / ZOOM_STEP));
+    },
+    fit: () => {
+      if (base !== null) return base.fit();
+      onInteract?.();
+      return setView(FIT);
+    },
   };
 }
