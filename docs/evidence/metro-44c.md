@@ -83,3 +83,7 @@ Correction to the note above (2026-11-08, after review): the equalisation of the
 ## Update 2026-11-08: the entry check is replaced by the first-visit check (METRO-104)
 
 The interim entry budget above no longer exists. `bun run bundle:check` now applies the unchanged 250,000 raw / 80,000 gzip limits to the first-visit set computed from the Vite manifest (the `index.html` entry, its static `imports` closure and their `css`, lazy chunks excluded), and a separate ceiling of 400,000 / 125,000 to all emitted JS and CSS. It prints `First-visit JS/CSS:` and `All JS/CSS:` lines and marks each file `first-visit` or `lazy`. The first-visit check subsumes the entry check, because the entry is part of the set. `web-vitals` is now a lazy chunk. Numbers with commits: [METRO-104 evidence](metro-104.md); decision: [ADR-0020](../adr/0020-first-visit-budget-and-lazy-features.md). The "Entry-chunk budget" section and the notes above stay as history. The lab LCP and CLS reading in this document is unchanged.
+
+## Update 2026-12-13: the lab spec runs alone (METRO-128)
+
+The lab spec no longer shares a run with the other journeys: it is the `vitals-lab` Playwright project, run on one worker in its own invocation after the Chromium smoke. The budgets in this document are unchanged. See [METRO-128 evidence](metro-128.md).
