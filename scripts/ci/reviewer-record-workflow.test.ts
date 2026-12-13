@@ -120,6 +120,19 @@ test("METRO-36 an oversized body fails with a clear message before the body is p
   expect(String(guard["run"])).toContain("exit 1");
 });
 
+test("METRO-201 the data source check is a step before the reviewer check and takes no body or token", () => {
+  const { steps } = parsed();
+  const source = steps.findIndex((step) => step["run"] === "node scripts/ci/data-source.ts");
+  const guard = steps.findIndex(
+    (step) => step["name"] === "Reject a body too large to pass safely",
+  );
+  const check = steps.findIndex((step) => step["run"] === "node scripts/ci/reviewer-record.ts");
+  expect(source).toBeGreaterThan(guard);
+  expect(source).toBeLessThan(check);
+  expect(steps[source]?.["env"]).toBeUndefined();
+  expect(steps[source]?.["if"]).toBeUndefined();
+});
+
 test("METRO-36 the Quality workflow no longer carries the reviewer job or the edited trigger", () => {
   const quality = readFileSync(".github/workflows/quality.yml", "utf8");
   expect(quality).not.toMatch(/reviewer|\breview:|\bedited\b/iu);
