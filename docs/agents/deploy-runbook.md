@@ -38,6 +38,7 @@ Never put the token in a repository secret, a file, an issue or a chat. Rotate i
 
 ```powershell
 mise exec -- bun run bootstrap
+$env:METRO_REQUIRE_MAPS_KEY = "1"     # fail the build without a Maps key (step 10); the key comes from your root .env
 mise exec -- bun run build
 mise exec -- bunx wrangler deploy --config apps/web/dist/metro_scaffold/wrangler.json --name metro-scaffold
 ```
@@ -96,7 +97,7 @@ Create the tag only on a commit that is already merged to `main`: the first step
 
 The lineage check accepts any commit that is an ancestor of `main`, so a tag on an older, already merged commit would deploy that older reviewed code. That is accepted. On the approval prompt, verify that the tag points at the commit you intend to ship (compare the commit SHA shown with the tag's commit and with the `main` commit you mean to release) before approving.
 
-Approve the `production` prompt after checking the ref and commit. The job: checks that the token is active with more than 14 days left (METRO-174; `scripts/release/cloudflare-token-check.ts`, before the build and any upload); records the serving version; uploads the new version; stages it at 0 percent; smokes it through a version override; moves it to 100 percent; smokes; soaks 120 seconds; smokes again. Any failure runs `wrangler rollback` to the recorded version and smokes that. On a tag run a green deploy is what lets the owner publish that tag's release ([workflow](workflow.md#releases)).
+Approve the `production` prompt after checking the ref and commit. The job: checks that the token is active with more than 14 days left (METRO-174; `scripts/release/cloudflare-token-check.ts`, before the build and any upload); records the serving version; uploads the new version; stages it at 0 percent; smokes it through a version override; moves it to 100 percent; smokes (each smoke also fails unless the served bundle holds a Maps key, step 10); soaks 120 seconds; smokes again. Any failure runs `wrangler rollback` to the recorded version and smokes that. On a tag run a green deploy is what lets the owner publish that tag's release ([workflow](workflow.md#releases)).
 
 Queued runs: the workflow uses the concurrency group `production-deploy` with `cancel-in-progress: false`, so a running deploy is never cancelled by a newer one. GitHub still keeps only one _pending_ run per group and replaces an older pending run with a newer one, so a queued tag deploy can be dropped when a second run is queued behind it. After pushing a tag, open the Actions tab; if the run for your tag is missing or cancelled, re-run it (or dispatch again from `main`). Never queue two deploys at once.
 
@@ -186,3 +187,27 @@ C. It blocks the encoded path (the caveat). Same command with `/api/%76itals`; e
 ```
 
 Rollback: in the same dashboard page disable or delete the rule. Nothing else depends on it.
+
+## 10. Maps key for deploy builds (planning#173, owner only)
+
+The Maps key is baked into the bundle at build time as `VITE_GOOGLE_MAPS_API_KEY` ([ADR-0009](../adr/0009-maps-provider-design.md)). It is public once built; its safety is the referrer and API restrictions set on it in Google, never secrecy. Each deploy build reads the secret of its own GitHub environment and passes it to the build step only (never workflow or job `env`, never a repository secret):
+
+| Build                                                                                    | Environment  | Secret name                | Key                                                                                                                                                        |
+| ---------------------------------------------------------------------------------------- | ------------ | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Production deploy (`production-deploy.yml`, step "Build with the default configuration") | `production` | `VITE_GOOGLE_MAPS_API_KEY` | production key: referrers `https://metro-station-finder.com/*` and `https://www.metro-station-finder.com/*`; Maps JavaScript, Places (New) and Routes only |
+| Preview (`quality.yml`, job `preview`, step "Build the preview environment")             | `preview`    | `GOOGLE_MAPS_API_KEY`      | the dev key                                                                                                                                                |
+
+```powershell
+gh secret set VITE_GOOGLE_MAPS_API_KEY --env production --repo $R      # paste the value at the prompt
+gh secret set GOOGLE_MAPS_API_KEY --env preview --repo $R              # paste the value at the prompt
+gh secret list --env production --repo $R                              # read-only: names and dates, never values
+gh secret list --env preview --repo $R
+```
+
+Rotate = replace the environment secret with the same command, then rebuild: a production key change takes effect with the next deploy (push a new stable tag or dispatch from `main`), a preview key change with the next push to a pull request. Revoke the old key in the Google console only after the new deploy's smoke is green. Create keys and set restrictions in the Google console yourself; an agent never does.
+
+Fail closed (both layers need the secret to exist):
+
+- The deploy build steps set `METRO_REQUIRE_MAPS_KEY=1`. With it, `vite build` fails when the key is missing or blank (`scripts/build/maps-key.ts`). Without it (the Quality build, `bun run smoke`, local builds) a missing key stays allowed, because those builds have none. The Cloudflare token is never in the build step; the Maps key is never in a Wrangler step.
+- `node scripts/release/production.ts smoke` loads the page's `/assets/*.js` entry scripts and fails unless one holds a string shaped like a Google API key (`AIza` and 35 URL-safe characters). It never prints the key or any script text. A key of another shape would fail it; update the pattern in `scripts/release/preview.ts` if Google changes the format.
+- A missing secret reaches the build as an empty string, so the build fails before any upload (Context7-verified against docs.github.com, 2026-12-13: an unset secret expands to an empty string). The preview deploy is a same-repository, non-bot pull request job (ADR-0006, METRO-47), so a fork run never gets the `preview` secrets; the job is outside the required aggregate, so a missing preview key does not block merges.

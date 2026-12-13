@@ -4,6 +4,7 @@ import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { build, defineConfig } from "vite";
 
 import { BROWSER_TARGETS } from "../../scripts/build/browser-targets.ts";
+import { mapsKeyPlugin, REQUIRE_MAPS_KEY_FLAG } from "../../scripts/build/maps-key.ts";
 import { reactCompilerGate } from "../../scripts/build/react-compiler-gate.ts";
 import { siteOriginPlugin } from "../../scripts/build/site-origin.ts";
 import { serviceWorkerPlugin, type WorkerConfig } from "../../scripts/build/sw-plugin.ts";
@@ -49,6 +50,8 @@ export default defineConfig({
     react(),
     babel({ presets: [reactCompilerPreset(compilerGate.options)] }),
     compilerGate.plugin,
+    // planning#173: the preview and production build steps set the flag, and then a missing key fails the build.
+    mapsKeyPlugin(process.env[REQUIRE_MAPS_KEY_FLAG] === "1"),
     cloudflare({ configPath: "../api/wrangler.jsonc" }),
     // METRO_SW_KILL=1 builds the worker that removes itself and its caches (the kill switch, ADR-0023).
     serviceWorkerPlugin({ bundle: bundleWorker, kill: process.env["METRO_SW_KILL"] === "1" }),

@@ -413,8 +413,8 @@ export async function runProductionCli(
       const origin = productionOrigin(first);
       const options =
         third === undefined
-          ? smokeOptions
-          : { ...smokeOptions, headers: versionOverrideHeader(third) };
+          ? { ...smokeOptions, mapsKey: true }
+          : { ...smokeOptions, mapsKey: true, headers: versionOverrideHeader(third) };
       await smokePreview(
         origin,
         second === undefined || second === "" ? undefined : second,

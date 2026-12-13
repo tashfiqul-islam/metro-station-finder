@@ -255,14 +255,31 @@ function isReviewedTokenCheck(step: Record<string, unknown>): boolean {
   );
 }
 
-/** Steps that run Node or Bun and receive a secret, except the one reviewed token check. */
+/**
+ * The one reviewed build step (planning#173): exactly the build command with the Maps key and the flag. The key
+ * is public once built (referrer-restricted), unlike the Cloudflare token, and the step holds nothing else.
+ */
+function isReviewedBuild(step: Record<string, unknown>): boolean {
+  return (
+    String(step["name"]).startsWith("Build with the default configuration") &&
+    step["run"] === "bun run build" &&
+    JSON.stringify(step["env"]) ===
+      JSON.stringify({
+        VITE_GOOGLE_MAPS_API_KEY: "${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}",
+        METRO_REQUIRE_MAPS_KEY: "1",
+      })
+  );
+}
+
+/** Steps that run Node or Bun and receive a secret, except the reviewed token check and the reviewed build. */
 function unreviewedSecretRunners(steps: Record<string, unknown>[]): Record<string, unknown>[] {
   return steps.filter(
     (step) =>
       typeof step["run"] === "string" &&
       /\b(node|bun)\b/u.test(step["run"]) &&
       JSON.stringify(step["env"] ?? {}).includes("secrets.") &&
-      !isReviewedTokenCheck(step),
+      !isReviewedTokenCheck(step) &&
+      !isReviewedBuild(step),
   );
 }
 
@@ -277,6 +294,7 @@ test("METRO-57 no step that runs Node or Bun ever receives the Cloudflare token"
   // codes, a known status word and the expiry date; never the token or other response text
   // (cloudflare-token-check.ts). Nothing else.
   expect(steps.filter(isReviewedTokenCheck)).toHaveLength(1);
+  expect(steps.filter(isReviewedBuild)).toHaveLength(1);
   expect(unreviewedSecretRunners(steps)).toEqual([]);
   const credentials = stepNamed(steps, "Require the Cloudflare credentials");
   expect(String(credentials["run"])).toContain('test -n "$CLOUDFLARE_API_TOKEN"');
@@ -306,6 +324,22 @@ test("METRO-174 the exemption fails for a same-named step with another command o
     expect(unreviewedSecretRunners(withStep(mutated))).toEqual([mutated]);
   // A second step with the same name is a second step to review, not a second exemption.
   expect(unreviewedSecretRunners([...steps, otherCommand])).toEqual([otherCommand]);
+});
+
+test("planning#173 the build exemption fails for the Cloudflare token or another secret in the build step", () => {
+  const { steps } = job("deploy");
+  const index = steps.indexOf(stepNamed(steps, "Build"));
+  const reviewed = steps[index] ?? {};
+  expect(unreviewedSecretRunners(steps)).toEqual([]);
+  for (const extra of ["CLOUDFLARE_API_TOKEN", "OTHER"]) {
+    const mutated = {
+      ...reviewed,
+      env: { ...record(reviewed["env"], "env"), [extra]: `\${{ secrets.${extra} }}` },
+    };
+    expect(unreviewedSecretRunners(steps.map((step, i) => (i === index ? mutated : step)))).toEqual(
+      [mutated],
+    );
+  }
 });
 
 test("METRO-57 the Wrangler outputs are parsed by steps that hold no secret", () => {

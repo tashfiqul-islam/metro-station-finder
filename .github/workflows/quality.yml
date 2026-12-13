@@ -467,8 +467,13 @@ jobs:
         run: node scripts/release/preview.ts name
       - name: Build the preview environment
         run: bun run build
+        # planning#173: the dev Maps key (secret GOOGLE_MAPS_API_KEY of environment preview) reaches this step
+        # only, under the name the app reads. This job runs same-repository, non-bot pull requests only (the
+        # `if` above); a blank key fails the build.
         env:
           CLOUDFLARE_ENV: preview
+          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          METRO_REQUIRE_MAPS_KEY: "1"
       - name: Deploy the preview Worker
         id: deploy
         env:
