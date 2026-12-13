@@ -21,7 +21,7 @@ Read when: reviewing a committed diff as the independent reviewer, or disposing 
 ## Enforced by
 
 - `scripts/ci/reviewer-record.ts`: fails a PR without a linked, head-bound `Reviewer` record. Fix the body, not the check.
-- `scripts/ci/independent-review.test.ts`: fails if the reviewer definition gains write tools or loses its link to this file.
+- `scripts/ci/independent-review.test.ts`: fails if the reviewer definition gains write tools.
 
 ## Read more
 

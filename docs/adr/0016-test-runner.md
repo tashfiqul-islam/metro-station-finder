@@ -81,7 +81,7 @@ Must be revisited:
 
 ## Confirmation
 
-Today: `scripts/policy/adr.test.ts` checks this ADR's shape. Nothing else enforces the decision until a ticket lands (None, policy). When stages land, the gates are:
+Today nothing enforces the decision until a ticket lands (None, policy). When stages land, the gates are:
 
 - the `vitest.config.ts` thresholds (`perFile: true`, lines, functions, branches; 90 when written, 100 since METRO-126) fail that stage's `check`;
 - `scripts/gates/configuration.ts` and `scripts/policy/test-order.test.ts` fail when `sequence.shuffle` is off or a fixed `seed` is set in a Vitest config (added in ticket 1, so ordering is enforced from the first Vitest file);

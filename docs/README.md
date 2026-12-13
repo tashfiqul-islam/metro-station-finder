@@ -1,6 +1,6 @@
 # Documentation map
 
-Every file under `docs/` has exactly one kind. The Kinds table defines the kinds and the Map table assigns files to them. Machine-checked by `scripts/gates/docs-structure.test.ts`: a docs file with no map row, a map row that matches no file, a map row whose kind is not in the Kinds table, a kind in the Kinds table that no row uses, and task-list items (`- [ ]`) in `docs/specifications/`. Every other "must never contain" entry and every naming rule is advisory and enforced only by review. Method and the full file list: [inventory](evidence/docs-inventory-2026-11.md). Agents start from the root `CLAUDE.md`, which routes to the guides.
+Every file under `docs/` has exactly one kind. The Kinds table defines the kinds and the Map table assigns files to them. The byte-cap check (`scripts/gates/agent-docs-size.ts`) reads the Map to tell a capped guide from an exempt runbook. The rest of this map, every "must never contain" entry and every naming rule is advisory and enforced only by review. Method and the full file list: [inventory](evidence/docs-inventory-2026-11.md). Agents start from the root `CLAUDE.md`, which routes to the guides.
 
 ## Kinds
 
@@ -67,9 +67,9 @@ First cell is a path: a trailing `/` covers a directory, otherwise it is one fil
 
 ## Status vocabulary
 
-- ADR: `Proposed`, `Accepted`, `Rejected`, `Deprecated`, `Superseded by ADR-NNNN` (checked by `scripts/policy/adr.test.ts`). A new ADR is `Accepted` in its own pull request, because merging is the owner's acceptance; `Proposed` only while a separate decision is pending, never with "accepts by merging" wording.
+- ADR: `Proposed`, `Accepted`, `Rejected`, `Deprecated`, `Superseded by ADR-NNNN`. A new ADR is `Accepted` in its own pull request, because merging is the owner's acceptance; `Proposed` only while a separate decision is pending, never with "accepts by merging" wording.
 - Runbooks may open with `Status: plan` until run. Evidence and plans carry a date instead of a status.
-- Content that describes only the legacy baseline carries the `Historical baseline` banner (checked by `scripts/gates/docs-drift.test.ts`).
+- Content that describes only the legacy baseline carries the `Historical baseline` banner.
 - No other status words are enforced; do not invent new ones without extending this section.
 
 ## Guide template and size caps
