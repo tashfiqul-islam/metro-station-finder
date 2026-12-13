@@ -33,6 +33,13 @@ test("planning#171 the client builds for the browser matrix and the Worker keeps
   expect(workers.map(([, environment]) => environment.build.target)).toEqual(["es2026"]);
 });
 
+test("planning#185 the client build injects no modulepreload polyfill (ADR-0031 note), and keeps dependency preloading", () => {
+  const preload = config.environments["client"]?.build.modulePreload;
+  // Only the polyfill is off: dependency preloading itself stays on (`modulePreload: false` would turn it off).
+  expect(preload).not.toBe(false);
+  expect(preload).toMatchObject({ polyfill: false });
+});
+
 test("METRO-182 only the client emits the manifest bundle:check reads; the Worker build has none", () => {
   expect(config.environments["client"]?.build.manifest).toBe(true);
   const workers = Object.entries(config.environments).filter(([name]) => name !== "client");

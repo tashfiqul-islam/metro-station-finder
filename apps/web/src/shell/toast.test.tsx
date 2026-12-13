@@ -3,12 +3,21 @@ import { useEffect } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { AppShell } from "./AppShell";
-import { shellCopy } from "./copy";
 import { ToastLive, ToastRegion, useToast } from "./toast";
 import type { ToastApi } from "./toast";
+import { toastCopy } from "./toast-view";
 
-beforeAll(() => {
+beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+  // The visible toast is a lazy chunk (planning#185; its first load is `toast.lazy.test.tsx`). React loads it once
+  // and caches it, so after this first toast every test below sees its toast in the same commit as `show`.
+  const { api } = mount();
+  act(() => api().show({ text: "First toast" }));
+  await act(async () => {
+    await vi.dynamicImportSettled();
+  });
+  toast();
+  cleanup();
 });
 beforeEach(() => {
   vi.useFakeTimers();
@@ -62,11 +71,17 @@ const toast = (): HTMLElement => {
   return only;
 };
 const status = (): HTMLElement => {
-  const region = document.querySelector<HTMLElement>("output.toast-live");
+  const region = document.querySelector<HTMLElement>(".app > output");
   if (region === null) throw new Error("no status region");
   return region;
 };
 const alerts = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("[role=alert]")];
+/** The assertive region for error toasts: always in the page, like the polite one (planning#185). */
+const alertRegion = (): HTMLElement => {
+  const region = document.querySelector<HTMLElement>(".app > [aria-live=assertive]");
+  if (region === null) throw new Error("no alert region");
+  return region;
+};
 const undoButton = (): HTMLElement => screen.getByRole("button", { name: "Undo" });
 const dismissButton = (): HTMLElement => screen.getByRole("button", { name: "Dismiss" });
 
@@ -144,15 +159,15 @@ test("METRO-158 AC1 hover and focus together keep it paused until both have ende
 test("METRO-158 AC1 the text is announced once through the polite status region, not the status region", () => {
   const { api } = mount();
   expect(status().textContent).toBe("");
-  expect(alerts()).toHaveLength(0);
+  expect(alertRegion().textContent).toBe("");
   act(() => api().show({ text: "Recent searches cleared", undo: () => {} }));
   expect(status().textContent).toBe("Recent searches cleared");
-  expect(alerts()).toHaveLength(0);
+  expect(alertRegion().textContent).toBe("");
   // The visible copy is hidden from assistive technology, so it is not read twice.
   const visible = document.querySelector(".toast__text");
   expect(visible?.textContent).toBe("Recent searches cleared");
   expect(visible?.getAttribute("aria-hidden")).toBe("true");
-  expect(document.querySelectorAll(".toast-live")).toHaveLength(1);
+  expect(document.querySelectorAll(".app > output")).toHaveLength(1);
   // It is cleared when the toast is gone, so the same words can be announced again later.
   wait(6000);
   expect(status().textContent).toBe("");
@@ -209,7 +224,7 @@ test("METRO-158 AC3 Undo runs the callback once and the toast becomes Change und
   });
   expect(undo).toHaveBeenCalledTimes(1);
   expect(toasts()).toHaveLength(1);
-  expect(toast().textContent).toContain(shellCopy.undone);
+  expect(toast().textContent).toContain(toastCopy.undone);
   expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   expect(status().textContent).toBe("Change undone");
   wait(2499);
@@ -276,16 +291,18 @@ test("METRO-158 dismiss closes the toast the code names, and a call with nothing
   expect(toasts()).toHaveLength(0);
 });
 
-test("METRO-158 AC4 an error toast is announced through role=alert and not through the status region", () => {
+test("METRO-158 AC4 an error toast is announced once, through the always-present assertive region and not the status region", () => {
   const { api } = mount();
   act(() => api().show({ text: "Could not save", tone: "error" }));
-  expect(alerts().map((alert) => alert.textContent)).toEqual(["Could not save"]);
-  expect(alerts()[0]?.closest(".toast")).toBe(toast());
+  // planning#185: the shell's assertive region speaks it; the toast's own copy is no alert.
+  expect(alerts()).toHaveLength(0);
+  expect(alertRegion().textContent).toBe("Could not save");
+  expect(toast().querySelector(".toast__text")?.getAttribute("aria-hidden")).toBe("true");
   expect(status().textContent).toBe("");
   expect(toast().getAttribute("data-tone")).toBe("error");
   wait(4000);
   wait(180);
-  expect(alerts()).toHaveLength(0);
+  expect(alertRegion().textContent).toBe("");
 });
 
 test("METRO-158 AC5 under reduced motion a toast leaves at once, on expiry and on Dismiss", () => {
@@ -402,7 +419,7 @@ test("METRO-158 an Undo callback that throws leaves a working Undo and the error
   fireEvent.click(undoButton());
   window.removeEventListener("error", onError);
   expect(undo).toHaveBeenCalledTimes(2);
-  expect(toast().textContent).toContain(shellCopy.undone);
+  expect(toast().textContent).toContain(toastCopy.undone);
 });
 
 test("METRO-158 a screen that calls useToast is not re-rendered when a toast shows or leaves", () => {

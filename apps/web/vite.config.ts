@@ -56,8 +56,14 @@ export default defineConfig({
   // Client only, like the browser matrix (ADR-0031): a top-level build option is merged into the Worker
   // environment too, and a top-level target would replace the Worker's own. CSS follows the target, as
   // build.cssTarget defaults to build.target. The manifest feeds the first-visit bundle budget, which reads
-  // dist/client/.vite/manifest.json (METRO-104, ADR-0020); the Worker build needs none.
-  environments: { client: { build: { target: BROWSER_TARGETS, manifest: true } } },
+  // dist/client/.vite/manifest.json (METRO-104, ADR-0020); the Worker build needs none. No modulepreload polyfill
+  // (planning#185, ADR-0031 note): only Firefox 114 and Safari 16.4-16.x lack modulepreload, and they then fetch a
+  // lazy chunk's imports one round trip later; behaviour is unchanged.
+  environments: {
+    client: {
+      build: { target: BROWSER_TARGETS, manifest: true, modulePreload: { polyfill: false } },
+    },
+  },
   server: { host: "127.0.0.1", port: 5173, strictPort: true },
   // METRO-130: SMOKE_PORT (set by scripts/smoke/smoke.ts) picks the preview port; strictPort makes a clash fail loudly.
   preview: { host: "127.0.0.1", port: smokePort(process.env), strictPort: true },
