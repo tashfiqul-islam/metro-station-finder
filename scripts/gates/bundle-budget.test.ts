@@ -634,11 +634,44 @@ describe("per-screen limit", () => {
     );
     expect(evaluateBundle(shellOver, SPLIT).problems).toEqual([SHELL_OVER]);
     // Two screens full: each passes its own limit, but 90,000 + 90,000 + the shared 30,000 = 210,000 raw is over
-    // the ceiling (planning#193 raised it above one full screen plus a full deferred shell).
+    // the ceiling.
     const full = { raw: SCREEN_RAW - 30_000, gzip: 1000 };
     expect(evaluateBundle(sharing(full, full), SHARING, null, TWO_SCREENS).problems).toEqual([
       TOTAL_OVER,
     ]);
+  });
+
+  test("with the real limits, full Nearby plus a full deferred shell fits the ceiling; full Settings as well does not", () => {
+    // planning#193 raised the ceiling to 159,700 / 49,400, so Nearby (120,000 / 30,000) and the deferred shell
+    // (32,000 / 14,000) both full, 152,000 / 44,000, now fit. Adding Settings full (29,100 / 9,300) makes
+    // 181,100 / 53,300: every bucket is exactly at its own limit and only the total fails.
+    const SETTINGS = "src/features/settings/SettingsScreen.tsx";
+    const settings = LAZY_SCREEN_LIMITS.get(SETTINGS);
+    if (settings === undefined) throw new Error("no settings bucket");
+    const text = (withSettings: boolean) =>
+      manifest({
+        "index.html": {
+          file: "assets/index.js",
+          isEntry: true,
+          dynamicImports: [SCREEN, "src/theme/reveal.ts", ...(withSettings ? [SETTINGS] : [])],
+        },
+        [SCREEN]: { file: "assets/nearby.js", isDynamicEntry: true },
+        "src/theme/reveal.ts": { file: "assets/reveal.js", isDynamicEntry: true },
+        ...(withSettings
+          ? { [SETTINGS]: { file: "assets/settings.js", isDynamicEntry: true } }
+          : {}),
+      });
+    const base = [
+      asset("assets/index.js", 100, 50),
+      asset("assets/nearby.js", SCREEN_RAW, SCREEN_GZIP),
+      asset("assets/reveal.js", SHELL_RAW, SHELL_GZIP),
+    ];
+    expect(evaluateBundle(base, text(false)).problems).toEqual([]);
+    const all = [...base, asset("assets/settings.js", settings.raw, settings.gzip)];
+    expect(SCREEN_RAW + SHELL_RAW + settings.raw).toBe(181_100);
+    const report = evaluateBundle(all, text(true));
+    expect(report.problems).toEqual([TOTAL_OVER]);
+    expect(lineOf(report.lines, "Total lazy")).toContain("181100 bytes raw");
   });
 
   test("a screen absent from the build reports zero use and passes", () => {

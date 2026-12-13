@@ -27,9 +27,21 @@ export function readPreference(storage?: Store | null): ThemePreference {
   return readStored(themeStore, storage) ?? "system";
 }
 
+/** This visit's choice when the store did not keep it (blocked or full); null while storage holds the truth. */
+let unsaved: ThemePreference | null = null;
+
 /** Saves the preference; a blocked store is ignored, the choice then lasts for this page only. */
 export function savePreference(preference: ThemePreference, storage?: Store | null): void {
   writeStored(themeStore, preference, storage);
+  unsaved = readStored(themeStore, storage) === preference ? null : preference;
+}
+
+/**
+ * The preference to restore on `pageshow` or another tab's change (planning#193): this visit's choice when storage
+ * could not keep it, else the saved one, so blocked or full storage never takes a visit's choice back.
+ */
+export function restorePreference(storage?: Store | null): ThemePreference {
+  return unsaved ?? readPreference(storage);
 }
 
 /**

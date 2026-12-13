@@ -19,6 +19,26 @@ async function load() {
   return { SettingsScreen, ThemeToggle };
 }
 
+/**
+ * Full storage: reads give `saved`, every write throws. The page reaches it through the `localStorage` getter (a spy
+ * on `Storage.prototype.setItem` does not reach happy-dom's store, so it would prove nothing).
+ */
+function fullStorage(saved: Record<string, string> = {}) {
+  const setItem = vi.fn<Storage["setItem"]>(() => {
+    throw new DOMException("full", "QuotaExceededError");
+  });
+  const store: Storage = {
+    length: 0,
+    key: () => null,
+    clear: () => {},
+    getItem: (key) => saved[key] ?? null,
+    setItem,
+    removeItem: () => {},
+  };
+  const getter = vi.spyOn(window, "localStorage", "get").mockReturnValue(store);
+  return { setItem, restore: () => getter.mockRestore() };
+}
+
 beforeAll(() => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 });
@@ -188,9 +208,7 @@ test("planning#193 AC5 with blocked storage both controls still change the page 
 });
 
 test("planning#193 AC5 with full storage both controls still change the page and nothing throws", async () => {
-  const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-    throw new DOMException("full", "QuotaExceededError");
-  });
+  const full = fullStorage();
   // Restored here as well as by afterEach: under some seeds Vitest 5 left the spy in place for the next test.
   try {
     const { SettingsScreen } = await load();
@@ -201,8 +219,9 @@ test("planning#193 AC5 with full storage both controls still change the page and
     });
     expect(document.documentElement.getAttribute("data-theme")).toBe("light");
     expect(radio(paceGroup(), "Slower").checked).toBe(true);
+    expect(full.setItem).toHaveBeenCalledWith("msf:v1:pace", "slower");
   } finally {
-    full.mockRestore();
+    full.restore();
   }
 });
 
