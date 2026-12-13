@@ -1,8 +1,10 @@
 # ADR-0007: GitHub-canonical release sync to Plane
 
-- Status: Accepted
+- Status: Superseded by ADR-0027
 - Date: 2026-11-04
 - Ticket and specification: [release-sync](../specifications/release-sync.md)
+
+> Superseded 2026-12-13 by [ADR-0027](0027-github-native-releases.md) (planning#172): Plane is retired, releases are GitHub-native, and `release-sync.yml` and its script were removed. The text below is left as written.
 
 ## Context
 

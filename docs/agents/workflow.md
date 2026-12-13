@@ -32,17 +32,17 @@ Read when: preparing or implementing a ticket, opening or reviewing a PR, commit
 
 ### Releases
 
-- Tags follow SemVer `v<major>.<minor>.<patch>[-<prerelease>]` (no leading zeros or `+build`); git tag, GitHub release, Plane release and tag share one string. `package.json` versions stay `0.0.0`. `v0.0.1`, `v0.0.2` are legacy; the first rebuild release is `v1.0.0`. An HTTP contract or documented behavior change is MAJOR.
+- Tags follow SemVer `v<major>.<minor>.<patch>[-<prerelease>]` (no leading zeros or `+build`); the git tag and the GitHub release share one string. `package.json` versions stay `0.0.0`. `v0.0.1`, `v0.0.2` are legacy; the first rebuild release is `v1.0.0`. An HTTP contract or documented behavior change is MAJOR.
 - A stable tag points at a default-branch commit that passed `Quality gates`. Never move, reuse or delete a published tag except to retract a faulty release (the next takes the next number). Dry runs use `v0.0.0-<name>-test` only while immutable releases are off.
-- The owner chooses the version; agents and automation never choose or change one, create a tag, or publish or edit a release. Notes start as the Plane release log, then the owner's edits make GitHub canonical; they list METRO tickets, PRs and a `Deferred` heading. Only a stable release after a successful `production` deployment and smoke becomes `released`, never a prerelease, draft or retracted one.
-- Procedure: the owner (or an agent on explicit instruction) creates the Plane release named with the tag and dispatches `release-draft`; the owner publishes the draft (creating the tag). `release` environment approval gates every run.
+- The owner chooses the version and does every release write; agents and automation never choose one, create a tag, or create, edit or publish a release. Scope: planning issues whose Release field is the tag, each Done or under `Deferred`. Notes: GitHub's generated notes plus the owner's edits (METRO tickets, PRs, `Deferred`).
+- Procedure ([ADR-0027](../adr/0027-github-native-releases.md)): push a signed tag (`git tag -s`), which runs `production-deploy`; publish only after it succeeds: `gh release create <tag> --verify-tag --draft --generate-notes --notes-start-tag <previous tag>`, edit, then `gh release edit <tag> --draft=false`.
 
 ## Enforced by
 
 - `scripts/ci/reviewer-record.ts` (`Reviewer record` workflow): fails a PR without that record.
 - `scripts/ci/commit-message.ts`: rejects non-Conventional subjects and an AI-agent `Signed-off-by`; names are not matched, no trailer is required. Extend its identity list only with a test.
 - `scripts/gates/base-branch.ts` (`branches:check`): fails when CONTRIBUTING.md, this file and tracker.md name different bases.
-- `validateTag` (`scripts/release/release-sync.ts`): fails a tag that breaks the grammar.
+- `validateTag` (`scripts/release/cutover-preflight.ts`): fails a tag that breaks the grammar.
 
 ## Read more
 

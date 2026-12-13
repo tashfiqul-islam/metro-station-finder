@@ -1,5 +1,7 @@
 # Specification: GitHub release to Plane release sync (METRO-14)
 
+> Retired 2026-12-13 (planning#172): `release-sync.yml` and `scripts/release/release-sync.ts` were removed with Plane; releases are GitHub-native ([ADR-0027](../adr/0027-github-native-releases.md)). This specification no longer describes current behavior and stays so historical links resolve.
+
 Identity: release-sync. Immutable revision: 2026-11-04-r2 (r2 adds the Plane release tag and the release log after the owner asked for tags and logs to stay in sync). Decision owner: Tashfiqul Islam, in chat on 2026-11-04. Approved: the proposed defaults on the METRO-14 readiness comment; a Plane API key in the GitHub environment `release` (expires 2027-02-03) with a required reviewer; one live test on the throwaway prerelease tag `v0.0.0-sync-test` and a throwaway Plane release, both deleted afterwards. The Plane GitHub integration is not installed; its acceptance item is split out of this ticket. The owner also asked for two-way sync (a release created in Plane appears on GitHub); that direction is split into its own ticket because its automatic trigger needs the default-branch switch or a webhook receiver.
 
 ## Behaviour

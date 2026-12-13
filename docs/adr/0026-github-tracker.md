@@ -25,6 +25,8 @@ Pull requests move Status through `.github/workflows/tracker-sync.yml` and the G
 - Closing keywords do not act across repositories, hence the sync workflow.
 - The repository transfer to the organization and the release flow are decided separately before v1.0.0. The release flow is still Plane-based: `release-sync.yml`, `release-draft.yml`, [ADR-0007](0007-release-sync.md) and [ADR-0008](0008-default-branch-switch.md) items 9 and 13.
 
+> Amended 2026-12-13 (planning#172): the release flow was decided in [ADR-0027](0027-github-native-releases.md) (GitHub-native releases); the Plane-based workflows were removed.
+
 ## Alternatives considered
 
 - Stay on Plane on a paid plan. Rejected for cost; the owner wants no new paid service.
