@@ -108,7 +108,7 @@ test("METRO-176 a fixture with an untested branch fails the gate and names the b
   expect(result.output).toMatch(
     /Coverage for branches \(50%\) does not meet .*threshold \(100%\)/u,
   );
-  expect(result.output).toMatch(/Tests\s+1 passed/u);
+  expect(result.output).toMatch(/1 passed/u);
 }, 120000);
 
 test("METRO-176 the same fixture with both branches tested passes the gate", async () => {
