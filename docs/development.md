@@ -9,11 +9,11 @@ Prerequisites: mise, PowerShell 7 for preparation checks, and an OS supported by
 Review `mise.toml`, then trust it through your mise installation if prompted. Use explicit tool versions so unrelated globally configured tools are not installed:
 
 ```powershell
-mise install bun@1.4.4 node@26.13.0
-mise exec bun@1.4.4 node@26.13.0 -- bun run bootstrap
-mise exec bun@1.4.4 node@26.13.0 -- bun run check
-mise exec bun@1.4.4 node@26.13.0 -- bun run build
-mise exec bun@1.4.4 node@26.13.0 -- bun run dev
+mise install bun@1.4.5 node@26.15.0
+mise exec bun@1.4.5 node@26.15.0 -- bun run bootstrap
+mise exec bun@1.4.5 node@26.15.0 -- bun run check
+mise exec bun@1.4.5 node@26.15.0 -- bun run build
+mise exec bun@1.4.5 node@26.15.0 -- bun run dev
 ```
 
 `check` also needs the other pinned tools (hk, pkl, gitleaks, actionlint, zizmor, renovate), so run a plain `mise install` (or `mise install --locked`) once before it. Install the repository Git hooks once per checkout, including linked worktrees, with `mise exec -- hk install --mise`. This needs Git 2.54 or newer for config-based hooks: with an older Git, `hk install` still succeeds but writes legacy shims, and the real hook-install test is skipped (the suite stays green, so read the `SKIPPED real hk install test` line). Ubuntu 26.04 packages Git 2.53.0, so install a newer Git first (for example from source, or the Git maintainers' PPA, which is not yet verified here) and confirm `git --version`.
@@ -23,8 +23,8 @@ mise exec bun@1.4.4 node@26.13.0 -- bun run dev
 For the Playwright Test E2E smoke after build (Chromium locally; with `CI=true` it also runs Firefox, WebKit and a mobile viewport, which need `bun run playwright install firefox webkit`):
 
 ```powershell
-mise exec bun@1.4.4 node@26.13.0 -- bun run playwright install chromium
-mise exec bun@1.4.4 node@26.13.0 -- bun run smoke
+mise exec bun@1.4.5 node@26.15.0 -- bun run playwright install chromium
+mise exec bun@1.4.5 node@26.15.0 -- bun run smoke
 ```
 
 Smoke runs `playwright test` (`@playwright/test`, config in `playwright.config.ts`, specs in `e2e/`) against the built app served by `vite preview` on a free port that `scripts/smoke/smoke.ts` picks per run (`SMOKE_PORT` overrides) (web and Worker together in workerd). It checks real HTTP status and schema-valid bodies for the status route, the 404 and 405 envelopes and a deep link, renders the success state, injects a 500 to prove the `role="alert"` error state, and fails any test on a console or page error or an axe accessibility violation. No retries. Failures keep a trace, a screenshot and an HTML report (`playwright-report/`). The dry-run verifies the production Worker bundle. Playwright browser downloads are environment tooling, not part of `bootstrap`.

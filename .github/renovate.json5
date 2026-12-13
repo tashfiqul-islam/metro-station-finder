@@ -8,7 +8,7 @@
   minimumReleaseAge: "3 days",
   // Security fixes are not delayed by the cooldown.
   vulnerabilityAlerts: { minimumReleaseAge: null, rangeStrategy: "pin" },
-  dependencyDashboard: true,
+  dependencyDashboard: { enabled: true },
   prConcurrentLimit: 5,
   lockFileMaintenance: { enabled: true, schedule: ["before 5am on monday"] },
   packageRules: [

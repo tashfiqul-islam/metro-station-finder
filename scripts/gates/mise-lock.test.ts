@@ -91,12 +91,12 @@ test("METRO-45 rejects a platform URL that does not contain the pinned version",
 test(`METRO-45 rejects a platform URL that is not ${GOOD_HOSTS}`, async () => {
   for (const [from, to] of [
     [
-      "https://nodejs.org/dist/v26.13.0/node-v26.13.0-linux-x64",
-      "http://nodejs.org/dist/v26.13.0/node-v26.13.0-linux-x64",
+      "https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-x64",
+      "http://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-x64",
     ],
     [
-      "https://nodejs.org/dist/v26.13.0/node-v26.13.0-linux-x64",
-      "https://evil.example/dist/v26.13.0/node-v26.13.0-linux-x64",
+      "https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-x64",
+      "https://evil.example/dist/v26.15.0/node-v26.15.0-linux-x64",
     ],
   ] as const) {
     await withFixture({ "mise.lock": (s) => s.replace(from, to) }, async (root) => {
@@ -116,7 +116,7 @@ test("METRO-45 rejects a backend that differs from the reviewed one", async () =
 
 test("METRO-45 rejects a specifier that differs from the mise.toml pin", async () => {
   await withFixture(
-    { "mise.lock": (s) => s.replace('specifiers = ["0.32.2"]', 'specifiers = ["latest"]') },
+    { "mise.lock": (s) => s.replace('specifiers = ["0.33.1"]', 'specifiers = ["latest"]') },
     async (root) => {
       await expectRejection(validateConfiguration(root), "pkl specifiers");
     },
@@ -125,7 +125,7 @@ test("METRO-45 rejects a specifier that differs from the mise.toml pin", async (
 
 test("METRO-45 rejects a sidecar whose content does not match the recorded digest", async () => {
   await withFixture({}, async (root) => {
-    const sidecar = join(root, ".mise/locks/npm-renovate/44.198.3~aa673d8d/aube-lock.yaml");
+    const sidecar = join(root, ".mise/locks/npm-renovate/44.264.1~aa673d8d/aube-lock.yaml");
     await writeFile(sidecar, (await readFile(sidecar, "utf8")) + "# tampered\n");
     await expectRejection(validateConfiguration(root), "npm:renovate digest");
   });
@@ -183,8 +183,8 @@ test("METRO-45 rejects duplicate sections in mise.lock", async () => {
     {
       "mise.lock": (s) =>
         s.replace(
-          '[[tools.pkl]]\nversion = "0.32.2"',
-          '[[tools.pkl]]\nversion = "0.32.2"\nbackend = "aqua:apple/pkl"\nspecifiers = ["0.32.2"]\n\n[[tools.pkl]]\nversion = "0.32.2"',
+          '[[tools.pkl]]\nversion = "0.33.1"',
+          '[[tools.pkl]]\nversion = "0.33.1"\nbackend = "aqua:apple/pkl"\nspecifiers = ["0.33.1"]\n\n[[tools.pkl]]\nversion = "0.33.1"',
         ),
     },
     async (root) => {
@@ -223,7 +223,7 @@ test("METRO-45 rejects a mise.toml pin that differs from mise.lock", async () =>
 
 test("METRO-45 rejects a mise.lock version that differs from mise.toml", async () => {
   await withFixture(
-    { "mise.lock": (s) => s.replace(/^version = "0\.32\.2"/mu, 'version = "0.32.1"') },
+    { "mise.lock": (s) => s.replace(/^version = "0\.33\.1"/mu, 'version = "0.33.0"') },
     async (root) => {
       await expectRejection(validateConfiguration(root), "pkl");
     },
@@ -232,7 +232,7 @@ test("METRO-45 rejects a mise.lock version that differs from mise.toml", async (
 
 test("METRO-45 rejects a tool in mise.toml that mise.lock does not record", async () => {
   await withFixture(
-    { "mise.toml": (s) => s.replace('pkl = "0.32.2"', 'pkl = "0.32.2"\nsyft = "1.44.0"') },
+    { "mise.toml": (s) => s.replace('pkl = "0.33.1"', 'pkl = "0.33.1"\nsyft = "1.44.0"') },
     async (root) => {
       await expectRejection(validateConfiguration(root), "syft");
     },
@@ -272,7 +272,7 @@ test("METRO-92 rejects recorded trust exceptions that are not JSON", async () =>
 test("METRO-92 rejects a tool whose backend has not been reviewed", async () => {
   await withFixture(
     {
-      "mise.toml": (s) => s.replace('pkl = "0.32.2"', 'pkl = "0.32.2"\nsyft = "1.44.0"'),
+      "mise.toml": (s) => s.replace('pkl = "0.33.1"', 'pkl = "0.33.1"\nsyft = "1.44.0"'),
       "mise.lock": (s) =>
         `${s}\n[[tools.syft]]\nversion = "1.44.0"\nspecifiers = ["1.44.0"]\nbackend = "aqua:anchore/syft"\n`,
     },
