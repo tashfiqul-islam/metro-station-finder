@@ -108,12 +108,12 @@ Then, in order:
    gh pr list --repo $R --state open --author "app/renovate" --json number,baseRefName,title
    ```
 
-4. Dependabot alerts (METRO-175). They follow the default branch, and the manifest of `github:settings` enforces them. Enable them, then check the HTTP status (204) and the manifest; the check fails until alerts are on:
+4. Dependabot alerts and CodeQL (METRO-175, METRO-184). Dependabot alerts follow the default branch, and the manifest of `github:settings` enforces them. Its code scanning analysis item reads the newest CodeQL analysis on the default branch (the integration branch while the default is still `master`), so wait for a completed `codeql.yml` run on `main` before running `github:settings` (step 2 shows it); no code edit is needed. Enable alerts, then check the HTTP status (204) and the manifest; the check fails until alerts are on:
 
    ```powershell
    gh api -X PUT repos/$R/vulnerability-alerts
    gh api -i repos/$R/vulnerability-alerts   # HTTP/2.0 204
-   mise exec -- bun run github:settings -- check $R   # no FAIL for vulnerability alerts or code scanning default setup
+   mise exec -- bun run github:settings -- check $R   # no FAIL for vulnerability alerts, code scanning default setup or code scanning analysis
    ```
 
    Then open the Security tab: Dependabot alerts list findings for `main`, and Code scanning lists CodeQL results (or none) for `main`. Dependabot security updates stay optional (`INFO`).
