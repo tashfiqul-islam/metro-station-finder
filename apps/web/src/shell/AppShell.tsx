@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent, ReactElement, ReactNode } from "react";
 
+import { lazyFeature } from "../lazy-feature";
 import { ThemeToggle } from "../theme/ThemeToggle";
 import { Brand } from "./Brand";
 import { shellCopy } from "./copy";
@@ -16,6 +17,20 @@ import {
 } from "./sheet";
 import type { Snap } from "./sheet";
 import { ToastLive, ToastProvider, ToastRegion } from "./toast";
+
+/** Draws nothing: what the offline chip becomes when its chunk cannot be loaded. */
+const NoChip = (): null => null;
+
+/**
+ * The offline chip loads after first paint with the deferred shell (ADR-0029): its colours are lazy tokens. It is
+ * mounted at once, so its chunk is fetched while the page is still online. A status fails quietly (planning#160
+ * review): a chunk that cannot be loaded draws nothing, never a failure region or a Tab stop in the header.
+ */
+const OfflineChip = lazyFeature(
+  () => import("./OfflineChip").catch(() => ({ default: NoChip })),
+  undefined,
+  null,
+);
 
 interface Sheet {
   readonly snap: Snap;
@@ -41,9 +56,9 @@ interface AppShellProps {
   readonly label?: string;
   /** Replaces the default logo and Home link at the start of the header. */
   readonly brand?: ReactNode;
-  /** Slot before the theme button, for the search / command-palette trigger. */
+  /** Slot in the controls cluster before the theme button, for the command-palette trigger (not built yet). */
   readonly actions?: ReactNode;
-  /** The section navigation (`SectionNav`). Left out, none is drawn (no screen passes one yet). */
+  /** The section navigation (`SectionNav`); `AppRoutes` passes one from two routes. Left out, none is drawn. */
   readonly nav?: ReactNode;
   /** Map region slot. */
   readonly map?: ReactNode;
@@ -51,7 +66,8 @@ interface AppShellProps {
 }
 
 /**
- * The layout shell (METRO-105, ADR-0021): header, optional section nav, one `main` panel that is a bottom sheet
+ * The layout shell (METRO-105, ADR-0021 amendment 8, handoff revision 10): header (brand, offline chip and the
+ * "App controls" cluster, with no header bar at any width), optional section nav, one `main` panel that is a bottom sheet
  * below 768 px and a sidebar above, a map slot and a toast region (METRO-158: one toast at a time, `useToast()`). DOM order is header, nav, main, then the map slot and the toast region,
  * which is also the focus order. It holds mechanism only; screens and their copy belong to the slices.
  */
@@ -84,9 +100,12 @@ export function AppShell({
         <div className={nav === undefined ? "app app--plain" : "app"} data-snap={snap} ref={app}>
           <header className="app-header">
             {brand ?? <Brand />}
+            <OfflineChip />
             <span className="app-header__spacer" />
-            {actions}
-            <ThemeToggle />
+            <fieldset className="ctl-cluster" aria-label={shellCopy.controls}>
+              {actions}
+              <ThemeToggle />
+            </fieldset>
           </header>
           {nav}
           <main

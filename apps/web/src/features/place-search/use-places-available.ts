@@ -1,5 +1,5 @@
 import { useMaps } from "../../adapters/maps/context";
-import { useOnline } from "../nearest-station/use-online";
+import { useOnline } from "../../online";
 
 /**
  * Whether place suggestions can be asked for (METRO-163): the browser reports a connection and Maps did not fail

@@ -6,6 +6,7 @@ export const shellCopy = {
   home: "Metro Station Finder, home",
   brandName: ["Metro", "Station Finder"] as const,
   toastRegion: "Notifications",
+  controls: "App controls",
   themeName: { system: "System", light: "Light", dark: "Dark" } as const satisfies Record<
     ThemePreference,
     string

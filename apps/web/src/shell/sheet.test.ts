@@ -18,8 +18,12 @@ test("METRO-105 a very short viewport never makes full smaller than peek", () =>
   expect(snapHeights(300).full).toBe(262);
 });
 
-test("METRO-105 a drag is clamped between 120px and full", () => {
-  expect(clampHeight(10, 844)).toBe(120);
+// Revision 10, interactions.md "Bottom sheet": clamped between peek (262px) and full; the earlier 120px floor
+// let the sheet shrink below its smallest snap.
+test("planning#160 a drag is clamped between peek and full, never below peek", () => {
+  expect(clampHeight(10, 844)).toBe(262);
+  expect(clampHeight(261, 844)).toBe(262);
+  expect(clampHeight(262, 844)).toBe(262);
   expect(clampHeight(400, 844)).toBe(400);
   expect(clampHeight(5000, 844)).toBe(696);
 });

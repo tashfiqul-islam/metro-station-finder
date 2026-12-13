@@ -150,11 +150,11 @@ test.describe("security headers and caching (METRO-31)", () => {
         styleElements: document.querySelectorAll("style").length,
         styleAttributes: document.querySelectorAll("[style]").length,
       }));
-      // Only same-origin stylesheets, as linked files (exactly four: the entry's, the Nearby screen chunk's (the page and the picker, METRO-112), the map layer's and the button stylesheet those two share, planning#177), allowed by
+      // Only same-origin stylesheets, as linked files (exactly five: the entry's, the Nearby screen chunk's (the page and the picker, METRO-112), the map layer's and the button stylesheet those two share, planning#177, and the offline chip's, loaded with the deferred shell, planning#160), allowed by
       // `style-src 'self'`; nothing inline (METRO-58, METRO-105).
       expect(styling).toEqual({
-        stylesheets: 4,
-        linked: 4,
+        stylesheets: 5,
+        linked: 5,
         foreign: 0,
         styleElements: 0,
         styleAttributes: 0,

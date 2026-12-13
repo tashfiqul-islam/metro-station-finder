@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 
 import { Icon } from "../icons/Icon";
 import type { IconShapes } from "../icons/Icon";
+import { Link } from "../navigation";
 
 import "../styles/components/nav.css";
 
@@ -22,14 +23,15 @@ interface SectionNavProps {
 
 /**
  * The section links: a pill bar at the bottom below 768 px, a segmented bar at the top of the sidebar above
- * (the same DOM; CSS moves it). Pass it to `AppShell` as `nav`. Inactive labels stay in the accessibility
- * tree, only their width collapses.
+ * (the same DOM; CSS moves it). `AppRoutes` builds it from the route table and passes it to `AppShell` as `nav`. The
+ * links open their route in the page (`Link`). Inactive labels stay in the accessibility tree, only their width
+ * collapses.
  */
 export function SectionNav({ items }: SectionNavProps): ReactElement {
   return (
     <nav className="tabs" aria-label={NAV_LABEL}>
       {items.map((item) => (
-        <a
+        <Link
           key={item.href}
           className="tabs__item"
           href={item.href}
@@ -37,7 +39,7 @@ export function SectionNav({ items }: SectionNavProps): ReactElement {
         >
           <Icon icon={item.icon} />
           <span className="tabs__label">{item.label}</span>
-        </a>
+        </Link>
       ))}
     </nav>
   );

@@ -319,12 +319,20 @@ test.describe("user preferences", () => {
       });
       expect(panel.filter).toBe("none");
       expect(panel.background).toBe(solid);
+      // The controls cluster (planning#160), glass at every width, is solid too.
+      const cluster = await page.locator(".ctl-cluster").evaluate((node) => {
+        const style = getComputedStyle(node);
+        return { background: style.backgroundColor, filter: style.backdropFilter };
+      });
+      expect(cluster).toEqual({ background: solid, filter: "none" });
     });
   }
 
-  for (const [width, height, wide] of [
-    [390, 844, false],
-    [1280, 800, true],
+  // Revision 10 (planning#160): the phone brand chip is 52 px tall (`--ctl-h`, handoff "Target size"); from 768 px
+  // the brand sits on the sidebar's top row at the 44 px target.
+  for (const [width, height, wide, brandHeight] of [
+    [390, 844, false, 52],
+    [1280, 800, true, 44],
   ] as const) {
     test(`METRO-105 the header shows the mark and wordmark as the one Home link at ${width} px`, async ({
       page,
@@ -337,7 +345,7 @@ test.describe("user preferences", () => {
       await expect(home).toHaveCount(1);
       await expect(home).toBeVisible();
       expect(await home.getAttribute("href")).toBe("/");
-      expect((await home.boundingBox())?.height).toBe(44);
+      expect((await home.boundingBox())?.height).toBe(brandHeight);
       const mark = await home.locator("svg.mark").boundingBox();
       expect(Math.round(mark?.width ?? 0)).toBe(24);
       await expect(home.locator(".brand__name-a")).toBeVisible();
