@@ -98,3 +98,23 @@ test("METRO-92 the command prints the problem and sets a failing exit code for a
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("METRO-182 runs shellcheck on run scripts: an unquoted variable fails", async () => {
+  const result = await lint(workflow({ run: "echo $FOO" }));
+  expect(result.ok).toBe(false);
+  expect(result.output).toContain("SC2086");
+}, 60000);
+
+test("METRO-182 fails visibly when shellcheck is not installed", async () => {
+  const empty = await mkdtemp(join(tmpdir(), "metro-workflows-nopath-"));
+  const directory = await mkdtemp(join(tmpdir(), "metro-workflows-noshellcheck-"));
+  try {
+    await writeFile(join(directory, "fixture.yml"), workflow({}));
+    const result = lintWorkflows(directory, { PATH: empty });
+    expect(result.ok).toBe(false);
+    expect(result.output).toContain("shellcheck is not installed");
+  } finally {
+    await rm(empty, { recursive: true, force: true });
+    await rm(directory, { recursive: true, force: true });
+  }
+});

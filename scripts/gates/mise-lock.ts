@@ -23,6 +23,7 @@ const BACKENDS: Readonly<Record<string, string>> = {
   hk: "packslip:github.com/jdx/hk",
   pkl: "aqua:apple/pkl",
   actionlint: "aqua:rhysd/actionlint",
+  shellcheck: "aqua:koalaman/shellcheck",
   zizmor: "aqua:zizmorcore/zizmor",
 };
 

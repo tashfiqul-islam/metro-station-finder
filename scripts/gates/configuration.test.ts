@@ -296,7 +296,7 @@ test("FND-S2 rejects a Renovate configuration without minimumReleaseAge", async 
   }
 });
 
-for (const tool of ["actionlint", "zizmor"]) {
+for (const tool of ["actionlint", "shellcheck", "zizmor"]) {
   test(`rejects a missing or non-exact ${tool} pin`, async () => {
     await withMise(
       (source) => source.replace(new RegExp(`${tool} = "[^"]+"`, "u"), `${tool} = "latest"`),

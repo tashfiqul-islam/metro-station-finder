@@ -7,9 +7,24 @@ import { unnamedSteps } from "./workflow-steps.ts";
 /**
  * Lints GitHub workflow files with the mise-pinned actionlint (syntax and expressions) and zizmor
  * (unpinned actions, template injection, excessive permissions). zizmor runs offline so the result
- * depends only on the files, never on network state or a token.
+ * depends only on the files, never on network state or a token. actionlint runs shellcheck on `run:`
+ * scripts only when the binary is on PATH and skips them silently otherwise, so a missing shellcheck
+ * fails here instead of weakening the check (METRO-182).
  */
-export function lintWorkflows(directory: string): { ok: boolean; output: string } {
+export function lintWorkflows(
+  directory: string,
+  env: NodeJS.ProcessEnv = process.env,
+): { ok: boolean; output: string } {
+  const shellcheck = spawnSync("shellcheck", ["--version"], {
+    encoding: "utf8",
+    env,
+    shell: false,
+  });
+  if (shellcheck.error || shellcheck.status !== 0)
+    return {
+      ok: false,
+      output: "shellcheck is not installed or does not run: run `mise install --locked`",
+    };
   const files = readdirSync(directory)
     .filter((name) => /\.ya?ml$/u.test(name))
     .map((name) => join(directory, name));
@@ -32,7 +47,7 @@ export function lintWorkflows(directory: string): { ok: boolean; output: string 
       ],
     ],
   ] as const) {
-    const result = spawnSync(command, args, { encoding: "utf8", shell: false });
+    const result = spawnSync(command, args, { encoding: "utf8", env, shell: false });
     if (result.error) throw result.error;
     output += `${result.stdout}${result.stderr}`;
     if (result.status !== 0) ok = false;
