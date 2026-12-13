@@ -10,7 +10,7 @@ import type { RouteTable } from "./routes";
 const COLD_GRAPH_MS = 30_000;
 beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-  await Promise.all([import("./features/nearby/Nearby"), import("./adapters/maps")]);
+  await Promise.all([import("./features/nearby/Nearby"), import("./shell/map/MapLayer")]);
 }, COLD_GRAPH_MS);
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
@@ -59,4 +59,19 @@ test("METRO-169 AC3 text typed in Nearby is kept when the user switches route an
   expect(screen.getByRole<HTMLInputElement>("combobox").value).toBe("Fictional Lane");
   // The same input element: the screen was kept, not mounted again.
   expect(screen.getByRole("combobox")).toBe(field);
+});
+
+test("METRO-177 AC1 the map is mounted once: the same map stays through two route switches", async () => {
+  render(<AppRoutes routes={table} />);
+  await screen.findByRole("heading", { level: 1, name: "Nearest Metro station" });
+  const map = await screen.findByRole("region", { name: "Line map" });
+
+  await goTo("/other");
+  await screen.findByRole("heading", { level: 1, name: "Other screen" });
+  // The map persists across routes: the same element, not a new mount, and none of Nearby's marks.
+  expect(screen.getByRole("region", { name: "Line map" })).toBe(map);
+
+  await goTo("/");
+  await screen.findByRole("heading", { level: 1, name: "Nearest Metro station" });
+  expect(screen.getByRole("region", { name: "Line map" })).toBe(map);
 });

@@ -1,6 +1,5 @@
 import { isKnownStationId } from "@metro/core";
 import type { StationId } from "@metro/core";
-import type { ReactNode } from "react";
 
 import type { FeatureLoader } from "./lazy-feature";
 import { routePath } from "./navigation";
@@ -19,16 +18,17 @@ export type ParamValues<S extends ParamSpec> = {
 /** A station on the line, by its public id. The one kind of place the URL may name (ADR-0028). */
 export const stationParam: Param<StationId> = (raw) => (isKnownStationId(raw) ? raw : null);
 
-/** What a routed screen receives. A screen fills the shell's map slot through `setMap`. */
+/**
+ * What a routed screen receives. A screen shows data on the shell's map with `useMapOverlay` (`shell/map/overlay.ts`,
+ * planning#177), not through a prop.
+ */
 export interface ScreenProps<V extends object = Readonly<Record<string, never>>> {
-  readonly setMap: (map: ReactNode) => void;
   /** The route's typed query values; none when the URL had none or was refused. */
   readonly params: V;
 }
 
-/** What `AppRoutes` hands a route's loaded component: the map setter and the route's own query string. */
+/** What `AppRoutes` hands a route's loaded component: the route's own query string. */
 export interface RouteProps {
-  readonly setMap: (map: ReactNode) => void;
   readonly search: string;
 }
 
@@ -89,9 +89,7 @@ export function defineRoute<S extends ParamSpec>({
     load: async () => {
       const { default: Screen } = await load();
       return {
-        default: ({ setMap, search }: RouteProps) => (
-          <Screen setMap={setMap} params={parseSearch(params, search) ?? {}} />
-        ),
+        default: ({ search }: RouteProps) => <Screen params={parseSearch(params, search) ?? {}} />,
       };
     },
   };
@@ -99,8 +97,8 @@ export function defineRoute<S extends ParamSpec>({
 
 /**
  * Only Nearby exists today. It is the app at every unknown path (a deep link gets the SPA shell and this screen).
- * One lazy boundary loads the whole screen: the nearest-station page, the Maps adapter, the schematic line map
- * and the station picker (METRO-112, ADR-0022). The Maps API loads only while the screen is on show.
+ * One lazy boundary loads the whole screen: the nearest-station page and the station picker (METRO-112,
+ * ADR-0022). The Maps provider and the map layer are the shell's (planning#177, ADR-0030).
  */
 export const routes: RouteTable = [
   defineRoute({
@@ -108,11 +106,8 @@ export const routes: RouteTable = [
     title: "Nearest Metro station",
     params: {},
     load: async () => {
-      const [{ Nearby }, { mapsAdapter }] = await Promise.all([
-        import("./features/nearby/Nearby"),
-        import("./adapters/maps"),
-      ]);
-      return { default: ({ setMap }) => <Nearby maps={mapsAdapter} setMap={setMap} /> };
+      const { Nearby } = await import("./features/nearby/Nearby");
+      return { default: Nearby };
     },
   }),
 ];

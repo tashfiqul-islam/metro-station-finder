@@ -3,7 +3,6 @@ import type { Coordinate, Station, StationId } from "@metro/core";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import type { MapsAdapter } from "../../adapters/maps/context";
 import { Icon } from "../../icons/Icon";
 import { alert } from "../../icons/shapes/alert";
 import { chevronRight } from "../../icons/shapes/chevron-right";
@@ -56,7 +55,6 @@ interface ShownResult {
 }
 
 interface SliceProps {
-  readonly maps: MapsAdapter;
   /** Content between the location controls and the result (a picked station's result, METRO-112). */
   readonly after?: ReactNode;
   /** A station was picked in the search field: the screen makes it the current result and settles its sheet. */
@@ -103,7 +101,11 @@ function focusSearch(): void {
   document.getElementById(SEARCH_INPUT_ID)?.focus();
 }
 
-function Slice({
+/**
+ * The nearest-station slice. It reads Maps through `useMaps()` under the app's one provider (planning#177), so tests
+ * wrap it in a fake provider and never load Google.
+ */
+export function NearestStation({
   after,
   suppressed = false,
   onLocation,
@@ -344,14 +346,5 @@ function Slice({
         </div>
       )}
     </>
-  );
-}
-
-/** The nearest-station slice. The adapter is injected, so tests never load Google. */
-export function NearestStation(props: SliceProps) {
-  return (
-    <props.maps.Provider>
-      <Slice {...props} />
-    </props.maps.Provider>
   );
 }

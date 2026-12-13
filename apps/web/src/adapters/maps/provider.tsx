@@ -3,24 +3,21 @@ import type { ReactNode } from "react";
 
 import { readMapsKey } from "./config";
 import { MapsContext, UNAVAILABLE } from "./context";
-import type { MapsState } from "./context";
-import { loadLibraries, resetLibraries } from "./libraries";
-import { createPlaceSearch } from "./place-search";
-import type { PlacesApi } from "./place-search";
-import { createRouteService } from "./routes";
-import type { RouteApi } from "./routes";
+import type { MapsState, PlaceSearchService, RouteService } from "./context";
+import { loadOnRequest, resetOnRequest } from "./on-request";
 
 function noop(): void {}
 
 /** How long the Maps script may take before the libraries count as failed. */
 export const LOAD_WATCHDOG_MS = 20_000;
 
+/** The services over the loaded libraries: plain ports, nothing Google-shaped. */
 interface Loaded {
-  readonly places: PlacesApi;
-  readonly routes: { readonly Route: RouteApi };
+  readonly places: PlaceSearchService;
+  readonly routes: RouteService;
 }
 
-/** Loads the Maps libraries; the real one is `loadLibraries`, whose Google types satisfy `Loaded`. */
+/** Loads the Maps libraries and their services; the real one is `loadOnRequest`. */
 type Load = (apiKey: string) => Promise<Loaded>;
 
 const IDLE_STATE = { status: "idle", routes: null } as const;
@@ -92,12 +89,7 @@ function Loader({ apiKey, load, reset, children }: LoaderProps) {
     if (libraries === "failed" || libraries === "failed-no-connection") {
       return { ...UNAVAILABLE, load: request };
     }
-    return {
-      status: "ready",
-      routes: createRouteService(libraries.routes.Route),
-      places: createPlaceSearch(libraries.places),
-      load: request,
-    };
+    return { status: "ready", routes: libraries.routes, places: libraries.places, load: request };
   }, [libraries, askedOnce, request]);
 
   return <MapsContext value={state}>{children}</MapsContext>;
@@ -115,13 +107,15 @@ interface ProviderProps {
 /**
  * Loads the Maps JavaScript API once, and only when a feature asks with `load()` (the first search that needs
  * places, the first walking route): mounting it loads nothing (METRO-114). With no key nothing ever loads and the
- * status is `unavailable` (a visible state, never a silent one).
+ * status is `unavailable` (a visible state, never a silent one). One provider sits above every screen
+ * (planning#177, ADR-0030), so hiding or showing a screen never asks again; the adapter's Google-facing chunk is
+ * fetched on the first request too.
  */
 export function MapsProvider({
   children,
   apiKey = readMapsKey(),
-  load = loadLibraries,
-  reset = resetLibraries,
+  load = loadOnRequest,
+  reset = resetOnRequest,
 }: ProviderProps) {
   if (apiKey === null) return <MapsContext value={UNAVAILABLE}>{children}</MapsContext>;
   return (

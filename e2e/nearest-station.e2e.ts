@@ -89,11 +89,11 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
       styleElements: document.querySelectorAll("style").length,
       styleAttributes: document.querySelectorAll("[style]").length,
     }));
-    // Only same-origin stylesheets, as linked files (exactly two: the entry's and the Nearby screen chunk's, which holds the page, the line map and the picker, METRO-112), allowed by
+    // Only same-origin stylesheets, as linked files (exactly four: the entry's, the Nearby screen chunk's (the page and the picker, METRO-112), the map layer's and the button stylesheet those two share, planning#177), allowed by
     // `style-src 'self'`; nothing inline (METRO-58, METRO-105).
     expect(styling).toEqual({
-      stylesheets: 2,
-      linked: 2,
+      stylesheets: 4,
+      linked: 4,
       foreign: 0,
       styleElements: 0,
       styleAttributes: 0,

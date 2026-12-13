@@ -3,28 +3,18 @@ import { StrictMode } from "react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { useMaps } from "./context";
-import type { PlacesApi } from "./place-search";
+import type { PlaceSearchService, RouteService } from "./context";
 import { LOAD_WATCHDOG_MS, MapsProvider } from "./provider";
-import type { RouteApi } from "./routes";
 
 interface Loaded {
-  readonly places: PlacesApi;
-  readonly routes: { readonly Route: RouteApi };
+  readonly places: PlaceSearchService;
+  readonly routes: RouteService;
 }
 
-class FakeToken {
-  readonly kind = "token";
-}
-
-/** Fake libraries: the provider passes `places` along and wraps `routes.Route` in a service. */
+/** Fake services: the provider publishes what its loader answered. */
 const loaded: Loaded = {
-  places: {
-    AutocompleteSessionToken: FakeToken,
-    AutocompleteSuggestion: {
-      fetchAutocompleteSuggestions: vi.fn(() => Promise.resolve({ suggestions: [] })),
-    },
-  },
-  routes: { Route: { computeRoutes: vi.fn() } },
+  places: { suggest: vi.fn(), choose: vi.fn(), abandon: vi.fn() },
+  routes: { walk: vi.fn() },
 };
 
 function noop(): void {}
@@ -88,6 +78,37 @@ test("METRO-88 without a key nothing is loaded, even when asked, and the status 
   expect(screen.getByText("unavailable/no-routes/no-places")).toBeTruthy();
   ask();
   expect(load).not.toHaveBeenCalled();
+});
+
+test("METRO-177 the defaults read the build key and the real loader: no key in tests, so nothing loads", () => {
+  render(
+    <MapsProvider>
+      <Probe />
+    </MapsProvider>,
+  );
+  ask();
+  expect(screen.getByText("unavailable/no-routes/no-places")).toBeTruthy();
+});
+
+/** Shows whether the published services are the very ones the fake loader answered. */
+function Services() {
+  const { places, routes, load: request } = useMaps();
+  return (
+    <button type="button" onClick={request}>
+      {places === loaded.places && routes === loaded.routes ? "same" : "other"}
+    </button>
+  );
+}
+
+test("METRO-177 the services the loader answers are the ones published", async () => {
+  const load = vi.fn(() => Promise.resolve(loaded));
+  render(
+    <MapsProvider apiKey="fake-key-for-tests" load={load}>
+      <Services />
+    </MapsProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "other" }));
+  expect(await screen.findByRole("button", { name: "same" })).toBeTruthy();
 });
 
 test("METRO-88 the default key comes from the build environment, which has none in tests", () => {

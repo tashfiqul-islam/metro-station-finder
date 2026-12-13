@@ -342,14 +342,22 @@ test.describe("use my location (METRO-113)", () => {
       );
     }
     // METRO-114: the fix asks Google for its walking route, which loads the Maps script once (the stub answers it;
-    // the position itself is passed to the stubbed library call and is in no request, checked below).
-    const scripts = requests
-      .slice(before)
-      .filter((r) => r.url.startsWith("https://maps.googleapis.com/"));
-    expect(scripts).toHaveLength(1);
+    // the position itself is passed to the stubbed library call and is in no request, checked below). Since
+    // planning#177 that first request fetches our own Maps adapter chunk (same origin, a static file) just before.
+    const isAdapterChunk = (url: string): boolean =>
+      url.startsWith(`${baseURL ?? ""}/assets/maps-`) && url.endsWith(".js");
+    await expect
+      .poll(
+        () =>
+          requests.slice(before).filter((r) => r.url.startsWith("https://maps.googleapis.com/"))
+            .length,
+      )
+      .toBe(1);
+    expect(requests.slice(before).filter((r) => isAdapterChunk(r.url))).toHaveLength(1);
     const added = requests
       .slice(before)
       .filter((r) => !r.url.startsWith("https://maps.googleapis.com/"))
+      .filter((r) => !isAdapterChunk(r.url))
       .filter((r) => new URL(r.url).pathname !== "/api/vitals")
       .filter(
         (r) =>

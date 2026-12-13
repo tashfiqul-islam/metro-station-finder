@@ -6,8 +6,6 @@ import type { ParamValues, RouteTable, ScreenProps } from "./routes";
 
 afterEach(cleanup);
 
-const setMap = (): void => {};
-
 const load = () => Promise.resolve({ default: () => null });
 const table: RouteTable = [
   defineRoute({ path: "/", title: "Home", params: {}, load }),
@@ -74,8 +72,8 @@ test("METRO-169 a defined route accepts only its own query and hands its screen 
   expect(route.accepts("?from=pallabi")).toBe(true);
   expect(route.accepts("?from=1.5")).toBe(false);
   const { default: Screen } = await route.load();
-  render(<Screen setMap={setMap} search="?from=pallabi" />);
-  render(<Screen setMap={setMap} search="?nope=1" />);
+  render(<Screen search="?from=pallabi" />);
+  render(<Screen search="?nope=1" />);
   expect(seen).toEqual([{ from: "pallabi" }, {}]);
 });
 

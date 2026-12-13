@@ -1,4 +1,7 @@
+import { isKnownStationId } from "@metro/core";
+import type { StationId } from "@metro/core";
 import { act, cleanup, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
@@ -6,18 +9,31 @@ import { AppRoutes } from "./AppRoutes";
 import { ErrorBoundary } from "./error-boundary";
 import { rootErrorOptions } from "./report-error";
 import { defineRoute } from "./routes";
-import type { RouteTable, ScreenProps } from "./routes";
+import type { RouteTable } from "./routes";
+import { NO_OVERLAY, useMapOverlay } from "./shell/map/overlay";
+import type { MapOverlay } from "./shell/map/overlay";
 
-const firstMap = <p>First map</p>;
+/** A known station id, typed; throws on a typo, so a fixture never names a station the line lacks. */
+const stationId = (raw: string): StationId => {
+  if (!isKnownStationId(raw)) throw new Error(`not a station id: ${raw}`);
+  return raw;
+};
+const FIRST_OVERLAY: MapOverlay = {
+  highlighted: [stationId("pallabi")],
+  position: null,
+  trip: null,
+};
 
-function First({ setMap }: ScreenProps) {
+function First() {
+  const [marked, setMarked] = useState(false);
+  useMapOverlay(marked ? FIRST_OVERLAY : NO_OVERLAY);
   return (
     <>
       <h1>First screen</h1>
       <button
         type="button"
         onClick={() => {
-          setMap(firstMap);
+          setMarked(true);
         }}
       >
         Show map
@@ -41,6 +57,8 @@ const two: RouteTable = [
 ];
 
 const settle = () => act(async () => {});
+/** The shell map's description: it names the highlighted stations of the shown route. */
+const mapDesc = (): string => document.querySelector(".line-map svg desc")?.textContent ?? "";
 const goTo = async (path: string): Promise<void> => {
   await act(async () => {
     window.history.replaceState(null, "", path);
@@ -87,33 +105,35 @@ test("METRO-159 a deep link opens its route, Back returns, and an unknown path s
   expect(await screen.findByRole("heading", { name: "First screen" })).toBeTruthy();
 });
 
-test("METRO-159 a screen's map is shown on its own route only", async () => {
+test("METRO-177 a screen's overlay is drawn on its own route only; the map itself stays", async () => {
   render(<AppRoutes routes={two} />);
   const show = await screen.findByRole("button", { name: "Show map" });
+  await screen.findByRole("region", { name: "Line map" });
+  expect(mapDesc()).not.toContain("Highlighted");
   await act(async () => {
     show.click();
   });
-  expect(screen.getByText("First map")).toBeTruthy();
+  expect(mapDesc()).toContain("Highlighted: Pallabi.");
   await goTo("/second");
   await screen.findByRole("heading", { name: "Second screen" });
-  expect(screen.queryByText("First map")).toBeNull();
-  expect(document.querySelector(".app__map-frame")).toBeNull();
-});
-
-test("METRO-159 a map is not kept when its screen unmounts: A, then B with no map, then A shows none until A sets one", async () => {
-  render(<AppRoutes routes={two} />);
-  const show = await screen.findByRole("button", { name: "Show map" });
-  await act(async () => {
-    show.click();
-  });
-  expect(screen.getByText("First map")).toBeTruthy();
-  await goTo("/second");
-  await screen.findByRole("heading", { name: "Second screen" });
-  expect(document.querySelector(".app__map-frame")).toBeNull();
+  // A route that sets no overlay draws none, on the same map.
+  expect(mapDesc()).not.toContain("Highlighted");
+  expect(document.querySelector(".app__map-frame")).not.toBeNull();
   await goTo("/");
   await screen.findByRole("heading", { name: "First screen" });
-  expect(screen.queryByText("First map")).toBeNull();
-  expect(document.querySelector(".app__map-frame")).toBeNull();
+  // The kept screen's overlay is drawn again when it is shown.
+  expect(mapDesc()).toContain("Highlighted: Pallabi.");
+});
+
+test("METRO-177 a screen outside AppRoutes that sets an overlay fails visibly", () => {
+  const errorSpy = vi.spyOn(console, "error").mockImplementation(vi.fn());
+  render(
+    <ErrorBoundary>
+      <First />
+    </ErrorBoundary>,
+  );
+  expect(screen.getByRole("alert").textContent).toContain("Something went wrong");
+  errorSpy.mockRestore();
 });
 
 test("METRO-159 AC3 a route whose loader rejects shows the failure with focus on its container", async () => {
