@@ -21,8 +21,8 @@ const PATHS = {
 const goodAnswers = (): Record<string, unknown> => ({
   [PATHS.actions]: { enabled: true, allowed_actions: "all", sha_pinning_required: true },
   [PATHS.codeScanning]: {
-    state: "configured",
-    languages: ["actions", "javascript-typescript"],
+    state: "not-configured",
+    languages: ["actions", "javascript", "javascript-typescript", "typescript"],
     query_suite: "default",
   },
   [PATHS.repository]: {
@@ -68,14 +68,14 @@ function lineFor(lines: string[], name: string): string {
 test("METRO-48 the manifest holds the values the owner turns on", () => {
   expect(EXPECTED_SETTINGS).toEqual({
     shaPinningRequired: true,
-    codeScanning: { state: "configured", languages: ["javascript-typescript", "actions"] },
+    codeScanning: { state: "not-configured" },
     secretScanning: true,
     secretScanningPushProtection: true,
     privateVulnerabilityReporting: true,
     immutableReleases: true,
     reported: {
       dependabotSecurityUpdates: { enforce: false },
-      vulnerabilityAlerts: { enforce: false },
+      vulnerabilityAlerts: { enforce: true },
     },
   });
 });
@@ -85,8 +85,8 @@ test("METRO-48 matching settings pass with PASS lines and make only read-only gh
   const result = checkGithubSettings(REPO, gh);
   expect(result.ok).toBe(true);
   expect(result.lines.filter((line) => line.startsWith("FAIL "))).toEqual([]);
-  expect(result.lines.filter((line) => line.startsWith("PASS "))).toHaveLength(6);
-  expect(result.lines.filter((line) => line.startsWith("INFO "))).toHaveLength(2);
+  expect(result.lines.filter((line) => line.startsWith("PASS "))).toHaveLength(7);
+  expect(result.lines.filter((line) => line.startsWith("INFO "))).toHaveLength(1);
   expect(new Set(calls.map((call) => call[1]))).toEqual(new Set(Object.values(PATHS)));
   for (const call of calls) {
     expect(call).toHaveLength(2);
@@ -101,7 +101,12 @@ test("METRO-48 drift in each enforced item fails that item only", () => {
       PATHS.actions,
       { enabled: true, allowed_actions: "all", sha_pinning_required: false },
     ],
-    ["code scanning default setup", PATHS.codeScanning, { state: "not-configured", languages: [] }],
+    [
+      "code scanning default setup",
+      PATHS.codeScanning,
+      { state: "configured", languages: ["actions", "javascript-typescript"] },
+    ],
+    ["vulnerability alerts", PATHS.alerts, ghFailure(404, "Vulnerability alerts are disabled.")],
     [
       "secret scanning",
       PATHS.repository,
@@ -133,38 +138,24 @@ test("METRO-48 drift in each enforced item fails that item only", () => {
   }
 });
 
-test("METRO-48 code scanning must be configured and cover both languages", () => {
-  const notConfigured = {
-    state: "not-configured",
-    languages: ["actions", "javascript", "javascript-typescript", "typescript"],
-  };
-  const notConfiguredResult = checkGithubSettings(
+test("METRO-175 code scanning default setup must stay off: advanced setup in codeql.yml owns scanning", () => {
+  const detected = ["actions", "javascript", "javascript-typescript", "typescript"];
+  const off = checkGithubSettings(
     REPO,
-    fakeGh({ [PATHS.codeScanning]: notConfigured }).gh,
+    fakeGh({ [PATHS.codeScanning]: { state: "not-configured", languages: detected } }).gh,
   );
-  expect(lineFor(notConfiguredResult.lines, "code scanning default setup")).toContain(
-    "not-configured",
-  );
-  expect(notConfiguredResult.ok).toBe(false);
-  const onlyOne = checkGithubSettings(
+  expect(lineFor(off.lines, "code scanning default setup")).toStartWith("PASS ");
+  expect(off.ok).toBe(true);
+  const on = checkGithubSettings(
     REPO,
-    fakeGh({ [PATHS.codeScanning]: { state: "configured", languages: ["actions"] } }).gh,
+    fakeGh({ [PATHS.codeScanning]: { state: "configured", languages: detected } }).gh,
   );
-  expect(lineFor(onlyOne.lines, "code scanning default setup")).toContain("javascript-typescript");
-  expect(onlyOne.ok).toBe(false);
-  const extra = checkGithubSettings(
-    REPO,
-    fakeGh({
-      [PATHS.codeScanning]: {
-        state: "configured",
-        languages: ["actions", "javascript-typescript", "python"],
-      },
-    }).gh,
-  );
-  expect(extra.ok).toBe(true);
+  expect(lineFor(on.lines, "code scanning default setup")).toStartWith("FAIL ");
+  expect(lineFor(on.lines, "code scanning default setup")).toContain("state=configured");
+  expect(on.ok).toBe(false);
   const malformed = checkGithubSettings(
     REPO,
-    fakeGh({ [PATHS.codeScanning]: { state: "configured", languages: "actions" } }).gh,
+    fakeGh({ [PATHS.codeScanning]: { languages: "actions" } }).gh,
   );
   expect(malformed.ok).toBe(false);
 });
@@ -225,20 +216,21 @@ test("METRO-48 a non-JSON answer fails the item", () => {
   expect(result.ok).toBe(false);
 });
 
-test("METRO-48 dependabot items are reported, not enforced, by default", () => {
+test("METRO-175 security updates are reported, vulnerability alerts are enforced", () => {
   const off = fakeGh({
     [PATHS.fixes]: { enabled: false, paused: false },
     [PATHS.alerts]: ghFailure(404, "Vulnerability alerts are disabled."),
   });
   const result = checkGithubSettings(REPO, off.gh);
-  expect(result.ok).toBe(true);
+  expect(result.ok).toBe(false);
   expect(lineFor(result.lines, "dependabot security updates")).toStartWith("INFO ");
   expect(lineFor(result.lines, "dependabot security updates")).toContain("enabled=false");
-  expect(lineFor(result.lines, "vulnerability alerts")).toStartWith("INFO ");
+  expect(lineFor(result.lines, "vulnerability alerts")).toStartWith("FAIL ");
   expect(lineFor(result.lines, "vulnerability alerts")).toContain("disabled");
+  expect(result.lines.filter((line) => line.startsWith("FAIL "))).toHaveLength(1);
 });
 
-test("METRO-48 an unreadable reported item is still shown with the gh status line", () => {
+test("METRO-175 an unreadable reported item is shown with the gh status line; unreadable alerts fail", () => {
   const result = checkGithubSettings(
     REPO,
     fakeGh({
@@ -246,11 +238,12 @@ test("METRO-48 an unreadable reported item is still shown with the gh status lin
       [PATHS.alerts]: ghFailure(404, "Not Found"),
     }).gh,
   );
-  expect(result.ok).toBe(true);
+  expect(result.ok).toBe(false);
+  expect(lineFor(result.lines, "dependabot security updates")).toStartWith("INFO ");
   expect(lineFor(result.lines, "dependabot security updates")).toContain(
     "gh: Forbidden (HTTP 403)",
   );
-  expect(lineFor(result.lines, "vulnerability alerts")).toContain("unreadable");
+  expect(lineFor(result.lines, "vulnerability alerts")).toStartWith("FAIL ");
   expect(lineFor(result.lines, "vulnerability alerts")).toContain("gh: Not Found (HTTP 404)");
 });
 
@@ -295,7 +288,7 @@ test("METRO-48 a paused Dependabot security updates setting is not reported as e
 
 test("METRO-48 the CLI prints the lines on success and rejects with all lines on drift", async () => {
   const output = await runGithubSettingsCli(["check", REPO], fakeGh().gh);
-  expect(output.split("\n").filter((line) => line.startsWith("PASS "))).toHaveLength(6);
+  expect(output.split("\n").filter((line) => line.startsWith("PASS "))).toHaveLength(7);
   await expectRejection(
     runGithubSettingsCli(
       ["check", REPO],
