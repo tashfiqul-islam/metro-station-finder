@@ -4,6 +4,8 @@
 - Date: 2026-11-06
 - Ticket and specification: METRO-84 (Plane); no separate specification, the ticket acceptance is the contract. Evidence: [METRO-84 evidence](../evidence/metro-84.md). The number 0010 is unused in the repository history; this ADR takes the next free number, 0018.
 
+> Amendment 2026-12-13 (metro-station-finder/planning#178, decision unchanged): the offline door this ADR kept open was used. [ADR-0024](0024-offline-app-shell.md) (METRO-106) ships a hand-written service worker that precaches the app shell, so where this text says no service worker ships or offline is deferred, read it as history. The decision here, that the browser runs core through its public entry, stands.
+
 ## Context
 
 Today `apps/web` may import only types from `@metro/core`: dependency-cruiser rule `web-never-imports-core-runtime` in `.dependency-cruiser.mts` forbids any runtime edge. [ADR-0009](0009-maps-provider-design.md) assumes the opposite for the first map slice: "the nearest station is chosen in the browser from our own dataset", the position "is not sent to our server", and fares and station lists "work with no map script loaded". The rule and the accepted ADR-0009 cannot both hold for the nearest-station slice, and the first reference slice decides what every later slice copies.

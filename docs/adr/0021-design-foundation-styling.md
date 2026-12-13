@@ -1,6 +1,6 @@
 # ADR-0021: Style with plain CSS and design tokens, load the landing slice lazily
 
-- Status: Proposed (the owner accepts by merging; the lazy landing slice below amends ADR-0020 and needs that review)
+- Status: Accepted (the owner accepted by merging on 2026-11-09, PR #110; the lazy landing slice below amends ADR-0020)
 - Date: 2026-11-08
 - Ticket and specification: METRO-105 (Plane); the ticket description and the owner decisions of 2026-11-08 are the contract. The owner-approved design handoff (Lagoon palette, glass panels, light and dark) is the visual source of truth. It is an untracked folder and is never committed; what it contained is now in the repository files named below.
 

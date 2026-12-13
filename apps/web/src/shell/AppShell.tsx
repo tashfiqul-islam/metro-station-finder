@@ -43,7 +43,7 @@ interface AppShellProps {
   readonly brand?: ReactNode;
   /** Slot before the theme button, for the search / command-palette trigger. */
   readonly actions?: ReactNode;
-  /** The section navigation (`SectionNav`). Left out, none is drawn (no router yet). */
+  /** The section navigation (`SectionNav`). Left out, none is drawn (no screen passes one yet). */
   readonly nav?: ReactNode;
   /** Map region slot. */
   readonly map?: ReactNode;
