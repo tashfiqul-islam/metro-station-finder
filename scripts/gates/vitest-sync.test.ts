@@ -65,15 +65,15 @@ test("METRO-77 control: the real lock has the plugin's miniflare, a workerd and 
   const input = await realInput();
   const table = packages(input);
   // Layout independent (METRO-164): whether Bun nests a copy under the plugin or shares the root one, the plugin's
-  // miniflare entry and a root workerd exist, and the plugin entry declares the wrangler the gate compares.
+  // miniflare entry and a root workerd exist. Plugin 1.9.0 removed its wrangler dependency (planning#171), so the
+  // plugin entry declares none and the gate compares the repository's wrangler; a plugin that pins one again fails
+  // here first, so the rule below is looked at again.
   expect(Object.hasOwn(table, "@cloudflare/vitest-plugin/miniflare")).toBe(true);
   expect(Object.hasOwn(table, "workerd")).toBe(true);
   const plugin = table["@cloudflare/vitest-plugin"];
   const meta: unknown = Array.isArray(plugin) ? plugin[2] : undefined;
   const dependencies = isRecord(meta) ? meta["dependencies"] : undefined;
-  expect(isRecord(dependencies) ? dependencies["wrangler"] : undefined).toBe(
-    lockedVersion(input, "wrangler"),
-  );
+  expect(isRecord(dependencies) ? dependencies["wrangler"] : undefined).toBeUndefined();
 });
 
 test("METRO-164 rejects a root workerd that drifted from the workerd the plugin's miniflare and wrangler declare", async () => {
@@ -87,7 +87,13 @@ test("METRO-164 rejects a root workerd that drifted from the workerd the plugin'
 
 test("METRO-164 rejects a root wrangler that drifted from the wrangler the plugin pins", async () => {
   const input = await realInput();
+  // Plugin 1.9.0 and later pin no wrangler (planning#171), so the edited copy gives the plugin entry the pin it had.
+  const plugin = packages(input)["@cloudflare/vitest-plugin"];
+  const meta: unknown = Array.isArray(plugin) ? plugin[2] : undefined;
+  if (!isRecord(meta) || !isRecord(meta["dependencies"]))
+    throw new Error("plugin entry has no dependencies");
   const pinned = lockedVersion(input, "wrangler");
+  meta["dependencies"]["wrangler"] = pinned;
   setLockVersion(input, "wrangler", "4.170.0");
   expect(checkVitestSync(input)).toContain(
     `@cloudflare/vitest-plugin declares wrangler ${pinned} but bun.lock resolves 4.170.0`,

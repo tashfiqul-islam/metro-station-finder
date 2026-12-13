@@ -8,7 +8,7 @@ import {
   screen,
   within,
 } from "@testing-library/react";
-import { StrictMode, useMemo, useSyncExternalStore } from "react";
+import { StrictMode, useSyncExternalStore } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
@@ -86,13 +86,29 @@ const world = {
 };
 
 const listeners = new Set<() => void>();
-let version = 0;
+const stateOf = () => ({
+  status: world.status,
+  routes: world.service,
+  places: null,
+  load: world.load,
+});
+let published = stateOf();
+
+/** The published Maps state: a new object only when the world changed, as a store snapshot must be. */
+function snapshot(): typeof published {
+  if (
+    published.status !== world.status ||
+    published.routes !== world.service ||
+    published.load !== world.load
+  )
+    published = stateOf();
+  return published;
+}
 
 /** Changes the published Maps state while the screen is mounted (the libraries arriving late, say). */
 function publish(next: { status?: MapsStatus; service?: RouteService | null }): void {
   if (next.status !== undefined) world.status = next.status;
   if (next.service !== undefined) world.service = next.service;
-  version += 1;
   act(() => {
     for (const listener of listeners) listener();
   });
@@ -100,18 +116,10 @@ function publish(next: { status?: MapsStatus; service?: RouteService | null }): 
 
 /** Publishes the test's chosen Maps state the way the real provider does. */
 function FakeProvider({ children }: { readonly children: ReactNode }) {
-  const seen = useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => version,
-  );
-  const value = useMemo(
-    () => ({ status: world.status, routes: world.service, places: null, load: world.load }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `seen` is the signal that the world changed
-    [seen],
-  );
+  const value = useSyncExternalStore((listener) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  }, snapshot);
   return <MapsContext value={value}>{children}</MapsContext>;
 }
 
