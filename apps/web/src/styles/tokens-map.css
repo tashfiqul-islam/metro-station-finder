@@ -1,4 +1,6 @@
-/* tokens-map.css: schematic map colours (map-bg stays in tokens.css, the shell paints it). Imported by map.css. Same three theme blocks as tokens.css (light, dark, OS dark). */
+/* tokens-map.css: schematic map colours (map-bg stays in tokens.css, the shell paints it). Imported by map.css. Same three theme blocks as tokens.css (light, dark, OS dark).
+   The land, boundary, locality, highway, local road and label-stroke roles colour only the Google base map, through the
+   styler arrays generated from these tokens (scripts/build/map-style.ts): after editing a map token run `bun run map-style`. */
 :root {
   --color-map-dot: rgb(13 15 18 / 0.09);
   --color-map-casing: #ffffff;
@@ -14,6 +16,14 @@
   --color-map-road-edge: #d3dedf;
   --color-map-park: #d6e7e1;
   --color-map-area: #5a606b;
+  --color-map-land-built: #ecf2f2;
+  --color-map-land-natural: #e3eceb;
+  --color-map-boundary: #c4d3d5;
+  --color-map-locality: #2a2f36;
+  --color-map-highway: #ffffff;
+  --color-map-highway-edge: #bfcfd1;
+  --color-map-road-local: #f6f9f9;
+  --color-map-label-stroke: #f2f6f6;
 }
 :root[data-theme="dark"] {
   --color-map-dot: rgb(255 255 255 / 0.06);
@@ -30,6 +40,14 @@
   --color-map-road-edge: #0a0d0e;
   --color-map-park: #0c1715;
   --color-map-area: #9aa0ab;
+  --color-map-land-built: #0b1111;
+  --color-map-land-natural: #0a1010;
+  --color-map-boundary: #1e2a2b;
+  --color-map-locality: #d5d9de;
+  --color-map-highway: #1d2226;
+  --color-map-highway-edge: #0a0d0e;
+  --color-map-road-local: #111517;
+  --color-map-label-stroke: #090e0e;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
@@ -47,5 +65,13 @@
     --color-map-road-edge: #0a0d0e;
     --color-map-park: #0c1715;
     --color-map-area: #9aa0ab;
+    --color-map-land-built: #0b1111;
+    --color-map-land-natural: #0a1010;
+    --color-map-boundary: #1e2a2b;
+    --color-map-locality: #d5d9de;
+    --color-map-highway: #1d2226;
+    --color-map-highway-edge: #0a0d0e;
+    --color-map-road-local: #111517;
+    --color-map-label-stroke: #090e0e;
   }
 }
