@@ -4,6 +4,9 @@ import { isRecord } from "../lib/guards";
 
 const workflow = readFileSync(".github/workflows/cloudflare-token-check.yml", "utf8");
 
+/** The one mise version: mise.toml min_version (Renovate moves it with every workflow input). */
+const miseVersion = /^min_version = "([^"]+)"/mu.exec(readFileSync("mise.toml", "utf8"))?.[1] ?? "";
+
 function record(value: unknown, what: string): Record<string, unknown> {
   if (!isRecord(value)) throw new Error(`${what} is not an object`);
   return value;
@@ -75,5 +78,6 @@ test("METRO-33 every step is named and the action pins match production-deploy",
     expect(pin(workflow)).toBeDefined();
     expect(pin(workflow)?.trim()).toBe(pin(deploy)?.trim());
   }
-  expect(workflow).toMatch(/^\s+version: \d{4}\.\d+\.\d+$/mu);
+  expect(miseVersion).toMatch(/^\d{4}\.\d+\.\d+$/u);
+  expect(workflow).toContain(`version: ${miseVersion}\n`);
 });

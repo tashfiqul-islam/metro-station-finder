@@ -5,6 +5,9 @@ import { toParsedWorkflow, uncredentialedMiseCacheViolations } from "./workflow-
 
 const text = readFileSync(".github/workflows/reviewer-record.yml", "utf8");
 
+/** The one mise version: mise.toml min_version (Renovate moves it with every workflow input). */
+const miseVersion = /^min_version = "([^"]+)"/mu.exec(readFileSync("mise.toml", "utf8"))?.[1] ?? "";
+
 function record(value: unknown, what: string): Record<string, unknown> {
   if (!isRecord(value)) throw new Error(`${what} is not an object`);
   return value;
@@ -80,7 +83,8 @@ test("METRO-36 every step is named and every action is pinned to a commit", () =
   const actions = steps.flatMap((step) => (typeof step["uses"] === "string" ? [step["uses"]] : []));
   expect(actions.length).toBeGreaterThan(0);
   for (const action of actions) expect(action).toMatch(/@[0-9a-f]{40} *$/u);
-  expect(text).toMatch(/^\s+version: \d{4}\.\d+\.\d+$/mu);
+  expect(miseVersion).toMatch(/^\d{4}\.\d+\.\d+$/u);
+  expect(text).toContain(`version: ${miseVersion}\n`);
 });
 
 test("METRO-36 the untrusted body reaches the script only through an environment variable", () => {

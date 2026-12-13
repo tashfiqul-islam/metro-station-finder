@@ -1,5 +1,6 @@
-import { readdir, readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 
 import { isRecord } from "../lib/guards";
 
@@ -109,3 +110,56 @@ test("METRO-182 the src test-runner ban says what it covers: every message names
   for (const message of messages)
     expect(message).toBe("Production code (src/) does not import the test runner.");
 });
+
+/**
+ * Runs the repository's oxlint config with the flags of the `lint` script (its paths replaced by a throwaway
+ * project) over one source file, so the result is what `bun run lint` would say about that file.
+ */
+async function lintLikeTheScript(source: string): Promise<{ exitCode: number; output: string }> {
+  const flags = (await script("lint")).split(/\s+/u).filter((part) => part.startsWith("--"));
+  const root = await mkdtemp(join(tmpdir(), "metro-typeaware-"));
+  try {
+    await writeFile(
+      join(root, ".oxlintrc.json"),
+      await readFile(resolve(".oxlintrc.json"), "utf8"),
+    );
+    await writeFile(
+      join(root, "tsconfig.json"),
+      JSON.stringify({
+        compilerOptions: { strict: true, noEmit: true, types: [] },
+        include: ["*.ts"],
+      }),
+    );
+    await writeFile(join(root, "fixture.ts"), source);
+    const result = Bun.spawnSync(
+      [
+        "node",
+        resolve("node_modules/oxlint/bin/oxlint"),
+        "-c",
+        join(root, ".oxlintrc.json"),
+        ...flags,
+        root,
+      ],
+      { stdout: "pipe", stderr: "pipe" },
+    );
+    return {
+      exitCode: result.exitCode ?? -1,
+      output: result.stdout.toString() + result.stderr.toString(),
+    };
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+test("METRO-182 the lint invocation is still type-aware without --type-aware: a floating promise is rejected", async () => {
+  const handled = await lintLikeTheScript(
+    "async function work(): Promise<void> {}\n\nexport async function run(): Promise<void> {\n  await work();\n}\n",
+  );
+  expect(handled.output).not.toContain("no-floating-promises");
+  expect(handled.exitCode).toBe(0);
+  const floating = await lintLikeTheScript(
+    "async function work(): Promise<void> {}\n\nexport function run(): void {\n  work();\n}\n",
+  );
+  expect(floating.output).toContain("no-floating-promises");
+  expect(floating.exitCode).not.toBe(0);
+}, 30000);
