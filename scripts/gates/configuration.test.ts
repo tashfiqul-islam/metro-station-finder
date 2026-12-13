@@ -514,6 +514,30 @@ test("METRO-176 rejects a root config whose own spread or one inline project spr
   }
 });
 
+// METRO-176 round 2: the gate reads only string and inline-object entries, so any other kind of entry must fail
+// closed instead of being skipped (a helper call could hide a project that does not spread the options).
+test("METRO-176 rejects a projects entry that is neither a directory string nor an inline object", async () => {
+  for (const entry of [
+    "defineProject({ test: {} })",
+    "sharedProject",
+    "...moreProjects",
+    "nodeProject('core')",
+  ]) {
+    const root = await fixture();
+    try {
+      await editFile(root, "vitest.config.ts", (source) =>
+        source.replace('"apps/web",', `"apps/web",\n      ${entry},`),
+      );
+      await expectRejection(
+        validateConfiguration(root),
+        "vitest.config.ts: projects entry must be a directory string or an inline object",
+      );
+    } finally {
+      await rm(root, { recursive: true });
+    }
+  }
+});
+
 test("METRO-77 rejects a missing shared options file or root Vitest config", async () => {
   for (const file of ["vitest.shared.ts", "vitest.config.ts"]) {
     const root = await fixture();

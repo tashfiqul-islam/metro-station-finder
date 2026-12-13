@@ -141,7 +141,12 @@ async function validateVitestConfigs(root: string): Promise<void> {
       throw new Error(`${file}: test.sequence.shuffle must not be false`);
     if (file === VITEST_SHARED_OPTIONS) continue;
     // Inline projects (METRO-176) are checked one by one below, so the root's own spread is looked for outside them.
-    const { outside, projects } = splitInlineProjects(source);
+    const { outside, projects, unsupported } = splitInlineProjects(source);
+    // Fail closed: a call, identifier or spread could hide a project that does not spread the options.
+    if (unsupported.length > 0)
+      throw new Error(
+        `${file}: projects entry must be a directory string or an inline object, found ${unsupported[0]}`,
+      );
     if (!SPREAD.test(outside))
       throw new Error(
         `${file}: must spread sharedTestOptions from ${VITEST_SHARED_OPTIONS} (a project does not inherit the root sequence)`,
@@ -158,13 +163,17 @@ const SPREAD = /\.\.\.\s*sharedTestOptions\b/u;
 
 /**
  * Splits a Vitest config into the text outside its `projects: [...]` array and the object entries inside it
- * (string entries name a directory with its own config, which is checked as its own file). Quoted text is skipped
+ * (string entries name a directory with its own config, which is checked as its own file; any other entry is reported as unsupported). Quoted text is skipped
  * so brackets and commas inside it cannot confuse the depth count; the config is TypeScript, so this stays textual
  * like the rest of this check.
  */
-function splitInlineProjects(source: string): { outside: string; projects: string[] } {
+function splitInlineProjects(source: string): {
+  outside: string;
+  projects: string[];
+  unsupported: string[];
+} {
   const open = /\bprojects\s*:\s*\[/u.exec(source);
-  if (!open) return { outside: source, projects: [] };
+  if (!open) return { outside: source, projects: [], unsupported: [] };
   const projects: string[] = [];
   let depth = 1;
   let from = open.index + open[0].length;
@@ -183,9 +192,13 @@ function splitInlineProjects(source: string): { outside: string; projects: strin
     }
   }
   projects.push(source.slice(from, end - 1));
+  const entries = projects.map((entry) => entry.trim()).filter((entry) => entry !== "");
   return {
     outside: source.slice(0, open.index) + source.slice(end),
-    projects: projects.map((entry) => entry.trim()).filter((entry) => entry.startsWith("{")),
+    projects: entries.filter((entry) => entry.startsWith("{")),
+    unsupported: entries.filter(
+      (entry) => !entry.startsWith("{") && !/^(?:"[^"]*"|'[^']*')$/u.test(entry),
+    ),
   };
 }
 
