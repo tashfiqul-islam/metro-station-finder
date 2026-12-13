@@ -10,7 +10,10 @@ import { checkBaseBranches } from "../gates/base-branch.ts";
 
 const root = join(import.meta.dir, "..", "..");
 const read = (file: string): string => readFileSync(join(root, file), "utf8");
-const runbook = read("docs/agents/cutover-runbook.md");
+// The runbook is an index plus parts (planning#200); the rules are read across all of them, in order.
+const runbook = ["", "-switch", "-release"]
+  .map((part) => read(`docs/agents/cutover-runbook${part}.md`))
+  .join("\n");
 const adr = read("docs/adr/0008-default-branch-switch.md");
 
 test("METRO-34 the runbook proves the backup bundle is fresh and makes the deletion conditional", () => {
