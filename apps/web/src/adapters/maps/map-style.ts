@@ -76,7 +76,7 @@ export class MissingMapToken extends Error {
 
 /**
  * The value of one token as `#rrggbb`, the form Google documents for a `color` styler. The built stylesheet is
- * minified, so `#ffffff` reaches the page as `#fff`; a three-digit value is written out. Anything else (empty, a
+ * minified, so a six-digit value can reach the page in its three-digit form, which is written out in full. Anything else (empty, a
  * name, a function) throws `MissingMapToken`, never a default colour.
  */
 export function mapToken(read: ReadToken, name: string): string {
