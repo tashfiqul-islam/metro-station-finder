@@ -77,24 +77,37 @@ export function isCredentialed(workflow: ParsedWorkflow, job: Record<string, unk
   return stepsOf(job).some((step) => localUses(step["uses"]) !== undefined);
 }
 
+/** Reports what is wrong with one step; `here` names it. */
+type StepRule = (
+  step: Record<string, unknown>,
+  uses: string,
+  here: string,
+  found: string[],
+) => void;
+
+const cacheStepRule: StepRule = (step, uses, here, found) => {
+  if (uses.startsWith("actions/cache")) found.push(`${here}: restores a cache`);
+  if (uses.startsWith("actions/download-artifact"))
+    found.push(`${here}: downloads a shared artifact`);
+  if (uses.startsWith("jdx/mise-action")) {
+    const inputs = isRecord(step["with"]) ? step["with"] : {};
+    if (inputs["cache"] !== false) found.push(`${here}: mise-action without cache: false`);
+  }
+};
+
 function scanSteps(
   steps: Record<string, unknown>[],
   where: string,
   readAction: ReadAction,
   seen: Set<string>,
   found: string[],
+  rule: StepRule = cacheStepRule,
 ): void {
   for (const step of steps) {
     const uses = typeof step["uses"] === "string" ? step["uses"] : "";
     const name = typeof step["name"] === "string" ? step["name"] : uses;
     const here = `${where} step ${name}`;
-    if (uses.startsWith("actions/cache")) found.push(`${here}: restores a cache`);
-    if (uses.startsWith("actions/download-artifact"))
-      found.push(`${here}: downloads a shared artifact`);
-    if (uses.startsWith("jdx/mise-action")) {
-      const inputs = isRecord(step["with"]) ? step["with"] : {};
-      if (inputs["cache"] !== false) found.push(`${here}: mise-action without cache: false`);
-    }
+    rule(step, uses, here, found);
     const local = localUses(uses);
     if (local === undefined || /\.ya?ml$/u.test(local) || seen.has(local)) continue;
     seen.add(local);
@@ -103,7 +116,7 @@ function scanSteps(
       found.push(`${here}: local action ${local} cannot be read`);
       continue;
     }
-    scanSteps(stepsOf(action["runs"]), `${here} (action ${local})`, readAction, seen, found);
+    scanSteps(stepsOf(action["runs"]), `${here} (action ${local})`, readAction, seen, found, rule);
   }
 }
 
@@ -560,6 +573,44 @@ export function browserTierViolations(workflow: ParsedWorkflow): string[] {
         found.push(`${where} installs a non-Chromium browser`);
     }
   }
+  return found;
+}
+
+/** Jobs allowed to keep checkout credentials, keyed `file/job` with a one-line reason (planning#205: none). */
+export const CHECKOUT_CREDENTIAL_ALLOWLIST: Readonly<Record<string, string>> = {};
+
+const checkoutStepRule: StepRule = (step, uses, here, found) => {
+  if (!uses.toLowerCase().startsWith("actions/checkout@")) return;
+  const inputs = isRecord(step["with"]) ? step["with"] : {};
+  if (inputs["persist-credentials"] !== false)
+    found.push(`${here}: actions/checkout must set persist-credentials: false`);
+};
+
+/**
+ * planning#205: every `actions/checkout` step of every job in every workflow sets `with.persist-credentials` to the
+ * boolean `false` (a string or an expression fails, so the value cannot be anything but a literal). A job on the
+ * allowlist is skipped. Checkouts inside local composite actions (`uses: ./path`, read through `readAction`, an
+ * unreadable one is reported) are scanned the same way as the credentialed cache rule does. The action name is
+ * matched in lower case, as GitHub resolves it.
+ */
+export function checkoutCredentialViolations(
+  workflows: ParsedWorkflow[],
+  readAction: ReadAction,
+  allowlist: Readonly<Record<string, string>> = CHECKOUT_CREDENTIAL_ALLOWLIST,
+): string[] {
+  const found: string[] = [];
+  for (const workflow of workflows)
+    for (const [id, job] of Object.entries(workflow.jobs)) {
+      if (`${workflow.file}/${id}` in allowlist) continue;
+      scanSteps(
+        stepsOf(job),
+        `${workflow.file} job ${id}`,
+        readAction,
+        new Set(),
+        found,
+        checkoutStepRule,
+      );
+    }
   return found;
 }
 
