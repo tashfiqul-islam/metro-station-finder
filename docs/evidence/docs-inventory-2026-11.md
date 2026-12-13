@@ -38,7 +38,7 @@ Evidence for METRO-75. Base `origin/feature/metro-rebuild` at `c98f407`. Kinds a
 | `docs/agents/issue-tracker.md`                               | guide     | Issue tracker: Plane                                                          |
 | `docs/agents/maintenance.md`                                 | guide     | Maintenance                                                                   |
 | `docs/agents/observability.md`                               | guide     | Observability                                                                 |
-| `docs/agents/plane.md`                                       | guide     | Plane preparation adapter                                                     |
+| the Plane guide                                              | guide     | Plane preparation adapter                                                     |
 | `docs/agents/quality-gates.md`                               | guide     | Quality gates                                                                 |
 | `docs/agents/release-policy.md`                              | guide     | Version and tag policy                                                        |
 | `docs/agents/review-checklist.md`                            | guide     | Independent review checklist                                                  |

@@ -95,12 +95,12 @@ METRO-20 and METRO-21 may run in parallel once METRO-19 merges. Whichever merges
 
 - A required tool or plugin is incompatible with the pinned versions.
 - A gate can pass only by relaxing an assertion, budget, threshold or strict flag.
-- A Plane lookup is ambiguous or a create times out (see `docs/agents/plane.md`). Never retry a create blindly.
+- A Plane lookup is ambiguous or a create times out (see the Plane guide). Never retry a create blindly.
 - A scope question arises that is not answered by the spec. Ask the owner; do not expand scope.
 
 ## Next batch to Ready (owner-authorized readiness review)
 
-The owner authorizes moving the next unblocked batch to Ready **only if** each item passes the Ready definition (`docs/agents/workflow.md`, `docs/agents/plane.md` step 7). Run this review once the foundation is complete:
+The owner authorizes moving the next unblocked batch to Ready **only if** each item passes the Ready definition (`docs/agents/workflow.md`, the Plane guide step 7). Run this review once the foundation is complete:
 
 - **METRO-13** (Cloudflare preview; `cebb9766-1f74-4bd6-a047-bb82ef356fad`). Blockers: METRO-12 (Done) and METRO-21. When METRO-21 is Done, review it for readiness:
   - Its body predates the rebuild workflow. It has no stable identity, no settled spec revision, its acceptance criteria lack failure-check detail, and its Done text still says "merged to main".
