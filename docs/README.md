@@ -67,7 +67,7 @@ First cell is a path: a trailing `/` covers a directory, otherwise it is one fil
 
 ## Status vocabulary
 
-- ADR: `Proposed`, `Accepted`, `Rejected`, `Deprecated`, `Superseded by ADR-NNNN` (checked by `scripts/policy/adr.test.ts`).
+- ADR: `Proposed`, `Accepted`, `Rejected`, `Deprecated`, `Superseded by ADR-NNNN` (checked by `scripts/policy/adr.test.ts`). A new ADR is `Accepted` in its own pull request, because merging is the owner's acceptance; `Proposed` only while a separate decision is pending, never with "accepts by merging" wording.
 - Runbooks may open with `Status: plan` until run. Evidence and plans carry a date instead of a status.
 - Content that describes only the legacy baseline carries the `Historical baseline` banner (checked by `scripts/gates/docs-drift.test.ts`).
 - No other status words are enforced; do not invent new ones without extending this section.

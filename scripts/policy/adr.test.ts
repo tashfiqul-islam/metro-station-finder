@@ -166,3 +166,37 @@ test("METRO-54 a heading inside a code fence does not count as a section", () =>
     'missing or out-of-order section "## Confirmation"',
   ]);
 });
+
+// METRO-178 (planning#178): merging the pull request is the owner's acceptance, so an ADR is written as
+// `Accepted` in its own pull request. `Proposed ... accepts by merging` would never be updated; it is refused.
+const waitsOnMerge = /^- Status: Proposed\b.*\b(?:accepts|accepted) by merging/mu;
+
+/** Names of the ADRs in `texts` whose status is `Proposed` and waits on the merge. */
+function waitingOnMerge(texts: Readonly<Record<string, string>>): string[] {
+  return Object.entries(texts)
+    .filter(([, text]) =>
+      waitsOnMerge.test(withoutFences(normalize(text)).split("\n").slice(1, 6).join("\n")),
+    )
+    .map(([name]) => name);
+}
+
+test("METRO-178 no ADR is Proposed and waiting for the owner to accept it by merging", () => {
+  // Fix: write `Status: Accepted` (the merge accepts it); keep `Proposed` for a separate pending decision.
+  expect(waitingOnMerge(Object.fromEntries(adrs.map((name) => [name, read(name)])))).toEqual([]);
+});
+
+const withStatus = (status: string): string =>
+  sample.replace("- Status: Accepted", `- Status: ${status}`);
+
+test("METRO-178 the check flags Proposed with merge wording and spares the other statuses", () => {
+  const flagged = [
+    "Proposed (the owner accepts by merging)",
+    "Proposed (gate-policy change; the owner accepted by merging)",
+  ];
+  for (const status of flagged) {
+    expect(waitingOnMerge({ "0001-x.md": withStatus(status) })).toEqual(["0001-x.md"]);
+  }
+  for (const status of ["Accepted", "Proposed", "Proposed (waits on the budget decision)"]) {
+    expect(waitingOnMerge({ "0001-x.md": withStatus(status) })).toEqual([]);
+  }
+});

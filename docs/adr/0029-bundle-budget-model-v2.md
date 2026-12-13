@@ -1,6 +1,6 @@
 # ADR-0029: Bundle budget model v2: per-screen full closure, total lazy ceiling, deferred shell bucket
 
-- Status: Proposed (gate-policy change; the owner accepts by merging)
+- Status: Accepted (gate-policy change; the owner accepted by merging on 2026-12-13, PR #171)
 - Date: 2026-12-13
 - Ticket and specification: metro-station-finder/planning#170; no separate specification, the CTO decision of 2026-12-13 recorded in the ticket is the contract. Supersedes the per-screen ownership rule and the shared lazy allowance of [ADR-0023](0023-bundle-budget-model.md), and the worker amendment's "registration chunk is a shared lazy root" wording; the first-visit JS and CSS limits, the manifest rules, fail-closed classification, the head-script and worker buckets of ADR-0023 stand.
 

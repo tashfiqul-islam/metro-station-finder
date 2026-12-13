@@ -1,6 +1,6 @@
 # ADR-0025: Map frame spans the screen above the sheet; labels and pins keep a fixed size on screen
 
-- Status: Proposed (the owner accepts by merging)
+- Status: Accepted (the owner accepted by merging on 2026-11-10, PR #127)
 - Date: 2026-11-10
 - Ticket and specification: METRO-115 (Plane); the ticket is the contract, no separate specification.
 
