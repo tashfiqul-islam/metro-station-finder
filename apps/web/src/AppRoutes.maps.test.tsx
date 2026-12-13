@@ -68,8 +68,10 @@ test("METRO-177 AC2 Nearby, another route and back again request the Maps script
   await screen.findByRole("heading", { level: 1, name: "Other screen" });
   await goTo("/");
   await screen.findByRole("heading", { level: 1, name: "Nearest Metro station" });
+  // Every dynamic import the return could start (the adapter chunk, a second loader) has settled, with the next
+  // timer tick after it (Context7-verified, Vitest `vi.dynamicImportSettled`), so a late second request is counted.
   await act(async () => {
-    await Promise.resolve();
+    await vi.dynamicImportSettled();
   });
   expect(libraries.loadLibraries).toHaveBeenCalledExactlyOnceWith("fake-key-for-tests");
 });

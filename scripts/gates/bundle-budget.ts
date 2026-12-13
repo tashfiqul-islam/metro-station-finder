@@ -62,8 +62,9 @@ const MAP_LAYER_ROOT = /^src\/shell\/map\/MapLayer\.tsx$/u;
 export const TOTAL_LAZY_CEILING = { raw: 147_000, gzip: 45_000 } as const;
 
 /**
- * Lazy roots that are not screens, by manifest key: the reveal helper, the Maps adapter (the map layer), the
- * service worker registration, web-vitals and any top-level module of `src/shell/` (the section nav and the other
+ * Lazy roots that are not screens, by manifest key: the reveal helper, the Maps adapter chunk (its loader and
+ * Google-facing services, loaded on the first request; the map layer has its own bucket, ADR-0030), the service
+ * worker registration, web-vitals and any top-level module of `src/shell/` (the section nav and the other
  * rev-10 shell parts). The web-vitals key is
  * `../../node_modules/.bun/web-vitals@<version>/node_modules/web-vitals/dist/web-vitals.js` under Vite 8 with
  * Bun's isolated install; the pattern ignores the version and any directory layout before `web-vitals/dist`. A
@@ -248,8 +249,9 @@ const total = (assets: readonly Asset[]) => ({
 /**
  * Buckets of each lazy JS/CSS file: the screens, the deferred shell and the map layer whose roots reach it. Each
  * root counts its own file, its CSS and the full static `imports` closure below it, minus first-visit files, so a
- * chunk two roots import counts in both (ADR-0029). Chunks no root reaches are returned as keys, unless every code
- * file they hold is already counted in a bucket (a CSS-only key Vite emits for a stylesheet two roots list). So are
+ * chunk two roots import counts in both (ADR-0029). Chunks no root reaches are returned as keys, unless the key
+ * is CSS-only and its stylesheet is already counted in a bucket (the key Vite emits for a stylesheet two roots
+ * list). So are
  * `src/features/` keys a shell root (deferred shell or map layer) reaches: a screen hidden in the shell.
  * `dynamicImports` are never followed: a dynamic entry is a root or it is unclassified.
  */
@@ -288,7 +290,9 @@ function classifyLazy(manifest: Manifest, first: ReadonlySet<string>, model: Laz
     .filter(
       ([key, chunk]) =>
         !reached.has(key) &&
-        [chunk.file, ...chunk.css].some((f) => isCode(f) && !first.has(f) && !buckets.has(f)),
+        // A CSS-only key whose stylesheet a root already lists is counted there; any other unreached key fails.
+        !(chunk.file.endsWith(".css") && buckets.has(chunk.file)) &&
+        [chunk.file, ...chunk.css].some((f) => isCode(f) && !first.has(f)),
     )
     .map(([key]) => key);
   const shellScreens = [...manifest.keys()].filter(

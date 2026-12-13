@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { StrictMode } from "react";
+import { StrictMode, useEffect } from "react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { useMaps } from "./context";
@@ -278,4 +278,73 @@ test("METRO-88 StrictMode re-runs the effect and still ends ready", async () => 
 test("METRO-88 useMaps outside a provider are unavailable and empty", () => {
   render(<Probe />);
   expect(screen.getByText("unavailable/no-routes/no-places")).toBeTruthy();
+});
+
+/** Asks for Maps from an effect, as the walking route does: StrictMode runs that effect twice on mount. */
+function AsksOnMount() {
+  const { status, load } = useMaps();
+  useEffect(() => {
+    load();
+  }, [load]);
+  return <p>{status}</p>;
+}
+
+/** Hands the test the `load` of the published state, so it can call it twice in one commit. */
+let captured: () => void = noop;
+function Capture() {
+  const { load } = useMaps();
+  useEffect(() => {
+    captured = load;
+  }, [load]);
+  return null;
+}
+
+test("METRO-177 load() called twice in one commit starts one loader", async () => {
+  const load = vi.fn(() => Promise.resolve(loaded));
+  render(
+    <MapsProvider apiKey="fake-key-for-tests" load={load}>
+      <Capture />
+    </MapsProvider>,
+  );
+  const first = captured;
+  act(() => {
+    first();
+    first();
+  });
+  await chunkLoaded();
+  await chunkLoaded();
+  expect(load).toHaveBeenCalledExactlyOnceWith("fake-key-for-tests");
+});
+
+test("METRO-177 a StrictMode mount that asks from an effect starts one loader and leaves one online listener, and an offline failure retries once", async () => {
+  setOnline(false);
+  const added = vi.spyOn(window, "addEventListener");
+  try {
+    const load = vi
+      .fn<() => Promise<Loaded>>()
+      .mockRejectedValueOnce(new Error("offline key=abc"))
+      .mockResolvedValue(loaded);
+    const reset = vi.fn();
+    render(
+      <StrictMode>
+        <MapsProvider apiKey="fake-key-for-tests" load={load} reset={reset}>
+          <AsksOnMount />
+        </MapsProvider>
+      </StrictMode>,
+    );
+    expect(await screen.findByText("unavailable")).toBeTruthy();
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(added.mock.calls.filter(([type]) => type === "online")).toHaveLength(1);
+    setOnline(true);
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+      await Promise.resolve();
+    });
+    expect(await screen.findByText("ready")).toBeTruthy();
+    expect(reset).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledTimes(2);
+  } finally {
+    added.mockRestore();
+    Reflect.deleteProperty(navigator, "onLine");
+  }
 });

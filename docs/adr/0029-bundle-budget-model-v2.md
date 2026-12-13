@@ -80,13 +80,13 @@ CTO ruling of 2026-12-13 on planning#177, recorded in [ADR-0030](0030-persistent
 - Why: ADR-0029 sized "the map layer" as the Maps adapter (about 5.9 KB). The shell's persistent map is the schematic line map, which ADR-0029 did not count: on a trial build it took the deferred shell to 37,506 / 15,205 against 32,000 / 14,000. A bucket of its own also shows the growth of the Google base map (planning#156) on its own.
 - Root: the manifest key `src/shell/map/MapLayer.tsx` (exact; a lookalike fails closed as unclassified). Bucket name `map-layer`, line `Map layer: ...`, failure `Map layer limit exceeded: <raw> raw / <gzip> gzip bytes`. It counts its full static closure like any bucket, shared chunks included: the station dataset chunk it shares with Nearby and the Maps adapter counts in all three buckets and once in the total.
 - The rule that a shell closure must not reach a `src/features/` key covers the map layer root, with the same fixed message. The line map moved from `src/features/line-map/` to `src/shell/map/` so it holds.
-- Classification: a manifest key whose code files are all already counted in some bucket is classified. Vite gives a stylesheet two roots share a CSS-only key of its own that no chunk imports (here the button stylesheet of Nearby and the map layer); each root lists the file in its `css`, so it is counted, and a key no root lists still fails closed.
+- Classification: a CSS-only manifest key whose stylesheet is already counted in some bucket is classified. Vite gives a stylesheet two roots share a CSS-only key of its own that no chunk imports (here the button stylesheet of Nearby and the map layer); each root lists the file in its `css`, so it is counted. A CSS-only key no root lists, and any other unreached key, still fail closed.
 - Limit: measured 21,779 raw / 8,143 gzip (the map layer JS 12,350 / 4,861, its CSS 5,993 / 1,678, the shared button CSS 652 / 335, the dataset chunk 2,784 / 1,269); plus 30 percent, rounded up to the next hundred: 28,400 / 10,600.
 - Before and after (`bun run build`, then `bun run bundle:check`; before at `1e162a0` and unchanged at `3fe487d`, after on the planning#177 branch):
 
 | Bucket          | Before           | After            | Limit            |
 | --------------- | ---------------- | ---------------- | ---------------- |
-| First-visit JS  | 246,152 / 77,865 | 246,992 / 78,203 | 250,000 / 80,000 |
+| First-visit JS  | 246,152 / 77,865 | 246,941 / 78,170 | 250,000 / 80,000 |
 | First-visit CSS | 19,426 / 4,992   | 19,426 / 4,992   | 20,000 / 6,000   |
 | Nearby          | 91,364 / 25,630  | 73,465 / 20,618  | 120,000 / 30,000 |
 | Deferred shell  | 20,061 / 8,980   | 19,156 / 8,581   | 32,000 / 14,000  |

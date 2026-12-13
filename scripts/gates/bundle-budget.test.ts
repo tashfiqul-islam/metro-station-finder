@@ -340,6 +340,22 @@ describe("map layer bucket (planning#177)", () => {
     expect(evaluateBundle(files, text).problems).toEqual([unclassified("_lonely.css")]);
   });
 
+  test("an unreached key that is not CSS-only fails closed even when a root already counts its file", () => {
+    const text = manifest({
+      "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [LAYER] },
+      [LAYER]: { file: "assets/layer.js", isDynamicEntry: true, imports: ["_dataset.js"] },
+      "_dataset.js": { file: "assets/dataset.js" },
+      // A JS key nothing imports, naming a file the map layer already counts.
+      "_alias.js": { file: "assets/dataset.js" },
+    });
+    const files = [
+      asset("assets/index.js", 100, 50),
+      asset("assets/layer.js", 1, 1),
+      asset("assets/dataset.js", 1, 1),
+    ];
+    expect(evaluateBundle(files, text).problems).toEqual([unclassified("_alias.js")]);
+  });
+
   test("lookalike keys of the map layer root fail closed", () => {
     for (const key of [
       "src/shell/map/MapLayer.ts",

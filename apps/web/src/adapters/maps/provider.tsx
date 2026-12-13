@@ -22,6 +22,8 @@ interface ProviderProps extends LoaderFakes {
  */
 export function MapsProvider({ children, apiKey = readMapsKey(), ...fakes }: ProviderProps) {
   const stop = useRef<() => void>(undefined);
+  /** Set by the first `load()`: later calls, even in the same commit (StrictMode, two callers), change nothing. */
+  const asked = useRef(false);
   /** What the loader last reported; nothing until the first request. */
   const [reported, setReported] = useState<MapsState>();
   useEffect(() => () => stop.current?.(), []);
@@ -34,8 +36,10 @@ export function MapsProvider({ children, apiKey = readMapsKey(), ...fakes }: Pro
           : {
               ...UNAVAILABLE,
               status: "idle",
-              // The next state's `load` does nothing, so asking again while it loads, or after, changes nothing.
+              // Idempotent for the provider's lifetime (`context.ts`): one loader, so one watchdog and listener.
               load: () => {
+                if (asked.current) return;
+                asked.current = true;
                 setReported({ ...UNAVAILABLE, status: "loading" });
                 void import("./index").then(
                   ({ startMaps }) => (stop.current = startMaps(apiKey, setReported, fakes)),

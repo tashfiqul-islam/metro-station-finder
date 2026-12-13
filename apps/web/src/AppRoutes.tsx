@@ -1,5 +1,5 @@
 import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ComponentType, Dispatch, ReactNode, SetStateAction } from "react";
+import type { ComponentType, ReactNode } from "react";
 
 import { MapsProvider } from "./adapters/maps/provider";
 import { lazyFeature } from "./lazy-feature";
@@ -64,29 +64,18 @@ const toEntry = (route: AppRoute): Entry => ({
  */
 const MapLayer = lazyFeature(() => import("./shell/map/MapLayer"), undefined, null);
 
-/** Each visited route's map overlay, by path. */
-type Overlays = Readonly<Partial<Record<string, MapOverlay>>>;
-
 interface KeptProps {
   readonly entry: Entry;
   readonly search: string;
   readonly shown: boolean;
-  readonly setOverlays: Dispatch<SetStateAction<Overlays>>;
 }
 
-/** One visited screen, kept alive while another shows. Its map overlay setter is its own, stable for its path. */
-function Kept({ entry, search, shown, setOverlays }: KeptProps): ReactNode {
-  const { path, Screen } = entry;
-  // Not wrapped in useCallback: the React Compiler memoizes it, and `useMapOverlay` sends only a changed overlay.
-  const setOwn = (overlay: MapOverlay): void => {
-    setOverlays((now) => ({ ...now, [path]: overlay }));
-  };
+/** One visited screen, kept alive while another shows. */
+function Kept({ entry: { Screen }, search, shown }: KeptProps): ReactNode {
   return (
-    <MapOverlayContext value={setOwn}>
-      <Activity mode={shown ? "visible" : "hidden"}>
-        <Screen search={search} />
-      </Activity>
-    </MapOverlayContext>
+    <Activity mode={shown ? "visible" : "hidden"}>
+      <Screen search={search} />
+    </Activity>
   );
 }
 
@@ -115,7 +104,7 @@ export function AppRoutes({ routes = appRoutes }: AppRoutesProps) {
   /** The visited routes, by path, with the query string each was last shown with. */
   const [visited, setVisited] = useState<ReadonlyMap<string, string>>(new Map());
   /** Each visited route's map overlay, by path (`useMapOverlay` sends only a changed one). */
-  const [overlays, setOverlays] = useState<Overlays>({});
+  const [overlays, setOverlays] = useState<Readonly<Partial<Record<string, MapOverlay>>>>({});
 
   // Adjusting state during render, as React documents for this.
   if (visited.get(route.path) !== own) setVisited(new Map(visited).set(route.path, own));
@@ -137,22 +126,27 @@ export function AppRoutes({ routes = appRoutes }: AppRoutesProps) {
     <MapsProvider>
       {/* An overlay belongs to the route that set it; another route never shows it. */}
       <AppShell map={<MapLayer overlay={overlays[route.path]} />}>
-        <output className="visually-hidden route-status">
-          {navigations === 0 ? "" : route.title}
-        </output>
-        {entries.map((entry) => {
-          const kept = visited.get(entry.path);
-          // A route not visited yet renders nothing, so its chunk is not fetched.
-          return kept === undefined ? null : (
-            <Kept
-              key={entry.path}
-              entry={entry}
-              search={kept}
-              shown={entry.path === route.path}
-              setOverlays={setOverlays}
-            />
-          );
-        })}
+        {/* Only the shown screen's effects run, so an overlay set now is the shown route's (hidden screens keep
+          theirs in `overlays`). */}
+        <MapOverlayContext
+          value={(overlay: MapOverlay) => setOverlays((now) => ({ ...now, [route.path]: overlay }))}
+        >
+          <output className="visually-hidden route-status">
+            {navigations === 0 ? "" : route.title}
+          </output>
+          {entries.map((entry) => {
+            const kept = visited.get(entry.path);
+            // A route not visited yet renders nothing, so its chunk is not fetched.
+            return kept === undefined ? null : (
+              <Kept
+                key={entry.path}
+                entry={entry}
+                search={kept}
+                shown={entry.path === route.path}
+              />
+            );
+          })}
+        </MapOverlayContext>
       </AppShell>
     </MapsProvider>
   );
