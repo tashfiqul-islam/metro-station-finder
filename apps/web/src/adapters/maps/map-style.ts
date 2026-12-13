@@ -16,7 +16,7 @@ type RuleStyler =
   | { readonly weight: number };
 
 /** One styler as Google takes it (`MapTypeStyler`). Arrays are mutable because `MapTypeStyle` declares them so. */
-export type MapStyler = { color: string } | { visibility: Visibility } | { weight: number };
+type MapStyler = { color: string } | { visibility: Visibility } | { weight: number };
 
 /** One rule as Google takes it (`MapTypeStyle`). */
 export interface MapStyleRule {

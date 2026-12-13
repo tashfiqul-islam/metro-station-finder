@@ -16,7 +16,7 @@ interface LoaderDeps<Places, Routes, Maps> {
 }
 
 /** What one load gives: the three libraries. */
-export interface Libraries<Places, Routes, Maps> {
+interface Libraries<Places, Routes, Maps> {
   readonly places: Places;
   readonly routes: Routes;
   readonly maps: Maps;

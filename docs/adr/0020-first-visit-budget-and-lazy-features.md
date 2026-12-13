@@ -51,3 +51,7 @@ We will apply the existing limits, 250,000 raw and 80,000 gzip, to the first-vis
 ## Amendment 2026-12-14 (planning#193)
 
 - The Settings screen adds a `settings` bucket (29,100 raw / 9,300 gzip) and raises the total lazy ceiling (ADR-0029) by its measured need, from 147,000 / 45,000 to 159,700 / 49,400 (`scripts/gates/bundle-budget.ts`); no first-visit limit moves.
+
+## Amendment 2026-12-14 (planning#197)
+
+- The Google base map raises the deferred shell bucket (ADR-0029: the Maps adapter chunk) from 32,000 / 14,000 to 35,800 / 15,400 and the map-layer bucket from 28,400 / 10,600 to 32,500 / 12,100, each by its measured need only (deferred shell 31,360 / 13,618 on base 26a3a60, 35,138 / 15,011 with the change; map layer 24,255 / 9,395 and 28,258 / 10,873), rounded up to the next hundred (`scripts/gates/bundle-budget.ts`); the total lazy ceiling and every first-visit limit are unchanged.

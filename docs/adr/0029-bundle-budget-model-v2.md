@@ -112,3 +112,7 @@ CTO ruling of 2026-12-13 on planning#185, a gate-policy change. The deferred she
 
 - First-visit headroom is 4,273 raw / 2,106 gzip (4,217 / 2,092 before the review fixes, which moved toast announcements and a fallback expiry into the entry and paid for them with smaller shell code). The CTO set this as planning#185's target after ruling out a trade-off on the sheet drag; planning#160 measures against it.
 - Confirmation: `scripts/gates/bundle-budget.test.ts` (the sender is labelled `deferred-shell`, fails the deferred shell one byte over, and its lookalike keys fail closed); `apps/web/src/vitals.test.ts` (the observers register without waiting for the sender, an early metric is sent when it arrives, a failed sender chunk is swallowed); `e2e/vitals.e2e.ts`.
+
+## Amendment 2026-12-14 (planning#197)
+
+The deferred shell limit is 35,800 / 15,400 (was 32,000 / 14,000): the Google base map in the Maps adapter chunk, raised by its measured need only. The map-layer limit is 32,500 / 12,100 (was 28,400 / 10,600). Numbers and measurement in the ADR-0020 amendment of the same date; the model is unchanged.
