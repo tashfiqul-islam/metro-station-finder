@@ -392,6 +392,9 @@ export function playwrightProjects(configText: string): string[] {
   return [...configText.matchAll(/\{\s*name:\s*"([^"]+)"/gu)].map((match) => match[1] ?? "");
 }
 
+/** The Playwright project of the lab web-vitals spec (METRO-128): its own invocation, never a smoke shard. */
+export const VITALS_LAB_PROJECT = "vitals-lab";
+
 /** The browser each Playwright project needs installed. */
 const PROJECT_BROWSER: Record<string, string> = {
   chromium: "chromium",
@@ -467,6 +470,51 @@ function shardRunViolations(workflow: ParsedWorkflow, id: string): string[] {
   return found;
 }
 
+/**
+ * METRO-128: the lab web-vitals spec measures LCP, so it runs alone and exactly once per CI run: one step that runs
+ * `--vitals-lab`, in the `build` (Chromium) job right after its smoke step, limited to one shard that the matrix
+ * lists once. `!cancelled()` runs it after a failed smoke step (a project dependency would be skipped); a failure
+ * of the step fails `build`, so `Quality gates` fails. The step passes no project, shard or worker count.
+ */
+export function vitalsLabViolations(workflow: ParsedWorkflow, configText: string): string[] {
+  const where = `${workflow.file}: the web-vitals lab step`;
+  const found: string[] = [];
+  if (!playwrightProjects(configText).includes(VITALS_LAB_PROJECT))
+    found.push(`${workflow.file}: the Playwright config has no ${VITALS_LAB_PROJECT} project`);
+  const steps = Object.entries(workflow.jobs).flatMap(([id, job]) =>
+    stepsOf(job)
+      .filter((step) => typeof step["run"] === "string" && step["run"].includes("--vitals-lab"))
+      .map((step) => ({ id, step })),
+  );
+  const [lab] = steps;
+  if (steps.length !== 1 || lab === undefined)
+    return [...found, `${where} must appear exactly once, found ${steps.length}`];
+  if (lab.id !== "build") found.push(`${where} is in job ${lab.id}, not build`);
+  const condition = typeof lab.step["if"] === "string" ? lab.step["if"] : "";
+  if (!condition.includes("!cancelled()"))
+    found.push(`${where} does not run after a failed Chromium smoke (it needs !cancelled())`);
+  const shard = /matrix\.shard\s*==\s*'([^']+)'/u.exec(condition)?.[1];
+  const build = workflow.jobs["build"]?.["strategy"];
+  const matrix = isRecord(build) ? build["matrix"] : undefined;
+  const list = isRecord(matrix) && Array.isArray(matrix["shard"]) ? matrix["shard"] : [];
+  if (shard === undefined) found.push(`${where} is not limited to one matrix shard`);
+  else if (list.filter((entry) => entry === shard).length !== 1)
+    found.push(`${where} names shard ${shard}, which is not in the build matrix exactly once`);
+  if (/--(?:project|shard|workers)\b/u.test(String(lab.step["run"])))
+    found.push(`${where} must not pass --project, --shard or --workers`);
+  if (lab.step["continue-on-error"] !== undefined && lab.step["continue-on-error"] !== false)
+    found.push(`${where} must not continue on error`);
+  if (lab.id === "build") {
+    const buildSteps = stepsOf(workflow.jobs["build"] ?? {});
+    const smoke = buildSteps.findIndex(
+      (step) => step !== lab.step && String(step["run"]).includes("bun run smoke"),
+    );
+    if (smoke === -1 || smoke > buildSteps.indexOf(lab.step))
+      found.push(`${where} does not run after the Chromium smoke step`);
+  }
+  return found;
+}
+
 function isDisabled(condition: unknown): boolean {
   if (condition === false) return true;
   if (typeof condition !== "string") return false;
@@ -496,7 +544,10 @@ function envOf(step: Record<string, unknown> | undefined, key: string): unknown 
  * METRO-168: each project's shards are exactly 1/N to N/N, and both run steps pass the matrix shard and `--shuffle`.
  */
 export function smokeProjectViolations(workflow: ParsedWorkflow, configText: string): string[] {
-  const declared = new Set(playwrightProjects(configText));
+  // The lab project is not a smoke shard: it runs once, in its own step (`vitalsLabViolations`).
+  const declared = new Set(
+    playwrightProjects(configText).filter((name) => name !== VITALS_LAB_PROJECT),
+  );
   const shards = smokeShards(workflow);
   const smoked = new Set(shards.keys());
   const found: string[] = [];

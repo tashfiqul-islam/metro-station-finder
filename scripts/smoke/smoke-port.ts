@@ -98,6 +98,38 @@ export async function runSmoke(
   });
 }
 
+/** The flag that asks for the lab web-vitals run alone (the CI step); it is not passed on to Playwright. */
+export const LAB_FLAG = "--vitals-lab";
+
+export interface SmokeRun {
+  readonly args: readonly string[];
+  /** The lab web-vitals project only (`SMOKE_VITALS_LAB=1`), else every other project. */
+  readonly lab: boolean;
+}
+
+/**
+ * METRO-128: the lab web-vitals spec measures LCP, so no other test may share its CPU. It is its own Playwright
+ * project in its own invocation (one worker): a full run is the main run, then the lab run; `--vitals-lab` is only
+ * the lab run (the CI step, which runs once per CI run); a run narrowed by `--project`, `--shard` or a test-file
+ * filter is only the main run, so the sharded CI jobs never repeat the lab spec.
+ * shortcut: a flag value in a separate token (`--reporter line`) reads as a file filter and skips the lab run;
+ * write `--reporter=line`. A shuffle seed in its own token is recognised.
+ */
+export function planSmokeRuns(args: readonly string[]): SmokeRun[] {
+  const rest = args.filter((arg) => arg !== LAB_FLAG);
+  if (rest.length < args.length) return [{ args: rest, lab: true }];
+  const subset = rest.some(
+    (arg) =>
+      /^--(?:project|shard)(?:=|$)/u.test(arg) || !(arg.startsWith("-") || /^\d+$/u.test(arg)),
+  );
+  return subset
+    ? [{ args: rest, lab: false }]
+    : [
+        { args: rest, lab: false },
+        { args: rest, lab: true },
+      ];
+}
+
 /** The CLI body: the exit code, with only a fixed message on stderr (anything else could carry a path or URL). */
 export async function smokeMain(
   args: readonly string[],
@@ -106,7 +138,18 @@ export async function smokeMain(
   runner = "node",
 ): Promise<number> {
   try {
-    return await runSmoke(args, env, cli, runner);
+    // Every run happens, so a failed main run still leaves the lab verdict; the first failure is the exit code.
+    let code = 0;
+    for (const run of planSmokeRuns(args)) {
+      const result = await runSmoke(
+        run.args,
+        { ...env, SMOKE_VITALS_LAB: run.lab ? "1" : "0" },
+        cli,
+        runner,
+      );
+      code ||= result;
+    }
+    return code;
   } catch (error) {
     const known = error instanceof Error && error.message.startsWith("SMOKE_PORT must");
     process.stderr.write(`${known ? error.message : "the smoke run could not start"}\n`);
