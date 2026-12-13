@@ -1,7 +1,6 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
-import { loadMaps, resetLibraries } from "./index";
-import { loadOnRequest, resetOnRequest } from "./on-request";
+import { loadMaps } from "./services";
 
 class FakeToken {
   readonly kind = "token";
@@ -10,7 +9,6 @@ class FakeToken {
 /** Fake libraries in the shape Google's satisfy: the adapter wraps them in its own services. */
 const libraries = vi.hoisted(() => ({
   loadLibraries: vi.fn(),
-  resetLibraries: vi.fn(),
 }));
 vi.mock("./libraries", () => libraries);
 
@@ -32,7 +30,6 @@ const fakeLibraries = {
 
 beforeEach(() => {
   libraries.loadLibraries.mockReset().mockResolvedValue(fakeLibraries);
-  libraries.resetLibraries.mockReset();
 });
 
 test("METRO-177 loadMaps loads the libraries with the key and wraps them in the adapter's services", async () => {
@@ -48,18 +45,4 @@ test("METRO-177 loadMaps loads the libraries with the key and wraps them in the 
     distance: 1234,
     durationSeconds: 900,
   });
-  expect(resetLibraries).toBe(libraries.resetLibraries);
-});
-
-test("METRO-177 the provider's loader fetches the adapter chunk on request, and forgets a failed load only after a reset", async () => {
-  await loadOnRequest("fake-key-for-tests");
-  expect(libraries.loadLibraries).toHaveBeenCalledExactlyOnceWith("fake-key-for-tests");
-  expect(libraries.resetLibraries).not.toHaveBeenCalled();
-  resetOnRequest();
-  await loadOnRequest("fake-key-for-tests");
-  expect(libraries.resetLibraries).toHaveBeenCalledTimes(1);
-  // The reset is used once: the next load does not forget again.
-  await loadOnRequest("fake-key-for-tests");
-  expect(libraries.resetLibraries).toHaveBeenCalledTimes(1);
-  expect(libraries.loadLibraries).toHaveBeenCalledTimes(3);
 });

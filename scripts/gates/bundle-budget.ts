@@ -44,11 +44,11 @@ export const DEFERRED_SHELL_LIMIT = { raw: 32_000, gzip: 14_000 } as const;
 /**
  * The map layer (planning#177, ADR-0029 amendment 2026-12-13, ADR-0030): the shell's one map, loaded lazily once and
  * kept across routes, in a bucket of its own so its growth (the Google base map of planning#156) shows on its own.
- * It counts the full static closure of `MAP_LAYER_ROOT`, shared chunks included. Measured 21,693 raw /
- * 8,100 gzip on the planning#177 branch (its JS and CSS, the shared button CSS and the station dataset chunk it shares
+ * It counts the full static closure of `MAP_LAYER_ROOT`, shared chunks included. Measured 21,779 raw /
+ * 8,143 gzip on the planning#177 branch (its JS and CSS, the shared button CSS and the station dataset chunk it shares
  * with Nearby and the Maps adapter); the limit is that plus 30 percent, rounded up to the next hundred.
  */
-export const MAP_LAYER_LIMIT = { raw: 28_300, gzip: 10_600 } as const;
+export const MAP_LAYER_LIMIT = { raw: 28_400, gzip: 10_600 } as const;
 
 /** The map layer's lazy root, by manifest key. A lookalike key matches nothing and fails closed. */
 const MAP_LAYER_ROOT = /^src\/shell\/map\/MapLayer\.tsx$/u;

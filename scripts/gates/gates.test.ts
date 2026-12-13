@@ -244,13 +244,13 @@ test("bundle gate: lazy buckets each within their limits but one byte over the t
 test("bundle gate: a map layer chunk over its limit fails on that limit alone (planning#177)", () =>
   fixture(async (root) => {
     await writeFile(join(root, "entry.js"), "x".repeat(1000));
-    await writeFile(join(root, "layer.js"), "m".repeat(28_301));
+    await writeFile(join(root, "layer.js"), "m".repeat(28_401));
     await writeManifest(root, "entry.js", { "src/shell/map/MapLayer.tsx": "layer.js" });
     const result = runBundle(root);
-    expect(result.stdout.toString()).toContain("layer.js: 28301 raw;");
+    expect(result.stdout.toString()).toContain("layer.js: 28401 raw;");
     expect(result.stdout.toString()).toContain("; lazy (map-layer)");
     expect(result.stderr.toString().trim()).toBe(
-      "Map layer limit exceeded: 28300 raw / 10600 gzip bytes",
+      "Map layer limit exceeded: 28400 raw / 10600 gzip bytes",
     );
     expect(result.exitCode).not.toBe(0);
   }));

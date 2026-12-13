@@ -81,17 +81,17 @@ CTO ruling of 2026-12-13 on planning#177, recorded in [ADR-0030](0030-persistent
 - Root: the manifest key `src/shell/map/MapLayer.tsx` (exact; a lookalike fails closed as unclassified). Bucket name `map-layer`, line `Map layer: ...`, failure `Map layer limit exceeded: <raw> raw / <gzip> gzip bytes`. It counts its full static closure like any bucket, shared chunks included: the station dataset chunk it shares with Nearby and the Maps adapter counts in all three buckets and once in the total.
 - The rule that a shell closure must not reach a `src/features/` key covers the map layer root, with the same fixed message. The line map moved from `src/features/line-map/` to `src/shell/map/` so it holds.
 - Classification: a manifest key whose code files are all already counted in some bucket is classified. Vite gives a stylesheet two roots share a CSS-only key of its own that no chunk imports (here the button stylesheet of Nearby and the map layer); each root lists the file in its `css`, so it is counted, and a key no root lists still fails closed.
-- Limit: measured 21,693 raw / 8,100 gzip (the map layer JS 12,264 / 4,818, its CSS 5,993 / 1,678, the shared button CSS 652 / 335, the dataset chunk 2,784 / 1,269); plus 30 percent, rounded up to the next hundred: 28,300 / 10,600.
-- Before and after (`bun run build`, then `bun run bundle:check`; before at `1e162a0`, after on the planning#177 branch):
+- Limit: measured 21,779 raw / 8,143 gzip (the map layer JS 12,350 / 4,861, its CSS 5,993 / 1,678, the shared button CSS 652 / 335, the dataset chunk 2,784 / 1,269); plus 30 percent, rounded up to the next hundred: 28,400 / 10,600.
+- Before and after (`bun run build`, then `bun run bundle:check`; before at `1e162a0` and unchanged at `3fe487d`, after on the planning#177 branch):
 
 | Bucket          | Before           | After            | Limit            |
 | --------------- | ---------------- | ---------------- | ---------------- |
-| First-visit JS  | 246,152 / 77,865 | 248,553 / 78,683 | 250,000 / 80,000 |
+| First-visit JS  | 246,152 / 77,865 | 246,992 / 78,203 | 250,000 / 80,000 |
 | First-visit CSS | 19,426 / 4,992   | 19,426 / 4,992   | 20,000 / 6,000   |
-| Nearby          | 91,364 / 25,630  | 72,932 / 20,438  | 120,000 / 30,000 |
-| Deferred shell  | 20,061 / 8,980   | 18,664 / 8,356   | 32,000 / 14,000  |
-| Map layer       | none             | 21,693 / 8,100   | 28,300 / 10,600  |
-| Total lazy      | 108,049 / 33,020 | 106,689 / 33,758 | 147,000 / 45,000 |
+| Nearby          | 91,364 / 25,630  | 73,465 / 20,618  | 120,000 / 30,000 |
+| Deferred shell  | 20,061 / 8,980   | 19,156 / 8,581   | 32,000 / 14,000  |
+| Map layer       | none             | 21,779 / 8,143   | 28,400 / 10,600  |
+| Total lazy      | 108,049 / 33,020 | 107,800 / 34,206 | 147,000 / 45,000 |
 
 - Worst case that passes is unchanged: the total lazy ceiling still bounds every lazy file.
 - Confirmation: `scripts/gates/bundle-budget.test.ts` ("map layer bucket (planning#177)": the closure with shared chunks, at the limit and one byte over in raw and gzip, a lonely CSS-only key still unclassified, lookalike keys, the `src/features/` rule, the pinned limit) and `scripts/gates/gates.test.ts` (a map layer chunk over its limit fails that limit alone).

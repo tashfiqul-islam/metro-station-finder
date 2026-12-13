@@ -1,13 +1,5 @@
-import {
-  Activity,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import type { ComponentType, ReactNode } from "react";
+import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { ComponentType, Dispatch, ReactNode, SetStateAction } from "react";
 
 import { MapsProvider } from "./adapters/maps/provider";
 import { lazyFeature } from "./lazy-feature";
@@ -15,8 +7,8 @@ import { navigate, setRoutePaths, useNavigations, usePathname, useSearch } from 
 import { matchRoute, routes as appRoutes } from "./routes";
 import type { AppRoute, RouteProps, RouteTable } from "./routes";
 import { AppShell } from "./shell/AppShell";
-import { MapOverlayContext, NO_OVERLAY, sameOverlay } from "./shell/map/overlay";
-import type { MapOverlay } from "./shell/map/overlay";
+import { MapOverlayContext } from "./shell/map/overlay-context";
+import type { MapOverlay } from "./shell/map/overlay-context";
 import { mounted } from "./shell/mounted";
 
 interface AppRoutesProps {
@@ -72,20 +64,23 @@ const toEntry = (route: AppRoute): Entry => ({
  */
 const MapLayer = lazyFeature(() => import("./shell/map/MapLayer"), undefined, null);
 
+/** Each visited route's map overlay, by path. */
+type Overlays = Readonly<Partial<Record<string, MapOverlay>>>;
+
 interface KeptProps {
   readonly entry: Entry;
   readonly search: string;
   readonly shown: boolean;
-  readonly setOverlay: (path: string, overlay: MapOverlay) => void;
+  readonly setOverlays: Dispatch<SetStateAction<Overlays>>;
 }
 
 /** One visited screen, kept alive while another shows. Its map overlay setter is its own, stable for its path. */
-function Kept({ entry, search, shown, setOverlay }: KeptProps): ReactNode {
+function Kept({ entry, search, shown, setOverlays }: KeptProps): ReactNode {
   const { path, Screen } = entry;
-  const setOwn = useCallback(
-    (overlay: MapOverlay) => setOverlay(path, overlay),
-    [path, setOverlay],
-  );
+  // Not wrapped in useCallback: the React Compiler memoizes it, and `useMapOverlay` sends only a changed overlay.
+  const setOwn = (overlay: MapOverlay): void => {
+    setOverlays((now) => ({ ...now, [path]: overlay }));
+  };
   return (
     <MapOverlayContext value={setOwn}>
       <Activity mode={shown ? "visible" : "hidden"}>
@@ -119,14 +114,9 @@ export function AppRoutes({ routes = appRoutes }: AppRoutesProps) {
 
   /** The visited routes, by path, with the query string each was last shown with. */
   const [visited, setVisited] = useState<ReadonlyMap<string, string>>(new Map());
-  /** Each visited route's map overlay, by path. An unchanged overlay keeps the state as it is (no re-render). */
-  const [overlays, setOverlays] = useState<ReadonlyMap<string, MapOverlay>>(new Map());
-  const setOverlay = useCallback((path: string, overlay: MapOverlay) => {
-    setOverlays((now) => {
-      const old = now.get(path);
-      return old !== undefined && sameOverlay(old, overlay) ? now : new Map(now).set(path, overlay);
-    });
-  }, []);
+  /** Each visited route's map overlay, by path (`useMapOverlay` sends only a changed one). */
+  const [overlays, setOverlays] = useState<Overlays>({});
+
   // Adjusting state during render, as React documents for this.
   if (visited.get(route.path) !== own) setVisited(new Map(visited).set(route.path, own));
 
@@ -143,11 +133,10 @@ export function AppRoutes({ routes = appRoutes }: AppRoutesProps) {
     if (!accepted) navigate(route.path, { replace: true });
   }, [accepted, route.path]);
 
-  // An overlay belongs to the route that set it; another route never shows it.
-  const overlay = overlays.get(route.path) ?? NO_OVERLAY;
   return (
     <MapsProvider>
-      <AppShell map={<MapLayer overlay={overlay} />}>
+      {/* An overlay belongs to the route that set it; another route never shows it. */}
+      <AppShell map={<MapLayer overlay={overlays[route.path]} />}>
         <output className="visually-hidden route-status">
           {navigations === 0 ? "" : route.title}
         </output>
@@ -160,7 +149,7 @@ export function AppRoutes({ routes = appRoutes }: AppRoutesProps) {
               entry={entry}
               search={kept}
               shown={entry.path === route.path}
-              setOverlay={setOverlay}
+              setOverlays={setOverlays}
             />
           );
         })}

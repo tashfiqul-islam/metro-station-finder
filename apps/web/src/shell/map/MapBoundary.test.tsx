@@ -2,11 +2,12 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { ErrorBoundary } from "../../error-boundary";
-import { Nearby } from "../../features/nearby/Nearby";
+import Nearby from "../../features/nearby/Nearby";
 import { AppShell } from "../AppShell";
 import { MapBoundary } from "./MapBoundary";
 import MapLayer from "./MapLayer";
-import { MapOverlayContext, NO_OVERLAY } from "./overlay";
+import { NO_OVERLAY } from "./overlay";
+import { MapOverlayContext } from "./overlay-context";
 
 // The map throws while it renders (a bug, not a failed load).
 vi.mock("./LineMap", () => ({

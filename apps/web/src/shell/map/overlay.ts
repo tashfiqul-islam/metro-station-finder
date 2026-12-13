@@ -1,18 +1,9 @@
-import type { Coordinate, StationId } from "@metro/core";
-import { createContext, useContext, useEffect } from "react";
+import { useContext, useEffect, useRef } from "react";
 
-/**
- * What a screen shows on the shell's one map (planning#177, ADR-0030): plain data, never an element. The map layer
- * draws it; the map itself stays mounted across routes.
- */
-export interface MapOverlay {
-  /** Stations drawn as the focus of the screen (nearest, picked, from, to). */
-  readonly highlighted: readonly StationId[];
-  /** The user's position: drawn only, never stored, logged or sent to our Worker (ADR-0009). */
-  readonly position: Coordinate | null;
-  /** A trip between two stations, drawn over the dimmed line. */
-  readonly trip: { readonly from: StationId; readonly to: StationId } | null;
-}
+import { MapOverlayContext } from "./overlay-context";
+import type { MapOverlay } from "./overlay-context";
+
+export type { MapOverlay } from "./overlay-context";
 
 /** A screen that shows nothing on the map. */
 export const NO_OVERLAY: MapOverlay = { highlighted: [], position: null, trip: null };
@@ -29,18 +20,20 @@ export function sameOverlay(a: MapOverlay, b: MapOverlay): boolean {
   );
 }
 
-/** The shown screen's setter, provided per route by `AppRoutes`. */
-export const MapOverlayContext = createContext<((overlay: MapOverlay) => void) | null>(null);
-
 /**
- * Shows `overlay` on the shell's map while this screen is the one on show. A hidden screen keeps its overlay, and
- * only the shown route's overlay is drawn, so leaving a route never leaves its marks on another. Throws outside
- * `AppRoutes`, so a misplaced screen fails visibly.
+ * Shows `overlay` on the shell's map while this screen is the one on show (planning#177, ADR-0030). `AppRoutes`
+ * keeps each route's overlay and draws only the shown route's, so leaving a route never leaves its marks on another
+ * and a hidden screen's overlay is there again when it is shown. An overlay that draws what this screen last sent
+ * is not sent again, so an unmemoized value causes no update. Throws outside `AppRoutes`, so a misplaced screen fails
+ * visibly.
  */
 export function useMapOverlay(overlay: MapOverlay): void {
   const set = useContext(MapOverlayContext);
+  const sent = useRef<MapOverlay | null>(null);
   useEffect(() => {
     if (set === null) throw new Error("useMapOverlay needs AppRoutes");
+    if (sent.current !== null && sameOverlay(sent.current, overlay)) return;
+    sent.current = overlay;
     set(overlay);
   }, [set, overlay]);
 }

@@ -305,7 +305,7 @@ describe("map layer bucket (planning#177)", () => {
     );
     // 10,000 + 1,000 + 2,000 + 600; the layer does not count in the deferred shell.
     expect(report.lines).toContain(
-      "Map layer: 13600 bytes raw (limit 28300; 48.1 percent used); 5400 bytes gzip (limit 10600; 50.9 percent used)",
+      "Map layer: 13600 bytes raw (limit 28400; 47.9 percent used); 5400 bytes gzip (limit 10600; 50.9 percent used)",
     );
     expect(report.lines).toContain(
       "Deferred shell: 0 bytes raw (limit 32000; 0.0 percent used); 0 bytes gzip (limit 14000; 0.0 percent used)",
@@ -323,7 +323,10 @@ describe("map layer bucket (planning#177)", () => {
     expect(layerBuild({ ...at, gzip: at.gzip + 1 }).problems).toEqual([LAYER_OVER]);
   });
 
-  test("a CSS-only key no root lists is still unclassified, though a shared one is not", () => {
+  test("a CSS-only key whose file a root lists is classified; one no root lists still fails closed", () => {
+    // Listed: Nearby and the map layer both list `assets/button.css`, so its own `_button.css` key passes.
+    expect(layerBuild({ raw: 1, gzip: 1 }).problems).toEqual([]);
+    // Not listed: nothing counts `assets/lonely.css`, so its key is unclassified.
     const text = manifest({
       "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [LAYER] },
       [LAYER]: { file: "assets/layer.js", isDynamicEntry: true },
@@ -374,14 +377,14 @@ describe("map layer bucket (planning#177)", () => {
   });
 });
 
-test("the limits are pinned: first-visit JS 250000 / 80000 and CSS 20000 / 6000 (unchanged), screen 120000 / 30000, deferred shell 32000 / 14000, map layer 28300 / 10600, total lazy 147000 / 45000", () => {
+test("the limits are pinned: first-visit JS 250000 / 80000 and CSS 20000 / 6000 (unchanged), screen 120000 / 30000, deferred shell 32000 / 14000, map layer 28400 / 10600, total lazy 147000 / 45000", () => {
   expect(FIRST_VISIT_JS_BUDGET).toEqual({ raw: 250_000, gzip: 80_000 });
   expect(FIRST_VISIT_CSS_BUDGET).toEqual({ raw: 20_000, gzip: 6_000 });
   expect([...LAZY_SCREEN_LIMITS]).toEqual([
     [SCREEN, { name: "nearby", raw: 120_000, gzip: 30_000 }],
   ]);
   expect(DEFERRED_SHELL_LIMIT).toEqual({ raw: 32_000, gzip: 14_000 });
-  expect(MAP_LAYER_LIMIT).toEqual({ raw: 28_300, gzip: 10_600 });
+  expect(MAP_LAYER_LIMIT).toEqual({ raw: 28_400, gzip: 10_600 });
   expect(TOTAL_LAZY_CEILING).toEqual({ raw: 147_000, gzip: 45_000 });
 });
 
@@ -470,7 +473,7 @@ test("evaluateBundle marks each file with its class, prints every total and pass
     "First-visit CSS: 30 bytes raw; 30 bytes gzip (budget 20000 / 6000)",
     "Lazy screen nearby: 2080 bytes raw (limit 120000; 1.7 percent used); 180 bytes gzip (limit 30000; 0.6 percent used)",
     "Deferred shell: 90 bytes raw (limit 32000; 0.3 percent used); 90 bytes gzip (limit 14000; 0.6 percent used)",
-    "Map layer: 0 bytes raw (limit 28300; 0.0 percent used); 0 bytes gzip (limit 10600; 0.0 percent used)",
+    "Map layer: 0 bytes raw (limit 28400; 0.0 percent used); 0 bytes gzip (limit 10600; 0.0 percent used)",
     "Total lazy: 2120 bytes raw (ceiling 147000; 1.4 percent used); 220 bytes gzip (ceiling 45000; 0.5 percent used)",
   ]);
 });

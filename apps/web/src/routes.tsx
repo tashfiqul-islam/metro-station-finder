@@ -105,10 +105,7 @@ export const routes: RouteTable = [
     path: "/",
     title: "Nearest Metro station",
     params: {},
-    load: async () => {
-      const { Nearby } = await import("./features/nearby/Nearby");
-      return { default: Nearby };
-    },
+    load: () => import("./features/nearby/Nearby"),
   }),
 ];
 

@@ -4,7 +4,8 @@ import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { useMaps } from "./context";
 import type { PlaceSearchService, RouteService } from "./context";
-import { LOAD_WATCHDOG_MS, MapsProvider } from "./provider";
+import { LOAD_WATCHDOG_MS } from "./index";
+import { MapsProvider } from "./provider";
 
 interface Loaded {
   readonly places: PlaceSearchService;
@@ -64,9 +65,18 @@ const ask = (): void => {
   fireEvent.click(screen.getByRole("button", { name: "ask" }));
 };
 
-beforeAll(() => {
+beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+  // The adapter chunk the provider fetches on the first request; loaded once here, so each test waits only for it
+  // to resolve.
+  await import("./index");
 });
+
+/** Lets the provider's import of the adapter chunk resolve and its loader mount. */
+const chunkLoaded = () =>
+  act(async () => {
+    await import("./index");
+  });
 afterEach(cleanup);
 afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
@@ -135,6 +145,7 @@ test("METRO-114 asking loads once (however often it is asked), shows loading, th
   ask();
   ask();
   expect(screen.getByText("loading/no-routes/no-places")).toBeTruthy();
+  await chunkLoaded();
   expect(load).toHaveBeenCalledExactlyOnceWith("fake-key-for-tests");
   await act(async () => {
     pending.resolve(loaded);
@@ -163,6 +174,7 @@ test("METRO-114 a load that never answers is given up on after the watchdog, and
     mount({ apiKey: "fake-key-for-tests", load: () => never.promise });
     ask();
     expect(screen.getByText("loading/no-routes/no-places")).toBeTruthy();
+    await chunkLoaded();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(LOAD_WATCHDOG_MS + 1);
     });
@@ -182,6 +194,7 @@ test("METRO-114 an answer before the watchdog cancels it", async () => {
   try {
     mount({ apiKey: "fake-key-for-tests", load: () => Promise.resolve(loaded) });
     ask();
+    await chunkLoaded();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(LOAD_WATCHDOG_MS * 2);
     });
@@ -239,9 +252,11 @@ test("METRO-88 unmounting before the load settles updates nothing", async () => 
   const failing = deferred<Loaded>();
   const first = mount({ apiKey: "fake-key-for-tests", load: () => slow.promise });
   ask();
+  await chunkLoaded();
   first.unmount();
   const second = mount({ apiKey: "fake-key-for-tests", load: () => failing.promise });
   ask();
+  await chunkLoaded();
   second.unmount();
   const errors = vi.spyOn(console, "error").mockImplementation(() => {});
   await act(async () => {

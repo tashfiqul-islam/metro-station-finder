@@ -7,10 +7,11 @@ import { MapsContext } from "../../adapters/maps/context";
 import { MapsProvider } from "../../adapters/maps/provider";
 import { AppShell } from "../../shell/AppShell";
 import MapLayer from "../../shell/map/MapLayer";
-import { MapOverlayContext, NO_OVERLAY } from "../../shell/map/overlay";
+import { NO_OVERLAY } from "../../shell/map/overlay";
 import type { MapOverlay } from "../../shell/map/overlay";
+import { MapOverlayContext } from "../../shell/map/overlay-context";
 import { fakePosition } from "../nearest-station/geolocation-fakes";
-import { Nearby } from "./Nearby";
+import Nearby from "./Nearby";
 
 beforeAll(() => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);

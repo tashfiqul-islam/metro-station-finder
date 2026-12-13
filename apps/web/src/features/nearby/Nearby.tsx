@@ -31,7 +31,7 @@ function focusMap(): void {
  * result as plain data (`useMapOverlay`, planning#177). Order: the one search field (stations and places), Use my
  * location, then the one current result.
  */
-export function Nearby(): ReactElement {
+export default function Nearby(): ReactElement {
   const { snap, setSnap } = useSheet();
   const [current, setCurrent] = useState<Current | null>(null);
   const [picks, setPicks] = useState(0);
