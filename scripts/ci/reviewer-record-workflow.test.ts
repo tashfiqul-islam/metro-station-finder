@@ -80,7 +80,7 @@ test("METRO-36 every step is named and every action is pinned to a commit", () =
   const actions = steps.flatMap((step) => (typeof step["uses"] === "string" ? [step["uses"]] : []));
   expect(actions.length).toBeGreaterThan(0);
   for (const action of actions) expect(action).toMatch(/@[0-9a-f]{40} *$/u);
-  expect(text).toContain("version: 2026.10.25");
+  expect(text).toMatch(/^\s+version: \d{4}\.\d+\.\d+$/mu);
 });
 
 test("METRO-36 the untrusted body reaches the script only through an environment variable", () => {

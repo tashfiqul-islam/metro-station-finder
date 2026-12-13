@@ -75,5 +75,5 @@ test("METRO-33 every step is named and the action pins match production-deploy",
     expect(pin(workflow)).toBeDefined();
     expect(pin(workflow)?.trim()).toBe(pin(deploy)?.trim());
   }
-  expect(workflow).toContain("version: 2026.10.25");
+  expect(workflow).toMatch(/^\s+version: \d{4}\.\d+\.\d+$/mu);
 });

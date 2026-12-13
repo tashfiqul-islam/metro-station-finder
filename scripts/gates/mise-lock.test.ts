@@ -57,11 +57,17 @@ test("METRO-45 every workflow that uses jdx/mise-action installs tools in locked
 test("METRO-45 every mise-action pins the mise version that wrote the lock", async () => {
   const lock = await readFile(resolve("mise.lock"), "utf8");
   expect(lock).toContain("lockfile_version = 3");
+  // mise.toml min_version is the one place the version is written; Renovate moves it with every workflow input
+  // (scripts/policy/renovate-config.test.ts), so no literal here goes stale.
+  const minVersion = /^min_version = "([^"]+)"/mu.exec(
+    await readFile(resolve("mise.toml"), "utf8"),
+  );
+  expect(minVersion?.[1]).toMatch(/^\d{4}\.\d+\.\d+$/u);
   const dir = resolve(".github/workflows");
   for (const file of await readdir(dir)) {
     const text = await readFile(join(dir, file), "utf8");
     for (const match of text.matchAll(/jdx\/mise-action@[^\n]*\n\s+with:\n\s+version: (\S+)/gu))
-      expect(match[1]).toBe("2026.10.25");
+      expect(match[1]).toBe(minVersion?.[1]);
   }
 });
 

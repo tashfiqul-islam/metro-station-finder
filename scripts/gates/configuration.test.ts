@@ -349,10 +349,7 @@ test("FND-S2 a Renovate fixture with an unknown option fails the pinned validato
   try {
     const file = join(root, ".github/renovate.json5");
     await editFile(root, ".github/renovate.json5", (source) =>
-      source.replace(
-        "dependencyDashboard: { enabled: true },",
-        "dependencyDashboard: { enabled: true },\n  bogusOption: true,",
-      ),
+      source.replace("prConcurrentLimit: 5,", "prConcurrentLimit: 5,\n  bogusOption: true,"),
     );
     const result = spawnRenovate(file);
     expect(result.exitCode).not.toBe(0);

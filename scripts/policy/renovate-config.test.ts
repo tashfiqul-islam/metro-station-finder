@@ -1,0 +1,95 @@
+import { readdir, readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+
+import { isRecord } from "../lib/guards";
+
+// METRO-182: Renovate has no built-in manager for the hk version in hk.pkl or for the mise version the
+// workflows install, so two regex managers carry them. These tests run the committed regexes against the real
+// files: a pattern that stops matching (or a file that moves) fails here instead of silently going unmanaged.
+
+const RENOVATE = ".github/renovate.json5";
+
+async function renovate(): Promise<Record<string, unknown>> {
+  const parsed: unknown = Bun.JSON5.parse(await readFile(resolve(RENOVATE), "utf8"));
+  if (!isRecord(parsed)) throw new Error(`${RENOVATE}: expected an object`);
+  return parsed;
+}
+
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? (value as unknown[]).filter((v) => typeof v === "string") : [];
+}
+
+interface Extracted {
+  readonly file: string;
+  readonly value: string;
+  readonly text: string;
+}
+
+/** Applies one regex manager to the repository files its managerFilePatterns select, the way Renovate does. */
+async function extract(
+  depName: string,
+): Promise<{ manager: Record<string, unknown>; hits: Extracted[] }> {
+  const managers: unknown = (await renovate())["customManagers"];
+  const manager = (Array.isArray(managers) ? (managers as unknown[]) : []).find(
+    (entry) => isRecord(entry) && entry["depNameTemplate"] === depName,
+  );
+  if (!isRecord(manager)) throw new Error(`${RENOVATE}: no customManager for ${depName}`);
+  const patterns = strings(manager["managerFilePatterns"]).map(
+    (pattern) => new RegExp(pattern.slice(1, -1), "u"),
+  );
+  const workflows = (await readdir(resolve(".github/workflows"))).map(
+    (name) => `.github/workflows/${name}`,
+  );
+  const files = [...(await readdir(resolve("."))), ...workflows].filter((file) =>
+    patterns.some((pattern) => pattern.test(file)),
+  );
+  const hits: Extracted[] = [];
+  for (const file of files) {
+    const source = await readFile(resolve(file), "utf8");
+    for (const matchString of strings(manager["matchStrings"]))
+      for (const match of source.matchAll(new RegExp(matchString, "gmu")))
+        hits.push({ file, value: match.groups?.["currentValue"] ?? "", text: match[0] });
+  }
+  return { manager, hits };
+}
+
+async function miseTool(name: string): Promise<string> {
+  const toml = Bun.TOML.parse(await readFile(resolve("mise.toml"), "utf8"));
+  const tools = isRecord(toml) ? toml["tools"] : undefined;
+  const version = isRecord(tools) ? tools[name] : undefined;
+  if (typeof version !== "string") throw new Error(`mise.toml tools.${name} is not a string`);
+  return version;
+}
+
+test("METRO-182 Renovate extends the maintainers' best-practices preset and repeats none of it", async () => {
+  const config = await renovate();
+  expect(config["extends"]).toEqual(["config:best-practices"]);
+  // The dashboard is on in config:recommended already; the explicit cooldown stays (bunfig equality gate).
+  expect(config["dependencyDashboard"]).toBeUndefined();
+  expect(config["minimumReleaseAge"]).toBe("3 days");
+  expect(strings(config["enabledManagers"])).toContain("custom.regex");
+});
+
+test("METRO-182 the hk.pkl manager finds the one hk version, equal to the mise.toml pin, and rewrites it in place", async () => {
+  const { manager, hits } = await extract("jdx/hk");
+  expect(hits.map((hit) => hit.file)).toEqual(["hk.pkl"]);
+  expect(hits[0]?.value).toBe(await miseTool("hk"));
+  const template = String(manager["autoReplaceStringTemplate"]);
+  expect(template.replaceAll("{{{newValue}}}", hits[0]?.value ?? "")).toBe(hits[0]?.text);
+});
+
+test("METRO-182 the mise manager finds every mise-action version and min_version, all one version", async () => {
+  const { hits } = await extract("jdx/mise");
+  const workflows = (await readdir(resolve(".github/workflows"))).filter((name) =>
+    name.endsWith(".yml"),
+  );
+  let actions = 0;
+  for (const name of workflows) {
+    const text = await readFile(resolve(".github/workflows", name), "utf8");
+    actions += text.split("jdx/mise-action@").length - 1;
+  }
+  expect(actions).toBeGreaterThan(0);
+  expect(hits.filter((hit) => hit.file.startsWith(".github/workflows/"))).toHaveLength(actions);
+  expect(hits.some((hit) => hit.file === "mise.toml")).toBe(true);
+  expect(new Set(hits.map((hit) => hit.value)).size).toBe(1);
+});
