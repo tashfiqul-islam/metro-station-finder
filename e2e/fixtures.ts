@@ -6,45 +6,24 @@ interface Options {
   allowedConsoleError: RegExp | null;
 }
 
-/**
- * The one console error WebKit prints under the enforced CSP (METRO-88): when a `<select>` is first
- * inserted, WebKit applies its own built-in menu stylesheet and reports it against `style-src`. It is not
- * the app's style: a probe on Playwright 1.64.1 WebKit (2026-11-07) logged it for a `<select>` and for no
- * other of `p`, `button`, `input`, `fieldset`, `output` or `dl`, and `e2e/headers.e2e.ts` proves the
- * message appears with a bare `<select>` and that the app has no inline style. Matched whole and only
- * for WebKit, so any other console error still fails. Whether real Safari renders the menu without its
- * built-in styling under this policy is Unverified; adding `'unsafe-inline'` was rejected.
- */
-const WEBKIT_STYLESHEET_NOTICE =
-  /^Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy\.$/u;
-
-export function isWebKitStylesheetNotice(browserName: string, text: string): boolean {
-  return browserName === "webkit" && WEBKIT_STYLESHEET_NOTICE.test(text);
-}
-
 export interface ConsoleEntry {
   readonly type: string;
   readonly text: string;
 }
 
 /**
- * The console entries that fail a test: every `error` not allowed by the test, except that the WebKit
- * stylesheet notice is tolerated once per test (a second one is a real problem). Pure, so the rule that
- * a CSP violation fails a test is checked directly in `e2e/headers.e2e.ts`.
+ * The console entries that fail a test: every `error` the test does not allow. No browser has an
+ * allowance: WebKit's `<select>` menu stylesheet notice (METRO-88) is gone since Playwright 1.66.0
+ * WebKit (planning#165), and `e2e/headers.e2e.ts` proves a bare `<select>` now logs nothing. Pure, so
+ * the rule that a CSP violation fails a test is checked directly there.
  */
 export function consoleProblems(
   entries: readonly ConsoleEntry[],
   allowed: RegExp | null,
-  browserName: string,
 ): string[] {
-  let noticesTolerated = 0;
   const problems: string[] = [];
   for (const { type, text } of entries) {
     if (type !== "error" || allowed?.test(text) === true) continue;
-    if (noticesTolerated === 0 && isWebKitStylesheetNotice(browserName, text)) {
-      noticesTolerated += 1;
-      continue;
-    }
     problems.push(`console.error: ${text}`);
   }
   return problems;
@@ -215,7 +194,7 @@ export function positionInUrl(url: string): boolean {
 export const test = base.extend<{ guards: void } & Options>({
   allowedConsoleError: [null, { option: true }],
   guards: [
-    async ({ page, allowedConsoleError, browserName }, use) => {
+    async ({ page, allowedConsoleError }, use) => {
       const pageErrors: string[] = [];
       const entries: ConsoleEntry[] = [];
       const unstubbed: string[] = [];
@@ -246,7 +225,7 @@ export const test = base.extend<{ guards: void } & Options>({
       await use();
       const problems = [
         ...pageErrors,
-        ...consoleProblems(entries, allowedConsoleError, browserName),
+        ...consoleProblems(entries, allowedConsoleError),
         ...unstubbed,
         ...positions,
       ];
