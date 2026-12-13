@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { AppRoutes } from "./AppRoutes";
@@ -78,8 +78,9 @@ test("METRO-177 a map layer chunk that fails shows its failure without taking fo
     "This part of the page could not be loaded. Reload the page to try again.",
   );
   // Secondary to the screen: announced politely once, and focus stays where the navigation put it.
-  expect(failure.tagName).toBe("OUTPUT");
-  expect(failure.closest(".app__map")).not.toBeNull();
+  const map = failure.closest<HTMLElement>(".app__map");
+  if (map === null) throw new Error("the failure is not in the map frame");
+  expect(within(map).getByRole("status")).toBe(failure);
   expect(document.activeElement).toBe(heading);
   // The screen itself still works, and the root fallback did not replace the page.
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();

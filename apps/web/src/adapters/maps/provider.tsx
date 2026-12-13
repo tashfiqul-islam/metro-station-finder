@@ -21,8 +21,7 @@ interface ProviderProps extends LoaderFakes {
  * its cause is dropped, as a failed script's is (it can carry a URL).
  */
 export function MapsProvider({ children, apiKey = readMapsKey(), ...fakes }: ProviderProps) {
-  /** The loader's stop, once started; 
-ull once the provider is gone, so a late chunk starts nothing. */
+  /** The loader's stop: `undefined` until started; `null` once the provider is gone, so a late chunk starts nothing. */
   const stop = useRef<(() => void) | null>(undefined);
   /** Set by the first `load()`: later calls, even in the same commit (StrictMode, two callers), change nothing. */
   const asked = useRef(false);
