@@ -563,6 +563,34 @@ export function browserTierViolations(workflow: ParsedWorkflow): string[] {
   return found;
 }
 
+/** Jobs allowed to keep checkout credentials, keyed `file/job` with a one-line reason (planning#205: none). */
+export const CHECKOUT_CREDENTIAL_ALLOWLIST: Readonly<Record<string, string>> = {};
+
+/**
+ * planning#205: every `actions/checkout` step of every job in every workflow sets `with.persist-credentials` to the
+ * boolean `false` (a string or an expression fails, so the value cannot be anything but a literal). A job on the
+ * allowlist is skipped. Limit: a checkout inside a local composite action is not scanned (none exists today).
+ */
+export function checkoutCredentialViolations(
+  workflows: ParsedWorkflow[],
+  allowlist: Readonly<Record<string, string>> = CHECKOUT_CREDENTIAL_ALLOWLIST,
+): string[] {
+  const found: string[] = [];
+  for (const workflow of workflows)
+    for (const [id, job] of Object.entries(workflow.jobs)) {
+      if (`${workflow.file}/${id}` in allowlist) continue;
+      for (const step of stepsOf(job)) {
+        if (!stringOf(step["uses"]).startsWith("actions/checkout@")) continue;
+        const inputs = isRecord(step["with"]) ? step["with"] : {};
+        if (inputs["persist-credentials"] !== false)
+          found.push(
+            `${workflow.file} job ${id} step ${stringOf(step["name"])}: actions/checkout must set persist-credentials: false`,
+          );
+      }
+    }
+  return found;
+}
+
 function isDisabled(condition: unknown): boolean {
   if (condition === false) return true;
   if (typeof condition !== "string") return false;

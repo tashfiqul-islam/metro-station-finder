@@ -5,6 +5,8 @@ import { isRecord } from "../lib/guards";
 import {
   BOT_TERMS,
   botExclusionViolations,
+  CHECKOUT_CREDENTIAL_ALLOWLIST,
+  checkoutCredentialViolations,
   concurrencyViolations,
   conjunction,
   credentialedCacheViolations,
@@ -428,4 +430,84 @@ test("METRO-99 each credentialed job's timeout-minutes covers its retry budget",
       ]);
     }
   }
+});
+
+// planning#205: no checkout in any job of any workflow keeps git credentials after the checkout.
+const CHECKOUT_JOB = (withBlock: string) => `    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+${withBlock}      - name: Say
+        run: echo ok
+`;
+
+/** Applies `change` to the `with` of one checkout step of a deep copy of a real workflow. */
+function checkoutMutated(
+  file: string,
+  id: string,
+  change: (inputs: Record<string, unknown>) => void,
+) {
+  const copy = structuredClone(find(file));
+  const checkout = stepList(copy, id).find((step) =>
+    String(step["uses"]).startsWith("actions/checkout@"),
+  );
+  if (checkout === undefined || !isRecord(checkout["with"])) throw new Error(`${file} ${id}`);
+  change(checkout["with"]);
+  return checkoutCredentialViolations([copy], {});
+}
+
+test("planning#205 every checkout in every workflow sets persist-credentials: false", () => {
+  expect(checkoutCredentialViolations(real)).toEqual([]);
+  const checkouts = real.flatMap((workflow) =>
+    Object.keys(workflow.jobs).flatMap((id) =>
+      stepList(workflow, id).filter((step) => String(step["uses"]).startsWith("actions/checkout@")),
+    ),
+  );
+  expect(checkouts.length).toBeGreaterThanOrEqual(16);
+});
+
+test("planning#205 persist-credentials: true on the checks job fails the policy", () => {
+  expect(
+    checkoutMutated("quality.yml", "checks", (inputs) => (inputs["persist-credentials"] = true)),
+  ).toEqual([
+    "quality.yml job checks step Check out the repository: actions/checkout must set persist-credentials: false",
+  ]);
+});
+
+test("planning#205 omitting persist-credentials on the checks job fails the policy", () => {
+  expect(
+    checkoutMutated("quality.yml", "checks", (inputs) => delete inputs["persist-credentials"]),
+  ).toEqual([
+    "quality.yml job checks step Check out the repository: actions/checkout must set persist-credentials: false",
+  ]);
+});
+
+test("planning#205 only the boolean false passes: a string or an expression fails", () => {
+  for (const value of ['"false"', "${{ 'false' }}", "true"]) {
+    const parsed = fixture(
+      CHECKOUT_JOB(`        with:\n          persist-credentials: ${value}\n`),
+    );
+    expect(checkoutCredentialViolations([parsed], {}), value).toHaveLength(1);
+  }
+  const without = fixture(CHECKOUT_JOB(""));
+  expect(checkoutCredentialViolations([without], {})).toHaveLength(1);
+  const fine = fixture(CHECKOUT_JOB("        with:\n          persist-credentials: false\n"));
+  expect(checkoutCredentialViolations([fine], {})).toEqual([]);
+});
+
+test("planning#205 a named allowlist entry exempts one job and nothing else", () => {
+  const parsed = fixture(CHECKOUT_JOB(""));
+  expect(
+    checkoutCredentialViolations([parsed], { "fixture.yml/one": "pushes a release tag" }),
+  ).toEqual([]);
+  expect(checkoutCredentialViolations([parsed], { "fixture.yml/other": "pushes" })).toHaveLength(1);
+  expect(CHECKOUT_CREDENTIAL_ALLOWLIST).toEqual({});
+});
+
+test("planning#205 jobs without a checkout step and other actions are not flagged", () => {
+  expect(checkoutCredentialViolations([fixture(PLAIN_JOB)], {})).toEqual([]);
+  const other = fixture(`    steps:
+      - name: Other
+        uses: actions/checkout-helper@x
+`);
+  expect(checkoutCredentialViolations([other], {})).toEqual([]);
 });
