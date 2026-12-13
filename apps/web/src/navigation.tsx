@@ -58,10 +58,25 @@ export function useNavigations(): number {
   return useSyncExternalStore(subscribe, count);
 }
 
+/** A pathname without its trailing slashes (the root stays `/`), as the route table writes paths. */
+export const routePath = (path: string): string =>
+  path.length > 1 ? path.replace(/\/+$/u, "") : path;
+
+/** The route table's paths, registered by `AppRoutes`; `navigate` goes only to these. */
+let routePaths: ReadonlySet<string> = new Set();
+
+export function setRoutePaths(paths: readonly string[]): void {
+  routePaths = new Set(paths);
+}
+
+const SLUG_FRAGMENT = /^#[a-z][a-z0-9-]*$/u;
+
 /**
  * Goes to a same-origin path with a new history entry. `replace` corrects the current entry instead: no new entry
- * and no arrival, so focus stays. Throws before the URL changes on another origin or on a query value that looks
- * like a position: the user's position never goes into the URL (ADR-0009), and a caller that tries is a bug.
+ * and no arrival, so focus stays. Checks the path, the query values and the fragment before the URL changes, and
+ * throws on another origin, a path that is not a route's, a fragment that is not a lowercase slug, or a query value
+ * that looks like a position: the user's position never goes into the URL (ADR-0009), and a caller that tries is a
+ * bug.
  */
 export function navigate(
   to: string,
@@ -70,8 +85,12 @@ export function navigate(
   const url = new URL(to, window.location.href);
   if (url.origin !== window.location.origin)
     throw new RangeError("navigate() takes a same-origin path");
-  const parts = [decodeURIComponent(url.pathname + url.hash), ...[...url.searchParams].flat()];
-  if (parts.some(looksLikePosition)) throw new RangeError("A position never goes into the URL");
+  if (!routePaths.has(routePath(url.pathname)))
+    throw new RangeError("navigate() takes the path of a route");
+  if (url.hash !== "" && !SLUG_FRAGMENT.test(url.hash))
+    throw new RangeError("navigate() takes a fragment that is a lowercase slug");
+  if ([...url.searchParams].flat().some(looksLikePosition))
+    throw new RangeError("A position never goes into the URL");
   if (replace) window.history.replaceState(null, "", url);
   else {
     window.history.pushState(null, "", url);

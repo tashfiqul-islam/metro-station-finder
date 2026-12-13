@@ -1,8 +1,16 @@
-import { Activity, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Activity,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ComponentType, ReactNode } from "react";
 
 import { lazyFeature } from "./lazy-feature";
-import { navigate, useNavigations, usePathname, useSearch } from "./navigation";
+import { navigate, setRoutePaths, useNavigations, usePathname, useSearch } from "./navigation";
 import { matchRoute, routes as appRoutes } from "./routes";
 import type { AppRoute, RouteProps, RouteTable } from "./routes";
 import { AppShell } from "./shell/AppShell";
@@ -111,13 +119,18 @@ export function AppRoutes({ routes = appRoutes }: AppRoutesProps) {
     setSlot(null);
   }
 
+  // Before any effect or click can navigate: `navigate` goes only to this table's paths.
+  useLayoutEffect(() => {
+    setRoutePaths(routes.map(({ path }) => path));
+    return () => setRoutePaths([]);
+  }, [routes]);
   useEffect(() => {
     document.title = route.title;
   }, [route.title]);
-  // A refused query never stays in the address bar or in history.
+  // A refused query never stays in the address bar or in history; the URL becomes the route's own path.
   useEffect(() => {
-    if (!accepted) navigate(pathname, { replace: true });
-  }, [accepted, pathname]);
+    if (!accepted) navigate(route.path, { replace: true });
+  }, [accepted, route.path]);
 
   // A map belongs to the screen that set it; another route never shows it.
   const map = slot?.path === route.path ? slot.map : null;

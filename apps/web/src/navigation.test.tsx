@@ -1,7 +1,14 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import { Link, navigate, useNavigations, usePathname, useSearch } from "./navigation";
+import {
+  Link,
+  navigate,
+  setRoutePaths,
+  useNavigations,
+  usePathname,
+  useSearch,
+} from "./navigation";
 
 function Path() {
   return <p>{usePathname()}</p>;
@@ -28,6 +35,8 @@ beforeAll(() => {
 });
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
+  // The route table AppRoutes registers in the app; these tests have none of their own.
+  setRoutePaths(["/", "/x", "/to", "/start"]);
 });
 afterEach(cleanup);
 afterAll(() => {
@@ -77,10 +86,26 @@ test("METRO-169 AC4 navigate refuses another origin and a position-like query be
   expect(() => navigate("https://example.com/")).toThrow(RangeError);
   for (const to of ["/x?from=12.3%2C56.7", "/x?at=1.5", "/x?12.3=1"])
     expect(() => navigate(to), to).toThrow("A position never goes into the URL");
-  // The same rule for the path and the fragment.
-  for (const to of ["/12.34,56.78", "/x/12-34-56-78", "/x#12.3"])
-    expect(() => navigate(to), to).toThrow("A position never goes into the URL");
+  // Only a route's own path (a trailing slash allowed), and a fragment only as a lowercase slug.
+  for (const to of ["/at/23/90", "/12.34,56.78", "/x/12-34-56-78", "/nowhere"])
+    expect(() => navigate(to), to).toThrow("navigate() takes the path of a route");
+  for (const to of ["/x#1.5", "/#23n90", "/#Main", "/#a_b"])
+    expect(() => navigate(to), to).toThrow("navigate() takes a fragment that is a lowercase slug");
   expect(window.location.pathname + window.location.search).toBe("/start");
+});
+
+test("METRO-169 navigate takes a route's path with or without a trailing slash, and a slug fragment", () => {
+  for (const to of ["/", "/x/", "/#main-content", "/x?from=pallabi#part-2"]) {
+    act(() => {
+      navigate(to);
+    });
+    expect(window.location.href.endsWith(to), to).toBe(true);
+  }
+});
+
+test("METRO-169 with no route table registered, navigate refuses every path", () => {
+  setRoutePaths([]);
+  expect(() => navigate("/")).toThrow("navigate() takes the path of a route");
 });
 
 test("METRO-169 a plain click on Link navigates in the page; a modified or other-button click is the browser's", () => {

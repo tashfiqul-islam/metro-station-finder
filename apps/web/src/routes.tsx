@@ -3,6 +3,7 @@ import type { StationId } from "@metro/core";
 import type { ReactNode } from "react";
 
 import type { FeatureLoader } from "./lazy-feature";
+import { routePath } from "./navigation";
 import { looksLikePosition } from "./privacy";
 
 /** Reads one query value: the typed value, or null when the text is not one. */
@@ -121,6 +122,6 @@ export function matchRoute<T extends { readonly path: string }>(
   table: readonly [T, ...T[]],
   pathname: string,
 ): T {
-  const clean = pathname.length > 1 ? pathname.replace(/\/+$/u, "") : pathname;
+  const clean = routePath(pathname);
   return table.find((entry) => entry.path === clean) ?? table[0];
 }
