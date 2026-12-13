@@ -7,18 +7,25 @@
       "ignoreBinaries": ["mise", "renovate-config-validator"]
     },
     "apps/web": {
-      "project": ["src/**/*.{ts,tsx}"]
+      "entry": ["src/main.tsx!", "src/sw/sw.ts!"],
+      "project": [
+        "src/**/*.{ts,tsx}!",
+        "!src/**/*-fakes.ts!",
+        "!src/icons/shapes/**!",
+        "!src/shell/SectionNav.tsx!"
+      ]
     },
     "apps/api": {
-      "project": ["src/**/*.ts"]
+      "entry": ["src/index.ts!"],
+      "project": ["src/**/*.ts!"]
     },
     "packages/contracts": {
       "entry": ["src/**/*.test.ts"],
-      "project": ["src/**/*.ts"]
+      "project": ["src/**/*.ts!"]
     },
     "packages/core": {
       "entry": ["src/**/*.test.ts"],
-      "project": ["src/**/*.ts"]
+      "project": ["src/**/*.ts!"]
     }
   }
 }
