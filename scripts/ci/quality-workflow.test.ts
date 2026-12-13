@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 
 import { isRecord } from "../lib/guards";
 import {
+  BROWSER_TIER_IF,
   browserInstallTimeoutViolations,
+  browserTierViolations,
   credentialedCacheViolations,
   credentialedMiseRetryViolations,
   installBudgetSeconds,
@@ -112,12 +114,110 @@ test("METRO-90 the required check names are unchanged", () => {
   expect(names["preview"]).toBe("Cloudflare preview");
 });
 
-test("METRO-90 Quality gates and the preview wait for the parallel smoke job", () => {
-  const all = ["changes", "checks", "build", "smoke", "security"];
-  expect(job(quality, "quality")["needs"]).toEqual(all);
-  expect(job(quality, "preview")["needs"]).toEqual(all);
+test("METRO-90 Quality gates waits for the parallel smoke job; the preview waits for what runs on a pull request", () => {
+  expect(job(quality, "quality")["needs"]).toEqual([
+    "changes",
+    "checks",
+    "build",
+    "smoke",
+    "security",
+  ]);
+  // planning#203: `smoke` is skipped on pull requests, and a skipped need would skip the preview too.
+  expect(job(quality, "preview")["needs"]).toEqual(["changes", "checks", "build", "security"]);
   expect(job(quality, "smoke")["needs"]).toEqual(["changes"]);
-  expect(job(quality, "smoke")["if"]).toBe(job(quality, "build")["if"]);
+  expect(job(quality, "smoke")["if"]).toBe(BROWSER_TIER_IF);
+  expect(job(quality, "build")["if"]).toBe("${{ needs.changes.outputs.docs_only != 'true' }}");
+});
+
+test("planning#203 pull requests run Chromium only; every browser runs on push and manual dispatch", () => {
+  expect(browserTierViolations(quality)).toEqual([]);
+  expect(BROWSER_TIER_IF).toBe(
+    "${{ needs.changes.outputs.docs_only != 'true' && github.event_name != 'pull_request' }}",
+  );
+  const on = quality.doc["on"];
+  expect(isRecord(on) ? Object.keys(on) : on).toEqual([
+    "pull_request",
+    "push",
+    "workflow_dispatch",
+  ]);
+  // The four matrices of the push path keep today's shards.
+  expect(Object.fromEntries(smokeShards(quality))).toMatchObject({
+    firefox: ["1/4", "2/4", "3/4", "4/4"],
+    webkit: ["1/6", "2/6", "3/6", "4/6", "5/6", "6/6"],
+    "mobile-chrome": ["1/3", "2/3", "3/3"],
+  });
+});
+
+test("planning#203 the tier check flags a non-Chromium browser on the pull request path", () => {
+  const where = "quality.yml:";
+  const shape = `${where} job smoke must have if: ${BROWSER_TIER_IF}`;
+  // The matrix job loses its pull request exclusion, gets a looser one, or loses its `if`.
+  for (const condition of [
+    "${{ needs.changes.outputs.docs_only != 'true' }}",
+    "${{ needs.changes.outputs.docs_only != 'true' || github.event_name != 'pull_request' }}",
+    "${{ github.event_name != 'pull_request' }}",
+    "${{ needs.changes.outputs.docs_only != 'true' && github.event_name == 'push' }}",
+    true,
+    undefined,
+  ]) {
+    const copy = cloneQuality();
+    if (condition === undefined) delete job(copy, "smoke")["if"];
+    else job(copy, "smoke")["if"] = condition;
+    expect(browserTierViolations(copy), String(condition)).toEqual([shape]);
+  }
+  // Firefox or WebKit added to the Chromium job's pull request path.
+  const project = cloneQuality();
+  const run = stepNamed(project, "build", "Run browser smoke tests");
+  run["run"] = `${textOf(run["run"])} --project=firefox`;
+  expect(browserTierViolations(project)).toEqual([
+    `${where} job build step Run browser smoke tests runs a non-Chromium Playwright project`,
+  ]);
+  const install = cloneQuality();
+  const browsers = stepNamed(install, "build", "Install Playwright browsers");
+  browsers["run"] = textOf(browsers["run"]).replace("--with-deps chromium", "--with-deps webkit");
+  expect(browserTierViolations(install)).toEqual([
+    `${where} job build step Install Playwright browsers installs a non-Chromium browser`,
+  ]);
+  // A new job that runs Firefox on every event.
+  const extra = cloneQuality();
+  extra.jobs["firefox-always"] = {
+    "runs-on": "ubuntu-24.04",
+    steps: [{ name: "Smoke", run: "bun run smoke -- --project=firefox" }],
+  };
+  expect(browserTierViolations(extra)).toEqual([
+    `${where} job firefox-always step Smoke runs a non-Chromium Playwright project`,
+  ]);
+});
+
+test("planning#203 the tier check flags a browser matrix or trigger removed from the push path", () => {
+  const where = "quality.yml:";
+  for (const trigger of ["push", "workflow_dispatch", "pull_request"]) {
+    const copy = cloneQuality();
+    const on = copy.doc["on"];
+    if (!isRecord(on)) throw new Error("on is not a mapping");
+    delete on[trigger];
+    expect(browserTierViolations(copy), trigger).toEqual([
+      `${where} the workflow does not run on ${trigger}`,
+    ]);
+  }
+  for (const project of ["firefox", "webkit", "mobile-chrome"]) {
+    const copy = cloneQuality();
+    const include = matrixInclude(copy);
+    include.splice(
+      0,
+      include.length,
+      ...include.filter((entry) => isRecord(entry) && entry["project"] !== project),
+    );
+    expect(smokeProjectViolations(copy, config), project).toEqual([
+      `${where} project ${project} is not smoked`,
+    ]);
+  }
+  // Switching the matrix job off for every event is also caught: it is the `if` that carries the tier.
+  const off = cloneQuality();
+  job(off, "smoke")["if"] = "${{ false }}";
+  expect(browserTierViolations(off)).toEqual([
+    `${where} job smoke must have if: ${BROWSER_TIER_IF}`,
+  ]);
 });
 
 test("METRO-90 the smoke runs every Playwright project, in the build job or the smoke matrix", () => {

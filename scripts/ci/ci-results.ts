@@ -27,23 +27,27 @@ function docsOnly(changes: unknown): boolean {
  * Checking all entries means a job added to the workflow `needs` list cannot fail silently;
  * the required list is a floor that stops a gate being dropped from `needs`.
  *
- * One exception (METRO-62, METRO-90): `build` and `smoke` may be skipped, but only when `changes` succeeded and reported
- * `docs_only` as exactly "true". Any other skip is a failure, so a mis-wired condition cannot pass.
+ * Exceptions: (METRO-62, METRO-90) `build` and `smoke` may be skipped when `changes` succeeded and reported
+ * `docs_only` as exactly "true"; (planning#203) `smoke` may also be skipped when `event` is exactly "pull_request".
+ * Any other skip is a failure, so a mis-wired condition cannot pass.
  */
-export function requiredJobsSucceeded(needs: unknown): boolean {
+export function requiredJobsSucceeded(needs: unknown, event?: string): boolean {
   if (!isRecord(needs)) return false;
   if (!REQUIRED_JOBS.every((job) => job in needs)) return false;
   return Object.entries(needs).every(
     ([job, entry]) =>
       succeeded(entry) ||
-      (SKIPPABLE_JOBS.has(job) && resultOf(entry) === "skipped" && docsOnly(needs["changes"])),
+      (SKIPPABLE_JOBS.has(job) && resultOf(entry) === "skipped" && docsOnly(needs["changes"])) ||
+      // planning#203: only a pull request skips the non-Chromium matrix; on push and dispatch it must succeed.
+      (job === "smoke" && resultOf(entry) === "skipped" && event === "pull_request"),
   );
 }
 
 /** CLI body: fails unless every required quality job succeeded. */
 export function runCiResults(env: NodeJS.ProcessEnv): void {
   const needs: unknown = JSON.parse(env["REQUIRED_JOB_RESULTS"] ?? "null");
-  if (!requiredJobsSucceeded(needs)) throw new Error("Required quality jobs did not all succeed");
+  if (!requiredJobsSucceeded(needs, env["EVENT_NAME"]))
+    throw new Error("Required quality jobs did not all succeed");
   console.log("All required quality jobs succeeded");
 }
 

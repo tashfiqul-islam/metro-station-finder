@@ -64,6 +64,42 @@ for (const result of ["failure", "cancelled"]) {
   test(`METRO-90 a ${result} smoke fails even on a docs-only change`, () =>
     expect(requiredJobsSucceeded({ ...docsOnly, smoke: { result } })).toBe(false));
 }
+// planning#203: the non-Chromium matrix runs only on push and manual dispatch, so a pull request skips `smoke`.
+test("planning#203 smoke skipped on a pull request passes", () =>
+  expect(requiredJobsSucceeded({ ...passing, smoke: { result: "skipped" } }, "pull_request")).toBe(
+    true,
+  ));
+for (const event of ["push", "workflow_dispatch", "schedule", "", undefined]) {
+  test(`planning#203 smoke skipped fails on ${JSON.stringify(event)} unless the change is docs-only`, () => {
+    expect(requiredJobsSucceeded({ ...passing, smoke: { result: "skipped" } }, event)).toBe(false);
+    expect(requiredJobsSucceeded({ ...docsOnly, smoke: { result: "skipped" } }, event)).toBe(true);
+  });
+}
+for (const event of ["pull_request", "push", "workflow_dispatch"]) {
+  for (const result of ["failure", "cancelled", ""]) {
+    test(`planning#203 a ${JSON.stringify(result)} smoke fails on ${event}`, () =>
+      expect(requiredJobsSucceeded({ ...passing, smoke: { result } }, event)).toBe(false));
+  }
+  test(`planning#203 only smoke may be skipped for the browser tier on ${event}`, () => {
+    for (const job of ["changes", "checks", "build", "security"])
+      expect(requiredJobsSucceeded({ ...passing, [job]: { result: "skipped" } }, event)).toBe(
+        false,
+      );
+  });
+}
+for (const result of ["failure", "cancelled", "skipped"]) {
+  test(`planning#203 a skipped smoke on a pull request needs changes to have succeeded (${result})`, () =>
+    expect(
+      requiredJobsSucceeded(
+        {
+          ...passing,
+          changes: { result, outputs: { docs_only: "false" } },
+          smoke: { result: "skipped" },
+        },
+        "pull_request",
+      ),
+    ).toBe(false));
+}
 for (const job of ["checks", "security"]) {
   test(`METRO-62 a skipped ${job} fails even on a docs-only change`, () =>
     expect(requiredJobsSucceeded({ ...docsOnly, [job]: { result: "skipped" } })).toBe(false));
@@ -91,16 +127,24 @@ const script = new URL("./ci-results.ts", import.meta.url).pathname.replace(
   /^\/([A-Za-z]:)/u,
   "$1",
 );
-function runAggregate(value: string | undefined) {
+function runAggregate(value: string | undefined, event?: string) {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(
       (entry): entry is [string, string] => entry[1] !== undefined,
     ),
   );
   delete env["REQUIRED_JOB_RESULTS"];
+  delete env["EVENT_NAME"];
   if (value !== undefined) env["REQUIRED_JOB_RESULTS"] = value;
+  if (event !== undefined) env["EVENT_NAME"] = event;
   return Bun.spawnSync(["node", script], { env });
 }
+test("planning#203 aggregate CLI reads the event: a skipped smoke passes on a pull request only", () => {
+  const skipped = JSON.stringify({ ...passing, smoke: { result: "skipped" } });
+  expect(runAggregate(skipped, "pull_request").exitCode).toBe(0);
+  expect(runAggregate(skipped, "push").exitCode).not.toBe(0);
+  expect(runAggregate(skipped).exitCode).not.toBe(0);
+});
 test("aggregate CLI exits zero when every required job succeeded", () =>
   expect(runAggregate(JSON.stringify(passing)).exitCode).toBe(0));
 for (const [name, value] of [
