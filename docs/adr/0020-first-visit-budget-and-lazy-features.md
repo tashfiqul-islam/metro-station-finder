@@ -6,6 +6,8 @@
 
 > Partly superseded by [ADR-0023](0023-bundle-budget-model.md) (METRO-116, 2026-11-09): the first-visit limit is split into JS (250,000 / 80,000, unchanged) and CSS, and the all-files ceiling is replaced by per-screen limits and a shared lazy allowance, with unclassified chunks failing. Wherever the text below speaks of the ceiling, read ADR-0023. The first-visit set, the manifest rules and `lazyFeature` stand.
 
+> Amendment 2026-12-14 (planning#190, CTO decision of 2026-12-13): Route and fare is a lazy screen with its own `fare` bucket (56,700 / 18,800, its measured 43,612 / 14,428 plus 30 percent) and the total lazy ceiling of [ADR-0029](0029-bundle-budget-model-v2.md) rises from 147,000 / 45,000 to 168,600 / 54,300, by the measured need only (125,045 / 41,552 to 146,618 / 50,762, rounded up to the next hundred); no first-visit limit changes.
+
 ## Context
 
 The bundle gate summed every JS and CSS file against 250,000 bytes raw and 80,000 gzip (METRO-12). After METRO-44 part B the build was 248,941 / 79,213, so the next feature of any size would fail, and a lazy chunk could not help because it counted the same as the entry. The budget exists to bound how much a first visit must download and parse, not how many files a product has. Part C added an entry-chunk check, then the orchestrator equalised it to the totals as an interim step ([ADR-0019](0019-telemetry-endpoint.md), [METRO-44c evidence](../evidence/metro-44c.md)), which left it inert.
