@@ -175,9 +175,17 @@ test.describe("animations settle before axe (METRO-125)", () => {
     }) => {
       await fade(page, { duration: 60_000 });
       try {
-        await expect(animationsSettled(page)).rejects.toThrow(
-          /^page\.waitForFunction: Timeout 5000ms exceeded\./u,
+        const failure = await animationsSettled(page).then(
+          () => null,
+          (error: unknown) => error,
         );
+        const message = failure instanceof Error ? failure.message : "";
+        expect(message).toMatch(/^page\.waitForFunction: Timeout 5000ms exceeded\./u);
+        // The condition kept being checked with no frames: a frame-driven wait checks it once, then stalls.
+        const report: unknown = JSON.parse(message.slice(message.indexOf("{")));
+        const polls =
+          typeof report === "object" && report !== null && "polls" in report ? report.polls : 0;
+        expect(Number(polls)).toBeGreaterThan(1);
         expect(await fadeState(page)).toBe("running");
       } finally {
         // The guard runs axe after the test: end the 60 s fade so its own wait settles.
