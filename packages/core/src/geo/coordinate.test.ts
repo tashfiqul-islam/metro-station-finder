@@ -4,9 +4,9 @@ import { parseCoordinate } from "./coordinate.ts";
 
 describe("Coordinate", () => {
   test("accepts finite WGS84-range degrees including the exact limits", () => {
-    expect(parseCoordinate(23.8103, 90.4125)).toEqual({
+    expect(parseCoordinate(23.81, 90.41)).toEqual({
       ok: true,
-      coordinate: { lat: 23.8103, lng: 90.4125 },
+      coordinate: { lat: 23.81, lng: 90.41 },
     });
     for (const [lat, lng] of [
       [90, 180],

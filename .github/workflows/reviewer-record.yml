@@ -44,6 +44,9 @@ jobs:
             echo "The pull request body has $BODY_LENGTH characters; the Reviewer record check supports at most 32768. Shorten the body." >&2
             exit 1
           fi
+      - name: Require a source for station and fare data changes
+        # METRO-201: reads the body from the event payload file, so no body reaches an environment variable here.
+        run: node scripts/ci/data-source.ts
       - name: Require a recorded independent reviewer
         env:
           PR_BODY: ${{ github.event.pull_request.body }}

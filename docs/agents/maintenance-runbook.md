@@ -70,7 +70,7 @@ Uncredentialed jobs (Changes, Checks, Security, Build and smoke, Smoke, Quality 
 
 ## Tracker sync GitHub App (planning#153)
 
-`.github/workflows/tracker-sync.yml` moves the planning ticket a pull request names
+`.github/workflows/tracker-sync.yml` (and `tracker-start.yml` for a new ticket branch) moves the planning ticket a pull request names
 ([tracker](tracker.md)). `GITHUB_TOKEN` cannot write to another owner's repository or project, so the job
 mints a short-lived installation token from a GitHub App owned by the org. Owner steps, once (agents never
 change GitHub settings):
