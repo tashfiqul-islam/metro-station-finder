@@ -38,7 +38,11 @@ async function fakeCli(dir: string): Promise<string> {
     `import { appendFileSync } from "node:fs";
 const mode = process.argv[3];
 if (mode === "--hang") setInterval(() => {}, 1000);
-else if (mode === "--log") {
+else if (mode === "--log-hang") {
+  // METRO-128: records the run, then hangs until the parent forwards a signal.
+  appendFileSync(process.env.METRO_SMOKE_LOG, "lab=" + process.env.SMOKE_VITALS_LAB + "\\n");
+  setInterval(() => {}, 1000);
+} else if (mode === "--log") {
   // METRO-128: records each run (its arguments and whether it is the lab run); the main run fails with 4.
   const lab = process.env.SMOKE_VITALS_LAB;
   appendFileSync(process.env.METRO_SMOKE_LOG, process.argv.slice(4).join(" ") + " lab=" + lab + "\\n");
@@ -135,8 +139,9 @@ test("METRO-130 runSmoke forwards SIGTERM and SIGINT to the child, waits for it 
       }
       await new Promise((resolve) => setTimeout(resolve, 500));
       process.emit(signal);
-      // The child was killed by the forwarded signal, so the run ends (it would hang for good otherwise).
-      expect(await run).toBe(1);
+      // The child was killed by the forwarded signal, so the run ends (it would hang for good otherwise) with the
+      // conventional exit code of that signal: 128 plus its number (METRO-128).
+      expect(await run).toBe(signal === "SIGTERM" ? 143 : 130);
     }
     expect([process.listenerCount("SIGTERM"), process.listenerCount("SIGINT")]).toEqual(before);
   } finally {
@@ -209,6 +214,15 @@ test("METRO-128 planSmokeRuns adds the lab run to a full run and to nothing else
     ["--shuffle", "--project=firefox", "--shard=1/3"],
     ["--shard=2/3"],
     ["e2e/navigation.e2e.ts"],
+    // Any filter is a subset, in either spelling.
+    ["--grep=theme"],
+    ["--grep", "theme"],
+    ["-g", "theme"],
+    ["--grep-invert=theme"],
+    ["-G=theme"],
+    ["--tag=@smoke"],
+    ["--only-changed"],
+    ["--last-failed"],
   ]) {
     expect(planSmokeRuns(subset), subset.join(" ")).toEqual([mainRun(subset)]);
   }
@@ -217,6 +231,15 @@ test("METRO-128 planSmokeRuns adds the lab run to a full run and to nothing else
   expect(planSmokeRuns(["--shuffle", "--vitals-lab", "--project=chromium"])).toEqual([
     labRun(["--shuffle", "--project=chromium"]),
   ]);
+  // The lab project or the lab spec file named directly is only the lab run, so it can be run locally by name.
+  for (const named of [
+    ["--project=vitals-lab"],
+    ["--project", "vitals-lab"],
+    ["e2e/web-vitals-lab.e2e.ts"],
+    ["--shuffle", "e2e\\web-vitals-lab.e2e.ts"],
+  ]) {
+    expect(planSmokeRuns(named), named.join(" ")).toEqual([labRun(named)]);
+  }
 });
 
 test("METRO-128 smokeMain runs the lab spec in its own run after the main run, even when the main run fails", async () => {
@@ -245,6 +268,34 @@ test("METRO-128 smokeMain runs the lab spec in its own run after the main run, e
     await rm(log);
     expect(await smokeMain(["--log", "--vitals-lab"], env(4), cli, process.execPath)).toBe(0);
     expect(await read()).toEqual([" lab=1"]);
+  } finally {
+    err.mockRestore();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("METRO-128 an interrupted main run stops the plan: no lab run and the signal's exit code", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "metro-smoke-port-"));
+  const err = quietStderr();
+  try {
+    const cli = await fakeCli(dir);
+    for (const [signal, code] of [
+      ["SIGTERM", 143],
+      ["SIGINT", 130],
+    ] as const) {
+      const log = join(dir, `${signal}.log`);
+      const env = { ...process.env, SMOKE_PORT: "4999", METRO_SMOKE_LOG: log };
+      const before = process.listenerCount(signal);
+      const run = smokeMain(["--log-hang"], env, cli, process.execPath);
+      // The main child has started once it has written its line (its listener is then registered too).
+      while (!(await Bun.file(log).exists()) || process.listenerCount(signal) === before) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      process.emit(signal);
+      expect(await run).toBe(code);
+      // Only the main run happened.
+      expect((await Bun.file(log).text()).trimEnd()).toBe("lab=0");
+    }
   } finally {
     err.mockRestore();
     await rm(dir, { recursive: true, force: true });

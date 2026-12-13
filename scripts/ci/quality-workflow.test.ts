@@ -266,19 +266,30 @@ test("METRO-128 the lab step check flags a missing, repeated, unbounded or mispl
   expect(vitalsLabViolations(twice, config)).toEqual([
     `${where} must appear exactly once, found 2`,
   ]);
-  // In every shard, in a shard the matrix does not have, or after a cancelled run only.
-  expect(set((step) => (step["if"] = "${{ !cancelled() }}"))).toEqual([
-    `${where} is not limited to one matrix shard`,
-  ]);
-  expect(set((step) => delete step["if"])).toEqual([
-    `${where} does not run after a failed Chromium smoke (it needs !cancelled())`,
-    `${where} is not limited to one matrix shard`,
-  ]);
+  // The `if` is exactly `!cancelled() && matrix.shard == '<shard>'` and the shard is in the matrix once: an `||`,
+  // a trailing `&& false`, `always()`, `!=`, no shard or no `if` all run it in every shard, in none, or never.
+  const shape = `${where} must have if: \${{ !cancelled() && matrix.shard == '<shard>' }}`;
+  for (const condition of [
+    "${{ !cancelled() }}",
+    "${{ matrix.shard == '1/3' }}",
+    "${{ !cancelled() || matrix.shard == '1/3' }}",
+    "${{ !cancelled() && matrix.shard == '1/3' && false }}",
+    "${{ always() && matrix.shard == '1/3' }}",
+    "${{ !cancelled() && matrix.shard != '1/3' }}",
+    "!cancelled() && matrix.shard == '1/3'",
+  ]) {
+    expect(
+      set((step) => (step["if"] = condition)),
+      condition,
+    ).toEqual([shape]);
+  }
+  expect(set((step) => delete step["if"])).toEqual([shape]);
   expect(set((step) => (step["if"] = "${{ !cancelled() && matrix.shard == '1/9' }}"))).toEqual([
     `${where} names shard 1/9, which is not in the build matrix exactly once`,
   ]);
-  expect(set((step) => (step["if"] = "${{ matrix.shard == '1/3' }}"))).toEqual([
-    `${where} does not run after a failed Chromium smoke (it needs !cancelled())`,
+  // It runs `bun run smoke`, not some other command that mentions the flag.
+  expect(set((step) => (step["run"] = "echo bun run smoke -- --shuffle --vitals-lab"))).toEqual([
+    `${where} must run bun run smoke`,
   ]);
   // Its own run: no project, shard or worker count of its own, and a failure is never swallowed.
   for (const flag of ["--project=chromium", '--shard="$SHARD"', "--workers=4"]) {

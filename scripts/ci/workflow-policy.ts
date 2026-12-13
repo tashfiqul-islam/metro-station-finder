@@ -490,16 +490,19 @@ export function vitalsLabViolations(workflow: ParsedWorkflow, configText: string
   if (steps.length !== 1 || lab === undefined)
     return [...found, `${where} must appear exactly once, found ${steps.length}`];
   if (lab.id !== "build") found.push(`${where} is in job ${lab.id}, not build`);
-  const condition = typeof lab.step["if"] === "string" ? lab.step["if"] : "";
-  if (!condition.includes("!cancelled()"))
-    found.push(`${where} does not run after a failed Chromium smoke (it needs !cancelled())`);
-  const shard = /matrix\.shard\s*==\s*'([^']+)'/u.exec(condition)?.[1];
+  // Exactly this `if`: any other shape (`||`, a trailing `&& false`, `always()`) could run it everywhere or never.
+  const shard = /^\$\{\{ !cancelled\(\) && matrix\.shard == '([^']+)' \}\}$/u.exec(
+    typeof lab.step["if"] === "string" ? lab.step["if"] : "",
+  )?.[1];
   const build = workflow.jobs["build"]?.["strategy"];
   const matrix = isRecord(build) ? build["matrix"] : undefined;
   const list = isRecord(matrix) && Array.isArray(matrix["shard"]) ? matrix["shard"] : [];
-  if (shard === undefined) found.push(`${where} is not limited to one matrix shard`);
+  if (shard === undefined)
+    found.push(`${where} must have if: \${{ !cancelled() && matrix.shard == '<shard>' }}`);
   else if (list.filter((entry) => entry === shard).length !== 1)
     found.push(`${where} names shard ${shard}, which is not in the build matrix exactly once`);
+  if (!/^bun run smoke(?:\s|$)/u.test(String(lab.step["run"])))
+    found.push(`${where} must run bun run smoke`);
   if (/--(?:project|shard|workers)\b/u.test(String(lab.step["run"])))
     found.push(`${where} must not pass --project, --shard or --workers`);
   if (lab.step["continue-on-error"] !== undefined && lab.step["continue-on-error"] !== false)
