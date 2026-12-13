@@ -111,7 +111,7 @@ export function axeBuilder(page: Page): AxeBuilder {
 }
 
 /**
- * METRO-169 AC4: the user's position never goes into the URL (ADR-0009, ADR-0027). Any decimal number or number
+ * METRO-169 AC4: the app never puts the user's position into the URL (ADR-0009, ADR-0027). Any decimal number or number
  * pair in a page URL's path, query or fragment is taken as one (the app's own values are station ids).
  */
 export function positionInUrl(url: string): boolean {
@@ -131,10 +131,16 @@ export const test = base.extend<{ guards: void } & Options>({
       const entries: ConsoleEntry[] = [];
       const unstubbed: string[] = [];
       const positions: string[] = [];
-      // Same-document navigations (pushState, replaceState) are reported here too.
+      // URLs the browser loaded as documents (a test's goto, a reload) are the test's own input; a URL the app
+      // writes in the page (pushState, replaceState) makes no request, and is the one that must hold no position.
+      const loaded = new Set<string>();
+      page.on("request", (request) => {
+        if (request.isNavigationRequest()) loaded.add(request.url());
+      });
       page.on("framenavigated", (frame) => {
-        if (frame === page.mainFrame() && positionInUrl(frame.url()))
-          positions.push(`position in the URL: ${frame.url()}`);
+        const url = frame.url();
+        if (frame === page.mainFrame() && !loaded.has(url) && positionInUrl(url))
+          positions.push(`position in the URL: ${url}`);
       });
       page.on("pageerror", (error) => pageErrors.push(`pageerror: ${error.message}`));
       page.on("console", (message) => entries.push({ type: message.type(), text: message.text() }));
