@@ -50,8 +50,12 @@ export function readStored<T extends string>(
     if (value !== null || entry.legacyKey === undefined) return entry.accepts(value) ? value : null;
     const legacy = storage?.getItem(entry.legacyKey);
     if (!entry.accepts(legacy)) return null;
-    storage?.setItem(entry.key, legacy);
-    storage?.removeItem(entry.legacyKey);
+    try {
+      storage?.setItem(entry.key, legacy);
+      storage?.removeItem(entry.legacyKey);
+    } catch {
+      // The move could not be written (storage full): the legacy value still holds, as theme-boot.js painted it.
+    }
     return legacy;
   } catch {
     return null;

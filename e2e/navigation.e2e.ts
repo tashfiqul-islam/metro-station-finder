@@ -75,6 +75,10 @@ test("METRO-169 AC4 the URL guard catches a position in the path, query or fragm
     expect(positionInUrl(`http://127.0.0.1:4173${url}`), url).toBe(true);
   for (const url of ["/", "/x?from=mirpur-11", "/deep/link"])
     expect(positionInUrl(`http://127.0.0.1:4173${url}`), url).toBe(false);
+  // `+` is a space in a query, and other separators count too.
+  for (const url of ["/?at=12+,+56", "/x?from=23-8712-90-3671", "/x/12_34"])
+    expect(positionInUrl(`http://127.0.0.1:4173${url}`), url).toBe(true);
+  expect(() => positionInUrl("http://127.0.0.1:4173/%E0%A4%A")).toThrow(URIError);
 });
 
 test("METRO-169 AC4 after a location fix, no position appears in location.href", async ({

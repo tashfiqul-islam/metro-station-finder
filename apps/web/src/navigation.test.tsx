@@ -77,6 +77,9 @@ test("METRO-169 AC4 navigate refuses another origin and a position-like query be
   expect(() => navigate("https://example.com/")).toThrow(RangeError);
   for (const to of ["/x?from=12.3%2C56.7", "/x?at=1.5", "/x?12.3=1"])
     expect(() => navigate(to), to).toThrow("A position never goes into the URL");
+  // The same rule for the path and the fragment.
+  for (const to of ["/12.34,56.78", "/x/12-34-56-78", "/x#12.3"])
+    expect(() => navigate(to), to).toThrow("A position never goes into the URL");
   expect(window.location.pathname + window.location.search).toBe("/start");
 });
 
@@ -118,4 +121,18 @@ test("METRO-169 a plain click on Link navigates in the page; a modified or other
   expect(where().startsWith("/to|?from=pallabi|")).toBe(true);
   window.removeEventListener("click", record);
   push.mockRestore();
+});
+
+test("METRO-169 a fragment-only change (popstate on a #hash) is not an arrival", () => {
+  window.history.replaceState(null, "", "/same?from=pallabi");
+  render(<Where />);
+  const before = where();
+  act(() => {
+    goTo("/same?from=pallabi#part");
+  });
+  expect(where()).toBe(before);
+  act(() => {
+    goTo("/other");
+  });
+  expect(where()).toBe(`/other||${String(Number(before.split("|")[2]) + 1)}`);
 });

@@ -16,13 +16,22 @@ function changed(): void {
   for (const listener of listeners) listener();
 }
 
+/** The pathname and query last seen, so a fragment-only change is not counted as an arrival. */
+let shown = "";
+const place = (): string => window.location.pathname + window.location.search;
+
 function popped(): void {
-  navigations += 1;
+  const now = place();
+  if (now !== shown) navigations += 1;
+  shown = now;
   changed();
 }
 
 function subscribe(listener: () => void): () => void {
-  if (listeners.size === 0) window.addEventListener("popstate", popped);
+  if (listeners.size === 0) {
+    shown = place();
+    window.addEventListener("popstate", popped);
+  }
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
@@ -61,13 +70,14 @@ export function navigate(
   const url = new URL(to, window.location.href);
   if (url.origin !== window.location.origin)
     throw new RangeError("navigate() takes a same-origin path");
-  if ([...url.searchParams].flat().some(looksLikePosition))
-    throw new RangeError("A position never goes into the URL");
+  const parts = [decodeURIComponent(url.pathname + url.hash), ...[...url.searchParams].flat()];
+  if (parts.some(looksLikePosition)) throw new RangeError("A position never goes into the URL");
   if (replace) window.history.replaceState(null, "", url);
   else {
     window.history.pushState(null, "", url);
     navigations += 1;
   }
+  shown = place();
   changed();
 }
 

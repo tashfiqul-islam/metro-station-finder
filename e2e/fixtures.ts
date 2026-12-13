@@ -111,12 +111,14 @@ export function axeBuilder(page: Page): AxeBuilder {
 }
 
 /**
- * METRO-169 AC4: the app never puts the user's position into the URL (ADR-0009, ADR-0028). Any decimal number or number
- * pair in a page URL's path, query or fragment is taken as one (the app's own values are station ids).
+ * METRO-169 AC4: the app never puts the user's position into the URL (ADR-0009, ADR-0028). Two digits split by any run of
+ * separators in a page URL's path, query or fragment are taken as one (the app's rule in `apps/web/src/privacy.ts`; its
+ * own values are station ids). `+` is read as a space, as a query decodes it. A malformed escape throws a URIError.
  */
 export function positionInUrl(url: string): boolean {
   const { pathname, search, hash } = new URL(url);
-  return /\d\s*[.,]\s*-?\d/u.test(decodeURIComponent(pathname + search + hash));
+  const text = decodeURIComponent((pathname + search + hash).replaceAll("+", " "));
+  return /\d[\s.,;:_+-]+\d/u.test(text);
 }
 
 /**
@@ -139,8 +141,13 @@ export const test = base.extend<{ guards: void } & Options>({
       });
       page.on("framenavigated", (frame) => {
         const url = frame.url();
-        if (frame === page.mainFrame() && !loaded.has(url) && positionInUrl(url))
-          positions.push(`position in the URL: ${url}`);
+        if (frame !== page.mainFrame() || loaded.has(url)) return;
+        // A listener must not throw: a URL that cannot be decoded fails the test with its own message instead.
+        try {
+          if (positionInUrl(url)) positions.push(`position in the URL: ${url}`);
+        } catch {
+          positions.push(`URL with a malformed escape: ${url}`);
+        }
       });
       page.on("pageerror", (error) => pageErrors.push(`pageerror: ${error.message}`));
       page.on("console", (message) => entries.push({ type: message.type(), text: message.text() }));

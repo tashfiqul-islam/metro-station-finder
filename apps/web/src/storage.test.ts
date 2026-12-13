@@ -98,3 +98,17 @@ test("METRO-169 by default the seam uses window.localStorage", () => {
   expect(localStorage.getItem("msf:v1:colour")).toBe("blue");
   expect(readStored(entry)).toBe("blue");
 });
+
+test("METRO-169 a legacy value is still returned when the move to the new key cannot be written", () => {
+  const entry = stored("colour", isColour, "old-colour");
+  const store = memory({ "old-colour": "blue" });
+  const full: Store = {
+    ...store,
+    setItem: () => {
+      throw new DOMException("full", "QuotaExceededError");
+    },
+  };
+  expect(readStored(entry, full)).toBe("blue");
+  // Nothing moved: the legacy value stays for the next read and for theme-boot.js.
+  expect([...store.data]).toEqual([["old-colour", "blue"]]);
+});
