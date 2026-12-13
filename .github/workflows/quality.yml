@@ -92,7 +92,7 @@ jobs:
     needs: [changes]
     if: ${{ needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 45
     permissions:
       contents: read
     strategy:
@@ -191,7 +191,14 @@ jobs:
         # `bun run smoke -- --shuffle S --project=chromium --shard=k/N`. The shard split does not depend on the seed.
         env:
           SHARD: ${{ matrix.shard }}
-        run: bun run smoke -- --shuffle --project=chromium --shard="$SHARD"
+        run: |
+          set +e
+          vmstat -n 1 > "$RUNNER_TEMP/vmstat.log" &
+          bun run smoke -- --shuffle --project=chromium --shard="$SHARD" --repeat-each=3
+          rc=$?
+          kill %1
+          awk 'NR>2 {n++; r+=$1; if($1>m)m=$1; if($15<5)sat++; if($1>4)over++; id+=$15} END {printf "::notice::vmstat samples=%d mean_runq=%.2f max_runq=%d mean_idle=%.1f%% idle_under_5=%.0f%% runq_over_4=%.0f%%\n", n, r/n, m, id/n, 100*sat/n, 100*over/n}' "$RUNNER_TEMP/vmstat.log"
+          exit $rc
       - name: Run the web-vitals lab spec alone
         # METRO-128: the lab LCP measurement must not share the CPU with other tests, so it is its own Playwright
         # project (`vitals-lab`, one worker) in its own invocation, after the shards' smoke step on this runner. It
@@ -215,7 +222,7 @@ jobs:
     needs: [changes]
     if: ${{ needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 45
     permissions:
       contents: read
     strategy:
@@ -327,7 +334,14 @@ jobs:
         env:
           PROJECT: ${{ matrix.project }}
           SHARD: ${{ matrix.shard }}
-        run: bun run smoke -- --shuffle --project="$PROJECT" --shard="$SHARD"
+        run: |
+          set +e
+          vmstat -n 1 > "$RUNNER_TEMP/vmstat.log" &
+          bun run smoke -- --shuffle --project="$PROJECT" --shard="$SHARD" --repeat-each=3
+          rc=$?
+          kill %1
+          awk 'NR>2 {n++; r+=$1; if($1>m)m=$1; if($15<5)sat++; if($1>4)over++; id+=$15} END {printf "::notice::vmstat samples=%d mean_runq=%.2f max_runq=%d mean_idle=%.1f%% idle_under_5=%.0f%% runq_over_4=%.0f%%\n", n, r/n, m, id/n, 100*sat/n, 100*over/n}' "$RUNNER_TEMP/vmstat.log"
+          exit $rc
       - name: Upload Playwright report and traces
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
