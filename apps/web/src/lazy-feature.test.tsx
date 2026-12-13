@@ -120,7 +120,8 @@ test("METRO-111 a silent pending shows no status while loading, and a failure st
     root.render(<SilentFailure name="x" />);
   });
   await settle();
-  expect(failure()?.textContent).toContain(lazyCopy.failed);
+  // A silent (secondary) feature's failure text arrives a task after its status region (planning#177).
+  await vi.waitFor(() => expect(failure()?.textContent).toContain(lazyCopy.failed));
 });
 
 const LEAKS = ["example.test", "lat=", "23.81", "Failed to fetch"];
@@ -284,4 +285,33 @@ test("METRO-104 two mounts of one lazy feature share the loaded chunk", async ()
   await settle();
   expect(load).toHaveBeenCalledTimes(1);
   expect(container.textContent).toBe("Loaded oneLoaded two");
+});
+
+test("METRO-177 a secondary feature's failure is an empty polite status first, filled once afterwards, and takes no focus", async () => {
+  vi.useFakeTimers();
+  try {
+    const Secondary = lazyFeature<{ name: string }>(
+      () => Promise.reject(new TypeError(LEAK)),
+      undefined,
+      null,
+    );
+    await act(async () => {
+      root.render(<Secondary name="x" />);
+    });
+    await settle();
+    const statuses = container.querySelectorAll("output");
+    expect(statuses).toHaveLength(1);
+    const [region] = statuses;
+    // In the page and empty, so assistive technology is already watching when the text arrives.
+    expect(region?.textContent).toBe("");
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+    expect(region?.textContent).toBe(lazyCopy.failed);
+    expect(container.querySelectorAll("output")).toHaveLength(1);
+    expect(document.activeElement).toBe(document.body);
+    expect(container.textContent).not.toContain("example.test");
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -86,12 +86,12 @@ CTO ruling of 2026-12-13 on planning#177, recorded in [ADR-0030](0030-persistent
 
 | Bucket          | Before           | After            | Limit            |
 | --------------- | ---------------- | ---------------- | ---------------- |
-| First-visit JS  | 246,152 / 77,865 | 246,941 / 78,170 | 250,000 / 80,000 |
+| First-visit JS  | 246,152 / 77,865 | 247,270 / 78,283 | 250,000 / 80,000 |
 | First-visit CSS | 19,426 / 4,992   | 19,426 / 4,992   | 20,000 / 6,000   |
-| Nearby          | 91,364 / 25,630  | 73,465 / 20,618  | 120,000 / 30,000 |
-| Deferred shell  | 20,061 / 8,980   | 19,156 / 8,581   | 32,000 / 14,000  |
+| Nearby          | 91,364 / 25,630  | 73,465 / 20,617  | 120,000 / 30,000 |
+| Deferred shell  | 20,061 / 8,980   | 19,171 / 8,591   | 32,000 / 14,000  |
 | Map layer       | none             | 21,779 / 8,143   | 28,400 / 10,600  |
-| Total lazy      | 108,049 / 33,020 | 107,800 / 34,206 | 147,000 / 45,000 |
+| Total lazy      | 108,049 / 33,020 | 107,815 / 34,216 | 147,000 / 45,000 |
 
 - Worst case that passes is unchanged: the total lazy ceiling still bounds every lazy file.
 - Confirmation: `scripts/gates/bundle-budget.test.ts` ("map layer bucket (planning#177)": the closure with shared chunks, at the limit and one byte over in raw and gzip, a lonely CSS-only key still unclassified, lookalike keys, the `src/features/` rule, the pinned limit) and `scripts/gates/gates.test.ts` (a map layer chunk over its limit fails that limit alone).

@@ -78,6 +78,16 @@ class FeatureBoundary<P extends object> extends Component<Props<P>, State> {
   private readonly focusRegion = (node: HTMLElement | null): void => {
     node?.focus();
   };
+  /**
+   * A secondary feature's failure status is in the page empty first and gets its text on the next task, so
+   * assistive technology is already watching when the words arrive (the rule `ToastLive` follows). Read once.
+   */
+  private readonly speak = (node: HTMLOutputElement | null): void => {
+    if (node !== null)
+      setTimeout(() => {
+        node.textContent = lazyCopy.failed;
+      });
+  };
 
   static getDerivedStateFromError(error: unknown): State {
     const fromLoader = typeof error === "object" && error !== null && loadErrors.has(error);
@@ -95,7 +105,7 @@ class FeatureBoundary<P extends object> extends Component<Props<P>, State> {
     }
     if (this.state.failed) {
       // A secondary feature (no pending status, such as the shell's map layer) does not take focus from the
-      // screen: its failure is a polite status instead (planning#177, ADR-0030).
+      // screen: its failure text is a polite status (an <output>) instead (planning#177, ADR-0030).
       const secondary = this.props.pending === null;
       return (
         <section
@@ -107,9 +117,13 @@ class FeatureBoundary<P extends object> extends Component<Props<P>, State> {
           <span className="empty__icon" aria-hidden="true">
             <Icon icon={refresh} size={24} />
           </span>
-          <p className="lazy__text" id={this.messageId} role={secondary ? "status" : undefined}>
-            {lazyCopy.failed}
-          </p>
+          {secondary ? (
+            <output className="lazy__text" id={this.messageId} ref={this.speak} />
+          ) : (
+            <p className="lazy__text" id={this.messageId}>
+              {lazyCopy.failed}
+            </p>
+          )}
           <button type="button" className="btn btn--primary" onClick={this.props.reload}>
             {lazyCopy.reload}
           </button>

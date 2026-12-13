@@ -48,7 +48,10 @@ beforeAll(() => {
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
@@ -75,10 +78,9 @@ test("METRO-177 a map layer chunk that fails shows its failure without taking fo
     "This part of the page could not be loaded. Reload the page to try again.",
   );
   // Secondary to the screen: announced politely once, and focus stays where the navigation put it.
-  expect(failure.closest('[role="status"]')).not.toBeNull();
+  expect(failure.tagName).toBe("OUTPUT");
   expect(failure.closest(".app__map")).not.toBeNull();
   expect(document.activeElement).toBe(heading);
   // The screen itself still works, and the root fallback did not replace the page.
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
-  vi.restoreAllMocks();
 });

@@ -348,3 +348,26 @@ test("METRO-177 a StrictMode mount that asks from an effect starts one loader an
     Reflect.deleteProperty(navigator, "onLine");
   }
 });
+
+test("METRO-177 a provider gone before the adapter chunk arrives starts no loader", async () => {
+  const load = vi.fn(() => Promise.resolve(loaded));
+  const view = mount({ apiKey: "fake-key-for-tests", load });
+  ask();
+  view.unmount();
+  await chunkLoaded();
+  await chunkLoaded();
+  expect(load).not.toHaveBeenCalled();
+});
+
+test("METRO-177 a loader that throws synchronously reads as unavailable and logs nothing", async () => {
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  const load = vi.fn((): Promise<Loaded> => {
+    throw new Error("sync failure key=abc");
+  });
+  mount({ apiKey: "fake-key-for-tests", load });
+  ask();
+  expect(await screen.findByText("unavailable/no-routes/no-places")).toBeTruthy();
+  expect(document.body.textContent).not.toContain("key=abc");
+  expect(errors).not.toHaveBeenCalled();
+  errors.mockRestore();
+});

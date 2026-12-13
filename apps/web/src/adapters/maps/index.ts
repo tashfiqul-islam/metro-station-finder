@@ -62,10 +62,15 @@ export function startMaps(
     const timer = setTimeout(fail, LOAD_WATCHDOG_MS);
     stopAttempt = () => clearTimeout(timer);
     // The cause of a failure is dropped on purpose: its message can carry the script URL, which holds the key.
-    load(apiKey).then(
-      ({ places, routes }) => finish({ status: "ready", routes, places, load: noop }),
-      fail,
-    );
+    try {
+      load(apiKey).then(
+        ({ places, routes }) => finish({ status: "ready", routes, places, load: noop }),
+        fail,
+      );
+    } catch {
+      // A loader that throws before it returns a promise fails like one that rejects.
+      fail();
+    }
   }
   attempt();
   return () => {

@@ -21,12 +21,20 @@ interface ProviderProps extends LoaderFakes {
  * its cause is dropped, as a failed script's is (it can carry a URL).
  */
 export function MapsProvider({ children, apiKey = readMapsKey(), ...fakes }: ProviderProps) {
-  const stop = useRef<() => void>(undefined);
+  /** The loader's stop, once started; 
+ull once the provider is gone, so a late chunk starts nothing. */
+  const stop = useRef<(() => void) | null>(undefined);
   /** Set by the first `load()`: later calls, even in the same commit (StrictMode, two callers), change nothing. */
   const asked = useRef(false);
   /** What the loader last reported; nothing until the first request. */
   const [reported, setReported] = useState<MapsState>();
-  useEffect(() => () => stop.current?.(), []);
+  useEffect(() => {
+    stop.current = undefined;
+    return () => {
+      stop.current?.();
+      stop.current = null;
+    };
+  }, []);
   return (
     <MapsContext
       value={
@@ -42,7 +50,8 @@ export function MapsProvider({ children, apiKey = readMapsKey(), ...fakes }: Pro
                 asked.current = true;
                 setReported({ ...UNAVAILABLE, status: "loading" });
                 void import("./index").then(
-                  ({ startMaps }) => (stop.current = startMaps(apiKey, setReported, fakes)),
+                  ({ startMaps }) =>
+                    stop.current === null || (stop.current = startMaps(apiKey, setReported, fakes)),
                   () => setReported(UNAVAILABLE),
                 );
               },
