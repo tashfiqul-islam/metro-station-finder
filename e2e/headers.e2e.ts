@@ -121,6 +121,25 @@ test.describe("security headers and caching (METRO-31)", () => {
       await expect(
         page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
       ).toBeVisible();
+      // A lazy chunk's <link> is in the DOM before its sheet loads (planning#183: 4 links, 3 sheets once on hosted CI):
+      // wait for each pending one to load or fail. A link that failed earlier has no sheet and fires nothing more, so
+      // the wait ends after 2 s at most; the exact count below then reports the real numbers.
+      await page.evaluate(() =>
+        Promise.race([
+          Promise.all(
+            [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')]
+              .filter((link) => link.sheet === null)
+              .map(
+                (link) =>
+                  new Promise((resolve) => {
+                    link.addEventListener("load", resolve, { once: true });
+                    link.addEventListener("error", resolve, { once: true });
+                  }),
+              ),
+          ),
+          new Promise((resolve) => setTimeout(resolve, 2000)),
+        ]),
+      );
       expect(violations).toEqual([]);
       const styling = await page.evaluate(() => ({
         stylesheets: document.styleSheets.length,

@@ -35,6 +35,10 @@ export default defineConfig({
   // A flaky test is a defect: no retries anywhere.
   retries: 0,
   fullyParallel: true,
+  // planning#183: one worker per CI shard, as Playwright's CI guide recommends. Two workers on a 4-vCPU hosted
+  // runner (the default, half the cores) kept the run queue near 9.5 under WebKit, and pages went seconds without
+  // a frame. CI gets its parallelism from more shards instead (.github/workflows/quality.yml).
+  ...(onCi ? { workers: 1 } : {}),
   forbidOnly: true,
   // On GitHub Actions: failure annotations on the pull request, plus the HTML report the workflows upload.
   reporter: [
