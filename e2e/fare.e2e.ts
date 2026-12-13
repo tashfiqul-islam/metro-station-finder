@@ -147,11 +147,16 @@ test("planning#190 AC6 the same station twice warns and offers the destination p
   await expect(endButton(page, "To: Farmgate")).toBeFocused();
 });
 
-/** The shell's own tab stops before the screen: the Home link where links are tabbable, the theme button, the nav's two links, plus the three sheet-handle controls below 768 px. After the panel: the map and its three buttons. */
+/**
+ * The shell's own tab stops: the Home link and the nav's tab links (read from the DOM) where links are tabbable,
+ * the theme button, the three sheet-handle controls below 768 px, and after the panel the map and its three buttons.
+ */
 async function shellStops(page: Page): Promise<number> {
-  const links = (await linksAreTabbable(page)) ? 1 : 0;
+  const tabs = page.getByRole("navigation", { name: "Sections" }).getByRole("link");
+  await expect(tabs.first()).toBeVisible();
+  const links = (await linksAreTabbable(page)) ? 1 + (await tabs.count()) : 0;
   const narrow = (await page.evaluate(() => window.innerWidth)) < 768;
-  return links * 3 + 1 + (narrow ? 3 : 0) + 4;
+  return links + 1 + (narrow ? 3 : 0) + 4;
 }
 
 for (const width of [390, 1280]) {
