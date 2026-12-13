@@ -44,7 +44,7 @@ test.describe("security headers and caching (METRO-31)", () => {
     });
   }
 
-  test("METRO-96 the served CSP allows the Google font hosts and two style hashes, nothing broader", async ({
+  test("planning#196 the served CSP allows inline styles and the Google font hosts, nothing broader", async ({
     request,
   }) => {
     const policy = (await request.get("/")).headers()["content-security-policy"] ?? "";
@@ -54,16 +54,22 @@ test.describe("security headers and caching (METRO-31)", () => {
         .map((part) => part.trim().split(/\s+/u))
         .find(([directive]) => directive === name)
         ?.slice(1);
+    // No hash or nonce: a browser ignores `'unsafe-inline'` while one is in the same directive (ADR-0011, 2026-11-17).
     expect(sources("style-src")).toEqual([
       "'self'",
       "https://fonts.googleapis.com",
-      "'sha256-6THUUcZnIM+50QUKRA2tjLYNFvBVYjT3//X9aTSTJWc='",
-      "'sha256-5wjeBWXQ+uhb+jIpjvGSs73Ok5HO26+ZJJAPeEXZDT8='",
+      "'unsafe-inline'",
+    ]);
+    expect(sources("script-src")).toEqual([
+      "'self'",
+      "https://maps.googleapis.com",
+      "https://maps.gstatic.com",
     ]);
     expect(sources("font-src")).toEqual(["'self'", "https://fonts.gstatic.com"]);
-    for (const banned of ["'unsafe-inline'", "'unsafe-eval'", "'unsafe-hashes'", "blob:", "*"]) {
+    for (const banned of ["'unsafe-eval'", "'unsafe-hashes'", "'strict-dynamic'", "blob:", "*"]) {
       expect(policy.split(/[\s;]+/u)).not.toContain(banned);
     }
+    expect(policy).not.toMatch(/'(?:sha256|sha384|sha512|nonce)-/u);
   });
 
   test("METRO-31 the hashed asset is immutable; / and /index.html are not", async ({ request }) => {

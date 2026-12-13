@@ -79,18 +79,72 @@ test("METRO-88 the CSP is enforced, not Report-Only", () => {
   expect(all?.["content-security-policy-report-only"]).toBeUndefined();
 });
 
+/**
+ * Every source in a policy that the rules refuse, as `directive source`. Keywords: `'self'` everywhere, `'none'` outside
+ * script-src and style-src, and `'unsafe-inline'` on style-src only (planning#196, ADR-0011 amendment 2026-11-17). Hashes,
+ * nonces, `'strict-dynamic'`, `'unsafe-eval'`, `'unsafe-hashes'` and every other keyword are refused, so a hash or nonce
+ * next to `'unsafe-inline'` fails (a browser would ignore `'unsafe-inline'` then). Hosts: no wildcard, `blob:`, `http:`, `https:`.
+ */
+function refusedSources(csp: Record<string, string[]>): string[] {
+  const refused: string[] = [];
+  for (const [name, sources] of Object.entries(csp)) {
+    const allowedKeywords =
+      name === "script-src"
+        ? ["'self'"]
+        : name === "style-src"
+          ? ["'self'", "'unsafe-inline'"]
+          : ["'self'", "'none'"];
+    for (const source of sources) {
+      const bad = source.startsWith("'")
+        ? !allowedKeywords.includes(source)
+        : source.includes("*") || ["blob:", "http:", "https:"].includes(source);
+      if (bad) refused.push(`${name} ${source}`);
+    }
+  }
+  return refused;
+}
+
+const refuse = (policy: string): string[] => refusedSources(directives(policy));
+
+test("planning#196 refusedSources refuses every banned source and accepts the shipped shape", () => {
+  const hash = "'sha256-6THUUcZnIM+50QUKRA2tjLYNFvBVYjT3//X9aTSTJWc='";
+  expect(
+    refuse(
+      "script-src 'self' https://maps.googleapis.com; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; object-src 'none'",
+    ),
+  ).toEqual([]);
+  expect(refuse("script-src 'self' 'unsafe-inline'")).toEqual(["script-src 'unsafe-inline'"]);
+  expect(refuse(`style-src 'self' 'unsafe-inline' ${hash}`)).toEqual([`style-src ${hash}`]);
+  expect(refuse("style-src 'self' 'unsafe-inline' 'nonce-abc123'")).toEqual([
+    "style-src 'nonce-abc123'",
+  ]);
+  expect(refuse("style-src 'unsafe-inline' 'strict-dynamic'")).toEqual([
+    "style-src 'strict-dynamic'",
+  ]);
+  expect(refuse("script-src 'self' 'unsafe-eval' 'unsafe-hashes' 'wasm-unsafe-eval'")).toEqual([
+    "script-src 'unsafe-eval'",
+    "script-src 'unsafe-hashes'",
+    "script-src 'wasm-unsafe-eval'",
+  ]);
+  expect(refuse("style-src 'unsafe-hashes'")).toEqual(["style-src 'unsafe-hashes'"]);
+  expect(refuse("img-src 'self' 'unsafe-inline' blob: http: https: * *.example.test")).toEqual([
+    "img-src 'unsafe-inline'",
+    "img-src blob:",
+    "img-src http:",
+    "img-src https:",
+    "img-src *",
+    "img-src *.example.test",
+  ]);
+  expect(refuse("script-src 'none'")).toEqual(["script-src 'none'"]);
+});
+
 test("METRO-88 the CSP allows exactly the justified Google hosts and nothing broader", () => {
   const csp = directives(rules()["/*"]?.["content-security-policy"] ?? "");
   expect(csp).toEqual({
     "default-src": ["'self'"],
     "script-src": ["'self'", "https://maps.googleapis.com", "https://maps.gstatic.com"],
-    "style-src": [
-      "'self'",
-      "https://fonts.googleapis.com",
-      // The two inline styles the real widget applied in the first live run (METRO-96, ADR-0011 amendment).
-      "'sha256-6THUUcZnIM+50QUKRA2tjLYNFvBVYjT3//X9aTSTJWc='",
-      "'sha256-5wjeBWXQ+uhb+jIpjvGSs73Ok5HO26+ZJJAPeEXZDT8='",
-    ],
+    // `'unsafe-inline'` and no hash or nonce: the browser ignores it while one is present (planning#196, ADR-0011).
+    "style-src": ["'self'", "https://fonts.googleapis.com", "'unsafe-inline'"],
     "font-src": ["'self'", "https://fonts.gstatic.com"],
     "img-src": ["'self'", "data:", "https://maps.gstatic.com", "https://maps.googleapis.com"],
     "connect-src": [
@@ -104,18 +158,7 @@ test("METRO-88 the CSP allows exactly the justified Google hosts and nothing bro
     "form-action": ["'self'"],
     "frame-ancestors": ["'none'"],
   });
-  // Each of these needs a justification from the live check (ADR-0011 amendment) before it is added.
-  const text = Object.values(csp).flat().join(" ");
-  for (const banned of ["'unsafe-eval'", "'unsafe-inline'", "blob:", "*", "http:", "https:"]) {
-    expect(text.split(" ")).not.toContain(banned);
-  }
-  expect(text).not.toContain("*.");
-  // Hashes are the only non-host sources allowed beyond 'self' and 'none' (no nonce, no unsafe-hashes).
-  const keywords = text.split(" ").filter((source) => source.startsWith("'"));
-  for (const keyword of keywords) {
-    expect(keyword).toMatch(/^'(?:self|none|sha256-[A-Za-z0-9+/]{43}=)'$/u);
-  }
-  expect(text).not.toContain("'unsafe-hashes'");
+  expect(refusedSources(csp)).toEqual([]);
 });
 
 test("METRO-31 only hashed /assets/* is immutable; pages never set Cache-Control", () => {
