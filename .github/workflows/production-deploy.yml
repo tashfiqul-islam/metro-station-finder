@@ -117,6 +117,12 @@ jobs:
         id: label
         run: node scripts/release/production.ts label # reads the runner's own GITHUB_SHA, GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT
       - name: Build with the default configuration (no CLOUDFLARE_ENV)
+        # planning#173: the Maps key reaches this step only, as the build-time variable the app reads. It is
+        # public once built (referrer-restricted), so unlike the Cloudflare token it may be in a Bun step. The
+        # flag makes a blank key fail the build instead of shipping a map that cannot load.
+        env:
+          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
+          METRO_REQUIRE_MAPS_KEY: "1"
         run: bun run build
       - name: Read the deployment that serves production now
         env:

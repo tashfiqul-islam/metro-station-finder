@@ -4,6 +4,7 @@ import { type Plugin, resolveConfig } from "vite";
 
 import { expectRejection } from "../lib/test-support.ts";
 import { BROWSER_TARGETS } from "./browser-targets.ts";
+import { MAPS_KEY_NAME, REQUIRE_MAPS_KEY_FLAG } from "./maps-key.ts";
 
 /**
  * planning#171 review: what the real `apps/web/vite.config.ts` resolves to, so removing or mis-scoping a setting
@@ -82,4 +83,33 @@ test("planning#171 the React Compiler gate is wired in: a skipped component fail
     callHook(gate.buildEnd, {}),
     "Broken.tsx:3 CompileError: Hooks must always be called",
   );
+}, 30000);
+
+const resolveProduction = () =>
+  resolveConfig(
+    { configFile: join(web, "vite.config.ts"), root: web, logLevel: "silent" },
+    "build",
+    "production",
+  );
+
+test("planning#173 the real config fails a build with a blank key only when the deploy flag is set", async () => {
+  const saved = { flag: process.env[REQUIRE_MAPS_KEY_FLAG], key: process.env[MAPS_KEY_NAME] };
+  // A process variable beats the root `.env`, so a blank one makes the result independent of the owner's file.
+  process.env[MAPS_KEY_NAME] = "";
+  try {
+    delete process.env[REQUIRE_MAPS_KEY_FLAG];
+    await resolveProduction();
+    process.env[REQUIRE_MAPS_KEY_FLAG] = "1";
+    await expectRejection(resolveProduction(), `${MAPS_KEY_NAME} is missing or blank`);
+    process.env[MAPS_KEY_NAME] = "fake-key-for-tests";
+    await resolveProduction();
+  } finally {
+    for (const [name, value] of [
+      [REQUIRE_MAPS_KEY_FLAG, saved.flag],
+      [MAPS_KEY_NAME, saved.key],
+    ] as const) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
 }, 30000);

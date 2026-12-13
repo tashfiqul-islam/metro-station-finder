@@ -198,9 +198,13 @@ test("METRO-57 the production smoke is the preview smoke with a version override
   await expectRejection(runProductionCli(["smoke", "http://x.test", SHA], {}), "PRODUCTION_URL");
 });
 
-test("METRO-92 a healthy production passes the smoke with and without a version override", async () => {
-  const seen: (Record<string, string> | undefined)[] = [];
-  const healthy = (url: string, init?: { headers?: Record<string, string> }) => {
+/** A key-shaped string built at run time, so no key-like text sits in the source (planning#173). */
+const FAKE_MAPS_KEY = `AIza${"x".repeat(35)}`;
+const ENTRY = "/assets/index-abc123.js";
+
+/** A production that serves the page, its entry script and the 404 envelope; `bundle` is the script text. */
+function production(bundle: string, seen: (Record<string, string> | undefined)[] = []) {
+  return (url: string, init?: { headers?: Record<string, string> }) => {
     seen.push(init?.headers);
     const json = { headers: { "content-type": "application/json", "x-request-id": "r1" } };
     if (url.endsWith("/api/does-not-exist"))
@@ -210,18 +214,137 @@ test("METRO-92 a healthy production passes the smoke with and without a version 
           headers: { ...json.headers, "x-preview-sha": SHA },
         }),
       );
+    if (url.endsWith(ENTRY))
+      return Promise.resolve(
+        new Response(bundle, { headers: { "content-type": "text/javascript" } }),
+      );
     return Promise.resolve(
-      new Response("<html></html>", { headers: { "content-type": "text/html" } }),
+      new Response(`<html><script type="module" crossorigin src="${ENTRY}"></script></html>`, {
+        headers: { "content-type": "text/html" },
+      }),
     );
   };
-  const options = { attempts: 1, delayMs: 0, fetch: healthy };
+}
+
+test("METRO-92 a healthy production passes the smoke with and without a version override", async () => {
+  const seen: (Record<string, string> | undefined)[] = [];
+  const options = {
+    attempts: 1,
+    delayMs: 0,
+    fetch: production(`var k="${FAKE_MAPS_KEY}"`, seen),
+  };
   expect(await runProductionCli(["smoke", "https://metro.example.com", SHA], {}, options)).toBe(
     "Smoke passed for https://metro.example.com",
   );
-  expect(seen).toEqual([undefined, undefined]);
+  expect(seen).toEqual([undefined, undefined, undefined]);
   seen.length = 0;
   await runProductionCli(["smoke", "https://metro.example.com", "", NEW], {}, options);
+  // No commit named: no key check, so no script request (planning#173).
   expect(seen).toEqual(Array.from({ length: 2 }, () => versionOverrideHeader(NEW)));
+});
+
+test("planning#173 the production smoke fails when the built bundle has no Maps key, and never prints a value", async () => {
+  const options = { attempts: 1, delayMs: 0 };
+  // A blank build leaves nothing key-shaped; a short or other-shaped string is not a key either.
+  for (const bundle of [
+    'var k=""',
+    'var k="fake-key-for-tests"',
+    `var k="AIza${"x".repeat(34)}"`,
+  ]) {
+    const failure = await runProductionCli(
+      ["smoke", "https://metro.example.com", SHA],
+      {},
+      {
+        ...options,
+        fetch: production(bundle),
+      },
+    ).catch((error: unknown) => String(error));
+    expect(failure).toContain("The built bundle contains no Google Maps API key");
+    expect(failure).not.toContain(bundle);
+  }
+  // The same smoke passes once the bundle carries a key, and the failure message holds no key text.
+  const passed = await runProductionCli(
+    ["smoke", "https://metro.example.com", SHA],
+    {},
+    {
+      ...options,
+      fetch: production(`var k="${FAKE_MAPS_KEY}"`),
+    },
+  );
+  expect(passed).not.toContain(FAKE_MAPS_KEY);
+});
+
+const noScript = () =>
+  Promise.resolve(new Response("<html></html>", { headers: { "content-type": "text/html" } }));
+
+test("planning#173 the smoke after a rollback (no commit) passes a bundle with no key, and one with a commit does not", async () => {
+  const options = { attempts: 1, delayMs: 0, fetch: production('var k=""') };
+  expect(await runProductionCli(["smoke", "https://metro.example.com"], {}, options)).toBe(
+    "Smoke passed for https://metro.example.com",
+  );
+  await expectRejection(
+    runProductionCli(["smoke", "https://metro.example.com", SHA], {}, options),
+    "no Google Maps API key",
+  );
+});
+
+test("planning#173 the key may sit in a modulepreload chunk only", async () => {
+  const chunk = "/assets/maps-def456.js";
+  const split = (url: string) => {
+    const html = `<html><script type="module" crossorigin src="${ENTRY}"></script><link rel="modulepreload" crossorigin href="${chunk}"></html>`;
+    if (url.endsWith("/api/does-not-exist"))
+      return Promise.resolve(
+        new Response(JSON.stringify({ error: { code: "not_found", message: "x" } }), {
+          status: 404,
+          headers: {
+            "content-type": "application/json",
+            "x-request-id": "r1",
+            "x-preview-sha": SHA,
+          },
+        }),
+      );
+    const body = url.endsWith(chunk)
+      ? `var k="${FAKE_MAPS_KEY}"`
+      : url.endsWith(ENTRY)
+        ? "var a=1"
+        : html;
+    return Promise.resolve(
+      new Response(body, {
+        headers: { "content-type": url.endsWith(".js") ? "text/javascript" : "text/html" },
+      }),
+    );
+  };
+  expect(
+    await runProductionCli(
+      ["smoke", "https://metro.example.com", SHA],
+      {},
+      { attempts: 1, delayMs: 0, fetch: split },
+    ),
+  ).toBe("Smoke passed for https://metro.example.com");
+});
+
+test("planning#173 the production smoke fails when the page lists no entry script or the script is missing", async () => {
+  const options = { attempts: 1, delayMs: 0 };
+  await expectRejection(
+    runProductionCli(
+      ["smoke", "https://metro.example.com", SHA],
+      {},
+      { ...options, fetch: noScript },
+    ),
+    "lists no /assets script",
+  );
+  const gone = (url: string) =>
+    Promise.resolve(
+      url.endsWith(ENTRY)
+        ? new Response("", { status: 404 })
+        : new Response(`<script src="${ENTRY}"></script>`, {
+            headers: { "content-type": "text/html" },
+          }),
+    );
+  await expectRejection(
+    runProductionCli(["smoke", "https://metro.example.com", SHA], {}, { ...options, fetch: gone }),
+    `GET ${ENTRY} returned 404`,
+  );
 });
 
 test("METRO-92 the real gh runner returns gh's output and surfaces its failure", async () => {

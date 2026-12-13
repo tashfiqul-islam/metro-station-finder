@@ -47,6 +47,7 @@ interface FetchedResponse {
   status: number;
   headers: { get(name: string): string | null };
   json(): Promise<unknown>;
+  text(): Promise<string>;
 }
 type Fetch = (
   input: string,
@@ -57,16 +58,43 @@ interface SmokeOptions {
   fetch?: Fetch;
   /** Extra request headers for every smoke request, for example a Worker version override (METRO-57). */
   headers?: Record<string, string>;
+  /** Also require a Google Maps API key in the entry scripts the page loads (planning#173). */
+  mapsKey?: boolean;
   /** A new workers.dev hostname can take a few seconds to resolve; each attempt still has to pass in full. */
   attempts?: number;
   delayMs?: number;
 }
 
-async function smokeOnce(fetchFn: Fetch, base: string, sha: string | undefined): Promise<void> {
+// A Google API key is `AIza` and 35 URL-safe characters. The smoke has no key to compare with (the deploy steps
+// after the build hold none), so it looks for the shape; shortcut: a key of another shape would fail it.
+const MAPS_KEY_SHAPE = /AIza[0-9A-Za-z_-]{35}/u;
+// Entry scripts and modulepreload links, so a chunk split cannot fail a good deploy.
+const ENTRY_SCRIPT = /<(?:script|link)\b[^>]*\b(?:src|href)="(\/assets\/[^"]+\.js)"/gu;
+
+/** Fails unless a script or modulepreload chunk of the page holds a Maps key. Never prints any part of the script or the key. */
+async function assertMapsKeyShipped(fetchFn: Fetch, base: string, html: string): Promise<void> {
+  const scripts = [...html.matchAll(ENTRY_SCRIPT)].flatMap((match) => match[1] ?? []);
+  if (scripts.length === 0)
+    throw new Error("GET / lists no /assets script to check for the Maps key");
+  for (const path of scripts) {
+    const script = await fetchFn(`${base}${path}`);
+    if (script.status !== 200) throw new Error(`GET ${path} returned ${script.status}`);
+    if (MAPS_KEY_SHAPE.test(await script.text())) return;
+  }
+  throw new Error("The built bundle contains no Google Maps API key");
+}
+
+async function smokeOnce(
+  fetchFn: Fetch,
+  base: string,
+  sha: string | undefined,
+  mapsKey: boolean,
+): Promise<void> {
   const page = await fetchFn(`${base}/`);
   if (page.status !== 200) throw new Error(`GET / returned ${page.status}`);
   if (!(page.headers.get("content-type") ?? "").includes("text/html"))
     throw new Error("GET / did not return HTML");
+  if (mapsKey) await assertMapsKeyShipped(fetchFn, base, await page.text());
 
   // An unknown API route proves the Worker and its headers are live (the only real route is POST /api/vitals).
   const missing = await fetchFn(`${base}/api/does-not-exist`);
@@ -92,7 +120,7 @@ export async function smokePreview(
   let last: unknown;
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     try {
-      await smokeOnce(fetchFn, base.replace(/\/$/u, ""), sha);
+      await smokeOnce(fetchFn, base.replace(/\/$/u, ""), sha, options.mapsKey === true);
       return;
     } catch (error) {
       last = error;
