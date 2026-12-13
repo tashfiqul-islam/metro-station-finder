@@ -4,7 +4,7 @@
 - Date: YYYY-MM-DD
 - Ticket and specification: METRO-NN, specification identity and revision
 
-The status vocabulary is MADR 4.0.0's (proposed, accepted, rejected, deprecated, superseded by ADR-NNNN). Merging the pull request is the owner's acceptance, so write a new ADR as `Accepted` with the pull request date; use `Proposed` only while a separate decision is pending, and never with "accepts by merging" wording (the check refuses it). A short qualifier in parentheses may follow, for example `Accepted (plan only)`. `Superseded by ADR-NNNN` must name an ADR that exists. `scripts/policy/adr.test.ts` checks the header, the status and the section list of every ADR. Delete this paragraph in a real ADR.
+The status vocabulary is MADR 4.0.0's (proposed, accepted, rejected, deprecated, superseded by ADR-NNNN). Merging the pull request is the owner's acceptance, so write a new ADR as `Accepted` with the pull request date; use `Proposed` only while a separate decision is pending, and never with "accepts by merging" wording. A short qualifier in parentheses may follow, for example `Accepted (plan only)`. `Superseded by ADR-NNNN` must name an ADR that exists. Review checks the header, the status and the section list. Delete this paragraph in a real ADR.
 
 ## Context
 

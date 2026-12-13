@@ -1,6 +1,6 @@
 # METRO-86 moved text: Plane adapter, issue tracker and triage labels
 
-Moved from docs/agents/plane.md, issue-tracker.md and triage-labels.md at revision db8d5e5 on 2026-11-06 (METRO-86). Repo-verified: the text below is copied from that revision with three mechanical changes only: relative links were retargeted so they resolve from docs/evidence/, headings were demoted two levels under each source heading, and a few in-page anchors or section references to moved text were repointed. No sentence was reworded, so its original dates, labels (Confirmed, Repo-verified, Web-verified, Unverified) and ticket references keep their original meaning. The rules in force live in [plane.md](../agents/plane.md). Frozen after this ticket.
+Moved from docs/agents/plane.md, issue-tracker.md and triage-labels.md at revision db8d5e5 on 2026-11-06 (METRO-86). Repo-verified: the text below is copied from that revision with three mechanical changes only: relative links were retargeted so they resolve from docs/evidence/, headings were demoted two levels under each source heading, and a few in-page anchors or section references to moved text were repointed. No sentence was reworded, so its original dates, labels (Confirmed, Repo-verified, Web-verified, Unverified) and ticket references keep their original meaning. The rules in force live in plane.md. Frozen after this ticket.
 
 ## From plane.md, lines 3-3
 
@@ -58,7 +58,7 @@ Issues and PRDs for this repo live as Plane work items (workspace `metro-station
 
 Operate through the connected Plane MCP tools (`workitem`, `workitem_comment`, `workitem_relation`, `state`, `label`, `page`, ...). Inspect the live tool schema before calling; schemas may change.
 
-The full adapter (identity, idempotency, publish/retry rules, state flow) is [plane.md](../agents/plane.md). Read it before any write. Key points:
+The full adapter (identity, idempotency, publish/retry rules, state flow) is plane.md. Read it before any write. Key points:
 
 - Use full UUIDs for API arguments; `METRO-10`-style display IDs resolve via `workitem.retrieve_by_identifier`.
 - Stable identity: `external_source = metro-spec`, `external_id = <specification-id>/<slice-id>`. Search with both fields (include archived, follow all cursors) before creating. Never retry a create blindly.
@@ -68,19 +68,19 @@ The full adapter (identity, idempotency, publish/retry rules, state flow) is [pl
 
 #### Conventions
 
-Action names below follow the connected tools as inspected on 2026-11-03; `workitem_comment` and the `pql` filter are not specified by [plane.md](../agents/plane.md), so verify them against the live schema before use.
+Action names below follow the connected tools as inspected on 2026-11-03; `workitem_comment` and the `pql` filter are not specified by plane.md, so verify them against the live schema before use.
 
 - **Create an issue**: `workitem.create` with project UUID, `name`, `description_html`, state UUID, `external_source`, `external_id`.
 - **Read an issue**: `workitem.retrieve_by_identifier` (display ID) or `workitem.retrieve` (UUID), plus `workitem_comment` list for comments.
 - **List issues**: `workitem.list` with project UUID and `pql` filter; follow cursors.
 - **Comment**: `workitem_comment` create.
 - **Change state**: `state.list` for the UUID, then `workitem.update`.
-- **Labels**: `label` tool; follow the taxonomy and rules in [plane.md](../agents/plane.md). Exactly one `area:*` label per new work item; do not invent labels.
+- **Labels**: `label` tool; follow the taxonomy and rules in plane.md. Exactly one `area:*` label per new work item; do not invent labels.
 - **Close**: move to Done (needs acceptance evidence per [workflow](../agents/workflow.md)) or Cancelled with a reason comment.
 
 #### When a skill says "publish to the issue tracker"
 
-Create a Plane work item per the rules above. [plane.md](../agents/plane.md) authorizes no writes: obtain explicit authorization naming the spec, slices and external writes first.
+Create a Plane work item per the rules above. plane.md authorizes no writes: obtain explicit authorization naming the spec, slices and external writes first.
 
 #### When a skill says "fetch the relevant ticket"
 
@@ -92,16 +92,16 @@ Whole former guide.
 
 ### Triage Labels
 
-The skills speak in terms of five canonical triage roles. In Plane these map to project states, not labels: [plane.md](../agents/plane.md) forbids duplicating Ready as a label, reserves System Triage, and forbids creating or renaming states. Do not create new labels for these roles; the labels that do exist are in [plane.md](../agents/plane.md).
+The skills speak in terms of five canonical triage roles. In Plane these map to project states, not labels: plane.md forbids duplicating Ready as a label, reserves System Triage, and forbids creating or renaming states. Do not create new labels for these roles; the labels that do exist are in plane.md.
 
 | Role in mattpocock/skills | Plane equivalent                 | Meaning                                                                                                                                                                                                                   |
 | ------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `needs-triage`            | System Triage (intake)           | Maintainer needs to evaluate this issue. Reserved and read-only for agents: only the owner or Plane automation places items there; never move, create or rename it. An agent-created, unevaluated item starts in Backlog. |
-| `needs-info`              | Specifying state                 | Waiting on reporter/owner for more information. Add the `blocked` label per [plane.md](../agents/plane.md); explain in a comment.                                                                                         |
+| `needs-info`              | Specifying state                 | Waiting on reporter/owner for more information. Add the `blocked` label per plane.md; explain in a comment.                                                                                                               |
 | `ready-for-agent`         | Ready state, body records AFK    | Fully specified, ready for an AFK agent.                                                                                                                                                                                  |
 | `ready-for-human`         | Ready state, body records HITL   | Requires human implementation or a human decision.                                                                                                                                                                        |
 | `wontfix`                 | Cancelled state + reason comment | Will not be actioned.                                                                                                                                                                                                     |
 
-Both ready roles share the Ready state; no label duplicates Ready. Record the AFK/HITL split from the specification slice's "Review needs" field in the work item's "Evidence and readiness" section ([ticket template](../templates/plane-ticket.md)), e.g. `Implementation mode: AFK`. Resolve state UUIDs with `state.list`; never infer from names. Move to Ready only when authorized and readiness review passes ([plane.md](../agents/plane.md)).
+Both ready roles share the Ready state; no label duplicates Ready. Record the AFK/HITL split from the specification slice's "Review needs" field in the work item's "Evidence and readiness" section ([ticket template](../templates/plane-ticket.md)), e.g. `Implementation mode: AFK`. Resolve state UUIDs with `state.list`; never infer from names. Move to Ready only when authorized and readiness review passes (plane.md).
 
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding row above.

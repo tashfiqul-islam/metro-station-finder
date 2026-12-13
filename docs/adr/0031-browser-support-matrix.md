@@ -42,7 +42,7 @@ We will support the browsers in Baseline Widely Available on 2026-01-01, written
 
 ## Confirmation
 
-`scripts/build/browser-targets.test.ts` (in `bun run check`) fails when the `Targets` line above and `BROWSER_TARGETS` differ; `scripts/build/vite-config.test.ts` resolves the real Vite config and fails when the client target is not `BROWSER_TARGETS` or when a browser target reaches the Worker environment. Whether a feature in use is inside the matrix is `None (policy)`: review checks it.
+Review keeps the `Targets` line above equal to `BROWSER_TARGETS`; `scripts/build/vite-config.test.ts` resolves the real Vite config and fails when the client target is not `BROWSER_TARGETS` or when a browser target reaches the Worker environment. Whether a feature in use is inside the matrix is `None (policy)`: review checks it.
 
 ## Note 2026-12-13 (planning#185): no modulepreload polyfill
 
