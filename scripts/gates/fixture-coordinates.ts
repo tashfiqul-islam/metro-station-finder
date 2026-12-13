@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// The public entry would pull all of core into the per-file coverage gate; this is the one data module.
+// Not the core entry: it would load all of core into the per-file Bun coverage gate, which scripts/ must not fail.
 import { baselineDataset } from "../../packages/core/src/stations/dataset.ts";
 import { cleanGitEnv } from "../lib/git-env.ts";
 
@@ -18,9 +18,8 @@ const LAT: readonly [number, number] = [23.5, 24.1];
 const LNG: readonly [number, number] = [90.1, 90.7];
 
 /**
- * The only allowed non-station points, all of them rounded (four decimals is 11 m) or public: 23.8103, 90.4125
- * is the published city centre, and the last two are the old and the Wikidata Bijoy Sarani points that
- * `dataset.test.ts` keeps for its METRO-67 regression. None names an address. Adding a point is a gate-policy change.
+ * The only allowed non-station points: rounded synthetic positions (three decimals or fewer, no address), and the
+ * two public station-source points marked below. Adding a point is a gate-policy change.
  */
 export const SYNTHETIC: readonly (readonly [lat: number, lng: number])[] = [
   [23.8, 90.4],
@@ -35,8 +34,7 @@ export const SYNTHETIC: readonly (readonly [lat: number, lng: number])[] = [
   [23.7, 90.47],
   [23.728, 90.419],
   [23.869, 90.367],
-  [23.8103, 90.4125],
-  [23.8123, 90.4123],
+  // Public station source (METRO-67 provenance, kept by dataset.test.ts): the legacy v1 and the Wikidata Bijoy Sarani points.
   [23.76767563448402, 90.38309390581901],
   [23.766614, 90.383084],
 ];

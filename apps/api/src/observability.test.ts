@@ -6,7 +6,7 @@ import { createApp, type ApiApp, type LogLine } from "./app";
 function probes(app: ApiApp): void {
   app.get("/api/probe", (context) => context.json({ ok: true }));
   app.get("/api/boom", () => {
-    throw new Error("api-key=SECRET-VALUE lat=23.8103 lon=90.4125");
+    throw new Error("api-key=SECRET-VALUE lat=23.81 lon=90.41");
   });
   app.get("/api/long-name", () => {
     class LongName extends Error {
