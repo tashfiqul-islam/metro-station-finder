@@ -19,6 +19,8 @@ function job(name: string) {
   return { doc, job: found, steps: (steps as unknown[]).map((s, i) => record(s, `step ${i}`)) };
 }
 
+const TOKEN_CHECK_STEP = "Verify the Cloudflare token is active and not expiring within 14 days";
+
 const stepNamed = (steps: Record<string, unknown>[], start: string) => {
   const found = steps.find((s) => String(s["name"]).startsWith(start));
   if (found === undefined) throw new Error(`No step named ${start}`);
@@ -151,14 +153,15 @@ test("METRO-57 the Cloudflare token is set only on steps that call Wrangler, in 
   );
   expect(holders.map((s) => s["name"])).toEqual([
     "Require the Cloudflare credentials",
+    TOKEN_CHECK_STEP,
     "Read the deployment that serves production now",
     "Upload the new version without deploying it",
     "Stage the new version at 0 percent",
     "Roll the new version out to 100 percent",
     "Roll back to the previous version",
   ]);
-  expect(holders).toHaveLength(6);
-  for (const step of holders) {
+  expect(holders).toHaveLength(7);
+  for (const step of holders.filter((s) => s["name"] !== TOKEN_CHECK_STEP)) {
     const run = typeof step["run"] === "string" ? step["run"] : "";
     expect(run).toMatch(/^(bunx wrangler|test -n)/u);
     expect(run).not.toMatch(/\b(node|bun run|bun install|npm)\b/u);
@@ -186,6 +189,29 @@ test("METRO-172 the tag path deploys only: no Plane job, no release-sync dispatc
   expect(workflow).not.toMatch(/release-sync|release-draft|PLANE[_]|\bPlane\b/u);
   expect(workflow).not.toContain("actions: write");
   expect(workflow).not.toContain("gh workflow run");
+});
+
+test("METRO-174 the production token is checked for expiry before the upload, and only by the one reviewed script", () => {
+  const { steps } = job("deploy");
+  const check = stepNamed(steps, TOKEN_CHECK_STEP);
+  expect(check["run"]).toBe("node scripts/release/cloudflare-token-check.ts");
+  expect(check["timeout-minutes"]).toBe(3);
+  expect(record(check["env"], "check.env")).toEqual({
+    CLOUDFLARE_API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}",
+    CLOUDFLARE_ACCOUNT_ID: "${{ vars.CLOUDFLARE_ACCOUNT_ID }}",
+  });
+  // A failing check stops the job: no continue-on-error, no always()/failure() condition.
+  expect(check["continue-on-error"]).toBeUndefined();
+  expect(check["if"]).toBeUndefined();
+  const at = (start: string) => steps.indexOf(stepNamed(steps, start));
+  expect(at("Require the Cloudflare credentials")).toBeLessThan(steps.indexOf(check));
+  for (const later of ["Build", "Read the deployment", "Upload the new version", "Stage"])
+    expect(steps.indexOf(check)).toBeLessThan(at(later));
+  // The preview check script is the same file with the same 14-day limit.
+  expect(readFileSync("scripts/release/cloudflare-token-check.ts", "utf8")).toContain(
+    "EXPIRY_WARNING_DAYS = 14",
+  );
+  expect(workflow.match(/cloudflare-token-check\.ts/gu)).toHaveLength(1);
 });
 
 function deployTimeout(): number {
@@ -222,7 +248,10 @@ test("METRO-57 no step that runs Node or Bun ever receives the Cloudflare token"
     (step) => typeof step["run"] === "string" && /\b(node|bun)\b/u.test(step["run"]),
   );
   expect(runners.length).toBeGreaterThan(0);
-  for (const step of runners) expect(JSON.stringify(step["env"] ?? {})).not.toContain("secrets.");
+  // One reviewed exception (METRO-174): the token check, which sends the token only in an
+  // Authorization header and prints no network text (cloudflare-token-check.ts). Nothing else.
+  for (const step of runners.filter((s) => s["name"] !== TOKEN_CHECK_STEP))
+    expect(JSON.stringify(step["env"] ?? {})).not.toContain("secrets.");
   const credentials = stepNamed(steps, "Require the Cloudflare credentials");
   expect(String(credentials["run"])).toContain('test -n "$CLOUDFLARE_API_TOKEN"');
   expect(steps.indexOf(credentials)).toBeGreaterThan(
