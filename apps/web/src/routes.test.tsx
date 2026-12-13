@@ -47,6 +47,9 @@ test("METRO-169 AC1 an unknown name, a repeated name, a refused value or a posit
     "?from=Sample%20Town",
     "?from=12.34%2C56.78",
     "?toString=x",
+    // Slug-shaped, but not a station on the line (METRO-169 review): a street-like name and a coordinate run.
+    "?from=gulshan-avenue-road",
+    "?from=23-8712-90-3671",
   ])
     expect(parseSearch(spec, search), search).toBeNull();
   // A value no param refuses on its own is still refused when it looks like a position.

@@ -4,6 +4,7 @@ export { geographicDistanceKm, walkingDistanceMeters } from "./geo/distance.ts";
 export type { GeographicDistanceKm, WalkingDistanceMeters } from "./geo/distance.ts";
 export { isStationId, stationId } from "./stations/station.ts";
 export type { Station, StationId } from "./stations/station.ts";
+export { isKnownStationId, stationIds } from "./stations/station-ids.ts";
 export { baselineDataset, datasetProvenance } from "./stations/dataset.ts";
 export type { DatasetProvenance } from "./stations/dataset.ts";
 export { findNearestStation, resolveStation } from "./stations/find-nearest.ts";

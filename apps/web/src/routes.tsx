@@ -1,4 +1,4 @@
-import { isStationId } from "@metro/core";
+import { isKnownStationId } from "@metro/core";
 import type { StationId } from "@metro/core";
 import type { ReactNode } from "react";
 
@@ -15,8 +15,8 @@ export type ParamValues<S extends ParamSpec> = {
   readonly [K in keyof S]?: S[K] extends Param<infer T> ? T : never;
 };
 
-/** A station id (a public slug). The one kind of place the URL may name (ADR-0028). */
-export const stationParam: Param<StationId> = (raw) => (isStationId(raw) ? raw : null);
+/** A station on the line, by its public id. The one kind of place the URL may name (ADR-0028). */
+export const stationParam: Param<StationId> = (raw) => (isKnownStationId(raw) ? raw : null);
 
 /** What a routed screen receives. A screen fills the shell's map slot through `setMap`. */
 export interface ScreenProps<V extends object = Readonly<Record<string, never>>> {
