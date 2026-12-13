@@ -215,6 +215,28 @@ test("METRO-184 a CodeQL analysis older than the age limit fails", () => {
   expect(result.ok).toBe(false);
 });
 
+test("METRO-184 a created_at in the future beyond 5 minutes of clock skew fails", () => {
+  const ahead = (minutes: number): string =>
+    new Date(NOW.getTime() + minutes * 60 * 1000).toISOString();
+  const skewed = checkGithubSettings(
+    REPO,
+    fakeGh({ [PATHS.analyses]: analysis(ahead(4)) }).gh,
+    EXPECTED_SETTINGS,
+    NOW,
+  );
+  expect(lineFor(skewed.lines, "code scanning analysis")).toStartWith("PASS ");
+  const future = checkGithubSettings(
+    REPO,
+    fakeGh({ [PATHS.analyses]: analysis(ahead(6)) }).gh,
+    EXPECTED_SETTINGS,
+    NOW,
+  );
+  const line = lineFor(future.lines, "code scanning analysis");
+  expect(line).toStartWith("FAIL ");
+  expect(line).toContain("in the future");
+  expect(future.ok).toBe(false);
+});
+
 test("METRO-184 an analysis answer that is not a list with a usable created_at fails", () => {
   for (const answer of [{ message: "x" }, [{ ref: "r" }], [{ created_at: "yesterday" }], [null]]) {
     const result = checkGithubSettings(

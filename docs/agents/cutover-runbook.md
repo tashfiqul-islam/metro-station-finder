@@ -108,7 +108,7 @@ Then, in order:
    gh pr list --repo $R --state open --author "app/renovate" --json number,baseRefName,title
    ```
 
-4. Dependabot alerts (METRO-175). They follow the default branch, and the manifest of `github:settings` enforces them. Enable them, then check the HTTP status (204) and the manifest; the check fails until alerts are on:
+4. Dependabot alerts and the CodeQL analysis branch (METRO-175, METRO-184). Dependabot alerts follow the default branch, and the manifest of `github:settings` enforces them. Its code scanning analysis item reads the newest CodeQL analysis on `codeScanning.analysis.branch`, `feature/metro-rebuild` until now, a branch that goes quiet after the switch and is deleted in step 6.3. Once step 2 shows a completed `codeql.yml` run on `main`, set `codeScanning.analysis.branch` to `main` in `scripts/release/github-settings.ts` and in `EXPECTED_SETTINGS` of `github-settings.test.ts` (run the check from that edited tree; merge it by a small reviewed pull request to `main` or with the step 6.4 pull request). Enable alerts, then check the HTTP status (204) and the manifest; the check fails until alerts are on:
 
    ```powershell
    gh api -X PUT repos/$R/vulnerability-alerts
@@ -217,7 +217,7 @@ Removing `master` is separately authorized by the owner; nothing before this sec
 
    After this step the rollback to the master arrangement is not supported (see Stage C).
 
-4. Update the docs in one reviewed pull request to `main`. The exact edit that keeps `branches:check` meaningful: in [workflow](workflow.md) replace the whole "Integration exception" section with one paragraph that starts "Owner requires ticket PRs target `main`." (the gate reads the phrase `ticket PRs target` followed by a backticked branch, and `CONTRIBUTING.md` and `tracker.md` keep theirs); change the base branch named in `CONTRIBUTING.md` and `tracker.md` to `main`; reword the integration-branch sentences in [development](../development.md) and [maintenance](maintenance.md) (their transition text is already a pointer to this runbook); remove `feature/metro-rebuild` from the `quality.yml` and `codeql.yml` push triggers and their comments; set `codeScanning.analysis.branch` in `scripts/release/github-settings.ts` (and its test) to `main`, or `github:settings` fails on the deleted branch's stale analysis; keep `branches:check` green. Tell collaborators to run `git fetch origin --prune` and `git remote set-head origin -a`.
+4. Update the docs in one reviewed pull request to `main`. The exact edit that keeps `branches:check` meaningful: in [workflow](workflow.md) replace the whole "Integration exception" section with one paragraph that starts "Owner requires ticket PRs target `main`." (the gate reads the phrase `ticket PRs target` followed by a backticked branch, and `CONTRIBUTING.md` and `tracker.md` keep theirs); change the base branch named in `CONTRIBUTING.md` and `tracker.md` to `main`; reword the integration-branch sentences in [development](../development.md) and [maintenance](maintenance.md) (their transition text is already a pointer to this runbook); remove `feature/metro-rebuild` from the `quality.yml` and `codeql.yml` push triggers and their comments (the `codeScanning.analysis.branch` edit from section 3 step 4 lands in this pull request if it was not merged earlier); keep `branches:check` green. Tell collaborators to run `git fetch origin --prune` and `git remote set-head origin -a`.
 
 ## Rollback by stage
 

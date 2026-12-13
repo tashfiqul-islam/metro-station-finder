@@ -18,7 +18,7 @@ export interface SettingsManifest {
    * `GET /repos/{r}/code-scanning/default-setup` `state`. Advanced setup (`.github/workflows/codeql.yml`, METRO-175)
    * owns code scanning, so default setup must stay off: both at once is a conflict. `analysis` is the proof that it
    * works (METRO-184): the newest `tool` analysis on `branch` (`GET /repos/{r}/code-scanning/analyses`) must be at most
-   * `maxAgeDays` old. `branch` is the integration branch until cutover runbook step 6.4, then `main`.
+   * `maxAgeDays` old. `branch` is the integration branch until cutover runbook section 3 step 4 (after the default-branch switch), then `main`.
    */
   codeScanning: {
     state: "not-configured";
@@ -142,6 +142,9 @@ function checkCodeScanning(
   );
 }
 
+/** A `created_at` this far ahead of the local clock is clock skew; beyond it the answer cannot be trusted. */
+const MAX_CLOCK_SKEW_DAYS = 5 / (24 * 60);
+
 /** METRO-184: default setup being off passes even when nothing scans, so require a fresh analysis on the branch. */
 function checkCodeScanningAnalysis(
   lines: Lines,
@@ -183,6 +186,16 @@ function checkCodeScanningAnalysis(
     return;
   }
   const ageDays = (now.getTime() - created) / (24 * 60 * 60 * 1000);
+  if (ageDays < -MAX_CLOCK_SKEW_DAYS) {
+    lines.push(
+      verdict(
+        false,
+        name,
+        `the newest ${tool} analysis on ${ref} is in the future (created_at=${String(createdAt)})`,
+      ),
+    );
+    return;
+  }
   lines.push(
     verdict(
       ageDays <= maxAgeDays,
