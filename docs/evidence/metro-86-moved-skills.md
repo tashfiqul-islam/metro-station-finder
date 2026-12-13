@@ -26,7 +26,7 @@ Moved from docs/agents/skills.md and domain.md at revision db8d5e5 on 2026-11-06
 
 ## From skills.md, lines 23-23
 
-**Confirmed / Repo-verified:** `to-spec` and `to-tickets` are absent from the reviewed installed skill inventory. They are conceptual workflow stages, not callable skill names. Use `to-prd` for specification synthesis and `to-issues` for slicing, with the [Plane adapter](../agents/plane.md). Do not pretend GitHub-specific publication or a `ready-for-agent` label fits Plane. Ready is the canonical state, with explicit readiness checks. A prepared AFK slice still needs implementation authorization; it never launches agents by itself.
+**Confirmed / Repo-verified:** `to-spec` and `to-tickets` are absent from the reviewed installed skill inventory. They are conceptual workflow stages, not callable skill names. Use `to-prd` for specification synthesis and `to-issues` for slicing, with the Plane adapter. Do not pretend GitHub-specific publication or a `ready-for-agent` label fits Plane. Ready is the canonical state, with explicit readiness checks. A prepared AFK slice still needs implementation authorization; it never launches agents by itself.
 
 ## From skills.md, lines 25-39
 
