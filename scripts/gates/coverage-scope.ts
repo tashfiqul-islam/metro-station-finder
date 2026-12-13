@@ -6,15 +6,20 @@ import { fileURLToPath } from "node:url";
 import { cleanGitEnv } from "../lib/git-env.ts";
 
 /**
- * Bun's per-file coverage gate only measures files that some test loads. This check closes that gap
- * for product source: every tracked non-test file under `apps/*\/src` and `packages/*\/src` must
- * appear in `coverage/lcov.info` (Bun) or `coverage/vitest/lcov.info` (one Vitest istanbul run: `apps/api` in workerd and `apps/web` in happy-dom, ADR-0016), except
- * the documented exemptions below.
+ * A per-file coverage gate only measures files that some test loads. This check closes that gap for product
+ * source: every tracked non-test file under `apps/*\/src` and `packages/*\/src` must appear in
+ * `coverage/vitest/lcov.info` (one Vitest istanbul run: `apps/api` in workerd, `apps/web` in happy-dom,
+ * `packages/core` and `packages/contracts` in node, ADR-0016), except the documented exemptions below. Bun runs
+ * only `scripts/`, which is not product source, so its report is not read.
  */
 export const EXEMPT_PRODUCT_SOURCES: readonly (readonly [string, string])[] = [
   [
     "packages/core/src/fares/fare-matrix.ts",
     "Type-only module with no executable code, so there is nothing to measure.",
+  ],
+  [
+    "packages/core/src/index.ts",
+    "Re-export barrel: istanbul counts no statement for `export ... from`, so it never appears in the report. A test guards that it holds nothing else.",
   ],
 ];
 
@@ -41,20 +46,15 @@ export function unmeasuredProductSources(
     .filter((file) => !measured.some((entry) => entry === file || entry.endsWith(`/${file}`)));
 }
 
-/** The lcov files that together measure product source: Bun's and the Vitest (workerd) run's. */
-export const LCOV_FILES = [
-  ["coverage", "lcov.info"],
-  ["coverage", "vitest", "lcov.info"],
-] as const;
+/** The lcov files that together measure product source: the one Vitest run's. */
+export const LCOV_FILES = [["coverage", "vitest", "lcov.info"]] as const;
 
 /** CLI body: reads every lcov file under `root` and sets the exit code. */
 export async function runCoverageScope(root: string, files: readonly string[]): Promise<void> {
   const reports = await Promise.all(
     LCOV_FILES.map((parts) =>
       readFile(join(root, ...parts), "utf8").catch(() => {
-        throw new Error(
-          `${parts.join("/")} is missing; run \`bun test\` and \`bun run test:vitest\` first`,
-        );
+        throw new Error(`${parts.join("/")} is missing; run \`bun run test:vitest\` first`);
       }),
     ),
   );

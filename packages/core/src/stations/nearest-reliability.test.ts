@@ -1,3 +1,5 @@
+import { describe, expect, test } from "vitest";
+
 import { geographicDistanceKm } from "../geo/distance.ts";
 import { GOOD_FIX_METERS, assessNearestReliability } from "./nearest-reliability.ts";
 import { stationId } from "./station.ts";

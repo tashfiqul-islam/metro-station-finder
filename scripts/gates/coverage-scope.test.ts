@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -51,7 +51,7 @@ test("FND-T1 lcov paths with backslashes or absolute prefixes still match", () =
 
 test("FND-T1 documented exemptions are the only files allowed to stay unmeasured", () => {
   expect(new Set(EXEMPT_PRODUCT_SOURCES.map(([file]) => file))).toEqual(
-    new Set(["packages/core/src/fares/fare-matrix.ts"]),
+    new Set(["packages/core/src/fares/fare-matrix.ts", "packages/core/src/index.ts"]),
   );
   for (const [, reason] of EXEMPT_PRODUCT_SOURCES) expect(reason.length).toBeGreaterThan(10);
   const exempt = EXEMPT_PRODUCT_SOURCES.map(([file]) => file);
@@ -64,19 +64,39 @@ test("FND-T1 documented exemptions are the only files allowed to stay unmeasured
   ]);
 });
 
+// METRO-176: istanbul counts no statement for `export ... from` lines, so the core barrel never appears in the
+// report. It stays exempt only while it has nothing to measure: any other line fails here, so code added to the
+// barrel is measured by the gate instead of hiding behind the exemption.
+test("METRO-176 the exempt core barrel holds only re-export lines", async () => {
+  const source = await readFile("packages/core/src/index.ts", "utf8");
+  const lines = source.split(/\r?\n/u).filter((line) => line.trim() !== "");
+  expect(lines.length).toBeGreaterThan(0);
+  for (const line of lines) expect(line).toMatch(/^export (?:type )?\{[^}]+\} from "[^"]+";$/u);
+});
+
 test("FND-T1 runCoverageScope fails visibly for a missing lcov file and an unmeasured file", async () => {
   const error = jest.spyOn(console, "error").mockImplementation(() => {});
   const log = jest.spyOn(console, "log").mockImplementation(() => {});
   const root = await mkdtemp(join(tmpdir(), "metro-scope-"));
   try {
-    await expectRejection(runCoverageScope(root, ["apps/api/src/app.ts"]), "lcov.info");
-    await mkdir(join(root, "coverage", "vitest"), { recursive: true });
-    await writeFile(join(root, "coverage", "lcov.info"), lcov("packages/core/src/a.ts"));
     await expectRejection(
       runCoverageScope(root, ["apps/api/src/app.ts"]),
       "coverage/vitest/lcov.info",
     );
+    await mkdir(join(root, "coverage", "vitest"), { recursive: true });
+    // Bun only runs scripts/ now, so its report does not count: a product file listed there alone is unmeasured.
+    await writeFile(join(root, "coverage", "lcov.info"), lcov("packages/core/src/a.ts"));
     await writeFile(join(root, "coverage", "vitest", "lcov.info"), lcov("apps/api/src/app.ts"));
+    await runCoverageScope(root, ["apps/api/src/app.ts"]);
+    expect(process.exitCode ?? 0).toBe(0);
+    await runCoverageScope(root, ["apps/api/src/app.ts", "packages/core/src/a.ts"]);
+    expect(process.exitCode).toBe(1);
+    expect(String(error.mock.calls[0]?.[0])).toContain("packages/core/src/a.ts");
+    process.exitCode = 0;
+    await writeFile(
+      join(root, "coverage", "vitest", "lcov.info"),
+      lcov("apps/api/src/app.ts", "packages/core/src/a.ts"),
+    );
     await runCoverageScope(root, ["apps/api/src/app.ts", "packages/core/src/a.ts"]);
     expect(process.exitCode ?? 0).toBe(0);
     expect(log).toHaveBeenCalledWith(expect.stringContaining("Coverage scope ok"));
@@ -86,7 +106,7 @@ test("FND-T1 runCoverageScope fails visibly for a missing lcov file and an unmea
       "apps/api/src/forgotten.ts",
     ]);
     expect(process.exitCode).toBe(1);
-    expect(String(error.mock.calls[0]?.[0])).toContain("apps/api/src/forgotten.ts");
+    expect(String(error.mock.calls[1]?.[0])).toContain("apps/api/src/forgotten.ts");
   } finally {
     error.mockRestore();
     log.mockRestore();
@@ -106,8 +126,7 @@ test("METRO-92 coverageScopeMain checks the given root and file list", async () 
   const root = await mkdtemp(join(tmpdir(), "metro-scope-main-"));
   try {
     await mkdir(join(root, "coverage", "vitest"), { recursive: true });
-    await writeFile(join(root, "coverage", "lcov.info"), lcov("packages/core/src/a.ts"));
-    await writeFile(join(root, "coverage", "vitest", "lcov.info"), lcov());
+    await writeFile(join(root, "coverage", "vitest", "lcov.info"), lcov("packages/core/src/a.ts"));
     await coverageScopeMain(root, ["packages/core/src/a.ts"]);
     expect(process.exitCode ?? 0).toBe(0);
     expect(log).toHaveBeenCalledWith(expect.stringContaining("Coverage scope ok"));

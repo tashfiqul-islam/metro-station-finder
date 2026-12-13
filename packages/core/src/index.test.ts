@@ -1,3 +1,5 @@
+import { expect, test } from "vitest";
+
 import * as core from "./index.ts";
 
 test("the package entry exposes the domain, lookups and the baseline dataset", () => {

@@ -1,3 +1,5 @@
+import { describe, expect, test } from "vitest";
+
 import { parseCoordinate } from "./coordinate.ts";
 
 describe("Coordinate", () => {

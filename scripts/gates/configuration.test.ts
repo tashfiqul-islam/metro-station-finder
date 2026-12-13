@@ -2,6 +2,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import rootConfig from "../../vitest.config";
 import { isRecord } from "../lib/guards";
 import { expectRejection } from "../lib/test-support";
 import { validateConfiguration, validateRuntimes } from "./configuration";
@@ -482,7 +483,7 @@ test("METRO-77 rejects a Vitest config that does not spread the shared options",
   ]) {
     const root = await fixture();
     try {
-      await editFile(root, file, (source) => source.replace("...sharedTestOptions,", ""));
+      await editFile(root, file, (source) => source.replaceAll("...sharedTestOptions,", ""));
       await expectRejection(validateConfiguration(root), `${file}: must spread sharedTestOptions`);
     } finally {
       await rm(root, { recursive: true });
@@ -505,13 +506,14 @@ test("METRO-77 rejects a missing shared options file or root Vitest config", asy
 // ADR-0016: a file must run under exactly one runner. Every project the root Vitest config lists is a
 // directory Bun must ignore, or its tests would run twice (and under Bun they would have no DOM).
 test("METRO-79 Bun ignores every directory the root Vitest config lists as a project", async () => {
-  const config = await readFile(resolve("vitest.config.ts"), "utf8");
-  const projects = /projects:\s*\[([^\]]*)\]/u.exec(config)?.[1];
-  expect(projects).toBeDefined();
-  const directories = [...(projects ?? "").matchAll(/"([^"]+)"/gu)].map((match) => match[1]);
-  expect(directories).toEqual(["apps/api", "apps/web"]);
+  // A project is a directory name or, for the pure packages, an inline object whose test.root is the directory.
+  const directories = (rootConfig.test?.projects ?? []).map((project) =>
+    isRecord(project) && isRecord(project["test"]) ? project["test"]["root"] : project,
+  );
+  const expected = ["apps/api", "apps/web", "packages/core", "packages/contracts"];
+  expect(directories).toEqual(expected);
   const bunfig: unknown = Bun.TOML.parse(await readFile(resolve("bunfig.toml"), "utf8"));
   const section = isRecord(bunfig) ? bunfig["test"] : undefined;
   const ignored = isRecord(section) ? section["pathIgnorePatterns"] : undefined;
-  expect(ignored).toEqual(directories.map((directory) => `${directory}/**`));
+  expect(ignored).toEqual(expected.map((directory) => `${directory}/**`));
 });

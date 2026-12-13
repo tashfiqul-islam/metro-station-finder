@@ -152,12 +152,12 @@
     },
     {
       // VITEST_IMPORT_BAN_DIRECTORIES (METRO-80): the directories still run by `bun test`, where an import from
-      // "vitest" fails confusingly at load time. Shrink "files" as ADR-0016 stages move scripts and packages onto
-      // Vitest; apps/api and apps/web are never listed. An override replaces the rule config above for these
+      // "vitest" fails confusingly at load time. Only scripts/ is left (packages moved in METRO-176); apps/api,
+      // apps/web and packages are never listed. An override replaces the rule config above for these
       // files, so the `bun:test` ban from the test override is repeated here and must stay in step with it; as a
       // result non-test files under these directories are barred from `bun:test` too, which is intentional and
       // proven by a fixture in scripts/policy/test-hygiene.test.ts.
-      "files": ["scripts/**", "packages/**"],
+      "files": ["scripts/**"],
       "rules": {
         "eslint/no-restricted-imports": [
           "error",

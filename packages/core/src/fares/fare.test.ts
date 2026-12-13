@@ -1,3 +1,5 @@
+import { describe, expect, test } from "vitest";
+
 import { createFare } from "./fare.ts";
 import type { Fare } from "./fare.ts";
 
