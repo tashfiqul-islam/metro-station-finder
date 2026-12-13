@@ -2,7 +2,6 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import {
   THEME_KEY,
-  THEME_ORDER,
   applyPreference,
   isThemePreference,
   nextPreference,
@@ -21,7 +20,6 @@ afterEach(() => {
 
 test("METRO-169 the storage key is the versioned one theme-boot.js reads", () => {
   expect(THEME_KEY).toBe("msf:v1:theme");
-  expect(THEME_ORDER).toEqual(["system", "light", "dark"]);
 });
 
 test("METRO-105 the preference cycles System, Light, Dark, System", () => {
@@ -142,7 +140,7 @@ test("METRO-119 a tag with no data attributes keeps its own content under every 
   tag.name = "theme-color";
   tag.content = "#cccccc";
   document.head.append(tag);
-  for (const preference of THEME_ORDER) {
+  for (const preference of ["system", "light", "dark"] as const) {
     syncThemeColor(preference, document);
     expect(tag.content, preference).toBe("#cccccc");
   }

@@ -2,7 +2,6 @@ import { stationIds } from "@metro/core";
 import { expect, test } from "vitest";
 
 import { looksLikePosition } from "./privacy";
-import { THEME_ORDER } from "./theme/theme";
 
 test("METRO-169 decimal numbers and number pairs look like a position, whatever the separator", () => {
   for (const text of ["12.3", "12.34,56.78", "12 , 56", "1,-2", "lat=1.5", "-0.1"])
@@ -20,7 +19,7 @@ test("METRO-169 digits in any script and the separators / | ~ * count too", () =
 });
 
 test("METRO-169 no station id and no theme value is flagged", () => {
-  for (const text of [...stationIds, ...THEME_ORDER])
+  for (const text of [...stationIds, "system", "light", "dark"])
     expect(looksLikePosition(text), text).toBe(false);
 });
 

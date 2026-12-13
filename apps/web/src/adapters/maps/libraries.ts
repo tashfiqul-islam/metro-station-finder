@@ -3,7 +3,7 @@ import { importLibrary, setOptions } from "@googlemaps/js-api-loader";
 import { MAPS_VERSION } from "./config";
 
 /** The parts of `@googlemaps/js-api-loader` v2 that are used, so a test can supply a fake. */
-export interface LoaderDeps<Places, Routes> {
+interface LoaderDeps<Places, Routes> {
   readonly setOptions: (options: { key: string; v: string }) => void;
   readonly places: () => Promise<Places>;
   readonly routes: () => Promise<Routes>;

@@ -3,13 +3,6 @@ import type { Store } from "../storage";
 
 export type ThemePreference = "system" | "light" | "dark";
 
-/** The header button cycles in this order: System, Light, Dark, System. */
-export const THEME_ORDER = [
-  "system",
-  "light",
-  "dark",
-] as const satisfies readonly ThemePreference[];
-
 export function isThemePreference(value: unknown): value is ThemePreference {
   return value === "system" || value === "light" || value === "dark";
 }

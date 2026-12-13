@@ -6,7 +6,7 @@ import { routePath } from "./navigation";
 import { looksLikePosition } from "./privacy";
 
 /** Reads one query value: the typed value, or null when the text is not one. */
-export type Param<T> = (raw: string) => T | null;
+type Param<T> = (raw: string) => T | null;
 
 type ParamSpec = Readonly<Record<string, Param<unknown>>>;
 
