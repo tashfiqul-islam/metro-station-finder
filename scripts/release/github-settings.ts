@@ -142,7 +142,7 @@ function checkCodeScanning(
   );
 }
 
-/** The pre-cutover default branch carries no CodeQL analysis; the integration branch does until cutover runbook step 6.3. */
+/** CodeQL follows `default_branch`; while it is still `master` (until the default-branch switch, cutover runbook section 3) the integration branch is checked instead. */
 const LEGACY_DEFAULT_BRANCH = "master";
 const INTEGRATION_BRANCH = "feature/metro-rebuild";
 
@@ -165,7 +165,11 @@ function checkCodeScanningAnalysis(
     return;
   }
   const defaultBranch = field(repository.body, "default_branch");
-  if (typeof defaultBranch !== "string" || !/^[A-Za-z0-9._/-]+$/u.test(defaultBranch)) {
+  if (
+    typeof defaultBranch !== "string" ||
+    !/^[A-Za-z0-9._/-]+$/u.test(defaultBranch) ||
+    defaultBranch.includes("..")
+  ) {
     lines.push(
       verdict(false, name, `default_branch is not reported as a plain branch name by ${base}`),
     );

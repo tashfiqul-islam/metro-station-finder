@@ -190,7 +190,7 @@ test("METRO-184 a CodeQL analysis newer than the age limit on the branch passes"
 });
 
 /** The repository answer with a chosen default branch. */
-const repository = (defaultBranch: string): unknown => ({
+const repository = (defaultBranch: unknown): unknown => ({
   private: false,
   default_branch: defaultBranch,
   security_and_analysis: {
@@ -232,6 +232,17 @@ test("METRO-184 an unreadable repository or a missing default_branch fails the a
     const line = lineFor(result.lines, "code scanning analysis");
     expect(line).toStartWith("FAIL ");
     expect(line).toContain("default_branch");
+  }
+});
+
+test("METRO-184 a default_branch that is not a plain branch name fails before any analyses call", () => {
+  for (const unsafe of [42, null, "", "../x", "a b", "a&per_page=100"]) {
+    const { gh, calls } = fakeGh({ [PATHS.repository]: repository(unsafe) });
+    const result = checkGithubSettings(REPO, gh, EXPECTED_SETTINGS, NOW);
+    const line = lineFor(result.lines, "code scanning analysis");
+    expect(line).toStartWith("FAIL ");
+    expect(line).toContain("not reported as a plain branch name");
+    expect(calls.some((call) => call[1]?.includes("code-scanning/analyses"))).toBe(false);
   }
 });
 
