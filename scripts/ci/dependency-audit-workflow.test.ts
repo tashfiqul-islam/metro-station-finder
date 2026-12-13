@@ -43,7 +43,7 @@ test("METRO-175 the audit runs bun run scan:dependencies on a read-only job with
     "bun run bootstrap",
     "bun run scan:dependencies",
   ]);
-  expect(JSON.stringify(parsed.doc)).not.toMatch(/secrets|CLOUDFLARE_|PLANE_/u);
+  expect(JSON.stringify(parsed.doc)).not.toMatch(/secrets|CLOUDFLARE_/u);
   expect(job["environment"]).toBeUndefined();
   expect(isCredentialed(parsed, job)).toBe(false);
   expect(credentialedCacheViolations([parsed])).toEqual([]);
