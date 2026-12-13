@@ -19,6 +19,7 @@ const ENVELOPE = JSON.stringify({ error: { code: "not_found", message: "No such 
 const SECRET_MARKER = "secret-marker-do-not-print";
 const LOOPBACK = { PROBE_ALLOW_LOOPBACK: "1" };
 const encoder = new TextEncoder();
+const HSTS = "max-age=31536000; includeSubDomains";
 
 type Handler = (path: string, request: Request) => Response | Promise<Response>;
 
@@ -163,9 +164,11 @@ test("METRO-44 a healthy local server passes through the real fetch", async () =
 
 test("METRO-44 the expected headers equal the files that set them", () => {
   const headersFile = readFileSync("apps/web/public/_headers", "utf8");
-  // The vitest test that asserts the Worker's live responses states the same four values.
+  // The vitest test that asserts the Worker's live responses states the same six values.
   const apiTest = readFileSync("apps/api/src/security-headers.test.ts", "utf8");
-  expect(Object.keys(EXPECTED_VALUES)).toHaveLength(4);
+  expect(Object.keys(EXPECTED_VALUES)).toHaveLength(6);
+  expect(EXPECTED_VALUES["strict-transport-security"]).toBe("max-age=31536000; includeSubDomains");
+  expect(EXPECTED_VALUES["cross-origin-opener-policy"]).toBe("same-origin");
   for (const [name, value] of Object.entries(EXPECTED_VALUES)) {
     expect(headersFile.split("\n").map((line) => line.trim().toLowerCase())).toContain(
       `${name}: ${value}`.toLowerCase(),
@@ -183,6 +186,9 @@ test("METRO-44 fixture: every page failure mode fails with its own mode", async 
     ["page-headers", () => page({ "content-security-policy": "" })],
     ["page-headers", () => page({ "permissions-policy": "geolocation=*" })],
     ["page-headers", withoutNosniff],
+    ["page-headers", () => page({ "strict-transport-security": "max-age=0" })],
+    ["page-headers", () => page({ "strict-transport-security": `${HSTS}; preload` })],
+    ["page-headers", () => page({ "cross-origin-opener-policy": "unsafe-none" })],
   ];
   for (const [mode, override] of cases)
     expect(await modeOf(serve(site({ page: override })))).toBe(mode);
@@ -200,6 +206,12 @@ test("METRO-44 fixture: every API failure mode fails with its own mode", async (
       (request) => missing(request, { "x-request-id": "other-id-12345" }),
     ],
     ["api-headers", (request) => missing(request, { "x-frame-options": "ALLOW" })],
+    ["api-headers", (request) => missing(request, { "strict-transport-security": "max-age=0" })],
+    [
+      "api-headers",
+      (request) => missing(request, { "strict-transport-security": `${HSTS}; preload` }),
+    ],
+    ["api-headers", (request) => missing(request, { "cross-origin-opener-policy": "unsafe-none" })],
     ["api-body-too-large", endlessBody],
     ["api-body-too-large", (request) => missing(request, {}, 404, " ".repeat(MAX_BODY_BYTES + 1))],
   ];

@@ -46,11 +46,13 @@ function envelope(code: string, message: string): ErrorEnvelope {
 }
 
 /**
- * Same values as apps/web/public/_headers. Every other secureHeaders default stays on except HSTS,
- * which waits for the custom domain (ADR-0011). No CSP: these responses are JSON and never rendered.
+ * Same values as apps/web/public/_headers. Every other secureHeaders default stays on, including
+ * Cross-Origin-Opener-Policy: same-origin. HSTS is set explicitly because Hono's default is 180 days
+ * and the policy is one year; never `preload` (ADR-0011 amendment, METRO-174). No CSP: these
+ * responses are JSON and never rendered.
  */
 const SECURE_HEADERS = {
-  strictTransportSecurity: false,
+  strictTransportSecurity: "max-age=31536000; includeSubDomains",
   referrerPolicy: "strict-origin-when-cross-origin",
   xFrameOptions: "DENY",
   permissionsPolicy: { geolocation: ["self"] },

@@ -23,6 +23,8 @@ export const EXPECTED_VALUES: Readonly<Record<string, string>> = {
   "x-frame-options": "DENY",
   "referrer-policy": "strict-origin-when-cross-origin",
   "permissions-policy": "geolocation=(self)",
+  "strict-transport-security": "max-age=31536000; includeSubDomains",
+  "cross-origin-opener-policy": "same-origin",
 };
 /** The page also carries a Content-Security-Policy; its value changes with the build, so only its presence is checked. */
 const PAGE_ONLY_PRESENT = "content-security-policy";

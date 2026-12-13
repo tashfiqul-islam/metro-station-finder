@@ -68,8 +68,9 @@ test("METRO-31 every page gets the security headers", () => {
   // Not no-referrer: the Maps browser key is referrer-restricted.
   expect(all?.["referrer-policy"]).toBe("strict-origin-when-cross-origin");
   expect(all?.["x-frame-options"]).toBe("DENY");
-  // HSTS is deliberately absent until the custom domain (ADR-0011).
-  expect(all?.["strict-transport-security"]).toBeUndefined();
+  // One year, subdomains, and never `preload` (ADR-0011 amendment, METRO-174).
+  expect(all?.["strict-transport-security"]).toBe("max-age=31536000; includeSubDomains");
+  expect(all?.["cross-origin-opener-policy"]).toBe("same-origin");
 });
 
 test("METRO-88 the CSP is enforced, not Report-Only", () => {
