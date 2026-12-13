@@ -23,10 +23,7 @@ export const loadObservers: LoadObservers = async () => {
 };
 
 /** The sender, from its own lazy chunk (a deferred shell root, ADR-0029). */
-export const loadReport: LoadReport = async () => {
-  const { reporter } = await import("./vitals-report");
-  return reporter();
-};
+export const loadReport: LoadReport = async () => (await import("./vitals-report")).reporter();
 
 /** Longest wait for an idle period before the task runs anyway. */
 const IDLE_TIMEOUT_MS = 1000;

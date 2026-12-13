@@ -100,15 +100,15 @@ CTO ruling of 2026-12-13 on planning#177, recorded in [ADR-0030](0030-persistent
 
 CTO ruling of 2026-12-13 on planning#185, a gate-policy change. The deferred shell limit, the total lazy ceiling and every other limit are unchanged.
 
-- Change: `DEFERRED_SHELL_ROOTS` in `scripts/gates/bundle-budget.ts` names `src/vitals-report.ts` (exact; a lookalike fails closed as unclassified). It holds the vitals payload and beacon code (`toPayload`, `sendVital`), moved out of the entry. `src/vitals.ts` keeps the scheduling and the observer registration: the observers still register as soon as the web-vitals chunk is in, and a metric reported before the sender chunk arrives is sent once it does.
+- Change: `DEFERRED_SHELL_ROOTS` in `scripts/gates/bundle-budget.ts` names `src/vitals-report.ts` (exact; a lookalike fails closed as unclassified). It holds the vitals payload and beacon code (`toPayload`, `sendVital`), moved out of the entry. `src/vitals.ts` keeps the scheduling and the observer registration: the observers still register as soon as the web-vitals chunk is in, and a metric reported before the sender chunk arrives is sent once it does. The sender's request leaves in the same idle task after load as the library's, before any metric exists, so it is normally in long before a page hide. Remaining window (Inferred): a page hidden after the observers report but before the sender chunk has arrived (a slow network in the first seconds after load) loses that report, as a hide before the library arrived already did.
 - Also in planning#185: the visible toast (`src/shell/toast-view.tsx`) is a deferred shell part under the existing `src/shell/` rule, and the client build has no modulepreload polyfill ([ADR-0031](0031-browser-support-matrix.md) note).
 - Measured (`bun run build`, then `bun run bundle:check`; before at `3a511e7`):
 
 | Bucket         | Before           | After            | Limit            |
 | -------------- | ---------------- | ---------------- | ---------------- |
-| First-visit JS | 249,426 / 79,185 | 245,783 / 77,908 | 250,000 / 80,000 |
-| Deferred shell | 19,179 / 8,609   | 22,771 / 10,524  | 32,000 / 14,000  |
-| Total lazy     | 113,139 / 36,628 | 116,765 / 38,627 | 147,000 / 45,000 |
+| First-visit JS | 249,426 / 79,185 | 245,728 / 77,900 | 250,000 / 80,000 |
+| Deferred shell | 19,179 / 8,609   | 22,859 / 10,606  | 32,000 / 14,000  |
+| Total lazy     | 113,139 / 36,628 | 116,853 / 38,557 | 147,000 / 45,000 |
 
-- First-visit headroom is 4,217 raw / 2,092 gzip. The CTO set this as planning#185's target after ruling out a trade-off on the sheet drag; planning#160 measures against it.
+- First-visit headroom is 4,272 raw / 2,100 gzip (4,217 / 2,092 before the review fixes, which moved toast announcements and a fallback expiry into the entry and paid for them with smaller shell code). The CTO set this as planning#185's target after ruling out a trade-off on the sheet drag; planning#160 measures against it.
 - Confirmation: `scripts/gates/bundle-budget.test.ts` (the sender is labelled `deferred-shell`, fails the deferred shell one byte over, and its lookalike keys fail closed); `apps/web/src/vitals.test.ts` (the observers register without waiting for the sender, an early metric is sent when it arrives, a failed sender chunk is swallowed); `e2e/vitals.e2e.ts`.

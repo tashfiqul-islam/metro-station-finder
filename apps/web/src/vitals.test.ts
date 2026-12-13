@@ -182,6 +182,29 @@ test("METRO-104 a throwing first observer does not stop the others from register
   expect(error).not.toHaveBeenCalled();
 });
 
+test("planning#185 the sender chunk starts loading in the idle task after load, beside the library, before any metric", () => {
+  const order: string[] = [];
+  let task: (() => void) | undefined;
+  startVitals(
+    true,
+    () => {
+      order.push("library");
+      return new Promise(() => {});
+    },
+    () => {
+      order.push("sender");
+      return new Promise(() => {});
+    },
+    (scheduled) => {
+      task = scheduled;
+    },
+  );
+  expect(order).toEqual([]);
+  task?.();
+  // Both requests leave in that one task, with no metric needed: the sender is usually in long before a page hide.
+  expect(order).toEqual(["sender", "library"]);
+});
+
 test("planning#185 loadReport resolves the sender from its dynamic import, which drops what the contract does not carry", async () => {
   const fetcher = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
   vi.stubGlobal("fetch", fetcher);

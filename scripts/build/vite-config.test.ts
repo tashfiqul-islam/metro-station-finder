@@ -34,7 +34,10 @@ test("planning#171 the client builds for the browser matrix and the Worker keeps
 });
 
 test("planning#185 the client build injects no modulepreload polyfill (ADR-0031 note), and keeps dependency preloading", () => {
-  expect(config.environments["client"]?.build.modulePreload).toMatchObject({ polyfill: false });
+  const preload = config.environments["client"]?.build.modulePreload;
+  // Only the polyfill is off: dependency preloading itself stays on (`modulePreload: false` would turn it off).
+  expect(preload).not.toBe(false);
+  expect(preload).toMatchObject({ polyfill: false });
   expect(config.build.modulePreload).toMatchObject({ polyfill: false });
 });
 
