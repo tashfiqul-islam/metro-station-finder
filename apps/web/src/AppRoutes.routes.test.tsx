@@ -71,9 +71,13 @@ const goTo = async (path: string): Promise<void> => {
   });
 };
 
-beforeAll(() => {
+// The shell's map layer and section nav are lazy chunks. Loading their module graphs first, with a hook timeout sized
+// for a cold graph (METRO-125, planning#206), leaves each test to wait only for what it checks.
+const COLD_GRAPH_MS = 30_000;
+beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
+  await Promise.all([import("./shell/map/MapLayer"), import("./shell/SectionNav")]);
+}, COLD_GRAPH_MS);
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
   loadFirst.mockClear();

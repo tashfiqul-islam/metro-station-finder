@@ -10,7 +10,11 @@ import type { RouteTable } from "./routes";
 const COLD_GRAPH_MS = 30_000;
 beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-  await Promise.all([import("./features/nearby/Nearby"), import("./shell/map/MapLayer")]);
+  await Promise.all([
+    import("./features/nearby/Nearby"),
+    import("./shell/map/MapLayer"),
+    import("./shell/SectionNav"),
+  ]);
 }, COLD_GRAPH_MS);
 beforeEach(() => {
   window.history.replaceState(null, "", "/");

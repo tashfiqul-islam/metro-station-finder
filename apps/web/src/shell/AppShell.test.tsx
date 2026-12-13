@@ -6,9 +6,14 @@ import { search } from "../icons/shapes/search";
 import { AppShell, useSheet } from "./AppShell";
 import { SectionNav } from "./SectionNav";
 
-beforeAll(() => {
+// The offline chip is a lazy chunk (ADR-0029). Its first `import()` loads and transforms the module graph, which on a
+// loaded machine outlasts a 1 s `findBy` (planning#206). Loading it here, with a hook timeout sized for a cold
+// graph, leaves each test to wait only for the lazy boundary to resolve (the same pattern as `AppRoutes.test.tsx`).
+const COLD_GRAPH_MS = 30_000;
+beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
+  await import("./OfflineChip");
+}, COLD_GRAPH_MS);
 beforeEach(() => {
   vi.stubGlobal("innerHeight", 844);
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
@@ -451,6 +456,15 @@ function connection(online: boolean): void {
   });
 }
 
+/**
+ * Waits for the chip's lazy boundary to resolve. The chunk is already loaded (`beforeAll`), so this is only the
+ * lazy hand-off; `vi.dynamicImportSettled` resolves when every started import has settled and one timer tick later.
+ */
+const chipLoaded = (): Promise<void> =>
+  act(async () => {
+    await vi.dynamicImportSettled();
+  });
+
 // Revision 10, handoff.md "Offline chip (rev 3)": "`.offline-chip` reads "Offline" with the `wifi-off` icon. It
 // shows whenever `navigator.onLine` is false and disappears on the `online` event. Phone: in the header row,
 // directly after the brand chip. [...] It is a status, not a control, and is announced once through the polite
@@ -458,7 +472,8 @@ function connection(online: boolean): void {
 test("planning#160 the offline chip shows while the browser reports no connection, after the brand, and is not a control or a live region", async () => {
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   render(<AppShell>x</AppShell>);
-  const chip = await screen.findByText("Offline");
+  await chipLoaded();
+  const chip = screen.getByText("Offline");
   expect(chip.classList.contains("offline-chip")).toBe(true);
   expect(chip.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
   expect(screen.getByRole("banner").contains(chip)).toBe(true);
@@ -476,7 +491,7 @@ test("planning#160 the offline chip shows while the browser reports no connectio
 test("planning#160 online, no offline chip is drawn", async () => {
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
   render(<AppShell>x</AppShell>);
-  await act(async () => {});
+  await chipLoaded();
   expect(screen.queryByText("Offline")).toBeNull();
 });
 
@@ -491,7 +506,7 @@ test("planning#160 a chip chunk that cannot load leaves the header with no extra
   try {
     const { AppShell: Fresh } = await import("./AppShell");
     render(<Fresh>x</Fresh>);
-    await act(async () => {});
+    await chipLoaded();
     const header = screen.getByRole("banner");
     const focusable = [
       ...header.querySelectorAll("a[href], button, input, select, textarea, [tabindex]"),

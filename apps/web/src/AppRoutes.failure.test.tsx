@@ -9,9 +9,13 @@ vi.mock("./features/nearby/Nearby", () => {
   throw new Error("chunk 404");
 });
 
-beforeAll(() => {
+// The shell's map layer is a lazy chunk that must still load. Loading its module graph first, with a hook timeout
+// sized for a cold graph (METRO-125, planning#206), leaves the test to wait only for what it checks.
+const COLD_GRAPH_MS = 30_000;
+beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
+  await import("./shell/map/MapLayer");
+}, COLD_GRAPH_MS);
 afterEach(cleanup);
 afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
