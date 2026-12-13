@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import { errors, type Page } from "@playwright/test";
 
 import { animationsSettled, axeBuilder, expect, test } from "./fixtures";
 import { expectTabReachesEveryControl, linksAreTabbable } from "./keyboard";
@@ -100,18 +100,28 @@ test.describe("animations settle before axe (METRO-125)", () => {
       () => null,
       (error: unknown) => error,
     );
-    expect(failure).toBeInstanceOf(Error);
-    const message = failure instanceof Error ? failure.message : "";
-    expect(message).toMatch(/^animationsSettled: \{/u);
-    // Polled many times over the 5 s, and only the slow fade is named as unsettled.
-    expect(Number(/"polls":(\d+)/u.exec(message)?.[1])).toBeGreaterThan(1);
-    expect(message).toContain(
-      '"unsettled":[{"kind":"Animation","name":"slow","target":"p.","pseudo":null,"playState":"running"',
-    );
-    // The guard runs axe after the test: end the 60 s fade so its own wait settles.
-    await page.evaluate(() => {
-      for (const animation of document.getAnimations()) animation.finish();
-    });
+    try {
+      expect(failure).toBeInstanceOf(Error);
+      const message = failure instanceof Error ? failure.message : "";
+      // Playwright's own timeout text comes first, so it shows even where a reporter drops `cause`.
+      expect(message).toMatch(/^page\.waitForFunction: Timeout 5000ms exceeded\./u);
+      expect(failure instanceof Error ? failure.cause : null).toBeInstanceOf(errors.TimeoutError);
+      const report: unknown = JSON.parse(message.slice(message.indexOf("{")));
+      // Polled many times over the 5 s, and only the slow fade is named as unsettled.
+      expect(report).toMatchObject({
+        polls: expect.any(Number),
+        unsettled: [{ kind: "Animation", name: "slow", playState: "running" }],
+      });
+      expect(report).toHaveProperty("unsettled.length", 1);
+      const polls =
+        typeof report === "object" && report !== null && "polls" in report ? report.polls : 0;
+      expect(Number(polls)).toBeGreaterThan(1);
+    } finally {
+      // The guard runs axe after the test: end the 60 s fade so its own wait settles.
+      await page.evaluate(() => {
+        for (const animation of document.getAnimations()) animation.finish();
+      });
+    }
   });
 
   test("METRO-125 an infinite animation does not hang the wait", async ({ page }) => {
@@ -198,10 +208,7 @@ test.describe("keyboard flow (METRO-41)", () => {
   test("METRO-41 the check fails on a focusable element the selector missed", async ({ page }) => {
     await page.setContent(CONTROLS_OK);
     await expect(
-      expectTabReachesEveryControl(page, {
-        expected: 0,
-        selector: "button.none",
-      }),
+      expectTabReachesEveryControl(page, { expected: 0, selector: "button.none" }),
     ).rejects.toThrow(/Tab focuses nothing/u);
   });
 
