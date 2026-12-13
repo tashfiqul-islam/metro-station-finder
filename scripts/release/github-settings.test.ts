@@ -11,12 +11,22 @@ const REPO = "o/r";
 const PATHS = {
   actions: "repos/o/r/actions/permissions",
   codeScanning: "repos/o/r/code-scanning/default-setup",
+  analyses:
+    "repos/o/r/code-scanning/analyses?tool_name=CodeQL&ref=refs/heads/feature/metro-rebuild&per_page=1",
   repository: "repos/o/r",
   reporting: "repos/o/r/private-vulnerability-reporting",
   immutable: "repos/o/r/immutable-releases",
   alerts: "repos/o/r/vulnerability-alerts",
   fixes: "repos/o/r/automated-security-fixes",
 } as const;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const NOW = new Date();
+const daysAgo = (days: number): string => new Date(NOW.getTime() - days * DAY_MS).toISOString();
+/** The newest CodeQL analysis on the ref, as `per_page=1` returns it (an array of one). */
+const analysis = (createdAt: string): unknown[] => [
+  { ref: "refs/heads/feature/metro-rebuild", tool: { name: "CodeQL" }, created_at: createdAt },
+];
 
 const goodAnswers = (): Record<string, unknown> => ({
   [PATHS.actions]: { enabled: true, allowed_actions: "all", sha_pinning_required: true },
@@ -25,8 +35,10 @@ const goodAnswers = (): Record<string, unknown> => ({
     languages: ["actions", "javascript", "javascript-typescript", "typescript"],
     query_suite: "default",
   },
+  [PATHS.analyses]: analysis(daysAgo(1)),
   [PATHS.repository]: {
     private: false,
+    default_branch: "master",
     security_and_analysis: {
       secret_scanning: { status: "enabled" },
       secret_scanning_push_protection: { status: "enabled" },
@@ -68,7 +80,10 @@ function lineFor(lines: string[], name: string): string {
 test("METRO-48 the manifest holds the values the owner turns on", () => {
   expect(EXPECTED_SETTINGS).toEqual({
     shaPinningRequired: true,
-    codeScanning: { state: "not-configured" },
+    codeScanning: {
+      state: "not-configured",
+      analysis: { tool: "CodeQL", maxAgeDays: 8 },
+    },
     secretScanning: true,
     secretScanningPushProtection: true,
     privateVulnerabilityReporting: true,
@@ -85,7 +100,7 @@ test("METRO-48 matching settings pass with PASS lines and make only read-only gh
   const result = checkGithubSettings(REPO, gh);
   expect(result.ok).toBe(true);
   expect(result.lines.filter((line) => line.startsWith("FAIL "))).toEqual([]);
-  expect(result.lines.filter((line) => line.startsWith("PASS "))).toHaveLength(7);
+  expect(result.lines.filter((line) => line.startsWith("PASS "))).toHaveLength(8);
   expect(result.lines.filter((line) => line.startsWith("INFO "))).toHaveLength(1);
   expect(new Set(calls.map((call) => call[1]))).toEqual(new Set(Object.values(PATHS)));
   for (const call of calls) {
@@ -111,6 +126,7 @@ test("METRO-48 drift in each enforced item fails that item only", () => {
       "secret scanning",
       PATHS.repository,
       {
+        default_branch: "master",
         security_and_analysis: {
           secret_scanning: { status: "disabled" },
           secret_scanning_push_protection: { status: "enabled" },
@@ -121,6 +137,7 @@ test("METRO-48 drift in each enforced item fails that item only", () => {
       "secret scanning push protection",
       PATHS.repository,
       {
+        default_branch: "master",
         security_and_analysis: {
           secret_scanning: { status: "enabled" },
           secret_scanning_push_protection: { status: "disabled" },
@@ -160,11 +177,146 @@ test("METRO-175 code scanning default setup must stay off: advanced setup in cod
   expect(malformed.ok).toBe(false);
 });
 
+test("METRO-184 a CodeQL analysis newer than the age limit on the branch passes", () => {
+  const { gh, calls } = fakeGh({ [PATHS.analyses]: analysis(daysAgo(7.9)) });
+  const result = checkGithubSettings(REPO, gh, EXPECTED_SETTINGS, NOW);
+  const line = lineFor(result.lines, "code scanning analysis");
+  expect(line).toStartWith("PASS ");
+  expect(line).toContain("refs/heads/feature/metro-rebuild");
+  expect(line).toContain("limit 8 days");
+  expect(result.ok).toBe(true);
+  expect(calls.map((call) => call[1])).toContain(PATHS.analyses);
+  expect(calls.every((call) => call.length === 2 && call[0] === "api")).toBe(true);
+});
+
+/** The repository answer with a chosen default branch. */
+const repository = (defaultBranch: unknown): unknown => ({
+  private: false,
+  default_branch: defaultBranch,
+  security_and_analysis: {
+    secret_scanning: { status: "enabled" },
+    secret_scanning_push_protection: { status: "enabled" },
+  },
+});
+
+test("METRO-184 the analysis branch follows default_branch: master checks the integration branch, main checks main", () => {
+  const mainPath =
+    "repos/o/r/code-scanning/analyses?tool_name=CodeQL&ref=refs/heads/main&per_page=1";
+  // Only the main path answers: a check that still read the integration branch would hit the fake's 404.
+  const onMain = fakeGh({
+    [PATHS.repository]: repository("main"),
+    [PATHS.analyses]: undefined,
+    [mainPath]: analysis(daysAgo(1)),
+  });
+  const main = checkGithubSettings(REPO, onMain.gh, EXPECTED_SETTINGS, NOW);
+  expect(lineFor(main.lines, "code scanning analysis")).toStartWith("PASS ");
+  expect(lineFor(main.lines, "code scanning analysis")).toContain("refs/heads/main ");
+  expect(onMain.calls.map((call) => call[1])).toContain(mainPath);
+  expect(onMain.calls.map((call) => call[1])).not.toContain(PATHS.analyses);
+  const legacy = fakeGh({ [PATHS.repository]: repository("master"), [mainPath]: undefined });
+  const master = checkGithubSettings(REPO, legacy.gh, EXPECTED_SETTINGS, NOW);
+  expect(lineFor(master.lines, "code scanning analysis")).toContain(
+    "refs/heads/feature/metro-rebuild ",
+  );
+  expect(legacy.calls.map((call) => call[1])).not.toContain(mainPath);
+});
+
+test("METRO-184 an unreadable repository or a missing default_branch fails the analysis item", () => {
+  for (const answer of [ghFailure(404, "Not Found"), { private: false }]) {
+    const result = checkGithubSettings(
+      REPO,
+      fakeGh({ [PATHS.repository]: answer }).gh,
+      EXPECTED_SETTINGS,
+      NOW,
+    );
+    const line = lineFor(result.lines, "code scanning analysis");
+    expect(line).toStartWith("FAIL ");
+    expect(line).toContain("default_branch");
+  }
+});
+
+test("METRO-184 a default_branch that is not a plain branch name fails before any analyses call", () => {
+  for (const unsafe of [42, null, "", "../x", "a b", "a&per_page=100"]) {
+    const { gh, calls } = fakeGh({ [PATHS.repository]: repository(unsafe) });
+    const result = checkGithubSettings(REPO, gh, EXPECTED_SETTINGS, NOW);
+    const line = lineFor(result.lines, "code scanning analysis");
+    expect(line).toStartWith("FAIL ");
+    expect(line).toContain("not reported as a plain branch name");
+    expect(calls.some((call) => call[1]?.includes("code-scanning/analyses"))).toBe(false);
+  }
+});
+
+test("METRO-184 no CodeQL analysis on the branch fails: default setup off alone proves nothing", () => {
+  const result = checkGithubSettings(
+    REPO,
+    fakeGh({ [PATHS.analyses]: [] }).gh,
+    EXPECTED_SETTINGS,
+    NOW,
+  );
+  const line = lineFor(result.lines, "code scanning analysis");
+  expect(line).toStartWith("FAIL ");
+  expect(line).toContain("no CodeQL analysis");
+  expect(line).toContain("refs/heads/feature/metro-rebuild");
+  expect(lineFor(result.lines, "code scanning default setup")).toStartWith("PASS ");
+  expect(result.lines.filter((l) => l.startsWith("FAIL "))).toHaveLength(1);
+  expect(result.ok).toBe(false);
+});
+
+test("METRO-184 a CodeQL analysis older than the age limit fails", () => {
+  const result = checkGithubSettings(
+    REPO,
+    fakeGh({ [PATHS.analyses]: analysis(daysAgo(8.1)) }).gh,
+    EXPECTED_SETTINGS,
+    NOW,
+  );
+  const line = lineFor(result.lines, "code scanning analysis");
+  expect(line).toStartWith("FAIL ");
+  expect(line).toContain("limit 8 days");
+  expect(result.ok).toBe(false);
+});
+
+test("METRO-184 a created_at in the future beyond 5 minutes of clock skew fails", () => {
+  const ahead = (minutes: number): string =>
+    new Date(NOW.getTime() + minutes * 60 * 1000).toISOString();
+  const skewed = checkGithubSettings(
+    REPO,
+    fakeGh({ [PATHS.analyses]: analysis(ahead(4)) }).gh,
+    EXPECTED_SETTINGS,
+    NOW,
+  );
+  expect(lineFor(skewed.lines, "code scanning analysis")).toStartWith("PASS ");
+  const future = checkGithubSettings(
+    REPO,
+    fakeGh({ [PATHS.analyses]: analysis(ahead(6)) }).gh,
+    EXPECTED_SETTINGS,
+    NOW,
+  );
+  const line = lineFor(future.lines, "code scanning analysis");
+  expect(line).toStartWith("FAIL ");
+  expect(line).toContain("in the future");
+  expect(future.ok).toBe(false);
+});
+
+test("METRO-184 an analysis answer that is not a list with a usable created_at fails", () => {
+  for (const answer of [{ message: "x" }, [{ ref: "r" }], [{ created_at: "yesterday" }], [null]]) {
+    const result = checkGithubSettings(
+      REPO,
+      fakeGh({ [PATHS.analyses]: answer }).gh,
+      EXPECTED_SETTINGS,
+      NOW,
+    );
+    expect(lineFor(result.lines, "code scanning analysis")).toStartWith("FAIL ");
+    expect(result.ok).toBe(false);
+  }
+});
+
 test("METRO-48 an unreadable endpoint is a FAIL with the exact gh status line, never a PASS", () => {
   const cases: [string, string, number, string][] = [
     ["actions sha pinning", PATHS.actions, 403, "Resource not accessible by integration"],
     ["code scanning default setup", PATHS.codeScanning, 403, "Advanced Security must be enabled"],
     ["code scanning default setup", PATHS.codeScanning, 404, "Not Found"],
+    ["code scanning analysis", PATHS.analyses, 403, "Advanced Security must be enabled"],
+    ["code scanning analysis", PATHS.analyses, 401, "Requires authentication"],
     ["private vulnerability reporting", PATHS.reporting, 422, "Validation Failed"],
     ["immutable releases", PATHS.immutable, 404, "Not Found"],
     ["immutable releases", PATHS.immutable, 403, "Must have admin rights to Repository."],
@@ -194,7 +346,8 @@ test("METRO-48 an unreadable repository fails both secret scanning items", () =>
 test("METRO-48 a repository answer without security_and_analysis (no admin) fails, never passes", () => {
   const result = checkGithubSettings(
     REPO,
-    fakeGh({ [PATHS.repository]: { private: false, full_name: "o/r" } }).gh,
+    fakeGh({ [PATHS.repository]: { private: false, full_name: "o/r", default_branch: "master" } })
+      .gh,
   );
   expect(result.ok).toBe(false);
   expect(lineFor(result.lines, "secret scanning")).toContain("not reported");
@@ -288,7 +441,7 @@ test("METRO-48 a paused Dependabot security updates setting is not reported as e
 
 test("METRO-48 the CLI prints the lines on success and rejects with all lines on drift", async () => {
   const output = await runGithubSettingsCli(["check", REPO], fakeGh().gh);
-  expect(output.split("\n").filter((line) => line.startsWith("PASS "))).toHaveLength(7);
+  expect(output.split("\n").filter((line) => line.startsWith("PASS "))).toHaveLength(8);
   await expectRejection(
     runGithubSettingsCli(
       ["check", REPO],

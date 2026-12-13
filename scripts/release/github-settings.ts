@@ -16,9 +16,14 @@ export interface SettingsManifest {
   shaPinningRequired: boolean;
   /**
    * `GET /repos/{r}/code-scanning/default-setup` `state`. Advanced setup (`.github/workflows/codeql.yml`, METRO-175)
-   * owns code scanning, so default setup must stay off: both at once is a conflict.
+   * owns code scanning, so default setup must stay off: both at once is a conflict. `analysis` is the proof that it
+   * works (METRO-184): the newest `tool` analysis (`GET /repos/{r}/code-scanning/analyses`) on the default branch must be
+   * at most `maxAgeDays` old. While the default branch is still the legacy `master` the integration branch is read.
    */
-  codeScanning: { state: "not-configured" };
+  codeScanning: {
+    state: "not-configured";
+    analysis: { tool: string; maxAgeDays: number };
+  };
   /** `security_and_analysis.secret_scanning` of `GET /repos/{r}` is `enabled` */
   secretScanning: boolean;
   /** `security_and_analysis.secret_scanning_push_protection` of `GET /repos/{r}` is `enabled` */
@@ -37,7 +42,11 @@ export interface SettingsManifest {
 /** What the owner turns on (METRO-48). Dependabot security updates stay reported until the owner decides to enforce them. */
 export const EXPECTED_SETTINGS: SettingsManifest = {
   shaPinningRequired: true,
-  codeScanning: { state: "not-configured" },
+  // 8 days covers the weekly schedule plus a day of slack.
+  codeScanning: {
+    state: "not-configured",
+    analysis: { tool: "CodeQL", maxAgeDays: 8 },
+  },
   secretScanning: true,
   secretScanningPushProtection: true,
   privateVulnerabilityReporting: true,
@@ -133,6 +142,90 @@ function checkCodeScanning(
   );
 }
 
+/** CodeQL follows `default_branch`; while it is still `master` (until the default-branch switch, cutover runbook section 3) the integration branch is checked instead. */
+const LEGACY_DEFAULT_BRANCH = "master";
+const INTEGRATION_BRANCH = "feature/metro-rebuild";
+
+/** A `created_at` this far ahead of the local clock is clock skew; beyond it the answer cannot be trusted. */
+const MAX_CLOCK_SKEW_DAYS = 5 / (24 * 60);
+
+/** METRO-184: default setup being off passes even when nothing scans, so require a fresh analysis on the branch. */
+function checkCodeScanningAnalysis(
+  lines: Lines,
+  gh: GhRunner,
+  base: string,
+  repository: Read,
+  manifest: SettingsManifest,
+  now: Date,
+): void {
+  const name = "code scanning analysis";
+  const { tool, maxAgeDays } = manifest.codeScanning.analysis;
+  if (!repository.ok) {
+    lines.push(verdict(false, name, `default_branch is unknown: ${unreadable(base, repository)}`));
+    return;
+  }
+  const defaultBranch = field(repository.body, "default_branch");
+  if (
+    typeof defaultBranch !== "string" ||
+    !/^[A-Za-z0-9._/-]+$/u.test(defaultBranch) ||
+    defaultBranch.includes("..")
+  ) {
+    lines.push(
+      verdict(false, name, `default_branch is not reported as a plain branch name by ${base}`),
+    );
+    return;
+  }
+  const branch = defaultBranch === LEGACY_DEFAULT_BRANCH ? INTEGRATION_BRANCH : defaultBranch;
+  const ref = `refs/heads/${branch}`;
+  const path = `${base}/code-scanning/analyses?tool_name=${tool}&ref=${ref}&per_page=1`;
+  const result = read(gh, path);
+  if (!result.ok) {
+    lines.push(verdict(false, name, unreadable(path, result)));
+    return;
+  }
+  // The newest analysis comes first (sort=created, direction=desc by default).
+  if (!Array.isArray(result.body)) {
+    lines.push(verdict(false, name, `the answer from ${path} is not a list`));
+    return;
+  }
+  if (result.body.length === 0) {
+    lines.push(
+      verdict(
+        false,
+        name,
+        `no ${tool} analysis on ${ref} (default setup off does not prove scanning runs; check the ${tool} workflow)`,
+      ),
+    );
+    return;
+  }
+  const createdAt = field(result.body[0], "created_at");
+  const created = typeof createdAt === "string" ? Date.parse(createdAt) : Number.NaN;
+  if (Number.isNaN(created)) {
+    lines.push(
+      verdict(false, name, `the newest ${tool} analysis on ${ref} has no usable created_at`),
+    );
+    return;
+  }
+  const ageDays = (now.getTime() - created) / (24 * 60 * 60 * 1000);
+  if (ageDays < -MAX_CLOCK_SKEW_DAYS) {
+    lines.push(
+      verdict(
+        false,
+        name,
+        `the newest ${tool} analysis on ${ref} is in the future (created_at=${String(createdAt)})`,
+      ),
+    );
+    return;
+  }
+  lines.push(
+    verdict(
+      ageDays <= maxAgeDays,
+      name,
+      `newest ${tool} analysis on ${ref} is ${ageDays.toFixed(1)} days old, created_at=${String(createdAt)} (limit ${String(maxAgeDays)} days)`,
+    ),
+  );
+}
+
 function checkSecretScanning(
   lines: Lines,
   repository: Read,
@@ -224,11 +317,12 @@ function checkDependabot(
   }
 }
 
-/** Read-only: seven `gh api` GET calls. Never throws for a failed read; the failed read is a FAIL line. */
+/** Read-only: eight `gh api` GET calls. Never throws for a failed read; the failed read is a FAIL line. */
 export function checkGithubSettings(
   repo: string,
   gh: GhRunner,
   manifest: SettingsManifest = EXPECTED_SETTINGS,
+  now: Date = new Date(),
 ): { ok: boolean; lines: string[] } {
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(repo))
     throw new Error(`Expected owner/repo, got ${JSON.stringify(repo)}`);
@@ -243,6 +337,7 @@ export function checkGithubSettings(
     hint: "actions must be pinned to a full commit SHA",
   });
   checkCodeScanning(lines, gh, base, manifest);
+  checkCodeScanningAnalysis(lines, gh, base, repoRead, manifest, now);
   checkSecretScanning(lines, repoRead, base, manifest);
   checkFlag(lines, gh, {
     name: "private vulnerability reporting",
