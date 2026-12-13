@@ -78,7 +78,7 @@ function EndButton({
     >
       <span className={`route__dot route__dot--${end}`} aria-hidden="true" />
       <span className="route__text">
-        <span className="route__label">{label}</span>
+        <span className="route__label">{label}</span>{" "}
         <span className={station === null ? "route__value route__value--empty" : "route__value"}>
           {value}
         </span>
