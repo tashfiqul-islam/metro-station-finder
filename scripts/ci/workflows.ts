@@ -15,16 +15,14 @@ export function lintWorkflows(
   directory: string,
   env: NodeJS.ProcessEnv = process.env,
 ): { ok: boolean; output: string } {
-  const shellcheck = spawnSync("shellcheck", ["--version"], {
-    encoding: "utf8",
-    env,
-    shell: false,
-  });
-  if (shellcheck.error || shellcheck.status !== 0)
-    return {
-      ok: false,
-      output: "shellcheck is not installed or does not run: run `mise install --locked`",
-    };
+  for (const tool of ["actionlint", "shellcheck", "zizmor"] as const) {
+    const probe = spawnSync(tool, ["--version"], { encoding: "utf8", env, shell: false });
+    if (probe.error || probe.status !== 0)
+      return {
+        ok: false,
+        output: `${tool} is not installed or does not run: run \`mise install --locked\``,
+      };
+  }
   const files = readdirSync(directory)
     .filter((name) => /\.ya?ml$/u.test(name))
     .map((name) => join(directory, name));

@@ -1,6 +1,6 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 
 import { lintWorkflows, workflowsMain } from "./workflows";
 
@@ -105,14 +105,33 @@ test("METRO-182 runs shellcheck on run scripts: an unquoted variable fails", asy
   expect(result.output).toContain("SC2086");
 }, 60000);
 
-test("METRO-182 fails visibly when shellcheck is not installed", async () => {
-  const empty = await mkdtemp(join(tmpdir(), "metro-workflows-nopath-"));
+test("METRO-182 fails visibly when shellcheck is not installed, even with actionlint and zizmor present", async () => {
+  const bin = await mkdtemp(join(tmpdir(), "metro-workflows-nopath-"));
   const directory = await mkdtemp(join(tmpdir(), "metro-workflows-noshellcheck-"));
+  try {
+    for (const tool of ["actionlint", "zizmor"]) {
+      const found = Bun.which(tool);
+      if (found === null) throw new Error(`${tool} is not on PATH`);
+      await copyFile(found, join(bin, basename(found)));
+    }
+    await writeFile(join(directory, "fixture.yml"), workflow({}));
+    const result = lintWorkflows(directory, { PATH: bin });
+    expect(result.ok).toBe(false);
+    expect(result.output).toContain("shellcheck is not installed");
+  } finally {
+    await rm(bin, { recursive: true, force: true });
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("METRO-182 fails visibly when actionlint is not installed", async () => {
+  const empty = await mkdtemp(join(tmpdir(), "metro-workflows-empty-path-"));
+  const directory = await mkdtemp(join(tmpdir(), "metro-workflows-noactionlint-"));
   try {
     await writeFile(join(directory, "fixture.yml"), workflow({}));
     const result = lintWorkflows(directory, { PATH: empty });
     expect(result.ok).toBe(false);
-    expect(result.output).toContain("shellcheck is not installed");
+    expect(result.output).toContain("actionlint is not installed");
   } finally {
     await rm(empty, { recursive: true, force: true });
     await rm(directory, { recursive: true, force: true });
