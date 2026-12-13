@@ -157,7 +157,9 @@ export async function emulateMedia(
   page: Page,
   media: Parameters<Page["emulateMedia"]>[0],
 ): Promise<void> {
-  await page.goto("/robots.txt");
+  // Firefox only: WebKit logs its built-in text-document stylesheet against the CSP for the visit, and it
+  // does not need it.
+  if (page.context().browser()?.browserType().name() === "firefox") await page.goto("/robots.txt");
   await page.emulateMedia(media);
 }
 
