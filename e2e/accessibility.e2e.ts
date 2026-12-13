@@ -130,6 +130,71 @@ test.describe("animations settle before axe (METRO-125)", () => {
     await animationsSettled(page);
     expect(await fadeState(page)).toBe("running");
   });
+
+  // planning#204: hosted WebKit can deliver no animation frame for over 5 s (planning#183). Axe reads computed
+  // styles, which need no frame, so the wait must not depend on `requestAnimationFrame`.
+  test.describe("with no animation frames (planning#204)", () => {
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript(() => {
+        window.requestAnimationFrame = () => 0;
+      });
+      await page.route("**/no-frames", (route) =>
+        route.fulfill({ contentType: "text/html", body: FADING }),
+      );
+      await page.goto("/no-frames");
+      expect(
+        await page.evaluate(
+          () =>
+            new Promise<string>((resolve) => {
+              requestAnimationFrame(() => {
+                resolve("frame");
+              });
+              setTimeout(() => {
+                resolve("no frame");
+              }, 200);
+            }),
+        ),
+      ).toBe("no frame");
+    });
+
+    test("planning#204 the wait still ends once a finite animation finishes", async ({ page }) => {
+      await fade(page, { duration: 1000, fill: "forwards" }, true);
+      expect(
+        await page.evaluate(() => {
+          const animation = document.getAnimations()[0];
+          animation?.play();
+          return animation?.playState;
+        }),
+      ).toBe("running");
+      await animationsSettled(page);
+      expect(await fadeState(page)).toBe("finished");
+    });
+
+    test("planning#204 the wait still times out while a finite animation runs", async ({
+      page,
+    }) => {
+      await fade(page, { duration: 60_000 });
+      try {
+        const failure = await animationsSettled(page).then(
+          () => null,
+          (error: unknown) => error,
+        );
+        const message = failure instanceof Error ? failure.message : "";
+        expect(message).toMatch(/^page\.waitForFunction: Timeout 5000ms exceeded\./u);
+        // The condition kept being checked with no frames: a frame-driven wait checks it once, then stalls.
+        const report: unknown = JSON.parse(message.slice(message.indexOf("{")));
+        const polls =
+          typeof report === "object" && report !== null && "polls" in report ? report.polls : 0;
+        expect(Number(polls)).toBeGreaterThan(1);
+        expect(await fadeState(page)).toBe("running");
+      } finally {
+        // The guard runs axe after the test: end the 60 s fade so its own wait settles.
+        await page.evaluate(() => {
+          for (const animation of document.getAnimations()) animation.finish();
+        });
+      }
+    });
+  });
 });
 
 test.describe("keyboard flow (METRO-41)", () => {
