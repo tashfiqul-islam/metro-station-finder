@@ -133,15 +133,19 @@ test("METRO-90 the smoke runs every Playwright project, in the build job or the 
 
 test("METRO-168 every project runs as Playwright shards 1/N to N/N, each exactly once", () => {
   expect(Object.fromEntries(smokeShards(quality))).toEqual({
-    chromium: ["1/3", "2/3", "3/3"],
-    firefox: ["1/3", "2/3", "3/3"],
-    webkit: ["1/4", "2/4", "3/4", "4/4"],
-    "mobile-chrome": ["1/2", "2/2"],
+    chromium: ["1/4", "2/4", "3/4", "4/4"],
+    firefox: ["1/4", "2/4", "3/4", "4/4"],
+    webkit: ["1/6", "2/6", "3/6", "4/6", "5/6", "6/6"],
+    "mobile-chrome": ["1/3", "2/3", "3/3"],
   });
   expect(job(quality, "build")["strategy"]).toEqual({
     "fail-fast": false,
-    matrix: { shard: ["1/3", "2/3", "3/3"] },
+    matrix: { shard: ["1/4", "2/4", "3/4", "4/4"] },
   });
+});
+
+test("planning#183 CI runs one Playwright worker per shard, so shards do not starve the browser", () => {
+  expect(config).toContain("  ...(onCi ? { workers: 1 } : {}),\n");
 });
 
 test("METRO-168 the shard check flags a missing, duplicated, malformed or uneven shard", () => {
@@ -149,20 +153,20 @@ test("METRO-168 the shard check flags a missing, duplicated, malformed or uneven
   const lost = cloneQuality();
   matrixInclude(lost).pop();
   expect(smokeProjectViolations(lost, config)).toEqual([
-    `${where} mobile-chrome shards 1/2 do not cover 1/2 to 2/2 once each`,
+    `${where} mobile-chrome shards 1/3, 2/3 do not cover 1/3 to 3/3 once each`,
   ]);
   const twice = cloneQuality();
   const include = matrixInclude(twice);
   include.push(structuredClone(include[0]));
   expect(smokeProjectViolations(twice, config)).toEqual([
-    `${where} firefox shards 1/3, 2/3, 3/3, 1/3 do not cover 1/3 to 3/3 once each`,
+    `${where} firefox shards 1/4, 2/4, 3/4, 4/4, 1/4 do not cover 1/4 to 4/4 once each`,
   ]);
   const uneven = cloneQuality();
   const first = matrixInclude(uneven)[0];
   if (!isRecord(first)) throw new Error("matrix entry is not an object");
   first["shard"] = "1/2";
   expect(smokeProjectViolations(uneven, config)).toEqual([
-    `${where} firefox shards 1/2, 2/3, 3/3 do not cover 1/2 to 2/2 once each`,
+    `${where} firefox shards 1/2, 2/4, 3/4, 4/4 do not cover 1/2 to 2/2 once each`,
   ]);
   for (const shard of [undefined, "0/2", "1-2", 1]) {
     const bad = cloneQuality();
@@ -237,11 +241,11 @@ test("METRO-128 the lab spec runs once per CI run, alone, in the Chromium job af
   const step = stepNamed(quality, "build", LAB_STEP);
   expect(textOf(step["run"])).toBe("bun run smoke -- --shuffle --vitals-lab");
   // Not a project `dependencies` entry: a failed Chromium shard would skip the lab spec. `!cancelled()` runs it anyway.
-  expect(step["if"]).toBe("${{ !cancelled() && matrix.shard == '1/3' }}");
+  expect(step["if"]).toBe("${{ !cancelled() && matrix.shard == '1/4' }}");
   const names = stepsOf(job(quality, "build")).map((entry) => entry["name"]);
   expect(names.indexOf(LAB_STEP)).toBe(names.indexOf("Run browser smoke tests") + 1);
-  // The three Chromium shards still cover every other test, and the lab step is not a smoke shard of its own.
-  expect(smokeShards(quality).get("chromium")).toEqual(["1/3", "2/3", "3/3"]);
+  // The four Chromium shards still cover every other test, and the lab step is not a smoke shard of its own.
+  expect(smokeShards(quality).get("chromium")).toEqual(["1/4", "2/4", "3/4", "4/4"]);
   expect(smokeShards(quality).has("vitals-lab")).toBe(false);
 });
 
