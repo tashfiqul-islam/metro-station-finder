@@ -60,12 +60,12 @@ let settleCalls = 0;
  * Axe reads the colours the page shows at that instant: mid-fade a notice's text is a pale blend and fails
  * contrast, which under load happened in about one run in five. A paused animation is not waited for (it would
  * never finish) and an infinite one (the loading shimmer) is not a state the page settles into. The condition is
- * polled on animation frames, so an animation created after the first look is covered; the wait is bounded and
- * never hangs.
+ * polled every 50 ms on a timer (planning#204: not on animation frames, which hosted WebKit can stop delivering),
+ * so an animation created after the first look is covered; the wait is bounded and never hangs.
  *
  * Diagnostics (METRO-183): every poll leaves a `performance.mark` under a per-call name (cleared once settled or
  * reported). On Playwright's timeout the error keeps the original timeout message first, then a JSON report of how
- * often the poll ran and its longest gap (polls that stop mean the browser stopped delivering frames, not that an
+ * often the poll ran and its longest gap (polls that stop mean the page stopped running its timers, not that an
  * animation is stuck) and every animation still running; the original error is its `cause`. The report is read with
  * its own 2 s bound. Any other error (a closed page, a destroyed context) is rethrown unchanged.
  */
@@ -87,7 +87,9 @@ export async function animationsSettled(page: Page): Promise<void> {
         return settled;
       },
       mark,
-      { timeout: 5000 },
+      // A timer, not animation frames: hosted WebKit can deliver no frame for over 5 s (planning#204), and the
+      // condition reads computed timing, which needs no frame.
+      { timeout: 5000, polling: 50 },
     );
   } catch (error) {
     if (!(error instanceof errors.TimeoutError)) throw error;
