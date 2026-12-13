@@ -352,7 +352,15 @@ test.describe("user preferences", () => {
       // The full name shows from 768 px; on phones only "Metro" (the link's name always holds the full name).
       if (wide) await expect(home.locator(".brand__name-b")).toBeVisible();
       else await expect(home.locator(".brand__name-b")).toBeHidden();
-      expect(await page.evaluate(() => document.querySelectorAll("a[href='/']").length)).toBe(1);
+      // The brand is the one Home link. Since planning#193 the section nav is drawn (two tabs), and its Nearby tab
+      // is the only other link to "/": a section link, not a Home link (the one-route state is unit-tested in
+      // AppRoutes.tabs.test.tsx).
+      const toRoot = await page.evaluate(() =>
+        [...document.querySelectorAll("a[href='/']")].map((link) =>
+          link.closest("nav") === null ? "outside nav" : (link.textContent ?? "").trim(),
+        ),
+      );
+      expect(toRoot.toSorted()).toEqual(["Nearby", "outside nav"]);
     });
   }
 
@@ -420,7 +428,7 @@ test.describe("user preferences", () => {
   test.describe("below 768 px", () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-    test("METRO-105 with no section nav the sheet sits at the bottom edge; a drawn nav reserves its room", async ({
+    test("METRO-105 the drawn section nav reserves its room under the sheet; without one the sheet sits at the bottom edge", async ({
       page,
     }) => {
       await open(page);
@@ -428,12 +436,16 @@ test.describe("user preferences", () => {
         const box = await page.locator(".panel").boundingBox();
         return Math.round((box?.y ?? 0) + (box?.height ?? 0));
       };
-      // No safe-area inset in this emulation: the sheet keeps only the 8 px side gap under it.
-      expect(await bottomEdge()).toBe(844 - 8);
-      await expect(page.locator(".app")).toHaveClass("app app--plain");
-      // What AppShell does when a SectionNav is rendered: the class is absent and the 84 px is reserved.
-      await page.locator(".app").evaluate((node) => node.classList.remove("app--plain"));
+      // planning#193: two routes have a tab, so AppShell renders the SectionNav and omits `app--plain`; the
+      // tab bar and its gap reserve 84 px under the sheet.
+      await expect(page.getByRole("navigation", { name: "Sections" })).toBeVisible();
+      await expect(page.locator(".app")).toHaveClass("app");
       await expect.poll(bottomEdge).toBe(844 - 84);
+      // What AppShell does with one route (unit-tested in AppRoutes.tabs.test.tsx and AppShell.test.tsx): the
+      // class is present, and with no safe-area inset in this emulation the sheet keeps only its 8 px gap.
+      await page.locator(".app").evaluate((node) => node.classList.add("app--plain"));
+      await expect.poll(bottomEdge).toBe(844 - 8);
+      await page.locator(".app").evaluate((node) => node.classList.remove("app--plain"));
       // Full height keeps the top edge 64 px below the screen top in both cases.
       await page.locator(".app").evaluate((node) => node.setAttribute("data-snap", "full"));
       await expect
@@ -443,6 +455,7 @@ test.describe("user preferences", () => {
       await expect
         .poll(async () => Math.round((await page.locator(".panel").boundingBox())?.y ?? 0))
         .toBe(64);
+      await page.locator(".app").evaluate((node) => node.classList.remove("app--plain"));
     });
 
     test("METRO-105 the sheet is a bottom sheet at half height with a 44 px handle row", async ({

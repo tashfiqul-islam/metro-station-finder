@@ -12,7 +12,11 @@ import { installMapsStub, searchForPlace } from "./maps-stub";
 const MAP_NAME = "Schematic map of MRT Line 6";
 // The map frame at peek is the viewport height minus 64 (top) and minus the 262 px peek, the 8 px reserve and the 8 px
 // gap under it: 652 - 342 = 310 px, the frame the 640 px viewport gave when peek was 250 (640 - 330). With 640 it is
-// 298, below the 300 px the zoom test needs, so the 320 px viewport is 652 px tall (METRO-157, peek 262).
+// 298, below the 300 px the zoom test needed, so the 320 px viewport is 652 px tall (METRO-157, peek 262).
+// planning#193: the section nav is drawn, so the reserve under the sheet is the handoff's tab bar and its gap
+// (`--tabbar-h` 64 + 20, tokens.css `--sheet-reserve`) instead of 8: the frame at peek is
+// height - (64 + 262 + 84 + 8), 234 px at 320 x 652 and 426 px at 390 x 844.
+const peekFrame = (height: number): number => height - (64 + 262 + 64 + 20 + 8);
 const SIZES = [
   { name: "320 px", width: 320, height: 652 },
   { name: "390 px", width: 390, height: 844 },
@@ -236,9 +240,11 @@ for (const size of SIZES) {
   }) => {
     const map = await open(page, size);
     await setSnap(page, "peek");
+    // The sheet has settled at peek: the frame has the whole height the handoff layout leaves above it (at half it
+    // is far smaller: 118 px at 320 x 652).
     await expect
-      .poll(() => map.evaluate((node) => node.getBoundingClientRect().height))
-      .toBeGreaterThan(300);
+      .poll(() => map.evaluate((node) => Math.round(node.getBoundingClientRect().height)))
+      .toBeGreaterThanOrEqual(peekFrame(size.height));
     await page.getByRole("button", { name: "Zoom in", exact: true }).click();
     const zoomed = await map.getAttribute("viewBox");
     expect(zoomed).not.toBe("100 70 470 880");

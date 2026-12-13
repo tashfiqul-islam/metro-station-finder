@@ -3,6 +3,7 @@ import type { StationId } from "@metro/core";
 
 import type { IconShapes } from "./icons/Icon";
 import { locate } from "./icons/shapes/locate";
+import { settings } from "./icons/shapes/settings";
 import { ticket } from "./icons/shapes/ticket";
 import type { FeatureLoader } from "./lazy-feature";
 import { routePath } from "./navigation";
@@ -130,6 +131,13 @@ export const routes: RouteTable = [
     nav: { label: "Fare", icon: ticket },
     params: { from: stationParam, to: stationParam },
     load: () => import("./features/fare/FareScreen"),
+  }),
+  defineRoute({
+    path: "/settings",
+    title: "Settings",
+    nav: { label: "Settings", icon: settings },
+    params: {},
+    load: () => import("./features/settings/SettingsScreen"),
   }),
 ];
 

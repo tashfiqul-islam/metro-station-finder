@@ -147,11 +147,11 @@ test("METRO-163 requests of one search share a token; the next search after a se
 });
 
 test("METRO-163 choosing asks for the location only, once, and returns plain numbers", async () => {
-  const target = place(23.8123, 90.4123);
+  const target = place(23.81, 90.41);
   const { api } = fakeApi([prediction("p1", "Sample Place A", target)]);
   const search = createPlaceSearch(api);
   const [first] = await search.suggest("sam");
-  await expect(search.choose(must(first))).resolves.toEqual({ lat: 23.8123, lng: 90.4123 });
+  await expect(search.choose(must(first))).resolves.toEqual({ lat: 23.81, lng: 90.41 });
   expect(target.fetchFields).toHaveBeenCalledExactlyOnceWith({ fields: ["location"] });
   expect(PLACE_FIELDS).toEqual(["location"]);
 });

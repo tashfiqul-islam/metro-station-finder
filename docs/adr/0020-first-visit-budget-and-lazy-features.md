@@ -6,8 +6,6 @@
 
 > Partly superseded by [ADR-0023](0023-bundle-budget-model.md) (METRO-116, 2026-11-09): the first-visit limit is split into JS (250,000 / 80,000, unchanged) and CSS, and the all-files ceiling is replaced by per-screen limits and a shared lazy allowance, with unclassified chunks failing. Wherever the text below speaks of the ceiling, read ADR-0023. The first-visit set, the manifest rules and `lazyFeature` stand.
 
-> Amendment 2026-12-14 (planning#190, CTO decision of 2026-12-13): Route and fare is a lazy screen with its own `fare` bucket (56,700 / 18,800, its measured 43,612 / 14,428 plus 30 percent) and the total lazy ceiling of [ADR-0029](0029-bundle-budget-model-v2.md) rises from 147,000 / 45,000 to 168,600 / 54,300, by the measured need only (125,045 / 41,552 to 146,618 / 50,762, rounded up to the next hundred); no first-visit limit changes.
-
 ## Context
 
 The bundle gate summed every JS and CSS file against 250,000 bytes raw and 80,000 gzip (METRO-12). After METRO-44 part B the build was 248,941 / 79,213, so the next feature of any size would fail, and a lazy chunk could not help because it counted the same as the entry. The budget exists to bound how much a first visit must download and parse, not how many files a product has. Part C added an entry-chunk check, then the orchestrator equalised it to the totals as an interim step ([ADR-0019](0019-telemetry-endpoint.md), [METRO-44c evidence](../evidence/metro-44c.md)), which left it inert.
@@ -49,3 +47,11 @@ We will apply the existing limits, 250,000 raw and 80,000 gzip, to the first-vis
 - `scripts/gates/bundle-budget.test.ts` (Bun, 100 percent): first-visit over, ceiling over, a lazy chunk that leaves the first visit unchanged, manifest missing, garbage, no entry and missing file, transitive imports and shared chunks counted once, cycles, lazy CSS excluded, a dynamic import inside a static chunk, per-file gzip and ordering. `scripts/gates/gates.test.ts` runs `scripts/gates/bundle.ts` on built fixtures.
 - `apps/web/src/lazy-feature.test.tsx` and `apps/web/src/vitals.test.ts` (Vitest, 100 percent): pending then content, failure copy without the error text, the reload button (no second import), focus and roles; no load before the scheduler runs, failures swallowed without a log.
 - `e2e/vitals.e2e.ts` and `e2e/web-vitals-lab.e2e.ts`: beacons still arrive and the lab LCP and CLS stay under their limits.
+
+## Amendment 2026-12-14 (planning#193)
+
+- The Settings screen adds a `settings` bucket (29,100 raw / 9,300 gzip) and raises the total lazy ceiling (ADR-0029) by its measured need, from 147,000 / 45,000 to 159,700 / 49,400 (`scripts/gates/bundle-budget.ts`); no first-visit limit moves.
+
+## Amendment 2026-12-14 (planning#190)
+
+- Route and fare adds a `fare` bucket (56,700 raw / 18,800 gzip, its measured 43,612 / 14,428 plus 30 percent) and raises the total lazy ceiling (ADR-0029) by its measured growth (137,810 / 45,983 at ba3c4c9 to 159,451 / 54,772), rounded up to the next hundred, from 159,700 / 49,400 to 181,400 / 58,200 (`scripts/gates/bundle-budget.ts`); no first-visit limit moves.

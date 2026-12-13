@@ -2,10 +2,30 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import type { TransitionHost } from "./reveal";
-import { THEME_KEY } from "./theme";
+import { THEME_KEY, applyPreference, savePreference } from "./theme";
 import { ThemeToggle } from "./ThemeToggle";
 
 type StartViewTransition = NonNullable<TransitionHost["startViewTransition"]>;
+
+/**
+ * Full storage: reads give `saved`, every write throws. The page reaches it through the `localStorage` getter (a spy
+ * on `Storage.prototype.setItem` does not reach happy-dom's store, so it would prove nothing).
+ */
+function fullStorage(saved: Record<string, string> = {}) {
+  const setItem = vi.fn<Storage["setItem"]>(() => {
+    throw new DOMException("full", "QuotaExceededError");
+  });
+  const store: Storage = {
+    length: 0,
+    key: () => null,
+    clear: () => {},
+    getItem: (key) => saved[key] ?? null,
+    setItem,
+    removeItem: () => {},
+  };
+  const getter = vi.spyOn(window, "localStorage", "get").mockReturnValue(store);
+  return { setItem, restore: () => getter.mockRestore() };
+}
 
 beforeAll(() => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
@@ -256,4 +276,153 @@ test("METRO-133 a press after a remote change to Dark goes to System, not past t
   expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
   expect(localStorage.getItem(THEME_KEY)).toBe("system");
   expect(screen.getByRole("button", { name: "Theme: System. Switch to Light" })).toBeTruthy();
+});
+
+/** A choice made elsewhere on this page (the Settings screen): applied and saved, no storage event. */
+async function chooseHere(theme: "system" | "light" | "dark"): Promise<void> {
+  await act(async () => {
+    applyPreference(theme, document.documentElement);
+    savePreference(theme);
+  });
+}
+
+test("planning#193 AC1 a theme chosen elsewhere on this page renames the button without a reload", async () => {
+  render(<ThemeToggle />);
+  await chooseHere("dark");
+  expect(screen.getByRole("button", { name: "Theme: Dark. Switch to System" })).toBeTruthy();
+  await chooseHere("light");
+  expect(screen.getByRole("button", { name: "Theme: Light. Switch to Dark" })).toBeTruthy();
+});
+
+test("planning#193 a press after a same-page change to Dark goes to System, not past the stale value", async () => {
+  render(<ThemeToggle />);
+  await chooseHere("dark");
+  await press("Theme: Dark. Switch to System");
+  expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
+  expect(localStorage.getItem(THEME_KEY)).toBe("system");
+});
+
+test("planning#193 a reveal applying an earlier press does not pull later presses back", async () => {
+  const animate = vi.fn<HTMLElement["animate"]>();
+  Reflect.set(document.documentElement, "animate", animate);
+  const updates: (() => void)[] = [];
+  const startViewTransition = vi.fn<StartViewTransition>((update) => {
+    updates.push(update);
+    return { ready: Promise.resolve(), finished: Promise.resolve() };
+  });
+  Object.defineProperty(document, "startViewTransition", {
+    configurable: true,
+    value: startViewTransition,
+  });
+  try {
+    render(<ThemeToggle />);
+    const button = screen.getByRole("button", { name: "Theme: System. Switch to Light" });
+    await act(async () => {
+      button.click();
+      button.click();
+    });
+    await vi.waitFor(() => {
+      expect(updates).toHaveLength(2);
+    });
+    // The first reveal applies Light while Dark is still pending: a third press must still go Dark to System.
+    await act(async () => {
+      updates[0]?.();
+    });
+    await act(async () => {
+      button.click();
+    });
+    await vi.waitFor(() => {
+      expect(updates).toHaveLength(3);
+    });
+    await act(async () => {
+      updates[1]?.();
+      updates[2]?.();
+    });
+    expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
+    expect(localStorage.getItem(THEME_KEY)).toBe("system");
+  } finally {
+    Reflect.deleteProperty(document, "startViewTransition");
+    Reflect.deleteProperty(document.documentElement, "animate");
+  }
+});
+
+test("planning#193 after unmount a same-page change no longer reaches the button", async () => {
+  const { unmount } = render(<ThemeToggle />);
+  unmount();
+  await chooseHere("dark");
+  expect(screen.queryByRole("button")).toBeNull();
+});
+
+test("planning#193 a Settings choice made while a header reveal is pending wins: the late reveal applies nothing", async () => {
+  const animate = vi.fn<HTMLElement["animate"]>();
+  Reflect.set(document.documentElement, "animate", animate);
+  const updates: (() => void)[] = [];
+  const startViewTransition = vi.fn<StartViewTransition>((update) => {
+    updates.push(update);
+    return { ready: Promise.resolve(), finished: Promise.resolve() };
+  });
+  Object.defineProperty(document, "startViewTransition", {
+    configurable: true,
+    value: startViewTransition,
+  });
+  try {
+    render(<ThemeToggle />);
+    await press("Theme: System. Switch to Light");
+    await vi.waitFor(() => {
+      expect(updates).toHaveLength(1);
+    });
+    await chooseHere("dark");
+    await act(async () => {
+      updates[0]?.();
+    });
+    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+    expect(localStorage.getItem(THEME_KEY)).toBe("dark");
+    expect(screen.getByRole("button", { name: "Theme: Dark. Switch to System" })).toBeTruthy();
+  } finally {
+    Reflect.deleteProperty(document, "startViewTransition");
+    Reflect.deleteProperty(document.documentElement, "animate");
+  }
+});
+
+test("planning#193 with blocked storage a pageshow restore keeps this visit's choice", async () => {
+  const blocked = vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+    throw new DOMException("blocked", "SecurityError");
+  });
+  try {
+    render(<ThemeToggle />);
+    await press("Theme: System. Switch to Light");
+    await act(async () => {
+      window.dispatchEvent(new Event("pageshow"));
+    });
+    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+    expect(screen.getByRole("button", { name: "Theme: Light. Switch to Dark" })).toBeTruthy();
+  } finally {
+    blocked.mockRestore();
+  }
+  // Storage works again: a save that sticks hands the truth back to storage.
+  await press("Theme: Light. Switch to Dark");
+  localStorage.setItem(THEME_KEY, "system");
+  await act(async () => {
+    window.dispatchEvent(new Event("pageshow"));
+  });
+  expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
+});
+
+test("planning#193 with full storage a pageshow restore keeps this visit's choice, not the older saved one", async () => {
+  document.documentElement.setAttribute("data-theme", "dark");
+  const full = fullStorage({ "msf:v1:theme": "dark" });
+  try {
+    render(<ThemeToggle />);
+    await press("Theme: Dark. Switch to System");
+    await act(async () => {
+      window.dispatchEvent(new Event("pageshow"));
+    });
+    expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
+    expect(screen.getByRole("button", { name: "Theme: System. Switch to Light" })).toBeTruthy();
+    expect(full.setItem).toHaveBeenCalledWith(THEME_KEY, "system");
+  } finally {
+    full.restore();
+  }
+  // Leave the module's memory clear for the next test: a save that sticks.
+  await press("Theme: System. Switch to Light");
 });

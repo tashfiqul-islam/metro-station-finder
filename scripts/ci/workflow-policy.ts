@@ -520,6 +520,49 @@ export function vitalsLabViolations(workflow: ParsedWorkflow, configText: string
   return found;
 }
 
+/** planning#203: the `smoke` matrix (Firefox, WebKit, mobile-chrome) is off on pull requests and on for every other event. */
+export const BROWSER_TIER_IF =
+  "${{ needs.changes.outputs.docs_only != 'true' && github.event_name != 'pull_request' }}";
+
+function stringValues(value: unknown): string[] {
+  return isRecord(value)
+    ? Object.values(value).filter((entry): entry is string => typeof entry === "string")
+    : [];
+}
+
+/**
+ * planning#203: a pull request runs Chromium only (the `build` job); the other browsers run in the `smoke` matrix on
+ * push and `workflow_dispatch`. The matrix job has exactly `BROWSER_TIER_IF`, the workflow still has all three
+ * triggers, and no other job runs a non-Chromium Playwright project or installs another browser. `Quality gates`
+ * (`ci-results.ts`) fails a skipped `smoke` on any event but `pull_request`; the projects and shards stay checked by
+ * `smokeProjectViolations`.
+ */
+export function browserTierViolations(workflow: ParsedWorkflow): string[] {
+  const found: string[] = [];
+  const triggers = triggersOf(workflow.doc);
+  for (const trigger of ["pull_request", "push", "workflow_dispatch"])
+    if (!triggers.includes(trigger))
+      found.push(`${workflow.file}: the workflow does not run on ${trigger}`);
+  if (workflow.jobs["smoke"]?.["if"] !== BROWSER_TIER_IF)
+    found.push(`${workflow.file}: job smoke must have if: ${BROWSER_TIER_IF}`);
+  for (const [id, job] of Object.entries(workflow.jobs)) {
+    if (id === "smoke") continue;
+    for (const step of stepsOf(job)) {
+      const run = typeof step["run"] === "string" ? step["run"] : "";
+      // Every string a step passes (run, env, with), so a project set through an env value is seen too.
+      const text = [run, ...stringValues(step["env"]), ...stringValues(step["with"])].join("\n");
+      const where = `${workflow.file}: job ${id} step ${String(step["name"])}`;
+      if (
+        [...text.matchAll(/--project(?:=|\s+)["']?([^\s"']+)/gu)].some((m) => m[1] !== "chromium")
+      )
+        found.push(`${where} runs a non-Chromium Playwright project`);
+      if (/playwright\s+install\b[^\n]*\b(?:firefox|webkit)\b/u.test(run))
+        found.push(`${where} installs a non-Chromium browser`);
+    }
+  }
+  return found;
+}
+
 function isDisabled(condition: unknown): boolean {
   if (condition === false) return true;
   if (typeof condition !== "string") return false;

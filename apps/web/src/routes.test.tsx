@@ -12,8 +12,9 @@ const table: RouteTable = [
   defineRoute({ path: "/line", title: "Line", params: {}, load }),
 ];
 
-test("METRO-159 the app's route table has Nearby at the root, then Route and fare (planning#190)", () => {
-  expect(routes.map(({ path }) => path)).toEqual(["/", "/fare"]);
+test("METRO-159 the app's route table has Nearby at the root, then Route and fare (planning#190) and Settings (planning#193)", () => {
+  expect(routes.map(({ path }) => path)).toEqual(["/", "/fare", "/settings"]);
+  expect(routes.map(({ nav }) => nav?.label)).toEqual(["Nearby", "Fare", "Settings"]);
 });
 
 test("METRO-159 a path picks its own route, with or without a trailing slash", () => {
@@ -78,7 +79,11 @@ test("METRO-169 a defined route accepts only its own query and hands its screen 
 });
 
 test("METRO-169 the app's routes each have a title; Nearby's is the page's first title", () => {
-  expect(routes.map(({ title }) => title)).toEqual(["Nearest Metro station", "Route and fare"]);
+  expect(routes.map(({ title }) => title)).toEqual([
+    "Nearest Metro station",
+    "Route and fare",
+    "Settings",
+  ]);
   expect(routes[0].accepts("")).toBe(true);
   expect(routes[0].accepts("?from=pallabi")).toBe(false);
 });
