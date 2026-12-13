@@ -5,5 +5,5 @@
     "lib": ["ES2025", "ESNext.Disposable"],
     "types": ["@cloudflare/vitest-plugin/types"]
   },
-  "include": ["src/**/*.test.ts", "worker-configuration.d.ts", "raw-modules.d.ts"]
+  "include": ["src/**/*.test.ts", "worker-configuration.d.ts"]
 }

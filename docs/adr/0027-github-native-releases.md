@@ -49,7 +49,7 @@ This supersedes [ADR-0007](0007-release-sync.md) and amends [ADR-0008](0008-defa
 
 ## Confirmation
 
-- `scripts/policy/no-plane.test.ts`: fails when a workflow, script or tool configuration names `PLANE_`, or when the cutover runbook names Plane, `release-sync` or `release-draft`.
+- `scripts/policy/no-plane.test.ts`: fails when a workflow, script or tool configuration names `PLANE_`.
 - `scripts/release/production-workflow.test.ts`: fails when the tag deploy workflow has any job besides `deploy`, dispatches a workflow or asks for `actions: write`.
-- `scripts/release/cutover-preflight.test.ts`: the tag rule and the preflight. `scripts/release/cutover-plan.test.ts` and `scripts/gates/links.test.ts` also read the runbook.
+- `scripts/release/cutover-preflight.test.ts`: the tag rule and the preflight. `bun run links:check` checks the runbook's links.
 - Who may write releases and the notes content are `None (policy)`.

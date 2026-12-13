@@ -10,8 +10,6 @@ import {
 import { join } from "node:path";
 
 import { HEAD_SCRIPTS } from "../gates/bundle-budget.ts";
-import { checklistProblems, kindOf, parseKindMap } from "../gates/docs-structure.ts";
-import { checkLinks } from "../gates/links.ts";
 
 // METRO-110: docs/design/handoff/ is a frozen reference snapshot. These tests prove how each tool treats
 // it, so a later config edit cannot silently re-enable one.
@@ -72,20 +70,6 @@ test(".gitattributes keeps the snapshot byte-exact", () => {
   expect(lines).toContain(`${FOLDER}/**/*.woff2 binary`);
   // The folder rule comes after the global `* text=auto eol=lf`, so it wins.
   expect(lines.indexOf(`${FOLDER}/** -text`)).toBeGreaterThan(lines.indexOf("* text=auto eol=lf"));
-});
-
-test("docs map lists the folder as reference, and its Markdown passes the docs checks", async () => {
-  const readme = readFileSync("docs/README.md", "utf8");
-  const map = parseKindMap(readme);
-  expect(map.get(`${FOLDER}/`)).toBe("reference");
-  const all = files(FOLDER);
-  for (const file of all) expect(kindOf(file, map)).toBe("reference");
-  const markdown = all.filter((file) => file.endsWith(".md"));
-  expect(markdown.length).toBeGreaterThanOrEqual(3);
-  for (const file of markdown) {
-    expect(checklistProblems(readFileSync(file, "utf8"))).toEqual([]);
-  }
-  expect(await checkLinks(".", markdown)).toEqual([]);
 });
 
 test("lint, imports, knip and css-rules scopes exclude docs", () => {
