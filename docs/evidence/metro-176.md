@@ -14,7 +14,7 @@ Narrow [ADR-0016](../adr/0016-test-runner.md) stage 4: move the `packages/core` 
 ## What changed
 
 - Root `vitest.config.ts`: two inline node projects (`core`, `contracts`, each spreading `sharedTestOptions`), `packages/*/src/**/*.ts` added to `coverage.include`, the test-file exclude widened to `{apps,packages}/*/src/**/*.test.{ts,tsx}`. The thresholds are unchanged (perFile, 100 on all four metrics).
-- The 12 test files import `describe`, `expect` and `test` from `vitest`; nothing else in them changed, so no assertion was weakened or removed.
+- The 12 test files (13 after merging METRO-169, whose `station-ids.test.ts` was ported the same way) import `describe`, `expect` and `test` from `vitest`; nothing else in them changed, so no assertion was weakened or removed.
 - `bunfig.toml` ignores `packages/core/**` and `packages/contracts/**`; `tsconfig.test.json` no longer includes package tests; new `tsconfig.package-test.json` (ten projects in `tsc -b`); `.oxlintrc.json` bans `vitest` imports only under `scripts/`.
 - `scripts/gates/coverage-scope.ts` reads only `coverage/vitest/lcov.info`: Bun no longer runs product source. The core barrel `packages/core/src/index.ts` joins `fare-matrix.ts` as an exemption (istanbul counts no statement for `export ... from`, so it never appears in the report); a test fails if the barrel holds anything but re-export lines.
 - New `scripts/policy/vitest-coverage.test.ts`; updated `configuration.test.ts`, `coverage-scope.test.ts`, `test-hygiene.test.ts`, `tsc-build.test.ts`.
@@ -39,4 +39,6 @@ Narrow [ADR-0016](../adr/0016-test-runner.md) stage 4: move the `packages/core` 
 
 Baseline: the `Checks` job of the nine most recent successful `Quality` runs on `feature/metro-rebuild` before this change (run IDs 49068051231 down to 43987622674; `gh run view --json jobs`): 78, 67, 85, 80, 100, 82, 79, 93 and 76 s; median 80 s. Repo-verified.
 
-After: see the pull request (one hosted run is not a median). Filled in below once the hosted run has finished.
+After: pull request 173, `Quality` run 49072607546 on head `20720db` (all jobs green): `Checks` 72 s (05:38:22 to 05:39:34 UTC). That is 8 s under the baseline median and inside its range, so the change is not measurable from one run (Repo-verified, `gh run view --json jobs`; not a median). Locally `vitest run --coverage` takes 9 to 12 s for the 83 files; Bun lost the package test files from its suite.
+
+An earlier run of this branch (run 49070273333) stopped at lint in 18 s because the integration branch had gained a Bun-style `packages/core/src/stations/station-ids.test.ts`; merging the base and porting that file fixed it. One run (49071959589) failed in `Smoke webkit 3/4`, `offline-shell.e2e.ts` METRO-106 "a second tab ... offered the reload" (`shellReady` saw "no controller" for 20 s); the rerun on the next commit passed. That file and the code under test are not touched by this change (Unverified whether it is a known flake).
