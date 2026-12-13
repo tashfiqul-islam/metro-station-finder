@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { axeBuilder, emulateMedia, expect, test } from "./fixtures";
+import { axeBuilder, emulateMedia, expect, mediaMatches, test } from "./fixtures";
 import { installMapsStub, searchForPlace } from "./maps-stub";
 
 /**
@@ -277,8 +277,9 @@ for (const size of [
   test(`METRO-115 Windows contrast themes at ${size.name}: the line and the selected station use system colours and stay visible`, async ({
     page,
   }) => {
-    await page.emulateMedia({ forcedColors: "active" });
+    await emulateMedia(page, { forcedColors: "active" });
     await open(page, size);
+    expect(await mediaMatches(page, "(forced-colors: active)")).toBe(true);
     await searchForPlace(page, "motijheel");
     await expect(page.locator("svg.map circle.map__pin--hl")).toBeVisible();
     const style = (selector: string, properties: readonly string[]) =>
@@ -392,8 +393,9 @@ for (const size of SIZES) {
 test("METRO-115 under reduced motion the full sheet hides the map at once: no transition delay", async ({
   page,
 }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
+  await emulateMedia(page, { reducedMotion: "reduce" });
   const map = await open(page, { width: 390, height: 844 });
+  expect(await mediaMatches(page, "(prefers-reduced-motion: reduce)")).toBe(true);
   await setSnap(page, "full");
   await expect(map).toBeHidden();
   const delay = await page

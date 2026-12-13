@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import type { Locator, Page } from "@playwright/test";
 
-import { axeBuilder, expect, test } from "./fixtures";
+import { axeBuilder, emulateMedia, expect, mediaMatches, test } from "./fixtures";
 import { linksAreTabbable } from "./keyboard";
 import { installMapsStub } from "./maps-stub";
 import type { MapsStub } from "./maps-stub";
@@ -359,8 +359,9 @@ test.describe("station picker", () => {
   }
 
   test("METRO-112 reduced motion: the popup does not animate", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
+    await emulateMedia(page, { reducedMotion: "reduce" });
     await open(page);
+    expect(await mediaMatches(page, "(prefers-reduced-motion: reduce)")).toBe(true);
     await combo(page).fill("mir");
     const name = await popup(page).evaluate((node) => getComputedStyle(node).animationName);
     expect(name).toBe("none");
@@ -369,8 +370,9 @@ test.describe("station picker", () => {
   test("METRO-112 motion allowed: the popup animation exists (the control for the reduced-motion test)", async ({
     page,
   }) => {
-    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await emulateMedia(page, { reducedMotion: "no-preference" });
     await open(page);
+    expect(await mediaMatches(page, "(prefers-reduced-motion: no-preference)")).toBe(true);
     await combo(page).fill("mir");
     const name = await popup(page).evaluate((node) => getComputedStyle(node).animationName);
     expect(name).not.toBe("none");

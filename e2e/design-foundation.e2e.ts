@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { axeBuilder, emulateMedia, expect, test } from "./fixtures";
+import { axeBuilder, emulateMedia, expect, mediaMatches, test } from "./fixtures";
 import { installMapsStub } from "./maps-stub";
 
 /**
@@ -223,8 +223,9 @@ const seconds = (value: string): number[] =>
 
 test.describe("user preferences", () => {
   test("METRO-105 reduced motion stops transitions and animations", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
+    await emulateMedia(page, { reducedMotion: "reduce" });
     await open(page);
+    expect(await mediaMatches(page, "(prefers-reduced-motion: reduce)")).toBe(true);
     const durations = {
       panel: seconds(
         await page.locator(".panel").evaluate((n) => getComputedStyle(n).transitionDuration),
@@ -240,8 +241,9 @@ test.describe("user preferences", () => {
   test("METRO-105 without the preference the panel and button keep their transitions", async ({
     page,
   }) => {
-    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await emulateMedia(page, { reducedMotion: "no-preference" });
     await open(page);
+    expect(await mediaMatches(page, "(prefers-reduced-motion: no-preference)")).toBe(true);
     const duration = await page
       .locator(".icon-btn")
       .evaluate((node) => Number.parseFloat(getComputedStyle(node).transitionDuration));
@@ -253,7 +255,7 @@ test.describe("user preferences", () => {
     browserName,
   }) => {
     test.skip(browserName === "webkit", "WebKit does not emulate forced colours");
-    await page.emulateMedia({ forcedColors: "active" });
+    await emulateMedia(page, { forcedColors: "active" });
     await open(page);
     expect(await page.evaluate(() => matchMedia("(forced-colors: active)").matches)).toBe(true);
     const button = page.locator("button.locate");
@@ -358,8 +360,9 @@ test.describe("user preferences", () => {
   }
 
   test("METRO-105 the mark animates on load with the handoff timings", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await emulateMedia(page, { reducedMotion: "no-preference" });
     await open(page);
+    expect(await mediaMatches(page, "(prefers-reduced-motion: no-preference)")).toBe(true);
     const timing = (selector: string) =>
       page
         .locator(selector)
@@ -374,8 +377,9 @@ test.describe("user preferences", () => {
   });
 
   test("METRO-105 under reduced motion the mark is still, fully drawn", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
+    await emulateMedia(page, { reducedMotion: "reduce" });
     await open(page);
+    expect(await mediaMatches(page, "(prefers-reduced-motion: reduce)")).toBe(true);
     for (const selector of [".mark-anim-line", ".mark-anim-station", ".mark-anim-ping"]) {
       const style = await page
         .locator(selector)

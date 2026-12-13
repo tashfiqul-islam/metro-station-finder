@@ -163,4 +163,9 @@ export async function emulateMedia(
   await page.emulateMedia(media);
 }
 
+/** Whether a media query matches in the page now: the proof that an emulation took (and was not lost, see above). */
+export function mediaMatches(page: Page, query: string): Promise<boolean> {
+  return page.evaluate((q) => matchMedia(q).matches, query);
+}
+
 export { expect };
