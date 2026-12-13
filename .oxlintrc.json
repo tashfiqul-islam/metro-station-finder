@@ -99,17 +99,17 @@
             "paths": [
               {
                 "name": "vitest",
-                "message": "Package production code does not import the test runner."
+                "message": "Production code (src/) does not import the test runner."
               },
               {
                 "name": "bun:test",
-                "message": "Package production code does not import the test runner."
+                "message": "Production code (src/) does not import the test runner."
               }
             ],
             "patterns": [
               {
                 "group": ["vitest/*", "@vitest/*"],
-                "message": "Package production code does not import the test runner."
+                "message": "Production code (src/) does not import the test runner."
               }
             ]
           }
@@ -134,7 +134,7 @@
         "eslint/no-console": "off",
         "eslint/no-await-in-loop": "off",
         // METRO-50 test hygiene. Oxlint's jest rules recognise only Jest/Vitest imports, so a file that imports
-        // from "bun:test" is invisible to every jest/* rule (Repo-verified: oxlint 1.90.0; upstream oxc#23290).
+        // from "bun:test" is invisible to every jest/* rule (Repo-verified through oxlint 1.97.0; upstream oxc#23290).
         // Tests therefore use Bun's injected globals (typed by bun-types/test-globals) and this ban keeps it so.
         "eslint/no-restricted-imports": [
           "error",
