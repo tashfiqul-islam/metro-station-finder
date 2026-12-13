@@ -359,13 +359,14 @@ test("METRO-189 a mock typed with its real function type passes", async () => {
   expect(result.exitCode).toBe(0);
 });
 
-test("METRO-189 the plugin does not reach Bun-owned scripts/ tests", async () => {
-  const result = await lintFixture(
-    `test("calls the mock", () => {\n  const spy = vi.fn();\n  spy();\n  expect(spy).toHaveBeenCalledWith();\n});\n`,
-    "scripts/fixture.test.ts",
-  );
-  expect(result.output).not.toContain("require-mock-type-parameters");
-});
+test("METRO-189 the plugin does not reach Bun-owned scripts/ tests: the same untyped mock is flagged under apps/ and not under scripts/", async () => {
+  const flagged = await lintFixture(UNTYPED_MOCK, "apps/web/src/fixture.test.ts");
+  expect(flagged.output).toContain("vitest(require-mock-type-parameters)");
+  // The import of "vitest" is itself banned under scripts/, so the run fails; only this rule's id must be absent.
+  const bun = await lintFixture(UNTYPED_MOCK, "scripts/fixture.test.ts");
+  expect(bun.output).toContain("(no-restricted-imports)");
+  expect(bun.output).not.toContain("require-mock-type-parameters");
+}, 30000);
 
 test("METRO-189 expect with a failure message stays valid for the vitest plugin too", async () => {
   const result = await lintFixture(
@@ -376,9 +377,55 @@ test("METRO-189 expect with a failure message stays valid for the vitest plugin 
   expect(result.exitCode).toBe(0);
 });
 
-test("METRO-189 no vitest/* rule is switched off in the oxlint config", async () => {
+/** Every `vitest/*` entry of `rules`, at the top level and in each override, whose severity is not error. */
+function vitestRulesNotAtError(config: unknown): string[] {
+  const blocks: unknown[] = [config];
+  const overrides: unknown = isRecord(config) ? config["overrides"] : undefined;
+  const list: unknown[] = Array.isArray(overrides) ? overrides : [];
+  blocks.push(...list);
+  const weak: string[] = [];
+  for (const block of blocks) {
+    const rules = isRecord(block) ? block["rules"] : undefined;
+    if (!isRecord(rules)) continue;
+    for (const [name, entry] of Object.entries(rules)) {
+      if (!name.startsWith("vitest/")) continue;
+      const severity: unknown = Array.isArray(entry) ? entry[0] : entry;
+      if (severity !== "error" && severity !== "deny" && severity !== 2) weak.push(name);
+    }
+  }
+  return weak;
+}
+
+test("METRO-189 no vitest/* rule is switched off or downgraded in the oxlint config", async () => {
   const parsed: unknown = Bun.JSON5.parse(await readFile(resolve(".oxlintrc.json"), "utf8"));
-  const text = JSON.stringify(parsed);
-  expect(text).toContain('"vitest"');
-  expect(text).not.toMatch(/"vitest\/[a-z-]+":\s*"(?:off|allow)"/u);
+  expect(JSON.stringify(parsed)).toContain('"vitest/valid-expect"');
+  expect(vitestRulesNotAtError(parsed)).toEqual([]);
+});
+
+for (const entry of [
+  "off",
+  "allow",
+  0,
+  "warn",
+  "warning",
+  1,
+  ["off"],
+  [0],
+  ["warn", {}],
+  [1],
+  ["allow"],
+])
+  test(`METRO-189 the severity walk catches a vitest rule set to ${JSON.stringify(entry)}, at the top level and in an override`, () => {
+    expect(vitestRulesNotAtError({ rules: { "vitest/valid-expect": entry } })).toEqual([
+      "vitest/valid-expect",
+    ]);
+    expect(
+      vitestRulesNotAtError({ overrides: [{ rules: { "vitest/valid-expect": entry } }] }),
+    ).toEqual(["vitest/valid-expect"]);
+  });
+
+test("METRO-189 the severity walk accepts error in every form and ignores other plugins", () => {
+  for (const entry of ["error", "deny", 2, ["error"], [2, {}], ["error", { maxArgs: 2 }]])
+    expect(vitestRulesNotAtError({ rules: { "vitest/valid-expect": entry } })).toEqual([]);
+  expect(vitestRulesNotAtError({ rules: { "jest/valid-expect": "off" } })).toEqual([]);
 });
