@@ -144,9 +144,29 @@ test("METRO-168 every project runs as Playwright shards 1/N to N/N, each exactly
   });
 });
 
+/** The `workers` the Playwright config resolves to with `CI` set to `ci` (unset when omitted); null when it sets none. */
+function workers(ci?: string): unknown {
+  // The config reads CI when it loads, so each value gets a fresh process.
+  const env: Record<string, string | undefined> = { ...process.env, CI: ci };
+  if (ci === undefined) delete env["CI"];
+  const run = Bun.spawnSync(
+    [
+      process.execPath,
+      "-e",
+      "const c = (await import('./playwright.config.ts')).default; console.log(JSON.stringify(c.workers ?? null))",
+    ],
+    { env },
+  );
+  expect(run.exitCode, run.stderr.toString()).toBe(0);
+  return JSON.parse(run.stdout.toString());
+}
+
 test("planning#183 CI runs one Playwright worker per shard, so shards do not starve the browser", () => {
-  expect(config).toContain("  ...(onCi ? { workers: 1 } : {}),\n");
-});
+  // Locally Playwright keeps its default (half the cores).
+  expect(workers("true")).toBe(1);
+  expect(workers("1")).toBe(1);
+  expect(workers()).toBeNull();
+}, 30000);
 
 test("METRO-168 the shard check flags a missing, duplicated, malformed or uneven shard", () => {
   const where = "quality.yml: project";
