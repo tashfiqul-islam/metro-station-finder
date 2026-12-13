@@ -80,20 +80,95 @@ export const AXE_TAGS = [
  * never finish) and an infinite one (the loading shimmer) is not a state the page settles into. The condition is
  * polled on animation frames, so an animation created after the first look is covered; the wait is bounded and
  * fails with Playwright's timeout error rather than hanging.
+ *
+ * Diagnostics (METRO-183): every poll leaves a `performance.mark` under a per-call name, so a timeout reports how often
+ * Playwright's poll ran and its longest gap (polls that stop mean the browser stopped delivering frames, not that an
+ * animation is stuck), and names every animation still running. The report is read with its own 2 s bound.
  */
 export async function animationsSettled(page: Page): Promise<void> {
-  await page.waitForFunction(
-    () =>
-      document
-        .getAnimations()
-        .every(
-          (animation) =>
-            animation.effect?.getComputedTiming().iterations === Infinity ||
-            (animation.playState !== "running" && !animation.pending),
-        ),
-    undefined,
-    { timeout: 5000 },
-  );
+  const mark = `e2e-settle-${String(Date.now())}-${String(Math.random()).slice(2)}`;
+  try {
+    await page.waitForFunction(
+      (name) => {
+        performance.mark(name);
+        return document
+          .getAnimations()
+          .every(
+            (animation) =>
+              animation.effect?.getComputedTiming().iterations === Infinity ||
+              (animation.playState !== "running" && !animation.pending),
+          );
+      },
+      mark,
+      { timeout: 5000 },
+    );
+  } catch (error) {
+    throw new Error(`animationsSettled: ${await unsettledReport(page, mark)}`, { cause: error });
+  }
+}
+
+/** What the page shows when `animationsSettled` times out; a page that does not answer within 2 s is reported as such. */
+async function unsettledReport(page: Page, mark: string): Promise<string> {
+  const report = page.evaluate((name) => {
+    const polls = performance.getEntriesByName(name, "mark").map((entry) => entry.startTime);
+    let longestGap = 0;
+    let longestGapAt = 0;
+    for (const [index, time] of polls.entries()) {
+      const gap = time - (polls[index - 1] ?? time);
+      if (gap > longestGap)
+        [longestGap, longestGapAt] = [gap, (polls[index - 1] ?? 0) - (polls[0] ?? 0)];
+    }
+    const unsettled = document
+      .getAnimations()
+      .filter((animation) => animation.playState === "running" || animation.pending)
+      .map((animation) => {
+        const effect = animation.effect instanceof KeyframeEffect ? animation.effect : null;
+        const target = effect?.target;
+        const timing = effect?.getComputedTiming();
+        const currentTime = animation.currentTime;
+        return {
+          kind: animation.constructor.name,
+          name:
+            animation instanceof CSSAnimation
+              ? animation.animationName
+              : animation instanceof CSSTransition
+                ? animation.transitionProperty
+                : animation.id,
+          target: target
+            ? `${target.tagName.toLowerCase()}.${[...target.classList].join(".")}`
+            : null,
+          pseudo: effect?.pseudoElement ?? null,
+          playState: animation.playState,
+          pending: animation.pending,
+          iterations: String(timing?.iterations),
+          currentTime: typeof currentTime === "number" ? Math.round(currentTime) : null,
+          endTime: typeof timing?.endTime === "number" ? Math.round(timing.endTime) : null,
+        };
+      });
+    return JSON.stringify({
+      polls: polls.length,
+      pollSpanMs: Math.round((polls.at(-1) ?? 0) - (polls[0] ?? 0)),
+      longestPollGapMs: Math.round(longestGap),
+      longestPollGapAtMs: Math.round(longestGapAt),
+      sinceFirstPollMs: Math.round(performance.now() - (polls[0] ?? performance.now())),
+      visibility: document.visibilityState,
+      unsettled,
+    });
+  }, mark);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const silent = new Promise<string>((resolve) => {
+    timer = setTimeout(() => {
+      resolve("the page did not answer within 2 s");
+    }, 2000);
+  });
+  try {
+    return await Promise.race([
+      report.catch(() => "the page could not be read (closed or navigated)"),
+      silent,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**

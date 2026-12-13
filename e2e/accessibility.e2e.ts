@@ -87,6 +87,33 @@ test.describe("animations settle before axe (METRO-125)", () => {
     expect(await fadeState(page)).toBe("paused");
   });
 
+  test("METRO-183 a wait that times out names the unsettled animation and how often it polled", async ({
+    page,
+  }) => {
+    await page.setContent(FADING);
+    await page.evaluate(() => {
+      document
+        .getElementById("p")
+        ?.animate({ opacity: [0.05, 1] }, { duration: 60_000, id: "slow" });
+    });
+    const failure = await animationsSettled(page).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(failure).toBeInstanceOf(Error);
+    const message = failure instanceof Error ? failure.message : "";
+    expect(message).toMatch(/^animationsSettled: \{/u);
+    // Polled many times over the 5 s, and only the slow fade is named as unsettled.
+    expect(Number(/"polls":(\d+)/u.exec(message)?.[1])).toBeGreaterThan(1);
+    expect(message).toContain(
+      '"unsettled":[{"kind":"Animation","name":"slow","target":"p.","pseudo":null,"playState":"running"',
+    );
+    // The guard runs axe after the test: end the 60 s fade so its own wait settles.
+    await page.evaluate(() => {
+      for (const animation of document.getAnimations()) animation.finish();
+    });
+  });
+
   test("METRO-125 an infinite animation does not hang the wait", async ({ page }) => {
     await page.setContent(FADING);
     await fade(page, { duration: 1500, iterations: Infinity });
@@ -171,7 +198,10 @@ test.describe("keyboard flow (METRO-41)", () => {
   test("METRO-41 the check fails on a focusable element the selector missed", async ({ page }) => {
     await page.setContent(CONTROLS_OK);
     await expect(
-      expectTabReachesEveryControl(page, { expected: 0, selector: "button.none" }),
+      expectTabReachesEveryControl(page, {
+        expected: 0,
+        selector: "button.none",
+      }),
     ).rejects.toThrow(/Tab focuses nothing/u);
   });
 
