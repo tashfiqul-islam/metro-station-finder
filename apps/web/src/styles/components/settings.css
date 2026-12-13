@@ -124,3 +124,10 @@
   --preview-pane: var(--color-preview-light-pane);
   --preview-dark-pane: var(--color-preview-dark-pane);
 }
+/* Forced colours drop the thumb's background and shadow, so the chosen pace takes the system highlight (planning#193). */
+@media (forced-colors: active) {
+  .settings .seg__opt:has(:checked) {
+    background: Highlight;
+    color: HighlightText;
+  }
+}
