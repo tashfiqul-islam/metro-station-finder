@@ -1,3 +1,5 @@
+import { describe, expect, test } from "vitest";
+
 import { baselineDataset } from "./dataset.ts";
 import { validateDataset, type StationDataset } from "./validate-dataset.ts";
 

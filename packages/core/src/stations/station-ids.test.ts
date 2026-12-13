@@ -1,3 +1,5 @@
+import { describe, expect, test } from "vitest";
+
 import { baselineDataset } from "./dataset.ts";
 import { isKnownStationId, stationIds } from "./station-ids.ts";
 import { isStationId } from "./station.ts";

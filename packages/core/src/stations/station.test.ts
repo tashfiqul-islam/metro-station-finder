@@ -1,3 +1,5 @@
+import { describe, expect, test } from "vitest";
+
 import { isStationId, stationId } from "./station.ts";
 import type { Station } from "./station.ts";
 

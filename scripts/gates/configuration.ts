@@ -139,11 +139,67 @@ async function validateVitestConfigs(root: string): Promise<void> {
       );
     if (/\bshuffle\s*:\s*false\b/u.test(source))
       throw new Error(`${file}: test.sequence.shuffle must not be false`);
-    if (file !== VITEST_SHARED_OPTIONS && !/\.\.\.\s*sharedTestOptions\b/u.test(source))
+    if (file === VITEST_SHARED_OPTIONS) continue;
+    // Inline projects (METRO-176) are checked one by one below, so the root's own spread is looked for outside them.
+    const { outside, projects, unsupported } = splitInlineProjects(source);
+    // Fail closed: a call, identifier or spread could hide a project that does not spread the options.
+    if (unsupported.length > 0)
+      throw new Error(
+        `${file}: projects entry must be a directory string or an inline object, found ${unsupported[0]}`,
+      );
+    if (!SPREAD.test(outside))
       throw new Error(
         `${file}: must spread sharedTestOptions from ${VITEST_SHARED_OPTIONS} (a project does not inherit the root sequence)`,
       );
+    for (const [index, project] of projects.entries())
+      if (!SPREAD.test(project))
+        throw new Error(
+          `${file}: project ${/\bname\s*:\s*"([^"]+)"/u.exec(project)?.[1] ?? `#${index + 1}`} must spread sharedTestOptions from ${VITEST_SHARED_OPTIONS} (a project does not inherit the root sequence)`,
+        );
   }
+}
+
+const SPREAD = /\.\.\.\s*sharedTestOptions\b/u;
+
+/**
+ * Splits a Vitest config into the text outside its `projects: [...]` array and the object entries inside it
+ * (string entries name a directory with its own config, which is checked as its own file; any other entry is reported as unsupported). Quoted text is skipped
+ * so brackets and commas inside it cannot confuse the depth count; the config is TypeScript, so this stays textual
+ * like the rest of this check.
+ */
+function splitInlineProjects(source: string): {
+  outside: string;
+  projects: string[];
+  unsupported: string[];
+} {
+  const open = /\bprojects\s*:\s*\[/u.exec(source);
+  if (!open) return { outside: source, projects: [], unsupported: [] };
+  const projects: string[] = [];
+  let depth = 1;
+  let from = open.index + open[0].length;
+  let quote = "";
+  let end = from;
+  for (; end < source.length && depth > 0; end += 1) {
+    const char = source.charAt(end);
+    if (quote !== "") {
+      if (char === quote) quote = "";
+    } else if (char === '"' || char === "'" || char === "`") quote = char;
+    else if (char === "[" || char === "{" || char === "(") depth += 1;
+    else if (char === "]" || char === "}" || char === ")") depth -= 1;
+    else if (char === "," && depth === 1) {
+      projects.push(source.slice(from, end));
+      from = end + 1;
+    }
+  }
+  projects.push(source.slice(from, end - 1));
+  const entries = projects.map((entry) => entry.trim()).filter((entry) => entry !== "");
+  return {
+    outside: source.slice(0, open.index) + source.slice(end),
+    projects: entries.filter((entry) => entry.startsWith("{")),
+    unsupported: entries.filter(
+      (entry) => !entry.startsWith("{") && !/^(?:"[^"]*"|'[^']*')$/u.test(entry),
+    ),
+  };
 }
 
 const RELEASE_COOLDOWN_SECONDS = 259200;

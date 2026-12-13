@@ -1,3 +1,5 @@
+import { describe, expect, test } from "vitest";
+
 import type { Coordinate } from "../geo/coordinate.ts";
 import { findNearestStation, resolveStation } from "./find-nearest.ts";
 import { stationId } from "./station.ts";

@@ -1,3 +1,5 @@
+import { describe, expect, test } from "vitest";
+
 import { findFare } from "../fares/quote-fare.ts";
 import { baselineDataset, datasetProvenance } from "./dataset.ts";
 import type { DatasetProvenance } from "./dataset.ts";

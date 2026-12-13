@@ -18,6 +18,7 @@ const root = resolve(import.meta.dir, "..", "..");
 const PROJECTS = [
   { config: "apps/web/tsconfig.json", fixture: "apps/web/src/zz-fixture.ts" },
   { config: "tsconfig.dom-test.json", fixture: "apps/web/src/zz-fixture.test.tsx" },
+  { config: "tsconfig.package-test.json", fixture: "packages/core/src/zz-fixture.test.ts" },
   { config: "apps/api/tsconfig.json", fixture: "apps/api/src/zz-fixture.ts" },
   { config: "apps/api/tsconfig.worker-test.json", fixture: "apps/api/src/zz-fixture.test.ts" },
   { config: "packages/contracts/tsconfig.json", fixture: "packages/contracts/src/zz-fixture.ts" },
@@ -52,6 +53,7 @@ async function createScratchCopy(): Promise<string> {
       "tsconfig.json",
       "tsconfig.test.json",
       "tsconfig.dom-test.json",
+      "tsconfig.package-test.json",
       "tsconfig.e2e.json",
       "playwright.config.ts",
       "vitest.config.ts",
@@ -107,7 +109,7 @@ const SYNTAX_FIXTURES = [
  * and one cold build per test. The copy is per test-file process (`mkdtemp`), never shared across files, so
  * `--parallel` workers cannot collide. The runs, in order: (1) a verbose build of the pristine copy; (2)
  * `bun run typecheck` on it; (3) `bun run typecheck` after writing one broken fixture into every project
- * at once, plus the three non-erasable syntax fixtures into the scripts project. The nine projects have no
+ * at once, plus the three non-erasable syntax fixtures into the scripts project. The ten projects have no
  * `references` between them, so one project's error cannot skip another (a later `references` entry would
  * make a dependent's own test fail visibly, not pass silently). The tests below assert on these outputs.
  */
@@ -213,7 +215,7 @@ test("METRO-42 the typecheck script is a single tsc -b over the solution file", 
   expect(scripts["typecheck"]).toBe("tsc -b");
 }, 30000);
 
-test("METRO-42 tsc -b checks all nine referenced projects", async () => {
+test("METRO-42 tsc -b checks all ten referenced projects", async () => {
   // The verbose `tsc -b` ran once on the pristine copy; its output is the evidence here.
   const { cold, pristine } = await sharedRun();
   expect(cold.exitCode).toBe(0);

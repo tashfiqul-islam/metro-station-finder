@@ -12,9 +12,9 @@ minimumReleaseAge = 259200
 # summary; reproduce with `bun test --parallel=4 --seed N` (the order inside a file follows the seed; file-to-worker
 # assignment is timing-dependent, so if it does not reproduce try serial). Never set `seed` here: a fixed seed is a fixed order.
 randomize = true
-# Files Vitest owns (ADR-0016 stages 1 and 2): the API tests run in workerd and the web tests in happy-dom,
-# both under vitest, never under Bun.
-pathIgnorePatterns = ["apps/api/**", "apps/web/**"]
+# Files Vitest owns (ADR-0016 stages 1, 2 and 4): the API tests run in workerd, the web tests in happy-dom and
+# the core and contracts tests in node, all under vitest, never under Bun. Bun keeps scripts/.
+pathIgnorePatterns = ["apps/api/**", "apps/web/**", "packages/core/**", "packages/contracts/**"]
 # Per-file gate, 100 percent lines and functions (METRO-94; Bun enforces coverageThreshold file by file). No coveragePathIgnorePatterns on purpose.
 coverage = true
 coverageReporter = ["text", "lcov"]

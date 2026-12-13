@@ -1,3 +1,5 @@
+import { describe, expect, test } from "vitest";
+
 import type { Coordinate } from "./coordinate.ts";
 import { geographicDistanceKm, walkingDistanceMeters } from "./distance.ts";
 import type { GeographicDistanceKm, WalkingDistanceMeters } from "./distance.ts";

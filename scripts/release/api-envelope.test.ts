@@ -1,3 +1,5 @@
+import { isWebVitalPayload, parseWebVitalPayload } from "@metro/contracts";
+
 import { expectRejection } from "../lib/test-support";
 import { assertNotFoundEnvelope, envelopeProblem } from "./api-envelope.ts";
 
@@ -33,4 +35,19 @@ test("METRO-44 an envelope failure never repeats the body", async () => {
   );
   expect(seen).toContain("error envelope");
   expect(seen).not.toContain("secret-marker");
+});
+
+// METRO-176: the contracts tests run under Vitest, but Bun also loads `@metro/contracts` for this module and holds
+// every file it loads to 100 percent lines and functions. Calling the other public parsers here keeps that gate on.
+test("METRO-176 the web-vital parsers the contracts entry exports work when a script loads it", () => {
+  const vital = {
+    name: "LCP",
+    value: 1234.5,
+    rating: "good",
+    navigationType: "navigate",
+    id: "v5-1731000000000-4567890123456",
+  } as const;
+  expect(parseWebVitalPayload(vital)).toEqual(vital);
+  expect(isWebVitalPayload(vital)).toBe(true);
+  expect(isWebVitalPayload({ ...vital, name: "FCP" })).toBe(false);
 });

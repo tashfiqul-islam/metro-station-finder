@@ -1,3 +1,5 @@
+import { describe, expect, test } from "vitest";
+
 import { stationId } from "../stations/station.ts";
 import { createFare } from "./fare.ts";
 import { findFare } from "./quote-fare.ts";

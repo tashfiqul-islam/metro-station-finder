@@ -2,6 +2,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import rootConfig from "../../vitest.config";
 import { isRecord } from "../lib/guards";
 import { expectRejection } from "../lib/test-support";
 import { validateConfiguration, validateRuntimes } from "./configuration";
@@ -474,16 +475,63 @@ test("METRO-77 rejects a fixed seed or disabled shuffle in a project Vitest conf
     }
 });
 
+/** Removes only the n-th (0-based) `...sharedTestOptions,` of a config, so one project or the root can lose it alone. */
+const dropSpread = (nth: number) => (source: string) => {
+  let seen = -1;
+  return source.replaceAll("...sharedTestOptions,", (match) => {
+    seen += 1;
+    return seen === nth ? "" : match;
+  });
+};
+
 test("METRO-77 rejects a Vitest config that does not spread the shared options", async () => {
-  for (const file of [
-    "vitest.config.ts",
-    "apps/api/vitest.config.ts",
-    "apps/web/vitest.config.ts",
+  for (const file of ["apps/api/vitest.config.ts", "apps/web/vitest.config.ts"]) {
+    const root = await fixture();
+    try {
+      await editFile(root, file, dropSpread(0));
+      await expectRejection(validateConfiguration(root), `${file}: must spread sharedTestOptions`);
+    } finally {
+      await rm(root, { recursive: true });
+    }
+  }
+});
+
+// METRO-176 review: the inline package projects spread the options themselves. The gate must name the project that
+// dropped it, and the root keeping its own spread (or the other project's) must not hide that.
+test("METRO-176 rejects a root config whose own spread or one inline project spread is missing", async () => {
+  for (const [nth, message] of [
+    [0, "vitest.config.ts: must spread sharedTestOptions"],
+    [1, "vitest.config.ts: project core must spread sharedTestOptions"],
+    [2, "vitest.config.ts: project contracts must spread sharedTestOptions"],
+  ] as const) {
+    const root = await fixture();
+    try {
+      await editFile(root, "vitest.config.ts", dropSpread(nth));
+      await expectRejection(validateConfiguration(root), message);
+    } finally {
+      await rm(root, { recursive: true });
+    }
+  }
+});
+
+// METRO-176 round 2: the gate reads only string and inline-object entries, so any other kind of entry must fail
+// closed instead of being skipped (a helper call could hide a project that does not spread the options).
+test("METRO-176 rejects a projects entry that is neither a directory string nor an inline object", async () => {
+  for (const entry of [
+    "defineProject({ test: {} })",
+    "sharedProject",
+    "...moreProjects",
+    "nodeProject('core')",
   ]) {
     const root = await fixture();
     try {
-      await editFile(root, file, (source) => source.replace("...sharedTestOptions,", ""));
-      await expectRejection(validateConfiguration(root), `${file}: must spread sharedTestOptions`);
+      await editFile(root, "vitest.config.ts", (source) =>
+        source.replace('"apps/web",', `"apps/web",\n      ${entry},`),
+      );
+      await expectRejection(
+        validateConfiguration(root),
+        "vitest.config.ts: projects entry must be a directory string or an inline object",
+      );
     } finally {
       await rm(root, { recursive: true });
     }
@@ -505,13 +553,14 @@ test("METRO-77 rejects a missing shared options file or root Vitest config", asy
 // ADR-0016: a file must run under exactly one runner. Every project the root Vitest config lists is a
 // directory Bun must ignore, or its tests would run twice (and under Bun they would have no DOM).
 test("METRO-79 Bun ignores every directory the root Vitest config lists as a project", async () => {
-  const config = await readFile(resolve("vitest.config.ts"), "utf8");
-  const projects = /projects:\s*\[([^\]]*)\]/u.exec(config)?.[1];
-  expect(projects).toBeDefined();
-  const directories = [...(projects ?? "").matchAll(/"([^"]+)"/gu)].map((match) => match[1]);
-  expect(directories).toEqual(["apps/api", "apps/web"]);
+  // A project is a directory name or, for the pure packages, an inline object whose test.root is the directory.
+  const directories = (rootConfig.test?.projects ?? []).map((project) =>
+    isRecord(project) && isRecord(project["test"]) ? project["test"]["root"] : project,
+  );
+  const expected = ["apps/api", "apps/web", "packages/core", "packages/contracts"];
+  expect(directories).toEqual(expected);
   const bunfig: unknown = Bun.TOML.parse(await readFile(resolve("bunfig.toml"), "utf8"));
   const section = isRecord(bunfig) ? bunfig["test"] : undefined;
   const ignored = isRecord(section) ? section["pathIgnorePatterns"] : undefined;
-  expect(ignored).toEqual(directories.map((directory) => `${directory}/**`));
+  expect(ignored).toEqual(expected.map((directory) => `${directory}/**`));
 });
