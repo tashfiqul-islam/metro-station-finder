@@ -37,8 +37,8 @@ differ and cannot be linted, without copying root policy.
   `mise exec -- hk install --mise`. A personal global mise config that pins `latest` makes
   `--locked` fail; set `MISE_GLOBAL_CONFIG_FILE` to an empty file.
 - Fast loop: `bun run check:fast`
-- Bun tests (scripts, packages): `bun test path/to/file.test.ts`
-- Vitest (apps/api in workerd, apps/web in happy-dom): `bun run test:vitest`
+- Bun tests (scripts): `bun test path/to/file.test.ts`
+- Vitest (packages in node, apps/api in workerd, apps/web in happy-dom): `bun run test:vitest`
 - Full gate: `bun run check`
 - Browser: `bun run build && bun run smoke`
   (first time: `mise exec -- bun run playwright install chromium`)
