@@ -303,7 +303,7 @@ test.describe("user preferences", () => {
         browserName !== "chromium",
         "Only Chromium can emulate the preference, through DevTools",
       );
-      await page.emulateMedia({ colorScheme: scheme });
+      await emulateMedia(page, { colorScheme: scheme });
       const session = await page.context().newCDPSession(page);
       await session.send("Emulation.setEmulatedMedia", {
         features: [{ name: "prefers-reduced-transparency", value: "reduce" }],

@@ -273,8 +273,9 @@ test("METRO-57 no step that runs Node or Bun ever receives the Cloudflare token"
   );
   expect(runners.length).toBeGreaterThan(0);
   // One reviewed exception (METRO-174, ADR-0012 amendment): the token check, matched by name, command and
-  // environment. It sends the token only in an Authorization header and prints no token and no response
-  // body (cloudflare-token-check.ts). Nothing else.
+  // environment. It sends the token only in an Authorization header and prints fixed text, HTTP status
+  // codes, a known status word and the expiry date; never the token or other response text
+  // (cloudflare-token-check.ts). Nothing else.
   expect(steps.filter(isReviewedTokenCheck)).toHaveLength(1);
   expect(unreviewedSecretRunners(steps)).toEqual([]);
   const credentials = stepNamed(steps, "Require the Cloudflare credentials");

@@ -215,6 +215,17 @@ test("METRO-33 expired and disabled tokens fail naming the status", async () => 
   }
 });
 
+test("METRO-174 an unknown status word fails without echoing it", async () => {
+  const marker = "leaked-response-text-marker";
+  for (const status of [marker, "", "ACTIVE", "not active"]) {
+    const h = accountOnly(() => reply(200, verified(status, 100)));
+    const message = await failureOf(checkCloudflareToken(config, h.deps));
+    expect(message).toContain("status is unexpected");
+    expect(message).not.toContain(marker);
+    expect(message).not.toContain(`"${status}"`);
+  }
+});
+
 test("METRO-33 401 and 403 fail with the status code and without the secret", async () => {
   for (const status of [401, 403]) {
     const leaky = () => reply(status, { errors: [{ code: 1000, message: SECRET }] });
