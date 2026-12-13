@@ -74,7 +74,7 @@ function stripComments(text: string): string {
 }
 
 /** Heading level of each line (0 for none); lines inside fenced code blocks are never headings. */
-function headingLevels(lines: readonly string[]): number[] {
+export function headingLevels(lines: readonly string[]): number[] {
   const levels: number[] = [];
   let fence = "";
   for (const line of lines) {
