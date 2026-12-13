@@ -909,6 +909,17 @@ describe("deferred shell limit", () => {
     );
   });
 
+  test("the vitals sender chunk is a deferred shell root (planning#185), counted against its limit and not left unclassified", () => {
+    const report = alone("src/vitals-report.ts", "assets/vitals-report.js", [652, 412]);
+    expect(report.problems).toEqual([]);
+    expect(report.lines).toContain(
+      "  assets/vitals-report.js: 652 raw; 412 gzip; lazy (deferred-shell)",
+    );
+    expect(
+      alone("src/vitals-report.ts", "assets/vitals-report.js", [SHELL_RAW + 1, 10]).problems,
+    ).toEqual([SHELL_OVER]);
+  });
+
   test("a top-level module of src/shell/ is a deferred shell root (the rev-10 nav, controls and map layer)", () => {
     for (const key of [
       "src/shell/SectionNav.tsx",
@@ -975,6 +986,11 @@ describe("fail closed on an unclassified chunk", () => {
       "src/adapters/maps/index.ts/extra",
       "src/adapters/maps/indexxts",
       "src/theme/revealxts",
+      "src/vitals-report.tsx",
+      "src/vitals-report.ts.map",
+      "x/src/vitals-report.ts",
+      "src/vitals.ts",
+      "src/vitals-reportxts",
       "node_modules/other/dist/web-vitals.js",
       "node_modules/other-web-vitals/dist/web-vitals.js",
       "xnode_modules/web-vitals/dist/web-vitals.js",

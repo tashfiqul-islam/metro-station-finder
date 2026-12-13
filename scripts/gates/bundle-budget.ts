@@ -64,8 +64,8 @@ export const TOTAL_LAZY_CEILING = { raw: 147_000, gzip: 45_000 } as const;
 /**
  * Lazy roots that are not screens, by manifest key: the reveal helper, the Maps adapter chunk (its loader and
  * Google-facing services, loaded on the first request; the map layer has its own bucket, ADR-0030), the service
- * worker registration, web-vitals and any top-level module of `src/shell/` (the section nav and the other
- * rev-10 shell parts). The web-vitals key is
+ * worker registration, web-vitals, the vitals sender loaded beside it (planning#185) and any top-level module of
+ * `src/shell/` (the section nav and the other rev-10 shell parts). The web-vitals key is
  * `../../node_modules/.bun/web-vitals@<version>/node_modules/web-vitals/dist/web-vitals.js` under Vite 8 with
  * Bun's isolated install; the pattern ignores the version and any directory layout before `web-vitals/dist`. A
  * key in another format matches nothing, so the chunk is unclassified and fails closed.
@@ -74,6 +74,7 @@ const DEFERRED_SHELL_ROOTS: readonly RegExp[] = [
   /^src\/theme\/reveal\.ts$/u,
   /^src\/adapters\/maps\/index\.ts$/u,
   /^src\/sw\/register\.ts$/u,
+  /^src\/vitals-report\.ts$/u,
   /^src\/shell\/[A-Za-z][\w-]*\.tsx?$/u,
   /(?:^|\/)node_modules\/(?:.+\/)?web-vitals\/dist\/web-vitals\.js$/u,
 ];
