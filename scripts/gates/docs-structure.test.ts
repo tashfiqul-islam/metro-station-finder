@@ -1,6 +1,20 @@
-import { kindOf, parseKindMap } from "./docs-structure.ts";
+import { readFile, readdir } from "node:fs/promises";
+import { join, resolve } from "node:path";
 
-// METRO-75: the byte-cap gate reads each file's kind from the docs/README.md map.
+import { kindOf, parseKindMap, structureProblems } from "./docs-structure.ts";
+
+// METRO-75: every docs file is reachable from the docs/README.md map, and the byte-cap gate reads kinds from it.
+const root = resolve(import.meta.dir, "..", "..");
+
+async function filesUnder(dir: string): Promise<string[]> {
+  const found: string[] = [];
+  for (const entry of await readdir(join(root, dir), { withFileTypes: true })) {
+    const path = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) found.push(...(await filesUnder(path)));
+    else found.push(path);
+  }
+  return found;
+}
 const README = [
   "## Map",
   "",
@@ -27,4 +41,36 @@ test("METRO-75 kindOf prefers the exact file row over the directory row", () => 
   expect(kindOf("docs/agents/workflow.md", map)).toBe("guide");
   expect(kindOf("docs/adr/0001-x.md", map)).toBe("decision");
   expect(kindOf("docs/stray/notes.md", map)).toBeUndefined();
+});
+
+const FILES = [
+  "docs/README.md",
+  "docs/adr/0001-x.md",
+  "docs/specifications/a.md",
+  "docs/agents/cutover-runbook.md",
+  "docs/agents/workflow.md",
+];
+
+test("METRO-75 structureProblems passes when every file has a row and every row a file", () => {
+  expect(structureProblems(FILES, README)).toEqual([]);
+});
+
+test("METRO-75 structureProblems fails on a file with no row", () => {
+  expect(structureProblems([...FILES, "docs/stray/notes.md"], README)).toEqual([
+    "docs/stray/notes.md has no row in docs/README.md",
+  ]);
+});
+
+test("METRO-75 structureProblems fails on a row that matches no file", () => {
+  expect(structureProblems(["docs/README.md"], README)).toEqual([
+    "map row docs/adr/ matches no file",
+    "map row docs/specifications/ matches no file",
+    "map row docs/agents/cutover-runbook.md matches no file",
+    "map row docs/agents/ matches no file",
+  ]);
+});
+
+test("METRO-75 every docs file has a row in docs/README.md and every row a file", async () => {
+  const readme = await readFile(join(root, "docs/README.md"), "utf8");
+  expect(structureProblems(await filesUnder("docs"), readme)).toEqual([]);
 });

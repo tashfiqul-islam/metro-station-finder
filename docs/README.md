@@ -1,6 +1,6 @@
 # Documentation map
 
-Every file under `docs/` has exactly one kind. The Kinds table defines the kinds and the Map table assigns files to them. The byte-cap check (`scripts/gates/agent-docs-size.ts`) reads the Map to tell a capped guide from an exempt runbook. The rest of this map, every "must never contain" entry and every naming rule is advisory and enforced only by review. Method and the full file list: [inventory](evidence/docs-inventory-2026-11.md). Agents start from the root `CLAUDE.md`, which routes to the guides.
+Every file under `docs/` has exactly one kind. The Kinds table defines the kinds and the Map table assigns files to them. Machine-checked by `scripts/gates/docs-structure.test.ts`: a docs file with no map row, or a map row that matches no file. The byte-cap check (`scripts/gates/agent-docs-size.ts`) reads the Map to tell a capped guide from an exempt runbook. The Kinds table, every "must never contain" entry and every naming rule is advisory and enforced only by review. Method and the full file list: [inventory](evidence/docs-inventory-2026-11.md). Agents start from the root `CLAUDE.md`, which routes to the guides.
 
 ## Kinds
 

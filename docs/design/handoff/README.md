@@ -8,7 +8,7 @@ How the repository tools treat the folder (pinned by `scripts/policy/design-hand
 
 - Configured ignore: the formatter (`.oxfmtrc.json` `ignorePatterns`). `.gitattributes` also marks the folder `-text` and the font files `binary`, so git never rewrites line endings.
 - Not scoped to docs, so they never read it: the linter, knip, dependency-cruiser, the css-rules guard and the bundle gate.
-- They do read it: the links check and the secret scan, which covers the git index.
+- They do read it: the links check, the docs map check (its map row in `docs/README.md`) and the secret scan, which covers the git index.
 
 ## Snapshots
 

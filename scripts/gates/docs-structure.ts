@@ -1,7 +1,23 @@
 /**
- * METRO-75: reads the Map table of docs/README.md (`path | kind` rows). The byte-cap gate
- * (`agent-docs-size.ts`) uses it to tell a capped guide from an exempt runbook. Pure functions over text.
+ * METRO-75: reads the Map table of docs/README.md (`path | kind` rows). Every docs file must match a row
+ * and every row must match a file, so agents can reach each document from the map. The byte-cap gate
+ * (`agent-docs-size.ts`) uses the kinds to tell a capped guide from an exempt runbook. Pure functions over text.
  */
+
+/** Problems between the docs file list (root-relative, `/` separated) and the README map. */
+export function structureProblems(files: readonly string[], readme: string): string[] {
+  const map = parseKindMap(readme);
+  const problems: string[] = [];
+  for (const path of map.keys()) {
+    const matches = path.endsWith("/")
+      ? files.some((file) => file.startsWith(path))
+      : files.includes(path);
+    if (!matches) problems.push(`map row ${path} matches no file`);
+  }
+  for (const file of files)
+    if (!kindOf(file, map)) problems.push(`${file} has no row in docs/README.md`);
+  return problems;
+}
 
 /** A map row: first cell a backticked docs path (trailing `/` = directory prefix), second a kind word. */
 const ROW = /^\|\s*`(docs\/[^`]+)`\s*\|\s*([a-z-]+)\s*\|/u;
