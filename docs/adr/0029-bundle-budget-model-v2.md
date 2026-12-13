@@ -106,9 +106,9 @@ CTO ruling of 2026-12-13 on planning#185, a gate-policy change. The deferred she
 
 | Bucket         | Before           | After            | Limit            |
 | -------------- | ---------------- | ---------------- | ---------------- |
-| First-visit JS | 249,426 / 79,185 | 245,728 / 77,900 | 250,000 / 80,000 |
-| Deferred shell | 19,179 / 8,609   | 22,859 / 10,606  | 32,000 / 14,000  |
+| First-visit JS | 249,426 / 79,185 | 245,727 / 77,894 | 250,000 / 80,000 |
+| Deferred shell | 19,179 / 8,609   | 22,859 / 10,605  | 32,000 / 14,000  |
 | Total lazy     | 113,139 / 36,628 | 116,853 / 38,557 | 147,000 / 45,000 |
 
-- First-visit headroom is 4,272 raw / 2,100 gzip (4,217 / 2,092 before the review fixes, which moved toast announcements and a fallback expiry into the entry and paid for them with smaller shell code). The CTO set this as planning#185's target after ruling out a trade-off on the sheet drag; planning#160 measures against it.
+- First-visit headroom is 4,273 raw / 2,106 gzip (4,217 / 2,092 before the review fixes, which moved toast announcements and a fallback expiry into the entry and paid for them with smaller shell code). The CTO set this as planning#185's target after ruling out a trade-off on the sheet drag; planning#160 measures against it.
 - Confirmation: `scripts/gates/bundle-budget.test.ts` (the sender is labelled `deferred-shell`, fails the deferred shell one byte over, and its lookalike keys fail closed); `apps/web/src/vitals.test.ts` (the observers register without waiting for the sender, an early metric is sent when it arrives, a failed sender chunk is swallowed); `e2e/vitals.e2e.ts`.

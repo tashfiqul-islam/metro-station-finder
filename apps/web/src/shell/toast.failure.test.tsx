@@ -22,7 +22,7 @@ afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
-test("planning#185 a toast whose chunk fails is still spoken, and the region shows the fixed failure as a polite status that takes no focus", async () => {
+test("planning#185 a toast whose chunk fails is still spoken, and the region shows the fixed failure, unspoken, taking no focus", async () => {
   vi.spyOn(console, "error").mockImplementation(vi.fn());
   const held: { current: ToastApi | null } = { current: null };
   function Probe() {
@@ -52,14 +52,25 @@ test("planning#185 a toast whose chunk fails is still spoken, and the region sho
   const failure = await within(region).findByText(
     "This part of the page could not be loaded. Reload the page to try again.",
   );
-  expect(within(region).getByRole("status")).toBe(failure);
+  // Shown, but not spoken: the toast's own text is what the shell announces (planning#185 review).
+  expect(failure.closest("output, [role=status], [role=alert], [aria-live]")).toBeNull();
+  expect(within(region).queryByRole("status")).toBeNull();
   expect(within(region).getByRole("button", { name: "Reload the page" })).toBeTruthy();
   expect(document.activeElement).toBe(heading);
   // The shell is still there; the root fallback did not replace it.
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
 });
 
-test("planning#185 after a failed chunk an error toast is still announced assertively, and each toast clears on its own time", async () => {
+const FAILED = "This part of the page could not be loaded. Reload the page to try again.";
+
+/** Every text the live regions in `root` hold now, but the sheet's own snap status. */
+const spoken = (root: HTMLElement): string[] =>
+  [...root.querySelectorAll("output, [role=status], [role=alert], [aria-live]")]
+    .filter((node) => node.closest(".panel__handle") === null)
+    .map((node) => node.textContent)
+    .filter((text) => text !== "");
+
+test("planning#185 after a failed chunk each toast announces only its own text, and each clears on its own time", async () => {
   vi.spyOn(console, "error").mockImplementation(vi.fn());
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   vi.useFakeTimers();
@@ -83,14 +94,17 @@ test("planning#185 after a failed chunk an error toast is still announced assert
     held.current?.show({ text: "Could not save", tone: "error" });
     await vi.dynamicImportSettled();
   });
-  expect(assertive?.textContent).toBe("Could not save");
-  expect(within(region).getByRole("button", { name: "Reload the page" })).toBeTruthy();
-  // The provider keeps the time: 4 s, then the 180 ms leave, and the failure status goes with the toast.
+  // A task later (when a spoken failure would get its text), the only announcement is the toast's own.
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(4000);
+    await vi.advanceTimersByTimeAsync(1);
   });
+  expect(assertive?.textContent).toBe("Could not save");
+  expect(within(region).getByText(FAILED)).toBeTruthy();
+  expect(spoken(container)).toEqual(["Could not save"]);
+  expect(within(region).getByRole("button", { name: "Reload the page" })).toBeTruthy();
+  // The view never drew it, so the provider's fallback ends it at 4 s, with no leaving phase.
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(180);
+    await vi.advanceTimersByTimeAsync(3999);
   });
   expect(region.childElementCount).toBe(0);
   expect(assertive?.textContent).toBe("");
@@ -99,12 +113,13 @@ test("planning#185 after a failed chunk an error toast is still announced assert
     held.current?.show({ text: "Saved" });
     await vi.dynamicImportSettled();
   });
-  expect(region.childElementCount).toBe(1);
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(4000);
+    await vi.advanceTimersByTimeAsync(1);
   });
+  expect(region.childElementCount).toBe(1);
+  expect(spoken(container)).toEqual(["Saved"]);
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(180);
+    await vi.advanceTimersByTimeAsync(3999);
   });
   expect(region.childElementCount).toBe(0);
   vi.useRealTimers();

@@ -10,6 +10,7 @@ import {
 import type { ReactElement, ReactNode } from "react";
 
 import { lazyFeature } from "../lazy-feature";
+import { reducedMotion } from "../motion";
 import type { ToastShown } from "./toast-view";
 
 // With the shell, not the lazy view: the service-worker update prompt (`sw/register.ts`) uses these classes too.
@@ -61,10 +62,6 @@ export function useToast(): ToastApi {
   if (api === null) throw new Error("useToast needs AppShell");
   return api;
 }
-
-/** Whether the person asked for reduced motion; the theme button reads it too. */
-export const reducedMotion = (): boolean =>
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
  * The toast provider (METRO-158): one toast at a time, owned by `AppShell`; the region is `ToastRegion`.
@@ -143,10 +140,10 @@ export function ToastLive(): ReactElement {
 
 /**
  * The visible toast is a deferred shell chunk (planning#185, ADR-0029), fetched with the first toast: silent while
- * it loads (`ToastLive` has already announced the text), and if it cannot be fetched, the fixed failure text as a
- * polite status that takes no focus, as for the map layer (`lazy-feature.tsx`), until the toast's time is up.
+ * it loads (`ToastLive` has already announced the text), and if it cannot be fetched, the fixed failure text, which
+ * takes no focus and is not spoken (each toast would repeat it; its own text is announced), until its time is up.
  */
-const Toast = lazyFeature(() => import("./toast-view"), undefined, null);
+const Toast = lazyFeature(() => import("./toast-view"), undefined, false);
 
 /** The content of the shell's toast region: the one toast on screen, if any. */
 export function ToastRegion(): ReactElement | null {

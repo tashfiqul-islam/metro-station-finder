@@ -6,8 +6,8 @@ import type { IconShapes } from "../icons/Icon";
 import { monitor } from "../icons/shapes/monitor";
 import { moon } from "../icons/shapes/moon";
 import { sun } from "../icons/shapes/sun";
+import { reducedMotion } from "../motion";
 import { shellCopy } from "../shell/copy";
-import { reducedMotion } from "../shell/toast";
 import {
   THEME_KEY,
   applyPreference,
