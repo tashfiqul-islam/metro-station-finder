@@ -1,6 +1,14 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { GOOGLE_HOSTS, axeBuilder, emulateMedia, expect, mediaMatches, test } from "./fixtures";
+import {
+  GOOGLE_HOSTS,
+  animationsSettled,
+  axeBuilder,
+  emulateMedia,
+  expect,
+  mediaMatches,
+  test,
+} from "./fixtures";
 import { expectTabReachesEveryControl, linksAreTabbable } from "./keyboard";
 import { expectNoCoordinateInApi, installMapsStub, trackApiRequests } from "./maps-stub";
 
@@ -51,6 +59,15 @@ test("planning#190 AC4 From opens the picker at full, Enter on a typed match cho
   const toast = page.locator(".toast");
   await expect(toast).toContainText("Origin set to Farmgate");
   await expect(toast.getByRole("button", { name: "Undo" })).toBeVisible();
+  // The sheet is back at half (handoff route-toast), so the toast above it lies fully inside the viewport.
+  await expect(page.locator(".app")).toHaveAttribute("data-snap", "half");
+  await animationsSettled(page);
+  const box = await toast.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box?.y ?? -1).toBeGreaterThanOrEqual(0);
+  expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+  expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(844);
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(390);
   // One announcement: the polite status region holds the text once, the visible toast is not a live region.
   await expect(page.locator(".app > output")).toHaveText("Origin set to Farmgate");
   await expect(page.getByRole("status").filter({ hasText: "Origin set to Farmgate" })).toHaveCount(

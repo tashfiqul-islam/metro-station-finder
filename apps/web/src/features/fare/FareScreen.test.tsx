@@ -154,6 +154,8 @@ test("planning#190 AC4 From opens the picker at full, Enter chooses, focus retur
   });
   expect(screen.queryByRole("combobox")).toBeNull();
   expect(document.activeElement).toBe(end("From: Farmgate"));
+  // The sheet goes back to half, as the handoff's route-toast draws it, so the toast above it stays on screen.
+  expect(snap()).toBe("half");
   await waitFor(() => expect(toastText()).toContain("Origin set to Farmgate"));
   expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
   // Announced once, through the shell's polite region.
@@ -168,6 +170,8 @@ test("planning#190 AC4 Escape closes the picker without a choice and returns foc
   fireEvent.keyDown(combo(), { key: "Escape" });
   expect(screen.queryByRole("combobox")).toBeNull();
   expect(document.activeElement).toBe(end("To: Choose station"));
+  // No choice, no snap change: Escape leaves the sheet where the picker put it.
+  expect(snap()).toBe("full");
   expect(toastText()).toBe("");
 });
 

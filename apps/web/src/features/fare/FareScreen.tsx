@@ -146,6 +146,9 @@ export default function FareScreen({
     const previous = ends[end];
     setEnds((now) => ({ ...now, [end]: chosen.id }));
     close(end, true);
+    // Back to half, as the handoff's route-toast draws it: the toast sits above the sheet's snap and would be
+    // off screen above a full sheet.
+    setSnap("half");
     toast.show({
       text: end === "from" ? fareCopy.originSet(chosen.name) : fareCopy.destinationSet(chosen.name),
       undo: () => setEnds((now) => ({ ...now, [end]: previous })),
