@@ -9,6 +9,7 @@ import {
   LAZY_MODEL,
   LAZY_SCREEN_LIMITS,
   MANIFEST_FAILURE,
+  MAP_LAYER_LIMIT,
   MANIFEST_STALE,
   DEFERRED_SHELL_LIMIT,
   TOTAL_LAZY_CEILING,
@@ -257,13 +258,149 @@ describe("budget model v2 (planning#170)", () => {
   });
 });
 
-test("the limits are pinned: first-visit JS 250000 / 80000 and CSS 20000 / 6000 (unchanged), screen 120000 / 30000, deferred shell 32000 / 14000, total lazy 147000 / 45000", () => {
+/** planning#177 (ADR-0029 amendment 2026-12-13, ADR-0030): the shell's map layer has a bucket of its own. */
+describe("map layer bucket (planning#177)", () => {
+  const LAYER = "src/shell/map/MapLayer.tsx";
+  const LAYER_OVER = `Map layer limit exceeded: ${MAP_LAYER_LIMIT.raw} raw / ${MAP_LAYER_LIMIT.gzip} gzip bytes`;
+  /** The map layer and Nearby share the station dataset chunk and one stylesheet, as in the real build. */
+  const layerBuild = (layer: Size) => {
+    const text = manifest({
+      "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [SCREEN, LAYER] },
+      [SCREEN]: {
+        file: "assets/nearby.js",
+        isDynamicEntry: true,
+        imports: ["_dataset.js"],
+        css: ["assets/button.css"],
+      },
+      [LAYER]: {
+        file: "assets/layer.js",
+        isDynamicEntry: true,
+        imports: ["_dataset.js"],
+        css: ["assets/layer.css", "assets/button.css"],
+      },
+      "_dataset.js": { file: "assets/dataset.js" },
+      // Vite lists a stylesheet two roots share under a key of its own, which no chunk imports.
+      "_button.css": { file: "assets/button.css" },
+    });
+    const files = [
+      asset("assets/index.js", 100, 50),
+      asset("assets/nearby.js", 1000, 500),
+      asset("assets/layer.js", layer.raw, layer.gzip),
+      asset("assets/layer.css", 1000, 100),
+      asset("assets/dataset.js", 2000, 1000),
+      asset("assets/button.css", 600, 300),
+    ];
+    return evaluateBundle(files, text);
+  };
+
+  test("the map layer counts its full closure, shared chunks included, and the total counts each file once", () => {
+    const report = layerBuild({ raw: 10_000, gzip: 4000 });
+    expect(report.problems).toEqual([]);
+    expect(report.lines).toContain("  assets/layer.js: 10000 raw; 4000 gzip; lazy (map-layer)");
+    expect(report.lines).toContain(
+      "  assets/dataset.js: 2000 raw; 1000 gzip; lazy (map-layer, nearby)",
+    );
+    expect(report.lines).toContain(
+      "  assets/button.css: 600 raw; 300 gzip; lazy (map-layer, nearby)",
+    );
+    // 10,000 + 1,000 + 2,000 + 600; the layer does not count in the deferred shell.
+    expect(report.lines).toContain(
+      "Map layer: 13600 bytes raw (limit 28400; 47.9 percent used); 5400 bytes gzip (limit 10600; 50.9 percent used)",
+    );
+    expect(report.lines).toContain(
+      "Deferred shell: 0 bytes raw (limit 32000; 0.0 percent used); 0 bytes gzip (limit 14000; 0.0 percent used)",
+    );
+    expect(report.lines).toContain(
+      "Total lazy: 14600 bytes raw (ceiling 147000; 9.9 percent used); 5900 bytes gzip (ceiling 45000; 13.1 percent used)",
+    );
+  });
+
+  test("at its limit the map layer passes; one byte over, raw or gzip, fails that bucket alone", () => {
+    const rest = { raw: 1000 + 2000 + 600, gzip: 100 + 1000 + 300 };
+    const at = { raw: MAP_LAYER_LIMIT.raw - rest.raw, gzip: MAP_LAYER_LIMIT.gzip - rest.gzip };
+    expect(layerBuild(at).problems).toEqual([]);
+    expect(layerBuild({ ...at, raw: at.raw + 1 }).problems).toEqual([LAYER_OVER]);
+    expect(layerBuild({ ...at, gzip: at.gzip + 1 }).problems).toEqual([LAYER_OVER]);
+  });
+
+  test("a CSS-only key whose file a root lists is classified; one no root lists still fails closed", () => {
+    // Listed: Nearby and the map layer both list `assets/button.css`, so its own `_button.css` key passes.
+    expect(layerBuild({ raw: 1, gzip: 1 }).problems).toEqual([]);
+    // Not listed: nothing counts `assets/lonely.css`, so its key is unclassified.
+    const text = manifest({
+      "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [LAYER] },
+      [LAYER]: { file: "assets/layer.js", isDynamicEntry: true },
+      "_lonely.css": { file: "assets/lonely.css" },
+    });
+    const files = [
+      asset("assets/index.js", 100, 50),
+      asset("assets/layer.js", 1, 1),
+      asset("assets/lonely.css", 1, 1),
+    ];
+    expect(evaluateBundle(files, text).problems).toEqual([unclassified("_lonely.css")]);
+  });
+
+  test("an unreached key that is not CSS-only fails closed even when a root already counts its file", () => {
+    const text = manifest({
+      "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [LAYER] },
+      [LAYER]: { file: "assets/layer.js", isDynamicEntry: true, imports: ["_dataset.js"] },
+      "_dataset.js": { file: "assets/dataset.js" },
+      // A JS key nothing imports, naming a file the map layer already counts.
+      "_alias.js": { file: "assets/dataset.js" },
+    });
+    const files = [
+      asset("assets/index.js", 100, 50),
+      asset("assets/layer.js", 1, 1),
+      asset("assets/dataset.js", 1, 1),
+    ];
+    expect(evaluateBundle(files, text).problems).toEqual([unclassified("_alias.js")]);
+  });
+
+  test("lookalike keys of the map layer root fail closed", () => {
+    for (const key of [
+      "src/shell/map/MapLayer.ts",
+      "src/shell/map/maplayer.tsx",
+      "src/shell/map/MapLayer.tsx.map",
+      "src/shell/map/MapLayer.test.tsx",
+      "x/src/shell/map/MapLayer.tsx",
+    ]) {
+      const text = manifest({
+        "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [key] },
+        [key]: { file: "assets/layer.js", isDynamicEntry: true },
+      });
+      const files = [asset("assets/index.js", 100, 50), asset("assets/layer.js", 1, 1)];
+      expect(evaluateBundle(files, text).problems, key).toEqual([unclassified(key)]);
+    }
+  });
+
+  test("a map layer whose static closure reaches a src/features/ chunk fails closed, as a deferred shell root does", () => {
+    const leaking = manifest({
+      "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [LAYER] },
+      [LAYER]: { file: "assets/layer.js", isDynamicEntry: true, imports: [SCREEN] },
+      [SCREEN]: { file: "assets/nearby.js", isDynamicEntry: true },
+    });
+    const files = [
+      asset("assets/index.js", 100, 50),
+      asset("assets/layer.js", 1, 1),
+      asset("assets/nearby.js", 1, 1),
+    ];
+    expect(evaluateBundle(files, leaking)).toEqual({
+      lines: [],
+      problems: [
+        `A deferred shell root statically imports a screen module under src/features/ (ADR-0029): ${SCREEN}`,
+      ],
+    });
+  });
+});
+
+test("the limits are pinned: first-visit JS 250000 / 80000 and CSS 20000 / 6000 (unchanged), screen 120000 / 30000, deferred shell 32000 / 14000, map layer 28400 / 10600, total lazy 147000 / 45000", () => {
   expect(FIRST_VISIT_JS_BUDGET).toEqual({ raw: 250_000, gzip: 80_000 });
   expect(FIRST_VISIT_CSS_BUDGET).toEqual({ raw: 20_000, gzip: 6_000 });
   expect([...LAZY_SCREEN_LIMITS]).toEqual([
     [SCREEN, { name: "nearby", raw: 120_000, gzip: 30_000 }],
   ]);
   expect(DEFERRED_SHELL_LIMIT).toEqual({ raw: 32_000, gzip: 14_000 });
+  expect(MAP_LAYER_LIMIT).toEqual({ raw: 28_400, gzip: 10_600 });
   expect(TOTAL_LAZY_CEILING).toEqual({ raw: 147_000, gzip: 45_000 });
 });
 
@@ -352,6 +489,7 @@ test("evaluateBundle marks each file with its class, prints every total and pass
     "First-visit CSS: 30 bytes raw; 30 bytes gzip (budget 20000 / 6000)",
     "Lazy screen nearby: 2080 bytes raw (limit 120000; 1.7 percent used); 180 bytes gzip (limit 30000; 0.6 percent used)",
     "Deferred shell: 90 bytes raw (limit 32000; 0.3 percent used); 90 bytes gzip (limit 14000; 0.6 percent used)",
+    "Map layer: 0 bytes raw (limit 28400; 0.0 percent used); 0 bytes gzip (limit 10600; 0.0 percent used)",
     "Total lazy: 2120 bytes raw (ceiling 147000; 1.4 percent used); 220 bytes gzip (ceiling 45000; 0.5 percent used)",
   ]);
 });
@@ -1043,17 +1181,20 @@ test("bundleMain reads the manifest from disk: exit 0 within budget, 1 over (out
     } finally {
       console.log = log;
     }
-    expect(lines.at(-5)).toMatch(
+    expect(lines.at(-6)).toMatch(
       /^First-visit JS: \d+ bytes raw; \d+ bytes gzip \(budget \d+ \/ \d+\)$/u,
     );
-    expect(lines.at(-4)).toMatch(
+    expect(lines.at(-5)).toMatch(
       /^First-visit CSS: \d+ bytes raw; \d+ bytes gzip \(budget \d+ \/ \d+\)$/u,
     );
-    expect(lines.at(-3)).toMatch(
+    expect(lines.at(-4)).toMatch(
       /^Lazy screen nearby: \d+ bytes raw \(limit \d+; \d+\.\d percent used\); \d+ bytes gzip \(limit \d+; \d+\.\d percent used\)$/u,
     );
-    expect(lines.at(-2)).toMatch(
+    expect(lines.at(-3)).toMatch(
       /^Deferred shell: \d+ bytes raw \(limit \d+; \d+\.\d percent used\); \d+ bytes gzip \(limit \d+; \d+\.\d percent used\)$/u,
+    );
+    expect(lines.at(-2)).toMatch(
+      /^Map layer: \d+ bytes raw \(limit \d+; \d+\.\d percent used\); \d+ bytes gzip \(limit \d+; \d+\.\d percent used\)$/u,
     );
     expect(lines.at(-1)).toMatch(
       /^Total lazy: \d+ bytes raw \(ceiling \d+; \d+\.\d percent used\); \d+ bytes gzip \(ceiling \d+; \d+\.\d percent used\)$/u,

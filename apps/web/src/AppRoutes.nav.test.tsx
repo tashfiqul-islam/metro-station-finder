@@ -1,5 +1,7 @@
+import { isKnownStationId } from "@metro/core";
+import type { StationId } from "@metro/core";
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { AppRoutes } from "./AppRoutes";
@@ -7,15 +9,24 @@ import { ErrorBoundary } from "./error-boundary";
 import { navigate } from "./navigation";
 import { defineRoute, stationParam } from "./routes";
 import type { ParamValues, RouteTable, ScreenProps } from "./routes";
+import { useMapOverlay } from "./shell/map/overlay";
+import type { MapOverlay } from "./shell/map/overlay";
 
 const tripParams = { from: stationParam };
+/** A known station id, typed; throws on a typo, so a fixture never names a station the line lacks. */
+const stationId = (raw: string): StationId => {
+  if (!isKnownStationId(raw)) throw new Error(`not a station id: ${raw}`);
+  return raw;
+};
+const HOME_OVERLAY: MapOverlay = {
+  highlighted: [stationId("mirpur-11")],
+  position: null,
+  trip: null,
+};
 
-function Home({ setMap }: ScreenProps) {
+function Home() {
   const [typed, setTyped] = useState("");
-  useEffect(() => {
-    setMap(<p>Home map</p>);
-    return () => setMap(null);
-  }, [setMap]);
+  useMapOverlay(HOME_OVERLAY);
   return (
     <>
       <h1>Home screen</h1>
@@ -62,6 +73,8 @@ const go = async (to: string): Promise<void> => {
 };
 const status = (): string | null =>
   document.querySelector("output.route-status")?.textContent ?? null;
+/** The shell map's description: it names the highlighted stations of the shown route. */
+const mapDesc = (): string => document.querySelector(".line-map svg desc")?.textContent ?? "";
 
 beforeAll(() => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
@@ -138,7 +151,7 @@ test("METRO-169 AC2 after a navigation the title is the route's, focus is on its
   expect(status()).toBe("Home title");
 });
 
-test("METRO-169 AC3 a visited screen keeps its state and its map comes back when it is shown again", async () => {
+test("METRO-169 AC3 a visited screen keeps its state and its map overlay comes back when it is shown again", async () => {
   render(<AppRoutes routes={table} />);
   const input = await screen.findByRole<HTMLInputElement>("textbox", { name: "Note" });
   await act(async () => {
@@ -147,14 +160,15 @@ test("METRO-169 AC3 a visited screen keeps its state and its map comes back when
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "kept");
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  expect(screen.getByText("Home map")).toBeTruthy();
+  await vi.waitFor(() => expect(mapDesc()).toContain("Highlighted: Mirpur 11."));
   await go("/trip");
   await screen.findByRole("heading", { name: "Trip screen" });
-  // Hidden, not unmounted; and its map is gone while another screen shows.
+  // Hidden, not unmounted; and its overlay is not drawn while another screen shows.
   expect(screen.queryByRole("textbox", { name: "Note" })).toBeNull();
-  expect(screen.queryByText("Home map")).toBeNull();
+  expect(mapDesc()).not.toContain("Highlighted");
   await go("/");
-  expect(await screen.findByText("Home map")).toBeTruthy();
+  await screen.findByRole("heading", { name: "Home screen" });
+  expect(mapDesc()).toContain("Highlighted: Mirpur 11.");
   expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Note" })).toBe(input);
   expect(input.value).toBe("kept");
 });

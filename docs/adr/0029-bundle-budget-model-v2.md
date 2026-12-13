@@ -72,3 +72,26 @@ Measured at 287f3a8 (`bun run build`, then the gate's own sizes; gzip is Node `g
 - `scripts/gates/bundle-budget.test.ts` (Bun, 100 percent lines and functions): two screens importing the same 30 KB chunk pass within their closure limits and the shared chunk fails the screen it pushes over, by name (the same fixture fails "Shared lazy allowance exceeded" on 287f3a8); the total lazy ceiling passes at the limit and fails one byte over, raw and gzip, counting a shared chunk once; the rev-10 nav fixture (`src/shell/SectionNav.tsx` with its CSS) is labelled `deferred-shell`, is not in the first-visit CSS and fails the deferred shell alone one byte over (on 287f3a8 it fails as unclassified); each limit is pinned; lookalike keys of each deferred shell root fail closed; a deferred shell root whose static closure reaches a `src/features/` key fails closed, also when that key is a named screen.
 - `scripts/gates/gates.test.ts` runs `scripts/gates/bundle.ts` on built fixtures for the screen, deferred shell, total ceiling and unclassified failures.
 - `bun run bundle:check` on the real build prints and enforces every bucket.
+
+## Amendment 2026-12-13 (planning#177): the map layer bucket
+
+CTO ruling of 2026-12-13 on planning#177, recorded in [ADR-0030](0030-persistent-map-layer-and-app-maps-provider.md). This adds a fourth lazy bucket and one classification rule; it supersedes "`src/adapters/maps/index.ts` (the map layer)" as the meaning of "map layer", and the alternative that rejected a fourth bucket as to the map layer only. The deferred shell limit, the total lazy ceiling and every other limit are unchanged.
+
+- Why: ADR-0029 sized "the map layer" as the Maps adapter (about 5.9 KB). The shell's persistent map is the schematic line map, which ADR-0029 did not count: on a trial build it took the deferred shell to 37,506 / 15,205 against 32,000 / 14,000. A bucket of its own also shows the growth of the Google base map (planning#156) on its own.
+- Root: the manifest key `src/shell/map/MapLayer.tsx` (exact; a lookalike fails closed as unclassified). Bucket name `map-layer`, line `Map layer: ...`, failure `Map layer limit exceeded: <raw> raw / <gzip> gzip bytes`. It counts its full static closure like any bucket, shared chunks included: the station dataset chunk it shares with Nearby and the Maps adapter counts in all three buckets and once in the total.
+- The rule that a shell closure must not reach a `src/features/` key covers the map layer root, with the same fixed message. The line map moved from `src/features/line-map/` to `src/shell/map/` so it holds.
+- Classification: a CSS-only manifest key whose stylesheet is already counted in some bucket is classified. Vite gives a stylesheet two roots share a CSS-only key of its own that no chunk imports (here the button stylesheet of Nearby and the map layer); each root lists the file in its `css`, so it is counted. A CSS-only key no root lists, and any other unreached key, still fail closed.
+- Limit: measured 21,779 raw / 8,143 gzip (the map layer JS 12,350 / 4,861, its CSS 5,993 / 1,678, the shared button CSS 652 / 335, the dataset chunk 2,784 / 1,269); plus 30 percent, rounded up to the next hundred: 28,400 / 10,600.
+- Before and after (`bun run build`, then `bun run bundle:check`; before at `1e162a0` and unchanged at `3fe487d`, after on the planning#177 branch):
+
+| Bucket          | Before           | After            | Limit            |
+| --------------- | ---------------- | ---------------- | ---------------- |
+| First-visit JS  | 246,152 / 77,865 | 247,270 / 78,283 | 250,000 / 80,000 |
+| First-visit CSS | 19,426 / 4,992   | 19,426 / 4,992   | 20,000 / 6,000   |
+| Nearby          | 91,364 / 25,630  | 73,465 / 20,617  | 120,000 / 30,000 |
+| Deferred shell  | 20,061 / 8,980   | 19,171 / 8,591   | 32,000 / 14,000  |
+| Map layer       | none             | 21,779 / 8,143   | 28,400 / 10,600  |
+| Total lazy      | 108,049 / 33,020 | 107,815 / 34,216 | 147,000 / 45,000 |
+
+- Worst case that passes is unchanged: the total lazy ceiling still bounds every lazy file.
+- Confirmation: `scripts/gates/bundle-budget.test.ts` ("map layer bucket (planning#177)": the closure with shared chunks, at the limit and one byte over in raw and gzip, a lonely CSS-only key still unclassified, lookalike keys, the `src/features/` rule, the pinned limit) and `scripts/gates/gates.test.ts` (a map layer chunk over its limit fails that limit alone).

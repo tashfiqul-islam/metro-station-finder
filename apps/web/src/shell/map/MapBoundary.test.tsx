@@ -1,16 +1,16 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { useState } from "react";
-import type { ReactNode } from "react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
-import { mapsAdapter } from "../../adapters/maps";
 import { ErrorBoundary } from "../../error-boundary";
-import { AppShell } from "../../shell/AppShell";
+import Nearby from "../../features/nearby/Nearby";
+import { AppShell } from "../AppShell";
 import { MapBoundary } from "./MapBoundary";
-import { Nearby } from "./Nearby";
+import MapLayer from "./MapLayer";
+import { NO_OVERLAY } from "./overlay";
+import { MapOverlayContext } from "./overlay-context";
 
 // The map throws while it renders (a bug, not a failed load).
-vi.mock("../line-map/LineMap", () => ({
+vi.mock("./LineMap", () => ({
   LineMap: (): never => {
     throw new Error("map render failed at 23.8,90.4");
   },
@@ -32,11 +32,12 @@ function Boom(): never {
 }
 
 function Harness() {
-  const [map, setMap] = useState<ReactNode>(null);
   return (
     <ErrorBoundary>
-      <AppShell map={map ?? undefined}>
-        <Nearby maps={mapsAdapter} setMap={setMap} />
+      <AppShell map={<MapLayer overlay={NO_OVERLAY} />}>
+        <MapOverlayContext value={vi.fn()}>
+          <Nearby />
+        </MapOverlayContext>
       </AppShell>
     </ErrorBoundary>
   );

@@ -1,6 +1,5 @@
 import type { Coordinate, WalkingDistanceMeters } from "@metro/core";
 import { createContext, useContext } from "react";
-import type { ComponentType, ReactNode } from "react";
 
 /** What the feature knows about Google Maps: nothing Google-shaped crosses this port. */
 export type MapsStatus = "idle" | "loading" | "ready" | "unavailable";
@@ -40,7 +39,7 @@ export interface RouteService {
 }
 
 /**
- * What a feature reads under the adapter's `Provider`. Nothing loads until something asks (METRO-114): `idle` is
+ * What a feature reads under `MapsProvider` (one, above every screen). Nothing loads until something asks (METRO-114): `idle` is
  * "not asked yet", `load()` asks (idempotent, a no-op without a key), `unavailable` is a missing key or a load
  * that failed.
  */
@@ -55,11 +54,6 @@ export interface MapsState {
 }
 
 function noop(): void {}
-
-export interface MapsAdapter {
-  /** Supplies `MapsState` (read with `useMaps`) and loads the Maps API once while mounted. */
-  readonly Provider: ComponentType<{ readonly children: ReactNode }>;
-}
 
 /** Outside a provider (or with no key) Maps is simply unavailable. */
 export const UNAVAILABLE: MapsState = {

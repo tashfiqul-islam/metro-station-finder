@@ -17,7 +17,7 @@ afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
-test("METRO-112 when the Nearby chunk cannot load, the contained reload region shows and no empty map frame or Line map region is drawn", async () => {
+test("METRO-112 when the Nearby chunk cannot load, the contained reload region shows and the shell's map still does", async () => {
   vi.spyOn(console, "error").mockImplementation(vi.fn());
   render(
     <ErrorBoundary>
@@ -32,10 +32,9 @@ test("METRO-112 when the Nearby chunk cannot load, the contained reload region s
   // The shell around it still works, and the root fallback did not replace it.
   expect(screen.getByRole("link", { name: "Metro Station Finder, home" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
-  // Nothing of the map: no frame, no region, no application.
-  expect(document.querySelector(".app__map-frame")).toBeNull();
-  expect(screen.queryByRole("region", { name: "Line map" })).toBeNull();
-  expect(screen.queryByRole("application")).toBeNull();
+  // The map layer is the shell's (planning#177): it loads and draws without the screen.
+  expect(await screen.findByRole("region", { name: "Line map" })).toBeTruthy();
+  expect(document.activeElement).toBe(region);
   // The only status was the pending one, and it is gone.
   expect(screen.queryByText("Loading")).toBeNull();
 });

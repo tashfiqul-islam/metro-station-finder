@@ -9,7 +9,7 @@ let mounted: HTMLElement | undefined;
 const COLD_GRAPH_MS = 30_000;
 beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-  await Promise.all([import("./features/nearby/Nearby"), import("./adapters/maps")]);
+  await Promise.all([import("./features/nearby/Nearby"), import("./shell/map/MapLayer")]);
 }, COLD_GRAPH_MS);
 afterEach(() => {
   mounted?.remove(); // leave no rendered app behind for the next test file

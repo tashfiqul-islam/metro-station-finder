@@ -6,6 +6,8 @@
 
 > Amendment 2026-11-11 (METRO-117, decision unchanged): `picker-icons.ts`, `location-icons.ts` and `control-icons.ts` (and their drift tests) are gone; each icon is its own module in `icons/shapes/`, so a lazy chunk imports its icons without pulling an entry export, and "importing from `icon-data.ts`" is no longer a thing (that file is deleted). `common.css`, `nearby.css` and `route.css` are split by component; the `.tag--sample` rule stays removed.
 
+> Amendment 2026-12-13 (planning#177, [ADR-0030](0030-persistent-map-layer-and-app-maps-provider.md)). Supersedes "the Maps adapter" and "the schematic line map" in the list of what the boundary loads, "`AppRoutes` holds the map element in state and passes `setMap` to the lazy screen as its only prop; the screen calls it from an effect (the line map, with the picked station highlighted) and clears it on unmount", and "when the screen's chunk fails to load, no map frame is drawn". The boundary now loads the page and the station picker; the shell owns one lazily loaded map layer (`shell/map/`, with `MapBoundary`) that stays mounted across routes, the screen hands it plain data with `useMapOverlay`, and the map draws even when the screen's chunk fails. The Maps provider sits above the screens and fetches the adapter chunk on the first request. The rest of this record stands.
+
 ## Context
 
 - Repo-verified (METRO-111 evidence, `docs/evidence/metro-111.md`): the first visit had 338 raw and 1,865 gzip bytes of headroom against 250,000 / 80,000 after the line map, and the map's own lazy loader cost about 300 raw bytes of the entry. Slices 2 to 4 must add a picker, a location flow and more Google code without raising a limit (ADR-0020).

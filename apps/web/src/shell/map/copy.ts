@@ -11,6 +11,9 @@ export const mapCopy = {
   title: "Schematic map of MRT Line 6",
   listLabel: "Stations on MRT Line 6, north to south",
   highlightedSuffix: ", highlighted",
+  /** The map's own failure region (a render error, METRO-112). */
+  failed: "The line map could not be shown. The rest of the page still works.",
+  reload: "Reload the page",
   /** The `desc` of the svg: the current state in one sentence per fact, ending with where the full list is. */
   describe: (parts: {
     readonly stations: number;

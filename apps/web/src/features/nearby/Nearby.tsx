@@ -1,22 +1,14 @@
 import type { Station } from "@metro/core";
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { ReactElement, ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ReactElement } from "react";
 
-import type { MapsAdapter } from "../../adapters/maps/context";
 import { useSheet } from "../../shell/AppShell";
-import { LineMap } from "../line-map/LineMap";
+import { useMapOverlay } from "../../shell/map/overlay";
 import { NearestStation } from "../nearest-station/NearestStation";
 import type { LocationOutcome } from "../nearest-station/NearestStation";
 import { PickedStation } from "../station-picker/PickedStation";
-import { MapBoundary } from "./MapBoundary";
 
 import "./nearby-screen.css";
-
-export interface NearbyProps {
-  readonly maps: MapsAdapter;
-  /** Fills the shell's map slot (the shell is in the entry chunk; the map is not). */
-  readonly setMap: (map: ReactNode) => void;
-}
 
 /**
  * The one current result of the screen (METRO-113): a station the user picked by name, or the nearest station
@@ -34,12 +26,12 @@ function focusMap(): void {
 }
 
 /**
- * The Nearby screen (METRO-112, METRO-113, METRO-163): one lazy boundary loads the page, the line map and the
- * search field together (ADR-0022), so the entry carries one loader instead of one per part. The map goes to the
- * shell through `setMap`, inside its own error boundary (the shell is outside this tree). Order: the one search
- * field (stations and places), Use my location, then the one current result.
+ * The Nearby screen (METRO-112, METRO-113, METRO-163): one lazy boundary loads the page and the search field
+ * together (ADR-0022), so the entry carries one loader instead of one per part. The shell's map shows the current
+ * result as plain data (`useMapOverlay`, planning#177). Order: the one search field (stations and places), Use my
+ * location, then the one current result.
  */
-export function Nearby({ maps, setMap }: NearbyProps): ReactElement {
+export default function Nearby(): ReactElement {
   const { snap, setSnap } = useSheet();
   const [current, setCurrent] = useState<Current | null>(null);
   const [picks, setPicks] = useState(0);
@@ -61,17 +53,12 @@ export function Nearby({ maps, setMap }: NearbyProps): ReactElement {
     current?.kind === "pick" ? current.station.id : (current?.outcome.stationId ?? null);
   const position = current?.kind === "location" ? current.outcome.position : null;
 
-  useEffect(() => {
-    setMap(
-      <MapBoundary>
-        <LineMap
-          highlighted={highlightedId === null ? [] : [highlightedId]}
-          {...(position === null ? {} : { position })}
-        />
-      </MapBoundary>,
-    );
-  }, [setMap, highlightedId, position]);
-  useEffect(() => () => setMap(null), [setMap]);
+  useMapOverlay(
+    useMemo(
+      () => ({ highlighted: highlightedId === null ? [] : [highlightedId], position, trip: null }),
+      [highlightedId, position],
+    ),
+  );
 
   const onLocation = useCallback((outcome: LocationOutcome | null): void => {
     // A rough fix clears a location result; it never clears a pick (the user asked for nothing new).
@@ -94,7 +81,6 @@ export function Nearby({ maps, setMap }: NearbyProps): ReactElement {
 
   return (
     <NearestStation
-      maps={maps}
       suppressed={current?.kind === "pick"}
       pickSeq={picks}
       onLocation={onLocation}

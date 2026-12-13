@@ -1,19 +1,14 @@
-import {
-  Activity,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import type { ComponentType, ReactNode } from "react";
+import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { ComponentType, Dispatch, ReactNode, SetStateAction } from "react";
 
+import { MapsProvider } from "./adapters/maps/provider";
 import { lazyFeature } from "./lazy-feature";
 import { navigate, setRoutePaths, useNavigations, usePathname, useSearch } from "./navigation";
 import { matchRoute, routes as appRoutes } from "./routes";
 import type { AppRoute, RouteProps, RouteTable } from "./routes";
 import { AppShell } from "./shell/AppShell";
+import { MapOverlayContext } from "./shell/map/overlay-context";
+import type { MapOverlay } from "./shell/map/overlay-context";
 import { mounted } from "./shell/mounted";
 
 interface AppRoutesProps {
@@ -63,37 +58,47 @@ const toEntry = (route: AppRoute): Entry => ({
   }),
 });
 
-interface MapSlot {
-  readonly path: string;
-  readonly map: ReactNode;
-}
+/**
+ * The shell's one map layer (planning#177, ADR-0030): its own lazy chunk, loaded once, silent while it loads (the
+ * screen announces the page's one status), with the fixed failure region when its chunk cannot be fetched.
+ */
+const MapLayer = lazyFeature(() => import("./shell/map/MapLayer"), undefined, null);
+
+/** Each visited route's map overlay, by path. */
+type Overlays = Readonly<Partial<Record<string, MapOverlay>>>;
 
 interface KeptProps {
   readonly entry: Entry;
   readonly search: string;
   readonly shown: boolean;
-  readonly setSlot: (slot: MapSlot) => void;
+  readonly setOverlays: Dispatch<SetStateAction<Overlays>>;
 }
 
-/** One visited screen, kept alive while another shows. Its `setMap` is its own, stable for its path. */
-function Kept({ entry, search, shown, setSlot }: KeptProps): ReactNode {
-  const { path, Screen } = entry;
-  const setMap = useCallback((map: ReactNode) => setSlot({ path, map }), [path, setSlot]);
+/**
+ * One visited screen, kept alive while another shows. Its overlay setter is bound to its own path, so even a
+ * late call while it is hidden stores the overlay under its route and never draws on the shown one.
+ */
+function Kept({ entry: { path, Screen }, search, shown, setOverlays }: KeptProps): ReactNode {
   return (
-    <Activity mode={shown ? "visible" : "hidden"}>
-      <Screen setMap={setMap} search={search} />
-    </Activity>
+    <MapOverlayContext
+      value={(overlay: MapOverlay) => setOverlays((now) => ({ ...now, [path]: overlay }))}
+    >
+      <Activity mode={shown ? "visible" : "hidden"}>
+        <Screen search={search} />
+      </Activity>
+    </MapOverlayContext>
   );
 }
 
 /**
  * Wiring only (METRO-159, METRO-169, ADR-0028): the shell and every screen visited so far. The current one is
  * visible; the others stay mounted under a hidden `Activity`, so they keep their state (typed text, a result)
- * while their effects, and so their subscriptions and the map they set, are gone. Each keeps the query string it
+ * while their effects, and so their subscriptions, are gone. Each keeps the query string it
  * was last shown with. A query the route refuses is dropped from the URL in place. The document title follows
  * the route, and a polite status announces it after each navigation. Every route gets its own lazy boundary from
- * its loader, so a failure or a render error is handled as in `lazy-feature.tsx`. The shell's map slot is filled
- * by the shown screen through `setMap`.
+ * its loader, so a failure or a render error is handled as in `lazy-feature.tsx`. One Maps provider sits above
+ * every screen and one map layer fills the shell's map slot, mounted once and kept across routes; it draws the
+ * overlay of the shown route only (planning#177, ADR-0030).
  */
 export function AppRoutes({ routes = appRoutes }: AppRoutesProps) {
   const entries = useMemo((): readonly [Entry, ...Entry[]] => {
@@ -109,15 +114,11 @@ export function AppRoutes({ routes = appRoutes }: AppRoutesProps) {
 
   /** The visited routes, by path, with the query string each was last shown with. */
   const [visited, setVisited] = useState<ReadonlyMap<string, string>>(new Map());
-  const [slot, setSlot] = useState<MapSlot | null>(null);
-  const [shownPath, setShownPath] = useState<string | null>(null);
-  // Adjusting state during render, as React documents for this. A new route starts with no map: the one a screen
-  // left behind is dropped, so coming back to it (or a route that never sets one) never shows a stale map.
+  /** Each visited route's map overlay, by path (`useMapOverlay` sends only a changed one). */
+  const [overlays, setOverlays] = useState<Overlays>({});
+
+  // Adjusting state during render, as React documents for this.
   if (visited.get(route.path) !== own) setVisited(new Map(visited).set(route.path, own));
-  if (shownPath !== route.path) {
-    setShownPath(route.path);
-    setSlot(null);
-  }
 
   // Before any effect or click can navigate: `navigate` goes only to this table's paths.
   useLayoutEffect(() => {
@@ -132,27 +133,27 @@ export function AppRoutes({ routes = appRoutes }: AppRoutesProps) {
     if (!accepted) navigate(route.path, { replace: true });
   }, [accepted, route.path]);
 
-  // A map belongs to the screen that set it; another route never shows it.
-  const map = slot?.path === route.path ? slot.map : null;
   return (
-    // No map yet, or the screen failed to load: no map frame at all (an empty frame is not a region).
-    <AppShell map={map ?? undefined}>
-      <output className="visually-hidden route-status">
-        {navigations === 0 ? "" : route.title}
-      </output>
-      {entries.map((entry) => {
-        const kept = visited.get(entry.path);
-        // A route not visited yet renders nothing, so its chunk is not fetched.
-        return kept === undefined ? null : (
-          <Kept
-            key={entry.path}
-            entry={entry}
-            search={kept}
-            shown={entry.path === route.path}
-            setSlot={setSlot}
-          />
-        );
-      })}
-    </AppShell>
+    <MapsProvider>
+      {/* An overlay belongs to the route that set it; another route never shows it. */}
+      <AppShell map={<MapLayer overlay={overlays[route.path]} />}>
+        <output className="visually-hidden route-status">
+          {navigations === 0 ? "" : route.title}
+        </output>
+        {entries.map((entry) => {
+          const kept = visited.get(entry.path);
+          // A route not visited yet renders nothing, so its chunk is not fetched.
+          return kept === undefined ? null : (
+            <Kept
+              key={entry.path}
+              entry={entry}
+              search={kept}
+              shown={entry.path === route.path}
+              setOverlays={setOverlays}
+            />
+          );
+        })}
+      </AppShell>
+    </MapsProvider>
   );
 }

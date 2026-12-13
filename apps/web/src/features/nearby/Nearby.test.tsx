@@ -1,14 +1,17 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
-import { mapsAdapter } from "../../adapters/maps";
 import { MapsContext } from "../../adapters/maps/context";
-import type { MapsAdapter } from "../../adapters/maps/context";
+import { MapsProvider } from "../../adapters/maps/provider";
 import { AppShell } from "../../shell/AppShell";
+import MapLayer from "../../shell/map/MapLayer";
+import { NO_OVERLAY } from "../../shell/map/overlay";
+import type { MapOverlay } from "../../shell/map/overlay";
+import { MapOverlayContext } from "../../shell/map/overlay-context";
 import { fakePosition } from "../nearest-station/geolocation-fakes";
-import { Nearby } from "./Nearby";
+import Nearby from "./Nearby";
 
 beforeAll(() => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
@@ -23,9 +26,9 @@ afterAll(() => {
 
 function noop(): void {}
 
-/** A ready adapter (no key in tests): places are available, so the field offers them. */
-const readyMaps: MapsAdapter = {
-  Provider: ({ children }) => (
+/** A ready provider (no key in tests): places are available, so the field offers them. */
+function ReadyMaps({ children }: { readonly children: ReactNode }) {
+  return (
     <MapsContext
       value={{
         status: "ready",
@@ -40,31 +43,39 @@ const readyMaps: MapsAdapter = {
     >
       {children}
     </MapsContext>
-  ),
-};
+  );
+}
 
-/** The screen inside the shell the way `AppRoutes` wires it: the map goes up through `setMap`. */
+/**
+ * The screen inside the shell the way `AppRoutes` wires it: one Maps provider above, and the screen's overlay
+ * drawn by the shell's map layer.
+ */
 function Harness({
   mounted = true,
   initialSnap,
-  maps = mapsAdapter,
+  Maps = MapsProvider,
 }: {
-  readonly maps?: MapsAdapter;
+  readonly Maps?: ComponentType<{ readonly children: ReactNode }>;
   readonly mounted?: boolean;
   readonly initialSnap?: "peek" | "half" | "full";
 }) {
-  const [map, setMap] = useState<ReactNode>(null);
+  const [overlay, setOverlay] = useState<MapOverlay>(NO_OVERLAY);
   return (
-    <AppShell map={map} {...(initialSnap === undefined ? {} : { initialSnap })}>
-      {mounted ? <Nearby maps={maps} setMap={setMap} /> : null}
-    </AppShell>
+    <Maps>
+      <AppShell
+        map={<MapLayer overlay={overlay} />}
+        {...(initialSnap === undefined ? {} : { initialSnap })}
+      >
+        <MapOverlayContext value={setOverlay}>{mounted ? <Nearby /> : null}</MapOverlayContext>
+      </AppShell>
+    </Maps>
   );
 }
 
 const combo = (): HTMLElement =>
   screen.getByRole("combobox", { name: "Search a place or station" });
 
-test("METRO-112 the screen fills the shell's map slot with the line map, nothing highlighted yet", () => {
+test("METRO-112 the shell's map slot shows the line map, nothing highlighted yet", () => {
   render(<Harness />);
   const map = screen.getByRole("application", { name: "Schematic map of MRT Line 6" });
   expect(map.closest(".app__map")).not.toBeNull();
@@ -86,10 +97,11 @@ test("METRO-112 picking a station highlights it on the map", () => {
   ).toContain("Farmgate");
 });
 
-test("METRO-112 the map goes away with the screen", () => {
+test("METRO-177 the map is the shell's: it stays, the same element, when the screen goes", () => {
   const { rerender } = render(<Harness />);
+  const map = screen.getByRole("application", { name: "Schematic map of MRT Line 6" });
   rerender(<Harness mounted={false} />);
-  expect(screen.queryByRole("application")).toBeNull();
+  expect(screen.getByRole("application", { name: "Schematic map of MRT Line 6" })).toBe(map);
 });
 
 test("METRO-112 the one search field comes before the location button, and the map region follows the panel", () => {
@@ -136,9 +148,11 @@ test("METRO-115 Show on map from a full sheet focuses the map only after the she
 
 test("METRO-112 Show on map does not fail when the map has not loaded", () => {
   render(
-    <AppShell>
-      <Nearby maps={mapsAdapter} setMap={vi.fn()} />
-    </AppShell>,
+    <MapOverlayContext value={vi.fn()}>
+      <AppShell>
+        <Nearby />
+      </AppShell>
+    </MapOverlayContext>,
   );
   fireEvent.change(combo(), { target: { value: "farm" } });
   fireEvent.keyDown(combo(), { key: "Enter" });
@@ -275,7 +289,7 @@ test("METRO-113 a rough fix leaves a picked station as the current result", asyn
 
 test("METRO-163 the page order is the search field, its locate button, Use my location, then the result", async () => {
   geolocation(20);
-  render(<Harness maps={readyMaps} />);
+  render(<Harness Maps={ReadyMaps} />);
   const inField = screen.getAllByRole("button", { name: "Use my location" })[0];
   fireEvent.click(locate());
   const result = await screen.findByRole("heading", { level: 2, name: "Uttara North" });
@@ -290,7 +304,7 @@ test("METRO-163 the page order is the search field, its locate button, Use my lo
 
 test("METRO-163 the locate button in the field finds the nearest station like Use my location", async () => {
   geolocation(20);
-  render(<Harness maps={readyMaps} />);
+  render(<Harness Maps={ReadyMaps} />);
   fireEvent.click(must(screen.getAllByRole("button", { name: "Use my location" })[0]));
   await screen.findByRole("heading", { level: 2, name: "Uttara North" });
   expect(resultHeadings()).toEqual(["Uttara North"]);
@@ -386,7 +400,7 @@ test("METRO-113 unmounting the screen during a locating leaves the shell alone w
 });
 
 test("METRO-114 typing in the search field opens the sheet to full, focus alone does not", () => {
-  render(<Harness maps={readyMaps} initialSnap="half" />);
+  render(<Harness Maps={ReadyMaps} initialSnap="half" />);
   act(() => combo().focus());
   expect(sheet()).toContain("half height");
   fireEvent.change(combo(), { target: { value: "mot" } });

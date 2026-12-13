@@ -42,6 +42,18 @@ export const LAZY_SCREEN_LIMITS: ReadonlyMap<string, ScreenLimit> = new Map([
 export const DEFERRED_SHELL_LIMIT = { raw: 32_000, gzip: 14_000 } as const;
 
 /**
+ * The map layer (planning#177, ADR-0029 amendment 2026-12-13, ADR-0030): the shell's one map, loaded lazily once and
+ * kept across routes, in a bucket of its own so its growth (the Google base map of planning#156) shows on its own.
+ * It counts the full static closure of `MAP_LAYER_ROOT`, shared chunks included. Measured 21,779 raw /
+ * 8,143 gzip on the planning#177 branch (its JS and CSS, the shared button CSS and the station dataset chunk it shares
+ * with Nearby and the Maps adapter); the limit is that plus 30 percent, rounded up to the next hundred.
+ */
+export const MAP_LAYER_LIMIT = { raw: 28_400, gzip: 10_600 } as const;
+
+/** The map layer's lazy root, by manifest key. A lookalike key matches nothing and fails closed. */
+const MAP_LAYER_ROOT = /^src\/shell\/map\/MapLayer\.tsx$/u;
+
+/**
  * One ceiling on every lazy file, each counted once however many buckets count it (ADR-0029); the worker has
  * its own bucket and is not in it. Measured 108,045 raw / 33,028 gzip at 287f3a8, plus the lazy nav: 112,860 /
  * 34,670. 147,000 / 45,000 leaves 30 percent of each. A new screen raises it by that screen's measured need in
@@ -50,8 +62,9 @@ export const DEFERRED_SHELL_LIMIT = { raw: 32_000, gzip: 14_000 } as const;
 export const TOTAL_LAZY_CEILING = { raw: 147_000, gzip: 45_000 } as const;
 
 /**
- * Lazy roots that are not screens, by manifest key: the reveal helper, the Maps adapter (the map layer), the
- * service worker registration, web-vitals and any top-level module of `src/shell/` (the section nav and the other
+ * Lazy roots that are not screens, by manifest key: the reveal helper, the Maps adapter chunk (its loader and
+ * Google-facing services, loaded on the first request; the map layer has its own bucket, ADR-0030), the service
+ * worker registration, web-vitals and any top-level module of `src/shell/` (the section nav and the other
  * rev-10 shell parts). The web-vitals key is
  * `../../node_modules/.bun/web-vitals@<version>/node_modules/web-vitals/dist/web-vitals.js` under Vite 8 with
  * Bun's isolated install; the pattern ignores the version and any directory layout before `web-vitals/dist`. A
@@ -69,10 +82,12 @@ const DEFERRED_SHELL_ROOTS: readonly RegExp[] = [
 export interface LazyModel {
   readonly screens: ReadonlyMap<string, ScreenLimit>;
   readonly shellRoots: readonly RegExp[];
+  readonly mapLayerRoot: RegExp;
 }
 export const LAZY_MODEL: LazyModel = {
   screens: LAZY_SCREEN_LIMITS,
   shellRoots: DEFERRED_SHELL_ROOTS,
+  mapLayerRoot: MAP_LAYER_ROOT,
 };
 
 /** Fixed prefix; the keys of the unclassified chunks follow, in manifest order. */
@@ -223,6 +238,7 @@ export interface BudgetReport {
 }
 
 const SHELL = "deferred-shell";
+const MAP_LAYER = "map-layer";
 const isCode = (file: string) => /\.(js|css)$/u.test(file);
 
 const total = (assets: readonly Asset[]) => ({
@@ -231,11 +247,13 @@ const total = (assets: readonly Asset[]) => ({
 });
 
 /**
- * Buckets of each lazy JS/CSS file: the screens and the deferred shell whose roots reach it. Each root (a screen
- * or a deferred shell root) counts its own file, its CSS and the full static `imports` closure below it, minus
- * first-visit files, so a chunk two roots import counts in both (ADR-0029). Chunks no root reaches are returned
- * as keys, and so are `src/features/` keys a deferred shell root reaches (a screen hidden in the shell). `dynamicImports`
- * are never followed: a dynamic entry is a root or it is unclassified.
+ * Buckets of each lazy JS/CSS file: the screens, the deferred shell and the map layer whose roots reach it. Each
+ * root counts its own file, its CSS and the full static `imports` closure below it, minus first-visit files, so a
+ * chunk two roots import counts in both (ADR-0029). Chunks no root reaches are returned as keys, unless the key
+ * is CSS-only and its stylesheet is already counted in a bucket (the key Vite emits for a stylesheet two roots
+ * list). So are
+ * `src/features/` keys a shell root (deferred shell or map layer) reaches: a screen hidden in the shell.
+ * `dynamicImports` are never followed: a dynamic entry is a root or it is unclassified.
  */
 function classifyLazy(manifest: Manifest, first: ReadonlySet<string>, model: LazyModel) {
   const buckets = new Map<string, Set<string>>();
@@ -244,7 +262,11 @@ function classifyLazy(manifest: Manifest, first: ReadonlySet<string>, model: Laz
   for (const root of manifest.keys()) {
     const bucket =
       model.screens.get(root)?.name ??
-      (model.shellRoots.some((rule) => rule.test(root)) ? SHELL : null);
+      (model.shellRoots.some((rule) => rule.test(root))
+        ? SHELL
+        : model.mapLayerRoot.test(root)
+          ? MAP_LAYER
+          : null);
     if (bucket === null) continue;
     const seen = new Set<string>([root]);
     const pending = [root];
@@ -252,7 +274,7 @@ function classifyLazy(manifest: Manifest, first: ReadonlySet<string>, model: Laz
       const chunk = manifest.get(key);
       if (chunk === undefined) continue;
       reached.add(key);
-      if (bucket === SHELL) shellReached.add(key);
+      if (bucket === SHELL || bucket === MAP_LAYER) shellReached.add(key);
       for (const file of [chunk.file, ...chunk.css]) {
         if (!isCode(file) || first.has(file)) continue;
         buckets.set(file, (buckets.get(file) ?? new Set<string>()).add(bucket));
@@ -267,7 +289,10 @@ function classifyLazy(manifest: Manifest, first: ReadonlySet<string>, model: Laz
   const unclassified = [...manifest]
     .filter(
       ([key, chunk]) =>
-        !reached.has(key) && [chunk.file, ...chunk.css].some((f) => isCode(f) && !first.has(f)),
+        !reached.has(key) &&
+        // A CSS-only key whose stylesheet a root already lists is counted there; any other unreached key fails.
+        !(chunk.file.endsWith(".css") && buckets.has(chunk.file)) &&
+        [chunk.file, ...chunk.css].some((f) => isCode(f) && !first.has(f)),
     )
     .map(([key]) => key);
   const shellScreens = [...manifest.keys()].filter(
@@ -370,6 +395,12 @@ export function evaluateBundle(
   if (shell.raw > DEFERRED_SHELL_LIMIT.raw || shell.gzip > DEFERRED_SHELL_LIMIT.gzip)
     problems.push(
       `Deferred shell limit exceeded: ${DEFERRED_SHELL_LIMIT.raw} raw / ${DEFERRED_SHELL_LIMIT.gzip} gzip bytes`,
+    );
+  const layer = usedBy(MAP_LAYER);
+  lines.push(bucketLine("Map layer", "limit", layer, MAP_LAYER_LIMIT));
+  if (layer.raw > MAP_LAYER_LIMIT.raw || layer.gzip > MAP_LAYER_LIMIT.gzip)
+    problems.push(
+      `Map layer limit exceeded: ${MAP_LAYER_LIMIT.raw} raw / ${MAP_LAYER_LIMIT.gzip} gzip bytes`,
     );
   const lazy = total(sorted.filter((asset) => buckets.has(asset.path)));
   lines.push(bucketLine("Total lazy", "ceiling", lazy, TOTAL_LAZY_CEILING));
