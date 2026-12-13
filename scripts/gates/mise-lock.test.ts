@@ -356,6 +356,24 @@ test("METRO-45 rejects mise.toml without the lockfile setting", async () => {
   });
 });
 
+test("METRO-182 rejects mise.toml without tool_config.locked (plain mise install must stay locked)", async () => {
+  await withFixture(
+    { "mise.toml": (s) => s.replace(/\[tool_config\]\nlocked = true\n\n/u, "") },
+    async (root) => {
+      await expectRejection(validateConfiguration(root), "tool_config.locked");
+    },
+  );
+});
+
+test("METRO-182 rejects mise.toml without a hard min_version", async () => {
+  await withFixture(
+    { "mise.toml": (s) => s.replace(/^min_version = [^\r\n]+\r?\n/mu, "") },
+    async (root) => {
+      await expectRejection(validateConfiguration(root), "min_version");
+    },
+  );
+});
+
 test("METRO-45 rejects mise.toml that does not lock both supported platforms", async () => {
   await withFixture(
     { "mise.toml": (s) => s.replace(/lockfile_platforms = [^\r\n]+\r?\n/u, "") },
