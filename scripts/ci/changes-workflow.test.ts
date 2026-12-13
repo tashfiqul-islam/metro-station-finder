@@ -50,7 +50,8 @@ test("METRO-62 build, smoke and preview stay fail-closed: no always() or !cancel
 
 test("METRO-62 the preview waits for changes and is skipped on docs-only changes", () => {
   const preview = job("preview");
-  expect(preview["needs"]).toEqual(["changes", "checks", "build", "smoke", "security"]);
+  // planning#203: not `smoke`, which pull requests skip (a skipped need would skip the preview).
+  expect(preview["needs"]).toEqual(["changes", "checks", "build", "security"]);
   expect(String(preview["if"])).toContain("needs.changes.outputs.docs_only != 'true'");
   expect(String(preview["if"])).toContain("github.event_name == 'pull_request'");
 });
@@ -63,6 +64,10 @@ test("METRO-62 Quality gates always runs, needs all five jobs and keeps its name
   const steps = stepsOf(quality);
   const verify = steps.find((step) => step["run"] === "node scripts/ci/ci-results.ts");
   expect(record(verify?.["env"], "env")["REQUIRED_JOB_RESULTS"]).toBe("${{ toJSON(needs) }}");
+  // planning#203: the aggregate allows a skipped `smoke` on a pull request only, so it needs the event.
+  expect(record(verify?.["env"], "env")["EVENT_NAME"]).toBe("${{ github.event_name }}");
+  // ...and a manual run counts only on an integration ref, so it needs the ref too.
+  expect(record(verify?.["env"], "env")["REF"]).toBe("${{ github.ref }}");
 });
 
 test("METRO-62 checks and security never depend on the docs-only decision", () => {
@@ -75,7 +80,8 @@ test("METRO-62 checks and security never depend on the docs-only decision", () =
 
 test("METRO-62 the docs-only decision is not made by a workflow-level path filter", () => {
   const on = record(record(Bun.YAML.parse(text), "workflow")["on"], "on");
-  for (const trigger of Object.values(on))
+  // `workflow_dispatch:` (planning#203) has no settings, so its value is null.
+  for (const trigger of Object.values(on).filter((value) => value !== null))
     for (const key of ["paths", "paths-ignore"])
       expect(record(trigger, "trigger")[key]).toBeUndefined();
 });

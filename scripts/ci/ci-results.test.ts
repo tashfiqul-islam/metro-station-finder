@@ -1,4 +1,4 @@
-import { requiredJobsSucceeded } from "./ci-results";
+import { DISPATCH_REF_MESSAGE, requiredJobsSucceeded } from "./ci-results";
 
 const passing = {
   changes: { result: "success", outputs: { docs_only: "false" } },
@@ -47,22 +47,56 @@ for (const result of ["failure", "cancelled"]) {
   test(`METRO-62 a ${result} build fails even on a docs-only change`, () =>
     expect(requiredJobsSucceeded({ ...docsOnly, build: { result } })).toBe(false));
 }
-// METRO-90: the Firefox, WebKit and mobile-viewport smoke legs are one required `smoke` job with the same docs-only rule as build.
-test("METRO-90 smoke skipped because the change is docs-only passes", () =>
-  expect(requiredJobsSucceeded({ ...docsOnly, smoke: { result: "skipped" } })).toBe(true));
-for (const docs_only of ["false", "", "TRUE", "1"]) {
-  test(`METRO-90 an unexpected smoke skip fails when docs_only is ${JSON.stringify(docs_only)}`, () =>
+// METRO-90: the Firefox, WebKit and mobile-viewport smoke legs are one required `smoke` job. A docs-only change is a
+// pull request, so its skip passes there; on any other event (planning#203) even a docs-only claim does not excuse it.
+test("METRO-90 smoke skipped because the change is docs-only passes on a pull request", () =>
+  expect(requiredJobsSucceeded({ ...docsOnly, smoke: { result: "skipped" } }, "pull_request")).toBe(
+    true,
+  ));
+test("planning#203 a docs-only smoke skip fails on every event but a pull request", () => {
+  for (const event of ["push", "workflow_dispatch", "schedule", "", undefined])
     expect(
-      requiredJobsSucceeded({
-        ...passing,
-        changes: { result: "success", outputs: { docs_only } },
-        smoke: { result: "skipped" },
-      }),
-    ).toBe(false));
-}
+      requiredJobsSucceeded({ ...docsOnly, smoke: { result: "skipped" } }, event),
+      String(event),
+    ).toBe(false);
+});
 for (const result of ["failure", "cancelled"]) {
   test(`METRO-90 a ${result} smoke fails even on a docs-only change`, () =>
-    expect(requiredJobsSucceeded({ ...docsOnly, smoke: { result } })).toBe(false));
+    expect(requiredJobsSucceeded({ ...docsOnly, smoke: { result } }, "pull_request")).toBe(false));
+}
+// planning#203: the non-Chromium matrix runs only on push and manual dispatch, so a pull request skips `smoke`.
+test("planning#203 smoke skipped on a pull request passes", () =>
+  expect(requiredJobsSucceeded({ ...passing, smoke: { result: "skipped" } }, "pull_request")).toBe(
+    true,
+  ));
+for (const event of ["push", "workflow_dispatch", "schedule", "", undefined]) {
+  test(`planning#203 smoke skipped fails on ${JSON.stringify(event)}`, () =>
+    expect(requiredJobsSucceeded({ ...passing, smoke: { result: "skipped" } }, event)).toBe(false));
+}
+for (const event of ["pull_request", "push", "workflow_dispatch"]) {
+  for (const result of ["failure", "cancelled", ""]) {
+    test(`planning#203 a ${JSON.stringify(result)} smoke fails on ${event}`, () =>
+      expect(requiredJobsSucceeded({ ...passing, smoke: { result } }, event)).toBe(false));
+  }
+  test(`planning#203 only smoke may be skipped for the browser tier on ${event}`, () => {
+    for (const job of ["changes", "checks", "build", "security"])
+      expect(requiredJobsSucceeded({ ...passing, [job]: { result: "skipped" } }, event)).toBe(
+        false,
+      );
+  });
+}
+for (const result of ["failure", "cancelled", "skipped"]) {
+  test(`planning#203 a skipped smoke on a pull request needs changes to have succeeded (${result})`, () =>
+    expect(
+      requiredJobsSucceeded(
+        {
+          ...passing,
+          changes: { result, outputs: { docs_only: "false" } },
+          smoke: { result: "skipped" },
+        },
+        "pull_request",
+      ),
+    ).toBe(false));
 }
 for (const job of ["checks", "security"]) {
   test(`METRO-62 a skipped ${job} fails even on a docs-only change`, () =>
@@ -91,16 +125,67 @@ const script = new URL("./ci-results.ts", import.meta.url).pathname.replace(
   /^\/([A-Za-z]:)/u,
   "$1",
 );
-function runAggregate(value: string | undefined) {
+// planning#203: a manual run counts only on an integration branch, so it cannot put a green gate on a ticket branch.
+const INTEGRATION_REFS = ["refs/heads/feature/metro-rebuild", "refs/heads/main"];
+test("planning#203 a workflow_dispatch passes only on an integration branch", () => {
+  for (const ref of INTEGRATION_REFS)
+    expect(requiredJobsSucceeded(passing, "workflow_dispatch", ref), ref).toBe(true);
+  for (const ref of [
+    "refs/heads/ticket/metro-203-ci-browser-tiers",
+    "refs/heads/feature/metro-rebuild-2",
+    "refs/heads/xmain",
+    "refs/tags/main",
+    "refs/pull/199/merge",
+    "feature/metro-rebuild",
+    "",
+    undefined,
+  ])
+    expect(requiredJobsSucceeded(passing, "workflow_dispatch", ref), String(ref)).toBe(false);
+});
+test("planning#203 the ref matters only for a workflow_dispatch", () => {
+  for (const event of ["push", "pull_request"])
+    expect(
+      requiredJobsSucceeded(
+        event === "push" ? passing : { ...passing, smoke: { result: "skipped" } },
+        event,
+        "refs/heads/ticket/x",
+      ),
+      event,
+    ).toBe(true);
+});
+function runAggregate(value: string | undefined, event?: string, ref?: string) {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(
       (entry): entry is [string, string] => entry[1] !== undefined,
     ),
   );
   delete env["REQUIRED_JOB_RESULTS"];
+  delete env["EVENT_NAME"];
+  delete env["REF"];
   if (value !== undefined) env["REQUIRED_JOB_RESULTS"] = value;
+  if (event !== undefined) env["EVENT_NAME"] = event;
+  if (ref !== undefined) env["REF"] = ref;
   return Bun.spawnSync(["node", script], { env });
 }
+test("planning#203 aggregate CLI fails a dispatch on a ticket branch with a fixed message, even when every job passed", () => {
+  const ok = runAggregate(
+    JSON.stringify(passing),
+    "workflow_dispatch",
+    "refs/heads/feature/metro-rebuild",
+  );
+  expect(ok.exitCode).toBe(0);
+  for (const ref of ["refs/heads/ticket/metro-203-ci-browser-tiers", undefined]) {
+    const run = runAggregate(JSON.stringify(passing), "workflow_dispatch", ref);
+    expect(run.exitCode, String(ref)).not.toBe(0);
+    expect(run.stderr.toString(), String(ref)).toContain(DISPATCH_REF_MESSAGE);
+  }
+});
+test("planning#203 aggregate CLI reads the event: a skipped smoke passes on a pull request only", () => {
+  const skipped = JSON.stringify({ ...passing, smoke: { result: "skipped" } });
+  expect(runAggregate(skipped, "pull_request").exitCode).toBe(0);
+  expect(runAggregate(skipped, "push").exitCode).not.toBe(0);
+  expect(runAggregate(skipped).exitCode).not.toBe(0);
+});
 test("aggregate CLI exits zero when every required job succeeded", () =>
   expect(runAggregate(JSON.stringify(passing)).exitCode).toBe(0));
 for (const [name, value] of [
