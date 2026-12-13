@@ -24,8 +24,8 @@ jobs:
     permissions:
       contents: read
     steps:
-      # The new branch tip. `gh issue develop` creates it at the base commit, so this is reviewed code; a person who
-      # can push a branch could already change this workflow file on it, so no new trust is given.
+      # The new branch tip: it can hold code nobody has reviewed. `gh issue develop` creates it at the base commit,
+      # and a person who can push a branch could already change this workflow file on it, so no new trust is given.
       - name: Check out the new branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

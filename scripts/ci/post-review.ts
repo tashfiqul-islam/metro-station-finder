@@ -8,7 +8,7 @@ import { headingLevels, readReviewerValue } from "./reviewer-record.ts";
  * Posts the independent review record for a pull request (planning#202, docs/agents/workflow.md): one comment
  * holding the reviewer's report and `Reviewed-head: <head SHA>`, then the pull request body's `Reviewer` (or
  * `Reviewer pending`) section rewritten to name the agent and link that comment. The coordinator runs
- * `bun run review:post <pr> <report-file> <agent>` so nobody hand-edits a body (a hand edit once blanked one).
+ * `bun run review:post <pr> <reviewed-head> <report-file> <agent>` so nobody hand-edits a body (a hand edit once blanked one).
  *
  * Every other byte of the body is kept. Nothing is written when the section is missing or ambiguous, when the
  * report is unusable or when the new body would be empty; all of that is checked before the comment is posted.
@@ -38,6 +38,8 @@ const SHA = /^[0-9a-f]{40}$/u;
 const AGENT = /^[\w.:@/+ -]{1,80}$/u;
 const PR_NUMBER = /^[1-9]\d{0,8}$/u;
 const PR_URL = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)$/u;
+/** The attribution line agents end a body with; a section stops before it so it is never swallowed. */
+const ATTRIBUTION = /^🤖 Generated with/u;
 const HEAD_LINE = /^Reviewed-head:/imu;
 const DISPOSITION_HEADING = /^ {0,3}#{1,6}[ \t]*dispositions?\b/imu;
 const SECTION_HEADING = /^( {0,3}#{1,6})[ \t]*reviewer(?:[ \t]+pending)?[ \t]*#*[ \t]*$/iu;
@@ -71,7 +73,8 @@ function maskComments(text: string): string {
 
 /**
  * The body with its one `Reviewer` / `Reviewer pending` section replaced by `Reviewer` and `content`. The
- * section runs to the next heading of the same or a higher level; the blank lines after it, the line ending
+ * section runs to the next heading of the same or a higher level, or to a trailing attribution line
+ * (`🤖 Generated with ...`), whichever comes first; the blank lines after it, the line ending
  * style and everything outside it are kept byte for byte. Throws when the section is missing or ambiguous
  * (headings in code fences and HTML comments do not count) or when the result would be empty.
  */
@@ -92,16 +95,26 @@ export function rewriteReviewerSection(body: string, content: string): string {
     throw new PostReviewError("The pull request body has more than one Reviewer section.");
   const level = levels[start] ?? 0;
   let end = start + 1;
-  while (end < lines.length && !((levels[end] ?? 0) > 0 && (levels[end] ?? 0) <= level)) end += 1;
+  while (
+    end < lines.length &&
+    !((levels[end] ?? 0) > 0 && (levels[end] ?? 0) <= level) &&
+    !ATTRIBUTION.test(bare[end] ?? "")
+  )
+    end += 1;
   const hashes = SECTION_HEADING.exec(bare[start] ?? "")?.[1] ?? "##";
   const eol = (lines[start] ?? "").endsWith("\r\n") ? "\r\n" : "\n";
   const tail = /\s*$/u.exec(lines.slice(start, end).join(""))?.[0] ?? "";
-  const result = [
-    ...lines.slice(0, start),
-    `${hashes} Reviewer${eol}${eol}${content}${tail}`,
-    ...lines.slice(end),
-  ].join("");
-  if (!readReviewerValue(result).includes(content))
+  const before = lines.slice(0, start).join("");
+  const after = lines.slice(end).join("");
+  const section = `${hashes} Reviewer${eol}${eol}${content}${tail}`;
+  const result = before + section + after;
+  // Read back: only the section changed (byte for byte outside it) and the record reads as the new text.
+  if (
+    !result.startsWith(before) ||
+    !result.endsWith(after) ||
+    result.length !== before.length + section.length + after.length ||
+    !readReviewerValue(result).includes(content)
+  )
     throw new PostReviewError("The rewritten Reviewer section cannot be read back.");
   return result;
 }
@@ -147,8 +160,16 @@ function send(gh: Gh, method: "POST" | "PATCH", path: string, payload: unknown):
 }
 
 /** Posts the record and rewrites the body. Returns the comment URL. */
-export function postReview(gh: Gh, number: number, report: string, agent: string): string {
+export function postReview(
+  gh: Gh,
+  number: number,
+  reviewedHead: string,
+  report: string,
+  agent: string,
+): string {
   if (!PR_NUMBER.test(String(number))) throw new PostReviewError("Invalid pull request number.");
+  if (!SHA.test(reviewedHead))
+    throw new PostReviewError("The reviewed head must be 40 lowercase hexadecimal characters.");
   if (!AGENT.test(agent) || agent.trim() === "")
     throw new PostReviewError("Invalid agent name: 1 to 80 plain characters on one line.");
   if (report.trim() === "") throw new PostReviewError("The report is empty.");
@@ -160,6 +181,11 @@ export function postReview(gh: Gh, number: number, report: string, agent: string
     );
 
   const pull = readPull(gh, number);
+  // The record states what was reviewed; it never takes the head implicitly.
+  if (pull.head !== reviewedHead)
+    throw new PostReviewError(
+      "The reviewed head is not the current pull request head; nothing was posted. Review the new head.",
+    );
   const content = (url: string, head: string): string =>
     `${agent.trim()} (independent review of head ${head.slice(0, 12)}): ${url}`;
   // Dry run with a stand-in link: every refusal happens before anything is posted.
@@ -207,13 +233,19 @@ export interface Deps {
   readonly error: (message: string) => void;
 }
 
-/** CLI body: `<pr number> <report file> <agent name>`. Returns the exit code. */
+/** CLI body: `<pr number> <reviewed head> <report file> <agent name>`. Returns the exit code. */
 export function postReviewMain(argv: readonly string[], deps: Deps): number {
   try {
-    const [number, file, agent, ...extra] = argv;
-    if (number === undefined || file === undefined || agent === undefined || extra.length > 0)
+    const [number, head, file, agent, ...extra] = argv;
+    if (
+      number === undefined ||
+      head === undefined ||
+      file === undefined ||
+      agent === undefined ||
+      extra.length > 0
+    )
       throw new PostReviewError(
-        "Usage: bun run review:post <pr number> <report file> <agent name>",
+        "Usage: bun run review:post <pr number> <reviewed head> <report file> <agent name>",
       );
     if (!PR_NUMBER.test(number)) throw new PostReviewError("Invalid pull request number.");
     let report: string;
@@ -222,7 +254,7 @@ export function postReviewMain(argv: readonly string[], deps: Deps): number {
     } catch {
       throw new PostReviewError("The report file cannot be read.");
     }
-    const url = postReview(deps.gh, Number(number), report, agent);
+    const url = postReview(deps.gh, Number(number), head, report, agent);
     deps.log(`Posted ${url} and updated the Reviewer section of pull request ${number}.`);
     return 0;
   } catch (error) {

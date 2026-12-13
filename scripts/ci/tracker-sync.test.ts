@@ -573,7 +573,7 @@ test("planning#202 a branch create event is read as a started ticket branch; tag
 });
 
 test("planning#202 AC2 a new ticket branch moves a Backlog, Ready or unset ticket to In Progress", async () => {
-  for (const status of ["Backlog", "Specifying", "Ready", undefined]) {
+  for (const status of ["Backlog", "Ready", undefined]) {
     const { tracker, writes } = fakeTracker(open(status));
     expect(await syncTicket(created(), tracker)).toBe(
       "planning#202 moved to In Progress (ticket branch created).",
@@ -583,7 +583,7 @@ test("planning#202 AC2 a new ticket branch moves a Backlog, Ready or unset ticke
 });
 
 test("planning#202 AC2 a new branch never moves a started, reviewed, finished or closed ticket back", async () => {
-  for (const status of ["In Progress", "In Review", "Done", "Cancelled"]) {
+  for (const status of ["Specifying", "In Progress", "In Review", "Done", "Cancelled"]) {
     const { tracker, writes } = fakeTracker(open(status));
     expect(await syncTicket(created(), tracker)).toBe(`planning#202 is ${status}; left unchanged.`);
     expect(writes).toEqual(["read 202"]);

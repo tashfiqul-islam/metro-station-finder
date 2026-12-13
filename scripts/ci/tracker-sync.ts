@@ -6,7 +6,7 @@ import { isRecord } from "../lib/guards.ts";
  * Moves a planning ticket's project Status when a pull request in this repository changes
  * (metro-station-finder/planning#153, docs/agents/tracker.md):
  *
- * - a ticket branch created (`create` event, planning#202): In Progress, only from Backlog, Specifying or Ready;
+ * - a ticket branch created (`create` event, planning#202): In Progress, only from Backlog or Ready;
  * - opened, reopened or ready for review (not a draft): In Review;
  * - merged: Done, and the issue is closed as completed;
  * - closed without merging: back to In Progress, only when it was In Review.
@@ -257,7 +257,7 @@ export function createTracker(http: Http, token: string): Tracker {
   };
 }
 
-const STARTABLE = new Set(["Backlog", "Specifying", "Ready"]);
+const STARTABLE = new Set(["Backlog", "Ready"]);
 
 /** Applies one event. Returns the line to log; throws SyncError for anything that must fail the job. */
 export async function syncTicket(event: PullEvent, tracker: Tracker): Promise<string> {
