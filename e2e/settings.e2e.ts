@@ -183,8 +183,10 @@ for (const width of [390, 1280] as const) {
 test("planning#193 AC7 reduced motion: choosing a theme or a pace in Settings starts no visible motion", async ({
   page,
 }) => {
-  await open(page, "/settings");
+  // Before the visit: in Firefox the helper first opens /robots.txt to keep the emulation (fixtures.ts), so
+  // called after the visit it left the page on that file.
   await emulateMedia(page, { reducedMotion: "reduce" });
+  await open(page, "/settings");
   expect(await mediaMatches(page, "(prefers-reduced-motion: reduce)")).toBe(true);
   await choose(page, "Theme", "Dark");
   await choose(page, "Walking pace", "Slower");
@@ -207,8 +209,10 @@ test("planning#193 AC7 forced colours: the chosen theme card and pace keep a vis
   browserName,
 }) => {
   test.skip(browserName === "webkit", "WebKit does not emulate forced colours");
-  await open(page, "/settings");
+  // Before the visit: in Firefox the helper first opens /robots.txt to keep the emulation (fixtures.ts), so
+  // called after the visit it left the page on that file.
   await emulateMedia(page, { forcedColors: "active" });
+  await open(page, "/settings");
   expect(await mediaMatches(page, "(forced-colors: active)")).toBe(true);
   await choose(page, "Walking pace", "Slower");
   // The checked theme card's ring is a border, which forced colours keep (a box-shadow they drop).
@@ -216,12 +220,18 @@ test("planning#193 AC7 forced colours: the chosen theme card and pace keep a vis
     .locator(".theme-card:has(:checked) .theme-card__radio")
     .evaluate((node) => getComputedStyle(node).borderTopWidth);
   expect(ringWidth).toBe("5px");
-  // The chosen pace takes the system highlight; the other keeps the page's own background.
-  const fill = (name: string) =>
+  // The chosen pace has a Highlight border; the other's border is Canvas, the colour behind it.
+  const edge = (name: string) =>
     page
       .locator(".seg__opt", { has: page.getByRole("radio", { name, exact: true }) })
-      .evaluate((node) => getComputedStyle(node).backgroundColor);
-  expect(await fill("Slower")).not.toBe(await fill("Normal"));
+      .evaluate((node) => {
+        const style = getComputedStyle(node);
+        return { width: style.borderTopWidth, colour: style.borderTopColor };
+      });
+  const chosen = await edge("Slower");
+  const other = await edge("Normal");
+  expect(chosen.width).toBe("2px");
+  expect(chosen.colour).not.toBe(other.colour);
   const results = await axeBuilder(page).analyze();
   expect(results.violations.map((violation) => violation.id)).toEqual([]);
 });
