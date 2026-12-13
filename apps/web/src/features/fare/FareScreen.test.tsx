@@ -105,7 +105,7 @@ test("planning#190 AC1 two different stations show the ticket with the fare, sto
   expect(window.location.search).toBe("?from=mirpur-11&to=shahbagh");
 });
 
-test("planning#190 AC1 a trip southward runs towards Uttara North, and a one-stop trip says 1 stop", () => {
+test("planning#190 AC1 a one-stop southbound trip says 1 stop and runs towards Motijheel; a northbound trip runs towards Uttara North and lists its stations in travel order", () => {
   show({ from: idOf("Pallabi"), to: idOf("Mirpur 11") });
   expect(ticket()?.querySelector(".ticket__toward")?.textContent).toBe("Towards Motijheel");
   expect(ticket()?.querySelector(".ticket__stops")?.textContent).toBe("1 stop");
@@ -175,14 +175,15 @@ test("planning#190 AC4 Escape closes the picker without a choice and returns foc
   expect(toastText()).toBe("");
 });
 
-test("planning#190 leaving the picker field closes it and leaves focus where it went", () => {
+test("planning#190 leaving the picker field keeps it open; only a choice or Escape closes it", () => {
   show();
   fireEvent.click(end("To: Choose station"));
   act(() => {
     combo().blur();
   });
+  expect(screen.getByRole("combobox", { name: "Choose the To station" })).toBeTruthy();
+  fireEvent.keyDown(combo(), { key: "Escape" });
   expect(screen.queryByRole("combobox")).toBeNull();
-  expect(document.activeElement).toBe(document.body);
 });
 
 test("planning#190 AC4 a click on an option chooses it; the To toast names the destination", async () => {

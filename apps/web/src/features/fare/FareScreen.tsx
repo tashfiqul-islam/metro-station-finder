@@ -138,14 +138,15 @@ export default function FareScreen({
     setPicking(end);
     setSnap("full");
   }
-  function close(end: End, refocus: boolean): void {
+  /** Closes the picker and returns focus to the end button that opened it. */
+  function close(end: End): void {
     setPicking(null);
-    if (refocus) mounted(buttonOf(end)).focus();
+    mounted(buttonOf(end)).focus();
   }
   function choose(end: End, chosen: Station): void {
     const previous = ends[end];
     setEnds((now) => ({ ...now, [end]: chosen.id }));
-    close(end, true);
+    close(end);
     // Back to half, as the handoff's route-toast draws it: the toast sits above the sheet's snap and would be
     // off screen above a full sheet.
     setSnap("half");
@@ -175,7 +176,8 @@ export default function FareScreen({
   } else if (from !== null && to !== null) {
     const a = stations.indexOf(from);
     const b = stations.indexOf(to);
-    // In travel order. A southbound trip is the slice read backwards (ES2022 has no `toReversed`).
+    // In travel order. The line runs north to south, so a northbound trip is the slice read backwards (ES2022 has
+    // no `toReversed`).
     const trip =
       a < b
         ? stations.slice(a, b + 1)
@@ -241,7 +243,7 @@ export default function FareScreen({
           label={picking === "from" ? fareCopy.from : fareCopy.to}
           stations={stations}
           onChoose={(chosen) => choose(picking, chosen)}
-          onClose={(refocus) => close(picking, refocus)}
+          onClose={() => close(picking)}
         />
       )}
     </>

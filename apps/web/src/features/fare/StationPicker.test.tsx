@@ -17,7 +17,7 @@ const { stations } = baselineDataset;
 
 function mount() {
   const onChoose = vi.fn<(station: Station) => void>();
-  const onClose = vi.fn<(refocus: boolean) => void>();
+  const onClose = vi.fn<() => void>();
   render(<StationPicker label="From" stations={stations} onChoose={onChoose} onClose={onClose} />);
   return { onChoose, onClose };
 }
@@ -49,6 +49,32 @@ test("planning#190 the arrow keys move the active station and wrap at both ends"
   expect(active()).toBe("Uttara Center");
   key("Enter");
   expect(onChoose).toHaveBeenCalledWith(stations[1]);
+});
+
+test("planning#190 ArrowUp from the first option wraps to the last and scrolls it into the list", () => {
+  const scrolled: string[] = [];
+  vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function scroll(
+    this: Element,
+    arg?: boolean | ScrollIntoViewOptions,
+  ) {
+    scrolled.push(
+      `${this.querySelector(".option__name")?.textContent ?? ""}:${JSON.stringify(arg)}`,
+    );
+  });
+  try {
+    mount();
+    key("ArrowUp");
+    expect(active()).toBe("Motijheel");
+    expect(scrolled.at(-1)).toBe('Motijheel:{"block":"nearest"}');
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+test("planning#190 leaving the field does not close the picker (a phone keyboard dismissed blurs it)", () => {
+  const { onClose } = mount();
+  fireEvent.blur(combo());
+  expect(onClose).not.toHaveBeenCalled();
 });
 
 test("planning#190 the typed part of a name is marked, and an alias matches without a mark", () => {
@@ -87,5 +113,5 @@ test("planning#190 other keys keep their meaning, and a press on the list keeps 
   screen.getByRole("listbox").dispatchEvent(press);
   expect(press.defaultPrevented).toBe(true);
   key("Escape");
-  expect(onClose).toHaveBeenCalledWith(true);
+  expect(onClose).toHaveBeenCalledTimes(1);
 });

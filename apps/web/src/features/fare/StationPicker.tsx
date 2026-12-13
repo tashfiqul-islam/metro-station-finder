@@ -5,6 +5,7 @@ import type { KeyboardEvent, ReactElement } from "react";
 import { Icon } from "../../icons/Icon";
 import { search } from "../../icons/shapes/search";
 import { mounted } from "../../shell/mounted";
+import { revealOption } from "../../ui/reveal-option";
 import { matchStations, splitName } from "../station-picker/match";
 import { stopLabel } from "../station-picker/station-facts";
 import { fareCopy } from "./copy";
@@ -14,15 +15,16 @@ interface StationPickerProps {
   readonly label: string;
   readonly stations: readonly Station[];
   readonly onChoose: (station: Station) => void;
-  /** Closes the picker; `refocus` is true for Escape, which returns focus to the end button. */
-  readonly onClose: (refocus: boolean) => void;
+  /** Escape: closes the picker and returns focus to the end button. */
+  readonly onClose: () => void;
 }
 
 /**
  * The station-only picker of Route and fare (handoff `interactions.md`, Route and fare: "the search field in
  * station-only mode"): an editable WAI-ARIA combobox over the line's stations, matched by the pure `matchStations`.
  * No places and no Google. Focus is in the field on open and stays there (`aria-activedescendant`); ArrowDown and
- * ArrowUp move and wrap, Enter or a click chooses, Escape closes. Leaving the field closes it too.
+ * ArrowUp move, wrap and scroll the active option into the list; Enter or a click chooses, Escape closes. Leaving the
+ * field does not close it: dismissing a phone keyboard blurs the field.
  */
 export function StationPicker({
   label,
@@ -41,9 +43,15 @@ export function StationPicker({
     mounted(input).focus();
   }, []);
 
+  const optionId = (station: Station): string => `${base}-${station.id}`;
+  const activeId = chosen === undefined ? undefined : optionId(chosen.station);
+  useEffect(() => {
+    if (activeId !== undefined) revealOption(activeId);
+  }, [activeId]);
+
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
     const count = matches.length;
-    if (event.key === "Escape") onClose(true);
+    if (event.key === "Escape") onClose();
     else if (event.key === "Enter") {
       if (chosen !== undefined) onChoose(chosen.station);
     } else if (count > 0 && event.key === "ArrowDown") setActive((active + 1) % count);
@@ -53,7 +61,6 @@ export function StationPicker({
   }
 
   const listId = `${base}-list`;
-  const optionId = (station: Station): string => `${base}-${station.id}`;
   return (
     <div className="search-block">
       <label className="visually-hidden" htmlFor={`${base}-input`}>
@@ -72,7 +79,7 @@ export function StationPicker({
           aria-autocomplete="list"
           aria-expanded="true"
           aria-controls={listId}
-          aria-activedescendant={chosen === undefined ? undefined : optionId(chosen.station)}
+          aria-activedescendant={activeId}
           autoComplete="off"
           spellCheck={false}
           placeholder={fareCopy.pickerPlaceholder}
@@ -82,7 +89,6 @@ export function StationPicker({
             setActive(0);
           }}
           onKeyDown={onKeyDown}
-          onBlur={() => onClose(false)}
         />
       </div>
       <div
