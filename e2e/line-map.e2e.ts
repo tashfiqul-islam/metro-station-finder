@@ -212,11 +212,29 @@ test.describe("line map", () => {
   }) => {
     await open(page);
     const map = page.getByRole("application", { name: MAP_NAME, exact: true });
+    // The view's centre may move at most half the fit view (235 units across, 440 down) from the middle
+    // (`clampView`). Since planning#193 the drawn tab bar shortens a phone's frame: at half height on a Pixel 7 it
+    // is about 196 px tall, where 60 px is 269 units and the pan would stop at 235. So on a phone the sheet goes to
+    // peek first (the grip's keys), where the frame is tall enough for a 60 px pan to be measured whole.
+    const grip = page.getByRole("button", { name: /^Resize panel/u });
+    if (await grip.isVisible()) {
+      await grip.focus();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowDown");
+      await expect(page.locator(".app")).toHaveAttribute("data-snap", "peek");
+      // Settled: the frame has the height the layout leaves above a peek sheet (64 top, 262 peek, the 64 px tab
+      // bar and its 20 px gap, 8 px under the sheet), so the scale below is not read mid-transition.
+      const height = await page.evaluate(() => window.innerHeight);
+      await expect
+        .poll(() => map.evaluate((node) => Math.round(node.getBoundingClientRect().height)))
+        .toBeGreaterThanOrEqual(height - (64 + 262 + 64 + 20 + 8));
+    }
     await map.focus();
     const scale = await map.evaluate((node) => {
       const rect = node.getBoundingClientRect();
       return Math.min(rect.width / 470, rect.height / 880);
     });
+    expect(60 / scale, "60 px stays inside the pan limit").toBeLessThan(235);
     await page.keyboard.press("ArrowRight");
     const [x = 0, y = 0] = (await map.getAttribute("viewBox"))?.split(" ").map(Number) ?? [];
     expect(x - 100).toBeCloseTo(60 / scale, 1);

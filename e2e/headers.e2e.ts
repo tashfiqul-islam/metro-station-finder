@@ -44,7 +44,7 @@ test.describe("security headers and caching (METRO-31)", () => {
     });
   }
 
-  test("METRO-96 the served CSP allows the Google font hosts and two style hashes, nothing broader", async ({
+  test("planning#196 the served CSP allows inline styles and the Google font hosts, nothing broader", async ({
     request,
   }) => {
     const policy = (await request.get("/")).headers()["content-security-policy"] ?? "";
@@ -54,16 +54,29 @@ test.describe("security headers and caching (METRO-31)", () => {
         .map((part) => part.trim().split(/\s+/u))
         .find(([directive]) => directive === name)
         ?.slice(1);
+    // No hash or nonce: a browser ignores `'unsafe-inline'` while one is in the same directive (ADR-0011, 2026-11-17).
     expect(sources("style-src")).toEqual([
       "'self'",
       "https://fonts.googleapis.com",
-      "'sha256-6THUUcZnIM+50QUKRA2tjLYNFvBVYjT3//X9aTSTJWc='",
-      "'sha256-5wjeBWXQ+uhb+jIpjvGSs73Ok5HO26+ZJJAPeEXZDT8='",
+      "'unsafe-inline'",
+    ]);
+    expect(sources("script-src")).toEqual([
+      "'self'",
+      "https://maps.googleapis.com",
+      "https://maps.gstatic.com",
     ]);
     expect(sources("font-src")).toEqual(["'self'", "https://fonts.gstatic.com"]);
-    for (const banned of ["'unsafe-inline'", "'unsafe-eval'", "'unsafe-hashes'", "blob:", "*"]) {
+    for (const banned of ["'unsafe-eval'", "'unsafe-hashes'", "'strict-dynamic'", "blob:", "*"]) {
       expect(policy.split(/[\s;]+/u)).not.toContain(banned);
     }
+    // `'unsafe-inline'` only in style-src, in no other directive (planning#196).
+    const inline = policy
+      .split(";")
+      .map((part) => part.trim())
+      .filter((part) => part.split(/\s+/u).includes("'unsafe-inline'"))
+      .map((part) => part.split(/\s+/u)[0]);
+    expect(inline).toEqual(["style-src"]);
+    expect(policy).not.toMatch(/'(?:sha256|sha384|sha512|nonce)-/u);
   });
 
   test("METRO-31 the hashed asset is immutable; / and /index.html are not", async ({ request }) => {
@@ -150,11 +163,11 @@ test.describe("security headers and caching (METRO-31)", () => {
         styleElements: document.querySelectorAll("style").length,
         styleAttributes: document.querySelectorAll("[style]").length,
       }));
-      // Only same-origin stylesheets, as linked files (exactly five: the entry's, the Nearby screen chunk's (the page and the picker, METRO-112), the map layer's and the button stylesheet those two share, planning#177, and the offline chip's, loaded with the deferred shell, planning#160), allowed by
+      // Only same-origin stylesheets, as linked files (exactly seven: the entry's, the Nearby screen chunk's (the page and the picker, METRO-112), the map layer's and the button stylesheet those two share, planning#177, the offline chip's, loaded with the deferred shell, planning#160, and since planning#193 the section nav's `SectionNav-*.css`, now drawn with two tabs, and `typography-*.css`, the typography and fields stylesheets Nearby shares with Settings; since planning#190 eight, with `ticket-*.css`, the component stylesheets Nearby shares with Route and fare), allowed by
       // `style-src 'self'`; nothing inline (METRO-58, METRO-105).
       expect(styling).toEqual({
-        stylesheets: 5,
-        linked: 5,
+        stylesheets: 8,
+        linked: 8,
         foreign: 0,
         styleElements: 0,
         styleAttributes: 0,

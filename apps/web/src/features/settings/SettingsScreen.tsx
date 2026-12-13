@@ -1,0 +1,111 @@
+import { datasetProvenance } from "@metro/core";
+import type { WalkingPace } from "@metro/core";
+import { useSyncExternalStore } from "react";
+import type { ReactElement } from "react";
+
+import { setPace, usePace } from "../../preferences/pace";
+import { shellCopy } from "../../shell/copy";
+import {
+  appliedPreference,
+  applyPreference,
+  savePreference,
+  subscribePreference,
+} from "../../theme/theme";
+import type { ThemePreference } from "../../theme/theme";
+import { copy } from "../nearest-station/copy";
+import { formatIsoDate } from "../nearest-station/format";
+import { settingsCopy } from "./copy";
+
+import "../../styles/components/typography.css";
+import "../../styles/components/fields.css";
+import "../../styles/components/line.css";
+import "../../styles/components/settings.css";
+
+const THEMES: readonly ThemePreference[] = ["system", "light", "dark"];
+const PACES: readonly WalkingPace[] = ["normal", "slower"];
+
+/**
+ * A theme chosen here applies at once, with no reveal (the circle reveal belongs to the header button), and is
+ * saved; the same-page signal in `theme.ts` moves the header button with it.
+ */
+function chooseTheme(preference: ThemePreference): void {
+  applyPreference(preference, document.documentElement);
+  savePreference(preference);
+}
+
+/**
+ * The Settings screen (planning#193): Theme and Walking pace as native radio groups, then the fare source and the
+ * About line. Both groups show what this page applies, so the header button, a hidden-then-shown screen and blocked
+ * storage all agree.
+ */
+export default function SettingsScreen(): ReactElement {
+  const theme = useSyncExternalStore(subscribePreference, appliedPreference);
+  const pace = usePace();
+  return (
+    <>
+      <div className="screen-head">
+        <p className="eyebrow">{settingsCopy.eyebrow}</p>
+        <h1 className="screen-title">{settingsCopy.heading}</h1>
+      </div>
+      <div className="settings">
+        <fieldset className="choice-group">
+          <legend className="choice-group__legend">{settingsCopy.theme}</legend>
+          <div className="theme-cards">
+            {THEMES.map((value) => (
+              <label className="theme-card" key={value}>
+                <input
+                  className="theme-card__input"
+                  type="radio"
+                  name="theme"
+                  value={value}
+                  checked={theme === value}
+                  onChange={() => chooseTheme(value)}
+                />
+                <span
+                  className={`theme-card__preview theme-card__preview--${value}`}
+                  aria-hidden="true"
+                />
+                {/* The handoff's foot and label spans are one here, the same layout, so the label's text stays
+                    within the depth the label lint reads. */}
+                <span className="theme-card__foot theme-card__label">
+                  {shellCopy.themeName[value]}
+                  <span className="theme-card__radio" aria-hidden="true" />
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <fieldset className="choice-group" aria-describedby="pace-hint">
+          <legend className="choice-group__legend">{settingsCopy.pace}</legend>
+          <div className="seg">
+            {PACES.map((value) => (
+              <label className="seg__opt" key={value}>
+                <input
+                  className="seg__input"
+                  type="radio"
+                  name="pace"
+                  value={value}
+                  checked={pace === value}
+                  onChange={() => setPace(value)}
+                />
+                {settingsCopy.paceName[value]}
+              </label>
+            ))}
+          </div>
+          <p className="field__hint" id="pace-hint">
+            {settingsCopy.paceHint}
+          </p>
+        </fieldset>
+        <div>
+          <p className="footnote">
+            {copy.faresAsOf(
+              formatIsoDate(datasetProvenance.fares.noticeDate),
+              formatIsoDate(datasetProvenance.fares.officialTableRetrieved),
+            )}
+          </p>
+          <p className="footnote">{settingsCopy.about}</p>
+        </div>
+      </div>
+    </>
+  );
+}

@@ -1,4 +1,9 @@
-import { baselineDataset, datasetProvenance, findNearestStation } from "@metro/core";
+import {
+  baselineDataset,
+  datasetProvenance,
+  findNearestStation,
+  walkingSeconds,
+} from "@metro/core";
 import type { Coordinate } from "@metro/core";
 import { useCallback } from "react";
 import type { ReactElement } from "react";
@@ -7,6 +12,7 @@ import { useMaps } from "../../adapters/maps/context";
 import { Icon } from "../../icons/Icon";
 import { externalLink } from "../../icons/shapes/external-link";
 import { navigation } from "../../icons/shapes/navigation";
+import { usePace } from "../../preferences/pace";
 import { pickerCopy } from "../station-picker/copy";
 import { FareRangeText } from "../station-picker/FareRangeText";
 import { directionsUrl, fareRange, stopLabel } from "../station-picker/station-facts";
@@ -34,13 +40,15 @@ interface LocationResultProps {
  * (the station's own coordinate only, no origin, ADR-0009) and the two next-nearest stations. The walking route is
  * requested once, here, for this result: the parent mounts this only for a good device fix or a chosen place, never
  * for a rough position or a picked station. If the route fails the result stays with a fixed message. The parent
- * mounts a new one per result, so the heading takes focus once per result.
+ * mounts a new one per result, so the heading takes focus once per result. The walking time follows the rider's
+ * pace (planning#193): a change re-renders it in place and asks for no new route.
  */
 export function LocationResult({ origin, focus }: LocationResultProps): ReactElement {
   const maps = useMaps();
   const nearest = findNearestStation(stations, origin);
   const found = nearest.kind === "nearest" ? nearest : null;
   const route = useWalkingRoute(maps, origin, found?.station ?? null);
+  const pace = usePace();
   /** Stable, so focus moves when the heading mounts and not on every render. */
   const focusHeading = useCallback(
     (node: HTMLElement | null): void => {
@@ -96,7 +104,7 @@ export function LocationResult({ origin, focus }: LocationResultProps): ReactEle
               {route.phase === "success" &&
                 copy.walkEstimate(
                   formatEstimate(route.route.distance / 1000),
-                  formatMinutes(route.route.durationSeconds),
+                  formatMinutes(walkingSeconds(route.route.durationSeconds, pace)),
                 )}
             </output>
             {route.phase === "failure" && (

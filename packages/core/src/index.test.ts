@@ -10,6 +10,8 @@ test("the package entry exposes the domain, lookups and the baseline dataset", (
   expect(core.parseCoordinate(0, 0).ok).toBe(true);
   expect(core.createFare(20).currency).toBe("BDT");
   expect(core.isStationId("pallabi")).toBe(true);
+  expect(core.walkingSeconds(600, "slower")).toBe(600 * core.SLOWER_PACE_FACTOR);
+  expect(core.isWalkingPace("slower")).toBe(true);
 });
 
 test("the package entry exposes the dataset provenance for the fare notice and last-checked dates", () => {

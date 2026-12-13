@@ -124,3 +124,14 @@
   --preview-pane: var(--color-preview-light-pane);
   --preview-dark-pane: var(--color-preview-dark-pane);
 }
+/* Forced colours drop the thumb's background and shadow, so the chosen pace takes a Highlight border (as compare.css
+   marks its chosen row), not an outline, which the focus ring owns. The text stays CanvasText on Canvas: a Highlight
+   fill under HighlightText measured 2.94:1 in Firefox's forced palette (planning#193). */
+@media (forced-colors: active) {
+  .settings .seg__opt {
+    border: 2px solid Canvas;
+  }
+  .settings .seg__opt:has(:checked) {
+    border-color: Highlight;
+  }
+}

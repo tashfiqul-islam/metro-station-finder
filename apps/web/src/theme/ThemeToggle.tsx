@@ -11,32 +11,42 @@ import { shellCopy } from "../shell/copy";
 import {
   THEME_KEY,
   applyPreference,
+  appliedPreference,
   nextPreference,
   readPreference,
+  restorePreference,
   savePreference,
+  subscribePreference,
 } from "./theme";
 import type { ThemePreference } from "./theme";
 
 const ICONS: Record<ThemePreference, IconShapes> = { system: monitor, light: sun, dark: moon };
 
+/** True while the button applies its own press, so the same-page signal cannot pull a pending press back. */
+let applying = false;
+
 /** Applies, saves and shows a preference. Idempotent, so a reveal that fails after running it is harmless. */
 function applyTheme(next: ThemePreference, show: (preference: ThemePreference) => void): void {
-  applyPreference(next, document.documentElement);
+  applying = true;
+  try {
+    applyPreference(next, document.documentElement);
+  } finally {
+    applying = false;
+  }
   savePreference(next);
   show(next);
 }
 
 /** Loads the reveal module and runs the change inside it; a module that cannot load (offline) still changes the theme. */
 async function reveal(
-  next: ThemePreference,
-  show: (preference: ThemePreference) => void,
+  apply: () => void,
   origin: { readonly x: number; readonly y: number },
 ): Promise<void> {
   try {
     const { revealTheme } = await import("./reveal");
-    await revealTheme(() => applyTheme(next, show), origin);
+    await revealTheme(apply, origin);
   } catch {
-    applyTheme(next, show);
+    apply();
   }
 }
 
@@ -45,7 +55,9 @@ async function reveal(
  * already applied it to `<html>`), saved on change, and revealed with a View Transition where available (loaded
  * on first use). Other open tabs follow: a `storage` event for the theme key (or a cleared store) and every
  * `pageshow` (a back-forward cache restore may have missed events) re-read the saved choice and apply it at
- * once, with no reveal, and never save it (METRO-133). Each press cycles from the latest choice, kept in a ref,
+ * once, with no reveal, and never save it (METRO-133); a choice blocked or full storage could not keep stays for
+ * this visit (`restorePreference`). A theme applied elsewhere on this page (the Settings screen,
+ * planning#193) reaches the button through the same-page signal of `theme.ts`. Each press cycles from the latest choice, kept in a ref,
  * so presses made before React re-renders move one step each. Known limitation (METRO-119, Confirmed with
  * Playwright 1.64 on WebKit 27.2, Chromium and Firefox): while the ~560 ms reveal runs, the
  * `::view-transition` overlay takes hit-testing
@@ -61,13 +73,17 @@ export function ThemeToggle(): ReactElement {
   const next = nextPreference(preference);
 
   useEffect(() => {
+    // Any theme applied on this page but not by a press here: show it and cycle from it.
+    const unsubscribe = subscribePreference(() => {
+      if (applying) return;
+      const applied = appliedPreference();
+      latest.current = applied;
+      setPreference(applied);
+    });
     // Another tab's choice (storage) or a back-forward cache restore (pageshow): re-read and apply at once, with
     // no reveal and never a write, so two tabs cannot echo each other. A null key is localStorage.clear().
     function sync(): void {
-      const saved = readPreference();
-      applyPreference(saved, document.documentElement);
-      latest.current = saved;
-      setPreference(saved);
+      applyPreference(restorePreference(), document.documentElement);
     }
     function onStorage(event: StorageEvent): void {
       if (event.key === THEME_KEY || event.key === null) sync();
@@ -75,6 +91,7 @@ export function ThemeToggle(): ReactElement {
     window.addEventListener("storage", onStorage);
     window.addEventListener("pageshow", sync);
     return () => {
+      unsubscribe();
       window.removeEventListener("storage", onStorage);
       window.removeEventListener("pageshow", sync);
     };
@@ -90,7 +107,10 @@ export function ThemeToggle(): ReactElement {
     }
     const box = event.currentTarget.getBoundingClientRect();
     const origin = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
-    void reveal(target, setPreference, origin);
+    // A later press or a Settings choice made while this reveal waits supersedes it: it then applies nothing.
+    void reveal(() => {
+      if (latest.current === target) applyTheme(target, setPreference);
+    }, origin);
   }
 
   return (

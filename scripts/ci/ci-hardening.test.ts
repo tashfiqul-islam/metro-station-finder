@@ -5,6 +5,8 @@ import { isRecord } from "../lib/guards";
 import {
   BOT_TERMS,
   botExclusionViolations,
+  CHECKOUT_CREDENTIAL_ALLOWLIST,
+  checkoutCredentialViolations,
   concurrencyViolations,
   conjunction,
   credentialedCacheViolations,
@@ -428,4 +430,138 @@ test("METRO-99 each credentialed job's timeout-minutes covers its retry budget",
       ]);
     }
   }
+});
+
+// planning#205: no checkout in any job of any workflow keeps git credentials after the checkout.
+const CHECKOUT_JOB = (withBlock: string) => `    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+${withBlock}      - name: Say
+        run: echo ok
+`;
+
+/** Applies `change` to the `with` of one checkout step of a deep copy of a real workflow. */
+function checkoutMutated(
+  file: string,
+  id: string,
+  change: (inputs: Record<string, unknown>) => void,
+) {
+  const copy = structuredClone(find(file));
+  const checkout = stepList(copy, id).find((step) =>
+    String(step["uses"]).startsWith("actions/checkout@"),
+  );
+  if (checkout === undefined || !isRecord(checkout["with"])) throw new Error(`${file} ${id}`);
+  change(checkout["with"]);
+  return checkoutCredentialViolations([copy], readAction, {});
+}
+
+test("planning#205 every checkout in every workflow sets persist-credentials: false", () => {
+  expect(checkoutCredentialViolations(real, readAction)).toEqual([]);
+  const checkouts = real.flatMap((workflow) =>
+    Object.keys(workflow.jobs).flatMap((id) =>
+      stepList(workflow, id).filter((step) => String(step["uses"]).startsWith("actions/checkout@")),
+    ),
+  );
+  expect(checkouts.length).toBeGreaterThanOrEqual(16);
+});
+
+test("planning#205 persist-credentials: true on the checks job fails the policy", () => {
+  expect(
+    checkoutMutated("quality.yml", "checks", (inputs) => (inputs["persist-credentials"] = true)),
+  ).toEqual([
+    "quality.yml job checks step Check out the repository: actions/checkout must set persist-credentials: false",
+  ]);
+});
+
+test("planning#205 omitting persist-credentials on the checks job fails the policy", () => {
+  expect(
+    checkoutMutated("quality.yml", "checks", (inputs) => delete inputs["persist-credentials"]),
+  ).toEqual([
+    "quality.yml job checks step Check out the repository: actions/checkout must set persist-credentials: false",
+  ]);
+});
+
+test("planning#205 only the boolean false passes: a string or an expression fails", () => {
+  for (const value of ['"false"', "${{ 'false' }}", "true"]) {
+    const parsed = fixture(
+      CHECKOUT_JOB(`        with:\n          persist-credentials: ${value}\n`),
+    );
+    expect(checkoutCredentialViolations([parsed], readAction, {}), value).toHaveLength(1);
+  }
+  const without = fixture(CHECKOUT_JOB(""));
+  expect(checkoutCredentialViolations([without], readAction, {})).toHaveLength(1);
+  const fine = fixture(CHECKOUT_JOB("        with:\n          persist-credentials: false\n"));
+  expect(checkoutCredentialViolations([fine], readAction, {})).toEqual([]);
+});
+
+test("planning#205 a named allowlist entry exempts one job and nothing else", () => {
+  const parsed = fixture(CHECKOUT_JOB(""));
+  expect(
+    checkoutCredentialViolations([parsed], readAction, {
+      "fixture.yml/one": "pushes a release tag",
+    }),
+  ).toEqual([]);
+  expect(
+    checkoutCredentialViolations([parsed], readAction, { "fixture.yml/other": "pushes" }),
+  ).toHaveLength(1);
+  expect(CHECKOUT_CREDENTIAL_ALLOWLIST).toEqual({});
+});
+
+test("planning#205 jobs without a checkout step and other actions are not flagged", () => {
+  expect(checkoutCredentialViolations([fixture(PLAIN_JOB)], readAction, {})).toEqual([]);
+  const other = fixture(`    steps:
+      - name: Other
+        uses: actions/checkout-helper@x
+`);
+  expect(checkoutCredentialViolations([other], readAction, {})).toEqual([]);
+});
+
+const compositeCheckout = (inputs?: Record<string, unknown>) => () => ({
+  runs: {
+    using: "composite",
+    steps: [
+      {
+        name: "Fetch",
+        uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+        ...(inputs === undefined ? {} : { with: inputs }),
+      },
+    ],
+  },
+});
+
+test("planning#205 a local composite action's checkout must set persist-credentials: false", () => {
+  const job = `    steps:
+      - name: Setup
+        uses: ./.github/actions/setup
+`;
+  const where = "fixture.yml job one step Setup (action ./.github/actions/setup) step Fetch";
+  const message = `${where}: actions/checkout must set persist-credentials: false`;
+  expect(checkoutCredentialViolations([fixture(job)], compositeCheckout(), {})).toEqual([message]);
+  expect(
+    checkoutCredentialViolations(
+      [fixture(job)],
+      compositeCheckout({ "persist-credentials": true }),
+      {},
+    ),
+  ).toEqual([message]);
+  expect(
+    checkoutCredentialViolations(
+      [fixture(job)],
+      compositeCheckout({ "persist-credentials": false }),
+      {},
+    ),
+  ).toEqual([]);
+  expect(checkoutCredentialViolations([fixture(job)], () => null, {})).toEqual([
+    "fixture.yml job one step Setup: local action ./.github/actions/setup cannot be read",
+  ]);
+});
+
+test("planning#205 the action name is matched in any letter case", () => {
+  const parsed = fixture(`    steps:
+      - name: Checkout
+        uses: Actions/Checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+`);
+  expect(checkoutCredentialViolations([parsed], readAction, {})).toEqual([
+    "fixture.yml job one step Checkout: actions/checkout must set persist-credentials: false",
+  ]);
 });

@@ -23,13 +23,17 @@ async function openSlice(page: Page, options: StubOptions = {}) {
 }
 
 /**
- * Controls the layout shell adds before the slice: the Home link (where this browser Tabs to links), the theme
- * button, and the sheet handle's three below 768 px.
+ * Controls the layout shell adds before the slice: the Home link and the section nav's tab links, read from the DOM
+ * so a new tab needs no edit here (links count where this browser Tabs to them), the theme button, and the sheet
+ * handle's three below 768 px.
  */
 async function shellControls(page: Page): Promise<number> {
   const width = await page.evaluate(() => window.innerWidth);
-  const home = (await linksAreTabbable(page)) ? 1 : 0;
-  return home + (width < 768 ? 4 : 1);
+  // The nav is a deferred shell chunk: wait for it before counting its links.
+  const tabs = page.getByRole("navigation", { name: "Sections" }).getByRole("link");
+  await expect(tabs.first()).toBeVisible();
+  const links = (await linksAreTabbable(page)) ? 1 + (await tabs.count()) : 0;
+  return links + (width < 768 ? 4 : 1);
 }
 
 // METRO-163: the one search field; the places behind it are covered in place-search.e2e.ts.
@@ -89,11 +93,11 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
       styleElements: document.querySelectorAll("style").length,
       styleAttributes: document.querySelectorAll("[style]").length,
     }));
-    // Only same-origin stylesheets, as linked files (exactly five: the entry's, the Nearby screen chunk's (the page and the picker, METRO-112), the map layer's and the button stylesheet those two share, planning#177, and the offline chip's, loaded with the deferred shell, planning#160), allowed by
+    // Only same-origin stylesheets, as linked files (exactly seven: the entry's, the Nearby screen chunk's (the page and the picker, METRO-112), the map layer's and the button stylesheet those two share, planning#177, the offline chip's, loaded with the deferred shell, planning#160, and since planning#193 the section nav's `SectionNav-*.css`, now drawn with two tabs, and `typography-*.css`, the typography and fields stylesheets Nearby shares with Settings; since planning#190 eight, with `ticket-*.css`, the component stylesheets Nearby shares with Route and fare), allowed by
     // `style-src 'self'`; nothing inline (METRO-58, METRO-105).
     expect(styling).toEqual({
-      stylesheets: 5,
-      linked: 5,
+      stylesheets: 8,
+      linked: 8,
       foreign: 0,
       styleElements: 0,
       styleAttributes: 0,
