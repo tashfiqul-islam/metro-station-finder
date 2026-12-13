@@ -45,6 +45,7 @@ This supersedes [ADR-0007](0007-release-sync.md) and amends [ADR-0008](0008-defa
 - Release first, tag at publish (`gh release create --target <sha> --draft`, the tag appears when the draft is published). Rejected: the release would exist before the production deploy of its tag, and whether a tag created by publishing starts `push` workflows is not documented.
 - A release workflow (`workflow_dispatch`) that drafts the release with `GITHUB_TOKEN`. Rejected: it needs `contents: write`, it only saves the owner one command, and the rule is that automation never creates releases.
 - `.github/release.yml` with label categories. Rejected for now, see decision 6.
+- release-please, semantic-release or changesets. Rejected: they choose the version or create tags and releases, which [workflow](../agents/workflow.md#releases) forbids for automation; changesets also targets npm package publishing, and our packages stay `0.0.0`.
 
 ## Confirmation
 
