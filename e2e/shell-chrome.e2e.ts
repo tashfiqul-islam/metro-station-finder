@@ -64,9 +64,11 @@ test.describe("below 768 px", () => {
     expect(await theme(page).boundingBox()).toMatchObject({ width: 44, height: 44 });
     // The palette trigger is absent until the palette ticket: the cluster holds one control.
     await expect(controls(page).getByRole("button")).toHaveCount(1);
-    // planning#193: the two tabs, Nearby and Settings, make the section nav; the shell is no longer plain.
+    // planning#193: the tabs (Nearby, Route and fare since planning#190, Settings) make the section nav; the shell
+    // is no longer plain.
     await expect(page.getByRole("navigation", { name: "Sections" }).getByRole("link")).toHaveText([
       "Nearby",
+      "Fare",
       "Settings",
     ]);
     await expect(page.locator(".app")).toHaveClass("app");
@@ -159,6 +161,7 @@ test.describe("from 768 px", () => {
     // so nothing is drawn under the brand or the tabs (the scroller itself spans the panel and fades under them).
     await expect(page.getByRole("navigation", { name: "Sections" }).getByRole("link")).toHaveText([
       "Nearby",
+      "Fare",
       "Settings",
     ]);
     const tabs = await box(page, ".tabs");

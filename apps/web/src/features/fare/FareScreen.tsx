@@ -1,0 +1,251 @@
+import { baselineDataset, findFare } from "@metro/core";
+import type { Station, StationDataset, StationId } from "@metro/core";
+import { useEffect, useRef, useState } from "react";
+import type { ReactElement, RefObject } from "react";
+
+import { Icon } from "../../icons/Icon";
+import { alert } from "../../icons/shapes/alert";
+import { info } from "../../icons/shapes/info";
+import { swap } from "../../icons/shapes/swap";
+import { navigate } from "../../navigation";
+import { useSheet } from "../../shell/AppShell";
+import { useMapOverlay } from "../../shell/map/overlay";
+import { mounted } from "../../shell/mounted";
+import { useToast } from "../../shell/toast";
+import { fareCopy } from "./copy";
+import { StationPicker } from "./StationPicker";
+import { StationsOnTrip } from "./StationsOnTrip";
+import { Ticket } from "./Ticket";
+
+import "../../styles/components/typography.css";
+import "../../styles/components/button.css";
+import "../../styles/components/button-rest.css";
+import "../../styles/components/roundel.css";
+import "../../styles/components/route.css";
+import "../../styles/components/fields.css";
+import "../../styles/components/search.css";
+import "../../styles/components/notice.css";
+import "../../styles/components/ticket.css";
+import "../../styles/components/ticket-trip.css";
+import "../../styles/components/along.css";
+
+const PATH = "/fare";
+
+type End = "from" | "to";
+
+interface Ends {
+  readonly from: StationId | null;
+  readonly to: StationId | null;
+}
+
+interface FareScreenProps {
+  /** The route's typed query: station ids only (ADR-0028). */
+  readonly params: { readonly from?: StationId; readonly to?: StationId };
+  /** The stations and the fare table: the bundled dataset, or a test's table with a gap (planning#190 AC7). */
+  readonly dataset?: StationDataset;
+}
+
+/** The URL of a pair of ends: only station ids ever reach it (ADR-0009). */
+function urlOf({ from, to }: Ends): string {
+  const query = new URLSearchParams();
+  if (from !== null) query.set("from", from);
+  if (to !== null) query.set("to", to);
+  const text = query.toString();
+  return text === "" ? PATH : `${PATH}?${text}`;
+}
+
+function EndButton({
+  end,
+  station,
+  buttonRef,
+  onPress,
+}: {
+  readonly end: End;
+  readonly station: Station | null;
+  readonly buttonRef: RefObject<HTMLButtonElement | null>;
+  readonly onPress: () => void;
+}) {
+  const label = end === "from" ? fareCopy.from : fareCopy.to;
+  const value = station?.name ?? fareCopy.choose;
+  return (
+    <button
+      ref={buttonRef}
+      className="route__end"
+      type="button"
+      aria-haspopup="listbox"
+      aria-label={fareCopy.end(label, value)}
+      onClick={onPress}
+    >
+      <span className={`route__dot route__dot--${end}`} aria-hidden="true" />
+      <span className="route__text">
+        <span className="route__label">{label}</span>{" "}
+        <span className={station === null ? "route__value route__value--empty" : "route__value"}>
+          {value}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+/**
+ * Route and fare (planning#190): pick a From and a To station and read the single-journey fare ticket and the
+ * stations on the trip; the shell's map highlights the trip. The state is two station ids. A station id in the URL
+ * sets that end and leaves the other as it is (Station detail sends `?from=` alone); the screen writes its two ids
+ * back to the URL in place. No Google call and no `/api` call: the fare comes from core `findFare`.
+ */
+export default function FareScreen({
+  params,
+  dataset = baselineDataset,
+}: FareScreenProps): ReactElement {
+  const { stations, fares } = dataset;
+  const { setSnap } = useSheet();
+  const toast = useToast();
+  const fromButton = useRef<HTMLButtonElement>(null);
+  const toButton = useRef<HTMLButtonElement>(null);
+  const [ends, setEnds] = useState<Ends>({ from: params.from ?? null, to: params.to ?? null });
+  const [seen, setSeen] = useState(params);
+  const [picking, setPicking] = useState<End | null>(null);
+  const [flipped, setFlipped] = useState(false);
+
+  // Adjusting state during render, as React documents for this: an id the URL brings sets its end before any effect
+  // writes the URL back, so the old pair is never written over it.
+  if (params.from !== seen.from || params.to !== seen.to) {
+    setSeen(params);
+    setEnds((now) => ({ from: params.from ?? now.from, to: params.to ?? now.to }));
+  }
+
+  const station = (id: StationId | null): Station | null =>
+    stations.find((each) => each.id === id) ?? null;
+  const from = station(ends.from);
+  const to = station(ends.to);
+  const fromId = from?.id ?? null;
+  const toId = to?.id ?? null;
+
+  useEffect(() => {
+    const url = urlOf({ from: fromId, to: toId });
+    if (window.location.pathname + window.location.search !== url) navigate(url, { replace: true });
+  }, [fromId, toId]);
+
+  // `useMapOverlay` sends only an overlay that draws something new, so a fresh object per render costs nothing.
+  useMapOverlay({
+    highlighted: [...new Set([fromId, toId].filter((id) => id !== null))],
+    position: null,
+    trip: fromId !== null && toId !== null ? { from: fromId, to: toId } : null,
+  });
+
+  const buttonOf = (end: End) => (end === "from" ? fromButton : toButton);
+  function open(end: End): void {
+    setPicking(end);
+    setSnap("full");
+  }
+  /** Closes the picker and returns focus to the end button that opened it. */
+  function close(end: End): void {
+    setPicking(null);
+    mounted(buttonOf(end)).focus();
+  }
+  function choose(end: End, chosen: Station): void {
+    const previous = ends[end];
+    setEnds((now) => ({ ...now, [end]: chosen.id }));
+    close(end);
+    // Back to half, as the handoff's route-toast draws it: the toast sits above the sheet's snap and would be
+    // off screen above a full sheet.
+    setSnap("half");
+    toast.show({
+      text: end === "from" ? fareCopy.originSet(chosen.name) : fareCopy.destinationSet(chosen.name),
+      undo: () => setEnds((now) => ({ ...now, [end]: previous })),
+    });
+  }
+
+  let result: ReactElement | null = null;
+  if (from !== null && to !== null && from === to) {
+    result = (
+      <div className="notice" data-tone="warn" role="alert">
+        <span className="notice__chip" aria-hidden="true">
+          <Icon icon={alert} size={18} />
+        </span>
+        <div className="notice__body">
+          <p className="notice__text">{fareCopy.same}</p>
+          <div className="notice__actions">
+            <button type="button" className="btn btn--primary btn--sm" onClick={() => open("to")}>
+              {fareCopy.chooseDestination}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  } else if (from !== null && to !== null) {
+    const a = stations.indexOf(from);
+    const b = stations.indexOf(to);
+    // In travel order. The line runs north to south, so a northbound trip is the slice read backwards (ES2022 has
+    // no `toReversed`).
+    const trip =
+      a < b
+        ? stations.slice(a, b + 1)
+        : stations.slice(b, a + 1).reduceRight<Station[]>((list, each) => list.concat(each), []);
+    const quote = findFare(fares, from.id, to.id);
+    result = (
+      <>
+        {/* A fare is never zero: a zero or a gap reads as no fare. */}
+        {quote.kind === "fare" && quote.fare.amount > 0 ? (
+          <Ticket stations={stations} from={from} to={to} amount={quote.fare.amount} />
+        ) : (
+          <output className="notice" data-tone="info">
+            <span className="notice__chip" aria-hidden="true">
+              <Icon icon={info} size={18} />
+            </span>
+            <span className="notice__body">
+              <span className="notice__text">{fareCopy.noFare}</span>
+            </span>
+          </output>
+        )}
+        <StationsOnTrip key={`${from.id}-${to.id}`} trip={trip} />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <div className="screen-head">
+        <p className="eyebrow">{fareCopy.eyebrow}</p>
+        <h1 className="screen-title">{fareCopy.title}</h1>
+      </div>
+      <div className="route">
+        <div className="route__ends">
+          <span className="route__rail" aria-hidden="true" />
+          <EndButton
+            end="from"
+            station={from}
+            buttonRef={fromButton}
+            onPress={() => open("from")}
+          />
+          <span className="route__divider" aria-hidden="true" />
+          <EndButton end="to" station={to} buttonRef={toButton} onPress={() => open("to")} />
+          <button
+            className="route__swap"
+            type="button"
+            aria-label={fareCopy.swap}
+            disabled={from === null || to === null}
+            data-flipped={flipped ? "" : undefined}
+            onClick={() => {
+              setEnds((now) => ({ from: now.to, to: now.from }));
+              setFlipped((now) => !now);
+            }}
+          >
+            <Icon icon={swap} size={20} />
+          </button>
+        </div>
+      </div>
+      {picking === null ? (
+        result
+      ) : (
+        <StationPicker
+          key={picking}
+          label={picking === "from" ? fareCopy.from : fareCopy.to}
+          stations={stations}
+          onChoose={(chosen) => choose(picking, chosen)}
+          onClose={() => close(picking)}
+        />
+      )}
+    </>
+  );
+}

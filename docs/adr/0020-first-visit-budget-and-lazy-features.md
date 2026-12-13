@@ -51,3 +51,7 @@ We will apply the existing limits, 250,000 raw and 80,000 gzip, to the first-vis
 ## Amendment 2026-12-14 (planning#193)
 
 - The Settings screen adds a `settings` bucket (29,100 raw / 9,300 gzip) and raises the total lazy ceiling (ADR-0029) by its measured need, from 147,000 / 45,000 to 159,700 / 49,400 (`scripts/gates/bundle-budget.ts`); no first-visit limit moves.
+
+## Amendment 2026-12-14 (planning#190)
+
+- Route and fare adds a `fare` bucket (56,700 raw / 18,800 gzip, its measured 43,612 / 14,428 plus 30 percent) and raises the total lazy ceiling (ADR-0029) by its measured growth (137,810 / 45,983 at ba3c4c9 to 159,451 / 54,772), rounded up to the next hundred, from 159,700 / 49,400 to 181,400 / 58,200 (`scripts/gates/bundle-budget.ts`); no first-visit limit moves.

@@ -29,10 +29,12 @@ export interface ScreenLimit {
  * roots included (ADR-0029). Nearby's closure measures 91,364 raw / 25,641 gzip at 287f3a8; 120,000 / 30,000 is
  * unchanged and leaves 31 percent raw and 17 percent gzip. Settings (planning#193) measures 22,377 / 7,103 on its
  * branch (its JS and CSS, and the type and dataset chunks it shares with Nearby); the limit is that plus 30 percent,
- * rounded up to the next hundred.
+ * rounded up to the next hundred. Route and fare (planning#190) measured 43,612 / 14,428 on its branch; its limit is
+ * that plus 30 percent, rounded up to the next hundred.
  */
 export const LAZY_SCREEN_LIMITS: ReadonlyMap<string, ScreenLimit> = new Map([
   ["src/features/nearby/Nearby.tsx", { name: "nearby", raw: 120_000, gzip: 30_000 }],
+  ["src/features/fare/FareScreen.tsx", { name: "fare", raw: 56_700, gzip: 18_800 }],
   ["src/features/settings/SettingsScreen.tsx", { name: "settings", raw: 29_100, gzip: 9_300 }],
 ]);
 
@@ -62,8 +64,10 @@ const MAP_LAYER_ROOT = /^src\/shell\/map\/MapLayer\.tsx$/u;
  * 34,670. 147,000 / 45,000 leaves 30 percent of each. A new screen raises it by that screen's measured need in
  * the PR that adds the screen. Settings (planning#193): total lazy 125,045 / 41,552 at 4f44801, 137,678 / 45,925
  * with the screen; the ceiling rises by that 12,633 / 4,373, rounded up to the next hundred.
+ * Route and fare (planning#190): total lazy 137,810 / 45,983 at ba3c4c9, 159,451 / 54,772 with the screen; the
+ * ceiling rises by that 21,641 / 8,789, rounded up to the next hundred.
  */
-export const TOTAL_LAZY_CEILING = { raw: 159_700, gzip: 49_400 } as const;
+export const TOTAL_LAZY_CEILING = { raw: 181_400, gzip: 58_200 } as const;
 
 /**
  * Lazy roots that are not screens, by manifest key: the reveal helper, the Maps adapter chunk (its loader and
