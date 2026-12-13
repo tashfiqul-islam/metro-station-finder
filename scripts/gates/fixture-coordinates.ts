@@ -49,18 +49,24 @@ const KNOWN: ReadonlySet<string> = new Set([
 const within = (value: number, [low, high]: readonly [number, number]): boolean =>
   value >= low && value <= high;
 
-const PAIR =
-  /(?<![\d.])(\d{2,3}\.\d+)(?![\d.])[\s,&]*(?:["']?[A-Za-z_]\w*["']?\s*[:=]\s*)?(\d{2,3}\.\d+)(?![\d]|\.\d)/gu;
+const NUMBER = String.raw`(\d{2,3}\.\d+)`;
+const KEY = String.raw`["']?[A-Za-z_]\w*["']?\s*[:=]\s*`;
+// A pair: number, then `,` `&` `%2C` or space, then at most one `key: value` (a short word or number, so it
+// cannot cross a `)` or `;`), then an optional key and the second number; either number may be quoted.
+const PAIR = new RegExp(
+  String.raw`(?<![\d.])${NUMBER}(?![\d.])["']?[\s,&]*(?:${KEY}[\w."'-]{1,16}[\s,&]*)?(?:${KEY})?["']?${NUMBER}(?!\d|\.\d)`,
+  "gu",
+);
 
 /** Lines (1-based) holding a Dhaka-box pair that is neither a station point nor synthetic. */
 export function coordinateHits(text: string): number[] {
   const lines: number[] = [];
-  const pair = new RegExp(PAIR.source, "gu");
-  for (let match = pair.exec(text); match !== null; match = pair.exec(text)) {
+  const pair = new RegExp(PAIR, "gu");
+  // `%2C` becomes a comma and two spaces, so offsets and line numbers stay the same.
+  const decoded = text.replaceAll(/%2c/giu, ",  ");
+  for (let match = pair.exec(decoded); match !== null; match = pair.exec(decoded)) {
     const first = Number(match[1]);
     const second = Number(match[2]);
-    // The next pair may start at this pair's second number.
-    pair.lastIndex = match.index + (match[1] ?? "").length;
     const [lat, lng] = within(first, LAT) ? [first, second] : [second, first];
     if (!within(lat, LAT) || !within(lng, LNG) || KNOWN.has(key(lat, lng))) continue;
     lines.push(text.slice(0, match.index).split("\n").length);
@@ -68,9 +74,9 @@ export function coordinateHits(text: string): number[] {
   return lines;
 }
 
-/** Test, e2e and fixture files: where invented data lives. Product source is out of scope. */
+/** Test, e2e and fixture files, and their fake, stub, mock and setup helpers. Product source is out of scope. */
 export function isFixtureFile(path: string): boolean {
-  return /\.(?:test|e2e)\.[cm]?[jt]sx?$|^e2e\/|(?:^|\/)(?:__)?fixtures?(?:__)?(?:\/|\.)|test-support/u.test(
+  return /\.(?:test|spec|e2e)\.[cm]?[jt]sx?$|^e2e\/|(?:^|\/)(?:__)?fixtures?(?:__)?\/|(?:^|[/.-])(?:fakes?|stubs?|mocks?|setup|fixtures?|test-support)[^/]*\.(?:[cm]?[jt]sx?|json)$/u.test(
     path,
   );
 }

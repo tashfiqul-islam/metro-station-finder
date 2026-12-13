@@ -13,7 +13,7 @@ import {
 
 // The planted points are built from parts so this file holds no coordinate pair of its own.
 const pair = (lat: string, lng: string, glue = ", "): string => `${lat}${glue}${lng}`;
-const PLANTED = { lat: "23.7123", lng: "90.4012" };
+const PLANTED = { lat: ["23", "7123"].join("."), lng: ["90", "4012"].join(".") };
 const lines = (text: string): number[] => coordinateHits(text);
 
 test("METRO-201 a coordinate pair inside Dhaka that is no station point is found in every format", () => {
@@ -27,6 +27,26 @@ test("METRO-201 a coordinate pair inside Dhaka that is no station point is found
   expect(lines(`goto("/?lat=${lat}&lng=${lng}");`)).toEqual([1]);
   expect(lines(`goto("/x?q=${pair(lat, lng, ",")}");`)).toEqual([1]);
   expect(lines(`a\nconst p = {\n  lat: ${lat},\n  lng: ${lng},\n};`)).toEqual([3]);
+});
+
+test("METRO-201 an encoded comma, quoted numbers and one key between the pair are found", () => {
+  const { lat, lng } = PLANTED;
+  expect(lines(`goto("/x?from=${pair(lat, lng, "%2C")}");`)).toEqual([1]);
+  expect(lines(`goto("/x?from=${pair(lat, lng, "%2c")}");`)).toEqual([1]);
+  expect(lines(`a\ngoto("/x?from=${pair(lat, lng, "%2C")}");`)).toEqual([2]);
+  expect(lines(`const p = ["${lat}", "${lng}"];`)).toEqual([1]);
+  expect(lines(`const p = { lat: "${lat}", lng: '${lng}' };`)).toEqual([1]);
+  expect(lines(`const p = { lat: ${lat}, accuracy: 20, lng: ${lng} };`)).toEqual([1]);
+  expect(lines(`const p = { lat: ${lat}, accuracy: 20.5, lng: ${lng} };`)).toEqual([1]);
+});
+
+test("METRO-201 numbers in separate statements or items are not joined into a pair", () => {
+  const { lat, lng } = PLANTED;
+  expect(lines(`expect(a).toBe(${lat});\nexpect(b).toBe(${lng});`)).toEqual([]);
+  expect(lines(`f(${lat}, 1, 2);\ng({ lng: ${lng} });`)).toEqual([]);
+  expect(lines(`{ lat: ${lat}, accuracy: 20, speed: 3, lng: ${lng} }`)).toEqual([]);
+  // A station's longitude followed by the next station's latitude is no pair of its own.
+  expect(lines('["23.87", "90.367", "23.728", "90.419"]')).toEqual([]);
 });
 
 test("METRO-201 station points, 6-decimal station points and synthetic points pass", () => {
@@ -45,7 +65,7 @@ test("METRO-201 numbers that are no pair, or lie outside the Dhaka box, pass", (
   expect(lines(`{ lat: ${PLANTED.lat}, accuracy: 20.5, lng: 1 }`)).toEqual([]);
   expect(lines(`{ lat: ${pair("51.5074", "-0.1278", ", lng: ")} }`)).toEqual([]);
   expect(lines(`{ lat: ${pair("22.3569", "91.7832", ", lng: ")} }`)).toEqual([]);
-  expect(lines(`version ${pair("23.7123", "90.4012", ".")}.1`)).toEqual([]);
+  expect(lines(`version ${pair(PLANTED.lat, PLANTED.lng, ".")}.1`)).toEqual([]);
 });
 
 test("METRO-201 only tests, e2e files and fixtures are scanned", () => {
@@ -54,6 +74,11 @@ test("METRO-201 only tests, e2e files and fixtures are scanned", () => {
     "packages/core/src/geo/b.test.ts",
     "e2e/location.e2e.ts",
     "e2e/fixtures.ts",
+    "e2e/maps-stub.ts",
+    "apps/web/src/features/nearest-station/geolocation-fakes.ts",
+    "apps/web/vitest.setup.ts",
+    "apps/web/src/a.spec.tsx",
+    "scripts/lib/fake-gh.ts",
     "apps/web/src/features/x/geolocation-fakes.test.ts",
     "packages/x/fixtures/stations.json",
     "scripts/lib/test-support.ts",
@@ -63,6 +88,7 @@ test("METRO-201 only tests, e2e files and fixtures are scanned", () => {
     "packages/core/src/stations/dataset.ts",
     "apps/web/src/main.tsx",
     "docs/product/a.md",
+    "docs/agents/setup.md",
   ])
     expect(isFixtureFile(path)).toBe(false);
 });

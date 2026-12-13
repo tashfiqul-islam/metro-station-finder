@@ -27,6 +27,10 @@ test("METRO-201 a PR that changes dataset.ts fails without a Source line", () =>
     "<!-- Source: https://example.test/fares -->",
     "```\nSource: https://example.test/fares\n```",
     "Resource: https://example.test/fares",
+    "    Source: https://example.test/fares",
+    "\tSource: https://example.test/fares",
+    "- item\n\n    Source: https://example.test/fares",
+    "> > > Source:",
   ])
     expect(dataSourceDecision(body, touched), String(body)).toMatchObject({ ok: false });
 });
@@ -37,6 +41,13 @@ test("METRO-201 a PR that changes dataset.ts passes with a Source line holding a
     "source: http://example.test/fares#t=1",
     "## Data\n\n- Source: https://example.test/fares (retrieved 2026-12-14)\n",
     "Fares.\r\n  Source: <https://example.test/fares>\r\n",
+    "   Source: https://example.test/fares",
+    "> Source: https://example.test/fares",
+    "> > Source: https://example.test/fares",
+    "**Source:** https://example.test/fares",
+    "**Source**: https://example.test/fares",
+    "- **Source:** https://example.test/fares",
+    "> **Source:** <https://example.test/fares>",
     "<!-- note -->\nSource: https://example.test/a, https://example.test/b",
   ])
     expect(dataSourceDecision(body, touched), body).toMatchObject({ ok: true });

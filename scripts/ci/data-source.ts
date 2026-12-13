@@ -13,7 +13,9 @@ import { gitChangedPaths, stripComments } from "./reviewer-record.ts";
  */
 export const DATASET = "packages/core/src/stations/dataset.ts";
 
-const SOURCE_LINE = /^[ \t]*(?:[-*][ \t]+)?Source:[ \t]*<?(https?:\/\/[^\s<>]+)/iu;
+// Up to three leading spaces (four is an indented code block), then quote marks, a list marker and bold are allowed.
+const SOURCE_LINE =
+  /^ {0,3}(?:>[ \t]?)*(?:[-*+][ \t]+)?(?:\*\*Source(?::\*\*|\*\*:)|Source:)[ \t]*<?(https?:\/\/[^\s<>]+)/iu;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/u;
 const SHA = /^[0-9a-f]{40}$/u;
 
