@@ -57,3 +57,5 @@ We will replace the two limits of ADR-0020 by the four limits in this table, eac
 - Mutation checks are recorded in `docs/evidence/metro-116.md`.
 
 Amendment (2026-11-09, METRO-106, [ADR-0024](0024-offline-app-shell.md)): the gate gained a worker bucket for `sw.js` (an exact-name file from outside the manifest, never first-visit, its own limit, fail-closed when the app registers a worker the build lacks) and the service worker registration chunk became a shared lazy root. No existing limit changed.
+
+Note (2026-12-13, planning#170, [ADR-0029](0029-bundle-budget-model-v2.md)): the per-screen ownership rule and the shared lazy allowance are superseded. Each screen now counts its full static closure, the shared roots became deferred shell roots with their own bucket (plus top-level `src/shell/` modules), and a total lazy ceiling was added. The first-visit limits, the manifest rules, fail-closed classification, the head script and the worker bucket stand. The text above is left as written.
