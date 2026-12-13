@@ -8,15 +8,18 @@ const EXPECTED = {
   "permissions-policy": "geolocation=(self)",
   "referrer-policy": "strict-origin-when-cross-origin",
   "x-frame-options": "DENY",
+  "strict-transport-security": "max-age=31536000; includeSubDomains",
+  "cross-origin-opener-policy": "same-origin",
 } as const;
 
 function expectSecurityHeaders(response: Response): void {
   for (const [name, value] of Object.entries(EXPECTED)) {
     expect(response.headers.get(name)).toBe(value);
   }
-  // Report-only CSP is a static-asset (HTML) concern; HSTS waits for the custom domain (ADR-0011).
+  // CSP is a static-asset (HTML) concern; the JSON API has none (ADR-0011).
   expect(response.headers.get("content-security-policy")).toBeNull();
-  expect(response.headers.get("strict-transport-security")).toBeNull();
+  // Never preload: it is hard to undo (ADR-0011 amendment, METRO-174).
+  expect(response.headers.get("strict-transport-security")).not.toContain("preload");
 }
 
 test("METRO-31 404, 405 and 500 API responses carry the security headers", async () => {

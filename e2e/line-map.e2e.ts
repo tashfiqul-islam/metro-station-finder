@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { axeBuilder, expect, test } from "./fixtures";
+import { axeBuilder, emulateMedia, expect, mediaMatches, test } from "./fixtures";
 import { linksAreTabbable } from "./keyboard";
 import { installMapsStub } from "./maps-stub";
 
@@ -264,8 +264,9 @@ test.describe("line map", () => {
   test("METRO-111 under reduced motion the view changes at once, with no transition", async ({
     page,
   }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
+    await emulateMedia(page, { reducedMotion: "reduce" });
     await open(page);
+    expect(await mediaMatches(page, "(prefers-reduced-motion: reduce)")).toBe(true);
     const map = page.getByRole("application", { name: MAP_NAME, exact: true });
     await page.getByRole("button", { name: "Zoom in" }).click();
     // Read in the same turn as the click: nothing is animating towards the new box.

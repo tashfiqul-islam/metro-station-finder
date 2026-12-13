@@ -8,6 +8,8 @@ const shared = {
   "x-frame-options": "DENY",
   "referrer-policy": "strict-origin-when-cross-origin",
   "permissions-policy": "geolocation=(self)",
+  "strict-transport-security": "max-age=31536000; includeSubDomains",
+  "cross-origin-opener-policy": "same-origin",
 };
 
 /** Console messages that name a Content Security Policy, with the level the browser logged them at. */
@@ -35,10 +37,10 @@ test.describe("security headers and caching (METRO-31)", () => {
     test(`METRO-31 ${path} carries the security headers`, async ({ request }) => {
       const headers = (await request.get(path)).headers();
       expect(headers).toMatchObject(shared);
-      // An enforced CSP guards pages (METRO-88); the JSON API has none. No Report-Only policy and no HSTS anywhere.
+      // An enforced CSP guards pages (METRO-88); the JSON API has none. No Report-Only policy anywhere, and HSTS never has `preload`.
       expect(headers["content-security-policy"] !== undefined).toBe(!path.startsWith("/api/"));
       expect(headers["content-security-policy-report-only"]).toBeUndefined();
-      expect(headers["strict-transport-security"]).toBeUndefined();
+      expect(headers["strict-transport-security"]).not.toContain("preload");
     });
   }
 

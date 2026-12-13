@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { isRecord } from "../scripts/lib/guards";
-import { axeBuilder, expect, test } from "./fixtures";
+import { axeBuilder, emulateMedia, expect, mediaMatches, test } from "./fixtures";
 import { linksAreTabbable } from "./keyboard";
 import { installMapsStub, placeSearch, stubGeolocation } from "./maps-stub";
 
@@ -95,9 +95,10 @@ test.describe("use my location (METRO-113)", () => {
   });
 
   test("METRO-113 locating with reduced motion: the ping does not move", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
+    await emulateMedia(page, { reducedMotion: "reduce" });
     await stubGeolocation(page, "pending");
     await open(page);
+    expect(await mediaMatches(page, "(prefers-reduced-motion: reduce)")).toBe(true);
     await locate(page).click();
     const status = page.getByRole("status").filter({ hasText: "Finding your position" });
     const animation = await status

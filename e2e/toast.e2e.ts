@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { axeBuilder, expect, test } from "./fixtures";
+import { axeBuilder, emulateMedia, expect, test } from "./fixtures";
 import { installMapsStub } from "./maps-stub";
 
 /**
@@ -121,7 +121,7 @@ test.describe("service-worker toast", () => {
 
   for (const scheme of ["light", "dark"] as const) {
     test(`METRO-158 the prompt passes axe in ${scheme}`, async ({ page }) => {
-      await page.emulateMedia({ colorScheme: scheme });
+      await emulateMedia(page, { colorScheme: scheme });
       await open(page);
       expect(
         await axeBuilder(page)

@@ -16,8 +16,10 @@ import { isRecord } from "../lib/guards.ts";
  * text is ever echoed. Which kind of token is stored is not recorded, so the account endpoint is
  * tried first and only a 401/403 from it falls back to the user endpoint.
  *
- * The token is sent only in the Authorization header. It is never logged, and no message here
- * includes any text that came back from the network.
+ * The token is sent only in the Authorization header. It is never logged. What is printed is fixed
+ * text, HTTP status codes, a known status word (`active`, `disabled` or `expired`, the set the
+ * account-token verify page lists; any other value prints as "unexpected" without the value) and the
+ * expiry date; never the token or any other response text.
  */
 
 interface FetchInit {
@@ -39,6 +41,8 @@ export interface Deps {
 }
 
 export const EXPIRY_WARNING_DAYS = 14;
+/** The only status values echoed back; anything else came from the network and is not printed. */
+const KNOWN_STATUSES: ReadonlySet<string> = new Set(["active", "disabled", "expired"]);
 const DAY_MS = 86_400_000;
 const API = "https://api.cloudflare.com/client/v4";
 
@@ -136,7 +140,12 @@ export async function checkCloudflareToken(
   }
 
   const { status, expiresOn, notBefore } = await readResult(response);
-  if (status !== "active") throw verifyError(`says the token status is "${status}", not "active"`);
+  if (status !== "active")
+    throw verifyError(
+      KNOWN_STATUSES.has(status)
+        ? `says the token status is "${status}", not "active"`
+        : 'says the token status is unexpected, not "active"',
+    );
   if (notBefore !== undefined && notBefore.getTime() > config.now.getTime())
     throw verifyError(`says token not valid until ${notBefore.toISOString()}`);
   if (expiresOn === undefined) {
