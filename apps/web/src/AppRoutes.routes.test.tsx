@@ -49,8 +49,12 @@ function Broken(): never {
   throw new TypeError("render failed");
 }
 
-const loadFirst = vi.fn(() => Promise.resolve({ default: First }));
-const loadSecond = vi.fn(() => Promise.resolve({ default: Second }));
+const loadFirst = vi.fn<() => Promise<{ default: typeof First }>>(() =>
+  Promise.resolve({ default: First }),
+);
+const loadSecond = vi.fn<() => Promise<{ default: typeof Second }>>(() =>
+  Promise.resolve({ default: Second }),
+);
 const one: RouteTable = [defineRoute({ path: "/", title: "First", params: {}, load: loadFirst })];
 const two: RouteTable = [
   ...one,

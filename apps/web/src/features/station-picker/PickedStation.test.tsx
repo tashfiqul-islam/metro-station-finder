@@ -48,7 +48,7 @@ function view(onShowOnMap: () => void, shown: Shown) {
 }
 
 function setup(shown: Shown) {
-  const onShowOnMap = vi.fn();
+  const onShowOnMap = vi.fn<() => void>();
   const result = render(view(onShowOnMap, shown));
   return { onShowOnMap, show: (next: Shown) => result.rerender(view(onShowOnMap, next)) };
 }

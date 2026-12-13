@@ -1,5 +1,7 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
+import type { PlacesApi } from "./place-search";
+import type { RouteApi } from "./routes";
 import { loadMaps } from "./services";
 
 class FakeToken {
@@ -8,7 +10,7 @@ class FakeToken {
 
 /** Fake libraries in the shape Google's satisfy: the adapter wraps them in its own services. */
 const libraries = vi.hoisted(() => ({
-  loadLibraries: vi.fn(),
+  loadLibraries: vi.fn<(apiKey: string) => Promise<typeof fakeLibraries>>(),
 }));
 vi.mock("./libraries", () => libraries);
 
@@ -16,12 +18,14 @@ const fakeLibraries = {
   places: {
     AutocompleteSessionToken: FakeToken,
     AutocompleteSuggestion: {
-      fetchAutocompleteSuggestions: vi.fn(() => Promise.resolve({ suggestions: [] })),
+      fetchAutocompleteSuggestions: vi.fn<
+        PlacesApi["AutocompleteSuggestion"]["fetchAutocompleteSuggestions"]
+      >(() => Promise.resolve({ suggestions: [] })),
     },
   },
   routes: {
     Route: {
-      computeRoutes: vi.fn(() =>
+      computeRoutes: vi.fn<RouteApi["computeRoutes"]>(() =>
         Promise.resolve({ routes: [{ distanceMeters: 1234, durationMillis: 900_000 }] }),
       ),
     },

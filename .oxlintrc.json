@@ -179,6 +179,35 @@
       }
     },
     {
+      // METRO-189: the oxlint vitest plugin for the test files that run on Vitest (apps/ and packages/; scripts/ runs on
+      // `bun test`, whose globals the plugin cannot see). The plugin's correctness category applies on its own through
+      // "categories" above; style rules stay off. Chiefly vitest/require-mock-type-parameters: every vi.fn() takes its
+      // real function type.
+      "files": [
+        "apps/**/*.test.ts",
+        "apps/**/*.test.tsx",
+        "packages/**/*.test.ts",
+        "packages/**/*.test.tsx"
+      ],
+      "plugins": [
+        "eslint",
+        "typescript",
+        "unicorn",
+        "oxc",
+        "import",
+        "promise",
+        "node",
+        "react",
+        "jsx-a11y",
+        "jest",
+        "vitest"
+      ],
+      "rules": {
+        // `expect(value, message)` is Vitest's documented custom failure message (same as jest/valid-expect above).
+        "vitest/valid-expect": ["error", { "maxArgs": 2 }]
+      }
+    },
+    {
       // VITEST_IMPORT_BAN_DIRECTORIES (METRO-80): the directories still run by `bun test`, where an import from
       // "vitest" fails confusingly at load time. Only scripts/ is left (packages moved in METRO-176); apps/api,
       // apps/web and packages are never listed. An override replaces the rule config above for these

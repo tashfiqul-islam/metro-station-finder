@@ -6,8 +6,10 @@ import { fakePosition, fakePositionError } from "./geolocation-fakes";
 type Success = (position: GeolocationPosition) => void;
 type Failure = (error: GeolocationPositionError) => void;
 
-function fakeGeo(run: (success: Success, failure: Failure, options?: PositionOptions) => void) {
-  return { getCurrentPosition: vi.fn(run) };
+type Run = (success: Success, failure: Failure, options?: PositionOptions) => void;
+
+function fakeGeo(run: Run) {
+  return { getCurrentPosition: vi.fn<Run>(run) };
 }
 
 test("METRO-88 a fix becomes a plain coordinate and the request uses the ADR-0009 options", async () => {

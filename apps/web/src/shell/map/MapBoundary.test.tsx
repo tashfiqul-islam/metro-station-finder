@@ -8,6 +8,7 @@ import { MapBoundary } from "./MapBoundary";
 import MapLayer from "./MapLayer";
 import { NO_OVERLAY } from "./overlay";
 import { MapOverlayContext } from "./overlay-context";
+import type { MapOverlay } from "./overlay-context";
 
 // The map throws while it renders (a bug, not a failed load).
 vi.mock("./LineMap", () => ({
@@ -35,7 +36,7 @@ function Harness() {
   return (
     <ErrorBoundary>
       <AppShell map={<MapLayer overlay={NO_OVERLAY} />}>
-        <MapOverlayContext value={vi.fn()}>
+        <MapOverlayContext value={vi.fn<(overlay: MapOverlay) => void>()}>
           <Nearby />
         </MapOverlayContext>
       </AppShell>
@@ -67,7 +68,7 @@ test("METRO-112 a render error in the line map is contained in the map frame: a 
 
 test("METRO-112 the map failure region reloads the page through its button", () => {
   vi.spyOn(console, "error").mockImplementation(vi.fn());
-  const reload = vi.fn();
+  const reload = vi.fn<() => void>();
   render(
     <MapBoundary reload={reload}>
       <Boom />
@@ -79,7 +80,7 @@ test("METRO-112 the map failure region reloads the page through its button", () 
 
 test("METRO-112 the default reload is window.location.reload", () => {
   vi.spyOn(console, "error").mockImplementation(vi.fn());
-  const reload = vi.fn();
+  const reload = vi.fn<() => void>();
   vi.stubGlobal("location", { reload });
   try {
     render(

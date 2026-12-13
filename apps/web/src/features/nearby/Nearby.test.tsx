@@ -148,7 +148,7 @@ test("METRO-115 Show on map from a full sheet focuses the map only after the she
 
 test("METRO-112 Show on map does not fail when the map has not loaded", () => {
   render(
-    <MapOverlayContext value={vi.fn()}>
+    <MapOverlayContext value={vi.fn<(overlay: MapOverlay) => void>()}>
       <AppShell>
         <Nearby />
       </AppShell>
@@ -312,7 +312,7 @@ test("METRO-163 the locate button in the field finds the nearest station like Us
 
 test("METRO-113 a fix sends no request of any kind and logs nothing", async () => {
   geolocation(20);
-  const fetchSpy = vi.fn();
+  const fetchSpy = vi.fn<typeof fetch>();
   vi.stubGlobal("fetch", fetchSpy);
   const logs = (["error", "warn", "log", "info", "debug"] as const).map((m) =>
     vi.spyOn(console, m).mockImplementation(() => {}),

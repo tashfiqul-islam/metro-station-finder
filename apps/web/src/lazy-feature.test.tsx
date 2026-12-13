@@ -154,7 +154,7 @@ test("METRO-104 the button reloads the page and makes no second import attempt",
   const load = vi.fn<() => Promise<{ default: typeof Feature }>>(() =>
     Promise.reject(new TypeError(LEAK)),
   );
-  const reload = vi.fn();
+  const reload = vi.fn<() => void>();
   const Lazy = lazyFeature(load, reload);
   await act(async () => {
     root.render(<Lazy name="again" />);
@@ -172,7 +172,7 @@ test("METRO-104 the button reloads the page and makes no second import attempt",
 });
 
 test("METRO-104 the default reload is window.location.reload", async () => {
-  const reload = vi.fn();
+  const reload = vi.fn<() => void>();
   vi.stubGlobal("location", { reload });
   const Lazy = lazyFeature<{ name: string }>(() => Promise.reject(new TypeError(LEAK)));
   await act(async () => {
@@ -272,7 +272,9 @@ test("METRO-105 a loader that rejects with a non-Error is still a load failure",
 });
 
 test("METRO-104 two mounts of one lazy feature share the loaded chunk", async () => {
-  const load = vi.fn(() => Promise.resolve({ default: Feature }));
+  const load = vi.fn<() => Promise<{ default: typeof Feature }>>(() =>
+    Promise.resolve({ default: Feature }),
+  );
   const Lazy = lazyFeature(load);
   await act(async () => {
     root.render(

@@ -15,10 +15,12 @@ import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import { MapsContext } from "../../adapters/maps/context";
 import type { MapsStatus, RouteService, WalkingRoute } from "../../adapters/maps/context";
 import { createRouteService } from "../../adapters/maps/routes";
+import type { RouteApi } from "../../adapters/maps/routes";
 import { copy } from "./copy";
 import { WATCHDOG_MS } from "./geolocate";
 import { fakePosition, fakePositionError } from "./geolocation-fakes";
 import { NearestStation } from "./NearestStation";
+import type { LocationOutcome } from "./NearestStation";
 import { ROUTE_WATCHDOG_MS } from "./walking-route";
 
 const override = vi.hoisted(() => ({ fare: null as unknown }));
@@ -81,7 +83,7 @@ const fieldProps = (): FakeSearchProps => {
 
 const world = {
   status: "ready" as MapsStatus,
-  load: vi.fn(),
+  load: vi.fn<() => void>(),
   service: null as RouteService | null,
 };
 
@@ -154,7 +156,7 @@ beforeAll(() => {
 afterEach(() => {
   cleanup();
   world.status = "ready";
-  world.load = vi.fn();
+  world.load = vi.fn<() => void>();
   world.service = null;
   captured.props = null;
   captured.handFocusWhenUnavailable = false;
@@ -223,7 +225,7 @@ test("METRO-114 a good device fix asks for exactly one walking route and shows i
 
 /** The real route service over a counted fake of Google's `Route.computeRoutes`, wrapped to count `walk` too. */
 function countedRealService() {
-  const computeRoutes = vi.fn(() =>
+  const computeRoutes = vi.fn<RouteApi["computeRoutes"]>(() =>
     Promise.resolve({ routes: [{ distanceMeters: 1234, durationMillis: 900_000 }] }),
   );
   const real = createRouteService({ computeRoutes });
@@ -549,7 +551,7 @@ test("METRO-113 Try again asks again, keeps focus on a control and the second an
 
 test("METRO-113 locating: an output status with the looping mark and the handoff text, the button stays focusable", () => {
   geolocation(() => {});
-  const onSettle = vi.fn();
+  const onSettle = vi.fn<() => void>();
   render(<NearestStation onSettle={onSettle} />);
   const button = screen.getByRole<HTMLButtonElement>("button", { name: copy.locateButton });
   fireEvent.click(button);
@@ -580,7 +582,7 @@ test("METRO-113 pressing the button again while locating asks again, and only th
   geolocation((success) => {
     successes.push(success);
   });
-  const onLocation = vi.fn();
+  const onLocation = vi.fn<(outcome: LocationOutcome | null) => void>();
   render(<NearestStation onLocation={onLocation} />);
   const button = screen.getByRole("button", { name: copy.locateButton });
   fireEvent.click(button);
@@ -622,8 +624,8 @@ test("METRO-113 a station pick cancels a locating in flight: a late fix is ignor
   geolocation((success) => {
     successes.push(success);
   });
-  const onLocation = vi.fn();
-  const onSettle = vi.fn();
+  const onLocation = vi.fn<(outcome: LocationOutcome | null) => void>();
+  const onSettle = vi.fn<() => void>();
   const view = render(<NearestStation onLocation={onLocation} onSettle={onSettle} />);
   fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
   expect(locatingStatus().textContent).toContain(copy.locating);
@@ -658,8 +660,8 @@ test("METRO-113 unmounting during a locating means no callback and no sheet move
   geolocation((success) => {
     successes.push(success);
   });
-  const onLocation = vi.fn();
-  const onSettle = vi.fn();
+  const onLocation = vi.fn<(outcome: LocationOutcome | null) => void>();
+  const onSettle = vi.fn<() => void>();
   const view = render(<NearestStation onLocation={onLocation} onSettle={onSettle} />);
   fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
   view.unmount();
@@ -828,7 +830,7 @@ test("METRO-88 a late position fix does not pull focus out of the search box the
   geolocation((success) => {
     pending.success = success;
   });
-  const onSettle = vi.fn();
+  const onSettle = vi.fn<() => void>();
   render(<NearestStation onSettle={onSettle} />);
   fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
   const box = screen.getByRole("textbox", { name: "fake search box" });
@@ -897,7 +899,7 @@ test("METRO-103 a coarse fix shows the rough-location notice, no station, no pin
   const walk = vi.fn<RouteService["walk"]>(() => Promise.resolve(route(1234, 900)));
   world.service = routeService(walk);
   fixWithAccuracy(25_000);
-  const onLocation = vi.fn();
+  const onLocation = vi.fn<(outcome: LocationOutcome | null) => void>();
   render(<NearestStation onLocation={onLocation} />);
   fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
   const group = await screen.findByRole("group", { name: copy.roughKnown("about 25 km").search });
@@ -927,7 +929,7 @@ test("METRO-103 a fix with unknown accuracy is treated as rough, with copy that 
 
 test("METRO-103 a precise fix gives the station and the pin, with no notice", async () => {
   fixWithAccuracy(20);
-  const onLocation = vi.fn();
+  const onLocation = vi.fn<(outcome: LocationOutcome | null) => void>();
   render(<NearestStation onLocation={onLocation} />);
   fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
   expect(await screen.findByRole("heading", { level: 2, name: "Uttara North" })).toBeTruthy();
@@ -940,7 +942,7 @@ test("METRO-103 a precise fix gives the station and the pin, with no notice", as
 });
 
 test("METRO-113 a searched place highlights its station but draws no user pin", () => {
-  const onLocation = vi.fn();
+  const onLocation = vi.fn<(outcome: LocationOutcome | null) => void>();
   render(<NearestStation onLocation={onLocation} />);
   pickPlace(NEAR_MOTIJHEEL);
   expect(onLocation).toHaveBeenCalledWith({
@@ -950,7 +952,7 @@ test("METRO-113 a searched place highlights its station but draws no user pin", 
 });
 
 test("METRO-113 an invalid location reports no station and no pin", () => {
-  const onLocation = vi.fn();
+  const onLocation = vi.fn<(outcome: LocationOutcome | null) => void>();
   render(<NearestStation onLocation={onLocation} />);
   pickPlace({ lat: 200, lng: 0 });
   expect(onLocation).toHaveBeenCalledWith({ stationId: null, position: null });
@@ -1003,7 +1005,7 @@ test("METRO-113 a rough fix that arrives while the user types does not take focu
   geolocation((success) => {
     fixCallbacks.push(success);
   });
-  const onSettle = vi.fn();
+  const onSettle = vi.fn<() => void>();
   render(<NearestStation onSettle={onSettle} />);
   fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
   const input = screen.getByLabelText("fake search box");
@@ -1067,7 +1069,7 @@ test("METRO-113 a suppressed location result is hidden and comes back only with 
 });
 
 test("METRO-113 locating and every notice or result ask the sheet to settle at half", async () => {
-  const onSettle = vi.fn();
+  const onSettle = vi.fn<() => void>();
   geolocation((_success, failure) => failure(timeout));
   render(<NearestStation onSettle={onSettle} />);
   fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
@@ -1079,7 +1081,7 @@ test("METRO-113 locating and every notice or result ask the sheet to settle at h
 });
 
 test("METRO-114 typing in the place search tells the screen, focus alone does not", () => {
-  const engage = vi.fn();
+  const engage = vi.fn<() => void>();
   render(<NearestStation onSearchEngage={engage} />);
   const box = screen.getByRole("textbox", { name: "fake search box" });
   act(() => box.focus());
@@ -1221,7 +1223,7 @@ test("METRO-120 place search failing leaves focus alone when it already moved to
 });
 
 test("METRO-163 a station chosen in the field is handed to the screen with how it was chosen", () => {
-  const onPickStation = vi.fn();
+  const onPickStation = vi.fn<(station: Station, source: "keyboard" | "pointer") => void>();
   render(<NearestStation onPickStation={onPickStation} />);
   const [station] = fieldProps().stations;
   if (station === undefined) throw new Error("no station");

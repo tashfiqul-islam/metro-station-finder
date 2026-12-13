@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { route, attach, type WorkerConfig, type WorkerScope } from "./worker";
+import { route, attach, type CachesLike, type WorkerConfig, type WorkerScope } from "./worker";
 
 /**
  * METRO-122: the Open Graph share image is for link-preview crawlers. These tests prove only the worker side:
@@ -26,8 +26,12 @@ describe("a share image path outside the precache is not handled by the shell wo
 
   test("the fetch handler leaves it to the browser: no response, no cache opened, no fetch", () => {
     const listeners = new Map<string, (event: never) => void>();
-    const caches = { open: vi.fn(), keys: vi.fn(), delete: vi.fn() };
-    const fetcher = vi.fn();
+    const caches = {
+      open: vi.fn<CachesLike["open"]>(),
+      keys: vi.fn<CachesLike["keys"]>(),
+      delete: vi.fn<CachesLike["delete"]>(),
+    };
+    const fetcher = vi.fn<WorkerScope["fetch"]>();
     const scope: WorkerScope = {
       caches,
       fetch: fetcher,
@@ -35,16 +39,18 @@ describe("a share image path outside the precache is not handled by the shell wo
       registration: { unregister: () => Promise.resolve(true) },
       clients: { claim: () => Promise.resolve() },
       skipWaiting: () => Promise.resolve(),
-      setTimeout: vi.fn(),
+      setTimeout: vi.fn<WorkerScope["setTimeout"]>(),
       addEventListener: (type, listener) => {
         listeners.set(type, listener);
       },
     };
     attach(scope, config);
-    const respondWith = vi.fn();
+    const respondWith = vi.fn<(response: Promise<Response>) => void>();
     const handler = listeners.get("fetch");
     expect(handler).toBeDefined();
-    Reflect.apply(handler ?? vi.fn(), undefined, [{ request: new Request(SHARE), respondWith }]);
+    Reflect.apply(handler ?? vi.fn<(event: never) => void>(), undefined, [
+      { request: new Request(SHARE), respondWith },
+    ]);
     expect(respondWith).not.toHaveBeenCalled();
     expect(caches.open).not.toHaveBeenCalled();
     expect(fetcher).not.toHaveBeenCalled();

@@ -3,17 +3,21 @@ import { expect, test, vi } from "vitest";
 import { MAPS_VERSION } from "./config";
 import { createLoader, loadLibraries, resetLibraries } from "./libraries";
 
+type SetOptions = (options: { key: string; v: string }) => void;
+
 const loader = vi.hoisted(() => ({
-  setOptions: vi.fn(),
-  importLibrary: vi.fn((name: string) => Promise.resolve(`library:${name}`)),
+  setOptions: vi.fn<SetOptions>(),
+  importLibrary: vi.fn<(name: string) => Promise<string>>((name) =>
+    Promise.resolve(`library:${name}`),
+  ),
 }));
 
 vi.mock("@googlemaps/js-api-loader", () => loader);
 
 test("METRO-88 the loader sets the key and the pinned version once and imports both libraries", async () => {
-  const setOptions = vi.fn<(options: { key: string; v: string }) => void>();
-  const places = vi.fn(() => Promise.resolve("places-library"));
-  const routes = vi.fn(() => Promise.resolve("routes-library"));
+  const setOptions = vi.fn<SetOptions>();
+  const places = vi.fn<() => Promise<string>>(() => Promise.resolve("places-library"));
+  const routes = vi.fn<() => Promise<string>>(() => Promise.resolve("routes-library"));
   const { load } = createLoader({ setOptions, places, routes });
   const first = load("fake-key-for-tests");
   const second = load("another-key");
@@ -28,9 +32,11 @@ test("METRO-88 the loader sets the key and the pinned version once and imports b
 });
 
 test("METRO-88 a failed load is kept and not retried", async () => {
-  const places = vi.fn(() => Promise.reject(new Error("script blocked key=abc")));
-  const routes = vi.fn(() => Promise.resolve("routes-library"));
-  const { load } = createLoader({ setOptions: vi.fn(), places, routes });
+  const places = vi.fn<() => Promise<string>>(() =>
+    Promise.reject(new Error("script blocked key=abc")),
+  );
+  const routes = vi.fn<() => Promise<string>>(() => Promise.resolve("routes-library"));
+  const { load } = createLoader({ setOptions: vi.fn<SetOptions>(), places, routes });
   await expect(load("fake-key-for-tests")).rejects.toThrow("script blocked");
   await expect(load("fake-key-for-tests")).rejects.toThrow("script blocked");
   expect(places).toHaveBeenCalledTimes(1);
@@ -47,12 +53,12 @@ test("METRO-88 the real loader is wired to js-api-loader v2 setOptions and impor
 });
 
 test("METRO-114 reset forgets a failure so a later load tries again, with the options set once", async () => {
-  const setOptions = vi.fn<(options: { key: string; v: string }) => void>();
+  const setOptions = vi.fn<SetOptions>();
   const places = vi
     .fn<() => Promise<string>>()
     .mockRejectedValueOnce(new Error("offline key=abc"))
     .mockResolvedValue("places-library");
-  const routes = vi.fn(() => Promise.resolve("routes-library"));
+  const routes = vi.fn<() => Promise<string>>(() => Promise.resolve("routes-library"));
   const { load, reset } = createLoader({ setOptions, places, routes });
   await expect(load("fake-key-for-tests")).rejects.toThrow("offline");
   reset();
