@@ -33,6 +33,8 @@ export default defineConfig({
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     serviceWorkers: "block",
+    // DO NOT MERGE (METRO-183 A/B): every project emulates reduced motion.
+    reducedMotion: "reduce",
   },
   projects: ["true", "1"].includes(process.env["CI"] ?? "") ? projects : projects.slice(0, 1),
   webServer: {
