@@ -15,7 +15,7 @@ const MAP_NAME = "Schematic map of MRT Line 6";
 
 async function open(page: Page, saved?: "light" | "dark"): Promise<void> {
   if (saved !== undefined) {
-    await page.addInitScript((value) => localStorage.setItem("msf-theme", value), saved);
+    await page.addInitScript((value) => localStorage.setItem("msf:v1:theme", value), saved);
   }
   await installMapsStub(page);
   await page.goto("/");

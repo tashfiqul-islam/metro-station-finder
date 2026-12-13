@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 import { AppRoutes } from "./AppRoutes";
 import { ErrorBoundary } from "./error-boundary";
 import { rootErrorOptions } from "./report-error";
+import { defineRoute } from "./routes";
 import type { RouteTable, ScreenProps } from "./routes";
 
 const firstMap = <p>First map</p>;
@@ -33,8 +34,11 @@ function Broken(): never {
 
 const loadFirst = vi.fn(() => Promise.resolve({ default: First }));
 const loadSecond = vi.fn(() => Promise.resolve({ default: Second }));
-const one: RouteTable = [{ path: "/", load: loadFirst }];
-const two: RouteTable = [...one, { path: "/second", load: loadSecond }];
+const one: RouteTable = [defineRoute({ path: "/", title: "First", params: {}, load: loadFirst })];
+const two: RouteTable = [
+  ...one,
+  defineRoute({ path: "/second", title: "Second", params: {}, load: loadSecond }),
+];
 
 const settle = () => act(async () => {});
 const goTo = async (path: string): Promise<void> => {
@@ -116,7 +120,12 @@ test("METRO-159 AC3 a route whose loader rejects shows the failure with focus on
   const errorSpy = vi.spyOn(console, "error").mockImplementation(vi.fn());
   const failing: RouteTable = [
     ...one,
-    { path: "/second", load: () => Promise.reject(new TypeError("offline")) },
+    defineRoute({
+      path: "/second",
+      title: "Second",
+      params: {},
+      load: () => Promise.reject<{ default: typeof Second }>(new TypeError("offline")),
+    }),
   ];
   window.history.replaceState(null, "", "/second");
   render(
@@ -135,7 +144,14 @@ test("METRO-159 AC3 a route whose loader rejects shows the failure with focus on
 
 test("METRO-159 AC4 a screen's own render error reaches the root error boundary exactly once", async () => {
   const errorSpy = vi.spyOn(console, "error").mockImplementation(vi.fn());
-  const broken: RouteTable = [{ path: "/", load: () => Promise.resolve({ default: Broken }) }];
+  const broken: RouteTable = [
+    defineRoute({
+      path: "/",
+      title: "Broken",
+      params: {},
+      load: () => Promise.resolve({ default: Broken }),
+    }),
+  ];
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host, rootErrorOptions);

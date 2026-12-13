@@ -111,8 +111,19 @@ export function axeBuilder(page: Page): AxeBuilder {
 }
 
 /**
- * Every test fails on any console error or uncaught page error, and every page a test leaves open
- * must have zero axe violations in every project.
+ * METRO-169 AC4: the app never puts the user's position into the URL (ADR-0009, ADR-0028). Two digits split by any run of
+ * separators in a page URL's path, query or fragment are taken as one (the app's rule in `apps/web/src/privacy.ts`; its
+ * own values are station ids). `+` is read as a space, as a query decodes it. A malformed escape throws a URIError.
+ */
+export function positionInUrl(url: string): boolean {
+  const { pathname, search, hash } = new URL(url);
+  const text = decodeURIComponent((pathname + search + hash).replaceAll("+", " "));
+  return /\d[\s.,;:_+-]+\d/u.test(text);
+}
+
+/**
+ * Every test fails on any console error or uncaught page error, on a page URL that carries a position, and every
+ * page a test leaves open must have zero axe violations in every project.
  */
 export const test = base.extend<{ guards: void } & Options>({
   allowedConsoleError: [null, { option: true }],
@@ -121,6 +132,23 @@ export const test = base.extend<{ guards: void } & Options>({
       const pageErrors: string[] = [];
       const entries: ConsoleEntry[] = [];
       const unstubbed: string[] = [];
+      const positions: string[] = [];
+      // URLs the browser loaded as documents (a test's goto, a reload) are the test's own input; a URL the app
+      // writes in the page (pushState, replaceState) makes no request, and is the one that must hold no position.
+      const loaded = new Set<string>();
+      page.on("request", (request) => {
+        if (request.isNavigationRequest()) loaded.add(request.url());
+      });
+      page.on("framenavigated", (frame) => {
+        const url = frame.url();
+        if (frame !== page.mainFrame() || loaded.has(url)) return;
+        // A listener must not throw: a URL that cannot be decoded fails the test with its own message instead.
+        try {
+          if (positionInUrl(url)) positions.push(`position in the URL: ${url}`);
+        } catch {
+          positions.push(`URL with a malformed escape: ${url}`);
+        }
+      });
       page.on("pageerror", (error) => pageErrors.push(`pageerror: ${error.message}`));
       page.on("console", (message) => entries.push({ type: message.type(), text: message.text() }));
       // Registered first, so a test's own route (the Maps stub) takes precedence over it.
@@ -133,6 +161,7 @@ export const test = base.extend<{ guards: void } & Options>({
         ...pageErrors,
         ...consoleProblems(entries, allowedConsoleError, browserName),
         ...unstubbed,
+        ...positions,
       ];
       expect(problems, "console and page errors").toEqual([]);
       if (page.url() !== "about:blank") {

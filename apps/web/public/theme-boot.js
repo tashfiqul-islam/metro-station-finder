@@ -1,18 +1,19 @@
-// Theme and theme-color before first paint (ADR-0021); key as THEME_KEY.
+// Pre-paint theme (ADR-0021): THEME_KEY, then the legacy key.
 (() => {
-  const root = document.documentElement;
-  let theme = "";
+  const h = document.documentElement;
+  let v = "";
   try {
-    theme = localStorage.getItem("msf-theme") ?? "";
+    const s = localStorage;
+    v = s.getItem("msf:v1:theme") ?? s.getItem("msf-theme") ?? "";
   } catch {
     // System
   }
-  if (theme !== "light" && theme !== "dark") {
-    root.removeAttribute("data-theme");
+  if (v !== "light" && v !== "dark") {
+    h.removeAttribute("data-theme");
     return;
   }
-  root.setAttribute("data-theme", theme);
-  const c = document.querySelector(`meta[data-scheme=${theme}]`)?.getAttribute("content");
+  h.setAttribute("data-theme", v);
+  const c = document.querySelector(`meta[data-scheme=${v}]`)?.getAttribute("content");
   if (c)
     for (const t of document.querySelectorAll("meta[name=theme-color]"))
       t.setAttribute("content", c);

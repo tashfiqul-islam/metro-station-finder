@@ -1,6 +1,8 @@
 import { useId } from "react";
 import type { ReactElement } from "react";
 
+import { Link } from "../navigation";
+
 import "../styles/components/brand.css";
 import { shellCopy } from "./copy";
 
@@ -24,13 +26,13 @@ const markShapes = (id: string): string =>
  * animate in CSS on every load (mark-draw, mark-pop, mark-ping-in; still under reduced motion) and its colours
  * come from tokens. The SVG body is a string built from fixed shapes and one id made of word characters
  * (from `useId`), never from data. The wordmark shows "Metro" on phones and the full name from 768 px; the
- * link's accessible name always holds the full visible name (WCAG 2.5.3). The link goes to `/`, a full page
- * load while there is no router.
+ * link's accessible name always holds the full visible name (WCAG 2.5.3). The link goes to `/` in the page
+ * (`Link`, METRO-169), with no reload.
  */
 export function Brand(): ReactElement {
   const id = `brand${useId().replaceAll(/\W/gu, "")}`;
   return (
-    <a className="brand" href="/" aria-label={shellCopy.home}>
+    <Link className="brand" href="/" aria-label={shellCopy.home}>
       <span className="brand__tile">
         <svg
           className="mark mark--on-tile"
@@ -47,6 +49,6 @@ export function Brand(): ReactElement {
         <span className="brand__name-a">{shellCopy.brandName[0]}</span>{" "}
         <span className="brand__name-b brand__name-b--wide">{shellCopy.brandName[1]}</span>
       </span>
-    </a>
+    </Link>
   );
 }

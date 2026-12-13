@@ -30,7 +30,7 @@ const PAUSED_AT = new Date("2026-01-01T00:01:00Z");
 
 async function open(page: Page, options: StubOptions = {}, theme?: "light" | "dark") {
   if (theme !== undefined) {
-    await page.addInitScript((value) => localStorage.setItem("msf-theme", value), theme);
+    await page.addInitScript((value) => localStorage.setItem("msf:v1:theme", value), theme);
   }
   const stub = await installMapsStub(page, options);
   await page.goto("/");
