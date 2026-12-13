@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import type { TransitionHost } from "./reveal";
-import { THEME_KEY } from "./theme";
+import { THEME_KEY, applyPreference, savePreference } from "./theme";
 import { ThemeToggle } from "./ThemeToggle";
 
 type StartViewTransition = NonNullable<TransitionHost["startViewTransition"]>;
@@ -256,4 +256,79 @@ test("METRO-133 a press after a remote change to Dark goes to System, not past t
   expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
   expect(localStorage.getItem(THEME_KEY)).toBe("system");
   expect(screen.getByRole("button", { name: "Theme: System. Switch to Light" })).toBeTruthy();
+});
+
+/** A choice made elsewhere on this page (the Settings screen): applied and saved, no storage event. */
+async function chooseHere(theme: "system" | "light" | "dark"): Promise<void> {
+  await act(async () => {
+    applyPreference(theme, document.documentElement);
+    savePreference(theme);
+  });
+}
+
+test("planning#193 AC1 a theme chosen elsewhere on this page renames the button without a reload", async () => {
+  render(<ThemeToggle />);
+  await chooseHere("dark");
+  expect(screen.getByRole("button", { name: "Theme: Dark. Switch to System" })).toBeTruthy();
+  await chooseHere("light");
+  expect(screen.getByRole("button", { name: "Theme: Light. Switch to Dark" })).toBeTruthy();
+});
+
+test("planning#193 a press after a same-page change to Dark goes to System, not past the stale value", async () => {
+  render(<ThemeToggle />);
+  await chooseHere("dark");
+  await press("Theme: Dark. Switch to System");
+  expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
+  expect(localStorage.getItem(THEME_KEY)).toBe("system");
+});
+
+test("planning#193 a reveal applying an earlier press does not pull later presses back", async () => {
+  const animate = vi.fn<HTMLElement["animate"]>();
+  Reflect.set(document.documentElement, "animate", animate);
+  const updates: (() => void)[] = [];
+  const startViewTransition = vi.fn<StartViewTransition>((update) => {
+    updates.push(update);
+    return { ready: Promise.resolve(), finished: Promise.resolve() };
+  });
+  Object.defineProperty(document, "startViewTransition", {
+    configurable: true,
+    value: startViewTransition,
+  });
+  try {
+    render(<ThemeToggle />);
+    const button = screen.getByRole("button", { name: "Theme: System. Switch to Light" });
+    await act(async () => {
+      button.click();
+      button.click();
+    });
+    await vi.waitFor(() => {
+      expect(updates).toHaveLength(2);
+    });
+    // The first reveal applies Light while Dark is still pending: a third press must still go Dark to System.
+    await act(async () => {
+      updates[0]?.();
+    });
+    await act(async () => {
+      button.click();
+    });
+    await vi.waitFor(() => {
+      expect(updates).toHaveLength(3);
+    });
+    await act(async () => {
+      updates[1]?.();
+      updates[2]?.();
+    });
+    expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
+    expect(localStorage.getItem(THEME_KEY)).toBe("system");
+  } finally {
+    Reflect.deleteProperty(document, "startViewTransition");
+    Reflect.deleteProperty(document.documentElement, "animate");
+  }
+});
+
+test("planning#193 after unmount a same-page change no longer reaches the button", async () => {
+  const { unmount } = render(<ThemeToggle />);
+  unmount();
+  await chooseHere("dark");
+  expect(screen.queryByRole("button")).toBeNull();
 });

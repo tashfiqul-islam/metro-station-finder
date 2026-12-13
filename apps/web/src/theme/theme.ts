@@ -32,11 +32,29 @@ export function savePreference(preference: ThemePreference, storage?: Store | nu
   writeStored(themeStore, preference, storage);
 }
 
+/**
+ * The same-page change signal (planning#193): the header button and the Settings screen both show the theme, and
+ * every `applyPreference` tells both. The `storage` event reaches other tabs only, never the page that wrote.
+ */
+const listeners = new Set<() => void>();
+
+export function subscribePreference(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** The theme this page shows: its `data-theme`, System without one. Holds when storage is blocked. */
+export function appliedPreference(root: HTMLElement = document.documentElement): ThemePreference {
+  const value = root.getAttribute("data-theme");
+  return value === "light" || value === "dark" ? value : "system";
+}
+
 /** "light" and "dark" set `data-theme`; "system" removes it so `prefers-color-scheme` decides (tokens.css). */
 export function applyPreference(preference: ThemePreference, root: HTMLElement): void {
   if (preference === "system") root.removeAttribute("data-theme");
   else root.setAttribute("data-theme", preference);
   syncThemeColor(preference, root.ownerDocument);
+  for (const listener of listeners) listener();
 }
 
 /**

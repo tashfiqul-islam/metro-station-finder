@@ -2,6 +2,8 @@ export { parseCoordinate } from "./geo/coordinate.ts";
 export type { Coordinate, CoordinateRejection, CoordinateResult } from "./geo/coordinate.ts";
 export { geographicDistanceKm, walkingDistanceMeters } from "./geo/distance.ts";
 export type { GeographicDistanceKm, WalkingDistanceMeters } from "./geo/distance.ts";
+export { SLOWER_PACE_FACTOR, isWalkingPace, walkingSeconds } from "./geo/pace.ts";
+export type { WalkingPace } from "./geo/pace.ts";
 export { isStationId, stationId } from "./stations/station.ts";
 export type { Station, StationId } from "./stations/station.ts";
 export { isKnownStationId, stationIds } from "./stations/station-ids.ts";
