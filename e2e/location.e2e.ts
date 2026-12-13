@@ -317,9 +317,16 @@ test.describe("use my location (METRO-113)", () => {
     await page.route("**/api/vitals", (route) => route.fulfill({ status: 204 }));
     await page.goto("/");
     await expect(locate(page)).toBeVisible();
-    // Let the first load settle (chunks, the Maps stub script) before the press.
+    // Let the first load settle before the press: the chunks, including the two loaded after load and idle
+    // (web-vitals and the service worker registration, which a slow run can see arrive after the press).
     await expect
-      .poll(() => requests.some((r) => r.url.includes("web-vitals-")), { timeout: 10_000 })
+      .poll(
+        () =>
+          ["web-vitals-", "register-"].every((chunk) =>
+            requests.some((r) => r.url.includes(chunk)),
+          ),
+        { timeout: 10_000 },
+      )
       .toBe(true);
     const before = requests.length;
     await locate(page).click();
