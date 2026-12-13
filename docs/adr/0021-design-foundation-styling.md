@@ -18,6 +18,8 @@
 > - Cost: the tab bar, brand chip and controls cluster add CSS to the first visit unless split. The headroom figures in Consequences (662 raw and 1,979 gzip bytes) date from 2026-11-08 and are not re-measured here. No limit is raised (ADR-0020); the approach is the first-visit CSS budget work of planning#160. The tab order changes with the DOM, so that ticket re-runs the keyboard and axe checks.
 > - Code and tests: `apps/web/src/shell/AppShell.tsx`, `Brand.tsx` and `SectionNav.tsx`, their tests (`AppShell.test.tsx`, `Brand.test.tsx`, `sheet.test.ts`), `apps/web/src/styles/components/shell.css`, `nav.css` and `header-extras.css`, `e2e/app-shell.e2e.ts` and `e2e/design-foundation.e2e.ts` (Repo-verified, the files exist). Not covered by this note: the toast system and a router with four routes inside the current `SectionNav`, which proceed without it.
 
+> Amendment 2026-12-13 (METRO-169): the theme is now saved at `localStorage["msf:v1:theme"]` through the storage seam (`src/storage.ts`); a value under the old `msf-theme` key is moved on first read, and `public/theme-boot.js` reads the new key, then the old one. See [ADR-0028](0028-screen-composition.md).
+
 ## Context
 
 The design handoff delivers plain static files: `tokens.css`, `base.css`, `components.css` (67 KB), `fonts.css` with two Latin variable woff2 fonts, 31 Lucide icons, `theme-boot.js`, and screens in light and dark. Every product slice (METRO-15) builds on it, so the foundation must be settled once.

@@ -11,7 +11,7 @@ const BG = { light: "rgb(242, 246, 246)", dark: "rgb(6, 10, 10)" } as const;
 
 async function open(page: Page, saved?: "light" | "dark" | "system"): Promise<void> {
   if (saved !== undefined) {
-    await page.addInitScript((value) => localStorage.setItem("msf-theme", value), saved);
+    await page.addInitScript((value) => localStorage.setItem("msf:v1:theme", value), saved);
   }
   await installMapsStub(page);
   await page.goto("/");
@@ -58,7 +58,7 @@ test.describe("themes", () => {
     page,
   }) => {
     await page.addInitScript(() => {
-      localStorage.setItem("msf-theme", "dark");
+      localStorage.setItem("msf:v1:theme", "dark");
       const seen: (string | null)[] = [];
       Reflect.set(window, "themeWhenBodyAppeared", seen);
       new MutationObserver((_records, observer) => {
@@ -112,7 +112,7 @@ test.describe("themes", () => {
     await expect(page.getByRole("button", { name: "Theme: Dark. Switch to System" })).toBeVisible();
     await page.getByRole("button", { name: "Theme: Dark. Switch to System" }).click();
     await expect.poll(attribute).toBeNull();
-    expect(await page.evaluate(() => localStorage.getItem("msf-theme"))).toBe("system");
+    expect(await page.evaluate(() => localStorage.getItem("msf:v1:theme"))).toBe("system");
   });
 
   test("METRO-105 the reveal runs where View Transitions exist and leaves no marker behind", async ({

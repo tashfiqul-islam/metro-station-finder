@@ -1,11 +1,29 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import { usePathname } from "./navigation";
+import {
+  Link,
+  navigate,
+  setRoutePaths,
+  useNavigations,
+  usePathname,
+  useSearch,
+} from "./navigation";
 
 function Path() {
   return <p>{usePathname()}</p>;
 }
+
+function Where() {
+  return (
+    <p>
+      {usePathname()}|{useSearch()}|{useNavigations()}
+    </p>
+  );
+}
+
+/** The text `Where` shows: path, query and the navigation count. */
+const where = (): string => screen.getByRole("paragraph").textContent;
 
 const goTo = (path: string): void => {
   window.history.replaceState(null, "", path);
@@ -17,6 +35,8 @@ beforeAll(() => {
 });
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
+  // The route table AppRoutes registers in the app; these tests have none of their own.
+  setRoutePaths(["/", "/x", "/to", "/start"]);
 });
 afterEach(cleanup);
 afterAll(() => {
@@ -39,4 +59,105 @@ test("METRO-159 Back and Forward (popstate) update the pathname, and an unmounte
   view.unmount();
   expect(remove).toHaveBeenCalledWith("popstate", expect.any(Function));
   remove.mockRestore();
+});
+
+test("METRO-169 navigate pushes a history entry and counts an arrival; a replace does neither", () => {
+  render(<Where />);
+  const before = Number(where().split("|")[2]);
+  const length = window.history.length;
+  act(() => {
+    navigate("/x?from=pallabi");
+  });
+  expect(where()).toBe(`/x|?from=pallabi|${String(before + 1)}`);
+  expect(window.history.length).toBe(length + 1);
+  act(() => {
+    navigate("/x", { replace: true });
+  });
+  expect(where()).toBe(`/x||${String(before + 1)}`);
+  expect(window.history.length).toBe(length + 1);
+  act(() => {
+    goTo("/y");
+  });
+  expect(where()).toBe(`/y||${String(before + 2)}`);
+});
+
+test("METRO-169 AC4 navigate refuses another origin and a position-like query before the URL changes", () => {
+  window.history.replaceState(null, "", "/start");
+  expect(() => navigate("https://example.com/")).toThrow(RangeError);
+  for (const to of ["/x?from=12.3%2C56.7", "/x?at=1.5", "/x?12.3=1"])
+    expect(() => navigate(to), to).toThrow("A position never goes into the URL");
+  // Only a route's own path (a trailing slash allowed), and a fragment only as a lowercase slug.
+  for (const to of ["/at/23/90", "/12.34,56.78", "/x/12-34-56-78", "/nowhere"])
+    expect(() => navigate(to), to).toThrow("navigate() takes the path of a route");
+  for (const to of ["/x#1.5", "/#23n90", "/#Main", "/#a_b"])
+    expect(() => navigate(to), to).toThrow("navigate() takes a fragment that is a lowercase slug");
+  expect(window.location.pathname + window.location.search).toBe("/start");
+});
+
+test("METRO-169 navigate takes a route's path with or without a trailing slash, and a slug fragment", () => {
+  for (const to of ["/", "/x/", "/#main-content", "/x?from=pallabi#part-2"]) {
+    act(() => {
+      navigate(to);
+    });
+    expect(window.location.href.endsWith(to), to).toBe(true);
+  }
+});
+
+test("METRO-169 with no route table registered, navigate refuses every path", () => {
+  setRoutePaths([]);
+  expect(() => navigate("/")).toThrow("navigate() takes the path of a route");
+});
+
+test("METRO-169 a plain click on Link navigates in the page; a modified or other-button click is the browser's", () => {
+  render(
+    <>
+      <Where />
+      <Link href="/to?from=pallabi" className="go">
+        Go
+      </Link>
+    </>,
+  );
+  const link = screen.getByRole("link", { name: "Go" });
+  expect(link.getAttribute("href")).toBe("/to?from=pallabi");
+  expect(link.className).toBe("go");
+  // Records whether the link took the click, then stops happy-dom from following an unprevented one.
+  const taken: boolean[] = [];
+  const record = (event: Event): void => {
+    taken.push(event.defaultPrevented);
+    event.preventDefault();
+  };
+  window.addEventListener("click", record);
+  const push = vi.spyOn(window.history, "pushState");
+  for (const modifier of [
+    { metaKey: true },
+    { ctrlKey: true },
+    { shiftKey: true },
+    { altKey: true },
+    { button: 1 },
+  ])
+    fireEvent.click(link, modifier);
+  expect(taken).toEqual([false, false, false, false, false]);
+  expect(push).not.toHaveBeenCalled();
+  act(() => {
+    fireEvent.click(link);
+  });
+  expect(taken.at(-1)).toBe(true);
+  expect(push).toHaveBeenCalledTimes(1);
+  expect(where().startsWith("/to|?from=pallabi|")).toBe(true);
+  window.removeEventListener("click", record);
+  push.mockRestore();
+});
+
+test("METRO-169 a fragment-only change (popstate on a #hash) is not an arrival", () => {
+  window.history.replaceState(null, "", "/same?from=pallabi");
+  render(<Where />);
+  const before = where();
+  act(() => {
+    goTo("/same?from=pallabi#part");
+  });
+  expect(where()).toBe(before);
+  act(() => {
+    goTo("/other");
+  });
+  expect(where()).toBe(`/other||${String(Number(before.split("|")[2]) + 1)}`);
 });

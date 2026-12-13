@@ -11,7 +11,7 @@ const EXPECTED_ERRORS =
   /^(Render error: TypeError|Failed to load resource.*|.*(net::ERR|Importing a module script failed|error loading dynamically imported module).*)$/u;
 
 async function open(page: Page, theme: "light" | "dark"): Promise<void> {
-  await page.addInitScript((value) => localStorage.setItem("msf-theme", value), theme);
+  await page.addInitScript((value) => localStorage.setItem("msf:v1:theme", value), theme);
   await installMapsStub(page);
 }
 

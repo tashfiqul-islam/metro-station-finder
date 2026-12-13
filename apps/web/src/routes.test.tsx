@@ -1,0 +1,86 @@
+import { cleanup, render } from "@testing-library/react";
+import { afterEach, expect, test } from "vitest";
+
+import { defineRoute, matchRoute, parseSearch, routes, stationParam } from "./routes";
+import type { ParamValues, RouteTable, ScreenProps } from "./routes";
+
+afterEach(cleanup);
+
+const setMap = (): void => {};
+
+const load = () => Promise.resolve({ default: () => null });
+const table: RouteTable = [
+  defineRoute({ path: "/", title: "Home", params: {}, load }),
+  defineRoute({ path: "/line", title: "Line", params: {}, load }),
+];
+
+test("METRO-159 the app's route table has Nearby only, at the root", () => {
+  expect(routes.map(({ path }) => path)).toEqual(["/"]);
+});
+
+test("METRO-159 a path picks its own route, with or without a trailing slash", () => {
+  expect(matchRoute(table, "/line")).toBe(table[1]);
+  expect(matchRoute(table, "/line/")).toBe(table[1]);
+  expect(matchRoute(table, "/")).toBe(table[0]);
+});
+
+test("METRO-159 an unknown path keeps the first route, as before the table", () => {
+  expect(matchRoute(table, "/stations/nowhere")).toBe(table[0]);
+  expect(matchRoute(table, "/line/extra")).toBe(table[0]);
+});
+
+const spec = { from: stationParam, to: stationParam };
+
+test("METRO-169 AC1 a query of known station ids parses to typed values", () => {
+  expect(parseSearch(spec, "?from=mirpur-11")).toEqual({ from: "mirpur-11" });
+  expect(parseSearch(spec, "?from=mirpur-11&to=uttara-north")).toEqual({
+    from: "mirpur-11",
+    to: "uttara-north",
+  });
+  expect(parseSearch(spec, "")).toEqual({});
+});
+
+test("METRO-169 AC1 an unknown name, a repeated name, a refused value or a position-like value is refused", () => {
+  for (const search of [
+    "?at=mirpur-11",
+    "?from=mirpur-11&from=pallabi",
+    "?from=Sample%20Town",
+    "?from=12.34%2C56.78",
+    "?toString=x",
+    // Slug-shaped, but not a station on the line (METRO-169 review): a street-like name and a coordinate run.
+    "?from=gulshan-avenue-road",
+    "?from=23-8712-90-3671",
+  ])
+    expect(parseSearch(spec, search), search).toBeNull();
+  // A value no param refuses on its own is still refused when it looks like a position.
+  expect(parseSearch({ any: (raw: string) => raw }, "?any=12.3")).toBeNull();
+  expect(parseSearch({ any: (raw: string) => raw }, "?any=word")).toEqual({ any: "word" });
+});
+
+test("METRO-169 a defined route accepts only its own query and hands its screen typed params", async () => {
+  const seen: unknown[] = [];
+  const route = defineRoute({
+    path: "/x",
+    title: "X",
+    params: spec,
+    load: () =>
+      Promise.resolve({
+        default: ({ params }: ScreenProps<ParamValues<typeof spec>>) => {
+          seen.push(params);
+          return null;
+        },
+      }),
+  });
+  expect(route.accepts("?from=pallabi")).toBe(true);
+  expect(route.accepts("?from=1.5")).toBe(false);
+  const { default: Screen } = await route.load();
+  render(<Screen setMap={setMap} search="?from=pallabi" />);
+  render(<Screen setMap={setMap} search="?nope=1" />);
+  expect(seen).toEqual([{ from: "pallabi" }, {}]);
+});
+
+test("METRO-169 the app's routes each have a title; Nearby's is the page's first title", () => {
+  expect(routes.map(({ title }) => title)).toEqual(["Nearest Metro station"]);
+  expect(routes[0].accepts("")).toBe(true);
+  expect(routes[0].accepts("?from=pallabi")).toBe(false);
+});

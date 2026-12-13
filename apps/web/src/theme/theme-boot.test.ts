@@ -36,6 +36,19 @@ test("METRO-105 the boot script reads the same key the theme store writes", () =
   expect(source).toContain(`"${THEME_KEY}"`);
 });
 
+/** A store with a value under the legacy key only. */
+const legacy = (value: string | null) => ({
+  getItem: (key: string) => (key === "msf-theme" ? value : null),
+});
+
+test("METRO-169 a theme saved under the legacy key still applies before first paint", () => {
+  expect(boot(legacy("dark"))).toBe("dark");
+  expect(boot(legacy(null), "dark")).toBeNull();
+  // The versioned key wins over a legacy value.
+  const both = { getItem: (key: string) => (key === THEME_KEY ? "light" : "dark") };
+  expect(boot(both)).toBe("light");
+});
+
 test("METRO-105 a saved dark or light theme is on <html> after the script runs", () => {
   expect(boot(saved("dark"))).toBe("dark");
   expect(boot(saved("light"))).toBe("light");

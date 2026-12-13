@@ -232,6 +232,10 @@
   flex-direction: column;
   gap: var(--space-4);
 }
+/* A routed screen's box (AppRoutes): no box of its own, so its parts stay the panel's flex items. */
+.screen {
+  display: contents;
+}
 @media (min-width: 768px) {
   .panel {
     z-index: var(--z-panel);

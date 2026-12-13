@@ -49,6 +49,12 @@ test.describe("real-user web vitals beacon (METRO-44)", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
     ).toBeVisible();
+    // METRO-169: the app drops a query its route does not take. Put it back outside the app (replaceState fires
+    // no popstate), so the beacons below leave a page whose URL still holds it and the control stays meaningful.
+    await expect(page).toHaveURL(/\/$/u);
+    await page.evaluate(() => {
+      window.history.replaceState(null, "", "/?q=uttara&ref=SECRETREF");
+    });
     expect((await chunk).status()).toBe(200);
     await page.evaluate(
       () =>
