@@ -37,6 +37,10 @@ test("planning#188 the web production entries are the app and the offline shell 
   expect(workspace("apps/web")["entry"]).toEqual(["src/main.tsx!", "src/sw/sw.ts!"]);
 });
 
+test("planning#188 the API production entry is the Worker module", () => {
+  expect(workspace("apps/api")["entry"]).toEqual(["src/index.ts!"]);
+});
+
 test("planning#188 every workspace project pattern marks production code with !", () => {
   for (const name of ["apps/web", "apps/api", "packages/core", "packages/contracts"]) {
     const project = workspace(name)["project"];

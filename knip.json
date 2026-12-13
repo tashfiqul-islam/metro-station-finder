@@ -16,6 +16,7 @@
       ]
     },
     "apps/api": {
+      "entry": ["src/index.ts!"],
       "project": ["src/**/*.ts!"]
     },
     "packages/contracts": {
