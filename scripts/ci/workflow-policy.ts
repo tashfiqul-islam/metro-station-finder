@@ -524,6 +524,12 @@ export function vitalsLabViolations(workflow: ParsedWorkflow, configText: string
 export const BROWSER_TIER_IF =
   "${{ needs.changes.outputs.docs_only != 'true' && github.event_name != 'pull_request' }}";
 
+function stringValues(value: unknown): string[] {
+  return isRecord(value)
+    ? Object.values(value).filter((entry): entry is string => typeof entry === "string")
+    : [];
+}
+
 /**
  * planning#203: a pull request runs Chromium only (the `build` job); the other browsers run in the `smoke` matrix on
  * push and `workflow_dispatch`. The matrix job has exactly `BROWSER_TIER_IF`, the workflow still has all three
@@ -543,8 +549,12 @@ export function browserTierViolations(workflow: ParsedWorkflow): string[] {
     if (id === "smoke") continue;
     for (const step of stepsOf(job)) {
       const run = typeof step["run"] === "string" ? step["run"] : "";
+      // Every string a step passes (run, env, with), so a project set through an env value is seen too.
+      const text = [run, ...stringValues(step["env"]), ...stringValues(step["with"])].join("\n");
       const where = `${workflow.file}: job ${id} step ${String(step["name"])}`;
-      if (/--project=(?!"?chromium\b)/u.test(run))
+      if (
+        [...text.matchAll(/--project(?:=|\s+)["']?([^\s"']+)/gu)].some((m) => m[1] !== "chromium")
+      )
         found.push(`${where} runs a non-Chromium Playwright project`);
       if (/playwright\s+install\b[^\n]*\b(?:firefox|webkit)\b/u.test(run))
         found.push(`${where} installs a non-Chromium browser`);

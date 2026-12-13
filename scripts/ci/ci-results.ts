@@ -4,8 +4,18 @@ import { fileURLToPath } from "node:url";
 import { isRecord } from "../lib/guards.ts";
 
 const REQUIRED_JOBS = ["changes", "checks", "build", "smoke", "security"] as const;
-/** Jobs that may be skipped, but only on a docs-only change (METRO-62, METRO-90). */
-const SKIPPABLE_JOBS = new Set(["build", "smoke"]);
+/**
+ * planning#203: a manual run (`workflow_dispatch`) is only valid on an integration ref. On any other ref it would put a
+ * green `Quality gates` on a branch commit without the pull request checks (commit messages, the Chromium-only tier).
+ * Remove `feature/metro-rebuild` with the branch (cutover runbook step 6.3), like the `push` trigger in quality.yml.
+ */
+const DISPATCH_REFS = new Set(["refs/heads/feature/metro-rebuild", "refs/heads/main"]);
+export const DISPATCH_REF_MESSAGE =
+  "A manual Quality run is allowed only on feature/metro-rebuild or main";
+
+function dispatchAllowed(event: string | undefined, ref: string | undefined): boolean {
+  return event !== "workflow_dispatch" || (ref !== undefined && DISPATCH_REFS.has(ref));
+}
 
 function resultOf(entry: unknown): unknown {
   return isRecord(entry) ? entry["result"] : undefined;
@@ -27,17 +37,18 @@ function docsOnly(changes: unknown): boolean {
  * Checking all entries means a job added to the workflow `needs` list cannot fail silently;
  * the required list is a floor that stops a gate being dropped from `needs`.
  *
- * Exceptions: (METRO-62, METRO-90) `build` and `smoke` may be skipped when `changes` succeeded and reported
- * `docs_only` as exactly "true"; (planning#203) `smoke` may also be skipped when `event` is exactly "pull_request".
- * Any other skip is a failure, so a mis-wired condition cannot pass.
+ * Exceptions: (METRO-62) `build` may be skipped when `changes` succeeded and reported `docs_only` as exactly "true";
+ * (planning#203) `smoke` may be skipped when `event` is exactly "pull_request" (a docs-only change is a pull request).
+ * Any other skip is a failure, so a mis-wired condition cannot pass. A `workflow_dispatch` on a ref outside
+ * `DISPATCH_REFS` fails whatever the jobs did.
  */
-export function requiredJobsSucceeded(needs: unknown, event?: string): boolean {
-  if (!isRecord(needs)) return false;
+export function requiredJobsSucceeded(needs: unknown, event?: string, ref?: string): boolean {
+  if (!isRecord(needs) || !dispatchAllowed(event, ref)) return false;
   if (!REQUIRED_JOBS.every((job) => job in needs)) return false;
   return Object.entries(needs).every(
     ([job, entry]) =>
       succeeded(entry) ||
-      (SKIPPABLE_JOBS.has(job) && resultOf(entry) === "skipped" && docsOnly(needs["changes"])) ||
+      (job === "build" && resultOf(entry) === "skipped" && docsOnly(needs["changes"])) ||
       // planning#203: only a pull request skips the non-Chromium matrix; on push and dispatch it must succeed.
       (job === "smoke" && resultOf(entry) === "skipped" && event === "pull_request"),
   );
@@ -45,8 +56,9 @@ export function requiredJobsSucceeded(needs: unknown, event?: string): boolean {
 
 /** CLI body: fails unless every required quality job succeeded. */
 export function runCiResults(env: NodeJS.ProcessEnv): void {
+  if (!dispatchAllowed(env["EVENT_NAME"], env["REF"])) throw new Error(DISPATCH_REF_MESSAGE);
   const needs: unknown = JSON.parse(env["REQUIRED_JOB_RESULTS"] ?? "null");
-  if (!requiredJobsSucceeded(needs, env["EVENT_NAME"]))
+  if (!requiredJobsSucceeded(needs, env["EVENT_NAME"], env["REF"]))
     throw new Error("Required quality jobs did not all succeed");
   console.log("All required quality jobs succeeded");
 }

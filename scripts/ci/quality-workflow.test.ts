@@ -178,6 +178,35 @@ test("planning#203 the tier check flags a non-Chromium browser on the pull reque
   expect(browserTierViolations(install)).toEqual([
     `${where} job build step Install Playwright browsers installs a non-Chromium browser`,
   ]);
+  // The space and quoted forms of the flag, a second project after Chromium, and a project set through env or with.
+  for (const flag of [
+    "--project firefox",
+    "--project   webkit",
+    '--project="firefox"',
+    "--project 'mobile-chrome'",
+    "--project=chromium --project=firefox",
+    "--project\tfirefox",
+  ]) {
+    const spaced = cloneQuality();
+    const step = stepNamed(spaced, "build", "Run browser smoke tests");
+    step["run"] = `bun run smoke -- ${flag}`;
+    expect(browserTierViolations(spaced), flag).toEqual([
+      `${where} job build step Run browser smoke tests runs a non-Chromium Playwright project`,
+    ]);
+  }
+  for (const key of ["env", "with"]) {
+    const viaValue = cloneQuality();
+    stepNamed(viaValue, "build", "Run browser smoke tests")[key] = { ARGS: "--project firefox" };
+    expect(browserTierViolations(viaValue), key).toEqual([
+      `${where} job build step Run browser smoke tests runs a non-Chromium Playwright project`,
+    ]);
+  }
+  // Chromium itself, in either form, is the allowed project.
+  for (const flag of ["--project=chromium", "--project chromium", '--project "chromium"']) {
+    const fine = cloneQuality();
+    stepNamed(fine, "build", "Run browser smoke tests")["run"] = `bun run smoke -- ${flag}`;
+    expect(browserTierViolations(fine), flag).toEqual([]);
+  }
   // A new job that runs Firefox on every event.
   const extra = cloneQuality();
   extra.jobs["firefox-always"] = {

@@ -7,7 +7,8 @@ on:
     # Quality gates run for cutover:preflight to read (ADR-0008 item 8). Remove it then, not before.
     branches: [feature/metro-rebuild, main]
   # planning#203: pull requests run the Chromium shards only; push and a manual run also run Firefox, WebKit and the
-  # mobile viewport (job `smoke`).
+  # mobile viewport (job `smoke`). `Quality gates` fails a manual run on any ref but the two integration branches
+  # (scripts/ci/ci-results.ts), so a dispatch cannot put a green gate on a pull request commit.
   workflow_dispatch:
 permissions: {}
 env:
@@ -394,6 +395,7 @@ jobs:
         env:
           REQUIRED_JOB_RESULTS: ${{ toJSON(needs) }}
           EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
   preview:
     name: Cloudflare preview
     # Same-repository pull requests only: forks must never receive the Cloudflare secrets, and no bot (Renovate,

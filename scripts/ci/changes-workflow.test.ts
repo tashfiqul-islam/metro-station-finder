@@ -66,6 +66,8 @@ test("METRO-62 Quality gates always runs, needs all five jobs and keeps its name
   expect(record(verify?.["env"], "env")["REQUIRED_JOB_RESULTS"]).toBe("${{ toJSON(needs) }}");
   // planning#203: the aggregate allows a skipped `smoke` on a pull request only, so it needs the event.
   expect(record(verify?.["env"], "env")["EVENT_NAME"]).toBe("${{ github.event_name }}");
+  // ...and a manual run counts only on an integration ref, so it needs the ref too.
+  expect(record(verify?.["env"], "env")["REF"]).toBe("${{ github.ref }}");
 });
 
 test("METRO-62 checks and security never depend on the docs-only decision", () => {
