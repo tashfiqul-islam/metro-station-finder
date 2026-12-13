@@ -9,11 +9,10 @@ async function fresh(): Promise<typeof PaceModule> {
   return import("./pace");
 }
 
-const blockStorage = (): void => {
+const blockStorage = () =>
   vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
     throw new DOMException("blocked", "SecurityError");
   });
-};
 
 beforeAll(() => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
@@ -54,20 +53,30 @@ test("planning#193 AC3 a stored value outside the two reads as Normal", async ()
 });
 
 test("planning#193 AC5 with blocked storage a choice still holds for this page and nothing throws", async () => {
-  blockStorage();
-  const { readPace, setPace } = await fresh();
-  expect(readPace()).toBe("normal");
-  expect(() => setPace("slower")).not.toThrow();
-  expect(readPace()).toBe("slower");
+  const blocked = blockStorage();
+  // Restored here as well as by afterEach: under some seeds Vitest 5 left the spy in place for the next test.
+  try {
+    const { readPace, setPace } = await fresh();
+    expect(readPace()).toBe("normal");
+    expect(() => setPace("slower")).not.toThrow();
+    expect(readPace()).toBe("slower");
+  } finally {
+    blocked.mockRestore();
+  }
 });
 
 test("planning#193 AC5 with full storage a choice still holds for this page and nothing throws", async () => {
-  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+  const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
     throw new DOMException("full", "QuotaExceededError");
   });
-  const { readPace, setPace } = await fresh();
-  expect(() => setPace("slower")).not.toThrow();
-  expect(readPace()).toBe("slower");
+  // Restored here as well as by afterEach: under some seeds Vitest 5 left the spy in place for the next test.
+  try {
+    const { readPace, setPace } = await fresh();
+    expect(() => setPace("slower")).not.toThrow();
+    expect(readPace()).toBe("slower");
+  } finally {
+    full.mockRestore();
+  }
 });
 
 test("planning#193 usePace re-renders every reader when the pace changes, and stops after unmount", async () => {

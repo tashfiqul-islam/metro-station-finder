@@ -162,38 +162,48 @@ test("planning#193 AC3 a saved Slower is selected after a reload; a stray value 
 });
 
 test("planning#193 AC5 with blocked storage both controls still change the page and nothing throws", async () => {
-  vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+  const blocked = vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
     throw new DOMException("blocked", "SecurityError");
   });
-  const { SettingsScreen, ThemeToggle } = await load();
-  render(
-    <>
-      <ThemeToggle />
-      <SettingsScreen />
-    </>,
-  );
-  await act(async () => {
-    fireEvent.click(radio(themeGroup(), "Dark"));
-    fireEvent.click(radio(paceGroup(), "Slower"));
-  });
-  expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
-  expect(radio(themeGroup(), "Dark").checked).toBe(true);
-  expect(radio(paceGroup(), "Slower").checked).toBe(true);
-  expect(screen.getByRole("button", { name: "Theme: Dark. Switch to System" })).toBeTruthy();
+  // Restored here as well as by afterEach: under some seeds Vitest 5 left the spy in place for the next test.
+  try {
+    const { SettingsScreen, ThemeToggle } = await load();
+    render(
+      <>
+        <ThemeToggle />
+        <SettingsScreen />
+      </>,
+    );
+    await act(async () => {
+      fireEvent.click(radio(themeGroup(), "Dark"));
+      fireEvent.click(radio(paceGroup(), "Slower"));
+    });
+    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+    expect(radio(themeGroup(), "Dark").checked).toBe(true);
+    expect(radio(paceGroup(), "Slower").checked).toBe(true);
+    expect(screen.getByRole("button", { name: "Theme: Dark. Switch to System" })).toBeTruthy();
+  } finally {
+    blocked.mockRestore();
+  }
 });
 
 test("planning#193 AC5 with full storage both controls still change the page and nothing throws", async () => {
-  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+  const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
     throw new DOMException("full", "QuotaExceededError");
   });
-  const { SettingsScreen } = await load();
-  render(<SettingsScreen />);
-  await act(async () => {
-    fireEvent.click(radio(themeGroup(), "Light"));
-    fireEvent.click(radio(paceGroup(), "Slower"));
-  });
-  expect(document.documentElement.getAttribute("data-theme")).toBe("light");
-  expect(radio(paceGroup(), "Slower").checked).toBe(true);
+  // Restored here as well as by afterEach: under some seeds Vitest 5 left the spy in place for the next test.
+  try {
+    const { SettingsScreen } = await load();
+    render(<SettingsScreen />);
+    await act(async () => {
+      fireEvent.click(radio(themeGroup(), "Light"));
+      fireEvent.click(radio(paceGroup(), "Slower"));
+    });
+    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+    expect(radio(paceGroup(), "Slower").checked).toBe(true);
+  } finally {
+    full.mockRestore();
+  }
 });
 
 test("planning#193 AC6 the footnote shows the dataset's fare source, then the About line", async () => {
