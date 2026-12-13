@@ -16,13 +16,13 @@ Switching on a gate that fails on skips showed nine skipped functions in the app
 ## Decision
 
 - We will fail `vite build` when the compiler skips any function. `scripts/build/react-compiler-gate.ts` passes a `logger` to the compiler that records every `CompileError`, `CompileSkip` (including a `'use no memo'` opt-out) and `PipelineError`, and its Vite plugin throws at `buildEnd` with each file, line and reason. `panicThreshold` stays `'none'` so one build reports every skip. There is no allowlist.
-- We will pin `@babel/core` to 7.29.17, the newest 7.x past the three-day cooldown, as a deliberate exception to "latest stable" ([ADR-0004](0004-supply-chain-and-ci-policy.md)): no stable compiler release supports Babel 8. Return to Babel 8 when a stable compiler release supports it (CTO follow-up ticket).
+- We will pin `@babel/core` to 7.29.17, the newest 7.x past the three-day cooldown, as a deliberate exception to "latest stable" ([ADR-0004](0004-supply-chain-and-ci-policy.md)): no stable compiler release supports Babel 8. Return to Babel 8 when a stable compiler release supports it (planning#186).
 - The `finally` and `import()` move into module-level helpers (`settle` in `walking-route.ts`, `loadAdapter` in `provider.tsx`); behaviour and tests are unchanged.
 
 ## Consequences
 
 - Every component and hook is compiled today (zero skips). A new skip fails the build and names the function.
-- The first-visit entry grows because more components are memoized (246,855 to 249,426 raw bytes and 78,236 to 79,185 gzip bytes, against the 250,000 / 80,000 budget of [ADR-0029](0029-bundle-budget-model-v2.md)). That leaves less than the app's 2,500 raw / 1,000 gzip headroom floor; see the pull request.
+- The first-visit entry grows because more components are memoized (246,855 to 249,426 raw bytes and 78,236 to 79,185 gzip bytes, against the 250,000 / 80,000 budget of [ADR-0029](0029-bundle-budget-model-v2.md)). That leaves 574 raw / 815 gzip bytes of headroom, under the app's 2,500 / 1,000 floor; the CTO accepted it for planning#171, and planning#185 wins the bytes back.
 - The gate's event types are written in the gate, not imported from the compiler, so the gate still type-checks when Babel 8 returns.
 
 ## Alternatives considered
@@ -33,4 +33,4 @@ Switching on a gate that fails on skips showed nine skipped functions in the app
 
 ## Confirmation
 
-`scripts/build/react-compiler-gate.test.ts` (in `bun run check`) proves a conditional hook and a `'use no memo'` opt-out fail the gate and a compliant component passes; `bun run build` runs the gate over the real app. The Babel 7 pin is `None (policy)` until a stable compiler supports Babel 8.
+`scripts/build/react-compiler-gate.test.ts` (in `bun run check`) proves a conditional hook and a `'use no memo'` opt-out fail the gate and a compliant component passes; `scripts/build/vite-config.test.ts` resolves the real Vite config and proves the gate is wired in (a skipped fixture component fails its `buildEnd`); `bun run build` runs the gate over the real app. The Babel 7 pin is `None (policy)` until a stable compiler supports Babel 8.

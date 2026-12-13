@@ -24,7 +24,7 @@
 We will support the browsers in Baseline Widely Available on 2026-01-01, written out as an explicit matrix rather than left to Vite's moving default.
 
 - Targets: `chrome111`, `edge111`, `firefox114`, `safari16.4`, `ios16.4`.
-- `apps/web/vite.config.ts` sets `build.target` to these targets through `scripts/build/browser-targets.ts`; `build.cssTarget` follows it.
+- `apps/web/vite.config.ts` sets the client environment's `build.target` (`environments.client.build.target`) to these targets through `scripts/build/browser-targets.ts`; `build.cssTarget` follows it. The Worker environment keeps the target `@cloudflare/vite-plugin` sets (`es2026`): a top-level `build.target` would be merged into it (Repo-verified with `resolveConfig`).
 - Chromium-based Android browsers (Chrome for Android, WebView, Samsung Internet) are covered through the `chrome111` engine floor. Features newer than the matrix (view transitions, `text-wrap`) stay feature-detected or purely decorative. A feature that the matrix lacks and that would break a task needs a fallback or a change to this ADR.
 - The language level stays as ADR-0014 sets it; this matrix is the input that ADR asked for before raising it.
 
@@ -38,8 +38,8 @@ We will support the browsers in Baseline Widely Available on 2026-01-01, written
 
 - Keep Vite's default `'baseline-widely-available'`: the same output today, but the matrix would move with each Vite major without a recorded decision, which is what ADR-0014 asked to avoid.
 - A newer floor such as Baseline 2024 (`light-dark()`, Firefox 121 for `:has()`): smaller CSS, but it drops older Android WebViews and Samsung Internet versions that low-cost phones keep longer, with no traffic data to justify it.
-- An older floor with polyfills (for example `@vitejs/plugin-legacy`): more bytes in a first visit with about 3 KB raw and 1.8 KB gzip of headroom ([ADR-0029](0029-bundle-budget-model-v2.md)), for browsers we have no evidence of.
+- An older floor with polyfills (for example `@vitejs/plugin-legacy`): more bytes in a first visit with 574 raw and 815 gzip bytes of headroom after planning#171 (`bun run bundle:check`, [ADR-0029](0029-bundle-budget-model-v2.md)), for browsers we have no evidence of.
 
 ## Confirmation
 
-`scripts/build/browser-targets.test.ts` (in `bun run check`) fails when the `Targets` line above and `BROWSER_TARGETS` differ, or when `apps/web/vite.config.ts` stops using `BROWSER_TARGETS` as `build.target`. Whether a feature in use is inside the matrix is `None (policy)`: review checks it.
+`scripts/build/browser-targets.test.ts` (in `bun run check`) fails when the `Targets` line above and `BROWSER_TARGETS` differ; `scripts/build/vite-config.test.ts` resolves the real Vite config and fails when the client target is not `BROWSER_TARGETS` or when a browser target reaches the Worker environment. Whether a feature in use is inside the matrix is `None (policy)`: review checks it.
