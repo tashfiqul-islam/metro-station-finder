@@ -1,6 +1,6 @@
 # Maps live check runbook
 
-The runbook is split by task. Each part is 12 KB or less. The owner runs the check by hand. CI and agents never run it.
+The runbook is split by task. Each part is 12 KB or less. Run by the owner, by hand, never by CI or an agent.
 
 | Part                                                     | Use it to                                                                         |
 | -------------------------------------------------------- | --------------------------------------------------------------------------------- |

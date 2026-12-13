@@ -1,6 +1,6 @@
 # Default-branch cutover runbook, part 2: production, release, delete master, rollback
 
-Part 2 of the [cutover runbook](cutover-runbook.md). It holds steps 4 to 6 and the rollback by stage. Set `$R` and `$TAG` as in [part 1](cutover-runbook-switch.md). Stop at the first unexpected output.
+Part 2 of the [cutover runbook](cutover-runbook.md). It holds steps 4 to 6 and the rollback by stage. Set `$R` and `$TAG` as in [part 1](cutover-runbook-switch.md). Every command below is text for the repository owner to run after saying go; an agent runs only the read-only preflight. Stop at the first unexpected output. Never force-push, never move a tag, never skip a step to save time.
 
 ## 4. Production, then the release
 

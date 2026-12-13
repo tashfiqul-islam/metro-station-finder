@@ -1,6 +1,6 @@
 # Production deploy runbook, part 3: vitals rate limit, Maps key
 
-Part 3 of the [deploy runbook](deploy-runbook.md). It holds sections 9 and 10, both owner-only. Set `$R` as in [part 1](deploy-runbook-setup.md).
+Part 3 of the [deploy runbook](deploy-runbook.md). It holds sections 9 and 10, both owner-only. Set `$R` as in [part 1](deploy-runbook-setup.md). Every write below is an owner action; an agent runs only the read-only checks in steps 5 (settings check), 6 and 9 (verification A).
 
 ## 9. Rate-limit the vitals endpoint (METRO-174, Cloudflare write, owner only)
 

@@ -1,12 +1,12 @@
 # METRO-86 moved text: Plane adapter, issue tracker and triage labels
 
-Moved from the Plane guide, issue-tracker.md and triage-labels.md at revision db8d5e5 on 2026-11-06 (METRO-86). Repo-verified: the text below is copied from that revision with three mechanical changes only: relative links were retargeted so they resolve from docs/evidence/, headings were demoted two levels under each source heading, and a few in-page anchors or section references to moved text were repointed. No sentence was reworded, so its original dates, labels (Confirmed, Repo-verified, Web-verified, Unverified) and ticket references keep their original meaning. The rules in force live in the Plane guide. Frozen after this ticket.
+Moved from docs/agents/plane.md, issue-tracker.md and triage-labels.md at revision db8d5e5 on 2026-11-06 (METRO-86). Repo-verified: the text below is copied from that revision with three mechanical changes only: relative links were retargeted so they resolve from docs/evidence/, headings were demoted two levels under each source heading, and a few in-page anchors or section references to moved text were repointed. No sentence was reworded, so its original dates, labels (Confirmed, Repo-verified, Web-verified, Unverified) and ticket references keep their original meaning. The rules in force live in plane.md. Frozen after this ticket.
 
-## From the Plane guide, lines 3-3
+## From plane.md, lines 3-3
 
 **Confirmed / Repo-verified:** this adapter is based on the connected Plane tool schemas read on 2026-11-02 and project guide/spec pages. [Evidence](metro-10.md) records sources and limits. Tools may change: inspect their live schema before publishing. This document authorizes no writes. Research → settled spec → approved slices → authorized publishing → readiness review → separately authorized implementation. No parallel dispatch is implied.
 
-## From the Plane guide, lines 13-30
+## From plane.md, lines 13-30
 
 Names below are actions of the connected `plane` tools, not invented CLI commands.
 
@@ -27,7 +27,7 @@ Membership `add_ids`/`remove_ids` are strings in the inspected connector schema,
 
 **Context7-verified:** [Plane relation API](https://developers.plane.so/api-reference/work-item-relations/create-work-item-relation) exposes `blocked_by`; [filtering docs](https://developers.plane.so/api-reference/v2/filtering-and-ordering) expose `external_source`/`external_id` identity lookup. Connector schema determines actual argument names above; do not mix raw REST and connector shapes.
 
-## From the Plane guide, lines 46-50
+## From plane.md, lines 46-50
 
 **Confirmed (owner screenshots and two live test PRs, 2026-11-05):** the Plane GitHub integration is installed for this repository only. The `makeplane` bot comments "Linked to Plane Work Item(s)" on a pull request that names a `METRO-NN` identifier (branch, title or body). **It did not move any ticket state**: on PR #69 and PR #70 the ticket stayed in Backlog when the PR opened and when it merged, with the mapping below saved and, for #70, the project bound to the repository.
 
@@ -35,7 +35,7 @@ Configured mapping (kept, harmless): Draft Open → In Progress; Open, Review Re
 
 **Rule:** do not rely on the integration for state. The agent moves Plane states by hand and posts the closing comment, as before. A premature Done from a future automatic transition is reconciled by hand (rule 8 above). Cause of the missing transitions is Unknown; re-test only if Plane documents a change.
 
-## From the Plane guide, lines 54-63
+## From plane.md, lines 54-63
 
 1. Confirm authorization names the spec, approved slices and external writes. Keep source revision and a local publishing ledger: stable key, returned UUID/URL, body revision, Page link, relations, memberships, state and readback evidence. Do not include tokens. The synthetic example is never publishable.
 2. Re-read full settled source/comments and relevant [glossary](../product/glossary.md)/ADRs. Preserve global scope/exclusions/grouping and each slice's outcome, scope/exclusions, criterion IDs and Given/When/Then/failure observations, seam IDs/boundaries/fixtures/checks, blockers and verification. Resolve unknowns. Use local dry run (`docs/examples/plane-preparation/README.md`, since renamed to `docs/examples/ticket-preparation/`) before writes; it verifies preservation, not business correctness.
@@ -58,7 +58,7 @@ Issues and PRDs for this repo live as Plane work items (workspace `metro-station
 
 Operate through the connected Plane MCP tools (`workitem`, `workitem_comment`, `workitem_relation`, `state`, `label`, `page`, ...). Inspect the live tool schema before calling; schemas may change.
 
-The full adapter (identity, idempotency, publish/retry rules, state flow) is the Plane guide. Read it before any write. Key points:
+The full adapter (identity, idempotency, publish/retry rules, state flow) is plane.md. Read it before any write. Key points:
 
 - Use full UUIDs for API arguments; `METRO-10`-style display IDs resolve via `workitem.retrieve_by_identifier`.
 - Stable identity: `external_source = metro-spec`, `external_id = <specification-id>/<slice-id>`. Search with both fields (include archived, follow all cursors) before creating. Never retry a create blindly.
@@ -68,19 +68,19 @@ The full adapter (identity, idempotency, publish/retry rules, state flow) is the
 
 #### Conventions
 
-Action names below follow the connected tools as inspected on 2026-11-03; `workitem_comment` and the `pql` filter are not specified by the Plane guide, so verify them against the live schema before use.
+Action names below follow the connected tools as inspected on 2026-11-03; `workitem_comment` and the `pql` filter are not specified by plane.md, so verify them against the live schema before use.
 
 - **Create an issue**: `workitem.create` with project UUID, `name`, `description_html`, state UUID, `external_source`, `external_id`.
 - **Read an issue**: `workitem.retrieve_by_identifier` (display ID) or `workitem.retrieve` (UUID), plus `workitem_comment` list for comments.
 - **List issues**: `workitem.list` with project UUID and `pql` filter; follow cursors.
 - **Comment**: `workitem_comment` create.
 - **Change state**: `state.list` for the UUID, then `workitem.update`.
-- **Labels**: `label` tool; follow the taxonomy and rules in the Plane guide. Exactly one `area:*` label per new work item; do not invent labels.
+- **Labels**: `label` tool; follow the taxonomy and rules in plane.md. Exactly one `area:*` label per new work item; do not invent labels.
 - **Close**: move to Done (needs acceptance evidence per [workflow](../agents/workflow.md)) or Cancelled with a reason comment.
 
 #### When a skill says "publish to the issue tracker"
 
-Create a Plane work item per the rules above. The Plane guide authorizes no writes: obtain explicit authorization naming the spec, slices and external writes first.
+Create a Plane work item per the rules above. plane.md authorizes no writes: obtain explicit authorization naming the spec, slices and external writes first.
 
 #### When a skill says "fetch the relevant ticket"
 
@@ -92,16 +92,16 @@ Whole former guide.
 
 ### Triage Labels
 
-The skills speak in terms of five canonical triage roles. In Plane these map to project states, not labels: the Plane guide forbids duplicating Ready as a label, reserves System Triage, and forbids creating or renaming states. Do not create new labels for these roles; the labels that do exist are in the Plane guide.
+The skills speak in terms of five canonical triage roles. In Plane these map to project states, not labels: plane.md forbids duplicating Ready as a label, reserves System Triage, and forbids creating or renaming states. Do not create new labels for these roles; the labels that do exist are in plane.md.
 
 | Role in mattpocock/skills | Plane equivalent                 | Meaning                                                                                                                                                                                                                   |
 | ------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `needs-triage`            | System Triage (intake)           | Maintainer needs to evaluate this issue. Reserved and read-only for agents: only the owner or Plane automation places items there; never move, create or rename it. An agent-created, unevaluated item starts in Backlog. |
-| `needs-info`              | Specifying state                 | Waiting on reporter/owner for more information. Add the `blocked` label per the Plane guide; explain in a comment.                                                                                                        |
+| `needs-info`              | Specifying state                 | Waiting on reporter/owner for more information. Add the `blocked` label per plane.md; explain in a comment.                                                                                                               |
 | `ready-for-agent`         | Ready state, body records AFK    | Fully specified, ready for an AFK agent.                                                                                                                                                                                  |
 | `ready-for-human`         | Ready state, body records HITL   | Requires human implementation or a human decision.                                                                                                                                                                        |
 | `wontfix`                 | Cancelled state + reason comment | Will not be actioned.                                                                                                                                                                                                     |
 
-Both ready roles share the Ready state; no label duplicates Ready. Record the AFK/HITL split from the specification slice's "Review needs" field in the work item's "Evidence and readiness" section ([ticket template](../templates/plane-ticket.md)), e.g. `Implementation mode: AFK`. Resolve state UUIDs with `state.list`; never infer from names. Move to Ready only when authorized and readiness review passes (the Plane guide).
+Both ready roles share the Ready state; no label duplicates Ready. Record the AFK/HITL split from the specification slice's "Review needs" field in the work item's "Evidence and readiness" section ([ticket template](../templates/plane-ticket.md)), e.g. `Implementation mode: AFK`. Resolve state UUIDs with `state.list`; never infer from names. Move to Ready only when authorized and readiness review passes (plane.md).
 
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding row above.

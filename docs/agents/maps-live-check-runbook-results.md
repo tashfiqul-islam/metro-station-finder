@@ -1,6 +1,6 @@
 # Maps live check runbook, part 2: reading the result
 
-Part 2 of the [Maps live check runbook](maps-live-check-runbook.md). It holds how to read the output and what the recorded runs settled.
+Part 2 of the [Maps live check runbook](maps-live-check-runbook.md). It holds how to read the output and what the recorded runs settled. Run by the owner, by hand, never by CI or an agent.
 
 ## Read the result
 
@@ -53,6 +53,6 @@ Measured (owner's third live run, 2026-11-08 19:17, relayed in a comment on PR #
 3. Unnamed images: `Unnamed images by parent: before typing group 1, after typing option 5, button 1, group 1`, `Named images: before typing 0, after typing 1`, `Widget images: before typing 1 (1 unnamed), after typing 8 (7 unnamed)`. They are Google's own icons (5 inside the suggestion options, 1 inside a button, 1 inside a group) that we cannot name (no documented option); any workaround is a new ticket. Whether a screen reader announces them: Unverified.
 4. Places requests 10, Routes 1, CSP messages 0, PASS.
 
-For the next run, the three report lines above still print and read the same way (the exact line descriptions are in [part 1](maps-live-check-runbook-run.md)). See the [METRO-102 evidence](../evidence/metro-102.md) and the specification's METRO-102 subsection.
+For the next run, the three report lines above still print and read the same way (the exact line descriptions are in the steps above). See the [METRO-102 evidence](../evidence/metro-102.md) and the specification's METRO-102 subsection.
 
 The one script-to-app import (`smoke-live.ts` reads the hint from the feature's `copy.ts`, which has no imports) is pinned by `scripts/policy/script-imports.test.ts`: any other script import under `apps/` fails it. It was chosen over a duplicated constant so the hint cannot drift.

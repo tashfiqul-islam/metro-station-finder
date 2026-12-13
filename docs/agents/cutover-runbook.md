@@ -1,6 +1,6 @@
 # Default-branch cutover runbook (master to main, v1.0.0)
 
-Status: plan. Nothing here has been run. The runbook is split by task. Each part is 12 KB or less. Step numbers are unchanged, so "step 6.4" means the same step as before.
+Status: plan. Nothing here has been run. Every command below is text for the repository owner to run after saying go; an agent runs only the read-only preflight. Stop at the first unexpected output. Never force-push, never move a tag, never skip a step to save time. The runbook is split by task. Each part is 12 KB or less. Step numbers are unchanged, so "step 6.4" means the same step as before.
 
 | Part                                                             | Steps                                                                                                  | Use it to                                    |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------- |

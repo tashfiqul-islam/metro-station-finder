@@ -1,6 +1,6 @@
 # Production deploy runbook, part 2: checks, rollback, share image
 
-Part 2 of the [deploy runbook](deploy-runbook.md). It holds sections 6 to 8. Set `$R` as in [part 1](deploy-runbook-setup.md).
+Part 2 of the [deploy runbook](deploy-runbook.md). It holds sections 6 to 8. Set `$R` as in [part 1](deploy-runbook-setup.md). Every write below is an owner action; an agent runs only the read-only checks in steps 5 (settings check), 6 and 9 (verification A).
 
 ## 6. Read-only checks (safe for an agent)
 

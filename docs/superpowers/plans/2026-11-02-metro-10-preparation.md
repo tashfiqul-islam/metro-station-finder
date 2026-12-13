@@ -32,7 +32,7 @@
 
 **Files:**
 
-- Create `docs/agents/skills.md`, the Plane guide, `docs/agents/skills.lock.json`.
+- Create `docs/agents/skills.md`, `docs/agents/plane.md`, `docs/agents/skills.lock.json`.
 - Create `docs/templates/specification.md`, `docs/templates/plane-ticket.md`.
 - Create `docs/examples/plane-preparation/source.json`, `tickets.json`, `README.md`.
 - Create `scripts/verify-metro-preparation.ps1` and focused negative-case checks if executable transformation requires them.

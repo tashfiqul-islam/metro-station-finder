@@ -83,7 +83,7 @@ First cell is a path: a trailing `/` covers a directory, otherwise it is one fil
 
 ## Guide template and size caps
 
-Every guide under `docs/agents/` uses one shape: `# <Area>`, a `Read when:` line, then `## Rules` (one imperative rule per line, reason where not obvious), `## Enforced by` (script, what it fails on, fix the code not the check) and `## Read more` (ADR, evidence). History, measurements, rejected options and run IDs go to the ADR or evidence file they came from, with a link back. The root `AGENTS.md` is at most 8,192 bytes and each guide at most 6,144 bytes; runbooks (map kind `runbook`) are exempt. `scripts/gates/agent-docs-size.test.ts` checks both caps. Keep each guide at 5,500 bytes or less for headroom. Split a runbook over 12 KB by task into parts of 12 KB or less, with a short index at the original path and one map row per part.
+Every guide under `docs/agents/` uses one shape: `# <Area>`, a `Read when:` line, then `## Rules` (one imperative rule per line, reason where not obvious), `## Enforced by` (script, what it fails on, fix the code not the check) and `## Read more` (ADR, evidence). History, measurements, rejected options and run IDs go to the ADR or evidence file they came from, with a link back. The root `AGENTS.md` is at most 8,192 bytes and each guide at most 6,144 bytes; runbooks (map kind `runbook`) are exempt. `scripts/gates/agent-docs-size.test.ts` checks both caps. Guidance, not checked: aim for 5,500 bytes or less per guide so rules can be added without trimming, and split a runbook over 12 KB by task into parts of about 12 KB or less, with a short index at the original path. Each part needs its own map row (checked).
 
 ## Adding a document
 

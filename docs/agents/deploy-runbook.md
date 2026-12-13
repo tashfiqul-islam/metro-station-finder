@@ -1,6 +1,6 @@
 # Production deploy runbook
 
-Status: plan. Nothing here has been run. The runbook is split by task. Each part is 12 KB or less. Section numbers are unchanged. Decisions and sources are in [ADR-0012](../adr/0012-production-deploy.md).
+Status: plan. Nothing here has been run. Every write below is an owner action; an agent runs only the read-only checks in steps 5 (settings check), 6 and 9 (verification A). The runbook is split by task. Each part is 12 KB or less. Section numbers are unchanged. Decisions and sources are in [ADR-0012](../adr/0012-production-deploy.md).
 
 | Part                                                      | Sections | Use it to                                                                                          |
 | --------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------- |
