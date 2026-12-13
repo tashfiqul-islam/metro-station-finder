@@ -2,6 +2,7 @@ import type { Station } from "@metro/core";
 import { useRef, useState } from "react";
 import type { ReactElement } from "react";
 
+import { Link } from "../../navigation";
 import { mounted } from "../../shell/mounted";
 import { fareCopy } from "./copy";
 
@@ -14,7 +15,9 @@ function Item({ station, end }: { readonly station: Station; readonly end: boole
       <span className="along__rail" aria-hidden="true">
         <span className="along__dot" />
       </span>
-      <span className="along__name">{station.name}</span>
+      <Link className="along__name" href={`/station?station=${station.id}`}>
+        {station.name}
+      </Link>
     </li>
   );
 }
@@ -22,7 +25,7 @@ function Item({ station, end }: { readonly station: Station; readonly end: boole
 /**
  * "Stations on this trip" (handoff `screens/route-fare`): the stations in travel order. A trip of more than four
  * shows the first two, a "Show N more" button and the last two; the button unfolds the list and focus moves to it,
- * so it is not lost with the button. Names are plain text here (planning#194 makes them links).
+ * so it is not lost with the button. Each name links to its Station detail (planning#194).
  */
 export function StationsOnTrip({ trip }: { readonly trip: readonly Station[] }): ReactElement {
   const [open, setOpen] = useState(false);

@@ -2,12 +2,16 @@ import { baselineDataset } from "@metro/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 
+import { setRoutePaths } from "../../navigation";
 import { StationsOnTrip } from "./StationsOnTrip";
 
 beforeAll(() => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  setRoutePaths([]);
+});
 afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
@@ -37,4 +41,18 @@ test("planning#190 a longer trip folds to two at each end; Show N more unfolds i
   expect(ends()).toEqual(["Uttara North", "Kazipara"]);
   expect(screen.queryByRole("button")).toBeNull();
   expect(document.activeElement).toBe(screen.getByRole("list"));
+});
+
+test("planning#194 AC8 each name on the trip is a link to its Station detail", () => {
+  setRoutePaths(["/fare", "/station"]);
+  window.history.replaceState(null, "", "/fare");
+  render(<StationsOnTrip trip={stations.slice(0, 3)} />);
+  const links = screen.getAllByRole("link");
+  expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+    ["Uttara North", "/station?station=uttara-north"],
+    ["Uttara Center", "/station?station=uttara-center"],
+    ["Uttara South", "/station?station=uttara-south"],
+  ]);
+  fireEvent.click(screen.getByRole("link", { name: "Uttara Center" }));
+  expect(window.location.pathname + window.location.search).toBe("/station?station=uttara-center");
 });

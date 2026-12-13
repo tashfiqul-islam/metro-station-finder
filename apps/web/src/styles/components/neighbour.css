@@ -93,6 +93,16 @@ button.nb__stop:hover {
   font-size: var(--fs-11);
   color: var(--color-muted-fg);
 }
+/* An end label with its arrow icon (planning#194). The handoff set has a right arrow only: the start label turns it
+   to point left. */
+.nb__end {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.nb__end--start .icon {
+  transform: scaleX(-1);
+}
 @media (prefers-reduced-motion: reduce) {
   .nb__stop--current .nb__dot {
     animation: none;
