@@ -56,7 +56,7 @@ async function open(
 ): Promise<void> {
   await page.emulateMedia({ colorScheme: scheme });
   if (saved !== undefined) {
-    await page.addInitScript((value) => localStorage.setItem("msf-theme", value), saved);
+    await page.addInitScript((value) => localStorage.setItem("msf:v1:theme", value), saved);
   }
   await installMapsStub(page);
   await page.goto("/");

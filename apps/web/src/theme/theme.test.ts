@@ -19,8 +19,8 @@ afterEach(() => {
   for (const tag of document.querySelectorAll("meta[name=theme-color]")) tag.remove();
 });
 
-test("METRO-105 the storage key is the one theme-boot.js reads", () => {
-  expect(THEME_KEY).toBe("msf-theme");
+test("METRO-169 the storage key is the versioned one theme-boot.js reads", () => {
+  expect(THEME_KEY).toBe("msf:v1:theme");
   expect(THEME_ORDER).toEqual(["system", "light", "dark"]);
 });
 
@@ -36,16 +36,31 @@ test("METRO-105 isThemePreference accepts exactly the three values", () => {
     expect(isThemePreference(value)).toBe(false);
 });
 
+/** A store holding at most one theme value under `key`. */
+const holding = (value: string | null, key = THEME_KEY) => ({
+  getItem: (asked: string) => (asked === key ? value : null),
+  setItem: vi.fn(),
+  removeItem: vi.fn(),
+});
+
 test("METRO-105 readPreference returns a saved value and System for anything else", () => {
-  expect(readPreference({ getItem: () => "dark" })).toBe("dark");
-  expect(readPreference({ getItem: () => "light" })).toBe("light");
-  expect(readPreference({ getItem: () => null })).toBe("system");
-  expect(readPreference({ getItem: () => "purple" })).toBe("system");
+  expect(readPreference(holding("dark"))).toBe("dark");
+  expect(readPreference(holding("light"))).toBe("light");
+  expect(readPreference(holding(null))).toBe("system");
+  expect(readPreference(holding("purple"))).toBe("system");
   expect(readPreference(null)).toBe("system");
+});
+
+test("METRO-169 a theme saved under the legacy key is read and moved to the versioned key", () => {
+  const legacy = holding("dark", "msf-theme");
+  expect(readPreference(legacy)).toBe("dark");
+  expect(legacy.setItem).toHaveBeenCalledWith(THEME_KEY, "dark");
+  expect(legacy.removeItem).toHaveBeenCalledWith("msf-theme");
 });
 
 test("METRO-105 readPreference survives storage that throws", () => {
   const blocked = {
+    ...holding(null),
     getItem: (): string => {
       throw new DOMException("blocked", "SecurityError");
     },
@@ -56,7 +71,7 @@ test("METRO-105 readPreference survives storage that throws", () => {
 test("METRO-105 readPreference and savePreference use window.localStorage by default", () => {
   localStorage.clear();
   savePreference("dark");
-  expect(localStorage.getItem("msf-theme")).toBe("dark");
+  expect(localStorage.getItem(THEME_KEY)).toBe("dark");
   expect(readPreference()).toBe("dark");
   localStorage.clear();
 });
@@ -71,6 +86,7 @@ test("METRO-105 blocked window.localStorage reads as System and a save is ignore
 
 test("METRO-105 savePreference ignores a store that throws", () => {
   const full = {
+    ...holding(null),
     setItem: (): void => {
       throw new DOMException("full", "QuotaExceededError");
     },
