@@ -6,6 +6,10 @@ on:
     # Keep feature/metro-rebuild until cutover runbook step 6.3 retires the branch: its head needs a
     # Quality gates run for cutover:preflight to read (ADR-0008 item 8). Remove it then, not before.
     branches: [feature/metro-rebuild, main]
+  # planning#203: pull requests run the Chromium shards only; push and a manual run also run Firefox, WebKit and the
+  # mobile viewport (job `smoke`). `Quality gates` fails a manual run on any ref but the two integration branches
+  # (scripts/ci/ci-results.ts), so a dispatch cannot put a green gate on a pull request commit.
+  workflow_dispatch:
 permissions: {}
 env:
   # METRO-45: install tools only from mise.lock URLs and checksums (jdx/mise-action also adds --locked
@@ -91,6 +95,7 @@ jobs:
     # that every project's shards are exactly 1/N to N/N. Shard counts follow the measured smoke time per project.
     # planning#183: each shard runs one Playwright worker (playwright.config.ts), so the counts were raised to keep the
     # wall time: Chromium 4, Firefox 4, WebKit 6, mobile 3 (17 browser jobs; with Checks and Security 19 run at once).
+    # planning#203: a pull request runs only this Chromium job (4 shards); the other 13 run on push and workflow_dispatch.
     needs: [changes]
     if: ${{ needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
@@ -215,7 +220,9 @@ jobs:
   smoke:
     name: Smoke ${{ matrix.project }} ${{ matrix.shard }}
     needs: [changes]
-    if: ${{ needs.changes.outputs.docs_only != 'true' }}
+    # planning#203: not on pull requests, which run only the Chromium job above. `Quality gates` accepts that skip on a
+    # pull request only (scripts/ci/ci-results.ts); on push and workflow_dispatch a skipped or failed job fails it.
+    if: ${{ needs.changes.outputs.docs_only != 'true' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -387,6 +394,8 @@ jobs:
         run: node scripts/ci/ci-results.ts
         env:
           REQUIRED_JOB_RESULTS: ${{ toJSON(needs) }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
   preview:
     name: Cloudflare preview
     # Same-repository pull requests only: forks must never receive the Cloudflare secrets, and no bot (Renovate,
@@ -394,7 +403,8 @@ jobs:
     # token (METRO-47). This job is deliberately outside the "Quality gates" aggregate so Cloudflare
     # availability cannot block merges.
     if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !endsWith(github.actor, '[bot]') && !endsWith(github.event.pull_request.user.login, '[bot]') && github.event.pull_request.user.type != 'Bot' && github.event.sender.type != 'Bot' && needs.changes.outputs.docs_only != 'true' }}
-    needs: [changes, checks, build, smoke, security]
+    # Not `smoke`: a pull request skips it (planning#203), and a skipped need would skip this job.
+    needs: [changes, checks, build, security]
     runs-on: ubuntu-24.04
     # 20 minutes: the mise install retry chain may use 13.5 (3 attempts of 4, pauses of 30 s and 60 s) and at least 6 remain for the rest of the job.
     timeout-minutes: 20

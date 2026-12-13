@@ -14,7 +14,8 @@ function job(text: string, name: string): string {
 
 test("METRO-13 the preview job waits for every quality job and only runs for same-repository PRs", () => {
   const preview = job(quality, "preview");
-  expect(preview).toContain("needs: [changes, checks, build, smoke, security]");
+  // planning#203: not `smoke`, which pull requests skip (a skipped need would skip the preview).
+  expect(preview).toContain("needs: [changes, checks, build, security]");
   expect(preview).toContain("github.event_name == 'pull_request'");
   expect(preview).toContain("github.event.pull_request.head.repo.full_name == github.repository");
   expect(preview).toContain("name: preview");
