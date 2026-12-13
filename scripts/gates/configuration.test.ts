@@ -475,16 +475,39 @@ test("METRO-77 rejects a fixed seed or disabled shuffle in a project Vitest conf
     }
 });
 
+/** Removes only the n-th (0-based) `...sharedTestOptions,` of a config, so one project or the root can lose it alone. */
+const dropSpread = (nth: number) => (source: string) => {
+  let seen = -1;
+  return source.replaceAll("...sharedTestOptions,", (match) => {
+    seen += 1;
+    return seen === nth ? "" : match;
+  });
+};
+
 test("METRO-77 rejects a Vitest config that does not spread the shared options", async () => {
-  for (const file of [
-    "vitest.config.ts",
-    "apps/api/vitest.config.ts",
-    "apps/web/vitest.config.ts",
-  ]) {
+  for (const file of ["apps/api/vitest.config.ts", "apps/web/vitest.config.ts"]) {
     const root = await fixture();
     try {
-      await editFile(root, file, (source) => source.replaceAll("...sharedTestOptions,", ""));
+      await editFile(root, file, dropSpread(0));
       await expectRejection(validateConfiguration(root), `${file}: must spread sharedTestOptions`);
+    } finally {
+      await rm(root, { recursive: true });
+    }
+  }
+});
+
+// METRO-176 review: the inline package projects spread the options themselves. The gate must name the project that
+// dropped it, and the root keeping its own spread (or the other project's) must not hide that.
+test("METRO-176 rejects a root config whose own spread or one inline project spread is missing", async () => {
+  for (const [nth, message] of [
+    [0, "vitest.config.ts: must spread sharedTestOptions"],
+    [1, "vitest.config.ts: project core must spread sharedTestOptions"],
+    [2, "vitest.config.ts: project contracts must spread sharedTestOptions"],
+  ] as const) {
+    const root = await fixture();
+    try {
+      await editFile(root, "vitest.config.ts", dropSpread(nth));
+      await expectRejection(validateConfiguration(root), message);
     } finally {
       await rm(root, { recursive: true });
     }

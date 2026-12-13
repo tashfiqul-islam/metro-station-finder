@@ -89,6 +89,34 @@
       }
     },
     {
+      // METRO-176: package production code never imports a test runner (dependency-cruiser does not see it). This
+      // override comes before the test override below, which replaces it for `*.test.ts`, so tests may import vitest.
+      "files": ["packages/**/src/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "vitest",
+                "message": "Package production code does not import the test runner."
+              },
+              {
+                "name": "bun:test",
+                "message": "Package production code does not import the test runner."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["vitest/*", "@vitest/*"],
+                "message": "Package production code does not import the test runner."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["**/*.test.ts", "**/*.test.tsx"],
       "plugins": [
         "eslint",

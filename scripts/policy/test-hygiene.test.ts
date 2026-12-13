@@ -193,6 +193,30 @@ test("METRO-176 a package test importing bun:test is rejected and a weak Vitest 
   expect(weak.exitCode).not.toBe(0);
 }, 30000);
 
+// METRO-176 review: the dependency-cruiser layer rules do not see test-runner imports (a contracts production file that
+// imports vitest passes `imports:check`), so lint is the gate that keeps the runner out of package production code.
+for (const file of ["packages/contracts/src/x.ts", "packages/core/src/x.ts"]) {
+  test(`METRO-176 a production file under ${file} may not import vitest`, async () => {
+    const result = await lintFixture(
+      `import { expect } from "vitest";\n\nexport const check = expect;\n`,
+      file,
+    );
+    expect(result.output).toContain("(no-restricted-imports)");
+    expect(result.exitCode).not.toBe(0);
+  }, 30000);
+}
+
+test("METRO-176 a package production file may not import a vitest subpath or bun:test either", async () => {
+  for (const source of [
+    `import { defineConfig } from "vitest/config";\n\nexport const check = defineConfig;\n`,
+    `import { expect } from "bun:test";\n\nexport const check = expect;\n`,
+  ]) {
+    const result = await lintFixture(source, "packages/contracts/src/x.ts");
+    expect(result.output, source).toContain("(no-restricted-imports)");
+    expect(result.exitCode, source).not.toBe(0);
+  }
+}, 30000);
+
 test("METRO-79 every web test file imports its API from vitest, never bun:test or the Bun globals", async () => {
   const dir = resolve("apps/web/src");
   const names = (await readdir(dir)).filter((name) => /\.test\.tsx?$/u.test(name));
