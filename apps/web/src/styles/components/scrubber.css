@@ -273,3 +273,36 @@
 [data-b="15"] {
   --b: 100%;
 }
+/* While a handle is dragged it follows the pointer with no transition; the resting handles still glide. */
+.scrub__area[data-dragging] .scrub__handle {
+  transition: none;
+  cursor: grabbing;
+}
+/* Forced colours: the track and fill keep a shape, and From stays a hollow ring while To is solid, so the two
+   handles differ by shape, not hue (handoff, Things that rely on colour). */
+@media (forced-colors: active) {
+  .scrub__track {
+    border: 1px solid CanvasText;
+  }
+  .scrub__fill {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+  .scrub__handle--from::before {
+    forced-color-adjust: none;
+    background: Canvas;
+    border-color: CanvasText;
+  }
+  .scrub__handle--to::before {
+    forced-color-adjust: none;
+    background: CanvasText;
+    border-color: Canvas;
+  }
+  /* The station flags keep system text on a system background, with an edge. */
+  .scrub__flag {
+    forced-color-adjust: none;
+    background: Canvas;
+    color: CanvasText;
+    border: 1px solid CanvasText;
+  }
+}
