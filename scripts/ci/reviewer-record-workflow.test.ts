@@ -22,11 +22,13 @@ function parsed() {
   return { doc, jobs, job, steps: (steps as unknown[]).map((s, i) => record(s, `step ${i}`)) };
 }
 
-test("METRO-36 the workflow is named and has the single Reviewer record job", () => {
+test("METRO-36 the workflow is named Reviewer record and has the single evaluating job", () => {
   const { doc, jobs, job } = parsed();
   expect(doc["name"]).toBe("Reviewer record");
   expect(Object.keys(jobs)).toEqual(["review"]);
-  expect(job["name"]).toBe("Reviewer record");
+  // planning#211: the job must not be named like the required check, or its own result would compete with
+  // the check run it creates; a skipped or neutral job would count as success, so no `if` either.
+  expect(job["name"]).toBe("Evaluate the Reviewer record");
   expect(job["if"]).toBeUndefined();
 });
 
@@ -49,30 +51,63 @@ test("METRO-36 it has its own per-pull-request concurrency group, not the Qualit
   });
 });
 
-test("METRO-134 permissions are empty at the top and read-only on the job", () => {
+test("planning#211 permissions are empty at the top; the job reads, and writes only check runs", () => {
   const { doc, job } = parsed();
   expect(doc["permissions"]).toEqual({});
-  expect(job["permissions"]).toEqual({ contents: "read", "pull-requests": "read" });
+  expect(job["permissions"]).toEqual({
+    contents: "read",
+    "pull-requests": "read",
+    checks: "write",
+  });
 });
 
-test("METRO-134 github.token reaches only the check step, as GH_TOKEN, and nothing writes", () => {
+test("planning#211 github.token reaches only the pending step and the check step, as GH_TOKEN", () => {
   const { steps } = parsed();
   const holders = steps.filter((step) => JSON.stringify(step).includes("github.token"));
-  expect(holders.map((step) => step["run"])).toEqual(["node scripts/ci/reviewer-record.ts"]);
-  expect(record(holders[0]?.["env"], "env")["GH_TOKEN"]).toBe("${{ github.token }}");
-  expect(text.match(/github\.token/gu)).toHaveLength(1);
+  expect(holders.map((step) => step["name"])).toEqual([
+    "Mark the Reviewer record pending",
+    "Require a recorded independent reviewer",
+  ]);
+  for (const holder of holders)
+    expect(record(holder["env"], "env")["GH_TOKEN"]).toBe("${{ github.token }}");
+  expect(text.match(/github\.token/gu)).toHaveLength(2);
+});
+
+test("planning#211 the first step creates the Reviewer record check run in_progress and passes its id on", () => {
+  const { steps } = parsed();
+  const [first = {}] = steps;
+  expect(first["name"]).toBe("Mark the Reviewer record pending");
+  expect(first["id"]).toBe("pending");
+  expect(first["uses"]).toBeUndefined();
+  const run = String(first["run"]);
+  expect(run).toContain('gh api --method POST "repos/$REPOSITORY/check-runs"');
+  expect(run).toContain('-f name="Reviewer record"');
+  expect(run).toContain("-f status=in_progress");
+  expect(run).not.toMatch(/conclusion|skipped|neutral/u);
+  expect(record(first["env"], "env")).toEqual({
+    GH_TOKEN: "${{ github.token }}",
+    REPOSITORY: "${{ github.repository }}",
+    HEAD_SHA: "${{ github.event.pull_request.head.sha }}",
+  });
+  expect(first["if"]).toBeUndefined();
+  expect(first["continue-on-error"]).toBeUndefined();
+  const check = steps.find((step) => step["run"] === "node scripts/ci/reviewer-record.ts");
+  expect(record(check?.["env"], "env")["CHECK_RUN_ID"]).toBe("${{ steps.pending.outputs.id }}");
 });
 
 test("METRO-36 no secrets, no actions/cache step, no persisted credentials, no write access", () => {
   const { steps } = parsed();
-  const [checkout = {}, tools = {}] = steps;
+  const [, checkout = {}, tools = {}] = steps;
   expect(String(checkout["uses"])).toStartWith("actions/checkout@");
   expect(record(checkout["with"], "checkout.with")["persist-credentials"]).toBe(false);
   expect(record(checkout["with"], "checkout.with")["fetch-depth"]).toBe(0);
   expect(String(tools["uses"])).toStartWith("jdx/mise-action@");
   // METRO-97: the job holds no credential, so mise-action's own cache stays on and a warm run downloads nothing.
   expect(record(tools["with"], "tools.with")["cache"]).toBeUndefined();
-  expect(text).not.toMatch(/secrets\.|actions\/cache|write|GITHUB_TOKEN/u);
+  // planning#211: the one write is `checks: write` on the job, to create and complete the check run.
+  expect(text.replace("checks: write", "")).not.toMatch(
+    /secrets\.|actions\/cache|write|GITHUB_TOKEN/u,
+  );
 });
 
 test("METRO-36 every step is named and every action is pinned to a commit", () => {
@@ -98,6 +133,7 @@ test("METRO-36 the untrusted body reaches the script only through an environment
     PR_NUMBER: "${{ github.event.pull_request.number }}",
     REPOSITORY: "${{ github.repository }}",
     GH_TOKEN: "${{ github.token }}",
+    CHECK_RUN_ID: "${{ steps.pending.outputs.id }}",
   });
   const runs = steps.flatMap((step) => (typeof step["run"] === "string" ? [step["run"]] : []));
   expect(runs.length).toBeGreaterThan(0);
@@ -148,7 +184,7 @@ function realWorkflow() {
 function toolsStep(workflow: ReturnType<typeof realWorkflow>): Record<string, unknown> {
   const steps = workflow.jobs["review"]?.["steps"];
   if (!Array.isArray(steps)) throw new Error("steps is not a list");
-  return record(steps[1], "tools step");
+  return record(steps[2], "tools step");
 }
 
 test('METRO-97 the real workflow keeps mise-action\'s cache on and the rule flags cache: false or "false"', () => {

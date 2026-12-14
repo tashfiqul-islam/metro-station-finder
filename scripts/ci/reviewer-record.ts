@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { cleanGitEnv } from "../lib/git-env.ts";
+import { completeCheckRun, type CheckRef } from "./reviewer-check-run.ts";
 import {
   createLookups,
   LookupError,
@@ -29,12 +30,15 @@ import {
 
 export interface ReviewerDecision {
   readonly ok: boolean;
+  /** True only when no record exists yet (a `Reviewer pending` section): not passed, not failed (planning#211). */
+  readonly pending?: true;
   readonly reason: string;
 }
 
 const MARKER = /^none \(docs only\)/iu;
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]|$)/u;
 const REVIEWER_HEADING = /^ {0,3}#{1,6}[ \t]*reviewer[ \t]*#*[ \t]*$/iu;
+const PENDING_HEADING = /^ {0,3}#{1,6}[ \t]*reviewer[ \t]+pending[ \t]*#*[ \t]*$/iu;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/u;
 const DOCS_PATH = /^(?:docs\/(?:[^/\\]+\/)*[^/\\]+\.md|[^/\\]+\.md)$/u;
 const MIN_VALUE_LENGTH = 10;
@@ -111,6 +115,13 @@ export function readReviewerValue(body: string): string {
     if (value !== "") return value;
   }
   return "";
+}
+
+/** True when a visible `Reviewer pending` heading (not in a code fence or an HTML comment) is in the body. */
+export function hasPendingReviewer(body: string): boolean {
+  const lines = stripComments(body).split(/\r?\n/u);
+  const levels = headingLevels(lines);
+  return lines.some((line, index) => (levels[index] ?? 0) > 0 && PENDING_HEADING.test(line));
 }
 
 /** True only for markdown under `docs/` or at the repository root; an empty change is never docs-only. */
@@ -301,6 +312,13 @@ export async function evaluateReviewer(
   context: ReviewContext,
 ): Promise<ReviewerDecision> {
   const value = readReviewerValue(body ?? "");
+  if (value === "" && hasPendingReviewer(body ?? ""))
+    return {
+      ok: false,
+      pending: true,
+      reason:
+        'The "Reviewer pending" section is still in the pull request body: no independent review record exists yet. Post the record with `bun run review:post` (docs/agents/workflow.md); the check stays pending and the merge blocked until then.',
+    };
   if (value === "")
     return {
       ok: false,
@@ -371,12 +389,18 @@ export interface Deps {
   readonly error: (message: string) => void;
   readonly lookups: (pull: PullRef, token: string) => Lookups;
   readonly sleep: (milliseconds: number) => Promise<void>;
+  readonly complete: (
+    check: CheckRef,
+    conclusion: "success" | "failure",
+    summary: string,
+  ) => Promise<void>;
 }
 
 const SHA = /^[0-9a-f]{40}$/u;
 /** Each part starts with a word character, so `.` and `..` can never form a path segment. */
 const REPOSITORY = /^(\w[\w.-]{0,99})\/(\w[\w.-]{0,99})$/u;
 const PR_NUMBER = /^[1-9]\d{0,8}$/u;
+const CHECK_RUN_ID = /^[1-9]\d{0,17}$/u;
 const realFetch: FetchJson = (url, init) => fetch(url, init);
 
 /**
@@ -391,6 +415,8 @@ export async function reviewerRecordMain(
     error: (m) => console.error(m),
     lookups: (pull, token) => createLookups(realFetch, token, pull),
     sleep: delay,
+    complete: (check, conclusion, summary) =>
+      completeCheckRun(realFetch, env["GH_TOKEN"] ?? "", check, conclusion, summary),
   },
 ): Promise<void> {
   try {
@@ -401,8 +427,14 @@ export async function reviewerRecordMain(
     const repository = REPOSITORY.exec(env["REPOSITORY"] ?? "");
     const number = env["PR_NUMBER"] ?? "";
     const token = env["GH_TOKEN"] ?? "";
-    if (repository === null || !PR_NUMBER.test(number) || token === "")
-      throw new Error("REPOSITORY, PR_NUMBER and GH_TOKEN must be set");
+    const checkRunId = env["CHECK_RUN_ID"] ?? "";
+    if (
+      repository === null ||
+      !PR_NUMBER.test(number) ||
+      token === "" ||
+      !CHECK_RUN_ID.test(checkRunId)
+    )
+      throw new Error("REPOSITORY, PR_NUMBER, GH_TOKEN and CHECK_RUN_ID must be set");
     const [, owner = "", repo = ""] = repository;
     const pull = { owner, repo, number: Number(number), base };
     const decision = await evaluateReviewer(env["PR_BODY"], deps.changedPaths(base, head), {
@@ -411,12 +443,20 @@ export async function reviewerRecordMain(
       lookups: deps.lookups(pull, token),
       sleep: deps.sleep,
     });
+    const check = { owner, repo, id: Number(checkRunId) };
+    if (decision.pending) {
+      // The check run stays in_progress (created by the workflow): pending, and the merge stays blocked.
+      deps.log(decision.reason);
+      return;
+    }
     if (!decision.ok) {
       deps.error(decision.reason);
       process.exitCode = 1;
+      await deps.complete(check, "failure", decision.reason);
       return;
     }
     deps.log(decision.reason);
+    await deps.complete(check, "success", decision.reason);
   } catch (error) {
     deps.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;

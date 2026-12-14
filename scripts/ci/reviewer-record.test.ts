@@ -163,6 +163,66 @@ test("METRO-36 visible text beside a comment still counts", async () =>
 test("METRO-36 a comment cannot split a word into a fake value", async () =>
   expect(await ok(body("<!-- a -->TBD<!-- b -->"))).toBe(false));
 
+const pendingBody = (text = "Pending: the coordinator posts the record."): string =>
+  `## Ticket\n\n- Ticket ID: planning#211\n\n## Reviewer pending\n\n${text}\n\n## Review disposition\n\nnone\n`;
+
+test("planning#211 a body that still has a Reviewer pending section is pending, not failed", async () => {
+  const result = await ev(pendingBody(), code);
+  expect(result.ok).toBe(false);
+  expect(result.pending).toBe(true);
+  expect(result.reason).toContain("pending");
+  for (const heading of [
+    "## Reviewer pending",
+    "### reviewer pending ###",
+    "#  Reviewer   Pending",
+  ])
+    expect((await ev(`${heading}\nwait\n`, code)).pending).toBe(true);
+});
+test("planning#211 pending needs no GitHub lookup and applies to a docs-only change too", async () => {
+  const spy = fakeLookups();
+  const result = await evaluateReviewer(pendingBody(), ["docs/a.md"], {
+    ...context(),
+    lookups: spy.lookups,
+  });
+  expect(result.pending).toBe(true);
+  expect(spy.requested).toEqual([]);
+});
+test("planning#211 a hidden or quoted Reviewer pending heading is not pending", async () => {
+  for (const text of [
+    "## Ticket\n\nx\n\n<!--\n## Reviewer pending\n-->\n",
+    "```\n## Reviewer pending\n```\n",
+    "Reviewer pending\n",
+    "## Reviewer pending soon\n",
+  ]) {
+    const result = await ev(text, code);
+    expect(result.ok).toBe(false);
+    expect(result.pending).toBeUndefined();
+  }
+});
+test("planning#211 a body with a valid Reviewer section passes even if a pending heading remains", async () => {
+  const result = await ev(`${body(valid)}\n## Reviewer pending\n\nold\n`, code);
+  expect(result.ok).toBe(true);
+  expect(result.pending).toBeUndefined();
+});
+test("planning#211 a present Reviewer section is never pending: placeholder, bad record, stale head all fail", async () => {
+  const stale = recordWith(`Reviewed-head: ${FIRST}`);
+  const cases: [string, Fake][] = [
+    [body("pending"), {}],
+    [body("TBD"), {}],
+    [body(valid), recordWith("no head line here")],
+    [body(valid), recordWith(`Reviewed-head: ${hex("9")}`)],
+    [body(valid), { ...stale, commits: [commit(FIRST, BASE), commit(HEAD, FIRST, hex("7"))] }],
+    [`${pendingBody()}\n## Reviewer\n\npending\n`, {}],
+    ["## Ticket\n\nx\n", {}],
+    ["", {}],
+  ];
+  for (const [text, fake] of cases) {
+    const result = await ev(text, code, fake);
+    expect(result.ok).toBe(false);
+    expect(result.pending).toBeUndefined();
+  }
+});
+
 test("METRO-36 the docs-only marker passes when only documentation changed", async () => {
   for (const marker of ["none (docs only)", "None (Docs Only)", "none (docs only): wording fix"])
     expect(await ok(body(marker), ["docs/agents/workflow.md", "README.md"])).toBe(true);
@@ -663,19 +723,26 @@ const goodEnv = {
   REPOSITORY: "o/r",
   PR_NUMBER: "35",
   GH_TOKEN: "t",
+  CHECK_RUN_ID: "777",
 };
 async function run(
   env: Record<string, string | undefined>,
   files: string[] | Error = code,
   fake: Fake = {},
+  completeError?: Error,
 ) {
   const errors: string[] = [];
   const logs: string[] = [];
   const calls: string[][] = [];
   const pulls: unknown[] = [];
+  const completions: unknown[] = [];
   const previous = process.exitCode;
   process.exitCode = 0;
   await reviewerRecordMain(env, {
+    complete: (check, conclusion, summary) => {
+      completions.push([check, conclusion, summary]);
+      return completeError ? Promise.reject(completeError) : Promise.resolve();
+    },
     changedPaths: (base, head) => {
       calls.push([base, head]);
       if (files instanceof Error) throw files;
@@ -691,7 +758,7 @@ async function run(
   });
   const exitCode = currentExit();
   process.exitCode = previous;
-  return { errors, logs, exitCode, calls, pulls };
+  return { errors, logs, exitCode, calls, pulls, completions };
 }
 const passing: Fake = recordWith(`Reviewed-head: ${sha}`);
 const passingCommits: Fake = { ...passing, commits: [commit(sha, BASE)] };
@@ -701,6 +768,58 @@ test("METRO-134 the entry point passes a valid body and reports success", async 
   expect(result.logs.join("\n")).toContain("bound to the reviewed head");
   expect(result.calls).toEqual([[sha, sha]]);
   expect(result.pulls).toEqual([[{ owner: "o", repo: "r", number: 35, base: sha }, "t"]]);
+});
+test("planning#211 the entry point completes the check as success for a valid record", async () => {
+  const result = await run({ ...goodEnv, PR_BODY: body(valid) }, code, passingCommits);
+  expect(result.completions).toEqual([
+    [
+      { owner: "o", repo: "r", id: 777 },
+      "success",
+      expect.stringContaining("bound to the reviewed head"),
+    ],
+  ]);
+});
+test("planning#211 the entry point leaves the check pending and exits 0 for a pending section", async () => {
+  const result = await run({ ...goodEnv, PR_BODY: pendingBody() });
+  expect(result.exitCode ?? 0).toBe(0);
+  expect(result.completions).toEqual([]);
+  expect(result.errors).toEqual([]);
+  expect(result.logs.join("\n")).toContain("pending");
+});
+test("planning#211 the entry point completes the check as failure for an invalid record and exits 1", async () => {
+  for (const text of [body("pending"), body(valid), ""]) {
+    const result = await run({ ...goodEnv, PR_BODY: text }, code, recordWith("no head line"));
+    expect(result.exitCode).toBe(1);
+    expect(result.completions).toHaveLength(1);
+    expect(result.completions[0]).toEqual([
+      { owner: "o", repo: "r", id: 777 },
+      "failure",
+      result.errors[0],
+    ]);
+  }
+});
+test("planning#211 a failed completion fails the job and leaves the check as it was", async () => {
+  const result = await run(
+    { ...goodEnv, PR_BODY: body(valid) },
+    code,
+    passingCommits,
+    new Error("boom"),
+  );
+  expect(result.exitCode).toBe(1);
+  expect(result.errors).toEqual(["boom"]);
+});
+test("planning#211 the entry point needs a valid check run id", async () => {
+  for (const patch of [
+    { CHECK_RUN_ID: undefined },
+    { CHECK_RUN_ID: "0" },
+    { CHECK_RUN_ID: "7a" },
+    { CHECK_RUN_ID: "1".repeat(19) },
+  ]) {
+    const result = await run({ ...goodEnv, ...patch, PR_BODY: body(valid) }, code, passingCommits);
+    expect(result.exitCode).toBe(1);
+    expect(result.completions).toEqual([]);
+    expect(result.errors.join("\n")).toContain("must be set");
+  }
 });
 test("METRO-36 the entry point fails with the reason for an unset body", async () => {
   const result = await run(goodEnv);
@@ -753,6 +872,7 @@ test("METRO-134 the entry point turns a non-Error throw into text", async () => 
   await reviewerRecordMain(
     { ...goodEnv, PR_BODY: body(valid) },
     {
+      complete: () => Promise.resolve(),
       changedPaths: () => {
         const thrown: unknown = "plain text";
         throw thrown;
@@ -839,9 +959,10 @@ test("METRO-134 the default dependencies use real git, the console and fetch (st
   let found = false;
   const originalFetch = globalThis.fetch;
   globalThis.fetch = Object.assign(
-    (input: string | URL | Request): Promise<Response> => {
+    (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      requests.push(url);
+      requests.push(`${init?.method ?? "GET"} ${url}`);
+      if (init?.method === "PATCH") return Promise.resolve(Response.json({}));
       if (!found) return Promise.resolve(new Response("{}", { status: 404 }));
       const answer = url.includes("/commits")
         ? [{ sha: head, parents: [] }]
@@ -860,7 +981,10 @@ test("METRO-134 the default dependencies use real git, the console and fetch (st
       "error:Could not read the linked comment on this pull request (HTTP 404)",
     );
     expect(out[0]).not.toContain("tok-default");
-    expect(requests).toEqual(["https://api.github.com/repos/o/r/issues/comments/1"]);
+    expect(requests).toEqual([
+      "GET https://api.github.com/repos/o/r/issues/comments/1",
+      "PATCH https://api.github.com/repos/o/r/check-runs/777",
+    ]);
     found = true;
     await reviewerRecordMain({ ...env, PR_BODY: body(valid) });
     expect(out[1]).toContain("log:Reviewer record found on this pull request");

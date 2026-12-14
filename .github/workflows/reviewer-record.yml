@@ -16,13 +16,30 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   review:
-    name: Reviewer record
+    # The required check "Reviewer record" is a check run this job creates (planning#211), so the job has another name.
+    name: Evaluate the Reviewer record
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read # read this pull request's comments, reviews and commits (METRO-134)
+      checks: write # create and complete the "Reviewer record" check run (planning#211)
     steps:
+      - name: Mark the Reviewer record pending
+        # An in_progress check run keeps the required check pending and the merge blocked until a step below
+        # completes it. A skipped or neutral job would count as success, so the job itself cannot be the check.
+        # Nothing from the pull request reaches this step except the commit SHA GitHub itself reports.
+        id: pending
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gh api --method POST "repos/$REPOSITORY/check-runs" \
+            -f name="Reviewer record" -f head_sha="$HEAD_SHA" -f status=in_progress \
+            -f "output[title]=Reviewer record" \
+            -f "output[summary]=Waiting for the independent review record." \
+            --jq '"id=" + (.id | tostring)' >> "$GITHUB_OUTPUT"
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,4 +72,5 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REPOSITORY: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
+          CHECK_RUN_ID: ${{ steps.pending.outputs.id }}
         run: node scripts/ci/reviewer-record.ts
