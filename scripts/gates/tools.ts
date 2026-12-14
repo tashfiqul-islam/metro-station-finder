@@ -2,10 +2,14 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 import { isRecord } from "../lib/guards";
+import { checkAgentEntry } from "./agent-entry";
 import { validateConfiguration, validateRuntimes } from "./configuration";
 import { hookWarning } from "./hooks-status";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
+// First, so a default Windows clone gets the fix instead of an unexplained format error (planning#210).
+const entryProblem = checkAgentEntry(root);
+if (entryProblem !== undefined) throw new Error(entryProblem);
 await validateConfiguration(root);
 
 const manifest: unknown = JSON.parse(
