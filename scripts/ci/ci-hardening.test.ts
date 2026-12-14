@@ -6,7 +6,9 @@ import {
   BOT_TERMS,
   botExclusionViolations,
   CHECKOUT_CREDENTIAL_ALLOWLIST,
+  CHECKS_WRITE_ALLOWLIST,
   checkoutCredentialViolations,
+  checksWriteViolations,
   concurrencyViolations,
   conjunction,
   credentialedCacheViolations,
@@ -564,4 +566,99 @@ test("planning#205 the action name is matched in any letter case", () => {
   expect(checkoutCredentialViolations([parsed], readAction, {})).toEqual([
     "fixture.yml job one step Checkout: actions/checkout must set persist-credentials: false",
   ]);
+});
+
+function reviewerMutated(change: (copy: ReturnType<typeof find>) => void) {
+  const copy = structuredClone(real);
+  const target = copy.find((workflow) => workflow.file === "reviewer-record.yml");
+  if (target === undefined) throw new Error("No reviewer-record.yml");
+  change(target);
+  return checksWriteViolations(copy);
+}
+
+test("planning#211 only the start and finish jobs of reviewer-record.yml hold checks: write, with run steps that call gh api", () => {
+  expect(checksWriteViolations(real)).toEqual([]);
+  expect(CHECKS_WRITE_ALLOWLIST).toEqual([
+    "reviewer-record.yml/start",
+    "reviewer-record.yml/finish",
+  ]);
+  const holders = real.flatMap((workflow) =>
+    Object.entries(workflow.jobs).flatMap(([id, job]) =>
+      isRecord(job["permissions"]) && job["permissions"]["checks"] === "write"
+        ? [`${workflow.file}/${id}`]
+        : [],
+    ),
+  );
+  expect(holders).toEqual([...CHECKS_WRITE_ALLOWLIST]);
+});
+
+test("planning#211 checks: write anywhere else fails the policy", () => {
+  expect(
+    reviewerMutated((workflow) => {
+      workflow.jobs["evaluate"] = {
+        ...workflow.jobs["evaluate"],
+        permissions: { checks: "write" },
+      };
+    }),
+  ).toEqual([
+    "reviewer-record.yml/evaluate: only reviewer-record.yml/start and reviewer-record.yml/finish may hold checks: write",
+  ]);
+  expect(
+    reviewerMutated((workflow) => {
+      workflow.doc["permissions"] = { checks: "write" };
+    }),
+  ).toEqual(["reviewer-record.yml: the workflow level grants checks: write"]);
+  expect(
+    reviewerMutated((workflow) => {
+      workflow.jobs["evaluate"] = { ...workflow.jobs["evaluate"], permissions: "write-all" };
+    }),
+  ).toHaveLength(1);
+  const other = structuredClone(real);
+  const quality = other.find((workflow) => workflow.file === "quality.yml");
+  const first = Object.keys(quality?.jobs ?? {})[0] ?? "";
+  if (quality === undefined) throw new Error("No quality.yml");
+  quality.jobs[first] = { ...quality.jobs[first], permissions: { checks: "write" } };
+  expect(checksWriteViolations(other).map((line) => line.split(":")[0])).toEqual([
+    `quality.yml/${first}`,
+  ]);
+  // The allowlist names the file: a copy under another name holds nothing.
+  const renamed = structuredClone(real);
+  for (const workflow of renamed) workflow.file = `x-${workflow.file}`;
+  expect(checksWriteViolations(renamed).map((line) => line.split(":")[0])).toEqual([
+    "x-reviewer-record.yml/start",
+    "x-reviewer-record.yml/finish",
+  ]);
+});
+
+test("planning#211 a uses step, a checkout, a non-gh step or a reusable workflow in start or finish fails the policy", () => {
+  for (const id of ["start", "finish"]) {
+    for (const step of [
+      { name: "Action", uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" },
+      { name: "Script", run: "echo hello" },
+      { name: "Both", uses: "someone/else@v1", run: "gh api x" },
+    ]) {
+      const found = reviewerMutated((workflow) => {
+        const job = workflow.jobs[id];
+        if (job === undefined || !Array.isArray(job["steps"])) throw new Error(id);
+        job["steps"] = [...(job["steps"] as unknown[]), step];
+      });
+      expect(found.map((line) => line.split(": ")[0])).toEqual([
+        `reviewer-record.yml/${id} step ${step.name}`,
+      ]);
+    }
+    expect(
+      reviewerMutated((workflow) => {
+        const job = workflow.jobs[id];
+        if (job === undefined) throw new Error(id);
+        job["uses"] = "./.github/workflows/other.yml";
+      }),
+    ).toEqual([`reviewer-record.yml/${id}: must not call a reusable workflow`]);
+    expect(
+      reviewerMutated((workflow) => {
+        const job = workflow.jobs[id];
+        if (job === undefined) throw new Error(id);
+        job["steps"] = [];
+      }),
+    ).toEqual([`reviewer-record.yml/${id}: has no steps`]);
+  }
 });

@@ -22,7 +22,7 @@ Read when: finishing or reviewing work, changing a check, hook, workflow or requ
 - `scripts/policy/hooks.test.ts`, `scripts/gates/hooks-status.ts`, `scripts/ci/timed-check.test.ts`: fail on hook, restoration or `check:timed` drift. `scripts/ci/workflows.ts` (`lint:workflows`) and `ci-hardening.test.ts`: fail on unpinned or over-privileged workflows; fix the workflow.
 - `scripts/ci/{dependency-review,codeql,dependency-audit}-workflow.test.ts`: fail if an advisory workflow gains secrets, caches or a `quality.yml` job.
 - `scripts/gates/fixture-coordinates.ts` (`check:fast`): fails a Dhaka lat/lng pair in tests, e2e files or fixtures unless it is a station point or on its `SYNTHETIC` list.
-- `scripts/ci/data-source.ts` (`Reviewer record` step): fails a PR changing `dataset.ts` with no `Source: <http(s) URL>` body line.
+- `scripts/ci/data-source.ts` (`Evaluate the Reviewer record` job): fails a PR changing `dataset.ts` with no `Source: <http(s) URL>` body line.
 
 ## Read more
 

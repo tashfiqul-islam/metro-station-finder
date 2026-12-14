@@ -42,8 +42,6 @@ export interface FetchedText {
 export type FetchJson = (
   url: string,
   init: {
-    readonly method?: "PATCH";
-    readonly body?: string;
     readonly headers: Record<string, string>;
     readonly redirect: "error";
     readonly signal?: AbortSignal;

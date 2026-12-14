@@ -1,8 +1,8 @@
 import { spawnSync } from "node:child_process";
+import { appendFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { cleanGitEnv } from "../lib/git-env.ts";
-import { completeCheckRun, type CheckRef } from "./reviewer-check-run.ts";
 import {
   createLookups,
   LookupError,
@@ -117,11 +117,25 @@ export function readReviewerValue(body: string): string {
   return "";
 }
 
-/** True when a visible `Reviewer pending` heading (not in a code fence or an HTML comment) is in the body. */
-export function hasPendingReviewer(body: string): boolean {
+/**
+ * The visible `Reviewer` and `Reviewer pending` headings of a body (none in a code fence or an HTML comment),
+ * the same two forms `review:post` rewrites and refuses to choose between.
+ */
+export function reviewerHeadings(body: string): {
+  readonly total: number;
+  readonly pending: boolean;
+} {
   const lines = stripComments(body).split(/\r?\n/u);
   const levels = headingLevels(lines);
-  return lines.some((line, index) => (levels[index] ?? 0) > 0 && PENDING_HEADING.test(line));
+  let total = 0;
+  let pending = false;
+  for (const [index, line] of lines.entries()) {
+    if ((levels[index] ?? 0) === 0) continue;
+    const isPending = PENDING_HEADING.test(line);
+    if (isPending || REVIEWER_HEADING.test(line)) total += 1;
+    pending ||= isPending;
+  }
+  return { total, pending };
 }
 
 /** True only for markdown under `docs/` or at the repository root; an empty change is never docs-only. */
@@ -311,8 +325,13 @@ export async function evaluateReviewer(
   changedPaths: readonly string[],
   context: ReviewContext,
 ): Promise<ReviewerDecision> {
+  const headings = reviewerHeadings(body ?? "");
+  if (headings.total > 1)
+    return fail(
+      'The pull request body has more than one Reviewer section (a "Reviewer" or "Reviewer pending" heading). Keep exactly one; `bun run review:post` refuses a body with two.',
+    );
   const value = readReviewerValue(body ?? "");
-  if (value === "" && hasPendingReviewer(body ?? ""))
+  if (value === "" && headings.pending)
     return {
       ok: false,
       pending: true,
@@ -389,23 +408,20 @@ export interface Deps {
   readonly error: (message: string) => void;
   readonly lookups: (pull: PullRef, token: string) => Lookups;
   readonly sleep: (milliseconds: number) => Promise<void>;
-  readonly complete: (
-    check: CheckRef,
-    conclusion: "success" | "failure",
-    summary: string,
-  ) => Promise<void>;
+  /** Writes one step output (`name=value`) for the workflow job that publishes the check run. */
+  readonly output: (name: "decision" | "summary", value: string) => void;
 }
 
 const SHA = /^[0-9a-f]{40}$/u;
 /** Each part starts with a word character, so `.` and `..` can never form a path segment. */
 const REPOSITORY = /^(\w[\w.-]{0,99})\/(\w[\w.-]{0,99})$/u;
 const PR_NUMBER = /^[1-9]\d{0,8}$/u;
-const CHECK_RUN_ID = /^[1-9]\d{0,17}$/u;
 const realFetch: FetchJson = (url, init) => fetch(url, init);
 
 /**
  * Process entry. The body arrives in `PR_BODY`, never on a command line or in script text. `GH_TOKEN`
- * (`github.token`, read-only) is used only as a request header and is never printed.
+ * (`github.token`, read-only) is used only as a request header and is never printed. The decision (pass, fail or
+ * pending) and its fixed one-line reason go to the file named by `GITHUB_OUTPUT`.
  */
 export async function reviewerRecordMain(
   env: Readonly<Record<string, string | undefined>>,
@@ -415,8 +431,7 @@ export async function reviewerRecordMain(
     error: (m) => console.error(m),
     lookups: (pull, token) => createLookups(realFetch, token, pull),
     sleep: delay,
-    complete: (check, conclusion, summary) =>
-      completeCheckRun(realFetch, env["GH_TOKEN"] ?? "", check, conclusion, summary),
+    output: (name, value) => appendFileSync(env["GITHUB_OUTPUT"] ?? "", `${name}=${value}\n`),
   },
 ): Promise<void> {
   try {
@@ -427,14 +442,8 @@ export async function reviewerRecordMain(
     const repository = REPOSITORY.exec(env["REPOSITORY"] ?? "");
     const number = env["PR_NUMBER"] ?? "";
     const token = env["GH_TOKEN"] ?? "";
-    const checkRunId = env["CHECK_RUN_ID"] ?? "";
-    if (
-      repository === null ||
-      !PR_NUMBER.test(number) ||
-      token === "" ||
-      !CHECK_RUN_ID.test(checkRunId)
-    )
-      throw new Error("REPOSITORY, PR_NUMBER, GH_TOKEN and CHECK_RUN_ID must be set");
+    if (repository === null || !PR_NUMBER.test(number) || token === "" || !env["GITHUB_OUTPUT"])
+      throw new Error("REPOSITORY, PR_NUMBER, GH_TOKEN and GITHUB_OUTPUT must be set");
     const [, owner = "", repo = ""] = repository;
     const pull = { owner, repo, number: Number(number), base };
     const decision = await evaluateReviewer(env["PR_BODY"], deps.changedPaths(base, head), {
@@ -443,20 +452,15 @@ export async function reviewerRecordMain(
       lookups: deps.lookups(pull, token),
       sleep: deps.sleep,
     });
-    const check = { owner, repo, id: Number(checkRunId) };
-    if (decision.pending) {
-      // The check run stays in_progress (created by the workflow): pending, and the merge stays blocked.
-      deps.log(decision.reason);
-      return;
-    }
-    if (!decision.ok) {
+    // The decision goes to the workflow's `finish` job, which alone completes the check run (planning#211):
+    // pending leaves it in progress, so a PR with no record yet is neither green nor red and cannot merge.
+    deps.output("decision", decision.pending ? "pending" : decision.ok ? "pass" : "fail");
+    deps.output("summary", decision.reason);
+    if (decision.ok || decision.pending) deps.log(decision.reason);
+    else {
       deps.error(decision.reason);
       process.exitCode = 1;
-      await deps.complete(check, "failure", decision.reason);
-      return;
     }
-    deps.log(decision.reason);
-    await deps.complete(check, "success", decision.reason);
   } catch (error) {
     deps.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;

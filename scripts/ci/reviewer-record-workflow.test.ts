@@ -13,22 +13,29 @@ function record(value: unknown, what: string): Record<string, unknown> {
   return value;
 }
 
-function parsed() {
+function parsedJob(id: string) {
   const doc = record(Bun.YAML.parse(text), "workflow");
   const jobs = record(doc["jobs"], "jobs");
-  const job = record(jobs["review"], "jobs.review");
+  const job = record(jobs[id], `jobs.${id}`);
   const steps = job["steps"];
   if (!Array.isArray(steps)) throw new Error("steps is not a list");
   return { doc, jobs, job, steps: (steps as unknown[]).map((s, i) => record(s, `step ${i}`)) };
 }
 
-test("METRO-36 the workflow is named Reviewer record and has the single evaluating job", () => {
+/** The evaluate job: the one that checks out code and runs third-party actions. */
+const parsed = () => parsedJob("evaluate");
+
+test("planning#211 the workflow is named Reviewer record and has the start, evaluate and finish jobs", () => {
   const { doc, jobs, job } = parsed();
   expect(doc["name"]).toBe("Reviewer record");
-  expect(Object.keys(jobs)).toEqual(["review"]);
-  // planning#211: the job must not be named like the required check, or its own result would compete with
-  // the check run it creates; a skipped or neutral job would count as success, so no `if` either.
-  expect(job["name"]).toBe("Evaluate the Reviewer record");
+  expect(Object.keys(jobs)).toEqual(["start", "evaluate", "finish"]);
+  // No job is named like the required check, or its own result would compete with the check run; a skipped or
+  // neutral job would count as success, so evaluate has no `if` either.
+  expect(Object.values(jobs).map((entry) => record(entry, "job")["name"])).toEqual([
+    "Start the Reviewer record",
+    "Evaluate the Reviewer record",
+    "Finish the Reviewer record",
+  ]);
   expect(job["if"]).toBeUndefined();
 });
 
@@ -51,61 +58,132 @@ test("METRO-36 it has its own per-pull-request concurrency group, not the Qualit
   });
 });
 
-test("planning#211 permissions are empty at the top; the job reads, and writes only check runs", () => {
-  const { doc, job } = parsed();
+test("planning#211 permissions are empty at the top; only start and finish write, and only check runs", () => {
+  const { doc, jobs } = parsed();
   expect(doc["permissions"]).toEqual({});
-  expect(job["permissions"]).toEqual({
+  expect(record(jobs["start"], "start")["permissions"]).toEqual({ checks: "write" });
+  expect(record(jobs["evaluate"], "evaluate")["permissions"]).toEqual({
     contents: "read",
     "pull-requests": "read",
-    checks: "write",
   });
+  expect(record(jobs["finish"], "finish")["permissions"]).toEqual({ checks: "write" });
 });
 
-test("planning#211 github.token reaches only the pending step and the check step, as GH_TOKEN", () => {
-  const { steps } = parsed();
-  const holders = steps.filter((step) => JSON.stringify(step).includes("github.token"));
-  expect(holders.map((step) => step["name"])).toEqual([
-    "Mark the Reviewer record pending",
-    "Require a recorded independent reviewer",
-  ]);
-  for (const holder of holders)
-    expect(record(holder["env"], "env")["GH_TOKEN"]).toBe("${{ github.token }}");
-  expect(text.match(/github\.token/gu)).toHaveLength(2);
+test("planning#211 github.token reaches the three jobs only as GH_TOKEN in one step each", () => {
+  const holders = ["start", "evaluate", "finish"].map((id) => {
+    const found = parsedJob(id).steps.filter((step) =>
+      JSON.stringify(step).includes("github.token"),
+    );
+    expect(found).toHaveLength(1);
+    expect(record(found[0]?.["env"], "env")["GH_TOKEN"]).toBe("${{ github.token }}");
+    return found[0]?.["run"];
+  });
+  expect(holders[1]).toBe("node scripts/ci/reviewer-record.ts");
+  expect(text.match(/github\.token/gu)).toHaveLength(3);
 });
 
-test("planning#211 the first step creates the Reviewer record check run in_progress and passes its id on", () => {
-  const { steps } = parsed();
-  const [first = {}] = steps;
-  expect(first["name"]).toBe("Mark the Reviewer record pending");
-  expect(first["id"]).toBe("pending");
-  expect(first["uses"]).toBeUndefined();
-  const run = String(first["run"]);
+test("planning#211 start has one gh api step that creates the check run in_progress and outputs its id", () => {
+  const { job, steps } = parsedJob("start");
+  expect(steps).toHaveLength(1);
+  const [step = {}] = steps;
+  expect(step["id"]).toBe("create");
+  expect(step["uses"]).toBeUndefined();
+  const run = String(step["run"]);
   expect(run).toContain('gh api --method POST "repos/$REPOSITORY/check-runs"');
   expect(run).toContain('-f name="Reviewer record"');
   expect(run).toContain("-f status=in_progress");
   expect(run).not.toMatch(/conclusion|skipped|neutral/u);
-  expect(record(first["env"], "env")).toEqual({
+  expect(record(step["env"], "env")).toEqual({
     GH_TOKEN: "${{ github.token }}",
     REPOSITORY: "${{ github.repository }}",
     HEAD_SHA: "${{ github.event.pull_request.head.sha }}",
   });
-  expect(first["if"]).toBeUndefined();
-  expect(first["continue-on-error"]).toBeUndefined();
+  expect(job["outputs"]).toEqual({ id: "${{ steps.create.outputs.id }}" });
+  expect(job["if"]).toBeUndefined();
+  expect(job["needs"]).toBeUndefined();
+  expect(step["if"]).toBeUndefined();
+  expect(step["continue-on-error"]).toBeUndefined();
+});
+
+test("planning#211 evaluate outputs the decision and the summary from the evaluator step", () => {
+  const { job, steps } = parsed();
+  expect(job["outputs"]).toEqual({
+    decision: "${{ steps.check.outputs.decision }}",
+    summary: "${{ steps.check.outputs.summary }}",
+  });
   const check = steps.find((step) => step["run"] === "node scripts/ci/reviewer-record.ts");
-  expect(record(check?.["env"], "env")["CHECK_RUN_ID"]).toBe("${{ steps.pending.outputs.id }}");
+  expect(check?.["id"]).toBe("check");
+  expect(record(check?.["env"], "env")["CHECK_RUN_ID"]).toBeUndefined();
+});
+
+/** Runs finish's script with `gh` stubbed as a shell function; returns the arguments it was called with. */
+function runFinish(decision: string, result: string): string {
+  const script = String(parsedJob("finish").steps[0]?.["run"]);
+  const run = Bun.spawnSync(["sh", "-c", `gh() { echo "$@"; }\n${script}`], {
+    env: {
+      ...process.env,
+      REPOSITORY: "o/r",
+      CHECK_RUN_ID: "9",
+      EVALUATE_RESULT: result,
+      DECISION: decision,
+      SUMMARY: "fixed reason",
+    },
+  });
+  expect(run.exitCode).toBe(0);
+  return run.stdout.toString().trim();
+}
+
+test("planning#211 finish has one gh api step that always runs once start made a check run", () => {
+  const { job, steps } = parsedJob("finish");
+  expect(steps).toHaveLength(1);
+  expect(steps[0]?.["uses"]).toBeUndefined();
+  expect(String(steps[0]?.["run"])).toContain(
+    'gh api --method PATCH "repos/$REPOSITORY/check-runs/$CHECK_RUN_ID"',
+  );
+  expect(job["needs"]).toEqual(["start", "evaluate"]);
+  expect(job["if"]).toBe("${{ always() && needs.start.result == 'success' }}");
+  expect(record(steps[0]?.["env"], "env")).toEqual({
+    GH_TOKEN: "${{ github.token }}",
+    REPOSITORY: "${{ github.repository }}",
+    CHECK_RUN_ID: "${{ needs.start.outputs.id }}",
+    EVALUATE_RESULT: "${{ needs.evaluate.result }}",
+    DECISION: "${{ needs.evaluate.outputs.decision }}",
+    SUMMARY: "${{ needs.evaluate.outputs.summary }}",
+  });
+});
+
+test("planning#211 finish completes the check run from the decision", () => {
+  expect(runFinish("pass", "success")).toContain("conclusion=success");
+  expect(runFinish("pass", "success")).toContain("output[summary]=fixed reason");
+  expect(runFinish("fail", "failure")).toContain("conclusion=failure");
+  expect(runFinish("fail", "failure")).toContain("output[summary]=fixed reason");
+  expect(runFinish("pending", "success")).toBe("");
+  // A broken, cancelled or silent evaluator never leaves the run in progress and never passes.
+  for (const [decision, result] of [
+    ["", "failure"],
+    ["", "cancelled"],
+    ["", "success"],
+    ["pending", "failure"],
+    ["pass", "failure"],
+    ["pass", "cancelled"],
+  ] as const) {
+    const out = runFinish(decision, result);
+    expect(out).toContain("conclusion=failure");
+    expect(out).toContain("output[summary]=The evaluator did not finish; read the Evaluate job.");
+  }
 });
 
 test("METRO-36 no secrets, no actions/cache step, no persisted credentials, no write access", () => {
   const { steps } = parsed();
-  const [, checkout = {}, tools = {}] = steps;
+  const [checkout = {}, tools = {}] = steps;
   expect(String(checkout["uses"])).toStartWith("actions/checkout@");
   expect(record(checkout["with"], "checkout.with")["persist-credentials"]).toBe(false);
   expect(record(checkout["with"], "checkout.with")["fetch-depth"]).toBe(0);
   expect(String(tools["uses"])).toStartWith("jdx/mise-action@");
-  // METRO-97: the job holds no credential, so mise-action's own cache stays on and a warm run downloads nothing.
+  // METRO-97: the evaluate job holds no Cloudflare credential or secret and no write permission (`checks: write`
+  // lives only in start and finish), so mise-action's own cache stays on and a warm run downloads nothing.
   expect(record(tools["with"], "tools.with")["cache"]).toBeUndefined();
-  // planning#211: the one write is `checks: write` on the job, to create and complete the check run.
-  expect(text.replace("checks: write", "")).not.toMatch(
+  expect(text.replaceAll("checks: write", "")).not.toMatch(
     /secrets\.|actions\/cache|write|GITHUB_TOKEN/u,
   );
 });
@@ -133,7 +211,6 @@ test("METRO-36 the untrusted body reaches the script only through an environment
     PR_NUMBER: "${{ github.event.pull_request.number }}",
     REPOSITORY: "${{ github.repository }}",
     GH_TOKEN: "${{ github.token }}",
-    CHECK_RUN_ID: "${{ steps.pending.outputs.id }}",
   });
   const runs = steps.flatMap((step) => (typeof step["run"] === "string" ? [step["run"]] : []));
   expect(runs.length).toBeGreaterThan(0);
@@ -182,9 +259,9 @@ function realWorkflow() {
 }
 
 function toolsStep(workflow: ReturnType<typeof realWorkflow>): Record<string, unknown> {
-  const steps = workflow.jobs["review"]?.["steps"];
+  const steps = workflow.jobs["evaluate"]?.["steps"];
   if (!Array.isArray(steps)) throw new Error("steps is not a list");
-  return record(steps[2], "tools step");
+  return record(steps[1], "tools step");
 }
 
 test('METRO-97 the real workflow keeps mise-action\'s cache on and the rule flags cache: false or "false"', () => {
@@ -194,7 +271,7 @@ test('METRO-97 the real workflow keeps mise-action\'s cache on and the rule flag
     const step = toolsStep(copy);
     step["with"] = { ...record(step["with"], "tools.with"), cache: value };
     expect(uncredentialedMiseCacheViolations([copy])).toEqual([
-      "reviewer-record.yml job review step Install pinned tools with mise: mise-action disables its cache",
+      "reviewer-record.yml job evaluate step Install pinned tools with mise: mise-action disables its cache",
     ]);
   }
   const explicit = realWorkflow();
