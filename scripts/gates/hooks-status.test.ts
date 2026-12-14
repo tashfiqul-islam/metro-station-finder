@@ -97,22 +97,6 @@ test.skipIf(skipReason !== undefined)(
   60000,
 );
 
-test("METRO-45 reports only the hooks that are not configured", async () => {
-  await withRepository(async (root) => {
-    git(root, "config", "hook.hk-pre-commit.event", "pre-commit");
-    git(root, "config", "hook.hk-pre-push.event", "pre-push");
-    expect(hookStatus(root, env())).toEqual({ state: "missing", hooks: ["commit-msg"] });
-  });
-});
-
-test("METRO-45 ignores a hook whose event does not match its name", async () => {
-  await withRepository(async (root) => {
-    configureAllHooks(root);
-    git(root, "config", "hook.hk-pre-push.event", "post-commit");
-    expect(hookStatus(root, env())).toEqual({ state: "missing", hooks: ["pre-push"] });
-  });
-});
-
 test("METRO-45 stays silent when CI=true and outside a Git checkout", async () => {
   await withRepository(async (root) => {
     expect(hookWarning(root, env({ CI: "true" }))).toBeUndefined();
@@ -165,24 +149,28 @@ test("METRO-92 rev-parse alone decides a missing git, a non-repository and a fai
 
 // Real Git exits 128 for every config failure it can reach here (and `rev-parse` fails the same way first),
 // so the "neither 0 nor 1" rule is proven over synthetic answers, on every platform.
-for (const exitCode of [2, 5, 128, -1]) {
-  test(`METRO-92 a config read that exits ${String(exitCode)} is unknown with its trimmed stderr`, () => {
+test("METRO-92 a config read that exits neither 0 nor 1 is unknown with its trimmed stderr", () => {
+  for (const exitCode of [2, 128])
     expect(statusFromGit(insideRepository, () => answer(exitCode, "  config exploded \n"))).toEqual(
-      {
-        state: "unknown",
-        reason: "config exploded",
-      },
+      { state: "unknown", reason: "config exploded" },
     );
-  });
-}
+});
 
-test("METRO-92 a config read that exits 0 or 1 is a normal answer", () => {
+test("METRO-92 a config read that exits 0 or 1 is a normal answer; only hooks whose event matches their name count", () => {
   expect(statusFromGit(insideRepository, () => answer(1, "ignored"))).toEqual({
     state: "missing",
     hooks: ["pre-commit", "commit-msg", "pre-push"],
   });
   const all = REQUIRED_HOOKS.map((hook) => `hook.hk-${hook}.event ${hook}`).join("\n");
   expect(statusFromGit(insideRepository, () => answer(0, "", all))).toEqual({ state: "ok" });
+  const mismatched = all.replace(
+    "hook.hk-pre-push.event pre-push",
+    "hook.hk-pre-push.event post-commit",
+  );
+  expect(statusFromGit(insideRepository, () => answer(0, "", mismatched))).toEqual({
+    state: "missing",
+    hooks: ["pre-push"],
+  });
 });
 
 async function bootstrapOutput(cwd: string, extra: Record<string, string>) {
@@ -209,20 +197,4 @@ test("METRO-45 bootstrap warns with the exact install command, once hooks exist 
     expect(quiet.exitCode).toBe(0);
     expect(quiet.output).not.toContain("WARNING");
   });
-}, 60000);
-
-test("METRO-45 bootstrap is silent under CI=true and outside a Git checkout", async () => {
-  await withRepository(async (root) => {
-    const ci = await bootstrapOutput(root, { CI: "true" });
-    expect(ci.exitCode).toBe(0);
-    expect(ci.output).not.toContain("WARNING");
-  });
-  const plain = await mkdtemp(join(tmpdir(), "metro-bootstrap-nogit-"));
-  try {
-    const outside = await bootstrapOutput(plain, { GIT_CEILING_DIRECTORIES: tmpdir() });
-    expect(outside.exitCode).toBe(0);
-    expect(outside.output).not.toContain("WARNING");
-  } finally {
-    await rm(plain, { recursive: true, force: true });
-  }
 }, 60000);

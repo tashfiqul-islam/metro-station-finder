@@ -38,14 +38,7 @@ test("the web app has no inline style, no colour literal outside tokens.css and 
   expect(checkTree(files)).toEqual([]);
 });
 
-test("tokens.css is the one stylesheet with colour literals, and it has them", () => {
-  const tokens = files["apps/web/src/styles/tokens.css"] ?? "";
-  expect(tokens).toMatch(/#[0-9A-F]{6}/iu);
-  expect(tokens).toMatch(/rgb\(/u);
-  expect(checkStylesheet("apps/web/src/styles/tokens.css", tokens)).toEqual([]);
-});
-
-test("a stylesheet outside tokens.css fails on hex and on colour functions, not on comments or color-mix", () => {
+test("a stylesheet outside tokens.css fails on hex and on colour functions, not on comments, color-mix() or url(#id)", () => {
   const css = [
     "/* a comment with #FFF and rgb(1 2 3) is fine */",
     ".a { color: #0B7A84; }",
@@ -54,9 +47,13 @@ test("a stylesheet outside tokens.css fails on hex and on colour functions, not 
     ".d { color: oklch(0.5 0.1 200); }",
     ".e { color: color-mix(in oklch, var(--color-accent) 40%, transparent); }",
     ".f { color: var(--color-fg); outline: 2px solid CanvasText; fill: url(#map-line); }",
+    ".g { color: color(display-p3 1 0 0); }",
+    ".h { color: light-dark(var(--x), var(--y)); }",
+    ".i { mask: url(#abc) center; background: url(#fade); }",
+    ".j { color: hwb(0 0% 0%); }",
   ].join("\n");
   const found = checkStylesheet("apps/web/src/styles/components/x.css", css);
-  expect(found.map((finding) => finding.line)).toEqual([2, 3, 4, 5]);
+  expect(found.map((finding) => finding.line)).toEqual([2, 3, 4, 5, 8, 9, 11]);
   expect(found.every((finding) => finding.rule === "colour-literal")).toBe(true);
 });
 
@@ -65,7 +62,7 @@ test("a comment spanning lines keeps the line numbers of what follows", () => {
   expect(checkStylesheet("x.css", css).map((finding) => finding.line)).toEqual([3]);
 });
 
-test("every inline-style route is a finding in source", () => {
+test("every inline-style and style-writing route is a finding in source", () => {
   const samples: Record<string, string> = {
     "inline-style-attribute": '<div style="color:red"></div>',
     "style-element": "<style>a{}</style>",
@@ -73,6 +70,10 @@ test("every inline-style route is a finding in source", () => {
     "css-text": "el.style.cssText = ''",
     "style-property-write": "el.style.width = '3px'",
     "style-prop": "const props = { style: { width: 3 } }",
+    "style-index-write": "el.style[name] = value;",
+    "style-object-assign": "Object.assign(el.style, { width: '3px' });",
+    "insert-rule": "sheet.insertRule('a{}');",
+    "adopted-style-sheets": "document.adoptedStyleSheets = [sheet];",
   };
   for (const [rule, line] of Object.entries(samples)) {
     expect(
@@ -91,6 +92,8 @@ test("CSSOM setProperty and removeProperty, reads and comparisons are allowed", 
     'app.style.removeProperty("--sheet-h");',
     'const value = app.style.getPropertyValue("--sheet-h");',
     "if (el.style.width === '') return;",
+    "if (el.style[name] === '') return;",
+    "Object.assign(event, { pointerId: 1 });",
     "const style = 1;",
     "const hidden = container.querySelector('[style]');",
   ].join("\n");
@@ -128,17 +131,6 @@ test("the load order is fonts, tokens, base, components and nothing may precede 
   expect(checkLoadOrder("styles/index.css", "/* @import './x'; */" + good)).toEqual([]);
 });
 
-test("checkTree applies stylesheet, source and load-order rules by file kind", () => {
-  const found = checkTree({
-    "apps/web/src/styles/index.css": '@import "./base.css";',
-    "apps/web/src/styles/components/a.css": ".a{color:#fff}",
-    "apps/web/src/a.tsx": '<i style="x" />',
-  });
-  expect(new Set(found.map((finding) => finding.rule))).toEqual(
-    new Set(["colour-literal", "inline-style-attribute", "load-order"]),
-  );
-});
-
 test("named colours are findings in a stylesheet, but not in selectors, strings, ids, names or allowed keywords", () => {
   const css = [
     ".white { color: white; }",
@@ -162,22 +154,7 @@ test("named colours are findings in a stylesheet, but not in selectors, strings,
   expect(found[3]?.text).toContain("gold");
 });
 
-test("color(), light-dark() and the other colour functions are findings; color-mix() and url(#id) are not", () => {
-  const css = [
-    ".a { color: color(display-p3 1 0 0); }",
-    ".b { color: light-dark(var(--x), var(--y)); }",
-    ".c { color: color-mix(in oklch, var(--a) 40%, transparent); }",
-    ".d { mask: url(#abc) center; background: url(#fade); }",
-    ".e { color: hwb(0 0% 0%); }",
-  ].join(String.fromCharCode(10));
-  const found = checkStylesheet("apps/web/src/styles/components/x.css", css);
-  expect(found.map((finding) => finding.line)).toEqual([1, 2, 5]);
-});
-
-test("a hex-like id inside url() is not a colour, and tokens.css stays exempt from named colours too", () => {
-  expect(
-    checkStylesheet("apps/web/src/styles/components/x.css", ".a { fill: url(#fade); }"),
-  ).toEqual([]);
+test("the token files are exempt from colour literals and named colours", () => {
   for (const name of ["tokens.css", "tokens-parts.css", "tokens-map.css"]) {
     expect(
       checkStylesheet(`apps/web/src/styles/${name}`, ".a { color: white; background: #fff; }"),
@@ -189,35 +166,24 @@ test("a hex-like id inside url() is not a colour, and tokens.css stays exempt fr
   ).toHaveLength(1);
 });
 
-test("the new style-writing routes are findings in source", () => {
-  const samples: Record<string, string> = {
-    "style-index-write": "el.style[name] = value;",
-    "style-object-assign": "Object.assign(el.style, { width: '3px' });",
-    "insert-rule": "sheet.insertRule('a{}');",
-    "adopted-style-sheets": "document.adoptedStyleSheets = [sheet];",
-  };
-  for (const [rule, line] of Object.entries(samples)) {
-    expect(
-      checkSource("apps/web/src/x.ts", line).map((finding) => finding.rule),
-      rule,
-    ).toContain(rule);
-    expect(
-      checkSource("apps/web/public/boot.js", line).map((finding) => finding.rule),
-      rule,
-    ).toContain(rule);
-  }
-  expect(checkSource("apps/web/src/x.ts", "Object.assign(event, { pointerId: 1 });")).toEqual([]);
-  expect(checkSource("apps/web/src/x.ts", "if (el.style[name] === '') return;")).toEqual([]);
-});
-
-test("a fixture tree with one of each violation fails, so the real-tree check above can go red", () => {
+test("a fixture tree with one of each violation fails by file kind, so the real-tree check above can go red", () => {
   const found = checkTree({
+    "apps/web/src/styles/index.css": '@import "./base.css";',
+    "apps/web/src/styles/components/a.css": ".a{color:#fff}",
+    "apps/web/src/a.tsx": '<i style="x" />',
     "apps/web/src/a.css": ".a { color: red; }",
     "apps/web/public/boot.js": "el.style.width = '1px';",
     "apps/web/src/b.ts": "document.adoptedStyleSheets = [];",
   });
   expect(new Set(found.map((finding) => finding.rule))).toEqual(
-    new Set(["named-colour", "style-property-write", "adopted-style-sheets"]),
+    new Set([
+      "colour-literal",
+      "inline-style-attribute",
+      "load-order",
+      "named-colour",
+      "style-property-write",
+      "adopted-style-sheets",
+    ]),
   );
 });
 

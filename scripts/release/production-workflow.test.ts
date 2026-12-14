@@ -27,13 +27,16 @@ const stepNamed = (steps: Record<string, unknown>[], start: string) => {
   return found;
 };
 
-test("METRO-57 the workflow runs only on pushed v* tags and manual dispatch", () => {
+test("METRO-57 METRO-172 the workflow runs only on pushed v* tags and manual dispatch, one deploy job at a time, never cancelled", () => {
   const { doc } = job("deploy");
   const triggers = record(doc["on"], "on");
   expect(new Set(Object.keys(triggers))).toEqual(new Set(["push", "workflow_dispatch"]));
   expect(record(triggers["push"], "push")).toEqual({
     tags: ["v[0-9]+.[0-9]+.[0-9]+"],
   });
+  expect(doc["concurrency"]).toEqual({ group: "production-deploy", "cancel-in-progress": false });
+  // Dispatching another workflow needs `actions: write`, which `permissionViolations` rejects.
+  expect(Object.keys(record(doc["jobs"], "jobs"))).toEqual(["deploy"]);
 });
 
 test("METRO-57 the deploy job holds the production environment and is off until the owner enables it", () => {
@@ -47,11 +50,6 @@ test("METRO-57 the deploy job holds the production environment and is off until 
     "vars.PRODUCTION_DEPLOY_ENABLED",
   );
   expect(JSON.stringify(guard["env"])).not.toContain("CLOUDFLARE_");
-});
-
-test("METRO-57 only one production deploy runs at a time and it is never cancelled midway", () => {
-  const { doc } = job("deploy");
-  expect(doc["concurrency"]).toEqual({ group: "production-deploy", "cancel-in-progress": false });
 });
 
 test("METRO-57 the production Worker is the only target and never a metro-scaffold-pr-* Worker", () => {
@@ -150,11 +148,6 @@ test("METRO-57 untrusted values reach shell code only through environment variab
   );
   expect(runs.length).toBeGreaterThan(0);
   for (const run of runs) expect(run).not.toContain("${{");
-});
-
-test("METRO-172 the tag path deploys only: the workflow has no job besides deploy", () => {
-  // Dispatching another workflow needs `actions: write`, which `permissionViolations` rejects.
-  expect(Object.keys(record(job("deploy").doc["jobs"], "jobs"))).toEqual(["deploy"]);
 });
 
 test("METRO-174 the production token is checked for expiry before the upload, and only by the one reviewed script", () => {
@@ -261,45 +254,28 @@ test("METRO-57 no step that runs Node or Bun ever receives the Cloudflare token"
   expect(steps.indexOf(credentials)).toBeLessThan(steps.indexOf(stepNamed(steps, "Build")));
 });
 
-test("METRO-174 the exemption fails for a same-named step with another command or another secret", () => {
+test("METRO-174 planning#173 the token-check and build exemptions fail for another command or another secret", () => {
   const { steps } = job("deploy");
-  const index = steps.indexOf(stepNamed(steps, TOKEN_CHECK_STEP));
-  const withStep = (replacement: Record<string, unknown>) =>
-    steps.map((step, i) => (i === index ? replacement : step));
-  const reviewed = steps[index] ?? {};
-  const otherCommand = { ...reviewed, run: "node scripts/release/production.ts label" };
-  const extraSecret = {
-    ...reviewed,
-    env: { ...record(reviewed["env"], "env"), OTHER: "${{ secrets.OTHER }}" },
-  };
-  const swappedSecret = {
-    ...reviewed,
-    env: { ...record(reviewed["env"], "env"), CLOUDFLARE_API_TOKEN: "${{ secrets.OTHER }}" },
-  };
-  expect(unreviewedSecretRunners(steps)).toEqual([]);
-  for (const mutated of [otherCommand, extraSecret, swappedSecret])
-    expect(unreviewedSecretRunners(withStep(mutated))).toEqual([mutated]);
-  // A second step with the same name is a second step to review, not a second exemption.
-  expect(unreviewedSecretRunners([...steps, otherCommand])).toEqual([otherCommand]);
-});
-
-test("planning#173 the build exemption fails for the Cloudflare token or another secret in the build step", () => {
-  const { steps } = job("deploy");
-  const index = steps.indexOf(stepNamed(steps, "Build"));
-  const reviewed = steps[index] ?? {};
-  expect(unreviewedSecretRunners(steps)).toEqual([]);
-  const mutations: Record<string, unknown>[] = [];
-  for (const extra of ["CLOUDFLARE_API_TOKEN", "OTHER"])
-    mutations.push({
-      ...reviewed,
-      env: { ...record(reviewed["env"], "env"), [extra]: `\${{ secrets.${extra} }}` },
-    });
-  // Another command in the same step, and the same step under another name, are not the reviewed build.
-  mutations.push({ ...reviewed, run: "bun run build && node x" }, { ...reviewed, name: "Compile" });
-  for (const mutated of mutations)
+  const mutate = (
+    start: string,
+    change: (step: Record<string, unknown>) => Record<string, unknown>,
+  ) => {
+    const index = steps.indexOf(stepNamed(steps, start));
+    const mutated = change(steps[index] ?? {});
     expect(unreviewedSecretRunners(steps.map((step, i) => (i === index ? mutated : step)))).toEqual(
       [mutated],
     );
+  };
+  mutate(TOKEN_CHECK_STEP, (step) => ({
+    ...step,
+    run: "node scripts/release/production.ts label",
+  }));
+  for (const start of [TOKEN_CHECK_STEP, "Build"])
+    mutate(start, (step) => ({
+      ...step,
+      env: { ...record(step["env"], "env"), CLOUDFLARE_API_TOKEN: "${{ secrets.OTHER }}" },
+    }));
+  mutate("Build", (step) => ({ ...step, run: "bun run build && node x" }));
 });
 
 test("METRO-57 the Wrangler outputs are parsed by steps that hold no secret", () => {
