@@ -163,6 +163,7 @@ test("planning#221 a web source file that no test loads fails the per-file floor
     "export function lonely(): number {\n  return 1;\n}\n",
   );
   expect(result.exitCode).not.toBe(0);
-  expect(result.output).toMatch(/orphan\.ts/u);
-  expect(result.output).toMatch(/Coverage for functions \(0%\) does not meet .*threshold \(80%\)/u);
+  expect(result.output).toMatch(
+    /Coverage for functions \(0%\) does not meet .*threshold \(80%\) for \S*orphan\.ts/u,
+  );
 }, 120000);

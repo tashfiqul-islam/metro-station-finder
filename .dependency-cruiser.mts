@@ -15,10 +15,10 @@ export default {
     {
       name: "core-imports-only-core",
       comment:
-        "Core is dependency-free: it may import only other core modules, no package and no runtime builtin (node:*, bun:*). Its tests may add the test runner, which lint bans from production code (METRO-176).",
+        "Core is dependency-free: it may import only other core source modules (packages/core/src), no package, no runtime builtin (node:*, bun:*) and no file outside src. Its tests may add the test runner, which lint bans from production code (METRO-176).",
       severity: "error",
       from: { path: "^packages/core/" },
-      to: { pathNot: "^packages/core/|(^|/)node_modules/vitest/" },
+      to: { pathNot: "^packages/core/src/|(^|/)node_modules/vitest/" },
     },
     {
       name: "contracts-imports-only-core-and-schema-library",

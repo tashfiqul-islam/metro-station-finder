@@ -101,6 +101,7 @@ const cruise = async (files: Record<string, string>) => (await cruiseTree(files,
 const sharedTargets: Record<string, string> = {
   "packages/core/src/index.ts": "export const core = 1;\nexport type Core = number;\n",
   "packages/core/src/stations/station.ts": "export const s = 1;\nexport type S = number;\n",
+  "packages/core/tools/helper.ts": "export const h = 1;\n",
   "packages/contracts/src/index.ts": "export const c = 1;\nexport type C = number;\n",
   "packages/contracts/src/internal.ts": "export const i = 1;\nexport type I = number;\n",
   "apps/api/src/app.ts": "export const app = 1;\n",
@@ -297,6 +298,7 @@ const rejected: [string, Build, string][] = [
     'export type FC = typeof import("react");\n',
     'import "hono";\nexport const core = 1;\n',
     'export { a } from "../../../apps/api/src/index.ts";\n',
+    'export { h } from "../tools/helper.ts";\n',
   ].map((source): [string, Build, string] => [
     `planning#221 core source: ${source.split("\n")[0] ?? ""}`,
     one("packages/core/src", source),

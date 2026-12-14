@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { isRecord } from "../lib/guards";
@@ -37,10 +37,13 @@ test("planning#188 the web production entries are the app and the offline shell 
   expect(workspace("apps/web")["entry"]).toEqual(["src/main.tsx!", "src/sw/sw.ts!"]);
 });
 
-// planning#221: Knip's Wrangler plugin takes the production entry from `main`, so a knip.json entry was redundant
-// (Knip printed a configuration hint). Without either, `unused:production` would report every API file unused.
-test("planning#188 the API production entry is the Worker module, taken from wrangler.jsonc", () => {
+// planning#221: with no `entry` in knip.json, Knip uses its default entries, which include `src/index.{ts,...}`
+// (knip.dev "Entry files", Context7 /webpro-nl/knip), so the explicit entry was redundant and Knip printed a
+// configuration hint. A custom `entry` would replace those defaults, hence undefined here. The Worker module is that
+// file: wrangler.jsonc `main`. Proven on the real tree: an orphan file in apps/api/src fails `unused:production`.
+test("planning#188 the API production entry is the Worker module, Knip's default src/index.ts", () => {
   expect(workspace("apps/api")["entry"]).toBeUndefined();
+  expect(existsSync(resolve("apps/api/src/index.ts"))).toBe(true);
   const wrangler: unknown = Bun.JSON5.parse(
     readFileSync(resolve("apps/api/wrangler.jsonc"), "utf8"),
   );
