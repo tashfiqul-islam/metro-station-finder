@@ -1,19 +1,14 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  beforeEach,
-  expect,
-  test,
-  vi,
-  type MockInstance,
-} from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { allowConsoleError } from "../test-support/console-guard";
 import { ErrorBoundary } from "./error-boundary";
 import { lazyCopy, lazyFeature } from "./lazy-feature";
 import { rootErrorOptions } from "./report-error";
+
+/** What the root callbacks log (`report-error.ts`): a fixed label and a class name. */
+const REPORTED = /^(Render|Recoverable) error: /u;
 
 const LEAK = "Failed to fetch dynamically imported module: https://example.test/a.js?lat=23.81";
 
@@ -24,7 +19,6 @@ function Feature({ name }: { readonly name: string }) {
 type Root = ReturnType<typeof createRoot>;
 let container: HTMLElement;
 let root: Root;
-let errorSpy: MockInstance<typeof console.error>;
 
 const settle = () => act(async () => {});
 const status = () => container.querySelector("output");
@@ -35,7 +29,6 @@ beforeAll(() => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 });
 beforeEach(() => {
-  errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container, rootErrorOptions);
@@ -45,7 +38,6 @@ afterEach(async () => {
     root.unmount();
   });
   container.remove();
-  errorSpy.mockRestore();
 });
 afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
@@ -92,6 +84,7 @@ test("METRO-104 while the chunk is pending a fixed polite status shows, then the
 });
 
 test("METRO-111 a silent pending shows no status while loading, and a failure still shows the reload region", async () => {
+  allowConsoleError(REPORTED);
   const gate = { release: (_module: { default: typeof Feature }): void => {} };
   const Lazy = lazyFeature(
     () =>
@@ -127,6 +120,7 @@ test("METRO-111 a silent pending shows no status while loading, and a failure st
 const LEAKS = ["example.test", "lat=", "23.81", "Failed to fetch"];
 
 test("METRO-104 a rejected import shows the fixed failure copy and never the error text", async () => {
+  const errors = allowConsoleError(REPORTED);
   const Lazy = lazyFeature<{ name: string }>(() => Promise.reject(new TypeError(LEAK)));
   await act(async () => {
     root.render(<Lazy name="x" />);
@@ -145,12 +139,13 @@ test("METRO-104 a rejected import shows the fixed failure copy and never the err
   const shown = container.textContent ?? "";
   for (const fragment of LEAKS) expect(shown).not.toContain(fragment);
   // The only log is the root callback's safe class name.
-  const logged = JSON.stringify(errorSpy.mock.calls);
+  const logged = JSON.stringify(errors);
   expect(logged).toContain("TypeError");
   for (const fragment of LEAKS) expect(logged).not.toContain(fragment);
 });
 
 test("METRO-104 the button reloads the page and makes no second import attempt", async () => {
+  allowConsoleError(REPORTED);
   const load = vi.fn<() => Promise<{ default: typeof Feature }>>(() =>
     Promise.reject(new TypeError(LEAK)),
   );
@@ -172,6 +167,7 @@ test("METRO-104 the button reloads the page and makes no second import attempt",
 });
 
 test("METRO-104 the default reload is window.location.reload", async () => {
+  allowConsoleError(REPORTED);
   const reload = vi.fn<() => void>();
   vi.stubGlobal("location", { reload });
   const Lazy = lazyFeature<{ name: string }>(() => Promise.reject(new TypeError(LEAK)));
@@ -187,6 +183,7 @@ test("METRO-104 the default reload is window.location.reload", async () => {
 });
 
 test("METRO-104 roles and keyboard: focus lands on one named region, not an alert, and the button is native", async () => {
+  allowConsoleError(REPORTED);
   const Lazy = lazyFeature<{ name: string }>(() => Promise.reject(new TypeError(LEAK)));
   await act(async () => {
     root.render(<Lazy name="x" />);
@@ -218,6 +215,7 @@ function BrokenWithLookalike(): never {
 }
 
 test("METRO-105 a loaded feature that throws while rendering reaches the parent boundary, not the load-failure region", async () => {
+  allowConsoleError(REPORTED);
   const Lazy = lazyFeature<{ name: string }>(() => Promise.resolve({ default: Broken }));
   await act(async () => {
     root.render(
@@ -234,6 +232,7 @@ test("METRO-105 a loaded feature that throws while rendering reaches the parent 
 });
 
 test("METRO-105 a feature's render error is reported exactly once, by the root callback, as a safe class name", async () => {
+  const errors = allowConsoleError(REPORTED);
   const Lazy = lazyFeature<{ name: string }>(() => Promise.resolve({ default: Broken }));
   await act(async () => {
     root.render(
@@ -243,10 +242,11 @@ test("METRO-105 a feature's render error is reported exactly once, by the root c
     );
   });
   await settle();
-  expect(errorSpy.mock.calls).toEqual([["Render error: TypeError"]]);
+  expect(errors).toEqual([["Render error: TypeError"]]);
 });
 
 test("METRO-105 a feature that throws a plain object that only looks like an Error also reaches the parent boundary", async () => {
+  allowConsoleError(REPORTED);
   const Lazy = lazyFeature<{ name: string }>(() =>
     Promise.resolve({ default: BrokenWithLookalike }),
   );
@@ -263,6 +263,7 @@ test("METRO-105 a feature that throws a plain object that only looks like an Err
 });
 
 test("METRO-105 a loader that rejects with a non-Error is still a load failure", async () => {
+  allowConsoleError(REPORTED);
   const Lazy = lazyFeature<{ name: string }>(() => Promise.reject("offline"));
   await act(async () => {
     root.render(<Lazy name="x" />);
@@ -290,6 +291,7 @@ test("METRO-104 two mounts of one lazy feature share the loaded chunk", async ()
 });
 
 test("METRO-177 a secondary feature's failure is an empty polite status first, filled once afterwards, and takes no focus", async () => {
+  allowConsoleError(REPORTED);
   vi.useFakeTimers();
   try {
     const Secondary = lazyFeature<{ name: string }>(

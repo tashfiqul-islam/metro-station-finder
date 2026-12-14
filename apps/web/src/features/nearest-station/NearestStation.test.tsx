@@ -12,6 +12,7 @@ import { StrictMode, useSyncExternalStore } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
+import { assertNoUnexpectedConsoleError } from "../../../test-support/console-guard";
 import { MapsContext } from "../../adapters/maps/context";
 import type { MapsStatus, RouteService, WalkingRoute } from "../../adapters/maps/context";
 import { createRouteService } from "../../adapters/maps/routes";
@@ -400,7 +401,6 @@ test("METRO-114 a route that never answers ends as the fixed failure after the w
 });
 
 test("METRO-88 a failed route request shows fixed copy and keeps the station and fare", async () => {
-  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
   world.service = routeService(() => Promise.reject(new Error("https://x.test?lat=23.8")));
   render(<NearestStation />);
   pickPlace(NEAR_UTTARA_NORTH);
@@ -408,8 +408,7 @@ test("METRO-88 a failed route request shows fixed copy and keeps the station and
   expect(document.body.textContent).not.toContain("x.test");
   expect(heading("Uttara North")).toBeTruthy();
   expect(document.querySelector(".result__fare")).not.toBeNull();
-  expect(errors).not.toHaveBeenCalled();
-  errors.mockRestore();
+  expect(assertNoUnexpectedConsoleError).not.toThrow();
 });
 
 test("METRO-113 the result shows the fare range from core, the footnote from the provenance and the Directions link", () => {

@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 
+import { stubMatchMedia } from "../../test-support/match-media";
 import { REVEAL_MS, revealTheme } from "./reveal";
 import type { TransitionHost } from "./reveal";
 
@@ -11,9 +12,7 @@ afterEach(() => {
 });
 
 function stubMotion(reduced: boolean): void {
-  vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: reduced && query.includes("reduce"),
-  }));
+  stubMatchMedia((query) => reduced && query.includes("reduce"));
 }
 
 const settled = { ready: Promise.resolve(), finished: Promise.resolve() };

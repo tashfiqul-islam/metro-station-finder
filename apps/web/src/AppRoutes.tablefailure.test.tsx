@@ -1,7 +1,8 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
-import { COLD_GRAPH_MS, preloadLazy } from "../test-support/lazy";
+import { allowConsoleError } from "../test-support/console-guard";
+import { COLD_GRAPH_MS, preloadLazy, settleImports } from "../test-support/lazy";
 import { AppRoutes } from "./AppRoutes";
 import { ErrorBoundary } from "./error-boundary";
 
@@ -15,7 +16,10 @@ beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   await preloadLazy(() => import("./shell/map/MapLayer"));
 }, COLD_GRAPH_MS);
-afterEach(cleanup);
+afterEach(async () => {
+  await settleImports();
+  cleanup();
+});
 
 /** The statuses that say "Loading": none, at any phase, so the failure region is the one thing announced. */
 const loadingStatuses = () =>
@@ -25,7 +29,7 @@ afterAll(() => {
 });
 
 test("planning#207 when the route table chunk cannot load, the contained reload region shows in the shell", async () => {
-  vi.spyOn(console, "error").mockImplementation(vi.fn());
+  allowConsoleError("Error: route table");
   // Every status element the page ever adds: a pending status that speaks for a moment counts too.
   const spoken: string[] = [];
   const observer = new MutationObserver((records) => {

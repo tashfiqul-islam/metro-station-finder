@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { COLD_GRAPH_MS, preloadLazy } from "../../../test-support/lazy";
+import { stubMatchMedia } from "../../../test-support/match-media";
 import { copy } from "../nearest-station/copy";
 import { formatIsoDate } from "../nearest-station/format";
 import source from "./SettingsScreen.tsx?raw";
@@ -53,7 +54,7 @@ beforeEach(() => {
   localStorage.clear();
   document.documentElement.removeAttribute("data-theme");
   // No View Transitions in happy-dom, and reduced motion off: a header press applies at once.
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  stubMatchMedia(() => false);
 });
 afterEach(() => {
   cleanup();

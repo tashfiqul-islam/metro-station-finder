@@ -137,7 +137,6 @@ test("planning#192 AC3 a row navigates in the page to its Station detail, with o
 });
 
 test("planning#192 a line with no stations fails visibly instead of drawing an empty head", () => {
-  vi.spyOn(console, "error").mockImplementation(() => {});
   expect(() => render(<LineScreen params={{}} stations={[]} />)).toThrow(
     "The line has no stations",
   );
