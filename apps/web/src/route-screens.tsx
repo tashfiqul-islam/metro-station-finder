@@ -1,4 +1,4 @@
-import { Activity, useEffect, useRef } from "react";
+import { Activity, useEffect, useRef, useState } from "react";
 import type { ComponentType, Dispatch, ReactNode, SetStateAction } from "react";
 
 import { Pending, lazyFeature } from "./lazy-feature";
@@ -149,6 +149,8 @@ export const toEntry = (route: ScreenRoute): Entry => ({
 
 interface KeptProps {
   readonly entry: Entry;
+  /** The screen, already loaded by `AppRoutes` (planning#244); null to draw it through its lazy boundary. */
+  readonly loaded: ComponentType<RouteProps> | null;
   readonly search: string;
   readonly shown: boolean;
   readonly setOverlays: Dispatch<SetStateAction<Overlays>>;
@@ -160,16 +162,25 @@ interface KeptProps {
  */
 export function Kept({
   entry: { path, Screen },
+  loaded,
   search,
   shown,
   setOverlays,
 }: KeptProps): ReactNode {
+  // Decided once per mount, so a screen never switches between the two forms and loses its state.
+  const [Loaded] = useState(() => loaded);
   return (
     <MapOverlayContext
       value={(overlay: MapOverlay) => setOverlays((now) => ({ ...now, [path]: overlay }))}
     >
       <Activity mode={shown ? "visible" : "hidden"}>
-        <Screen search={search} />
+        {Loaded === null ? (
+          <Screen search={search} />
+        ) : (
+          <Arrival>
+            <Loaded search={search} />
+          </Arrival>
+        )}
       </Activity>
     </MapOverlayContext>
   );

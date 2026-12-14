@@ -49,7 +49,7 @@ export default defineConfig({
     // %SITE_ORIGIN% in index.html becomes the one origin constant (METRO-122).
     siteOriginPlugin(),
     react(),
-    // planning#207: the lazy route table downloads beside the entry, not after it.
+    // planning#207, planning#244: the lazy route table and the home screen download beside the entry, not after it.
     routeTablePreloadPlugin(),
     babel({ presets: [reactCompilerPreset(compilerGate.options)] }),
     compilerGate.plugin,
