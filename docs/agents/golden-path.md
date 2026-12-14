@@ -23,7 +23,7 @@ Read when: starting a new feature, slice, adapter or screen. Copy the reference 
 - Maps containment (`maps-library-only-in-maps-adapter` and `scripts/gates/google-containment.test.ts`): see [architecture](architecture.md). Fix the import, not the rule.
 - `apps/web/src/headers.test.ts` and `e2e/headers.e2e.ts`: the enforced header, its exact hosts, and a blocked image that must log a console error and fail the fixture.
 - `e2e/fixtures.ts`: console errors and axe violations fail every journey. `e2e/nearest-station.e2e.ts`: no coordinate in any `/api/*` request, one Essentials fetch, one route.
-- Vitest per-file 100% thresholds ([testing](testing.md)).
+- Vitest per-file coverage thresholds ([testing](testing.md)).
 
 ## Read more
 

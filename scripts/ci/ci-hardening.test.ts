@@ -10,13 +10,15 @@ import {
   checkoutCredentialViolations,
   checksWriteViolations,
   concurrencyViolations,
-  conjunction,
   credentialedCacheViolations,
   credentialedMiseRetryViolations,
   isCredentialed,
+  permissionViolations,
   PULL_REQUEST_EVENT_TERM,
   SAME_REPOSITORY_TERM,
+  secretViolations,
   toParsedWorkflow,
+  uncredentialedMiseCacheViolations,
 } from "./workflow-policy";
 
 /** Parses every workflow file in a directory, so a new workflow is covered without a fixed list. */
@@ -190,15 +192,6 @@ test("METRO-47 every credentialed pull request job excludes every bot by actor, 
   expect(botExclusionViolations(real)).toEqual([]);
 });
 
-test("METRO-47 the preview job's condition is an AND of the required terms with no OR", () => {
-  const terms = conjunction(find("quality.yml").jobs["preview"]?.["if"]);
-  for (const term of [PULL_REQUEST_EVENT_TERM, SAME_REPOSITORY_TERM, ...BOT_TERMS])
-    expect(terms?.includes(term), term).toBe(true);
-  const cleanup = conjunction(find("preview-cleanup.yml").jobs["cleanup"]?.["if"]);
-  for (const term of [SAME_REPOSITORY_TERM, ...BOT_TERMS])
-    expect(cleanup?.includes(term), term).toBe(true);
-});
-
 test("METRO-47 the bot rule accepts the full conjunction on a workflow with other triggers", () => {
   const parsed = fixture(conditionWith(FULL_TERMS), {
     on: "  pull_request:\n  push:\n",
@@ -283,20 +276,6 @@ ${DEPLOY_JOB}`);
   expect(concurrencyViolations([parsed])).toEqual([
     "fixture.yml job one: credentialed work must never cancel in progress",
   ]);
-});
-
-test("METRO-59 deploy and token-check workflows never cancel in progress", () => {
-  for (const name of ["production-deploy.yml", "cloudflare-token-check.yml"])
-    expect(find(name).doc["concurrency"]).toMatchObject({ "cancel-in-progress": false });
-});
-
-test("METRO-59 the preview job and the cleanup job keep cancel-in-progress exactly false", () => {
-  expect(find("quality.yml").jobs["preview"]?.["concurrency"]).toMatchObject({
-    "cancel-in-progress": false,
-  });
-  expect(find("preview-cleanup.yml").jobs["cleanup"]?.["concurrency"]).toMatchObject({
-    "cancel-in-progress": false,
-  });
 });
 
 // METRO-99: the METRO-97 retry rule holds for every credentialed job that installs mise, in every workflow.
@@ -661,4 +640,271 @@ test("planning#211 a uses step, a checkout, a non-gh step or a reusable workflow
       }),
     ).toEqual([`reviewer-record.yml/${id}: has no steps`]);
   }
+});
+
+// planning#214: secrets and github.token are read only by the listed steps, and each job has only its listed environment.
+test("planning#214 every secret read in every workflow is a listed step reading a listed name", () => {
+  expect(secretViolations(real, readAction)).toEqual([]);
+});
+
+/** Secret violations of a deep copy of one real workflow after `change`. */
+function secretMutated(file: string, change: (workflow: ReturnType<typeof find>) => void) {
+  const copy = structuredClone(find(file));
+  change(copy);
+  return secretViolations([copy], readAction);
+}
+
+/** The build step of a workflow's `build` job. */
+function build(workflow: ReturnType<typeof find>): Record<string, unknown> {
+  return pick(stepList(workflow, "build"), "Build the application");
+}
+
+/** Permission violations of a deep copy of one real workflow after `change`. */
+function permissionMutated(file: string, change: (workflow: ReturnType<typeof find>) => void) {
+  const copy = structuredClone(find(file));
+  change(copy);
+  return permissionViolations([copy]);
+}
+
+test("planning#214 a secret in an unlisted step, run, if, job or workflow env, or a dynamic read fails", () => {
+  const token = "${{ secrets.CLOUDFLARE_API_TOKEN }}";
+  expect(
+    secretMutated("quality.yml", (workflow) => (build(workflow)["env"] = { TOKEN: token })),
+  ).toEqual(["quality.yml/build/Build the application: may not read CLOUDFLARE_API_TOKEN"]);
+  expect(
+    secretMutated("quality.yml", (workflow) => (build(workflow)["run"] = `echo ${token}`)),
+  ).toEqual([
+    "quality.yml/build/Build the application: reads a secret outside env or with",
+    "quality.yml/build/Build the application: may not read CLOUDFLARE_API_TOKEN",
+  ]);
+  expect(
+    secretMutated(
+      "quality.yml",
+      (workflow) => (build(workflow)["env"] = { ALL: "${{ toJSON(secrets) }}" }),
+    ),
+  ).toEqual(["quality.yml/build/Build the application: may not read secrets"]);
+  expect(
+    secretMutated("quality.yml", (workflow) => {
+      const step = pick(stepList(workflow, "preview"), "Build the preview environment");
+      step["env"] = { ...(isRecord(step["env"]) ? step["env"] : {}), TOKEN: token };
+    }),
+  ).toEqual([
+    "quality.yml/preview/Build the preview environment: may not read CLOUDFLARE_API_TOKEN",
+  ]);
+  expect(
+    secretMutated("quality.yml", (workflow) => {
+      const job = workflow.jobs["preview"] ?? {};
+      job["env"] = { TOKEN: token };
+    }),
+  ).toEqual(["quality.yml/preview: reads a secret at job level"]);
+  expect(
+    secretMutated("quality.yml", (workflow) => (workflow.doc["env"] = { TOKEN: token })),
+  ).toEqual(["quality.yml: reads a secret at workflow level"]);
+  expect(
+    secretMutated("quality.yml", (workflow) => {
+      const job = workflow.jobs["checks"] ?? {};
+      job["secrets"] = "inherit";
+    }),
+  ).toEqual(["quality.yml/checks: reads a secret at job level"]);
+  expect(
+    secretMutated("reviewer-record.yml", (workflow) => {
+      const step = stepList(workflow, "evaluate")[0] ?? {};
+      step["with"] = {
+        ...(isRecord(step["with"]) ? step["with"] : {}),
+        token: "${{ github.token }}",
+      };
+    }),
+  ).toEqual(["reviewer-record.yml/evaluate/Check out the repository: may not read github.token"]);
+});
+
+/** A composite action whose one step reads `github.token`. */
+const tokenAction = () => ({
+  runs: {
+    using: "composite",
+    steps: [{ name: "Use", run: "x", env: { T: "${{ github.token }}" } }],
+  },
+});
+
+test("planning#214 format(), bracket access and a composite action cannot hide a secret read", () => {
+  for (const [value, name] of [
+    ["${{ format('{0}', secrets.CLOUDFLARE_API_TOKEN) }}", "CLOUDFLARE_API_TOKEN"],
+    ["${{ secrets['CLOUDFLARE_API_TOKEN'] }}", "CLOUDFLARE_API_TOKEN"],
+    ["${{ github['token'] }}", "github.token"],
+    ["${{ format('{0}', github.token) }}", "github.token"],
+  ] as const)
+    expect(
+      secretMutated("quality.yml", (workflow) => (build(workflow)["env"] = { VALUE: value })),
+      value,
+    ).toEqual([`quality.yml/build/Build the application: may not read ${name}`]);
+  const job = `    steps:
+      - name: Setup
+        uses: ./.github/actions/setup
+`;
+  expect(secretViolations([fixture(job)], tokenAction, {}, {})).toEqual([
+    "fixture.yml/one step Setup (action ./.github/actions/setup) step Use: a local action reads a secret",
+  ]);
+  expect(secretViolations([fixture(job)], () => null, {}, {})).toEqual([
+    "fixture.yml/one step Setup: local action ./.github/actions/setup cannot be read",
+  ]);
+});
+
+test("planning#214 the scan fails closed: case, whole-context reads and string literals cannot hide a read", () => {
+  for (const [value, read] of [
+    ["${{ SECRETS.X }}", "X"],
+    ["${{ toJSON(SECRETS) }}", "secrets"],
+    ["${{ GITHUB.TOKEN }}", "github.token"],
+    ["${{ toJSON(github) }}", "github.token"],
+    ["${{ github }}", "github.token"],
+    ["${{ format('}}', secrets.X) }}", "X"],
+    ['${{ secrets["X"] }}', "secrets"],
+  ] as const)
+    expect(
+      secretMutated("quality.yml", (workflow) => (build(workflow)["env"] = { VALUE: value })),
+      value,
+    ).toEqual([`quality.yml/build/Build the application: may not read ${read}`]);
+  // Plain github properties are not reads.
+  expect(
+    secretMutated(
+      "quality.yml",
+      (workflow) =>
+        (build(workflow)["env"] = { SHA: "${{ github.sha }}", REF: "${{ github.event.ref }}" }),
+    ),
+  ).toEqual([]);
+});
+
+test("planning#214 a listed step that stops reading one of its names is stale", () => {
+  expect(
+    secretViolations(
+      [
+        fixture(
+          "    steps:\n      - name: Read\n        run: echo\n        env:\n          A: ${{ secrets.A }}\n",
+        ),
+      ],
+      readAction,
+      { "fixture.yml/one/Read": ["A", "B"] },
+      {},
+    ),
+  ).toEqual(["fixture.yml/one/Read: no longer reads B"]);
+});
+
+/** Two local actions that call each other; the second reads `github.token` in a step and secrets in an input default. */
+function cyclicAction(path: string): unknown {
+  if (path === "./a")
+    return { runs: { using: "composite", steps: [{ name: "Call b", uses: "./b" }] } };
+  return {
+    inputs: { token: { default: "${{ secrets.X }}" } },
+    runs: {
+      using: "composite",
+      steps: [
+        { name: "Use", run: "x", env: { T: "${{ github.token }}" } },
+        { name: "Call a", uses: "./a" },
+      ],
+    },
+  };
+}
+
+test("planning#214 nested composite actions are scanned, input defaults included, and a cycle ends", () => {
+  const job = "    steps:\n      - name: Setup\n        uses: ./a\n";
+  const b = "fixture.yml/one step Setup (action ./a) step Call b (action ./b)";
+  expect(secretViolations([fixture(job)], cyclicAction, {}, {})).toEqual([
+    `${b}: an input default reads a secret`,
+    `${b} step Use: a local action reads a secret`,
+  ]);
+});
+
+test("planning#214 a reading step needs a unique name, and a stale SECRET_STEPS entry fails", () => {
+  const reads = `    steps:
+      - run: echo
+        env:
+          T: \${{ secrets.X }}
+      - name: Twice
+        run: echo
+        env:
+          T: \${{ secrets.X }}
+      - name: Twice
+        run: echo
+        env:
+          T: \${{ secrets.X }}
+`;
+  expect(
+    secretViolations([fixture(reads)], readAction, { "fixture.yml/one/Twice": ["X"] }, {}),
+  ).toEqual([
+    "fixture.yml/one: a step that reads a secret has no name",
+    "fixture.yml/one/undefined: may not read X",
+    "fixture.yml/one/Twice: two steps that read a secret share this name",
+  ]);
+  expect(
+    secretMutated("quality.yml", (workflow) => {
+      const step = pick(stepList(workflow, "preview"), "Count deployments");
+      delete step["env"];
+    }),
+  ).toEqual([
+    "quality.yml/preview/Count deployments: listed in SECRET_STEPS but no such step reads a secret",
+  ]);
+});
+
+test("planning#214 a job may use only its listed GitHub environment", () => {
+  expect(
+    secretMutated("quality.yml", (workflow) => {
+      const job = workflow.jobs["checks"] ?? {};
+      job["environment"] = "production";
+    }),
+  ).toEqual(["quality.yml/checks: environment production is not undefined"]);
+  expect(
+    secretMutated("quality.yml", (workflow) => {
+      const job = workflow.jobs["preview"] ?? {};
+      job["environment"] = { name: "production" };
+    }),
+  ).toEqual(["quality.yml/preview: environment production is not preview"]);
+});
+
+test("planning#214 workflow permissions are {} and only listed jobs hold a write scope", () => {
+  expect(permissionViolations(real)).toEqual([]);
+  expect(
+    permissionMutated("production-deploy.yml", (workflow) => {
+      const job = workflow.jobs["deploy"] ?? {};
+      job["permissions"] = { contents: "write" };
+    }),
+  ).toEqual(["production-deploy.yml/deploy: contents: write is not allowed"]);
+  expect(
+    permissionMutated("codeql.yml", (workflow) => {
+      const job = workflow.jobs["analyze"] ?? {};
+      job["permissions"] = { contents: "read", "security-events": "write", actions: "write" };
+    }),
+  ).toEqual(["codeql.yml/analyze: actions: write is not allowed"]);
+  expect(
+    permissionMutated("uptime-probe.yml", (workflow) => {
+      const job = workflow.jobs["probe"] ?? {};
+      job["permissions"] = "write-all";
+    }),
+  ).toEqual(["uptime-probe.yml/probe: permissions must be a mapping"]);
+  expect(
+    permissionMutated(
+      "uptime-probe.yml",
+      (workflow) => (workflow.doc["permissions"] = { contents: "read" }),
+    ),
+  ).toEqual(["uptime-probe.yml: workflow permissions must be {}"]);
+  // Read scopes are listed per job too: the deploy and token-check jobs may not read pull requests or issues.
+  for (const [file, id] of [
+    ["production-deploy.yml", "deploy"],
+    ["cloudflare-token-check.yml", "check"],
+  ] as const)
+    for (const scope of ["pull-requests", "issues"])
+      expect(
+        permissionMutated(file, (workflow) => {
+          const job = workflow.jobs[id] ?? {};
+          job["permissions"] = { contents: "read", [scope]: "read" };
+        }),
+      ).toEqual([`${file}/${id}: ${scope}: read is not allowed`]);
+});
+
+test("METRO-97 every uncredentialed job in every workflow keeps mise-action's cache on", () => {
+  expect(uncredentialedMiseCacheViolations(real)).toEqual([]);
+  const copy = structuredClone(find("uptime-probe.yml"));
+  const mise = stepList(copy, "probe").find((step) =>
+    String(step["uses"]).startsWith("jdx/mise-action@"),
+  );
+  if (mise === undefined) throw new Error("no mise step");
+  mise["with"] = { ...(isRecord(mise["with"]) ? mise["with"] : {}), cache: false };
+  expect(uncredentialedMiseCacheViolations([copy])).toHaveLength(1);
 });
