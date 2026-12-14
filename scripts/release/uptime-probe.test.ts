@@ -176,6 +176,7 @@ test("METRO-44 the expected headers equal the files that set them", () => {
 test("METRO-44 fixture: every page and API failure mode fails with its own mode", async () => {
   const cases: [FailureMode, { page?: Route; api?: Route }][] = [
     ["page-status", { page: () => page({}, 500) }],
+    ["page-status", { page: () => page({}, 204) }],
     ["page-content-type", { page: () => page({ "content-type": "application/json" }) }],
     ["page-headers", { page: () => page({ "content-security-policy": "" }) }],
     ["page-headers", { page: withoutNosniff }],
