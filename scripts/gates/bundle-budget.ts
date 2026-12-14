@@ -107,10 +107,13 @@ const PALETTE_ROOTS: readonly RegExp[] = [
  * Line (planning#192, CTO ruling): total lazy 188,231 / 67,481 at 8133efd; 195,617 / 71,072 with the screen and the
  * shell's arrival-focus fix for overlapping route loads with its bounded stylesheet wait (planning#192 review); the
  * raw fits 196,500, which stays; the gzip ceiling is the measured value rounded up to the next hundred, 71,100.
- * Command palette (planning#195, CTO ruling): total lazy 194,985 / 70,673 at 05edde5; 214,478 / 77,833 with the
- * palette's trigger and dialog; the ceiling is the measured value rounded up to the next hundred, 214,500 / 77,900.
+ * Scrubber and fare map (planning#191, CTO ruling): total lazy 195,617 / 71,072 at fa3b4c4; 213,569 / 76,563 with
+ * them and their review fixes; both are over, so both ceilings are the measured values rounded up to the next
+ * hundred, 213,600 / 76,600.
+ * Command palette (planning#195, CTO ruling): total lazy 212,305 / 76,181 at 58bb540; 231,799 / 83,323 with the
+ * palette's trigger and dialog; the ceiling is the measured value rounded up to the next hundred, 231,800 / 83,400.
  */
-export const TOTAL_LAZY_CEILING = { raw: 214_500, gzip: 77_900 } as const;
+export const TOTAL_LAZY_CEILING = { raw: 231_800, gzip: 83_400 } as const;
 
 /**
  * Lazy roots that are not screens, by manifest key: the reveal helper, the Maps adapter chunk (its loader and

@@ -185,8 +185,9 @@ html.vt-theme *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     animation-delay: 0ms !important;
-    transition-duration: 0.01ms !important;
-    transition-delay: 0ms !important;
+    /* No transition at all: a clamped duration would leave every element the default `transition-property: all`,
+       so any change (a map pin's fill, a tick's opacity) would still start a transition (planning#191). */
+    transition: none !important;
     scroll-behavior: auto !important;
   }
   ::view-transition-group(*),
