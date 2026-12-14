@@ -25,7 +25,11 @@ const SKIP_GUARD = "${{ needs.changes.outputs.docs_only != 'true' }}";
 test("METRO-62 the changes job is read-only, outputs docs_only and runs only the repo script", () => {
   const changes = job("changes");
   expect(changes["permissions"]).toEqual({ contents: "read" });
-  expect(changes["outputs"]).toEqual({ docs_only: "${{ steps.docs.outputs.docs_only }}" });
+  // planning#212: and `web`, which decides whether a pull request runs the Firefox, WebKit and mobile matrices.
+  expect(changes["outputs"]).toEqual({
+    docs_only: "${{ steps.docs.outputs.docs_only }}",
+    web: "${{ steps.docs.outputs.web }}",
+  });
   expect(changes["if"]).toBeUndefined();
   const steps = stepsOf(changes);
   const run = steps.filter((step) => step["run"] !== undefined).map((step) => step["run"]);

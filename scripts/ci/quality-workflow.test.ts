@@ -4,6 +4,7 @@ import { isRecord } from "../lib/guards";
 import { INSTALL_BUDGET_SECONDS } from "./install-playwright";
 import {
   BROWSER_TIER_IF,
+  WEB_OUTPUT,
   browserInstallTimeoutViolations,
   browserTierViolations,
   credentialedCacheViolations,
@@ -130,10 +131,137 @@ test("METRO-90 Quality gates waits for the parallel smoke job; the preview waits
   expect(job(quality, "build")["if"]).toBe("${{ needs.changes.outputs.docs_only != 'true' }}");
 });
 
+/** Evaluates a job `if` (a `${{ }}` expression over the three values it reads) the way Actions would for these cases. */
+function runsWith(condition: string, event: string, docsOnly: string, web: string): boolean {
+  const values: Record<string, string> = {
+    "github.event_name": event,
+    "needs.changes.outputs.docs_only": docsOnly,
+    "needs.changes.outputs.web": web,
+  };
+  const tokens = [
+    ...condition
+      .replaceAll(/^\$\{\{\s*|\s*\}\}$/gu, "")
+      .matchAll(/\|\||&&|==|!=|\(|\)|'[^']*'|[\w.]+/gu),
+  ].map((match) => match[0]);
+  let at = 0;
+  const next = (): string => {
+    const token = tokens[at++];
+    if (token === undefined) throw new Error(`Unexpected end of ${condition}`);
+    return token;
+  };
+  const operand = (token: string): string => {
+    if (token.startsWith("'")) return token.slice(1, -1);
+    const value = values[token];
+    if (value === undefined && token !== "true" && token !== "false")
+      throw new Error(`Unknown name ${token} in ${condition}`);
+    return value ?? token;
+  };
+  // Grammar: or := and ("||" and)*, and := atom ("&&" atom)*, atom := "(" or ")" | operand (("==" | "!=") operand)?
+  const atom = (): boolean => {
+    const token = next();
+    if (token === "(") {
+      const inner = or();
+      if (next() !== ")") throw new Error(`Missing ) in ${condition}`);
+      return inner;
+    }
+    const left = operand(token);
+    const operator = tokens[at];
+    if (operator !== "==" && operator !== "!=") return left === "true";
+    at++;
+    return (left === operand(next())) === (operator === "==");
+  };
+  const and = (): boolean => {
+    let result = atom();
+    while (tokens[at] === "&&") {
+      at++;
+      result = atom() && result;
+    }
+    return result;
+  };
+  const or = (): boolean => {
+    let result = and();
+    while (tokens[at] === "||") {
+      at++;
+      result = and() || result;
+    }
+    return result;
+  };
+  const result = or();
+  if (at !== tokens.length) throw new Error(`Unparsed tokens in ${condition}`);
+  return result;
+}
+
+/** True when the condition would skip the browser matrix for a pull request that touches the web app. */
+function skipsWebPullRequest(condition: string): boolean {
+  return !runsWith(condition, "pull_request", "false", "true");
+}
+
+test("planning#212 smoke runs on a web pull request, on push and on dispatch, and skips the rest of the pull requests", () => {
+  const condition = String(job(quality, "smoke")["if"]);
+  expect(runsWith(condition, "pull_request", "false", "true")).toBe(true);
+  expect(runsWith(condition, "push", "false", "true")).toBe(true);
+  expect(runsWith(condition, "workflow_dispatch", "false", "true")).toBe(true);
+  // A scripts-only pull request and a docs-only pull request run Chromium only.
+  expect(runsWith(condition, "pull_request", "false", "false")).toBe(false);
+  expect(runsWith(condition, "pull_request", "true", "false")).toBe(false);
+  // A web pull request cannot skip it, and a missing `web` output does not run it (the gate then fails it).
+  expect(skipsWebPullRequest(condition)).toBe(false);
+  expect(runsWith(condition, "pull_request", "false", "")).toBe(false);
+});
+
+test("planning#212 policy mutations: a web pull request that could skip a browser matrix is flagged", () => {
+  const where = "quality.yml:";
+  const shape = `${where} job smoke must have if: ${BROWSER_TIER_IF}`;
+  // Each of these lets a pull request that touches the web app skip the matrix.
+  const unsafe = [
+    // planning#203's rule: no browser matrix on any pull request.
+    "${{ needs.changes.outputs.docs_only != 'true' && github.event_name != 'pull_request' }}",
+    // the web test inverted, or a different value.
+    "${{ needs.changes.outputs.docs_only != 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.web == 'false') }}",
+    "${{ needs.changes.outputs.docs_only != 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.docs_only == 'true') }}",
+    "${{ needs.changes.outputs.docs_only != 'true' && (github.event_name != 'pull_request' && needs.changes.outputs.web == 'false') }}",
+    // never on a pull request, or never at all.
+    "${{ needs.changes.outputs.docs_only != 'true' && github.event_name == 'push' }}",
+    "${{ false }}",
+  ];
+  for (const condition of unsafe) {
+    expect(skipsWebPullRequest(condition), condition).toBe(true);
+    const copy = cloneQuality();
+    job(copy, "smoke")["if"] = condition;
+    expect(browserTierViolations(copy), condition).toEqual([shape]);
+  }
+  // Looser or reworded conditions that still run for a web pull request are flagged too: the policy is exact.
+  for (const condition of [
+    "${{ needs.changes.outputs.docs_only != 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.web != 'false') }}",
+    "${{ github.event_name != 'pull_request' || needs.changes.outputs.web == 'true' }}",
+    "${{ needs.changes.outputs.docs_only != 'true' }}",
+  ]) {
+    const copy = cloneQuality();
+    job(copy, "smoke")["if"] = condition;
+    expect(browserTierViolations(copy), condition).toEqual([shape]);
+  }
+  // The `changes` job loses the `web` output, or maps it from the wrong place.
+  const missing = `${where} job changes must output web: ${WEB_OUTPUT}`;
+  for (const outputs of [
+    { docs_only: "${{ steps.docs.outputs.docs_only }}" },
+    { docs_only: "${{ steps.docs.outputs.docs_only }}", web: "true" },
+    {
+      docs_only: "${{ steps.docs.outputs.docs_only }}",
+      web: "${{ steps.docs.outputs.docs_only }}",
+    },
+    undefined,
+  ]) {
+    const copy = cloneQuality();
+    if (outputs === undefined) delete job(copy, "changes")["outputs"];
+    else job(copy, "changes")["outputs"] = outputs;
+    expect(browserTierViolations(copy), JSON.stringify(outputs)).toEqual([missing]);
+  }
+});
+
 test("planning#203 pull requests run Chromium only; every browser runs on push and manual dispatch", () => {
   expect(browserTierViolations(quality)).toEqual([]);
   expect(BROWSER_TIER_IF).toBe(
-    "${{ needs.changes.outputs.docs_only != 'true' && github.event_name != 'pull_request' }}",
+    "${{ needs.changes.outputs.docs_only != 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.web == 'true') }}",
   );
   const on = quality.doc["on"];
   expect(isRecord(on) ? Object.keys(on) : on).toEqual([

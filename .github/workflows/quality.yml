@@ -7,7 +7,7 @@ on:
     # Quality gates run for cutover:preflight to read (ADR-0008 item 8). Remove it then, not before.
     branches: [feature/metro-rebuild, main]
   # planning#203: pull requests run the Chromium shards only; push and a manual run also run Firefox, WebKit and the
-  # mobile viewport (job `smoke`). `Quality gates` fails a manual run on any ref but the two integration branches
+  # mobile viewport (job `smoke`), as does a pull request that touches the web app (planning#212). `Quality gates` fails a manual run on any ref but the two integration branches
   # (scripts/ci/ci-results.ts), so a dispatch cannot put a green gate on a pull request commit.
   workflow_dispatch:
 permissions: {}
@@ -33,6 +33,9 @@ jobs:
       contents: read
     outputs:
       docs_only: ${{ steps.docs.outputs.docs_only }}
+      # planning#212: "false" only for a pull request that touches none of apps/web, e2e, packages, the Playwright
+      # config or the root dependency files; push, dispatch and any doubt give "true" (scripts/ci/changed-files.ts).
+      web: ${{ steps.docs.outputs.web }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -96,6 +99,7 @@ jobs:
     # planning#183: each shard runs one Playwright worker (playwright.config.ts), so the counts were raised to keep the
     # wall time: Chromium 4, Firefox 4, WebKit 6, mobile 3 (17 browser jobs; with Checks and Security 19 run at once).
     # planning#203: a pull request runs only this Chromium job (4 shards); the other 13 run on push and workflow_dispatch.
+    # planning#212: and on a pull request that touches apps/web, e2e, packages, the Playwright config or the dependencies.
     needs: [changes]
     if: ${{ needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
@@ -198,9 +202,11 @@ jobs:
   smoke:
     name: Smoke ${{ matrix.project }} ${{ matrix.shard }}
     needs: [changes]
-    # planning#203: not on pull requests, which run only the Chromium job above. `Quality gates` accepts that skip on a
-    # pull request only (scripts/ci/ci-results.ts); on push and workflow_dispatch a skipped or failed job fails it.
-    if: ${{ needs.changes.outputs.docs_only != 'true' && github.event_name != 'pull_request' }}
+    # planning#203, planning#212: a pull request runs only the Chromium job above, unless it touches the web app, e2e
+    # or web dependencies (`web` is "true"): then this matrix runs too. `Quality gates` accepts a skip on a pull request
+    # only when `web` is exactly "false" (scripts/ci/ci-results.ts); on push and workflow_dispatch a skipped or failed
+    # job fails it.
+    if: ${{ needs.changes.outputs.docs_only != 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.web == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
