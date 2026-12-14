@@ -15,7 +15,7 @@ Read 2026-11-04. The sources support the rules named; they are not the repositor
 
 ## Maps live check recorded runs
 
-Moved from `docs/agents/maps-live-check-runbook-results.md`.
+Moved from `docs/runbooks/maps-live-check-runbook-results.md`.
 
 ### font-src
 
@@ -42,7 +42,7 @@ For the next run, the three report lines above still print and read the same way
 
 ## GitHub settings live output 2026-11-05
 
-Moved from `docs/agents/github-settings.md`.
+Moved from `docs/runbooks/github-settings.md`.
 
 Live output on 2026-11-05, before the owner steps and before METRO-175 (default setup was expected `configured` then, alerts were `INFO`; all six `FAIL` lines are expected until the owner acts; the two secret scanning lines are paraphrased because the verbatim `key=value` text trips the Gitleaks generic-api-key rule):
 

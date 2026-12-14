@@ -22,5 +22,5 @@ Read when: adding or reading logs, traces or request signals, changing Workers L
 
 ## Read more
 
-- [Uptime runbook](uptime-runbook.md): the scheduled probe, the availability SLO and triage from a failed run to its `requestId`.
+- [Uptime runbook](../runbooks/uptime-runbook.md): the scheduled probe, the availability SLO and triage from a failed run to its `requestId`.
 - [Specification quality-gates](../specifications/quality-gates.md), [ADR-0006](../adr/0006-cloudflare-preview.md).

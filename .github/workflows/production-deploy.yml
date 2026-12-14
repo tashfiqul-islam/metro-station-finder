@@ -1,7 +1,7 @@
 name: Production deploy
 # Inert until the owner creates the `production` environment (required reviewer, tag and branch policy,
 # secrets) and sets the repository variables PRODUCTION_DEPLOY_ENABLED=true and PRODUCTION_URL. See
-# docs/agents/deploy-runbook.md and docs/adr/0012-production-deploy.md. The first trigger is a pushed
+# docs/runbooks/deploy-runbook.md and docs/adr/0012-production-deploy.md. The first trigger is a pushed
 # stable `v*` tag; the branch `main` can be dispatched by hand (cutover runbook step 4.1).
 on:
   push:

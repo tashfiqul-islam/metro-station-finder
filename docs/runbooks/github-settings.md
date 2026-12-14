@@ -44,7 +44,7 @@ The vulnerability alerts "enabled" path (HTTP 204, empty body) was not observed 
 3. Advanced Security: keep code scanning "default setup" off (done 2026-12-13, METRO-175). Code scanning is the advanced setup in `.github/workflows/codeql.yml` (`javascript-typescript` and `actions`, no build); it starts once that workflow is on the branch. Do not apply GitHub's suggested template from the web UI: it targets `master` and pins by tag.
 4. Advanced Security: enable private vulnerability reporting (see [SECURITY.md](../../SECURITY.md)).
 5. General, Releases: enable immutable releases, after reading the interaction below.
-6. Enable Dependabot alerts (required by the manifest since METRO-175: `gh api -X PUT repos/tashfiqul-islam/metro-station-finder/vulnerability-alerts`); Dependabot security updates stay optional (the dependency graph must be enabled for [dependency review](quality-gates.md); it is on for this public repository, Repo-verified 2026-11-05 by the independent reviewer: the SBOM endpoint returned 621 packages; the script does not read it).
+6. Enable Dependabot alerts (required by the manifest since METRO-175: `gh api -X PUT repos/tashfiqul-islam/metro-station-finder/vulnerability-alerts`); Dependabot security updates stay optional (the dependency graph must be enabled for [dependency review](../agents/quality-gates.md); it is on for this public repository, Repo-verified 2026-11-05 by the independent reviewer: the SBOM endpoint returned 621 packages; the script does not read it).
 7. Run the check above and confirm no `FAIL`.
 
 ## Immutable releases and the release flow
@@ -55,7 +55,7 @@ Finding, by reading [ADR-0027](../adr/0027-github-native-releases.md) and `produ
 
 - No conflict with the release flow: the owner pushes the tag first (which runs `production-deploy.yml`), then creates a draft with `gh release create --verify-tag` and publishes it, so the tag already exists and is locked only at publication. Notes and title stay editable. No workflow uploads assets, so the locked-assets rule changes nothing today.
 - Conflict 1, rehearsal: the cutover runbook's optional rehearsal with a deletable throwaway tag (`v0.0.0-cutover-test`) is impossible once immutable releases are on. The preflight already reports this (`immutable-releases` is `INFO`, "do not rehearse with a tag"); the rehearsal must be done before enabling the setting or skipped.
-- Conflict 2, retraction: [maintenance](maintenance.md) says to retract by deleting or unpublishing the GitHub release. With immutability on, a published `vX.Y.Z` cannot be retried under the same name after deletion. A bad release needs a new version (a patch tag). Unverified: whether GitHub allows converting a published immutable release back to a draft; do not rely on "unpublish".
+- Conflict 2, retraction: [maintenance](../agents/maintenance.md) says to retract by deleting or unpublishing the GitHub release. With immutability on, a published `vX.Y.Z` cannot be retried under the same name after deletion. A bad release needs a new version (a patch tag). Unverified: whether GitHub allows converting a published immutable release back to a draft; do not rely on "unpublish".
 - A wrong tag or wrong target commit cannot be fixed after publish: check the draft's target before publishing.
 
 The setting is the owner's decision; this document records the effect and does not choose for the owner.
