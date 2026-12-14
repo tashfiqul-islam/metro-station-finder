@@ -17,7 +17,7 @@ Context7-verified (Lighthouse `docs/throttling.md`, read 2026-12-15): request-le
 - The built app (`vite build` with the smoke key) on `vite preview`, opened at `/` in Chromium (Playwright 1.66.0).
 - Each load is cold: a new context, service workers blocked, Pixel 7 viewport (412 px). Throttling: `Network.emulateNetworkConditions` and `Emulation.setCPUThrottlingRate` with the preset above, for the page's whole life.
 - LCP is the last `largest-contentful-paint` entry once the page has been quiet for 500 ms. CLS is the web.dev session-window score of the same load. Each figure is the median of 7 loads.
-- `vite preview` sends JS and CSS uncompressed. The Cloudflare edge compresses for a browser that accepts it (Context7-verified, Workers docs), so loads go through `e2e/gzip-proxy.ts`, which gzip-encodes text responses.
+- `vite preview` sends JS and CSS uncompressed. The Cloudflare edge compresses for a browser that accepts it (Context7-verified, Workers docs), so loads go through `scripts/smoke/gzip-proxy.ts`, which gzip-encodes text responses.
 - `vite preview` speaks HTTP/1.1 with six connections per host. The edge speaks HTTP/2 or HTTP/3. With 562.5 ms per request and about 28 requests, the local figure includes several serial rounds that the edge does not have.
 
 ### Where the time went at a185df4 (breakdown at 150 ms, one traced load; the waves are the same on the DevTools preset, each wave about 412 ms dearer)

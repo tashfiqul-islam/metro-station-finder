@@ -1,6 +1,7 @@
 import { devices, type Page } from "@playwright/test";
 
 import { isRecord } from "../scripts/lib/guards";
+import { startGzipProxy } from "../scripts/smoke/gzip-proxy";
 import {
   SLOW_4G,
   THROTTLED_RUNS,
@@ -15,7 +16,6 @@ import {
   type VitalsMeasurement,
 } from "../scripts/smoke/vitals-lab";
 import { expect, test } from "./fixtures";
-import { startGzipProxy } from "./gzip-proxy";
 import { installMapsStub, workerMayControl } from "./maps-stub";
 
 /**
@@ -213,7 +213,7 @@ async function throttle(page: Page): Promise<void> {
  * planning#244 (ADR-0036): a regression tripwire on Lighthouse's DevTools Slow 4G preset. The 2,500 ms target is not met on
  * it yet, so the check fails above THROTTLED_TRIPWIRE_MS (the measured median plus 10 percent), and on any load with CLS
  * above 0.1. Each load is a cold first visit on a phone: a new context (empty cache, no service worker), the Pixel 7
- * viewport (412 px wide), Slow 4G network and CPU throttling, and the app served gzip-encoded as the edge serves it (`e2e/gzip-proxy.ts`). LCP is collected and
+ * viewport (412 px wide), Slow 4G network and CPU throttling, and the app served gzip-encoded as the edge serves it (`scripts/smoke/gzip-proxy.ts`). LCP is collected and
  * settled exactly as above. The verdict is the median of THROTTLED_RUNS loads (`scripts/smoke/vitals-lab.ts`).
  */
 test.describe("throttled LCP on Slow 4G (planning#244)", () => {
