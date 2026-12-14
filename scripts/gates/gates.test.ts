@@ -233,7 +233,7 @@ test("bundle gate: a lazy screen over its gzip limit fails on the screen limit a
 test("bundle gate: a deferred shell chunk over its limit fails on that limit alone", () =>
   fixture(async (root) => {
     await writeFile(join(root, "entry.js"), "x".repeat(1000));
-    // Random bytes barely compress: over the deferred shell gzip limit (15,500 since planning#197).
+    // Random bytes barely compress: over the deferred shell gzip limit (15,400 since planning#197).
     await writeFile(join(root, "reveal.js"), randomBytes(16_000));
     await writeManifest(root, "entry.js", { "src/theme/reveal.ts": "reveal.js" });
     const result = runBundle(root);
@@ -245,11 +245,11 @@ test("bundle gate: a deferred shell chunk over its limit fails on that limit alo
 test("bundle gate: lazy buckets each within their limits but one byte over the total lazy ceiling fail on the ceiling alone", () =>
   fixture(async (root) => {
     await writeFile(join(root, "entry.js"), "x".repeat(1000));
-    // 107,000 + 28,000 + 20,901 + 21,700 + 27,100 = 204,701 raw: Nearby, Settings, the deferred shell, Route and fare
+    // 107,000 + 28,000 + 12,701 + 21,700 + 27,100 = 196,501 raw: Nearby, Settings, the deferred shell, Route and fare
     // and Station detail are each under their own limit.
     await writeFile(join(root, "lazy.js"), "y".repeat(107_000));
     await writeFile(join(root, "settings.js"), "s".repeat(28_000));
-    await writeFile(join(root, "reveal.js"), "z".repeat(20_901));
+    await writeFile(join(root, "reveal.js"), "z".repeat(12_701));
     await writeFile(join(root, "fare.js"), "w".repeat(21_700));
     await writeFile(join(root, "station.js"), "v".repeat(27_100));
     await writeManifest(root, "entry.js", {
@@ -261,7 +261,7 @@ test("bundle gate: lazy buckets each within their limits but one byte over the t
     });
     const result = runBundle(root);
     expect(result.stderr.toString().trim()).toBe(
-      "Total lazy ceiling exceeded: 204700 raw / 68300 gzip bytes",
+      "Total lazy ceiling exceeded: 196500 raw / 67400 gzip bytes",
     );
     expect(result.exitCode).not.toBe(0);
   }));
@@ -269,13 +269,13 @@ test("bundle gate: lazy buckets each within their limits but one byte over the t
 test("bundle gate: a map layer chunk over its limit fails on that limit alone (planning#177)", () =>
   fixture(async (root) => {
     await writeFile(join(root, "entry.js"), "x".repeat(1000));
-    await writeFile(join(root, "layer.js"), "m".repeat(32_501));
+    await writeFile(join(root, "layer.js"), "m".repeat(28_401));
     await writeManifest(root, "entry.js", { "src/shell/map/MapLayer.tsx": "layer.js" });
     const result = runBundle(root);
-    expect(result.stdout.toString()).toContain("layer.js: 32501 raw;");
+    expect(result.stdout.toString()).toContain("layer.js: 28401 raw;");
     expect(result.stdout.toString()).toContain("; lazy (map-layer)");
     expect(result.stderr.toString().trim()).toBe(
-      "Map layer limit exceeded: 32500 raw / 12100 gzip bytes",
+      "Map layer limit exceeded: 28400 raw / 10900 gzip bytes",
     );
     expect(result.exitCode).not.toBe(0);
   }));

@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { expect, test } from "vitest";
 
 import { MAP_STYLE_RULES, MissingMapToken, readRootToken, resolveMapStyle } from "./map-style";
@@ -85,4 +88,38 @@ test("planning#197 a minified three-digit token is written out in full, and a no
   expect(roadFill(resolveMapStyle(roadAs("#0B7A84")))).toEqual([{ color: "#0b7a84" }]);
   for (const bad of ["white", "rgb(1 2 3)", "#12345", "#1234567"])
     expect(() => resolveMapStyle(roadAs(bad)), bad).toThrow(MissingMapToken);
+});
+
+/** The declarations of the first rule whose selector starts with `selector`, as name to value. */
+function block(css: string, selector: string): Record<string, string> {
+  const start = css.indexOf(selector);
+  if (start === -1) throw new Error(`no ${selector} block`);
+  const body = css.slice(css.indexOf("{", start) + 1, css.indexOf("}", start));
+  return Object.fromEntries(
+    [...body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/gu)].map((m) => [m[1] ?? "", (m[2] ?? "").trim()]),
+  );
+}
+
+test("planning#197 AC5 the style values come from the shipped tokens, in light and in dark", () => {
+  // Read as files: Vitest does not hand CSS to a test as text.
+  const core = readFileSync(join(import.meta.dirname, "../../styles/tokens.css"), "utf8");
+  const map = readFileSync(join(import.meta.dirname, "../../styles/tokens-map.css"), "utf8");
+  const light = { ...block(core, ":root {"), ...block(map, ":root {") };
+  const dark = {
+    ...light,
+    ...block(core, ':root[data-theme="dark"]'),
+    ...block(map, ':root[data-theme="dark"]'),
+  };
+  for (const tokens of [light, dark]) {
+    const style = resolveMapStyle((name) => tokens[name] ?? "");
+    for (const [index, [, , stylers]] of MAP_STYLE_RULES.entries()) {
+      const want = stylers.flatMap((s) => ("token" in s ? [tokens[s.token]?.toLowerCase()] : []));
+      const got = style[index]?.stylers.flatMap((s) => ("color" in s ? [s.color] : []));
+      expect(got).toEqual(want);
+    }
+  }
+  // The two themes differ, so the style follows the theme.
+  expect(resolveMapStyle((name) => dark[name] ?? "")).not.toEqual(
+    resolveMapStyle((name) => light[name] ?? ""),
+  );
 });

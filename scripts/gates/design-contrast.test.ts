@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import {
+  BASE_MAP_PAIRS,
   PAIRS,
   composite,
   contrastRatio,
@@ -266,3 +267,13 @@ test("withReducedTransparency keeps a literal override and a reference to a miss
   );
   expect(result).toEqual({ "--a": "1", "--b": "none", "--c": "var(--missing)" });
 });
+
+for (const theme of ["light", "dark"] as const) {
+  test(`planning#197 the ${theme} base map labels meet 4.5:1 on every surface the style array draws them on`, () => {
+    const results = evaluatePairs(tokens[theme], BASE_MAP_PAIRS);
+    expect(results).toHaveLength(13);
+    expect(
+      results.filter((result) => !result.pass).map((r) => `${r.use} ${r.ratio.toFixed(2)}`),
+    ).toEqual([]);
+  });
+}

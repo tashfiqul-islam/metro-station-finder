@@ -337,7 +337,12 @@ for (const size of [
       await open(page, size);
       await pick(page, "Karwan Bazar");
       // Google's map element (`.gmap`) writes inline styles through the CSSOM, as the stub does; ours never do.
-      expect(await page.locator(".app__map [style]:not(.gmap *)").count()).toBe(0);
+      // Our own marks svg in Google's pane is still counted (planning#197).
+      expect(
+        await page
+          .locator(".app__map [style]:not(.gmap *), .map__marks[style], .map__marks [style]")
+          .count(),
+      ).toBe(0);
       const results = await axeBuilder(page).analyze();
       expect(results.violations.map((violation) => violation.id)).toEqual([]);
     });

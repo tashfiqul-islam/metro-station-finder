@@ -142,31 +142,31 @@ async function dragMap(page: Page): Promise<void> {
   await page.mouse.up();
 }
 
+/** One request the page started towards Google, with when the test saw it. */
+interface MapsLoad {
+  readonly url: string;
+  readonly at: number;
+}
+
 /**
- * Every request the page starts for Google: the Maps adapter chunk (`maps-*.js`, the first step of any load) and the
- * Maps script, in the order the page starts them.
+ * Every request the page starts towards Google, from the page's start to the end of the test: the Maps adapter chunk
+ * (`maps-*.js`, the first step of any load) and the Maps script. A test notes when its control interaction begins
+ * and checks at its end that nothing arrived before then, so a load that starts late is still caught.
  */
-function watchMapsLoads(page: Page): string[] {
-  const seen: string[] = [];
+function watchMapsLoads(page: Page): MapsLoad[] {
+  const seen: MapsLoad[] = [];
   page.on("request", (request) => {
     const url = request.url();
     if (/\/assets\/maps-[\w-]+\.js$/u.test(url) || url.startsWith("https://maps.googleapis.com/"))
-      seen.push(url);
+      seen.push({ url, at: Date.now() });
   });
   return seen;
 }
 
-/**
- * A known later event: the page fetches a same-origin file now and the test waits for that request. Every request
- * the page had already started (a load an earlier interaction began asks for the adapter chunk in the same task)
- * is recorded before it, so a check made after this sees it.
- */
-async function afterEarlierRequests(page: Page): Promise<void> {
-  const probe = page.waitForRequest(/\/robots\.txt$/u);
-  await page.evaluate(() => {
-    void fetch("/robots.txt");
-  });
-  await probe;
+/** The loads that started before `control`: there must be none. The control itself must have loaded. */
+function expectNoLoadBefore(loads: readonly MapsLoad[], control: number): void {
+  expect(loads.filter((load) => load.at < control).map((load) => load.url)).toEqual([]);
+  expect(loads.length).toBeGreaterThan(0);
 }
 
 test("planning#197 AC2 dragging the schematic on Nearby loads the base map", async ({ page }) => {
@@ -317,14 +317,14 @@ test("planning#197 AC7 offline, nothing loads until an interaction, and going on
   });
   await context.setOffline(false);
   await page.waitForFunction(() => document.documentElement.hasAttribute("data-test-online"));
-  await afterEarlierRequests(page);
-  expect(loads).toEqual([]);
   expect((await stub.calls()).scriptUrls).toEqual([]);
   expect(stub.blocked).toEqual([]);
   await expectSchematic(page);
-  // Control: an interaction online now loads it.
+  // Control: an interaction online now loads it. Every load from the page's start is checked at the end.
+  const control = Date.now();
   await dragMap(page);
   await expectOverlay(page);
+  expectNoLoadBefore(loads, control);
 });
 
 test("planning#197 AC1 a direct visit to /fare and the Fare screen's own actions ask Google nothing; Nearby still loads the map", async ({
@@ -349,15 +349,14 @@ test("planning#197 AC1 a direct visit to /fare and the Fare screen's own actions
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("+");
   await page.getByRole("button", { name: "Show whole line" }).click();
-  // The screen's own content shows the last action landed; a request any of them started is recorded by now.
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await afterEarlierRequests(page);
-  expect(loads).toEqual([]);
   expect((await stub.calls()).scriptUrls).toEqual([]);
   expect(stub.blocked).toEqual([]);
   await expectSchematic(page);
   await expect(gmap(page)).toHaveCount(0);
-  // Control: on Nearby the same drag loads the base map, once.
+  // Control: on Nearby the same drag loads the base map, once. Every load from the page's start is checked at the
+  // end, so one the screen started late is caught too.
+  const control = Date.now();
   await page.getByRole("link", { name: "Nearby" }).click();
   await expect(
     page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
@@ -365,6 +364,7 @@ test("planning#197 AC1 a direct visit to /fare and the Fare screen's own actions
   await dragMap(page);
   await expectOverlay(page);
   expect((await stub.calls()).scriptUrls).toHaveLength(1);
+  expectNoLoadBefore(loads, control);
 });
 
 test("planning#197 AC1 a direct visit to Station detail and its own actions ask Google nothing; Nearby still loads the map", async ({
@@ -387,15 +387,14 @@ test("planning#197 AC1 a direct visit to Station detail and its own actions ask 
   await mapSvg(page).focus();
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("-");
-  // The screen's own content shows the last action landed; a request any of them started is recorded by now.
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await afterEarlierRequests(page);
-  expect(loads).toEqual([]);
   expect((await stub.calls()).scriptUrls).toEqual([]);
   expect(stub.blocked).toEqual([]);
   await expectSchematic(page);
   await expect(gmap(page)).toHaveCount(0);
-  // Control: on Nearby the same drag loads the base map, once.
+  // Control: on Nearby the same drag loads the base map, once. Every load from the page's start is checked at the
+  // end, so one the screen started late is caught too.
+  const control = Date.now();
   await page.getByRole("link", { name: "Nearby" }).click();
   await expect(
     page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
@@ -403,6 +402,7 @@ test("planning#197 AC1 a direct visit to Station detail and its own actions ask 
   await dragMap(page);
   await expectOverlay(page);
   expect((await stub.calls()).scriptUrls).toHaveLength(1);
+  expectNoLoadBefore(loads, control);
 });
 
 test("planning#197 over the base map, Show on map moves focus to the map's keyboard stop", async ({
@@ -467,6 +467,48 @@ for (const width of [390, 1280]) {
     }
   });
 }
+
+test("planning#197 AC8 under reduced motion the map keys move Google's camera at once, never with panBy", async ({
+  page,
+}) => {
+  await emulateMedia(page, { reducedMotion: "reduce" });
+  const stub = await open(page);
+  expect(await mediaMatches(page, "(prefers-reduced-motion: reduce)")).toBe(true);
+  await dragMap(page);
+  await expectOverlay(page);
+  const pin = page.locator(".gmap svg.map__marks circle.map__pin").first();
+  const before = await pin.boundingBox();
+  await mapSvg(page).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect
+    .poll(async () => ((await pin.boundingBox())?.x ?? 0) - (before?.x ?? 0))
+    .toBeCloseTo(-60, 0);
+  expect((await stub.calls()).camera).toEqual(["moveCamera"]);
+});
+
+test("planning#197 AC8 with motion allowed the map keys pan with Google's panBy (the control)", async ({
+  page,
+}) => {
+  const stub = await open(page);
+  await dragMap(page);
+  await expectOverlay(page);
+  await mapSvg(page).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(async () => (await stub.calls()).camera).toEqual(["panBy"]);
+});
+
+test("planning#197 AC8 in forced colours the marks over the base map stay drawn and the map passes axe", async ({
+  page,
+}) => {
+  await emulateMedia(page, { forcedColors: "active" });
+  await open(page);
+  expect(await mediaMatches(page, "(forced-colors: active)")).toBe(true);
+  await dragMap(page);
+  await expectOverlay(page);
+  await expect(page.locator(".gmap svg.map__marks circle.map__pin")).toHaveCount(16);
+  await expect(page.locator(".gmap svg.map__marks circle.map__pin").first()).toBeVisible();
+  // The fixture scans the page with axe after the test.
+});
 
 for (const width of [390, 1280]) {
   for (const theme of ["light", "dark"] as const) {

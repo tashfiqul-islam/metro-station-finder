@@ -178,8 +178,6 @@ export function useMapView(base: BaseMap | null = null, onInteract?: () => void)
       onLostPointerCapture: release,
       onKeyDown: key,
     },
-    /** Width and height of the map's box in whole pixels (the overlay's view box). */
-    size,
     zoomIn: () => {
       if (base !== null) return base.zoomBy(1);
       onInteract?.();

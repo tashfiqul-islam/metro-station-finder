@@ -107,8 +107,9 @@ Consequences:
 
 ## Amendment 2026-12-14 (planning#197)
 
-- The Google base map raises three lazy limits, each by its measured growth only, rounded up to the next hundred (`scripts/gates/bundle-budget.ts`), measured on 481403e against this change:
-  - The deferred shell bucket (ADR-0029) goes from 32,000 / 14,000 to 36,000 / 15,500 (31,467 / 13,781 to 35,369 / 15,235). All of that growth is the Maps adapter chunk `maps-*.js` (5,241 / 2,548 to 9,143 / 4,004), which is where the base-map code belongs, behind the adapter's lazy boundary. `MapLayer` imports only types from the adapter, so no base-map code reaches another shell chunk.
-  - The map-layer bucket goes from 28,400 / 10,600 to 32,500 / 12,100 (24,312 / 9,475 to 28,396 / 10,910: the overlay in Google's pane).
-  - The total lazy ceiling goes from 196,500 / 65,200 to 204,700 / 68,300 (179,263 / 63,739 to 187,457 / 66,743).
-- The per-screen limit, the first-visit preload limit and every first-visit limit are unchanged. The first visit is 247,141 of 250,000.
+- Rule (CTO ruling on planning#197, 2026-12-14): each raised limit is the measured value with the Google base map, rounded up to the next hundred; where the measured value fits the old limit, the old limit stays. Measured on 481403e (`scripts/gates/bundle-budget.ts`):
+  - Deferred shell (ADR-0029): 35,714 / 15,396 gives 35,800 / 15,400 (was 32,000 / 14,000).
+  - Map layer: 28,370 raw fits 28,400, which stays; 10,899 gzip gives 10,900 (was 10,600).
+  - Total lazy: 187,786 raw fits 196,500, which stays; 67,302 gzip gives 67,400 (was 65,200).
+- The per-screen limit, the first-visit preload limit and every first-visit limit are unchanged. The first visit is 247,200 of 250,000.
+- Why the deferred shell grew: from 31,467 / 13,781 on 481403e to 35,714 / 15,396. The Maps adapter chunk `maps-*.js` grew from 5,241 / 2,548 to 9,488 / 4,161 (+4,247 / +1,613), all of the raw growth. The other 2 gzip bytes are the other shell chunks compressing differently. That chunk is where the base-map code belongs, behind the adapter's lazy boundary. `MapLayer` (its own bucket) imports from the adapter only the value `useMaps` and the context types from `context.ts`, which is in the entry, so no base-map code reaches a shell chunk. The overlay code stays in the map-layer chunk. shortcut: it fits the budget; move it into the base-map chunk if the per-screen cap tightens.

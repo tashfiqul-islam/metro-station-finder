@@ -70,6 +70,8 @@ export interface StubCalls {
   readonly routesAnswered: number;
   /** Every base map made, in order (planning#197). */
   readonly maps: readonly MapRecord[];
+  /** Each camera move the app made: `panBy` (animated by Google) or `moveCamera` (at once), in order. */
+  readonly camera: readonly string[];
 }
 
 /** Where the two synthetic places are: near Motijheel and near Uttara North (the end stations of the line). */
@@ -135,6 +137,8 @@ const STUB_SCRIPT = `
       this.handlers = [];
       this.overlays = [];
       this.offset = { x: 0, y: 0 };
+      // A synthetic point from the coordinate gate's list, never a real place.
+      this.center = { lat: 23.8, lng: 90.4 };
       this.record = { options: JSON.parse(JSON.stringify(options)), setOptions: [] };
       state.maps.push(this.record);
       const frame = document.createElement("div");
@@ -176,12 +180,27 @@ const STUB_SCRIPT = `
     fitBounds() {
       this.redraw();
     }
-    panBy(x, y) {
+    // Both move the pane by the same pixels: panBy as Google's animated pan, moveCamera at once (one projection
+    // scale, 5000 px per degree). Each call is recorded, so a test can tell which one the app used.
+    shift(x, y) {
       this.offset = { x: this.offset.x + x, y: this.offset.y + y };
+      this.center = { lat: this.center.lat - y / 5000, lng: this.center.lng + x / 5000 };
       this.pane.style.setProperty(
         "transform",
         "translate(" + -this.offset.x + "px, " + -this.offset.y + "px)",
       );
+    }
+    panBy(x, y) {
+      state.camera.push("panBy");
+      this.shift(x, y);
+    }
+    getCenter() {
+      const { lat, lng } = this.center;
+      return { lat: () => lat, lng: () => lng };
+    }
+    moveCamera({ center }) {
+      state.camera.push("moveCamera");
+      this.shift((center.lng - this.center.lng) * 5000, (this.center.lat - center.lat) * 5000);
     }
     getZoom() {
       return this.zoom;
@@ -374,6 +393,7 @@ export async function installMapsStub(page: Page, options: StubOptions = {}): Pr
       routesAnswered: 0,
       librariesImported: [],
       maps: [],
+      camera: [],
       routeGate,
       idleGate,
     });
@@ -423,14 +443,15 @@ export async function installMapsStub(page: Page, options: StubOptions = {}): Pr
       const raw = await page.evaluate(() => JSON.stringify(Reflect.get(window, "__metroStub")));
       const recorded: unknown = JSON.parse(raw);
       if (!isRecord(recorded)) throw new Error("the Maps stub recorded nothing");
-      const { autocomplete, fetchFields, routes, librariesImported, routesAnswered, maps } =
+      const { autocomplete, fetchFields, routes, librariesImported, routesAnswered, maps, camera } =
         recorded;
       if (
         !Array.isArray(autocomplete) ||
         !Array.isArray(fetchFields) ||
         !Array.isArray(routes) ||
         !Array.isArray(librariesImported) ||
-        !Array.isArray(maps)
+        !Array.isArray(maps) ||
+        !Array.isArray(camera)
       )
         throw new Error("the Maps stub recorded no call lists");
       if (typeof routesAnswered !== "number") throw new Error("the Maps stub recorded no progress");
@@ -442,6 +463,7 @@ export async function installMapsStub(page: Page, options: StubOptions = {}): Pr
         librariesImported: librariesImported.map(String),
         routesAnswered,
         maps: maps.map(toMapRecord),
+        camera: camera.map(String),
       };
     },
   };

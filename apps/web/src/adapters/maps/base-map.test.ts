@@ -30,6 +30,7 @@ function fakeLibrary(options: { throws?: boolean; blank?: boolean } = {}) {
   const fitBounds = vi.fn<(bounds: unknown, padding: unknown) => void>();
   const panBy = vi.fn<(x: number, y: number) => void>();
   const setZoom = vi.fn<(zoom: number) => void>();
+  const moveCamera = vi.fn<(camera: { center: { lat: number; lng: number } }) => void>();
   const removed = vi.fn<() => void>();
   let zoom: number | undefined;
   class FakeMap {
@@ -48,6 +49,12 @@ function fakeLibrary(options: { throws?: boolean; blank?: boolean } = {}) {
     }
     panBy(x: number, y: number): void {
       panBy(x, y);
+    }
+    getCenter() {
+      return options.blank === true ? undefined : { lat: () => 1, lng: () => 2 };
+    }
+    moveCamera(camera: { center: { lat: number; lng: number } }): void {
+      moveCamera(camera);
     }
     getZoom(): number | undefined {
       return zoom;
@@ -87,10 +94,13 @@ function fakeLibrary(options: { throws?: boolean; blank?: boolean } = {}) {
     }
   }
   const library: MapsLibrary<FakeMap> = { Map: FakeMap, OverlayView: FakeOverlay };
-  return { library, made, idle, overlays, fitBounds, panBy, setZoom, removed, pane };
+  return { library, made, idle, overlays, fitBounds, panBy, setZoom, moveCamera, removed, pane };
 }
 
 const element = (): HTMLElement => document.createElement("div");
+
+/** Reduced motion asked for. */
+const still = (): boolean => true;
 
 const withoutLandBuilt = (name: string): string =>
   name === "--color-map-land-built" ? "" : tokens().read(name);
@@ -265,4 +275,38 @@ test("planning#197 a second call for the same element re-attaches its map: one M
   for (const handler of fake.idle) handler();
   expect(late).not.toHaveBeenCalled();
   expect(fake.made).toHaveLength(2);
+});
+
+test("planning#197 under reduced motion a pan moves the camera at once, the same pixels away, never animated", () => {
+  const fake = fakeLibrary();
+  const map = createBaseMap(
+    fake.library,
+    element(),
+    "light",
+    vi.fn<() => void>(),
+    tokens().read,
+    still,
+  );
+  // The fake projection is one pixel per degree (x = lng, y = lat), and the centre is (1, 2).
+  map?.panBy(60, -30);
+  expect(fake.panBy).not.toHaveBeenCalled();
+  expect(fake.moveCamera).toHaveBeenCalledTimes(1);
+  const centre = fake.moveCamera.mock.calls[0]?.[0].center;
+  expect(centre?.lat).toBeCloseTo(-29, 6);
+  expect(centre?.lng).toBeCloseTo(62, 6);
+});
+
+test("planning#197 under reduced motion and before Google has a centre or projection, a pan does nothing", () => {
+  const fake = fakeLibrary({ blank: true });
+  const map = createBaseMap(
+    fake.library,
+    element(),
+    "light",
+    vi.fn<() => void>(),
+    tokens().read,
+    still,
+  );
+  map?.panBy(60, 0);
+  expect(fake.panBy).not.toHaveBeenCalled();
+  expect(fake.moveCamera).not.toHaveBeenCalled();
 });

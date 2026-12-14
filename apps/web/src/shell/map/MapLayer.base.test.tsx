@@ -308,6 +308,10 @@ test("planning#197 under StrictMode exactly one Map is made, and the marks go in
     setOptions(): void {}
     fitBounds(): void {}
     panBy(): void {}
+    getCenter(): { lat(): number; lng(): number } | undefined {
+      return { lat: () => 0, lng: () => 0 };
+    }
+    moveCamera(): void {}
     getZoom(): number {
       return 12;
     }

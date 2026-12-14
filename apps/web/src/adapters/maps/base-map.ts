@@ -1,6 +1,7 @@
 import { baselineDataset } from "@metro/core";
 import type { Coordinate } from "@metro/core";
 
+import { reducedMotion } from "../../motion";
 import type { BaseMap, MapTheme, PanePoint } from "./context";
 import { mapToken, resolveMapStyle } from "./map-style";
 import type { MapStyleRule, ReadToken } from "./map-style";
@@ -41,6 +42,8 @@ interface MapLike {
     padding: Padding,
   ): void;
   panBy(x: number, y: number): void;
+  getCenter(): { lat(): number; lng(): number } | undefined;
+  moveCamera(options: { center: Coordinate }): void;
   getZoom(): number | undefined;
   setZoom(zoom: number): void;
   addListener(event: string, handler: () => void): Listener;
@@ -123,6 +126,7 @@ export function createBaseMap<M extends MapLike>(
   theme: MapTheme,
   onReady: () => void,
   read: ReadToken,
+  reduced: () => boolean = reducedMotion,
 ): BaseMap | null {
   const known = made.get(element);
   if (known !== undefined) return known(theme, onReady);
@@ -190,7 +194,31 @@ export function createBaseMap<M extends MapLike>(
         return () => listeners.delete(listener);
       },
       setTheme,
-      panBy: (dx, dy) => map.panBy(dx, dy),
+      panBy: (dx, dy) => {
+        // Google animates a pan shorter than the map (`panBy`, Context7-verified, Maps JavaScript reference "Map").
+        // Under reduced motion the camera moves at once (`moveCamera`, "without animation"), to the centre the same
+        // pixels away, measured on the projection.
+        if (!reduced()) {
+          map.panBy(dx, dy);
+          return;
+        }
+        const centre = map.getCenter();
+        const projection = marks.getProjection();
+        if (centre === undefined || projection === null) return;
+        const here = { lat: centre.lat(), lng: centre.lng() };
+        const at = projection.fromLatLngToDivPixel(here);
+        const step = projection.fromLatLngToDivPixel({
+          lat: here.lat + 0.01,
+          lng: here.lng + 0.01,
+        });
+        if (at === null || step === null || step.x === at.x || step.y === at.y) return;
+        map.moveCamera({
+          center: {
+            lat: here.lat + (dy * 0.01) / (step.y - at.y),
+            lng: here.lng + (dx * 0.01) / (step.x - at.x),
+          },
+        });
+      },
       zoomBy: (levels) => {
         const zoom = map.getZoom();
         if (zoom !== undefined) map.setZoom(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom + levels)));

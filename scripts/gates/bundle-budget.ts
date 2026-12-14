@@ -50,11 +50,10 @@ const ROUTE_TABLE_ROOT = /^src\/routes\.tsx$/u;
  * closures of the deferred shell roots below. Measured 20,061 raw / 8,979 gzip at 287f3a8, plus the rev-10 section
  * nav measured lazy on a trial build (4,815 / 1,642): 24,876 / 10,621. 32,000 / 14,000 left 29 percent raw
  * and 32 percent gzip. planning#197 adds the Google base map to the Maps adapter chunk (`maps-*.js`, 5,241 / 2,548 to
- * 9,143 / 4,004; no other shell chunk grows): measured 31,467 / 13,781 on 481403e and 35,369 / 15,235 with it, so
- * the limit rises by that need only (3,902 / 1,454, rounded up to the next hundred), to 36,000 / 15,500 (ADR-0020
- * amendment 2026-12-14).
+ * 9,488 / 4,161, all of the shell's growth): measured 35,714 / 15,396 with it on 481403e, so the limit is that
+ * measured value rounded up to the next hundred, 35,800 / 15,400 (ADR-0020 amendment 2026-12-14).
  */
-export const DEFERRED_SHELL_LIMIT = { raw: 36_000, gzip: 15_500 } as const;
+export const DEFERRED_SHELL_LIMIT = { raw: 35_800, gzip: 15_400 } as const;
 
 /**
  * The map layer (planning#177, ADR-0029 amendment 2026-12-13, ADR-0030): the shell's one map, loaded lazily once and
@@ -62,11 +61,10 @@ export const DEFERRED_SHELL_LIMIT = { raw: 36_000, gzip: 15_500 } as const;
  * It counts the full static closure of `MAP_LAYER_ROOT`, shared chunks included. Measured 21,779 raw /
  * 8,143 gzip on the planning#177 branch (its JS and CSS, the shared button CSS and the station dataset chunk it shares
  * with Nearby and the Maps adapter); the limit is that plus 30 percent, rounded up to the next hundred. planning#197
- * (the marks over the Google base map) measured 24,312 / 9,475 on 481403e and 28,396 / 10,910 with it, so the limit
- * rises by that need only (4,084 / 1,435, rounded up to the next hundred), to 32,500 / 12,100 (ADR-0020 amendment
- * 2026-12-14).
+ * (the marks over the Google base map) measures 28,370 / 10,899 on 481403e: the raw fits 28,400, which stays; the
+ * gzip limit is the measured value rounded up to the next hundred, 10,900 (ADR-0020 amendment 2026-12-14).
  */
-export const MAP_LAYER_LIMIT = { raw: 32_500, gzip: 12_100 } as const;
+export const MAP_LAYER_LIMIT = { raw: 28_400, gzip: 10_900 } as const;
 
 /** The map layer's lazy root, by manifest key. A lookalike key matches nothing and fails closed. */
 const MAP_LAYER_ROOT = /^src\/shell\/map\/MapLayer\.tsx$/u;
@@ -82,11 +80,10 @@ const MAP_LAYER_ROOT = /^src\/shell\/map\/MapLayer\.tsx$/u;
  * ceiling rises by that 21,641 / 8,789, rounded up to the next hundred.
  * Station detail (planning#194): total lazy 159,620 / 54,847 at 61b3532, 174,676 / 61,805 with the screen; the
  * ceiling rises by that 15,056 / 6,958, rounded up to the next hundred.
- * The Google base map (planning#197): total lazy 179,263 / 63,739 at 481403e, 187,457 / 66,743 with it (the Maps
- * adapter chunk +3,902 / +1,456, the map layer +4,084 / +1,435, the rest from shared chunks); the ceiling rises by that
- * 8,194 / 3,004, rounded up to the next hundred.
+ * The Google base map (planning#197): total lazy 187,786 / 67,302 with it on 481403e; the raw fits 196,500, which
+ * stays; the gzip ceiling is the measured value rounded up to the next hundred, 67,400.
  */
-export const TOTAL_LAZY_CEILING = { raw: 204_700, gzip: 68_300 } as const;
+export const TOTAL_LAZY_CEILING = { raw: 196_500, gzip: 67_400 } as const;
 
 /**
  * Lazy roots that are not screens, by manifest key: the reveal helper, the Maps adapter chunk (its loader and

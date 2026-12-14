@@ -405,7 +405,10 @@ test.describe("station picker", () => {
     await pick(page, "Karwan Bazar");
     expect(await page.locator(".pick [style], .pick[style]").count()).toBe(0);
     // Google's map element (`.gmap`) writes inline styles through the CSSOM, as the stub does; ours never do.
-    expect(await page.locator("[style]:not(.gmap *)").count()).toBe(0);
+    // Our own marks svg in Google's pane is still counted (planning#197).
+    expect(
+      await page.locator("[style]:not(.gmap *), .map__marks[style], .map__marks [style]").count(),
+    ).toBe(0);
   });
 
   test("METRO-112 picking works with the context offline and makes no request of any kind", async ({
