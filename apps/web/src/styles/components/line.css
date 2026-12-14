@@ -210,3 +210,13 @@
   display: flex;
   color: var(--color-muted-fg);
 }
+
+/* Forced colours drop the chosen direction's fill and shadow, so a border marks it (as Settings marks its pace). */
+@media (forced-colors: active) {
+  .line-dir .seg__opt {
+    border: 2px solid Canvas;
+  }
+  .line-dir .seg__opt:has(:checked) {
+    border-color: Highlight;
+  }
+}

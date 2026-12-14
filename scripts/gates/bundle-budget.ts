@@ -88,8 +88,10 @@ const MAP_LAYER_ROOT = /^src\/shell\/map\/MapLayer\.tsx$/u;
  * Reduced-motion fit (planning#230, same CTO ruling): total lazy 188,231 / 67,481 measured with it, +445 / +179 on
  * the 187,786 / 67,302 above; the raw fits 196,500, which stays; the gzip ceiling is 67,500, rounded up to the next
  * hundred.
+ * Line (planning#192): total lazy 188,231 / 67,481 at 8133efd, 195,142 / 70,906 with the screen; the ceiling rises by
+ * that 6,911 / 3,425, rounded up to the next hundred.
  */
-export const TOTAL_LAZY_CEILING = { raw: 196_500, gzip: 67_500 } as const;
+export const TOTAL_LAZY_CEILING = { raw: 203_500, gzip: 71_000 } as const;
 
 /**
  * Lazy roots that are not screens, by manifest key: the reveal helper, the Maps adapter chunk (its loader and
