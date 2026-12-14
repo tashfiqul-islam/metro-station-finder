@@ -184,28 +184,30 @@ describe("budget model v2 (planning#170)", () => {
     const at = sharing({ raw: nearbyRaw, gzip: 10_000 }, { raw: routeRaw, gzip: 10_000 });
     expect(evaluateBundle(at, SHARING, null, TWO_SCREENS).problems).toEqual([]);
     expect(evaluateBundle(at, SHARING, null, TWO_SCREENS).lines).toContain(
-      `Total lazy: ${TOTAL_LAZY_CEILING.raw} bytes raw (ceiling ${TOTAL_LAZY_CEILING.raw}; 100.0 percent used); 29000 bytes gzip (ceiling ${TOTAL_LAZY_CEILING.gzip}; 49.8 percent used)`,
+      `Total lazy: ${TOTAL_LAZY_CEILING.raw} bytes raw (ceiling ${TOTAL_LAZY_CEILING.raw}; 100.0 percent used); 29000 bytes gzip (ceiling ${TOTAL_LAZY_CEILING.gzip}; 44.5 percent used)`,
     );
     const overRaw = sharing({ raw: nearbyRaw + 1, gzip: 10_000 }, { raw: routeRaw, gzip: 10_000 });
     expect(evaluateBundle(overRaw, SHARING, null, TWO_SCREENS).problems).toEqual([TOTAL_OVER]);
-    // Gzip: 21,000 + 21,000 + 9,000 = 51,000 with each screen at its 30,000; the deferred shell's reveal chunk
-    // (7,200 of its 14,000) brings the total to the ceiling of 58,200.
+    // Gzip: 21,000 + 21,000 + 9,000 = 51,000 with each screen at its 30,000; the map layer (1,000 of its 10,600)
+    // and the deferred shell's reveal chunk (13,200 of its 14,000) bring the total to the ceiling of 65,200.
     const withShell = manifest({
       "index.html": {
         file: "assets/index.js",
         isEntry: true,
-        dynamicImports: [SCREEN, ROUTE, "src/theme/reveal.ts"],
+        dynamicImports: [SCREEN, ROUTE, "src/theme/reveal.ts", "src/shell/map/MapLayer.tsx"],
       },
       [SCREEN]: { file: "assets/nearby.js", isDynamicEntry: true, imports: ["_both.js"] },
       [ROUTE]: { file: "assets/route.js", isDynamicEntry: true, imports: ["_both.js"] },
       "_both.js": { file: "assets/both.js" },
       "src/theme/reveal.ts": { file: "assets/reveal.js", isDynamicEntry: true },
+      "src/shell/map/MapLayer.tsx": { file: "assets/layer.js", isDynamicEntry: true },
     });
     const gzipBuild = (reveal: number) => [
       ...sharing({ raw: 1000, gzip: 21_000 }, { raw: 1000, gzip: 21_000 }),
+      asset("assets/layer.js", 100, 1000),
       asset("assets/reveal.js", 100, reveal),
     ];
-    const revealAt = TOTAL_LAZY_CEILING.gzip - 51_000;
+    const revealAt = TOTAL_LAZY_CEILING.gzip - 52_000;
     expect(evaluateBundle(gzipBuild(revealAt), withShell, null, TWO_SCREENS).problems).toEqual([]);
     expect(evaluateBundle(gzipBuild(revealAt + 1), withShell, null, TWO_SCREENS).problems).toEqual([
       TOTAL_OVER,
@@ -331,7 +333,7 @@ describe("map layer bucket (planning#177)", () => {
       "Deferred shell: 0 bytes raw (limit 36000; 0.0 percent used); 0 bytes gzip (limit 15500; 0.0 percent used)",
     );
     expect(report.lines).toContain(
-      "Total lazy: 14600 bytes raw (ceiling 181400; 8.0 percent used); 5900 bytes gzip (ceiling 58200; 10.1 percent used)",
+      "Total lazy: 14600 bytes raw (ceiling 196500; 7.4 percent used); 5900 bytes gzip (ceiling 65200; 9.0 percent used)",
     );
   });
 
@@ -413,17 +415,18 @@ describe("map layer bucket (planning#177)", () => {
   });
 });
 
-test("the limits are pinned: first-visit JS 250000 / 80000 and CSS 20000 / 6000 (unchanged), screens nearby 120000 / 30000, fare 56700 / 18800 and settings 29100 / 9300, deferred shell 36000 / 15500 and map layer 32600 / 12100 (planning#197), total lazy 181400 / 58200", () => {
+test("the limits are pinned: first-visit JS 250000 / 80000 and CSS 20000 / 6000 (unchanged), screens nearby 120000 / 30000, fare 56700 / 18800, settings 29100 / 9300 and station 43100 / 16400, deferred shell 36000 / 15500 and map layer 32600 / 12100 (planning#197), total lazy 196500 / 65200", () => {
   expect(FIRST_VISIT_JS_BUDGET).toEqual({ raw: 250_000, gzip: 80_000 });
   expect(FIRST_VISIT_CSS_BUDGET).toEqual({ raw: 20_000, gzip: 6_000 });
   expect([...LAZY_SCREEN_LIMITS]).toEqual([
     [SCREEN, { name: "nearby", raw: 120_000, gzip: 30_000 }],
     ["src/features/fare/FareScreen.tsx", { name: "fare", raw: 56_700, gzip: 18_800 }],
     ["src/features/settings/SettingsScreen.tsx", { name: "settings", raw: 29_100, gzip: 9_300 }],
+    ["src/features/station/StationScreen.tsx", { name: "station", raw: 43_100, gzip: 16_400 }],
   ]);
   expect(DEFERRED_SHELL_LIMIT).toEqual({ raw: 36_000, gzip: 15_500 });
   expect(MAP_LAYER_LIMIT).toEqual({ raw: 32_600, gzip: 12_100 });
-  expect(TOTAL_LAZY_CEILING).toEqual({ raw: 181_400, gzip: 58_200 });
+  expect(TOTAL_LAZY_CEILING).toEqual({ raw: 196_500, gzip: 65_200 });
 });
 
 test("collectAssets lists nested JS and CSS largest first and ignores other files", () =>
@@ -512,9 +515,10 @@ test("evaluateBundle marks each file with its class, prints every total and pass
     "Lazy screen nearby: 2080 bytes raw (limit 120000; 1.7 percent used); 180 bytes gzip (limit 30000; 0.6 percent used)",
     "Lazy screen fare: 0 bytes raw (limit 56700; 0.0 percent used); 0 bytes gzip (limit 18800; 0.0 percent used)",
     "Lazy screen settings: 0 bytes raw (limit 29100; 0.0 percent used); 0 bytes gzip (limit 9300; 0.0 percent used)",
+    "Lazy screen station: 0 bytes raw (limit 43100; 0.0 percent used); 0 bytes gzip (limit 16400; 0.0 percent used)",
     "Deferred shell: 90 bytes raw (limit 36000; 0.3 percent used); 90 bytes gzip (limit 15500; 0.6 percent used)",
     "Map layer: 0 bytes raw (limit 32600; 0.0 percent used); 0 bytes gzip (limit 12100; 0.0 percent used)",
-    "Total lazy: 2120 bytes raw (ceiling 181400; 1.2 percent used); 220 bytes gzip (ceiling 58200; 0.4 percent used)",
+    "Total lazy: 2120 bytes raw (ceiling 196500; 1.1 percent used); 220 bytes gzip (ceiling 65200; 0.3 percent used)",
   ]);
 });
 
@@ -661,33 +665,45 @@ describe("per-screen limit", () => {
     ]);
   });
 
-  test("with the real limits, full Nearby plus a full deferred shell fits the ceiling; a full map layer as well does not (planning#197)", () => {
-    // Nearby (120,000 / 30,000) and the deferred shell (36,000 / 15,500 since planning#197) both full are
-    // 156,000 / 45,500, inside 181,400 / 58,200 (planning#190). Adding the map layer full (32,600 / 12,100 since
-    // planning#197) makes 188,600 / 57,600: every bucket is exactly at its own limit and only the total fails.
+  test("with the real limits, full Nearby, deferred shell and map layer fit the ceiling; full Settings as well does not (planning#197)", () => {
+    // Nearby (120,000 / 30,000), the deferred shell (36,000 / 15,500) and the map layer (32,600 / 12,100), the last two
+    // raised by planning#197, all full are 188,600 / 57,600, inside 196,500 / 65,200 (planning#194). Adding Settings
+    // full (29,100 / 9,300) makes 217,700 / 66,900: every bucket is exactly at its own limit and only the total fails.
     const LAYER = "src/shell/map/MapLayer.tsx";
-    const text = (withLayer: boolean) =>
+    const SETTINGS = "src/features/settings/SettingsScreen.tsx";
+    const settings = LAZY_SCREEN_LIMITS.get(SETTINGS);
+    if (settings === undefined) throw new Error("no settings bucket");
+    const text = (withSettings: boolean) =>
       manifest({
         "index.html": {
           file: "assets/index.js",
           isEntry: true,
-          dynamicImports: [SCREEN, "src/theme/reveal.ts", ...(withLayer ? [LAYER] : [])],
+          dynamicImports: [
+            SCREEN,
+            "src/theme/reveal.ts",
+            LAYER,
+            ...(withSettings ? [SETTINGS] : []),
+          ],
         },
         [SCREEN]: { file: "assets/nearby.js", isDynamicEntry: true },
         "src/theme/reveal.ts": { file: "assets/reveal.js", isDynamicEntry: true },
-        ...(withLayer ? { [LAYER]: { file: "assets/layer.js", isDynamicEntry: true } } : {}),
+        [LAYER]: { file: "assets/layer.js", isDynamicEntry: true },
+        ...(withSettings
+          ? { [SETTINGS]: { file: "assets/settings.js", isDynamicEntry: true } }
+          : {}),
       });
     const base = [
       asset("assets/index.js", 100, 50),
       asset("assets/nearby.js", SCREEN_RAW, SCREEN_GZIP),
       asset("assets/reveal.js", SHELL_RAW, SHELL_GZIP),
+      asset("assets/layer.js", MAP_LAYER_LIMIT.raw, MAP_LAYER_LIMIT.gzip),
     ];
-    expect(evaluateBundle(base, text(false)).problems).toEqual([]);
-    const all = [...base, asset("assets/layer.js", MAP_LAYER_LIMIT.raw, MAP_LAYER_LIMIT.gzip)];
     expect(SCREEN_RAW + SHELL_RAW + MAP_LAYER_LIMIT.raw).toBe(188_600);
+    expect(evaluateBundle(base, text(false)).problems).toEqual([]);
+    const all = [...base, asset("assets/settings.js", settings.raw, settings.gzip)];
     const report = evaluateBundle(all, text(true));
     expect(report.problems).toEqual([TOTAL_OVER]);
-    expect(lineOf(report.lines, "Total lazy")).toContain("188600 bytes raw");
+    expect(lineOf(report.lines, "Total lazy")).toContain("217700 bytes raw");
   });
 
   test("a screen absent from the build reports zero use and passes", () => {
@@ -711,7 +727,7 @@ describe("per-screen limit", () => {
       "Deferred shell: 16000 bytes raw (limit 36000; 44.4 percent used); 7000 bytes gzip (limit 15500; 45.2 percent used)",
     );
     expect(lines).toContain(
-      "Total lazy: 75950 bytes raw (ceiling 181400; 41.9 percent used); 21950 bytes gzip (ceiling 58200; 37.7 percent used)",
+      "Total lazy: 75950 bytes raw (ceiling 196500; 38.7 percent used); 21950 bytes gzip (ceiling 65200; 33.7 percent used)",
     );
   });
 });
@@ -1248,20 +1264,23 @@ test("bundleMain reads the manifest from disk: exit 0 within budget, 1 over (out
     } finally {
       console.log = log;
     }
-    expect(lines.at(-8)).toMatch(
+    expect(lines.at(-9)).toMatch(
       /^First-visit JS: \d+ bytes raw; \d+ bytes gzip \(budget \d+ \/ \d+\)$/u,
     );
-    expect(lines.at(-7)).toMatch(
+    expect(lines.at(-8)).toMatch(
       /^First-visit CSS: \d+ bytes raw; \d+ bytes gzip \(budget \d+ \/ \d+\)$/u,
     );
-    expect(lines.at(-6)).toMatch(
+    expect(lines.at(-7)).toMatch(
       /^Lazy screen nearby: \d+ bytes raw \(limit \d+; \d+\.\d percent used\); \d+ bytes gzip \(limit \d+; \d+\.\d percent used\)$/u,
     );
-    expect(lines.at(-5)).toMatch(
+    expect(lines.at(-6)).toMatch(
       /^Lazy screen fare: \d+ bytes raw \(limit \d+; \d+\.\d percent used\); \d+ bytes gzip \(limit \d+; \d+\.\d percent used\)$/u,
     );
-    expect(lines.at(-4)).toMatch(
+    expect(lines.at(-5)).toMatch(
       /^Lazy screen settings: \d+ bytes raw \(limit \d+; \d+\.\d percent used\); \d+ bytes gzip \(limit \d+; \d+\.\d percent used\)$/u,
+    );
+    expect(lines.at(-4)).toMatch(
+      /^Lazy screen station: \d+ bytes raw \(limit \d+; \d+\.\d percent used\); \d+ bytes gzip \(limit \d+; \d+\.\d percent used\)$/u,
     );
     expect(lines.at(-3)).toMatch(
       /^Deferred shell: \d+ bytes raw \(limit \d+; \d+\.\d percent used\); \d+ bytes gzip \(limit \d+; \d+\.\d percent used\)$/u,

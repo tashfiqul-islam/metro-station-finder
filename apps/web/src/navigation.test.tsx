@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 
 import {
   Link,
+  canGoBackInApp,
   navigate,
   setRoutePaths,
   useNavigations,
@@ -160,4 +161,32 @@ test("METRO-169 a fragment-only change (popstate on a #hash) is not an arrival",
     goTo("/other");
   });
   expect(where()).toBe(`/other||${String(Number(before.split("|")[2]) + 1)}`);
+});
+
+test("planning#194 navigate keeps an in-app depth in history.state: one more on a push, the same on a replace", () => {
+  // A first load, or an entry another page made, has no depth.
+  expect(canGoBackInApp()).toBe(false);
+  navigate("/x");
+  expect(window.history.state).toEqual({ depth: 1 });
+  expect(canGoBackInApp()).toBe(true);
+  navigate("/to", { replace: true });
+  expect(window.history.state).toEqual({ depth: 1 });
+  navigate("/start");
+  expect(window.history.state).toEqual({ depth: 2 });
+  // A replace on an entry without a depth keeps it at none.
+  window.history.replaceState(null, "", "/");
+  navigate("/x", { replace: true });
+  expect(window.history.state).toEqual({ depth: 0 });
+  expect(canGoBackInApp()).toBe(false);
+});
+
+test.each([
+  ["a string", "depth"],
+  ["an object without a depth", { other: 1 }],
+  ["a depth that is not a number", { depth: "2" }],
+])("planning#194 an entry whose state is %s counts as no in-app depth", (_name, state) => {
+  window.history.replaceState(state, "", "/");
+  expect(canGoBackInApp()).toBe(false);
+  navigate("/x");
+  expect(window.history.state).toEqual({ depth: 1 });
 });

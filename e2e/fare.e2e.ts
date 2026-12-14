@@ -166,12 +166,27 @@ for (const width of [390, 1280]) {
       await emulateMedia(page, { colorScheme: scheme });
       await open(page, TRIP);
       expect(await mediaMatches(page, `(prefers-color-scheme: ${scheme})`)).toBe(true);
-      // From, To, Swap, then the stations list's "Show 5 more"; the ticket has no control.
-      await expectTabReachesEveryControl(page, { expected: (await shellStops(page)) + 4 });
+      // From, To, Swap, then the stations list: two station links, "Show 5 more", two station links (planning#194:
+      // each name links to its Station detail); the ticket has no control.
+      const links = await linksAreTabbable(page);
+      await expectTabReachesEveryControl(page, {
+        expected: (await shellStops(page)) + 4 + (links ? 4 : 0),
+      });
       await endButton(page, "From: Mirpur 11").focus();
-      for (const name of ["To: Shahbag", "Swap stations", "Show 5 more"]) {
+      const order: (readonly ["button" | "link", string])[] = [
+        ["button", "To: Shahbag"],
+        ["button", "Swap stations"],
+        ...(links
+          ? (["Mirpur 11", "Mirpur 10"] as const).map((name) => ["link", name] as const)
+          : []),
+        ["button", "Show 5 more"],
+        ...(links
+          ? (["Karwan Bazar", "Shahbag"] as const).map((name) => ["link", name] as const)
+          : []),
+      ];
+      for (const [role, name] of order) {
         await page.keyboard.press("Tab");
-        await expect(page.getByRole("button", { name, exact: true })).toBeFocused();
+        await expect(page.getByRole(role, { name, exact: true })).toBeFocused();
       }
       expect((await axeBuilder(page).analyze()).violations).toEqual([]);
       // The picker open is a state of its own.

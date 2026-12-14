@@ -12,9 +12,9 @@ const table: RouteTable = [
   defineRoute({ path: "/line", title: "Line", params: {}, load }),
 ];
 
-test("METRO-159 the app's route table has Nearby at the root, then Route and fare (planning#190) and Settings (planning#193)", () => {
-  expect(routes.map(({ path }) => path)).toEqual(["/", "/fare", "/settings"]);
-  expect(routes.map(({ nav }) => nav?.label)).toEqual(["Nearby", "Fare", "Settings"]);
+test("METRO-159 the app's route table has Nearby at the root, then Route and fare (planning#190), Settings (planning#193) and Station detail (planning#194), which is no tab", () => {
+  expect(routes.map(({ path }) => path)).toEqual(["/", "/fare", "/settings", "/station"]);
+  expect(routes.map(({ nav }) => nav?.label)).toEqual(["Nearby", "Fare", "Settings", undefined]);
 });
 
 test("METRO-159 a path picks its own route, with or without a trailing slash", () => {
@@ -83,6 +83,7 @@ test("METRO-169 the app's routes each have a title; Nearby's is the page's first
     "Nearest Metro station",
     "Route and fare",
     "Settings",
+    "Station",
   ]);
   expect(routes[0].accepts("")).toBe(true);
   expect(routes[0].accepts("?from=pallabi")).toBe(false);
@@ -108,4 +109,14 @@ test("planning#190 Route and fare is the Fare tab and takes only station ids", (
   expect(fare?.accepts("?from=pallabi")).toBe(true);
   expect(fare?.accepts("?to=12.3%2C45.6")).toBe(false);
   expect(fare?.accepts("?via=pallabi")).toBe(false);
+});
+
+test("planning#194 Station detail takes one station id and nothing else", () => {
+  const station = routes[3];
+  expect(station?.nav).toBeUndefined();
+  expect(station?.accepts("")).toBe(true);
+  expect(station?.accepts("?station=farmgate")).toBe(true);
+  expect(station?.accepts("?station=nowhere")).toBe(false);
+  expect(station?.accepts("?station=12.3%2C45.6")).toBe(false);
+  expect(station?.accepts("?from=farmgate")).toBe(false);
 });

@@ -1,0 +1,96 @@
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
+
+import { AppRoutes } from "./AppRoutes";
+
+/**
+ * planning#194: Station detail in the app's own route table, wired by `AppRoutes`: its one station id (ADR-0028), its
+ * title, no tab, the hand-over to Route and fare both ways, and its station on the shell's one map (ADR-0030).
+ */
+const COLD_GRAPH_MS = 30_000;
+beforeAll(async () => {
+  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+  await Promise.all([
+    import("./features/station/StationScreen"),
+    import("./features/fare/FareScreen"),
+    import("./features/nearby/Nearby"),
+    import("./shell/map/MapLayer"),
+    import("./shell/SectionNav"),
+  ]);
+}, COLD_GRAPH_MS);
+beforeEach(() => {
+  window.history.replaceState(null, "", "/");
+});
+afterEach(cleanup);
+afterAll(() => {
+  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+});
+
+const stationHeading = (name: string) => screen.findByRole("heading", { level: 1, name });
+const fareHeading = () => screen.findByRole("heading", { level: 1, name: "Route and fare" });
+const mapDesc = (): string => document.querySelector(".line-map svg desc")?.textContent ?? "";
+const url = (): string => window.location.pathname + window.location.search;
+const goTo = async (path: string): Promise<void> => {
+  await act(async () => {
+    window.history.pushState(null, "", path);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+};
+
+test("planning#194 AC1 an arrival at /station titles the page Station, focuses the station's h1 and highlights it", async () => {
+  render(<AppRoutes />);
+  await screen.findByRole("heading", { level: 1, name: "Nearest Metro station" });
+  await goTo("/station?station=farmgate");
+  const heading = await stationHeading("Farmgate");
+  expect(document.title).toBe("Station");
+  expect(document.activeElement).toBe(heading);
+  await screen.findByRole("region", { name: "Line map" });
+  expect(mapDesc()).toContain("Highlighted: Farmgate.");
+});
+
+test.each([
+  ["no station", "/station"],
+  ["an unknown station", "/station?station=not-a-station"],
+  ["a repeated parameter", "/station?station=pallabi&station=farmgate"],
+  ["a position-like value", "/station?station=23.8,90.4"],
+  ["a parameter the route does not take", "/station?from=farmgate"],
+])(
+  "planning#194 AC6 %s shows the empty state, nothing throws and the URL is /station",
+  async (_name, path) => {
+    window.history.replaceState(null, "", path);
+    render(<AppRoutes />);
+    await stationHeading("Station");
+    expect(url()).toBe("/station");
+    expect(screen.getByText("Choose a station on the line")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Go to Nearby" }).getAttribute("href")).toBe("/");
+  },
+);
+
+test("planning#194 AC7 Station detail is no tab: the section nav has no link to it and marks no tab current", async () => {
+  window.history.replaceState(null, "", "/station?station=farmgate");
+  render(<AppRoutes />);
+  await stationHeading("Farmgate");
+  const nav = await screen.findByRole("navigation", { name: "Sections" });
+  const tabs = within(nav).getAllByRole("link");
+  expect(tabs.map((tab) => tab.textContent)).toEqual(["Nearby", "Fare", "Settings"]);
+  expect(tabs.some((tab) => tab.getAttribute("href")?.startsWith("/station") === true)).toBe(false);
+  expect(tabs.filter((tab) => tab.hasAttribute("aria-current"))).toEqual([]);
+});
+
+test("planning#194 AC3 AC8 a trip name opens its Station detail; Set as origin hands it back with the other end kept", async () => {
+  window.history.replaceState(null, "", "/fare?from=pallabi&to=farmgate");
+  render(<AppRoutes />);
+  await fareHeading();
+  const trip = screen.getByRole("region", { name: "Stations on this trip" });
+  fireEvent.click(within(trip).getByRole("link", { name: "Farmgate" }));
+  await stationHeading("Farmgate");
+  expect(url()).toBe("/station?station=farmgate");
+  // Another station, then Set as origin: From is that station and To stays Farmgate.
+  await goTo("/station?station=motijheel");
+  await stationHeading("Motijheel");
+  fireEvent.click(screen.getByRole("button", { name: "Set as origin" }));
+  await fareHeading();
+  expect(screen.getByRole("button", { name: "From: Motijheel" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "To: Farmgate" })).toBeTruthy();
+  expect(url()).toBe("/fare?from=motijheel&to=farmgate");
+});

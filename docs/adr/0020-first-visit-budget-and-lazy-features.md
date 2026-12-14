@@ -56,6 +56,10 @@ We will apply the existing limits, 250,000 raw and 80,000 gzip, to the first-vis
 
 - Route and fare adds a `fare` bucket (56,700 raw / 18,800 gzip, its measured 43,612 / 14,428 plus 30 percent) and raises the total lazy ceiling (ADR-0029) by its measured growth (137,810 / 45,983 at ba3c4c9 to 159,451 / 54,772), rounded up to the next hundred, from 159,700 / 49,400 to 181,400 / 58,200 (`scripts/gates/bundle-budget.ts`); no first-visit limit moves.
 
+## Amendment 2026-12-14 (planning#194)
+
+- Station detail adds a `station` bucket (43,100 raw / 16,400 gzip, its measured 33,134 / 12,572 plus 30 percent) and raises the total lazy ceiling (ADR-0029) by its measured growth (159,620 / 54,847 at 61b3532 to 174,676 / 61,805), rounded up to the next hundred, from 181,400 / 58,200 to 196,500 / 65,200 (`scripts/gates/bundle-budget.ts`); no first-visit limit moves.
+
 ## Amendment 2026-12-14 (planning#197)
 
-- The Google base map raises the deferred shell bucket (ADR-0029) from 32,000 / 14,000 to 36,000 / 15,500 and the map-layer bucket from 28,400 / 10,600 to 32,600 / 12,100, each by its measured growth only (on 007df32: deferred shell 31,270 / 13,605 to 35,172 / 15,056, all of it the Maps adapter chunk `maps-*.js`, 5,241 / 2,545 to 9,143 / 4,001; map layer 24,115 / 9,301 to 28,236 / 10,733), rounded up to the next hundred (`scripts/gates/bundle-budget.ts`); the total lazy ceiling (167,867 / 57,781 against 181,400 / 58,200) and every first-visit limit are unchanged.
+- The Google base map raises the deferred shell bucket (ADR-0029) from 32,000 / 14,000 to 36,000 / 15,500 and the map-layer bucket from 28,400 / 10,600 to 32,600 / 12,100, each by its measured growth only (on abc92d3: deferred shell 31,270 / 13,616 to 35,172 / 15,062, all of it the Maps adapter chunk `maps-*.js`, 5,241 / 2,548 to 9,143 / 4,003; map layer 24,115 / 9,313 to 28,236 / 10,739), rounded up to the next hundred (`scripts/gates/bundle-budget.ts`). The total lazy ceiling (182,716 / 64,682 against 196,500 / 65,200) and every first-visit limit are unchanged; the first visit grows by 59 bytes (the route flag) to 249,970 of 250,000.

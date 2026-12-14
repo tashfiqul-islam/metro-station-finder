@@ -323,6 +323,53 @@ test("planning#197 AC1 a direct visit to /fare and the Fare screen's own actions
   expect((await stub.calls()).scriptUrls).toHaveLength(1);
 });
 
+test("planning#197 AC1 a direct visit to Station detail and its own actions ask Google nothing; Nearby still loads the map", async ({
+  page,
+}) => {
+  const stub = await open(page, {}, "/station?station=farmgate");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Farmgate", exact: true }),
+  ).toBeVisible();
+  // Station detail's own actions: a neighbour stop, then the map. It does not opt in, so none of them loads Google.
+  await page
+    .getByRole("group", { name: "Position on the line", exact: true })
+    .getByRole("link", { name: "Karwan Bazar" })
+    .click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Karwan Bazar", exact: true }),
+  ).toBeVisible();
+  await dragMap(page);
+  await mapSvg(page).focus();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("-");
+  await page.waitForLoadState("networkidle");
+  expect((await stub.calls()).scriptUrls).toEqual([]);
+  expect(stub.blocked).toEqual([]);
+  await expectSchematic(page);
+  await expect(gmap(page)).toHaveCount(0);
+  // Control: on Nearby the same drag loads the base map, once.
+  await page.getByRole("link", { name: "Nearby" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
+  ).toBeVisible();
+  await dragMap(page);
+  await expectOverlay(page);
+  expect((await stub.calls()).scriptUrls).toHaveLength(1);
+});
+
+test("planning#197 over the base map, Show on map moves focus to the map's keyboard stop", async ({
+  page,
+}) => {
+  await open(page);
+  const field = placeSearch(page);
+  await field.fill("Farmgate");
+  await field.press("Enter");
+  await expect(page.getByRole("heading", { level: 2, name: "Farmgate" })).toBeFocused();
+  await expectOverlay(page);
+  await page.getByRole("button", { name: "Show on map" }).click();
+  await expect(mapSvg(page)).toBeFocused();
+});
+
 test("planning#197 the marks sit in Google's overlay pane and move with it during a drag, before any redraw", async ({
   page,
 }) => {

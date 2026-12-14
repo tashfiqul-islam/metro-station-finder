@@ -64,7 +64,7 @@ export default function MapLayer({
    * Whether an interaction with the map on the shown route asks for Google (ADR-0009 amendment 3). Off unless the
    * route opts in, so a screen that must never load Google (the Fare page) never does through the map.
    */
-  readonly loadsOnInteraction?: boolean;
+  readonly loadsOnInteraction?: boolean | undefined;
 }): ReactElement {
   const { load } = useMaps();
   // Offline nothing is asked: a later interaction online asks then (AC7).

@@ -97,18 +97,13 @@ interface RouteSpec<S extends ParamSpec> {
 
 /** A route whose screen gets its query typed by `params`; the table itself holds every route alike. */
 export function defineRoute<S extends ParamSpec>({
-  path,
-  title,
-  nav,
   params,
-  mapLoadsGoogle,
   load,
+  ...route
 }: RouteSpec<S>): AppRoute {
   return {
-    path,
-    title,
-    ...(nav === undefined ? {} : { nav }),
-    ...(mapLoadsGoogle === undefined ? {} : { mapLoadsGoogle }),
+    // The path, title, tab and map flag as given (an absent one stays absent).
+    ...route,
     accepts: (search) => parseSearch(params, search) !== null,
     load: async () => {
       const { default: Screen } = await load();
@@ -122,7 +117,7 @@ export function defineRoute<S extends ParamSpec>({
 /**
  * Nearby is the app at every unknown path (a deep link gets the SPA shell and this screen). One lazy boundary loads
  * the whole screen: the nearest-station page and the station picker (METRO-112, ADR-0022). Route and fare takes a
- * From and a To station id (planning#190). The Maps provider and the map layer are the shell's (planning#177,
+ * From and a To station id (planning#190). Station detail takes one station id and is no tab (planning#194). The Maps provider and the map layer are the shell's (planning#177,
  * ADR-0030).
  */
 export const routes: RouteTable = [
@@ -147,6 +142,12 @@ export const routes: RouteTable = [
     nav: { label: "Settings", icon: settings },
     params: {},
     load: () => import("./features/settings/SettingsScreen"),
+  }),
+  defineRoute({
+    path: "/station",
+    title: "Station",
+    params: { station: stationParam },
+    load: () => import("./features/station/StationScreen"),
   }),
 ];
 
