@@ -3,6 +3,7 @@ import type { StationDataset, StationId } from "@metro/core";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { stubMatchMedia } from "../../../test-support/match-media";
 import { setRoutePaths } from "../../navigation";
 import { AppShell } from "../../shell/AppShell";
 import { NO_OVERLAY } from "../../shell/map/overlay";
@@ -20,7 +21,7 @@ beforeAll(async () => {
 beforeEach(() => {
   setRoutePaths(["/", "/fare"]);
   window.history.replaceState(null, "", "/fare");
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  stubMatchMedia(() => false);
 });
 afterEach(() => {
   cleanup();

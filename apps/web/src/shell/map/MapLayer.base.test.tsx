@@ -275,11 +275,13 @@ test("planning#197 AC4 under System the OS preference picks the theme the map is
   window.matchMedia = media;
   try {
     const handle = fakeHandle();
+    let ready: (() => void) | null = null;
     const factory = vi.fn<BaseMapFactory>((_element, _theme, onReady) => {
-      queueMicrotask(onReady);
+      ready = onReady;
       return handle;
     });
     render(withMaps(state({ baseMap: factory }), <MapLayer overlay={NO_OVERLAY} />));
+    act(() => ready?.());
     expect(factory.mock.calls[0]?.[1]).toBe("dark");
     dark = false;
     act(() => {

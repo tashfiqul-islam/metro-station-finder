@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
+import { stubMatchMedia } from "../../test-support/match-media";
 import { THEME_KEY } from "./theme";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -25,7 +26,7 @@ afterAll(() => {
 });
 
 test("METRO-105 when the reveal module cannot load the theme still changes once and nothing is rendered about it", async () => {
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  stubMatchMedia(() => false);
   Object.defineProperty(document, "startViewTransition", {
     configurable: true,
     value: vi.fn<Document["startViewTransition"]>(),
@@ -33,7 +34,7 @@ test("METRO-105 when the reveal module cannot load the theme still changes once 
   const save = vi.spyOn(Storage.prototype, "setItem");
   const { container } = render(<ThemeToggle />);
   fireEvent.click(screen.getByRole("button", { name: "Theme: System. Switch to Light" }));
-  await vi.waitFor(() => {
+  await waitFor(() => {
     expect(screen.getByRole("button", { name: "Theme: Light. Switch to Dark" })).toBeTruthy();
   });
   expect(document.documentElement.getAttribute("data-theme")).toBe("light");

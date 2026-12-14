@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { COLD_GRAPH_MS, preloadLazy } from "../../test-support/lazy";
+import { stubMatchMedia } from "../../test-support/match-media";
 import { locate } from "../icons/shapes/locate";
 import { search } from "../icons/shapes/search";
 import { AppShell, useSheet } from "./AppShell";
@@ -11,10 +12,15 @@ import { SectionNav } from "./SectionNav";
 beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   await preloadLazy(() => import("./OfflineChip"));
+  // React's lazy hand-off still resolves once after the first render: settle it inside act here, so a synchronous
+  // test that renders the shell first does not see it land outside act (planning#237).
+  render(<AppShell>x</AppShell>);
+  await chipLoaded();
+  cleanup();
 }, COLD_GRAPH_MS);
 beforeEach(() => {
   vi.stubGlobal("innerHeight", 844);
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  stubMatchMedia(() => false);
   // happy-dom has no layout: give the panel its half-height and implement pointer capture.
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
     new DOMRect(0, 0, 0, 490),

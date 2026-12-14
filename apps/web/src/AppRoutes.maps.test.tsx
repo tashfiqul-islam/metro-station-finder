@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { COLD_GRAPH_MS, preloadLazy } from "../test-support/lazy";
@@ -64,7 +64,7 @@ test("METRO-177 AC2 Nearby, another route and back again request the Maps script
   await screen.findByRole("heading", { level: 1, name: "Nearest Metro station" });
   // A place query (no station matches it) is the first request for the Maps libraries.
   fireEvent.change(screen.getByRole("combobox"), { target: { value: "Fictional Lane" } });
-  await vi.waitFor(() => expect(libraries.loadLibraries).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(libraries.loadLibraries).toHaveBeenCalledTimes(1));
 
   await goTo("/other");
   await screen.findByRole("heading", { level: 1, name: "Other screen" });

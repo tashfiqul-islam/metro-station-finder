@@ -1,6 +1,6 @@
 import { isKnownStationId } from "@metro/core";
 import type { StationId } from "@metro/core";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
@@ -169,7 +169,7 @@ test("METRO-169 AC3 a visited screen keeps its state and its map overlay comes b
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "kept");
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  await vi.waitFor(() => expect(mapDesc()).toContain("Highlighted: Mirpur 11."));
+  await waitFor(() => expect(mapDesc()).toContain("Highlighted: Mirpur 11."));
   await go("/trip");
   await screen.findByRole("heading", { name: "Trip screen" });
   // Hidden, not unmounted; and its overlay is not drawn while another screen shows.

@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { COLD_GRAPH_MS, preloadLazy } from "../test-support/lazy";
+import { stubMatchMedia } from "../test-support/match-media";
 import { AppRoutes } from "./AppRoutes";
 import { locate } from "./icons/shapes/locate";
 import { navigate } from "./navigation";
@@ -22,7 +23,7 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/");
   localStorage.clear();
   document.documentElement.removeAttribute("data-theme");
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  stubMatchMedia(() => false);
 });
 afterEach(() => {
   cleanup();

@@ -2,6 +2,7 @@ import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { useEffect } from "react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
+import { stubMatchMedia } from "../../test-support/match-media";
 import { AppShell } from "./AppShell";
 import { useToast } from "./toast";
 import type { ToastApi } from "./toast";
@@ -72,7 +73,7 @@ const spoken = (root: HTMLElement): string[] =>
 
 test("planning#185 after a failed chunk each toast announces only its own text, and each clears on its own time", async () => {
   vi.spyOn(console, "error").mockImplementation(vi.fn());
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  stubMatchMedia(() => false);
   vi.useFakeTimers();
   const held: { current: ToastApi | null } = { current: null };
   function Probe(): null {

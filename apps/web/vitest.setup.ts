@@ -1,4 +1,16 @@
 import { act, configure, getConfig } from "@testing-library/react";
+import { afterAll, afterEach, beforeAll } from "vitest";
+
+import { assertNoUnexpectedConsoleError, guardConsoleError } from "./test-support/console-guard";
+
+let restoreConsole: () => void;
+beforeAll(() => {
+  restoreConsole = guardConsoleError();
+});
+afterEach(assertNoUnexpectedConsoleError);
+afterAll(() => {
+  restoreConsole();
+});
 
 type Wrapper = (callback: () => Promise<unknown>) => Promise<unknown>;
 
