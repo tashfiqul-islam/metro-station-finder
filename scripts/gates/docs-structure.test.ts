@@ -22,8 +22,9 @@ const README = [
   "| --- | --- | --- |",
   "| `docs/README.md` | index | the map |",
   "| `docs/adr/` | decision | ADRs |",
+  "| `docs/adr/0000-template.md` | template | the form |",
   "| `docs/specifications/` | contract | specs |",
-  "| `docs/agents/cutover-runbook.md` | runbook | one file |",
+  "| `docs/runbooks/` | runbook | procedures |",
   "| `docs/agents/` | guide | rules |",
   "",
 ].join("\n");
@@ -31,13 +32,14 @@ const README = [
 test("METRO-75 parseKindMap reads path-and-kind rows and ignores other tables and prose", () => {
   const map = parseKindMap(`${README}\n| decision | x |\nprose\n`);
   expect(map.get("docs/adr/")).toBe("decision");
-  expect(map.get("docs/agents/cutover-runbook.md")).toBe("runbook");
-  expect(map.size).toBe(5);
+  expect(map.get("docs/runbooks/")).toBe("runbook");
+  expect(map.size).toBe(6);
 });
 
 test("METRO-75 kindOf prefers the exact file row over the directory row", () => {
   const map = parseKindMap(README);
-  expect(kindOf("docs/agents/cutover-runbook.md", map)).toBe("runbook");
+  expect(kindOf("docs/adr/0000-template.md", map)).toBe("template");
+  expect(kindOf("docs/runbooks/cutover-runbook.md", map)).toBe("runbook");
   expect(kindOf("docs/agents/workflow.md", map)).toBe("guide");
   expect(kindOf("docs/adr/0001-x.md", map)).toBe("decision");
   expect(kindOf("docs/stray/notes.md", map)).toBeUndefined();
@@ -45,9 +47,10 @@ test("METRO-75 kindOf prefers the exact file row over the directory row", () => 
 
 const FILES = [
   "docs/README.md",
+  "docs/adr/0000-template.md",
   "docs/adr/0001-x.md",
   "docs/specifications/a.md",
-  "docs/agents/cutover-runbook.md",
+  "docs/runbooks/cutover-runbook.md",
   "docs/agents/workflow.md",
 ];
 
@@ -58,8 +61,9 @@ test("METRO-75 structureProblems passes when every file has a row and every row 
   ]);
   expect(structureProblems(FILES.slice(0, 1), README)).toEqual([
     "map row docs/adr/ matches no file",
+    "map row docs/adr/0000-template.md matches no file",
     "map row docs/specifications/ matches no file",
-    "map row docs/agents/cutover-runbook.md matches no file",
+    "map row docs/runbooks/ matches no file",
     "map row docs/agents/ matches no file",
   ]);
 });
