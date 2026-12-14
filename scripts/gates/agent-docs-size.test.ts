@@ -11,6 +11,7 @@ import {
   sizeProblems,
   totalProblems,
 } from "./agent-docs-size.ts";
+import { kindOf, parseKindMap } from "./docs-structure.ts";
 
 // METRO-86: the root AGENTS.md is a map and each guide stays short. Bytes, not lines, are the budget.
 const root = resolve(import.meta.dir, "..", "..");
@@ -57,17 +58,17 @@ test("METRO-86 the real reader finds an oversized root and guide on disk and ski
   }
 });
 
-test("METRO-86 the real runbooks are exempt and the real guides are found by kind", async () => {
+test("planning#224 the real runbooks are mapped as runbooks under docs/runbooks/ and none is in docs/agents/", async () => {
   const readme = await readFile(join(root, "docs/README.md"), "utf8");
-  const names = (await readdir(join(root, "docs/agents"))).map((name) => `docs/agents/${name}`);
-  const guides = guidePaths(names, readme);
-  for (const runbook of [
-    "cutover-runbook",
-    "deploy-runbook",
-    "github-settings",
-    "maintenance-runbook",
-  ])
-    expect(guides).not.toContain(`docs/agents/${runbook}.md`);
+  const map = parseKindMap(readme);
+  const runbooks = (await readdir(join(root, "docs/runbooks"))).map(
+    (name) => `docs/runbooks/${name}`,
+  );
+  expect(runbooks).toContain("docs/runbooks/deploy-runbook.md");
+  for (const runbook of runbooks) expect(kindOf(runbook, map)).toBe("runbook");
+  const agents = (await readdir(join(root, "docs/agents"))).map((name) => `docs/agents/${name}`);
+  for (const file of agents) expect(kindOf(file, map)).not.toBe("runbook");
+  const guides = guidePaths(agents, readme);
   expect(guides).toContain("docs/agents/workflow.md");
   expect(guides).not.toContain("docs/agents/skills.lock.json");
 });
