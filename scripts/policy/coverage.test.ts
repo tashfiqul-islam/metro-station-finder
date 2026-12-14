@@ -80,7 +80,7 @@ export function neverCalled() {
   expect(result.output).toMatch(/subject.tss*|s*50.00s*|s*16.67/u);
 });
 
-// METRO-94: the Bun gate is 100 percent lines and functions per file. One missed function in a hundred (99 percent) must fail.
+// ADR-0033: the Bun gate is a floor of 80 percent lines and functions per file. 79 of 100 functions must fail, 80 pass.
 const hundredFunctions = (called: number) => ({
   "subject.ts": Array.from(
     { length: 100 },
@@ -101,15 +101,16 @@ ${Array.from(
 `,
 });
 
-test("METRO-94 a file with 99 of 100 functions covered fails the 100 percent gate", async () => {
-  const result = await runFiles(hundredFunctions(99));
+test("planning#214 a file with 79 of 100 functions covered fails the 80 percent floor", async () => {
+  const result = await runFiles(hundredFunctions(79));
   expect(result.code).not.toBe(0);
-  expect(result.output).toMatch(/subject\.ts\s*\|\s*99\.00\s*\|/u);
+  expect(result.output).toMatch(/subject\.ts\s*\|\s*79\.00\s*\|/u);
   expect(result.output).toMatch(/\n\s*0 fail\n/u);
 });
 
-test("METRO-94 a file with 100 of 100 functions covered passes the gate", async () => {
-  const result = await runFiles(hundredFunctions(100));
+test("planning#214 a file with 80 of 100 functions covered passes the floor", async () => {
+  const result = await runFiles(hundredFunctions(80));
+  expect(result.output).toMatch(/subject\.ts\s*\|\s*80\.00\s*\|/u);
   expect(result.code).toBe(0);
 });
 
