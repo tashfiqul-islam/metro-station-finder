@@ -1,0 +1,146 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import type { Page } from "@playwright/test";
+
+import { LAZY_MODEL, firstVisitFiles, parseManifest } from "../scripts/gates/bundle-budget";
+import type { Manifest } from "../scripts/gates/bundle-budget";
+
+/**
+ * Stylesheet rules for a page of the built app (planning#207), in place of exact stylesheet counts that every new
+ * screen had to edit. Read from the build the smoke run serves and from its Vite manifest:
+ *
+ * - every stylesheet is first-party, a linked file under `/assets/` (inline styles are the CSP tests' to check, with
+ *   `styleElements` and `styleAttributes`);
+ * - no stylesheet is loaded twice;
+ * - the stylesheets the HTML itself links are exactly the entry's first-visit CSS;
+ * - each shown screen's own stylesheets are loaded, and no stylesheet that only screens not shown need is.
+ */
+export interface Styling {
+  /** Pathnames of the `<link rel="stylesheet">` elements, in DOM order. */
+  readonly linked: readonly string[];
+  /** Each `document.styleSheets` entry: its pathname when same-origin, else its full URL; `inline` without one. */
+  readonly sheets: readonly string[];
+  readonly styleElements: number;
+  readonly styleAttributes: number;
+  /** Pathnames of the stylesheets the served HTML links. */
+  readonly htmlLinked: readonly string[];
+}
+
+/** The page's stylesheets as `stylesheetProblems` reads them. */
+export async function readStyling(page: Page): Promise<Styling> {
+  const html = await (await page.request.get("/")).text();
+  const htmlLinked = [...html.matchAll(/<link\b[^>]*\brel="stylesheet"[^>]*>/gu)].map((match) => {
+    const href = /\bhref="([^"]+)"/u.exec(match[0])?.[1] ?? "";
+    return new URL(href, page.url()).pathname;
+  });
+  const dom = await page.evaluate(() => ({
+    linked: [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].map(
+      (link) => link.href,
+    ),
+    sheets: [...document.styleSheets].map((sheet) => sheet.href),
+    styleElements: document.querySelectorAll("style").length,
+    styleAttributes: document.querySelectorAll("[style]").length,
+  }));
+  const origin = new URL(page.url()).origin;
+  const own = (href: string): string => {
+    const url = new URL(href);
+    return url.origin === origin ? url.pathname : url.href;
+  };
+  return {
+    linked: dom.linked.map(own),
+    sheets: dom.sheets.map((href) => (href === null ? "inline" : own(href))),
+    styleElements: dom.styleElements,
+    styleAttributes: dom.styleAttributes,
+    htmlLinked,
+  };
+}
+
+/** The built client's Vite manifest, read from disk (the smoke run builds it before serving). */
+export function builtManifest(): Manifest {
+  const manifest = parseManifest(
+    readFileSync(join(process.cwd(), "apps/web/dist/client/.vite/manifest.json"), "utf8"),
+  );
+  if (manifest === null) throw new Error("The built client has no readable Vite manifest");
+  return manifest;
+}
+
+/** The stylesheets a set of manifest keys loads: each key's CSS and its static imports' CSS, as `/assets/` paths. */
+function cssOf(manifest: Manifest, roots: readonly string[]): Set<string> {
+  const css = new Set<string>();
+  const seen = new Set(roots);
+  const pending = [...roots];
+  for (let key = pending.pop(); key !== undefined; key = pending.pop()) {
+    const chunk = manifest.get(key);
+    if (chunk === undefined) throw new Error(`The manifest has no key ${key}`);
+    for (const file of chunk.css) css.add(`/${file}`);
+    if (chunk.file.endsWith(".css")) css.add(`/${chunk.file}`);
+    for (const next of chunk.imports)
+      if (!seen.has(next)) {
+        seen.add(next);
+        pending.push(next);
+      }
+  }
+  return css;
+}
+
+const duplicates = (items: readonly string[]): string[] =>
+  [...new Set(items.filter((item, index) => items.indexOf(item) !== index))].toSorted();
+
+/**
+ * Every rule a page breaks, as fixed text naming the stylesheets; empty when it breaks none. `shown` lists the
+ * manifest keys of the screens the page has shown (`src/features/nearby/Nearby.tsx`).
+ */
+export function stylesheetProblems(
+  styling: Styling,
+  manifest: Manifest,
+  shown: readonly string[],
+): string[] {
+  const problems: string[] = [];
+  const foreign = [...styling.linked, ...styling.sheets].filter(
+    (sheet) => !/^\/assets\/[^/]+\.css$/u.test(sheet),
+  );
+  if (foreign.length > 0)
+    problems.push(
+      `Not a first-party stylesheet under /assets/: ${[...new Set(foreign)].join(", ")}`,
+    );
+  const twice = [...duplicates(styling.linked), ...duplicates(styling.sheets)];
+  if (twice.length > 0) problems.push(`Loaded twice: ${[...new Set(twice)].join(", ")}`);
+
+  const entry = firstVisitFiles(manifest);
+  if (entry === null) throw new Error("The manifest has no index.html entry");
+  const entryCss = [...entry].filter((file) => file.endsWith(".css")).map((file) => `/${file}`);
+  const html = [...styling.htmlLinked].toSorted();
+  if (JSON.stringify(html) !== JSON.stringify(entryCss.toSorted()))
+    problems.push(
+      `The HTML links ${html.join(", ") || "nothing"}, not the entry's CSS ${entryCss.toSorted().join(", ")}`,
+    );
+
+  const screens = [...manifest.keys()].filter((key) => LAZY_MODEL.screenRoot.test(key));
+  const unknown = shown.filter((key) => !screens.includes(key));
+  if (unknown.length > 0) throw new Error(`Not a screen of this build: ${unknown.join(", ")}`);
+  const loaded = new Set(styling.linked);
+  const missing = [...cssOf(manifest, shown)].filter((file) => !loaded.has(file));
+  if (missing.length > 0)
+    problems.push(`A shown screen's stylesheet is not loaded: ${missing.join(", ")}`);
+  // What the page may load besides: the entry, the shown screens and every lazy root that is no screen (the route
+  // table, the deferred shell, the map layer). Rollup's `_` common chunks count only through a root that imports them.
+  const allowed = cssOf(manifest, [
+    ...[...manifest.keys()].filter((key) => !key.startsWith("_") && !screens.includes(key)),
+    ...shown,
+  ]);
+  const elsewhere = [
+    ...cssOf(
+      manifest,
+      screens.filter((key) => !shown.includes(key)),
+    ),
+  ].filter((file) => !allowed.has(file) && loaded.has(file));
+  if (elsewhere.length > 0)
+    problems.push(
+      `A stylesheet of a screen not shown is loaded: ${elsewhere.toSorted().join(", ")}`,
+    );
+  return problems;
+}
+
+/** The Nearby screen's manifest key: the screen at `/`. */
+export const NEARBY_SCREEN = "src/features/nearby/Nearby.tsx";
