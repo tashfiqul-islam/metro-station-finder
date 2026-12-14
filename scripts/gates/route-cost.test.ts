@@ -1,4 +1,5 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { MAX_GROWTH, ROOT, configSource, measure, routeCostMain } from "./route-cost.ts";
@@ -79,8 +80,8 @@ test("planning#207 the build config imports the app's Vite config and writes the
 });
 
 test("planning#207 measure sums every first-visit file: the entry, its static imports and their CSS", async () => {
-  await mkdir(join(ROOT, ".local"), { recursive: true });
-  const dir = await mkdtemp(join(ROOT, ".local", "route-cost-test-"));
+  // The OS temp directory, not `.local/`: editors scanning the workspace make removal fail with EBUSY (planning#228).
+  const dir = await mkdtemp(join(tmpdir(), "route-cost-test-"));
   try {
     await writeBuild(dir, 1000);
     expect(await measure(dir)).toEqual({

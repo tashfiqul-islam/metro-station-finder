@@ -1,5 +1,6 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { resolve, join } from "node:path";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 for (const [extension, source] of [
   ["json", '{"value":1}'],
@@ -7,8 +8,8 @@ for (const [extension, source] of [
   ["toml", '[tools]\nbun="1.4.4"'],
 ] as const) {
   test(`formatter ${extension}: rejects, writes, checks without writes, idempotent`, async () => {
-    await mkdir(resolve(".local"), { recursive: true });
-    const root = await mkdtemp(resolve(".local/format-"));
+    // The OS temp directory, not `.local/`: editors scanning the workspace make removal fail with EBUSY (planning#228).
+    const root = await mkdtemp(join(tmpdir(), "format-"));
     const path = join(root, `config.${extension}`);
     const run = (mode: string) => Bun.spawnSync(["bun", "run", "oxfmt", mode, path]);
     try {
