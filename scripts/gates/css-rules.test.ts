@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import {
   checkLoadOrder,
+  checkMonoFontImport,
   checkSource,
   checkStylesheet,
   checkTokenUse,
@@ -283,4 +284,28 @@ test("checkTree runs the token-use rules only when the tree has a tokens.css", (
   expect(
     checkTree({ ...bad, [`${S}tokens.css`]: ":root { --color-fg: #000; }" }).map((f) => f.rule),
   ).toEqual(["undefined-token"]);
+});
+
+test("planning#236 a stylesheet that @imports fonts-mono.css is a finding; TypeScript imports it", () => {
+  const file = "apps/web/src/styles/components/x.css";
+  for (const css of [
+    '/* x */\n\n@import "../fonts-mono.css";\n.a { font-family: var(--font-mono); }',
+    "@import url('../fonts-mono.css');",
+  ]) {
+    const found = checkMonoFontImport(file, css);
+    expect(found.map(({ rule }) => rule)).toEqual(["mono-font-import"]);
+    expect(found[0]?.text).toContain("ADR-0021");
+  }
+  expect(checkMonoFontImport(file, '/* x */\n\n@import "../fonts-mono.css";')[0]?.line).toBe(3);
+  // Without the @import, in a comment, or another file: no finding.
+  expect(checkMonoFontImport(file, ".a { font-family: var(--font-mono); }")).toEqual([]);
+  expect(checkMonoFontImport(file, '/* @import "../fonts-mono.css"; */')).toEqual([]);
+  expect(checkMonoFontImport(file, '@import "../tokens-parts.css";')).toEqual([]);
+  // checkTree runs it, and a TypeScript import is never a finding.
+  expect(
+    checkTree({
+      [file]: '@import "../fonts-mono.css";',
+      "apps/web/src/features/f/F.tsx": 'import "../../styles/fonts-mono.css";',
+    }).map(({ rule }) => rule),
+  ).toEqual(["mono-font-import"]);
 });

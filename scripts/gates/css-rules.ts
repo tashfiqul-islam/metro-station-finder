@@ -11,6 +11,7 @@
  *   `transparent`, `currentColor`, system colours such as `CanvasText`, `color-mix(in oklch, ...)` (it names a
  *   colour space) and `url(#id)` are fine. Source files hold no hex string.
  * - Load order: `styles/index.css` imports fonts, tokens, base, then components.
+ * - No stylesheet `@import`s `fonts-mono.css`; TypeScript imports it (planning#236).
  */
 
 export interface Finding {
@@ -228,11 +229,30 @@ export function checkTokenUse(files: Readonly<Record<string, string>>): Finding[
   return found;
 }
 
+/**
+ * planning#236 (ADR-0021 amendment 2026-12-14): no stylesheet may `@import` `fonts-mono.css`. An `@import` copies the
+ * `@font-face` into every chunk stylesheet that holds the importer, and Firefox fetches the font again for each copy.
+ */
+export function checkMonoFontImport(file: string, text: string): Finding[] {
+  const css = blank(text, /\/\*[\s\S]*?\*\//gu);
+  if (!importsFile(css, "fonts-mono")) return [];
+  const index = css.search(/@import[^;]*fonts-mono\.css/u);
+  return [
+    {
+      file,
+      line: css.slice(0, index).split(String.fromCharCode(10)).length,
+      rule: "mono-font-import",
+      text: 'import fonts-mono.css from the TypeScript module that draws mono text (import "…/styles/fonts-mono.css"), never by CSS @import; see ADR-0021, amendment 2026-12-14',
+    },
+  ];
+}
+
 /** All rules over a set of files (path with forward slashes, to its text). */
 export function checkTree(files: Readonly<Record<string, string>>): Finding[] {
   const found: Finding[] = [];
   for (const [file, text] of Object.entries(files)) {
-    if (file.endsWith(".css")) found.push(...checkStylesheet(file, text));
+    if (file.endsWith(".css"))
+      found.push(...checkStylesheet(file, text), ...checkMonoFontImport(file, text));
     else found.push(...checkSource(file, text));
     if (file.endsWith("/styles/index.css")) found.push(...checkLoadOrder(file, text));
   }
