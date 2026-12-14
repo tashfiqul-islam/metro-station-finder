@@ -2,6 +2,7 @@ import { isKnownStationId } from "@metro/core";
 import type { StationId } from "@metro/core";
 
 import type { IconShapes } from "./icons/Icon";
+import { line } from "./icons/shapes/line";
 import { locate } from "./icons/shapes/locate";
 import { settings } from "./icons/shapes/settings";
 import { ticket } from "./icons/shapes/ticket";
@@ -112,8 +113,9 @@ export function defineRoute<S extends ParamSpec>({
 /**
  * Nearby is the app at every unknown path (a deep link gets the SPA shell and this screen). One lazy boundary loads
  * the whole screen: the nearest-station page and the station picker (METRO-112, ADR-0022). Route and fare takes a
- * From and a To station id (planning#190). Station detail takes one station id and is no tab (planning#194). The Maps provider and the map layer are the shell's (planning#177,
- * ADR-0030).
+ * From and a To station id (planning#190). Line lists the line's stations and takes no query (planning#192). Station
+ * detail takes one station id and is no tab (planning#194). The Maps provider and the map layer are the shell's
+ * (planning#177, ADR-0030).
  */
 export const routes: RouteTable = [
   defineRoute({
@@ -130,6 +132,13 @@ export const routes: RouteTable = [
     nav: { label: "Fare", icon: ticket },
     params: { from: stationParam, to: stationParam },
     load: () => import("./features/fare/FareScreen"),
+  }),
+  defineRoute({
+    path: "/line",
+    title: "Line 6",
+    nav: { label: "Line", icon: line },
+    params: {},
+    load: () => import("./features/line/LineScreen"),
   }),
   defineRoute({
     path: "/settings",

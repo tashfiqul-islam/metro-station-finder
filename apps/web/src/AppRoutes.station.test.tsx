@@ -72,7 +72,7 @@ test("planning#194 AC7 Station detail is no tab: the section nav has no link to 
   await stationHeading("Farmgate");
   const nav = await screen.findByRole("navigation", { name: "Sections" });
   const tabs = within(nav).getAllByRole("link");
-  expect(tabs.map((tab) => tab.textContent)).toEqual(["Nearby", "Fare", "Settings"]);
+  expect(tabs.map((tab) => tab.textContent)).toEqual(["Nearby", "Fare", "Line", "Settings"]);
   expect(tabs.some((tab) => tab.getAttribute("href")?.startsWith("/station") === true)).toBe(false);
   expect(tabs.filter((tab) => tab.hasAttribute("aria-current"))).toEqual([]);
 });

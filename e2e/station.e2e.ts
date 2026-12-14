@@ -137,7 +137,7 @@ test("planning#194 AC6 AC7 an unknown station shows the empty state at /station,
   expect(path(page)).toBe("/station");
   await expect(page.getByText("Choose a station on the line")).toBeVisible();
   const tabs = page.getByRole("navigation", { name: "Sections" }).getByRole("link");
-  await expect(tabs).toHaveText(["Nearby", "Fare", "Settings"]);
+  await expect(tabs).toHaveText(["Nearby", "Fare", "Line", "Settings"]);
   await expect(page.locator('nav [aria-current="page"]')).toHaveCount(0);
   await page.getByRole("link", { name: "Go to Nearby" }).click();
   await expect(
