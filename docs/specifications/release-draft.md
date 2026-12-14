@@ -57,4 +57,4 @@ Scheduled reconcile and Plane webhook receiver (follow-ups once the default bran
 ## Live-test notes (2026-11-04)
 
 - A workflow that only has `workflow_dispatch` is not registered with GitHub until some run of it exists, so `gh workflow run` answers "not found on the default branch" for a file that lives only on a feature branch or tag. The live test registered it by pushing a throwaway tag whose copy of the file also triggered on that tag push, cancelling that run before approval, and then dispatching from a second throwaway tag. After the default-branch switch the file is registered normally.
-- Evidence: [metro-release-draft](../evidence/metro-release-draft.md).
+- Evidence: [metro-release-draft](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-release-draft.md).

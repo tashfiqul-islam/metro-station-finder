@@ -4,7 +4,7 @@ Historical baseline: legacy implementation references and checks below concern c
 
 Baseline: `af903d7a2c1bf08165cfcf4a00ca0c0d73eedead`. Audit: 2026-11-02.
 This records existing behavior, not official transport policy or an approved replacement design.
-Terms: [glossary](glossary.md). Reproduction and evidence: [METRO-9](../evidence/metro-9.md).
+Terms: [glossary](glossary.md). Reproduction and evidence: [METRO-9](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-9.md).
 
 ## Confirmed
 

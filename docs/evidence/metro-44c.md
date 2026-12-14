@@ -86,4 +86,4 @@ The interim entry budget above no longer exists. `bun run bundle:check` now appl
 
 ## Update 2026-12-13: the lab spec runs alone (METRO-128)
 
-The lab spec no longer shares a run with the other journeys: it is the `vitals-lab` Playwright project, run on one worker in its own invocation after the Chromium smoke. The budgets in this document are unchanged. See [METRO-128 evidence](metro-128.md).
+The lab spec no longer shares a run with the other journeys: it is the `vitals-lab` Playwright project, run on one worker in its own invocation after the Chromium smoke. The budgets in this document are unchanged. See [METRO-128 evidence](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-128.md).

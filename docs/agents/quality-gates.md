@@ -26,5 +26,5 @@ Read when: finishing or reviewing work, changing a check, hook, workflow or requ
 
 ## Read more
 
-- [Moved quality-gate detail](../evidence/metro-86-moved-quality-gates.md): edge cases and failure modes.
-- [METRO-12](../evidence/metro-12.md), [METRO-81](../evidence/metro-81.md), [CI timings](../evidence/ci-timings-2026-11.md), [specification](../specifications/quality-gates.md).
+- [Moved quality-gate detail](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-86-moved-quality-gates.md): edge cases and failure modes.
+- [METRO-12](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-12.md), [METRO-81](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-81.md), [CI timings](../evidence/ci-timings-2026-11.md), [specification](../specifications/quality-gates.md).

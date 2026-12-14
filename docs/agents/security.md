@@ -23,5 +23,5 @@ Read when: touching secrets, coordinates, permissions, external input, response 
 
 ## Read more
 
-- [Moved security detail](../evidence/metro-86-moved-security.md): scan mechanism and chunking, Git behavior checks, install-script experiment.
+- [Moved security detail](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-86-moved-security.md): scan mechanism and chunking, Git behavior checks, install-script experiment.
 - [ADR-0011](../adr/0011-security-headers.md), [ADR-0004](../adr/0004-supply-chain-and-ci-policy.md), [SECURITY.md](../../SECURITY.md).

@@ -1,6 +1,6 @@
 # METRO-99 evidence: mise install retry in the credentialed workflows
 
-Frozen record. Extends [METRO-97](metro-97.md) (pull request #98). Labels: Repo-verified, Unverified.
+Frozen record. Extends [METRO-97](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-97.md) (pull request #98). Labels: Repo-verified, Unverified.
 
 ## Which jobs are credentialed (Repo-verified)
 

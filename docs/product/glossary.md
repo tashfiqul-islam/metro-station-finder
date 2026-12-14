@@ -2,7 +2,7 @@
 
 Historical baseline: legacy implementation references and checks below concern commit `af903d7a2c1bf08165cfcf4a00ca0c0d73eedead`, not files or executable gates in this independent rebuild. See [rebuild boundary](../../README.md).
 
-Baseline terms for [feature parity](feature-parity.md); verification: [METRO-9](../evidence/metro-9.md).
+Baseline terms for [feature parity](feature-parity.md); verification: [METRO-9](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-9.md).
 
 Domain-docs rules for agents (single context, use these terms, report a missing term, surface ADR conflicts) are in [skills](../agents/skills.md).
 

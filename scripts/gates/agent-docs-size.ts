@@ -10,6 +10,11 @@ import { kindOf, parseKindMap } from "./docs-structure.ts";
  */
 export const ROOT_CAP = 8192;
 export const GUIDE_CAP = 6144;
+/**
+ * planning#213: total bytes of every docs/agents/*.md, guides and runbooks together. Measured at
+ * 175,321 bytes when set, plus 10 percent headroom, rounded up. Raising it needs a ticket.
+ */
+export const TOTAL_CAP = 192_854;
 
 export interface Sized {
   path: string;
@@ -40,6 +45,16 @@ export function sizeProblems(rootFile: Sized, guides: readonly Sized[]): string[
   return problems;
 }
 
+/** One message when the files together pass TOTAL_CAP; empty means within budget. */
+export function totalProblems(files: readonly Sized[]): string[] {
+  const total = files.reduce((sum, file) => sum + file.bytes, 0);
+  return total > TOTAL_CAP
+    ? [
+        `docs/agents/*.md is ${total} bytes in total, over the ${TOTAL_CAP}-byte cap. Move history to the ADR or evidence file it came from, or archive superseded text, and merge overlapping guides or runbooks; do not raise the cap without a ticket.`,
+      ]
+    : [];
+}
+
 /** Reads AGENTS.md, docs/README.md and docs/agents/ under `repoRoot` and returns the cap problems. */
 export async function checkAgentDocs(repoRoot: string): Promise<string[]> {
   const sized = async (path: string): Promise<Sized> => ({
@@ -48,8 +63,11 @@ export async function checkAgentDocs(repoRoot: string): Promise<string[]> {
   });
   const readme = await readFile(join(repoRoot, "docs/README.md"), "utf8");
   const names = (await readdir(join(repoRoot, "docs/agents"))).map((name) => `docs/agents/${name}`);
-  return sizeProblems(
-    await sized("AGENTS.md"),
-    await Promise.all(guidePaths(names, readme).map(sized)),
-  );
+  return [
+    ...sizeProblems(
+      await sized("AGENTS.md"),
+      await Promise.all(guidePaths(names, readme).map(sized)),
+    ),
+    ...totalProblems(await Promise.all(names.filter((name) => name.endsWith(".md")).map(sized))),
+  ];
 }
