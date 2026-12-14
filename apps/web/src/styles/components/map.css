@@ -4,6 +4,9 @@
 
 /* ════════════ Map (schematic SVG) ════════════ */
 .map {
+  /* Positioned, so it paints over the fixed .gmap before it (DOM order) while the marks cannot yet be placed on a
+     ready base map: the schematic and the focused map's ring stay on top (WCAG 2.4.11, planning#238). */
+  position: relative;
   display: block;
   width: 100%;
   height: 100%;
