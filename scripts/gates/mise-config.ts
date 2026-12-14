@@ -1,11 +1,20 @@
 import { spawnSync } from "node:child_process";
-import { isAbsolute, relative } from "node:path";
+import { isAbsolute, relative, resolve } from "node:path";
 
 import { isRecord } from "../lib/guards";
 
 /** The one fixed fix for a mise config outside the repository that adds or forces tools (planning#223). */
 export const MISE_GLOBAL_FIX =
-  "Point MISE_GLOBAL_CONFIG_FILE at an empty file so mise ignores your personal config here: `bun run setup` does it with .local/mise-global-empty.toml; by hand, create that empty file and set MISE_GLOBAL_CONFIG_FILE to its absolute path before running mise or bun. That variable replaces only the global config: remove or rename any other listed file, such as a parent directory's mise.toml or ~/.config/mise/config.toml for a checkout under your home directory.";
+  "Point MISE_GLOBAL_CONFIG_FILE at an empty file so mise ignores your personal config here: `bun run setup` does it with .local/mise-global-empty.toml; by hand, create that empty file and set MISE_GLOBAL_CONFIG_FILE to its absolute path before running mise or bun. That variable replaces only the global config: remove or rename any other listed file that remains.";
+
+/**
+ * Added when a listed file is a parent-folder config (planning#232). mise searches every folder above the checkout
+ * and stops below a `ceiling_paths` folder, which it does not search itself (https://mise.jdx.dev/configuration/settings.html#ceiling_paths),
+ * so for a checkout under the home folder it loads ~/.config/mise/config.toml as a parent-folder config even when
+ * MISE_GLOBAL_CONFIG_FILE points elsewhere.
+ */
+export const MISE_CEILING_FIX =
+  "A listed file is a parent-folder config: mise loads it because it sits in a folder above this checkout. Set MISE_CEILING_PATHS to the checkout's parent folder so mise stops searching there: `bun run setup` does it; by hand, set it to that absolute path before running mise or bun.";
 
 /** One loaded config file as `mise config ls --json` reports it. */
 export interface MiseConfigFile {
@@ -51,20 +60,34 @@ export function foreignMiseTools(root: string, configs: readonly MiseConfigFile[
     );
 }
 
-/** Runs `mise config ls --json` in the repository; returns the fixed problem text, or undefined when clean. */
-export function miseConfigProblem(
+/** `foreignMiseTools` from `mise config ls --json` run in the repository, or undefined when mise fails. */
+function listForeign(
   root: string,
   env: Readonly<Record<string, string | undefined>>,
-): string | undefined {
+): string[] | undefined {
   const result = spawnSync("mise", ["config", "ls", "--json"], {
     cwd: root,
     env,
     encoding: "utf8",
   });
+  if (result.error !== undefined || result.status !== 0) return undefined;
+  return foreignMiseTools(root, parseMiseConfigs(JSON.parse(result.stdout)));
+}
+
+/** Runs `mise config ls --json` in the repository; returns the fixed problem text, or undefined when clean. */
+export function miseConfigProblem(
+  root: string,
+  env: Readonly<Record<string, string | undefined>>,
+): string | undefined {
   // The spawn error and stderr are not printed: they can carry local paths beyond the config files.
-  if (result.error !== undefined || result.status !== 0)
-    return "`mise config ls --json` failed. Is mise installed and on PATH? Run the documented mise setup.";
-  const foreign = foreignMiseTools(root, parseMiseConfigs(JSON.parse(result.stdout)));
+  const failed =
+    "`mise config ls --json` failed. Is mise installed and on PATH? Run the documented mise setup.";
+  const foreign = listForeign(root, env);
+  if (foreign === undefined) return failed;
   if (foreign.length === 0) return undefined;
-  return `A mise config outside this repository adds or overrides tools that mise.lock does not cover, so \`mise install --locked\` fails: ${foreign.join(", ")}. ${MISE_GLOBAL_FIX}`;
+  // Detection is unchanged; this second listing only decides whether the ceiling fix applies.
+  const ceiled = listForeign(root, { ...env, MISE_CEILING_PATHS: resolve(root, "..") });
+  if (ceiled === undefined) return failed;
+  const parentFolder = foreign.some((entry) => !ceiled.includes(entry));
+  return `A mise config outside this repository adds or overrides tools that mise.lock does not cover, so \`mise install --locked\` fails: ${foreign.join(", ")}. ${MISE_GLOBAL_FIX}${parentFolder ? ` ${MISE_CEILING_FIX}` : ""}`;
 }

@@ -1,8 +1,9 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { isRecord } from "../lib/guards";
+import { MISE_CEILING_FIX, miseConfigProblem } from "./mise-config";
 import { emptyMiseConfig, setupMain, type Deps, type RunResult } from "./setup";
 
 type Call = {
@@ -49,6 +50,7 @@ test("planning#210 runs the documented three steps in order, in the checkout, wi
   for (const call of calls) {
     expect(call.cwd).toBe("/repo");
     expect(call.env["MISE_GLOBAL_CONFIG_FILE"]).toBe("/scratch/empty.toml");
+    expect(call.env["MISE_CEILING_PATHS"]).toBe(resolve("/repo", ".."));
     expect(call.env["KEEP"]).toBe("1");
   }
 });
@@ -114,4 +116,42 @@ test("planning#210 the real runner and console report a program that does not ex
     "setup: step 1 of 3: mise install --locked",
     "setup: could not start step 1 of 3: mise install --locked. Is mise installed and on PATH?",
   ]);
+});
+
+// Real mise in a fake checkout below a fake parent-folder config that pins latest. The search stops below `dir`
+// throughout, so no config above the temporary directory (such as the developer's own) is read.
+test("planning#232 setup's environment ignores a parent-folder mise config, and the tools check names the fix without it", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "metro-mise-ceiling-"));
+  try {
+    const parent = join(dir, "parent");
+    const checkout = join(parent, "checkout");
+    await mkdir(checkout, { recursive: true });
+    await writeFile(join(parent, "mise.toml"), '[tools]\njq = "latest"\n');
+    for (const file of ["mise.toml", "mise.lock", ".mise"])
+      await cp(resolve(file), join(checkout, file), { recursive: true });
+    const base = {
+      ...process.env,
+      MISE_CEILING_PATHS: dir,
+      MISE_TRUSTED_CONFIG_PATHS: dir,
+      MISE_SYSTEM_CONFIG_FILE: join(dir, "empty.toml"),
+    };
+    const { calls, overrides } = harness();
+    expect(setupMain(base, { ...overrides, emptyMiseConfig }, checkout)).toBe(0);
+    const stepEnv = calls[0]?.env ?? {};
+    expect(stepEnv["MISE_CEILING_PATHS"]).toBe(parent);
+    const install = (env: Readonly<Record<string, string | undefined>>) =>
+      Bun.spawnSync(["mise", "install", "--locked"], { cwd: checkout, env }).exitCode;
+
+    expect(miseConfigProblem(checkout, stepEnv)).toBeUndefined();
+    expect(install(stepEnv)).toBe(0);
+
+    const withoutCeiling = { ...stepEnv, MISE_CEILING_PATHS: dir };
+    const problem = miseConfigProblem(checkout, withoutCeiling);
+    expect(problem).toContain(`jq (${join(parent, "mise.toml")})`);
+    expect(problem).toContain(MISE_CEILING_FIX);
+    expect(problem).toContain("MISE_CEILING_PATHS");
+    expect(install(withoutCeiling)).not.toBe(0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

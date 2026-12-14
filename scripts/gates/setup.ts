@@ -1,12 +1,14 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 /**
  * planning#210: `bun run setup` runs the per-worktree setup from AGENTS.md, in order, stopping at the first
  * failure. Every step is idempotent: a second run installs nothing and rewrites the same hook config.
  * Steps are spawned directly (no shell) with an empty global mise config, because a personal config that
- * pins `latest` makes `mise install --locked` fail.
+ * pins `latest` makes `mise install --locked` fail. MISE_CEILING_PATHS is the checkout's parent folder, so mise
+ * loads no parent-folder config, such as ~/.config/mise/config.toml for a checkout under the home folder
+ * (planning#232; https://mise.jdx.dev/configuration/settings.html#ceiling_paths).
  */
 export const SETUP_STEPS: readonly (readonly string[])[] = [
   ["mise", "install", "--locked"],
@@ -59,7 +61,11 @@ export function setupMain(
   cwd: string = process.cwd(),
 ): number {
   const deps: Deps = { ...realDeps, ...overrides };
-  const stepEnv = { ...env, MISE_GLOBAL_CONFIG_FILE: deps.emptyMiseConfig(cwd) };
+  const stepEnv = {
+    ...env,
+    MISE_GLOBAL_CONFIG_FILE: deps.emptyMiseConfig(cwd),
+    MISE_CEILING_PATHS: resolve(cwd, ".."),
+  };
   for (const [index, step] of SETUP_STEPS.entries()) {
     const label = `step ${String(index + 1)} of ${String(SETUP_STEPS.length)}: ${step.join(" ")}`;
     deps.log(`setup: ${label}`);
