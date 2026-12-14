@@ -7,13 +7,18 @@ import type { Builder } from "./route-cost.ts";
 const sunk: string[] = [];
 
 /** Writes a client build folder: an entry with a static import and CSS, and a lazy chunk; `extra` adds a key. */
-async function writeBuild(outDir: string, entryBytes: number, extra?: string): Promise<void> {
+async function writeBuild(
+  outDir: string,
+  entryBytes: number,
+  extra?: string,
+  lazyBytes = 1000,
+): Promise<void> {
   await mkdir(join(outDir, ".vite"), { recursive: true });
   await mkdir(join(outDir, "assets"), { recursive: true });
   await writeFile(join(outDir, "assets", "index.js"), "x".repeat(entryBytes));
   await writeFile(join(outDir, "assets", "shared.js"), "y".repeat(10));
   await writeFile(join(outDir, "assets", "index.css"), "z".repeat(5));
-  await writeFile(join(outDir, "assets", "lazy.js"), "w".repeat(1000));
+  await writeFile(join(outDir, "assets", "lazy.js"), "w".repeat(lazyBytes));
   // The HTML preloads the lazy chunk, and the entry, which is counted once, as first-visit.
   await writeFile(
     join(outDir, "index.html"),
@@ -38,9 +43,14 @@ async function writeBuild(outDir: string, entryBytes: number, extra?: string): P
 
 /** A builder that writes fixture folders instead of running Vite. */
 const fake =
-  (growth: number, fixtureKey = "\u0000route-fixture.js"): Builder =>
+  (growth: number, preloadGrowth = 0, fixtureKey = "\u0000route-fixture.js"): Builder =>
   async (outDir, fixture) =>
-    writeBuild(outDir, 1000 + (fixture ? growth : 0), fixture ? fixtureKey : undefined);
+    writeBuild(
+      outDir,
+      1000 + (fixture ? growth : 0),
+      fixture ? fixtureKey : undefined,
+      1000 + (fixture ? preloadGrowth : 0),
+    );
 
 async function quietly(run: () => Promise<number>): Promise<{ code: number; errors: string[] }> {
   const log = console.log;
@@ -85,22 +95,30 @@ test("planning#207 measure sums every first-visit file: the entry, its static im
   }
 });
 
-test("planning#207 a route that grows the first visit by under the limit passes; at the limit it fails", async () => {
-  expect(await quietly(async () => routeCostMain(fake(0)))).toEqual({ code: 0, errors: [] });
-  expect(await quietly(async () => routeCostMain(fake(MAX_GROWTH - 1)))).toEqual({
+test("planning#207 a route passes under both limits; at either limit it fails by name", async () => {
+  const { firstVisit, withPreload } = MAX_GROWTH;
+  expect(await quietly(async () => routeCostMain(fake(0, 143)))).toEqual({ code: 0, errors: [] });
+  // Just under each: 99 on the first-visit files, 99 + 100 = 199 with the preload.
+  expect(await quietly(async () => routeCostMain(fake(firstVisit - 1, 100)))).toEqual({
     code: 0,
     errors: [],
   });
-  expect(await quietly(async () => routeCostMain(fake(MAX_GROWTH)))).toEqual({
+  expect(await quietly(async () => routeCostMain(fake(firstVisit, 0)))).toEqual({
     code: 1,
     errors: [
-      `A route added to the table costs the first visit ${MAX_GROWTH} raw bytes (limit under ${MAX_GROWTH})`,
+      `A route added to the table costs the first-visit files ${firstVisit} raw bytes (limit under ${firstVisit})`,
+    ],
+  });
+  expect(await quietly(async () => routeCostMain(fake(0, withPreload)))).toEqual({
+    code: 1,
+    errors: [
+      `A route added to the table costs the first visit and its preload ${withPreload} raw bytes (limit under ${withPreload})`,
     ],
   });
 });
 
 test("planning#207 a fixture route missing from the build that adds it fails", async () => {
-  const failure = await quietly(async () => routeCostMain(fake(0, "src/other.tsx"))).catch(
+  const failure = await quietly(async () => routeCostMain(fake(0, 0, "src/other.tsx"))).catch(
     (error: unknown) => error,
   );
   expect(String(failure)).toContain("The fixture route is not in exactly the build that adds it");

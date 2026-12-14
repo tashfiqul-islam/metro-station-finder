@@ -5,19 +5,21 @@ import { pathToFileURL } from "node:url";
 import { firstVisitFiles, htmlPreloads, parseManifest } from "./bundle-budget.ts";
 
 /**
- * planning#207 AC2: a route added to the app's route table costs the first-visit files under 100 raw bytes. `bun run
+ * planning#207 AC2, as the CTO ruled: a route added to the app's route table costs the first-visit files (the entry and
+ * its static closure) under 100 raw bytes, and those files plus the first-visit preload under 200. `bun run
  * route-cost` builds the web client twice from the real Vite config, once as it is and once with a fixture route
  * (a tab with a typed query and its own lazy screen) written into `src/routes.tsx` by a build plugin, and compares
- * every first-visit file (the entry, its static imports and their CSS, from the Vite manifest). It also prints what
- * the route adds to the first-visit preload (the route table chunk and its imports the HTML preloads): that grows
- * with each route and is bounded by its own bucket in `bundle-budget.ts`, not by this limit. The Cloudflare and
+ * every first-visit file (the entry, its static imports and their CSS, from the Vite manifest) and every other file the
+ * HTML preloads (the route table chunk and its imports). The route's own entry in the preloaded table is about 140
+ * bytes, so the preload grows with each route; its bucket in `bundle-budget.ts` bounds the total. The Cloudflare and
  * service-worker plugins are left out of both builds: they do not touch the client chunks, and the builds then write
  * only to their own temporary folder. The two builds share one config, so the app's own `bun run build` output is
  * not reused.
  */
 export const ROOT = resolve(import.meta.dirname, "../..");
 export const WEB = join(ROOT, "apps/web");
-export const MAX_GROWTH = 100;
+/** What a route may add to the first-visit files, and to them plus the first-visit preload (raw bytes, exclusive). */
+export const MAX_GROWTH = { firstVisit: 100, withPreload: 200 } as const;
 
 /** The Vite config each build uses: the app's own, plus the fixture route when `ROUTE_FIXTURE` is 1. */
 export const configSource = (outDir: string): string => `
@@ -93,7 +95,7 @@ export async function measure(outDir: string): Promise<Built> {
 /** Builds the client into `outDir`, with the fixture route or without it. */
 export type Builder = (outDir: string, fixture: boolean) => Promise<void>;
 
-/** Builds both clients, prints the first-visit sizes and returns 0 when the route costs under `MAX_GROWTH` bytes. */
+/** Builds both clients, prints the sizes and returns 0 when the route costs under both `MAX_GROWTH` limits. */
 export async function routeCostMain(build: Builder): Promise<number> {
   await mkdir(join(ROOT, ".local"), { recursive: true });
   const dir = await mkdtemp(join(ROOT, ".local", "route-cost-"));
@@ -108,17 +110,27 @@ export async function routeCostMain(build: Builder): Promise<number> {
     )
       throw new Error("The fixture route is not in exactly the build that adds it");
     const growth = after.firstVisit - before.firstVisit;
+    const withPreload = growth + after.preload - before.preload;
     console.log(
-      `First visit: ${before.firstVisit} raw bytes as is, ${after.firstVisit} with a fixture route (${growth} bytes; limit under ${MAX_GROWTH})`,
+      `First visit: ${before.firstVisit} raw bytes as is, ${after.firstVisit} with a fixture route (${growth} bytes; limit under ${MAX_GROWTH.firstVisit})`,
     );
     console.log(
-      `First-visit preload: ${before.preload} raw bytes as is, ${after.preload} with a fixture route (${after.preload - before.preload} bytes; bounded by its own bucket)`,
+      `First visit with its preload: ${before.firstVisit + before.preload} raw bytes as is, ${after.firstVisit + after.preload} with a fixture route (${withPreload} bytes; limit under ${MAX_GROWTH.withPreload})`,
     );
-    if (growth < MAX_GROWTH) return 0;
-    console.error(
-      `A route added to the table costs the first visit ${growth} raw bytes (limit under ${MAX_GROWTH})`,
-    );
-    return 1;
+    const problems = [
+      ...(growth < MAX_GROWTH.firstVisit
+        ? []
+        : [
+            `A route added to the table costs the first-visit files ${growth} raw bytes (limit under ${MAX_GROWTH.firstVisit})`,
+          ]),
+      ...(withPreload < MAX_GROWTH.withPreload
+        ? []
+        : [
+            `A route added to the table costs the first visit and its preload ${withPreload} raw bytes (limit under ${MAX_GROWTH.withPreload})`,
+          ]),
+    ];
+    for (const problem of problems) console.error(problem);
+    return problems.length === 0 ? 0 : 1;
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

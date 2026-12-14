@@ -1,3 +1,4 @@
+import { htmlPreloads } from "../scripts/gates/bundle-budget";
 import { expect, test } from "./fixtures";
 import { installMapsStub } from "./maps-stub";
 import { NEARBY_SCREEN, builtManifest } from "./stylesheets";
@@ -13,10 +14,11 @@ const H1_SLACK_MS = 450;
 
 /**
  * planning#207: the route table is a lazy chunk, but it must not add a serial network step before the first screen.
- * The built HTML preloads it (`scripts/build/route-table-preload.ts`), so its request starts in the same parse as the
- * entry's, before the entry has finished downloading. A table fetched by the entry's `import()` could only start once
- * the entry had downloaded and run, and this test would fail. WebKit issues the preload as parsing ends (at
- * `domInteractive`), so that is not the reference.
+ * The built HTML preloads it (`scripts/build/route-table-preload.ts`): every browser checks that the served page
+ * links it as `modulepreload`, which is what makes the browser fetch it before the entry runs. Chromium's preload
+ * scanner then requests it in the same parse as the entry, before the entry has finished downloading, and that order
+ * is checked there. WebKit issues a `modulepreload` only as parsing ends, so on a local server the entry can finish
+ * downloading first (planning#207: 122 ms against 111 ms); the order is not a fixed fact there, and is not checked.
  */
 test("planning#207 the route table chunk is requested from the HTML, before the entry runs and beside the first screen", async ({
   page,
@@ -61,15 +63,16 @@ test("planning#207 the route table chunk is requested from the HTML, before the 
     },
     { routes: `/${routes}`, nearby: `/${nearby}`, entry: `/${entryFile}` },
   );
+  const html = await (await page.request.get("/")).text();
+  expect(htmlPreloads(html)).toContain(routes);
   expect(timing.tableStart, "the route table chunk was requested").not.toBeNull();
   expect(timing.screenEnd, "the Nearby chunk was requested").not.toBeNull();
+  expect(timing.tableStart ?? Infinity).toBeLessThan(timing.screenEnd ?? -Infinity);
+  // The timings below are Chromium's. WebKit issues the preload at the end of parsing (see above), and its first render
+  // under Playwright varies by hundreds of milliseconds (h1 up to about 700 ms after the screen chunk, with no gate).
+  if (browserName !== "chromium") return;
   // Requested by the HTML, beside the entry: before the entry has even finished downloading, so before it can run.
   expect(timing.tableStart ?? Infinity).toBeLessThan(timing.entryEnd ?? -Infinity);
-  expect(timing.tableStart ?? Infinity).toBeLessThan(timing.screenEnd ?? -Infinity);
-  // The timings below are Chromium's: WebKit's first render under Playwright varies by hundreds of milliseconds
-  // (planning#207: h1 up to about 700 ms after the screen chunk, with no gate), so only the request order above is
-  // checked there and in Firefox.
-  if (browserName !== "chromium") return;
   // The first screen is requested soon after both the table and the entry are in: the entry must still be parsed and
   // run (about 20 ms on a desktop, about 220 ms at a 6x CPU slowdown), so the slack is wider than that, and a
   // Suspense gate on the table (React holds a revealed boundary back about 300 ms) still fails it. Measured on
