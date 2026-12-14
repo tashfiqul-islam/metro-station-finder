@@ -51,16 +51,16 @@ test("METRO-62 build, smoke and preview stay fail-closed: no always() or !cancel
 test("METRO-62 the preview waits for changes and is skipped on docs-only changes", () => {
   const preview = job("preview");
   // planning#203: not `smoke`, which pull requests skip (a skipped need would skip the preview).
-  expect(preview["needs"]).toEqual(["changes", "checks", "build", "security"]);
+  expect(preview["needs"]).toEqual(["changes", "checks", "build"]);
   expect(String(preview["if"])).toContain("needs.changes.outputs.docs_only != 'true'");
   expect(String(preview["if"])).toContain("github.event_name == 'pull_request'");
 });
 
-test("METRO-62 Quality gates always runs, needs all five jobs and keeps its name", () => {
+test("METRO-62 Quality gates always runs, needs all four jobs and keeps its name", () => {
   const quality = job("quality");
   expect(quality["name"]).toBe("Quality gates");
   expect(quality["if"]).toBe("${{ always() }}");
-  expect(quality["needs"]).toEqual(["changes", "checks", "build", "smoke", "security"]);
+  expect(quality["needs"]).toEqual(["changes", "checks", "build", "smoke"]);
   const steps = stepsOf(quality);
   const verify = steps.find((step) => step["run"] === "node scripts/ci/ci-results.ts");
   expect(record(verify?.["env"], "env")["REQUIRED_JOB_RESULTS"]).toBe("${{ toJSON(needs) }}");
@@ -70,12 +70,28 @@ test("METRO-62 Quality gates always runs, needs all five jobs and keeps its name
   expect(record(verify?.["env"], "env")["REF"]).toBe("${{ github.ref }}");
 });
 
-test("METRO-62 checks and security never depend on the docs-only decision", () => {
-  for (const name of ["checks", "security"]) {
-    const entry = job(name);
-    expect(entry["if"]).toBeUndefined();
-    expect(entry["needs"]).toBeUndefined();
+test("METRO-62 checks never depends on the docs-only decision", () => {
+  const entry = job("checks");
+  expect(entry["if"]).toBeUndefined();
+  expect(entry["needs"]).toBeUndefined();
+});
+
+test("planning#222 checks runs both scans on a full-history checkout, unconditionally, after the checks", () => {
+  const steps = stepsOf(job("checks"));
+  const runs = steps.map((step) => step["run"]);
+  const checks = runs.indexOf("bun run check:timed");
+  expect(checks).toBeGreaterThan(-1);
+  expect(runs.indexOf("bun run scan")).toBeGreaterThan(checks);
+  expect(runs.indexOf("bun run scan:history")).toBeGreaterThan(checks);
+  for (const run of ["bun run scan", "bun run scan:history"]) {
+    const step = steps.find((entry) => entry["run"] === run);
+    expect(step?.["if"], run).toBeUndefined();
+    expect(step?.["continue-on-error"], run).toBeUndefined();
   }
+  const checkout = steps.find((step) => String(step["uses"]).startsWith("actions/checkout@"));
+  expect(record(checkout?.["with"], "with")["fetch-depth"]).toBe(0);
+  // No separate job: the scans are part of `checks`, which `Quality gates` requires.
+  expect(() => job("security")).toThrow("jobs.security is not an object");
 });
 
 test("METRO-62 the docs-only decision is not made by a workflow-level path filter", () => {

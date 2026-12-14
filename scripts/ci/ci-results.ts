@@ -3,7 +3,8 @@ import { fileURLToPath } from "node:url";
 
 import { isRecord } from "../lib/guards.ts";
 
-const REQUIRED_JOBS = ["changes", "checks", "build", "smoke", "security"] as const;
+// planning#222: the `security` scans run inside `checks`.
+const REQUIRED_JOBS = ["changes", "checks", "build", "smoke"] as const;
 /**
  * planning#203: a manual run (`workflow_dispatch`) is only valid on an integration ref. On any other ref it would put a
  * green `Quality gates` on a branch commit without the pull request checks (commit messages, the Chromium-only tier).

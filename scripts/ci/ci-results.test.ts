@@ -6,7 +6,6 @@ const passing = {
   checks: { result: "success" },
   build: { result: "success" },
   smoke: { result: "success" },
-  security: { result: "success" },
 };
 const docsOnly = {
   ...passing,
@@ -65,7 +64,7 @@ test("METRO-62 a build skip passes only when changes succeeded with docs_only ex
       requiredJobsSucceeded({ ...passing, changes, build: skipped }),
       JSON.stringify(changes),
     ).toBe(false);
-  for (const job of ["checks", "security"])
+  for (const job of ["checks"])
     expect(requiredJobsSucceeded({ ...docsOnly, [job]: skipped }), job).toBe(false);
   for (const result of ["failure", "cancelled"])
     expect(requiredJobsSucceeded({ ...docsOnly, build: { result } }), result).toBe(false);
@@ -82,7 +81,7 @@ test("planning#203 a smoke skip fails on every event but a pull request, even on
 
 test("planning#203 only smoke may skip for the browser tier, and a failed smoke always fails", () => {
   for (const event of EVENTS) {
-    for (const job of ["changes", "checks", "build", "security"])
+    for (const job of ["changes", "checks", "build"])
       expect(requiredJobsSucceeded({ ...passing, [job]: skipped }, event), job).toBe(false);
     for (const result of ["failure", "cancelled", ""])
       expect(requiredJobsSucceeded({ ...docsOnly, smoke: { result } }, event), result).toBe(false);
