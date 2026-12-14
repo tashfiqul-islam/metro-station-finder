@@ -86,8 +86,8 @@ test("planning#207 another screen's own stylesheet on Nearby fails the rules", a
 });
 
 test.describe("a planted stylesheet that does not exist", () => {
-  // The planted file is a 404; the browser reports that one failed request on the console.
-  test.use({ allowedConsoleError: /404/u });
+  // The planted file is a 404; the browser reports the failed request, or refuses its MIME type, on the console.
+  test.use({ allowedConsoleError: /404|planted-missing\.css/u });
 
   test("planning#207 a linked stylesheet that never loaded fails the rules", async ({ page }) => {
     await openNearby(page);

@@ -88,7 +88,7 @@ const SectionNav = lazyFeature(
  * its loader, so a failure or a render error is handled as in `lazy-feature.tsx`. One Maps provider sits above
  * every screen and one map layer fills the shell's map slot, mounted once and kept across routes; it draws the
  * overlay of the shown route only (planning#177, ADR-0030). Until the route table module has loaded (planning#207)
- * the shell is drawn with the one announced pending state, and with room for the section nav: the app's table has
+ * the shell is drawn with a silent pending box, and with room for the section nav: the app's table has
  * several tabs. A given table (a test's) still waits for that module, which draws its screens.
  */
 export function AppRoutes({ routes: given }: AppRoutesProps) {
@@ -172,7 +172,8 @@ export function AppRoutes({ routes: given }: AppRoutesProps) {
           table === "failed" ? (
             <TableFailed />
           ) : (
-            <Pending />
+            // Silent: the screen's pending status that follows is the first load's one announcement.
+            <Pending quiet />
           )
         ) : (
           entries.map((entry) => {

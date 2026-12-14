@@ -21,14 +21,15 @@ afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
-test("planning#207 a first load announces Loading once: the route table's status speaks, the screen's after it is quiet", async () => {
+test("planning#207 a first load announces Loading once: the route table's box is silent, the screen's pending status speaks", async () => {
   render(<AppRoutes />);
-  expect(screen.getByText("Loading").closest("output")?.className).toBe("lazy");
-  // The table has loaded and the screen's pending box replaced the table's: the same box, with no status role.
-  expect(await screen.findByRole("navigation", { name: "Sections" })).toBeTruthy();
-  const pending = screen.getByText("Loading").closest(".lazy");
-  expect(pending?.tagName).toBe("DIV");
+  expect(screen.getByText("Loading").closest(".lazy")?.tagName).toBe("DIV");
   expect(
     screen.queryAllByRole("status").filter((status) => status.textContent === "Loading"),
   ).toEqual([]);
+  // The table has loaded and the screen's pending status replaced the silent box: the same box, now a status.
+  expect(await screen.findByRole("navigation", { name: "Sections" })).toBeTruthy();
+  const pending = await screen.findByText("Loading", { selector: "output.lazy .lazy__text" });
+  expect(pending.closest("output")?.className).toBe("lazy");
+  expect(document.querySelectorAll(".lazy")).toHaveLength(1);
 });

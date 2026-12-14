@@ -56,10 +56,15 @@ function Arrival({ children }: { readonly children: ReactNode }): ReactNode {
 }
 
 /**
- * A route with its lazy boundary. Its pending state is shown but never announced: on the first load the route
- * table's pending state, which always comes first, has spoken (planning#207), and after a navigation the route status
- * names the screen (planning#160). One load, one announcement.
+ * A route's pending state. After a navigation the route status names the screen, so the pending text is shown but
+ * not announced: one navigation, one announcement (planning#160). The first load has no route status, so there the
+ * pending status speaks; the route table's pending box before it is silent (planning#207), so it speaks once.
  */
+function RoutePending(): ReactNode {
+  return <Pending quiet={useNavigations() > 0} />;
+}
+
+/** A route with its lazy boundary. */
 export const toEntry = (route: ScreenRoute): Entry => ({
   path: route.path,
   Screen: lazyFeature(
@@ -74,7 +79,7 @@ export const toEntry = (route: ScreenRoute): Entry => ({
       };
     },
     undefined,
-    <Pending quiet />,
+    <RoutePending />,
   ),
 });
 

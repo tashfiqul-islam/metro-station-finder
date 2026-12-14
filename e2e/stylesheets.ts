@@ -21,7 +21,10 @@ import type { Manifest } from "../scripts/gates/bundle-budget";
 export interface Styling {
   /** Pathnames of the `<link rel="stylesheet">` elements, in DOM order. */
   readonly linked: readonly string[];
-  /** Each `document.styleSheets` entry: its pathname when same-origin, else its full URL; `inline` without one. */
+  /**
+   * Each loaded `document.styleSheets` entry (one with rules): its pathname when same-origin, else its full URL;
+   * `inline` without one.
+   */
   readonly sheets: readonly string[];
   readonly styleElements: number;
   readonly styleAttributes: number;
@@ -60,7 +63,17 @@ export async function readStyling(page: Page): Promise<Styling> {
     linked: [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].map(
       (link) => link.href,
     ),
-    sheets: [...document.styleSheets].map((sheet) => sheet.href),
+    // A sheet whose rules cannot be read, or that has none, did not load: Chromium keeps a sheet for a file it
+    // refused (a 404, a wrong MIME type) and throws on reading its rules. Every stylesheet of the app has rules.
+    sheets: [...document.styleSheets]
+      .filter((sheet) => {
+        try {
+          return sheet.cssRules.length > 0;
+        } catch {
+          return false;
+        }
+      })
+      .map((sheet) => sheet.href),
     styleElements: document.querySelectorAll("style").length,
     styleAttributes: document.querySelectorAll("[style]").length,
   }));

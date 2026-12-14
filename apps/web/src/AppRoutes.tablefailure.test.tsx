@@ -27,8 +27,8 @@ test("planning#207 when the route table chunk cannot load, the contained reload 
       <AppRoutes />
     </ErrorBoundary>,
   );
-  // The route's pending state first, as for a screen; the shell is already drawn, with room for the nav.
-  expect(screen.getByText("Loading").closest("output")?.className).toBe("lazy");
+  // A silent pending box first; the shell is already drawn, with room for the nav.
+  expect(screen.getByText("Loading").closest(".lazy")?.tagName).toBe("DIV");
   expect(document.querySelector(".app")?.className).toBe("app");
   const region = await screen.findByRole("region", {
     name: "This part of the page could not be loaded. Reload the page to try again.",
