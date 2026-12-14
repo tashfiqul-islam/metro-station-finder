@@ -1,4 +1,4 @@
-import { baselineDataset, findFare } from "@metro/core";
+import { baselineDataset } from "@metro/core";
 import type { Station, StationDataset, StationId } from "@metro/core";
 import { useEffect, useRef, useState } from "react";
 import type { ReactElement, RefObject } from "react";
@@ -13,6 +13,9 @@ import { useMapOverlay } from "../../shell/map/overlay";
 import { mounted } from "../../shell/mounted";
 import { useToast } from "../../shell/toast";
 import { fareCopy } from "./copy";
+import { fareCell } from "./fare-bands";
+import { FareMap } from "./FareMap";
+import { Scrubber } from "./Scrubber";
 import { StationPicker } from "./StationPicker";
 import { StationsOnTrip } from "./StationsOnTrip";
 import { Ticket } from "./Ticket";
@@ -29,6 +32,8 @@ import "../../styles/components/notice.css";
 import "../../styles/components/ticket.css";
 import "../../styles/components/ticket-trip.css";
 import "../../styles/components/along.css";
+import "../../styles/components/scrubber.css";
+import "../../styles/components/fare-map.css";
 
 const PATH = "/fare";
 
@@ -104,16 +109,10 @@ export default function FareScreen({
   const fromButton = useRef<HTMLButtonElement>(null);
   const toButton = useRef<HTMLButtonElement>(null);
   const [ends, setEnds] = useState<Ends>({ from: params.from ?? null, to: params.to ?? null });
-  const [seen, setSeen] = useState(params);
+  /** The pair the screen itself last wrote to the URL; it starts as the pair the URL brought. */
+  const written = useRef<Ends>({ from: params.from ?? null, to: params.to ?? null });
   const [picking, setPicking] = useState<End | null>(null);
   const [flipped, setFlipped] = useState(false);
-
-  // Adjusting state during render, as React documents for this: an id the URL brings sets its end before any effect
-  // writes the URL back, so the old pair is never written over it.
-  if (params.from !== seen.from || params.to !== seen.to) {
-    setSeen(params);
-    setEnds((now) => ({ from: params.from ?? now.from, to: params.to ?? now.to }));
-  }
 
   const station = (id: StationId | null): Station | null =>
     stations.find((each) => each.id === id) ?? null;
@@ -122,8 +121,21 @@ export default function FareScreen({
   const fromId = from?.id ?? null;
   const toId = to?.id ?? null;
 
+  // An id the URL brings sets its end. Declared before the URL write below, so in the render that brings it the old
+  // pair is never written over it. The echo of the screen's own last write is not news: it can arrive after a newer
+  // pair is already set (a continuous-priority update shares a render with the flushed write), and must not bring
+  // the old pair back.
+  const paramFrom = params.from ?? null;
+  const paramTo = params.to ?? null;
   useEffect(() => {
-    const url = urlOf({ from: fromId, to: toId });
+    if (paramFrom === written.current.from && paramTo === written.current.to) return;
+    setEnds((now) => ({ from: paramFrom ?? now.from, to: paramTo ?? now.to }));
+  }, [paramFrom, paramTo]);
+
+  useEffect(() => {
+    const pair = { from: fromId, to: toId };
+    written.current = pair;
+    const url = urlOf(pair);
     if (window.location.pathname + window.location.search !== url) navigate(url, { replace: true });
   }, [fromId, toId]);
 
@@ -144,17 +156,32 @@ export default function FareScreen({
     setPicking(null);
     mounted(buttonOf(end)).focus();
   }
-  function choose(end: End, chosen: Station): void {
-    const previous = ends[end];
+  /** Sets one end, as the pickers, the scrubber and the fare map all do: one state, so all three agree. */
+  function move(end: End, chosen: Station): void {
     setEnds((now) => ({ ...now, [end]: chosen.id }));
+  }
+  /**
+   * Sets the ends in `next` with the toast that names `end` set to `chosen`; its Undo puts back the ends in
+   * `restore` and leaves the other as it is now.
+   */
+  function set(end: End, chosen: Station, restore: Partial<Ends>, next: Partial<Ends>): void {
+    setEnds((now) => ({ ...now, ...next }));
+    toast.show({
+      text: end === "from" ? fareCopy.originSet(chosen.name) : fareCopy.destinationSet(chosen.name),
+      undo: () => setEnds((now) => ({ ...now, ...restore })),
+    });
+  }
+  /** A trip chosen on the fare map: the toast names the To end, or From when only From changed. */
+  function chooseTrip(a: Station, b: Station): void {
+    const [end, chosen] = ends.to === b.id ? (["from", a] as const) : (["to", b] as const);
+    set(end, chosen, { from: ends.from, to: ends.to }, { from: a.id, to: b.id });
+  }
+  function choose(end: End, chosen: Station): void {
     close(end);
     // Back to half, as the handoff's route-toast draws it: the toast sits above the sheet's snap and would be
     // off screen above a full sheet.
     setSnap("half");
-    toast.show({
-      text: end === "from" ? fareCopy.originSet(chosen.name) : fareCopy.destinationSet(chosen.name),
-      undo: () => setEnds((now) => ({ ...now, [end]: previous })),
-    });
+    set(end, chosen, { [end]: ends[end] }, { [end]: chosen.id });
   }
 
   let result: ReactElement | null = null;
@@ -183,12 +210,12 @@ export default function FareScreen({
       a < b
         ? stations.slice(a, b + 1)
         : stations.slice(b, a + 1).reduceRight<Station[]>((list, each) => list.concat(each), []);
-    const quote = findFare(fares, from.id, to.id);
+    const cell = fareCell(fares, from.id, to.id);
     result = (
       <>
-        {/* A fare is never zero: a zero or a gap reads as no fare. */}
-        {quote.kind === "fare" && quote.fare.amount > 0 ? (
-          <Ticket stations={stations} from={from} to={to} amount={quote.fare.amount} />
+        {/* A fare is never zero: a zero or a gap reads as no fare (`fareCell`). */}
+        {cell.kind === "fare" ? (
+          <Ticket stations={stations} from={from} to={to} amount={cell.amount} />
         ) : (
           <output className="notice" data-tone="info">
             <span className="notice__chip" aria-hidden="true">
@@ -235,6 +262,15 @@ export default function FareScreen({
             <Icon icon={swap} size={20} />
           </button>
         </div>
+        <Scrubber
+          stations={stations}
+          from={from}
+          to={to}
+          onMove={move}
+          onSet={(end, chosen, previous) =>
+            set(end, chosen, { [end]: previous?.id ?? null }, { [end]: chosen.id })
+          }
+        />
       </div>
       {picking === null ? (
         result
@@ -247,6 +283,9 @@ export default function FareScreen({
           onClose={() => close(picking)}
         />
       )}
+      {picking === null ? (
+        <FareMap stations={stations} fares={fares} from={from} to={to} onChoose={chooseTrip} />
+      ) : null}
     </>
   );
 }
