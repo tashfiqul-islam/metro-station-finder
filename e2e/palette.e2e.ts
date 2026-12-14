@@ -98,6 +98,36 @@ test("planning#195 AC1 Ctrl+K opens the palette, Tab never reaches the page behi
   await expect(theme).toBeFocused();
 });
 
+test("planning#195 review: after a Tab out of the input, Escape still closes the palette and focus returns", async ({
+  page,
+}) => {
+  await open(page);
+  const theme = page.getByRole("button", { name: /^Theme: /u });
+  await theme.focus();
+  await shortcut(page);
+  await expectOpen(page);
+  await page.keyboard.press("Tab");
+  await expect(input(page)).not.toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toBeHidden();
+  await expect(theme).toBeFocused();
+});
+
+test("planning#195 review: after a click on the footer, the input keeps focus and Escape closes the palette", async ({
+  page,
+}) => {
+  await open(page);
+  const theme = page.getByRole("button", { name: /^Theme: /u });
+  await theme.focus();
+  await shortcut(page);
+  await expectOpen(page);
+  await dialog(page).locator(".palette__foot").click();
+  await expect(input(page)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toBeHidden();
+  await expect(theme).toBeFocused();
+});
+
 test("planning#195 AC1 the trigger opens the palette; a click on the scrim closes it and focus returns to the trigger", async ({
   page,
 }) => {
@@ -160,7 +190,7 @@ test("planning#195 AC3 typing filters, and no match shows the empty state as a s
   await input(page).fill("Sadarghat");
   await expect(dialog(page).getByRole("option")).toHaveCount(0);
   await expect(dialog(page).getByRole("status")).toHaveText(
-    "No resultsTry a station name, or an action like “Theme”.",
+    "No results Try a station name, or an action like “Theme”.",
   );
   await expect(input(page)).toHaveAttribute("aria-expanded", "false");
 });

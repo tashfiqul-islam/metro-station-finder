@@ -156,7 +156,10 @@ export function AppRoutes({ routes: given }: AppRoutesProps) {
         shell's geometry follows whether a nav is wanted, not whether its chunk has loaded, so the sheet never
         jumps. */}
       <AppShell
-        actions={<PaletteLauncher />}
+        actions={
+          // The palette's actions show their tab's icon, from the route table (planning#195).
+          <PaletteLauncher tabs={tabs} />
+        }
         map={
           <MapLayer
             overlay={shownPath === undefined ? undefined : overlays[shownPath]}

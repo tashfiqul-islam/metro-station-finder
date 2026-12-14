@@ -12,6 +12,10 @@ import {
 } from "vitest";
 
 import { COLD_GRAPH_MS, preloadLazy } from "../../../test-support/lazy";
+import { line } from "../../icons/shapes/line";
+import { locate } from "../../icons/shapes/locate";
+import { settings } from "../../icons/shapes/settings";
+import { ticket } from "../../icons/shapes/ticket";
 import { arrivalFocus, setRoutePaths } from "../../navigation";
 import { THEME_KEY } from "../../theme/theme";
 import { AppShell } from "../AppShell";
@@ -19,6 +23,13 @@ import type { Snap } from "../sheet";
 import { PaletteLauncher } from "./PaletteLauncher";
 
 const ROUTES = ["/", "/fare", "/line", "/settings", "/station"];
+/** The tab icons the route table hands the palette. */
+const TABS = [
+  { path: "/", nav: { icon: locate } },
+  { path: "/fare", nav: { icon: ticket } },
+  { path: "/line", nav: { icon: line } },
+  { path: "/settings", nav: { icon: settings } },
+];
 const NAME = "Search stations and actions";
 
 beforeAll(async () => {
@@ -52,7 +63,7 @@ async function show({
   snap = "half",
 }: { readonly platform?: string; readonly snap?: Snap } = {}) {
   render(
-    <AppShell actions={<PaletteLauncher platform={platform} />} initialSnap={snap}>
+    <AppShell actions={<PaletteLauncher tabs={TABS} platform={platform} />} initialSnap={snap}>
       <h1>Screen</h1>
       <label>
         Note
@@ -140,7 +151,9 @@ test("planning#195 AC1 Cmd+K opens it too; Escape and a click on the scrim close
   });
   expect(dialog()).toBeTruthy();
   await act(async () => {
-    fireEvent.click(dialog().parentElement ?? document.body);
+    const scrim = dialog().parentElement ?? document.body;
+    fireEvent.pointerDown(scrim);
+    fireEvent.click(scrim);
   });
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(document.activeElement).toBe(themeButton());
@@ -204,7 +217,7 @@ test("planning#195 AC3 the text filters: theme, farm, and an empty state for Sad
   await type("Sadarghat");
   expect(options()).toEqual([]);
   const status = within(dialog()).getByRole("status");
-  expect(status.textContent).toBe("No resultsTry a station name, or an action like “Theme”.");
+  expect(status.textContent).toBe("No results Try a station name, or an action like “Theme”.");
   expect(input().getAttribute("aria-expanded")).toBe("false");
   expect(input().getAttribute("aria-activedescendant")).toBeNull();
   // Enter and the arrows do nothing with no option.
@@ -340,4 +353,71 @@ test("planning#195 the trigger opens the palette, says it does, names the shortc
   expect(document.activeElement).toBe(input());
   await key("Escape");
   expect(document.activeElement).toBe(icon);
+});
+
+test("planning#195 review: Escape closes the palette wherever focus is, and focus returns to the opener", async () => {
+  await show();
+  themeButton().focus();
+  await shortcut();
+  // Focus has left the input (a Tab out of the dialog lands on the page body).
+  input().blur();
+  expect(document.activeElement).toBe(document.body);
+  await act(async () => {
+    fireEvent.keyDown(document.body, { key: "Escape" });
+  });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(themeButton());
+});
+
+test("planning#195 review: a press in the box off the input keeps focus in the input or brings it back", async () => {
+  await show();
+  await shortcut();
+  const foot = dialog().querySelector(".palette__foot");
+  if (foot === null) throw new Error("no footer");
+  input().blur();
+  await act(async () => {
+    // The press must not move focus out (its default is prevented) ...
+    expect(fireEvent.mouseDown(foot)).toBe(false);
+    fireEvent.pointerDown(foot);
+  });
+  // ... and focus comes back to the input.
+  expect(document.activeElement).toBe(input());
+  // A press on the input itself is the browser's own.
+  expect(fireEvent.mouseDown(input())).toBe(true);
+});
+
+test("planning#195 review: only a press that starts and ends on the scrim closes the palette", async () => {
+  await show();
+  await shortcut();
+  const scrim = dialog().parentElement ?? document.body;
+  // A text selection that starts in the box and ends on the scrim: the click lands on the scrim.
+  await act(async () => {
+    fireEvent.pointerDown(input());
+    fireEvent.click(scrim);
+  });
+  expect(dialog()).toBeTruthy();
+  await act(async () => {
+    fireEvent.pointerDown(scrim);
+    fireEvent.click(scrim);
+  });
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("planning#195 review: a held shortcut (key repeat) does not toggle the palette again", async () => {
+  await show();
+  themeButton().focus();
+  await shortcut();
+  await act(async () => {
+    fireEvent.keyDown(input(), { key: "k", ctrlKey: true, repeat: true });
+  });
+  expect(dialog()).toBeTruthy();
+});
+
+test("planning#195 the actions show their tab's icon from the route table", async () => {
+  await show();
+  await shortcut();
+  const icons = options()
+    .slice(0, 4)
+    .map((option) => option.querySelectorAll(".palette__icon svg").length);
+  expect(icons).toEqual([1, 1, 1, 1]);
 });

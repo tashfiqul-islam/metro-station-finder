@@ -223,20 +223,20 @@ describe("budget model v2 (planning#170)", () => {
     });
     // Raw: each screen's closure is its own 78,900 plus the shared 30,000, at the per-screen limit; the shared chunk
     // counts once in the total, so 78,900 + 78,900 + 30,000, the map layer's 28,000 and the deferred shell's reveal
-    // chunk (16,000 of its 36,200) are the ceiling of 231,800.
+    // chunk (16,700 of its 36,200) are the ceiling of 232,500.
     const rawAt = TOTAL_LAZY_CEILING.raw - 215_800;
-    expect(rawAt).toBe(16_000);
+    expect(rawAt).toBe(16_700);
     expect(evaluateBundle(rawBuild(rawAt), withShell, null, TWO_SCREENS).problems).toEqual([]);
     expect(lineOf(evaluateBundle(rawBuild(rawAt), withShell).lines, "Total lazy")).toBe(
-      `Total lazy: ${TOTAL_LAZY_CEILING.raw} bytes raw (ceiling ${TOTAL_LAZY_CEILING.raw}; 100.0 percent used); 30100 bytes gzip (ceiling ${TOTAL_LAZY_CEILING.gzip}; 36.1 percent used)`,
+      `Total lazy: ${TOTAL_LAZY_CEILING.raw} bytes raw (ceiling ${TOTAL_LAZY_CEILING.raw}; 100.0 percent used); 30100 bytes gzip (ceiling ${TOTAL_LAZY_CEILING.gzip}; 36.0 percent used)`,
     );
     expect(evaluateBundle(rawBuild(rawAt + 1), withShell, null, TWO_SCREENS).problems).toEqual([
       TOTAL_OVER,
     ]);
     // Gzip: 27,000 + 27,000 + 9,000 = 63,000 with each screen at 36,000 of its 36,700; the map layer (10,500 of its
-    // 10,900) and the deferred shell's reveal chunk (9,900 of its 15,600) bring the total to the ceiling of 83,400.
+    // 10,900) and the deferred shell's reveal chunk (10,100 of its 15,600) bring the total to the ceiling of 83,600.
     const revealAt = TOTAL_LAZY_CEILING.gzip - 73_500;
-    expect(revealAt).toBe(9_900);
+    expect(revealAt).toBe(10_100);
     expect(evaluateBundle(gzipBuild(revealAt), withShell, null, TWO_SCREENS).problems).toEqual([]);
     expect(evaluateBundle(gzipBuild(revealAt + 1), withShell, null, TWO_SCREENS).problems).toEqual([
       TOTAL_OVER,
@@ -362,7 +362,7 @@ describe("map layer bucket (planning#177)", () => {
       "Deferred shell: 0 bytes raw (limit 36200; 0.0 percent used); 0 bytes gzip (limit 15600; 0.0 percent used)",
     );
     expect(report.lines).toContain(
-      "Total lazy: 14600 bytes raw (ceiling 231800; 6.3 percent used); 5900 bytes gzip (ceiling 83400; 7.1 percent used)",
+      "Total lazy: 14600 bytes raw (ceiling 232500; 6.3 percent used); 5900 bytes gzip (ceiling 83600; 7.1 percent used)",
     );
   });
 
@@ -554,15 +554,15 @@ describe("palette bucket (planning#195)", () => {
   });
 });
 
-test("the limits are pinned: first-visit JS 250000 / 80000 and CSS 20000 / 6000 (unchanged), each screen 108900 / 36700 and the first-visit preload 6200 / 3000 (planning#207), deferred shell 36200 / 15600 (planning#230), total lazy 231800 / 83400 and palette 24200 / 9900 (planning#195), map layer 28400 / 10900 (planning#197)", () => {
+test("the limits are pinned: first-visit JS 250000 / 80000 and CSS 20000 / 6000 (unchanged), each screen 108900 / 36700 and the first-visit preload 6200 / 3000 (planning#207), deferred shell 36200 / 15600 (planning#230), total lazy 232500 / 83600 and palette 24300 / 9900 (planning#195), map layer 28400 / 10900 (planning#197)", () => {
   expect(FIRST_VISIT_JS_BUDGET).toEqual({ raw: 250_000, gzip: 80_000 });
   expect(FIRST_VISIT_CSS_BUDGET).toEqual({ raw: 20_000, gzip: 6_000 });
   expect(PER_SCREEN_LIMIT).toEqual({ raw: 108_900, gzip: 36_700 });
   expect(FIRST_VISIT_PRELOAD_LIMIT).toEqual({ raw: 6_200, gzip: 3_000 });
   expect(DEFERRED_SHELL_LIMIT).toEqual({ raw: 36_200, gzip: 15_600 });
   expect(MAP_LAYER_LIMIT).toEqual({ raw: 28_400, gzip: 10_900 });
-  expect(TOTAL_LAZY_CEILING).toEqual({ raw: 231_800, gzip: 83_400 });
-  expect(PALETTE_LIMIT).toEqual({ raw: 24_200, gzip: 9_900 });
+  expect(TOTAL_LAZY_CEILING).toEqual({ raw: 232_500, gzip: 83_600 });
+  expect(PALETTE_LIMIT).toEqual({ raw: 24_300, gzip: 9_900 });
 });
 
 test("collectAssets lists nested JS and CSS largest first and ignores other files", () =>
@@ -654,7 +654,7 @@ test("evaluateBundle marks each file with its class, prints every total and pass
     "Deferred shell: 90 bytes raw (limit 36200; 0.2 percent used); 90 bytes gzip (limit 15600; 0.6 percent used)",
     "Map layer: 0 bytes raw (limit 28400; 0.0 percent used); 0 bytes gzip (limit 10900; 0.0 percent used)",
     `Palette: 0 bytes raw (limit ${PALETTE_LIMIT.raw}; 0.0 percent used); 0 bytes gzip (limit ${PALETTE_LIMIT.gzip}; 0.0 percent used)`,
-    "Total lazy: 2120 bytes raw (ceiling 231800; 0.9 percent used); 220 bytes gzip (ceiling 83400; 0.3 percent used)",
+    "Total lazy: 2120 bytes raw (ceiling 232500; 0.9 percent used); 220 bytes gzip (ceiling 83600; 0.3 percent used)",
   ]);
 });
 
@@ -818,7 +818,7 @@ describe("per-screen limit", () => {
 
   test("with the real limits, a full screen and a full deferred shell fit the ceiling; a second screen that takes the total one byte over fails it alone", () => {
     // One screen (108,900 / 36,700) and the deferred shell (36,200 / 15,600) all full are 145,100 / 52,300, inside
-    // 231,800 / 83,400. A second screen of 86,700 raw brings the total exactly to the ceiling; one byte more fails
+    // 232,500 / 83,600. A second screen of 87,400 raw brings the total exactly to the ceiling; one byte more fails
     // only the total: every screen is within the one per-screen limit (planning#207).
     const SECOND = "src/features/settings/SettingsScreen.tsx";
     const text = manifest({
@@ -832,7 +832,7 @@ describe("per-screen limit", () => {
       "src/theme/reveal.ts": { file: "assets/reveal.js", isDynamicEntry: true },
     });
     const second = TOTAL_LAZY_CEILING.raw - SCREEN_RAW - SHELL_RAW;
-    expect(second).toBe(86_700);
+    expect(second).toBe(87_400);
     const files = (raw: number) => [
       asset("assets/index.js", 100, 50),
       asset("assets/nearby.js", SCREEN_RAW, SCREEN_GZIP),
@@ -842,7 +842,7 @@ describe("per-screen limit", () => {
     expect(evaluateBundle(files(second), text).problems).toEqual([]);
     const report = evaluateBundle(files(second + 1), text);
     expect(report.problems).toEqual([TOTAL_OVER]);
-    expect(lineOf(report.lines, "Total lazy")).toContain("231801 bytes raw");
+    expect(lineOf(report.lines, "Total lazy")).toContain("232501 bytes raw");
   });
 
   test("a build with no screen prints no screen line and passes", () => {
@@ -864,7 +864,7 @@ describe("per-screen limit", () => {
       "Deferred shell: 16000 bytes raw (limit 36200; 44.2 percent used); 7000 bytes gzip (limit 15600; 44.9 percent used)",
     );
     expect(lines).toContain(
-      "Total lazy: 75950 bytes raw (ceiling 231800; 32.8 percent used); 21950 bytes gzip (ceiling 83400; 26.3 percent used)",
+      "Total lazy: 75950 bytes raw (ceiling 232500; 32.7 percent used); 21950 bytes gzip (ceiling 83600; 26.3 percent used)",
     );
   });
 });

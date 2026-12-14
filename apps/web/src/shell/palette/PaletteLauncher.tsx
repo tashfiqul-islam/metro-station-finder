@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 import { createPortal } from "react-dom";
 
 import { lazyFeature } from "../../lazy-feature";
+import type { PaletteTab } from "./CommandPalette";
 
 /** Draws nothing: what the trigger becomes when its chunk cannot be loaded. The shortcut still opens the palette. */
 const NoTrigger = (): null => null;
@@ -43,6 +44,8 @@ function inTextField(event: KeyboardEvent): boolean {
 }
 
 interface LauncherProps {
+  /** The route table's tabs: each action shows its route's tab icon. */
+  readonly tabs: readonly PaletteTab[];
   /** The platform string; injected by tests (AC8). */
   readonly platform?: string;
 }
@@ -53,14 +56,18 @@ interface LauncherProps {
  * only for this. The shortcut toggles the palette, except in a text field outside it, which keeps its own keys.
  * Focus returns to what opened the palette: the trigger, or what had focus when the shortcut was pressed.
  */
-export function PaletteLauncher({ platform = navigator.platform }: LauncherProps): ReactElement {
+export function PaletteLauncher({
+  tabs,
+  platform = navigator.platform,
+}: LauncherProps): ReactElement {
   /** The element focus returns to, while the palette is open; `undefined` while it is closed. */
   const [opener, setOpener] = useState<HTMLElement | null | undefined>();
   const open = opener !== undefined;
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
-      if (!isPaletteKey(event) || (!open && inTextField(event))) return;
+      // A held key repeats: one press toggles once.
+      if (event.repeat || !isPaletteKey(event) || (!open && inTextField(event))) return;
       event.preventDefault();
       const focused = document.activeElement;
       setOpener(open ? undefined : focused instanceof HTMLElement ? focused : null);
@@ -74,7 +81,7 @@ export function PaletteLauncher({ platform = navigator.platform }: LauncherProps
       <PaletteTrigger apple={APPLE.test(platform)} onOpen={setOpener} />
       {open
         ? createPortal(
-            <CommandPalette returnTo={opener} onClose={() => setOpener(undefined)} />,
+            <CommandPalette returnTo={opener} onClose={() => setOpener(undefined)} tabs={tabs} />,
             document.body,
           )
         : null}

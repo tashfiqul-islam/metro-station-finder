@@ -1,21 +1,17 @@
 import { baselineDataset } from "@metro/core";
 import type { Station } from "@metro/core";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { KeyboardEvent, ReactElement, ReactNode } from "react";
+import type { KeyboardEvent, MouseEvent, PointerEvent, ReactElement, ReactNode } from "react";
 
 import { Icon } from "../../icons/Icon";
 import type { IconShapes } from "../../icons/Icon";
 import { arrowDown } from "../../icons/shapes/arrow-down";
 import { arrowUp } from "../../icons/shapes/arrow-up";
 import { cornerDownLeft } from "../../icons/shapes/corner-down-left";
-import { line } from "../../icons/shapes/line";
-import { locate } from "../../icons/shapes/locate";
 import { mapPin } from "../../icons/shapes/map-pin";
 import { moon } from "../../icons/shapes/moon";
 import { search } from "../../icons/shapes/search";
-import { settings } from "../../icons/shapes/settings";
 import { sun } from "../../icons/shapes/sun";
-import { ticket } from "../../icons/shapes/ticket";
 import { isRoutePath, navigate } from "../../navigation";
 import { stopText } from "../../stations/stop";
 import { appliedPreference, applyPreference, savePreference } from "../../theme/theme";
@@ -30,18 +26,12 @@ import "../../styles/fonts-mono.css";
 import "../../styles/components/empty-rest.css";
 import "../../styles/components/palette.css";
 
-/** Where each action goes and the icon it shows; the theme action shows the appearance it switches to. */
+/** Where each action goes; it shows that route's tab icon. The theme action shows the appearance it switches to. */
 const PATHS: Record<Exclude<PaletteAction, "theme">, string> = {
   locate: "/",
   fare: "/fare",
   line: "/line",
   settings: "/settings",
-};
-const ICONS: Record<Exclude<PaletteAction, "theme">, IconShapes> = {
-  locate,
-  fare: ticket,
-  line,
-  settings,
 };
 
 /** Whether the page shows the dark appearance: a chosen theme, else the system's. */
@@ -52,10 +42,21 @@ function showsDark(): boolean {
     : preference === "dark";
 }
 
+/** A route table tab, as `AppRoutes` lists them. */
+export interface PaletteTab {
+  readonly path: string;
+  readonly nav: { readonly icon: IconShapes };
+}
+
 interface PaletteProps {
   /** Focus goes back here when the palette closes; null when nothing had focus. */
   readonly returnTo: HTMLElement | null;
   readonly onClose: () => void;
+  /**
+   * The route table's tabs: an action shows its route's tab icon. Passed in rather than imported, so the palette
+   * shares no icon chunk with the route table and the first-visit preload does not carry one (planning#195 review).
+   */
+  readonly tabs: readonly PaletteTab[];
   /** The line's stations; the bundled dataset by default. */
   readonly stations?: readonly Station[];
 }
@@ -76,6 +77,7 @@ type Row =
 export default function CommandPalette({
   returnTo,
   onClose,
+  tabs,
   stations = baselineDataset.stations,
 }: PaletteProps): ReactElement {
   const base = useId();
@@ -109,13 +111,37 @@ export default function CommandPalette({
     mounted(input).focus();
     return () => {
       for (const node of behind) node.removeAttribute("inert");
-      returnTo?.focus();
     };
-  }, [returnTo]);
+  }, []);
+
+  // Focus goes back once the palette is gone, after React's commit: React puts focus back on the element that had
+  // it before the commit when that element is still there (the page body, after a Tab out of the dialog), which
+  // would undo a return made during the commit (planning#195 review). An action's arrival focus runs after this.
+  useEffect(
+    () => () => {
+      returnTo?.focus();
+    },
+    [returnTo],
+  );
 
   useEffect(() => {
     if (activeId !== undefined) revealOption(activeId);
   }, [activeId]);
+
+  // Escape closes the palette wherever focus is while it is open (the input, the page body after a Tab out of the
+  // dialog, or a click that blurred the input); the capture phase sees it first.
+  useEffect(() => {
+    function onEscape(event: globalThis.KeyboardEvent): void {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      onClose();
+    }
+    document.addEventListener("keydown", onEscape, true);
+    return () => document.removeEventListener("keydown", onEscape, true);
+  }, [onClose]);
+
+  /** True while the pointer that went down on the scrim is the one that may close it with its click. */
+  const downOnScrim = useRef(false);
 
   function run(row: Row): void {
     onClose();
@@ -133,10 +159,18 @@ export default function CommandPalette({
     } else navigate(PATHS[row.action]);
   }
 
+  /** A press anywhere in the box but the input brings focus back to it, so the keys keep working. */
+  function keepFocus(event: PointerEvent<HTMLElement>): void {
+    if (event.target !== input.current) mounted(input).focus();
+  }
+  /** The input keeps focus: a press on a row, the footer or the scrollbar must not blur it. */
+  function holdFocus(event: MouseEvent<HTMLElement>): void {
+    if (event.target !== input.current) event.preventDefault();
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
     const count = rows.length;
-    if (event.key === "Escape") onClose();
-    else if (event.key === "Enter") {
+    if (event.key === "Enter") {
       if (chosen !== undefined) run(chosen);
     } else if (count > 0 && event.key === "ArrowDown") setActive((active + 1) % count);
     else if (count > 0 && event.key === "ArrowUp") setActive((active - 1 + count) % count);
@@ -148,7 +182,13 @@ export default function CommandPalette({
     const station = row.kind === "station" ? row.station : null;
     const action = row.kind === "action" ? row.action : null;
     const icon =
-      action === null ? mapPin : action === "theme" ? (dark ? sun : moon) : ICONS[action];
+      action === null
+        ? mapPin
+        : action === "theme"
+          ? dark
+            ? sun
+            : moon
+          : tabs.find(({ path }) => path === PATHS[action])?.nav.icon;
     return (
       // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus -- ARIA combobox option: focus stays on the input, keys are handled there (aria-activedescendant)
       <div
@@ -164,7 +204,7 @@ export default function CommandPalette({
         onClick={() => run(row)}
       >
         <span className="palette__icon" aria-hidden="true">
-          <Icon icon={icon} size={18} />
+          {icon === undefined ? null : <Icon icon={icon} size={18} />}
         </span>
         <span className="palette__label">
           {row.kind === "station" ? row.station.name : label(row.action)}
@@ -189,12 +229,20 @@ export default function CommandPalette({
     <div
       className="palette"
       ref={scrim}
+      // Only a press that starts and ends on the scrim closes it: a text selection dragged out of the box does not.
+      onPointerDown={(event) => {
+        downOnScrim.current = event.target === event.currentTarget;
+      }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (downOnScrim.current && event.target === event.currentTarget) onClose();
+        downOnScrim.current = false;
       }}
     >
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- pointer-only focus keeping inside the modal; the keys are on the input */}
       <div
         className="palette__box"
+        onPointerDown={keepFocus}
+        onMouseDown={holdFocus}
         // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a native <dialog> needs its user-agent box reset in palette.css (planning#195, ADR-0034); the page behind is made inert instead
         role="dialog"
         aria-modal="true"
@@ -231,8 +279,6 @@ export default function CommandPalette({
           tabIndex={-1}
           aria-label={paletteCopy.results}
           hidden={rows.length === 0}
-          // The input keeps focus: a press on a row or on the scrollbar must not blur it.
-          onMouseDown={(event) => event.preventDefault()}
         >
           {results.actions.length === 0 ? null : (
             <fieldset className="palette__set" aria-labelledby={`${base}-actions`}>
@@ -258,7 +304,7 @@ export default function CommandPalette({
               <span className="empty__icon" aria-hidden="true">
                 <Icon icon={search} size={24} />
               </span>
-              <span className="empty__title">{paletteCopy.noResults}</span>
+              <span className="empty__title">{paletteCopy.noResults}</span>{" "}
               <span className="empty__text">{paletteCopy.noResultsHint}</span>
             </>
           ) : null}

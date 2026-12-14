@@ -9,7 +9,7 @@
 - The ticket asks for a command palette: Ctrl+K (Cmd+K on Apple platforms) or a search button in the controls cluster opens a modal dialog; a rider types a station name or an action and runs it with the keyboard.
 - Repo-verified: `palette.css` sets the scrim (`.palette`: fixed, full viewport, flex, its own padding and background) and the box (`.palette__box`). A native `<dialog>` opened with `showModal()` gets user-agent rules for `dialog` and `dialog:modal` (`max-width`, `max-height`, `margin: auto`, `border`, `padding`, `background`, `color`, `width` and `height: fit-content`); the scrim would need a reset for each of them, a CSS value change the ticket rules out as the condition for the native element.
 - Repo-verified: the controls cluster `.ctl-cluster` has a `backdrop-filter`, which makes it the containing block of a fixed descendant, so a palette drawn inside the cluster could not cover the page.
-- Repo-verified (`bun run build`, then `bun run bundle:check`, at 05edde5): the deferred shell was 36,159 / 15,575 of 36,200 / 15,600 (raw / gzip bytes), the first-visit JS 247,154 / 78,524 of 250,000 / 80,000 and the first-visit CSS 19,778 of 20,000. The trigger's stylesheet (`header-extras.css`, with the lazy `tokens-parts.css` it imports) cannot be in the first visit, and the deferred shell has no room for the trigger or the palette.
+- Repo-verified (`bun run build`, then `bun run bundle:check`, at 05edde5, the first base of the branch): the deferred shell was 36,159 / 15,575 of 36,200 / 15,600 (raw / gzip bytes), the first-visit JS 247,154 / 78,524 of 250,000 / 80,000 and the first-visit CSS 19,778 of 20,000. The trigger's stylesheet (`header-extras.css`, with the lazy `tokens-parts.css` it imports) cannot be in the first visit, and the deferred shell has no room for the trigger or the palette.
 - ADR-0029: a deferred shell root (`^src/shell/[A-Za-z][\w-]*\.tsx?$`) counts in the deferred shell; a lazy chunk no root reaches fails the gate as unclassified.
 - Decision 4 of the ticket: "Use my location" in the palette goes to Nearby and focuses its existing button; the palette asks for no position (ADR-0009).
 
@@ -26,20 +26,34 @@
 - The trigger's "Ctrl K" label draws in the page's font (`palette-trigger.css`), not the mono font `.kbd` sets: the trigger shows on a desktop first visit, which downloads Hanken Grotesk only (METRO-105, `e2e/design-foundation.e2e.ts`); a mono label there fetched JetBrains Mono on every desktop first visit. The palette itself keeps the mono font for its group labels, hints and keys.
 - A navigation can name its own focus target: `navigate(path, { focus: selector })` makes the arriving screen focus that element instead of its `h1`; every navigation and every Back or Forward clears it. "Use my location" uses it for the `.locate` button.
 
-Measured with `bun run build`, then `bun run bundle:check` (before at 05edde5, the base of the ticket branch; after on the ticket branch):
+- Review fixes (planning#195 review): Escape closes the palette wherever focus is while it is open, through a capture `keydown` listener the dialog registers on `document`. A press inside the box off the input keeps focus in the input (`mousedown` is prevented) or brings it back (`pointerdown`). Focus goes back to the opener in a passive effect cleanup, after React's commit, because React refocuses the element that had focus before the commit (the page body, after a Tab out) and would undo a return made during it. Only a press that starts and ends on the scrim closes the palette. A repeated key event does not toggle it. `apps/web/src/shell/**` may not import `apps/web/src/features/**` (dependency-cruiser rule `shell-never-imports-features`, test files exempt).
+- The trigger chunk failing is an accepted, documented exception: it draws nothing, because Ctrl+K and Cmd+K still open the palette and the trigger is only an entry point (CTO ruling on planning#195).
+- The actions show their route's tab icon, which `AppRoutes` passes in from the route table (`tabs`) rather than the palette importing the icon modules. Imported, those modules became a chunk the route table shared with the palette, and the first-visit preload carried it (+108 raw / +74 gzip).
+
+Measured with `bun run build`, then `bun run bundle:check` (before at 58bb540, the merged base with planning#191; after at the PR head):
 
 | Bucket              | Before           | After            | Limit                                                                                      |
 | ------------------- | ---------------- | ---------------- | ------------------------------------------------------------------------------------------ |
-| First-visit JS      | 247,154 / 78,524 | 249,237 / 79,340 | 250,000 / 80,000 (unchanged)                                                               |
-| First-visit CSS     | 19,778 / 5,064   | 19,778 / 5,064   | 20,000 / 6,000 (unchanged)                                                                 |
-| First-visit preload | 5,695 / 2,688    | 6,056 / 2,878    | 6,200 / 3,000 (unchanged)                                                                  |
-| Deferred shell      | 36,159 / 15,575  | 36,159 / 15,581  | 36,200 / 15,600 (unchanged)                                                                |
-| Palette             | none             | 24,091 / 9,797   | 24,200 / 9,900 (new: the next hundred above the measured value)                            |
-| Total lazy          | 194,985 / 70,673 | 214,478 / 77,833 | 214,500 / 77,900 (was 196,500 / 71,100; the measured value rounded up to the next hundred) |
+| First-visit JS      | 247,154 / 78,526 | 249,239 / 79,382 | 250,000 / 80,000 (unchanged)                                                               |
+| First-visit CSS     | 19,738 / 5,058   | 19,738 / 5,058   | 20,000 / 6,000 (unchanged)                                                                 |
+| First-visit preload | 5,695 / 2,688    | 5,948 / 2,804    | 6,200 / 3,000 (unchanged)                                                                  |
+| Deferred shell      | 36,159 / 15,585  | 36,159 / 15,574  | 36,200 / 15,600 (unchanged)                                                                |
+| Palette             | none             | 24,272 / 9,823   | 24,300 / 9,900 (new: the next hundred above the measured value)                            |
+| Total lazy          | 212,305 / 76,181 | 232,497 / 83,510 | 232,500 / 83,600 (was 213,600 / 76,600; the measured value rounded up to the next hundred) |
+
+Where the first visit grows, measured by building without each part (`vite build`, then `bun run bundle:check`):
+
+- First-visit JS, +2,085 raw / +856 gzip:
+  - `src/shell/palette/PaletteLauncher.tsx`, +2,033 / +825: the shortcut handler and the text-field test, the open state, the portal, the two lazy loaders, the React Compiler's memo cache for the component (ADR-0032 forbids opting out), and Vite's preload lists for the two chunks (16 entries in `__vite__mapDeps`).
+  - `src/navigation.tsx`, +52 / +31: `isRoutePath` and the `focus` option of `navigate` with its `arrivalFocus` reader, cleared on every navigation and on Back or Forward.
+- First-visit preload, +253 raw / +116 gzip:
+  - `src/route-screens.tsx`, +56 / +20: `Arrival` focuses a navigation's target instead of the `h1`.
+  - The route table chunk, +197 / +96: its preload lists for the screens name more files, because the chunks the palette shares with the screens (the station matcher, the stop text, `reveal-option`, the search icon, `empty-rest.css`) are now chunks of their own.
+- Cut: the shared icon chunk above (−108 / −74 of preload). Not cut: everything else in the launcher is the shortcut working from the first render, which the ticket asks for. The focus API is how "Use my location" lands on the button without a race. The preload lists come from sharing code instead of copying it into the palette. First-visit JS is at 99.7 percent raw / 99.2 percent gzip of the unchanged limit.
 
 ## Consequences
 
-- The first visit pays only for the shortcut handler and the open state: 2,083 raw / 816 gzip bytes of first-visit JS, which leaves 763 / 660 under the unchanged limit. The trigger appears a moment after first paint, beside the theme button; the shortcut works from the first render.
+- The first visit pays only for the shortcut handler and the open state: 2,085 raw / 856 gzip bytes of first-visit JS, which leaves 761 / 618 under the unchanged limit. The trigger appears a moment after first paint, beside the theme button; the shortcut works from the first render.
 - On the first opening, keys typed before the palette chunk has arrived are not in its input (Inferred; the chunk is about 8 KB). Later openings are immediate.
 - The new shared chunks moved `search.css` into a stylesheet that loads after Nearby's own, which turned off the search field's focus ring (`e2e/nearest-station.e2e.ts` A6 caught it). Its rule in `place-search.css` now has one more class, so it wins whatever order the chunks' stylesheets load in.
 - The palette chunk and its stylesheet are fetched on the first opening. Opened offline before that, the chunk cannot load: the secondary failure status of `lazy-feature.tsx` announces it, with its Reload button, and the page stays usable. That status is drawn at the end of `body`, outside the dialog, and may be off screen (Inferred); the palette is a shortcut to things the page offers anyway.
@@ -56,7 +70,9 @@ Measured with `bun run build`, then `bun run bundle:check` (before at 05edde5, t
 ## Confirmation
 
 - `apps/web/src/shell/palette/CommandPalette.test.tsx` (Vitest): the shortcut, Escape, the scrim and the trigger open and close the dialog with focus back and the page behind inert; the text field rule; the list, its groups and its one active option; the filters and the empty state; the arrows and the pointer; each action, the station's sheet rule and the theme label; "⌘K" and "Ctrl K" from an injected platform string.
+- The same file, review cases: Escape from the page body after focus left the input, focus kept or brought back by a press in the box, the scrim closing only on a press that starts and ends on it, a repeated key ignored, the tab icons shown. `CommandPalette.failure.test.tsx`: a palette chunk that cannot load shows the fixed lazy failure text and never the error's message. `PaletteTrigger.failure.test.tsx`: a trigger chunk that cannot load draws nothing and Ctrl+K still opens the palette.
+- `scripts/policy/layering.test.ts`: a shell module importing a feature module in every import form fails `shell-never-imports-features`; a shell test file may.
 - `apps/web/src/shell/palette/palette-model.test.ts`: the actions offered by the route table, the filters and the theme target.
 - `apps/web/src/AppRoutes.nav.test.tsx`: a navigation's focus target, the `h1` fallback, and Back clearing it.
-- `e2e/palette.e2e.ts` on all four Playwright projects: AC1, AC5, AC6 (no geolocation request, no Google request), AC10 (axe in both themes at 390 and 1280 px, from the trigger and from the shortcut; reduced motion; reduced transparency on Chromium; forced colours outside WebKit).
+- `e2e/palette.e2e.ts` on all four Playwright projects: AC1, AC5, AC6 (no geolocation request, no Google request), the review's Tab-out-then-Escape and footer-click-then-Escape journeys (red on the code before the review), AC10 (axe in both themes at 390 and 1280 px, from the trigger and from the shortcut; reduced motion; reduced transparency on Chromium; forced colours outside WebKit).
 - `scripts/gates/bundle-budget.test.ts` ("palette bucket (planning#195)"): the bucket's closure, its limit at and one byte over, lookalike keys failing closed, the `src/features/` rule, the pinned limit; `bun run bundle:check` on the real build.

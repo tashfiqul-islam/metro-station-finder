@@ -1,3 +1,5 @@
+import { stopText } from "../../stations/stop";
+
 /**
  * All fixed text of the Line screen (English only), from `screens/line-south.*` and `screens/line-north.*` of
  * handoff revision 10. Station names, the station count and the stop numbers come from the dataset, never from here.
@@ -11,5 +13,5 @@ export const lineCopy = {
   towards: (terminus: string): string => `Towards ${terminus}`,
   list: (terminus: string): string => `Line 6 stations, towards ${terminus}`,
   terminus: "Terminus",
-  stop: (stop: number, total: number): string => `Stop ${stop} of ${total}`,
+  stop: stopText,
 } as const;

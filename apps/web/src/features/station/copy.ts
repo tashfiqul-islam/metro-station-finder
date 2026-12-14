@@ -1,3 +1,5 @@
+import { stopText } from "../../stations/stop";
+
 /**
  * All fixed text of Station detail (English only), from `screens/station.*` of handoff revision 10 (its revision 1
  * strings are unchanged and the screens are their source, handoff.md "String catalogue"). The Directions link and
@@ -7,7 +9,7 @@ export const stationCopy = {
   /** The document title and the empty state's heading. */
   title: "Station",
   back: "Back",
-  stop: (position: number, total: number): string => `Stop ${position} of ${total}`,
+  stop: stopText,
   position: "Position on the line",
   coordinates: "Coordinates",
   /** "23.77853, 90.38011": the station's public coordinate, five decimals as the handoff draws it. */

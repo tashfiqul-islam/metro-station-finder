@@ -18,8 +18,8 @@ Recorded by planning#227. This is the one current statement of the bundle budget
 | Each screen         | a chunk `src/routes.tsx` lists in its `dynamicImports`: its full static closure with CSS, plus the route table's closure; one limit for every screen (planning#207)                                               | 108,900 | 36,700 |
 | Deferred shell      | the union of the closures of `src/theme/reveal.ts`, `src/adapters/maps/index.ts` (the Maps adapter), `src/sw/register.ts`, the web-vitals chunk, `src/vitals-report.ts` and the top-level modules of `src/shell/` | 35,800  | 15,400 |
 | Map layer           | the closure of `src/shell/map/MapLayer.tsx` (planning#177)                                                                                                                                                        | 28,400  | 10,900 |
-| Palette             | the union of the closures of `src/shell/palette/PaletteTrigger.tsx` and `src/shell/palette/CommandPalette.tsx` (planning#195)                                                                                     | 24,200  | 9,900  |
-| Total lazy ceiling  | every lazy JS and CSS file once                                                                                                                                                                                   | 213,600 | 76,600 |
+| Palette             | the union of the closures of `src/shell/palette/PaletteTrigger.tsx` and `src/shell/palette/CommandPalette.tsx` (planning#195)                                                                                     | 24,300  | 9,900  |
+| Total lazy ceiling  | every lazy JS and CSS file once                                                                                                                                                                                   | 232,500 | 83,600 |
 | Worker              | `sw.js`, outside the manifest and outside the total ceiling                                                                                                                                                       | 6,000   | 2,800  |
 
 - A chunk that several roots reach counts in each of their buckets and once in the total ceiling. A deferred shell, map layer or palette closure that reaches a `src/features/` key fails with one fixed message.
@@ -153,18 +153,18 @@ CTO ruling on planning#195, recorded in [ADR-0034](0034-command-palette.md). Thi
 
 - Why: the command palette's trigger and dialog are shell parts, but the deferred shell had 41 raw / 25 gzip bytes left of 36,200 / 15,600, and its limit is not raised for a new part. A top-level module of `src/shell/` is a deferred shell root, so the palette's lazy modules sit one level down, in `src/shell/palette/`, and form a bucket of their own.
 - Roots: the manifest keys `src/shell/palette/PaletteTrigger.tsx` (loaded after first paint) and `src/shell/palette/CommandPalette.tsx` (loaded on the first opening), exact; a lookalike, the first-visit launcher and the pure model fail closed as unclassified. Bucket name `palette`, line `Palette: ...`, failure `Palette limit exceeded: <raw> raw / <gzip> gzip bytes`. It counts the full static closure of both roots, shared chunks included, and the `src/features/` rule covers it with the deferred shell's fixed message.
-- Limit: measured 24,091 raw / 9,797 gzip; the limit is the next hundred above, 24,200 / 9,900, with no further headroom (CTO ruling: raise only by measured need).
-- Total lazy ceiling: 194,985 / 70,673 at 05edde5, 214,478 / 77,833 with the palette (its own files, the stylesheets and icon chunks it shares, and the re-split shared chunks); the ceiling is that measured value rounded up to the next hundred, 214,500 / 77,900.
-- Before and after (`bun run build`, then `bun run bundle:check`; before at 05edde5, after on the planning#195 branch):
+- Limit: measured 24,272 raw / 9,823 gzip after the planning#195 review; the limit is the next hundred above, 24,300 / 9,900, with no further headroom (CTO ruling: raise only by measured need). Before the review it measured 24,091 / 9,797 against 24,200 / 9,900; the review's focus and Escape fixes added 181 raw, and passing the tab icons in instead of importing them took some back.
+- Total lazy ceiling: 212,305 / 76,181 at 58bb540 (with planning#191, whose own ceiling was 213,600 / 76,600); 232,497 / 83,510 with the palette after its review; the ceiling is that measured value rounded up to the next hundred, 232,500 / 83,600. The palette's share, 20,192 / 7,329, is its own files, the stylesheets and chunks it shares with screens, and the screens' chunks re-split around them.
+- Before and after (`bun run build`, then `bun run bundle:check`; before at 58bb540, after at the PR head):
 
 | Bucket              | Before           | After            | Limit                                   |
 | ------------------- | ---------------- | ---------------- | --------------------------------------- |
-| First-visit JS      | 247,154 / 78,524 | 249,237 / 79,340 | 250,000 / 80,000 (unchanged)            |
-| First-visit CSS     | 19,778 / 5,064   | 19,778 / 5,064   | 20,000 / 6,000 (unchanged)              |
-| First-visit preload | 5,695 / 2,688    | 6,056 / 2,878    | 6,200 / 3,000 (unchanged)               |
-| Deferred shell      | 36,159 / 15,575  | 36,159 / 15,581  | 36,200 / 15,600 (unchanged)             |
+| First-visit JS      | 247,154 / 78,526 | 249,239 / 79,382 | 250,000 / 80,000 (unchanged)            |
+| First-visit CSS     | 19,738 / 5,058   | 19,738 / 5,058   | 20,000 / 6,000 (unchanged)              |
+| First-visit preload | 5,695 / 2,688    | 5,948 / 2,804    | 6,200 / 3,000 (unchanged)               |
+| Deferred shell      | 36,159 / 15,585  | 36,159 / 15,574  | 36,200 / 15,600 (unchanged)             |
 | Map layer           | 28,370 / 10,899  | 28,365 / 10,879  | 28,400 / 10,900 (unchanged)             |
-| Palette             | none             | 24,091 / 9,797   | 24,200 / 9,900 (new)                    |
-| Total lazy          | 194,985 / 70,673 | 214,478 / 77,833 | 214,500 / 77,900 (was 196,500 / 71,100) |
+| Palette             | none             | 24,272 / 9,823   | 24,300 / 9,900 (new)                    |
+| Total lazy          | 212,305 / 76,181 | 232,497 / 83,510 | 232,500 / 83,600 (was 213,600 / 76,600) |
 
 - Confirmation: `scripts/gates/bundle-budget.test.ts` ("palette bucket (planning#195)": both roots' closures with shared chunks, outside the deferred shell; at the limit and one byte over in raw and gzip; lookalike keys; the `src/features/` rule; the pinned limits).

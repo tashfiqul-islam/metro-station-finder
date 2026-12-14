@@ -76,11 +76,11 @@ const MAP_LAYER_ROOT = /^src\/shell\/map\/MapLayer\.tsx$/u;
  * The command palette (planning#195, ADR-0029 amendment 2026-12-14, ADR-0034): its trigger, loaded after first paint,
  * and the dialog, loaded on its first opening, in a bucket of their own like the map layer, because the deferred shell
  * has no room left; the first visit keeps only the shortcut handler. It counts the full static closure of
- * `PALETTE_ROOTS`, shared chunks included. Measured 24,091 raw / 9,797 gzip on the planning#195 branch (the dialog's
- * and the trigger's JS and CSS, the palette copy chunk, the station dataset and the icon chunks it shares); the limit
- * is the next hundred above that, 24,200 / 9,900 (no headroom beyond rounding: the CTO ruling for planning#195).
+ * `PALETTE_ROOTS`, shared chunks included. Measured 24,272 raw / 9,823 gzip on the planning#195 branch after its review (the
+ * dialog's and the trigger's JS and CSS, the palette copy chunk, the station dataset and the chunks it shares); the
+ * limit is the next hundred above that, 24,300 / 9,900 (no headroom beyond rounding: the CTO ruling for planning#195).
  */
-export const PALETTE_LIMIT = { raw: 24_200, gzip: 9_900 } as const;
+export const PALETTE_LIMIT = { raw: 24_300, gzip: 9_900 } as const;
 
 /** The palette's lazy roots, by exact manifest key. A lookalike key matches nothing and fails closed. */
 const PALETTE_ROOTS: readonly RegExp[] = [
@@ -110,10 +110,10 @@ const PALETTE_ROOTS: readonly RegExp[] = [
  * Scrubber and fare map (planning#191, CTO ruling): total lazy 195,617 / 71,072 at fa3b4c4; 213,569 / 76,563 with
  * them and their review fixes; both are over, so both ceilings are the measured values rounded up to the next
  * hundred, 213,600 / 76,600.
- * Command palette (planning#195, CTO ruling): total lazy 212,305 / 76,181 at 58bb540; 231,799 / 83,323 with the
- * palette's trigger and dialog; the ceiling is the measured value rounded up to the next hundred, 231,800 / 83,400.
+ * Command palette (planning#195, CTO ruling): total lazy 212,305 / 76,181 at 58bb540; 232,497 / 83,510 with the
+ * palette's trigger and dialog; the ceiling is the measured value rounded up to the next hundred, 232,500 / 83,600 (after the planning#195 review fixes).
  */
-export const TOTAL_LAZY_CEILING = { raw: 231_800, gzip: 83_400 } as const;
+export const TOTAL_LAZY_CEILING = { raw: 232_500, gzip: 83_600 } as const;
 
 /**
  * Lazy roots that are not screens, by manifest key: the reveal helper, the Maps adapter chunk (its loader and
