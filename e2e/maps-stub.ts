@@ -41,6 +41,11 @@ export interface StubOptions {
   /** The map's first `idle` waits until the test calls `releaseIdle` (planning#197). */
   readonly holdIdle?: boolean;
   /**
+   * The map reports `idle` but never `tilesloaded`, as when every tile is blocked or fails (planning#241: an ad
+   * blocker answered the tile requests with `ERR_BLOCKED_BY_CLIENT`).
+   */
+  readonly blockTiles?: boolean;
+  /**
    * The overlay's `onAdd` and first `draw` wait until the test calls `releaseOverlay` (planning#238). Google calls
    * `onAdd` after `setMap`, not inside it, so a map can report idle before the marks have a pane.
    */
@@ -136,7 +141,7 @@ const STUB_SCRIPT = `
     },
   });
   // planning#197: the raster Map class and OverlayView. The map records its options and setOptions calls, reports
-  // idle once (at once, or when the test lets it go), and draws, as Google does, an overlay pane that panBy translates
+  // idle once (at once, or when the test lets it go) and then tilesloaded (unless tiles are blocked), and draws, as Google does, an overlay pane that panBy translates
   // without a redraw (a drag) and Google's attribution (logo bottom left, terms bottom right) at its bottom corners.
   // A linear projection gives div pixels in the pane.
   class FakeMap {
@@ -157,6 +162,9 @@ const STUB_SCRIPT = `
       const place = (node, rules) => {
         for (const [name, value] of Object.entries(rules)) node.style.setProperty(name, value);
       };
+      // Google writes an inline position and overflow on the map's element, which overrode the stylesheet's fixed
+      // position (planning#241: the owner's DOM probe on the live map measured .gmap at 1422 by 0 after a search).
+      place(element, { position: "relative", overflow: "hidden" });
       place(frame, { position: "absolute", inset: "0", overflow: "hidden" });
       this.pane = document.createElement("div");
       this.pane.className = "stub-pane";
@@ -182,8 +190,14 @@ const STUB_SCRIPT = `
         frame.append(stop);
       }
       element.append(frame);
+      const emit = (name) => {
+        for (const [event, handler] of [...this.handlers]) if (event === name) handler();
+      };
+      // Google reports idle, then, once the visible tiles are in, tilesloaded; with every tile blocked, idle alone.
       const idle = () => {
-        for (const [event, handler] of [...this.handlers]) if (event === "idle") handler();
+        state.idled = true;
+        emit("idle");
+        if (!state.options.blockTiles) setTimeout(() => emit("tilesloaded"), 0);
       };
       if (state.options.holdIdle) state.idleGate.then(idle);
       else setTimeout(idle, 0);
@@ -404,6 +418,8 @@ export interface MapsStub {
   releaseIdle(): Promise<void>;
   /** Lets a held overlay be added and drawn now (planning#238). A no-op when not held. */
   releaseOverlay(): Promise<void>;
+  /** Resolves once a map has reported idle (planning#241). */
+  idled(): Promise<void>;
   /** Calls `window.gm_authFailure`, as Google does when it refuses the key (planning#197). */
   failAuth(): Promise<void>;
 }
@@ -473,6 +489,11 @@ export async function installMapsStub(page: Page, options: StubOptions = {}): Pr
         const letGo: unknown = Reflect.get(window, "__metroReleaseOverlay");
         if (typeof letGo === "function") Reflect.apply(letGo, undefined, []);
       });
+    },
+    idled: async () => {
+      await page.waitForFunction(
+        () => Reflect.get(Reflect.get(window, "__metroStub"), "idled") === true,
+      );
     },
     failAuth: async () => {
       await page.evaluate(() => {

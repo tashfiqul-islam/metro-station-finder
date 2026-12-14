@@ -2,7 +2,7 @@ import type { Coordinate } from "@metro/core";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { StrictMode } from "react";
 import type { ReactNode } from "react";
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { allowConsoleError } from "../../../test-support/console-guard";
 import { createBaseMap } from "../../adapters/maps/base-map";
@@ -17,7 +17,49 @@ import { NO_OVERLAY } from "./overlay";
 beforeAll(() => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 });
+type Report = (entries: readonly { readonly contentRect: DOMRect }[]) => void;
+
+/**
+ * The size `.gmap` reports: a laid-out map unless a test says otherwise. The browser's ResizeObserver reports a
+ * non-zero size when observing starts; only `.gmap` is answered here, so the schematic's own sizing is unchanged.
+ */
+const gmapSize = { width: 800, height: 600, reports: new Set<Report>() };
+beforeEach(() => {
+  gmapSize.width = 800;
+  gmapSize.height = 600;
+  gmapSize.reports.clear();
+  const Native = globalThis.ResizeObserver;
+  class Observer extends Native {
+    readonly report: Report;
+    constructor(callback: Report) {
+      super(() => {});
+      this.report = callback;
+    }
+    override observe(target: Element): void {
+      if (!target.classList.contains("gmap")) return;
+      gmapSize.reports.add(this.report);
+      if (gmapSize.width > 0 && gmapSize.height > 0)
+        this.report([{ contentRect: new DOMRect(0, 0, gmapSize.width, gmapSize.height) }]);
+    }
+    override disconnect(): void {
+      gmapSize.reports.delete(this.report);
+    }
+  }
+  vi.stubGlobal("ResizeObserver", Observer);
+});
+
+/** Resizes `.gmap`, as the browser reports a viewport or sheet change. */
+function resizeGmap(width: number, height: number): void {
+  gmapSize.width = width;
+  gmapSize.height = height;
+  act(() => {
+    for (const report of gmapSize.reports)
+      report([{ contentRect: new DOMRect(0, 0, width, height) }]);
+  });
+}
+
 afterEach(() => {
+  vi.unstubAllGlobals();
   cleanup();
   for (const pane of document.querySelectorAll(".fake-pane")) pane.remove();
   document.documentElement.removeAttribute("data-theme");
@@ -117,6 +159,43 @@ test("planning#197 AC2 the schematic stays until Google reports idle, then the s
   // Each Google draw re-places the marks.
   act(() => handle.draw());
   expect(document.querySelectorAll(".map__pin")).toHaveLength(16);
+});
+
+test("planning#241 the base map shows only while .gmap has a size; the schematic stays while it has none", () => {
+  gmapSize.height = 0;
+  const handle = fakeHandle();
+  let ready: (() => void) | null = null;
+  const factory = vi.fn<BaseMapFactory>((_element, _theme, onReady) => {
+    ready = onReady;
+    return handle;
+  });
+  render(withMaps(state({ baseMap: factory }), <MapLayer overlay={NO_OVERLAY} />));
+  act(() => ready?.());
+  // Google is ready, but the map has no height above the sheet: the schematic stays opaque.
+  expect(document.querySelector(".gmap")?.hasAttribute("data-ready")).toBe(true);
+  expect(svg()?.classList.contains("map--overlay")).toBe(false);
+  expect(document.querySelector(".map__bg")).not.toBeNull();
+  resizeGmap(800, 600);
+  expect(svg()?.classList.contains("map--overlay")).toBe(true);
+  resizeGmap(800, 0);
+  expect(svg()?.classList.contains("map--overlay")).toBe(false);
+  expect(document.querySelector(".map__bg")).not.toBeNull();
+});
+
+test("planning#241 a base map that never shows its tiles is dropped alone; the schematic stays", () => {
+  const handle = fakeHandle();
+  let fail: (() => void) | null = null;
+  const factory = vi.fn<BaseMapFactory>((_element, _theme, _onReady, onFail) => {
+    fail = onFail;
+    return handle;
+  });
+  render(withMaps(state({ baseMap: factory }), <MapLayer overlay={NO_OVERLAY} />));
+  act(() => fail?.());
+  expect(handle.destroy).toHaveBeenCalledWith();
+  expect(document.querySelector(".gmap")).toBeNull();
+  expect(svg()?.classList.contains("map--overlay")).toBe(false);
+  expect(document.querySelector(".map__bg")).not.toBeNull();
+  expect(factory).toHaveBeenCalledTimes(1);
 });
 
 test("planning#197 AC4 a theme change restyles the same map, and no new map is made", () => {
@@ -360,6 +439,7 @@ test("planning#197 under StrictMode exactly one Map is made, and the marks go in
       };
     }
   }
+  const fail = vi.fn<() => void>();
   const factory: BaseMapFactory = (element, theme, onReady) =>
     createBaseMap(
       { Map: FakeMap, OverlayView: FakeOverlay },
@@ -367,6 +447,7 @@ test("planning#197 under StrictMode exactly one Map is made, and the marks go in
       theme,
       onReady,
       () => "#000000",
+      fail,
     );
   render(
     <StrictMode>
@@ -379,6 +460,7 @@ test("planning#197 under StrictMode exactly one Map is made, and the marks go in
     await Promise.resolve();
   });
   expect(made).toBe(1);
+  expect(fail).not.toHaveBeenCalled();
   expect(map().classList.contains("map--overlay")).toBe(true);
   expect(pane.querySelectorAll(".map__pin")).toHaveLength(16);
 });

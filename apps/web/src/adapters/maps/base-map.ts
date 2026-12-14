@@ -83,7 +83,17 @@ export type MakeBaseMap = (
   theme: MapTheme,
   onReady: () => void,
   read: ReadToken,
+  onFail: () => void,
 ) => BaseMap | null;
+
+/**
+ * How long Google may take, while its element has a size, to report its first visible tiles before the base map is
+ * given up (planning#241). Giving up drops only the base map: the schematic stays, and place search and routes keep
+ * working. The schematic is drawn the whole time, so a long wait costs nothing visible, while a short one would drop
+ * the base map on a slow but working connection for the rest of the visit. 20 s is the budget the script itself gets
+ * (`LOAD_WATCHDOG_MS`).
+ */
+export const TILES_WATCHDOG_MS = 20_000;
 
 /** The handoff's zoom range for the city. */
 const MIN_ZOOM = 10;
@@ -119,7 +129,10 @@ function framePadding(element: HTMLElement): Padding {
  * The map already made in an element, re-attached on a second call: React's StrictMode runs an effect twice in
  * development, and each new `Map` is a billable map load, so one element never gets a second map.
  */
-const made = new WeakMap<HTMLElement, (theme: MapTheme, onReady: () => void) => BaseMap>();
+const made = new WeakMap<
+  HTMLElement,
+  (theme: MapTheme, onReady: () => void, onFail: () => void) => BaseMap
+>();
 
 /**
  * Makes the one Google base map (planning#197): the `Map` class, which draws raster tiles, with no map ID, so the
@@ -128,6 +141,14 @@ const made = new WeakMap<HTMLElement, (theme: MapTheme, onReady: () => void) => 
  * `draw()` tells the shell to place them again. A theme switch calls `setOptions({ styles })` and nothing else
  * (`colorScheme` and `backgroundColor` are initial-only), and never makes another map, because each new map is a
  * billable map load. No click handler and no marker library (ADR-0009 amendment 4).
+ *
+ * Ready is Google's first `tilesloaded` ("when the visible tiles have finished loading", Maps JavaScript reference
+ * "Map", Context7, read 2026-12-15), not `idle`, which the owner's run saw reported over an empty map (planning#241).
+ * A map that reports no tiles within a `TILES_WATCHDOG_MS` window that began, and ended, with its element sized calls
+ * `onFail`: the map layer then drops the base map alone and keeps the schematic, never an empty map area. While the
+ * element has no size (a short viewport) Google is not expected to draw, so windows only wait. The first window that
+ * starts with a size is a fresh one, so a map gets the whole budget from then: at least 20 s after it gains its size,
+ * and at most 40 s, as the size is read when each window starts and ends.
  *
  * The styles are read before the map is made, so a missing token throws here (`MissingMapToken`) and the map layer's
  * boundary shows it. A constructor that throws gives null, and the caller reports Maps unavailable. A second call for
@@ -139,10 +160,11 @@ export function createBaseMap<M extends MapLike>(
   theme: MapTheme,
   onReady: () => void,
   read: ReadToken,
+  onFail: () => void,
   reduced: () => boolean = reducedMotion,
 ): BaseMap | null {
   const known = made.get(element);
-  if (known !== undefined) return known(theme, onReady);
+  if (known !== undefined) return known(theme, onReady, onFail);
   const options: BaseMapOptions = {
     styles: resolveMapStyle(read),
     colorScheme: theme === "dark" ? "DARK" : "LIGHT",
@@ -162,9 +184,12 @@ export function createBaseMap<M extends MapLike>(
     return null;
   }
   let shown = theme;
-  let idled = false;
+  let painted = false;
   let pane: Element | null = null;
   const waiting = new Set<() => void>();
+  const failing = new Set<() => void>();
+  let handles = 0;
+  let watchdog: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
   class Marks extends library.OverlayView {
     onAdd(): void {
@@ -178,9 +203,26 @@ export function createBaseMap<M extends MapLike>(
     }
   }
   const marks = new Marks();
-  map.addListener("idle", () => {
-    if (idled) return;
-    idled = true;
+  const hasSize = (): boolean => {
+    const box = element.getBoundingClientRect();
+    return box.width > 0 && box.height > 0;
+  };
+  // Only a window that began with the element sized can give the map up. A window that began with no size is
+  // followed by a fresh one, so a map that gains its size late (a phone turned upright) still gets the whole budget.
+  const arm = (): void => {
+    if (painted || watchdog !== undefined) return;
+    const counting = hasSize();
+    watchdog = setTimeout(() => {
+      watchdog = undefined;
+      if (counting && hasSize()) for (const fail of failing) fail();
+      else arm();
+    }, TILES_WATCHDOG_MS);
+  };
+  map.addListener("tilesloaded", () => {
+    if (painted) return;
+    clearTimeout(watchdog);
+    watchdog = undefined;
+    painted = true;
     for (const ready of waiting) ready();
     waiting.clear();
   });
@@ -227,11 +269,14 @@ export function createBaseMap<M extends MapLike>(
     map.setOptions({ styles: resolveMapStyle(read) });
     shown = next;
   };
-  const attach = (next: MapTheme, ready: () => void): BaseMap => {
+  const attach = (next: MapTheme, ready: () => void, fail: () => void): BaseMap => {
     marks.setMap(map);
     setTheme(next);
-    if (idled) queueMicrotask(ready);
+    if (painted) queueMicrotask(ready);
     else waiting.add(ready);
+    failing.add(fail);
+    handles += 1;
+    arm();
     let attached = true;
     return {
       pane: () => pane,
@@ -271,6 +316,12 @@ export function createBaseMap<M extends MapLike>(
         if (!attached) return;
         attached = false;
         waiting.delete(ready);
+        failing.delete(fail);
+        handles -= 1;
+        if (handles === 0) {
+          clearTimeout(watchdog);
+          watchdog = undefined;
+        }
         listeners.clear();
         marks.setMap(null);
       },
@@ -278,5 +329,5 @@ export function createBaseMap<M extends MapLike>(
   };
   made.set(element, attach);
   fit();
-  return attach(theme, onReady);
+  return attach(theme, onReady, onFail);
 }

@@ -51,8 +51,20 @@ test("planning#197 AC2 ready offers the base map, made with the element, theme a
   const factory = reports.at(-1)?.baseMap;
   const element = document.createElement("div");
   const ready = vi.fn<() => void>();
-  expect(factory?.(element, "dark", ready)).toBe(handle);
-  expect(makeMap).toHaveBeenCalledExactlyOnceWith(element, "dark", ready, read);
+  const onFail = vi.fn<() => void>();
+  expect(factory?.(element, "dark", ready, onFail)).toBe(handle);
+  expect(makeMap).toHaveBeenCalledExactlyOnceWith(element, "dark", ready, read, onFail);
+  stop();
+});
+
+test("planning#241 a base map that shows no tiles is reported to the map layer alone; Maps stays ready", async () => {
+  const makeMap = vi.fn<MakeBaseMap>(() => handle);
+  const { reports, stop } = await started(makeMap);
+  const onFail = vi.fn<() => void>();
+  reports.at(-1)?.baseMap?.(document.createElement("div"), "light", vi.fn<() => void>(), onFail);
+  makeMap.mock.calls[0]?.[4]();
+  expect(onFail).toHaveBeenCalledTimes(1);
+  expect(statuses(reports)).toEqual(["ready"]);
   stop();
 });
 
@@ -65,7 +77,9 @@ test("planning#197 AC6 gm_authFailure makes Maps unavailable after ready, once, 
   expect(statuses(reports)).toEqual(["ready", "unavailable"]);
   expect(reports.at(-1)?.baseMap).toBeUndefined();
   // A factory handed out before the refusal makes nothing any more.
-  expect(factory?.(document.createElement("div"), "light", vi.fn<() => void>())).toBeNull();
+  expect(
+    factory?.(document.createElement("div"), "light", vi.fn<() => void>(), vi.fn<() => void>()),
+  ).toBeNull();
   expect(makeMap).not.toHaveBeenCalled();
   window.dispatchEvent(new Event("online"));
   expect(statuses(reports)).toEqual(["ready", "unavailable"]);
@@ -95,7 +109,9 @@ test("planning#197 AC6 gm_authFailure before the libraries answer keeps Maps una
 test("planning#197 AC6 a map that cannot be made makes Maps unavailable", async () => {
   const { reports, stop } = await started(() => null);
   expect(
-    reports.at(-1)?.baseMap?.(document.createElement("div"), "light", vi.fn<() => void>()),
+    reports
+      .at(-1)
+      ?.baseMap?.(document.createElement("div"), "light", vi.fn<() => void>(), vi.fn<() => void>()),
   ).toBeNull();
   expect(statuses(reports)).toEqual(["ready", "unavailable"]);
   stop();

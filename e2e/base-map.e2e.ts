@@ -2,7 +2,7 @@ import type { Page, Request } from "@playwright/test";
 
 import { isRecord } from "../scripts/lib/guards";
 import { animationsSettled, emulateMedia, expect, mediaMatches, test } from "./fixtures";
-import { installMapsStub, placeSearch } from "./maps-stub";
+import { installMapsStub, placeOptions, placeQuery, placeSearch } from "./maps-stub";
 import type { MapRecord, MapsStub, StubOptions } from "./maps-stub";
 
 /**
@@ -485,6 +485,99 @@ test("planning#238 a base map that is ready before the marks have a pane stays u
   expect(onTop, "the focused schematic is not covered by the base map").toBe(true);
   await stub.releaseOverlay();
   await expectOverlay(page);
+});
+
+/** `TILES_WATCHDOG_MS` in `apps/web/src/adapters/maps/base-map.ts`: how long Google may take to show its tiles. */
+const TILES_WATCHDOG_MS = 20_000;
+const SEARCH_NOTICE = "Place search is unavailable right now. Station names still work.";
+
+test("planning#241 the ready base map fills its slot, though Google writes an inline position on its element", async ({
+  page,
+}) => {
+  await open(page);
+  await placeSearch(page).focus();
+  await expectOverlay(page);
+  const slot = await gmap(page).evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    return {
+      box: { top: box.top, right: box.right, width: box.width, height: box.height },
+      // The height the stylesheet gives the slot: the viewport above its bottom inset (the sheet on phones).
+      expected: window.innerHeight - Number.parseFloat(getComputedStyle(element).bottom),
+      viewport: document.documentElement.clientWidth,
+    };
+  });
+  // The owner's probe on the live map measured 1422 by 0: Google drew nothing, our marks were clipped away.
+  expect(slot.box.height, "the base map has no height").toBeGreaterThan(0);
+  expect(slot.box.width).toBeGreaterThan(0);
+  expect(slot.box.top).toBe(0);
+  expect(slot.box.right).toBeCloseTo(slot.viewport, 0);
+  expect(slot.box.height).toBeCloseTo(slot.expected, 0);
+  // What Google draws fills the slot, and the line drawn in its overlay pane lies inside it.
+  const drawn = await page.locator(".gmap .stub-gm-style").boundingBox();
+  expect(drawn?.height).toBeCloseTo(slot.box.height, 0);
+  expect(drawn?.width).toBeCloseTo(slot.box.width, 0);
+  const line = await page.locator(".gmap svg.map__marks .map__line").first().boundingBox();
+  expect(line).not.toBeNull();
+  const lineBottom = (line?.y ?? 0) + (line?.height ?? 0);
+  expect(lineBottom, "the line lies above the base map").toBeGreaterThan(slot.box.top);
+  expect(line?.y ?? Infinity, "the line lies below the base map").toBeLessThan(
+    slot.box.top + slot.box.height,
+  );
+});
+
+test("planning#241 with every tile blocked the schematic line stays drawn, and the watchdog drops the base map alone", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const stub = await open(page, { blockTiles: true });
+  await placeSearch(page).focus();
+  await expect.poll(async () => (await stub.calls()).maps.length).toBe(1);
+  // Google reported idle, as on the owner's run, but drew no tile: the schematic and its line stay, the map hidden.
+  await stub.idled();
+  await expectSchematic(page);
+  await expect(mapSvg(page).locator(".map__line")).toBeVisible();
+  await expect(gmap(page)).not.toHaveAttribute("data-ready");
+  await expect(gmap(page)).toBeHidden();
+  await page.clock.runFor(TILES_WATCHDOG_MS);
+  // Only the base map is let go: the line is still drawn, and place search still answers, with no notice.
+  await expect(gmap(page)).toHaveCount(0);
+  await expectSchematic(page);
+  await expect(mapSvg(page).locator(".map__line")).toBeVisible();
+  await expectPlaceSearchWorks(page, stub);
+});
+
+/** Place search still answers: a place query lists the stub's place, and no unavailable notice shows. */
+async function expectPlaceSearchWorks(page: Page, stub: MapsStub): Promise<void> {
+  const asked = (await stub.calls()).autocomplete.length;
+  await placeSearch(page).fill(placeQuery("uttara"));
+  await expect(placeOptions(page).first()).toBeVisible();
+  expect((await stub.calls()).autocomplete.length).toBeGreaterThan(asked);
+  await expect(page.getByText(SEARCH_NOTICE)).toHaveCount(0);
+}
+
+test("planning#241 while the base map has no height the svg stays the schematic, search works, and the map shows once taller", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const stub = await open(page);
+  await placeSearch(page).focus();
+  await expectOverlay(page);
+  await page.locator("body").click({ position: { x: 1, y: 1 } });
+  await page.getByRole("button", { name: "Make panel smaller" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".app")).toHaveAttribute("data-snap", "peek");
+  // 340 px tall: with the sheet at peek (262 px plus its reserve) nothing of the base map is left above it.
+  await page.setViewportSize({ width: 390, height: 340 });
+  await expect.poll(async () => (await gmap(page).boundingBox())?.height ?? -1).toBe(0);
+  // Google is ready, but shows nothing: the svg is the schematic, with its line, not a transparent overlay.
+  await expectSchematic(page);
+  await expect(mapSvg(page).locator(".map__line")).toHaveCount(1);
+  await expectPlaceSearchWorks(page, stub);
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expectOverlay(page);
+  expect((await gmap(page).boundingBox())?.height ?? 0).toBeGreaterThan(0);
+  expect((await stub.calls()).maps).toHaveLength(1);
 });
 
 /** Whether Tab, from the top of the page, lands inside the base map within `presses` presses. */

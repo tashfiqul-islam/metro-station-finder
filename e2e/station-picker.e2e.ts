@@ -407,7 +407,9 @@ test.describe("station picker", () => {
     // Google's map element (`.gmap`) writes inline styles through the CSSOM, as the stub does; ours never do.
     // Our own marks svg in Google's pane is still counted (planning#197).
     expect(
-      await page.locator("[style]:not(.gmap *), .map__marks[style], .map__marks [style]").count(),
+      await page
+        .locator("[style]:not(.gmap, .gmap *), .map__marks[style], .map__marks [style]")
+        .count(),
     ).toBe(0);
   });
 
