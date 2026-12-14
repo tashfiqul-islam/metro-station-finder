@@ -13,5 +13,5 @@ export const settingsCopy = {
   paceHint: "Slower adds about 60% to walking times.",
   // handoff.md, Data sources: "About line (rev 3)".
   about:
-    "Station positions and the fare table are bundled with the app. Routes and place search come from Google.",
+    "Station positions and the fare table are bundled with the app. Routes, place search and the base map come from Google.",
 } as const;

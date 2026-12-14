@@ -102,7 +102,8 @@ export function panPx(view: View, rect: Rect, dx: number, dy: number): View {
   return scale <= 0 ? view : panBy(view, dx / scale, dy / scale);
 }
 
-const ARROW: Readonly<Record<string, readonly [number, number]>> = {
+/** The arrow keys as a direction (x, y): one press pans `KEY_PAN_PX` that way. */
+export const ARROW: Readonly<Record<string, readonly [number, number]>> = {
   ArrowRight: [1, 0],
   ArrowLeft: [-1, 0],
   ArrowDown: [0, 1],

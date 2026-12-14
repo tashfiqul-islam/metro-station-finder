@@ -1365,3 +1365,15 @@ test("METRO-124 a click with no pointer down (Space or Enter on a control) chang
   expect(vi.getTimerCount()).toBe(before);
   expect(names()).toEqual(rows);
 });
+
+test("planning#197 the first focus of the field asks for Google online, and nothing offline", () => {
+  setup({ status: "idle" });
+  fireEvent.focus(box());
+  expect(callbacks.load).toHaveBeenCalledWith();
+  cleanup();
+  callbacks.load.mockReset();
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  setup({ status: "idle" });
+  fireEvent.focus(box());
+  expect(callbacks.load).not.toHaveBeenCalled();
+});

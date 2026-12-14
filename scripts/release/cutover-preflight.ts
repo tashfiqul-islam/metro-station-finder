@@ -4,7 +4,7 @@ import { promisify } from "node:util";
 import { isRecord } from "../lib/guards.ts";
 
 /**
- * Read-only preflight for the default-branch cutover (METRO-34, docs/agents/cutover-runbook.md).
+ * Read-only preflight for the default-branch cutover (METRO-34, docs/runbooks/cutover-runbook.md).
  *
  * It prints PASS / FAIL / INFO / MANUAL for each precondition that GitHub can answer and lists the
  * ones only a person can answer. It never writes: every call goes through `assertReadOnly`, an

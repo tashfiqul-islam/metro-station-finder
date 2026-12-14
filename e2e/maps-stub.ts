@@ -36,6 +36,18 @@ export interface StubOptions {
   readonly emptySuggestions?: boolean;
   /** `computeRoutes` rejects with an error whose message carries a key. */
   readonly routeFails?: boolean;
+  /** The `Map` constructor throws an error whose message carries a key (planning#197). */
+  readonly mapThrows?: boolean;
+  /** The map's first `idle` waits until the test calls `releaseIdle` (planning#197). */
+  readonly holdIdle?: boolean;
+}
+
+/** One `google.maps.Map` the page made, as the stub saw it (planning#197). */
+export interface MapRecord {
+  /** The constructor options, as JSON: `styles`, `colorScheme`, `backgroundColor` and the rest. */
+  readonly options: Readonly<Record<string, unknown>>;
+  /** Every `setOptions` argument, in order. */
+  readonly setOptions: readonly Readonly<Record<string, unknown>>[];
 }
 
 /** One `fetchAutocompleteSuggestions` request as the stub saw it. */
@@ -56,6 +68,10 @@ export interface StubCalls {
   readonly librariesImported: string[];
   /** How many `computeRoutes` calls have reached their answer (or their failure). */
   readonly routesAnswered: number;
+  /** Every base map made, in order (planning#197). */
+  readonly maps: readonly MapRecord[];
+  /** Each camera move the app made: `panBy` (animated by Google) or `moveCamera` (at once), in order. */
+  readonly camera: readonly string[];
 }
 
 /** Where the two synthetic places are: near Motijheel and near Uttara North (the end stations of the line). */
@@ -109,9 +125,123 @@ const STUB_SCRIPT = `
       },
     },
   });
+  // planning#197: the raster Map class and OverlayView. The map records its options and setOptions calls, reports
+  // idle once (at once, or when the test lets it go), and draws, as Google does, an overlay pane that panBy translates
+  // without a redraw (a drag) and Google's attribution (logo bottom left, terms bottom right) at its bottom corners.
+  // A linear projection gives div pixels in the pane.
+  class FakeMap {
+    constructor(element, options) {
+      if (state.options.mapThrows) throw new Error("secret key=abc");
+      this.element = element;
+      this.zoom = 12;
+      this.handlers = [];
+      this.overlays = [];
+      this.offset = { x: 0, y: 0 };
+      // A synthetic point from the coordinate gate's list, never a real place.
+      this.center = { lat: 23.8, lng: 90.4 };
+      this.record = { options: JSON.parse(JSON.stringify(options)), setOptions: [] };
+      state.maps.push(this.record);
+      const frame = document.createElement("div");
+      frame.className = "stub-gm-style";
+      // CSSOM writes, as Google's own script makes them (the CSP allows no inline style attribute or element).
+      const place = (node, rules) => {
+        for (const [name, value] of Object.entries(rules)) node.style.setProperty(name, value);
+      };
+      place(frame, { position: "absolute", inset: "0", overflow: "hidden" });
+      this.pane = document.createElement("div");
+      this.pane.className = "stub-pane";
+      place(this.pane, { position: "absolute", left: "0", top: "0" });
+      frame.append(this.pane);
+      for (const [name, text, side] of [
+        ["stub-attribution stub-logo", "Google", "left"],
+        ["stub-attribution stub-terms", "Terms", "right"],
+      ]) {
+        // Text, not links: Google's own logo and terms links add tab stops on the live map, which only the owner's
+        // smoke:live run can count.
+        const mark = document.createElement("span");
+        mark.className = name;
+        mark.textContent = text;
+        place(mark, { position: "absolute", bottom: "0", [side]: "0", padding: "4px", background: "#fff", color: "#000" });
+        frame.append(mark);
+      }
+      element.append(frame);
+      const idle = () => {
+        for (const [event, handler] of [...this.handlers]) if (event === "idle") handler();
+      };
+      if (state.options.holdIdle) state.idleGate.then(idle);
+      else setTimeout(idle, 0);
+    }
+    setOptions(options) {
+      this.record.setOptions.push(JSON.parse(JSON.stringify(options)));
+    }
+    redraw() {
+      for (const overlay of this.overlays) overlay.draw();
+    }
+    fitBounds() {
+      this.redraw();
+    }
+    // Both move the pane by the same pixels: panBy as Google's animated pan, moveCamera at once (one projection
+    // scale, 5000 px per degree). Each call is recorded, so a test can tell which one the app used.
+    shift(x, y) {
+      this.offset = { x: this.offset.x + x, y: this.offset.y + y };
+      this.center = { lat: this.center.lat - y / 5000, lng: this.center.lng + x / 5000 };
+      this.pane.style.setProperty(
+        "transform",
+        "translate(" + -this.offset.x + "px, " + -this.offset.y + "px)",
+      );
+    }
+    panBy(x, y) {
+      state.camera.push("panBy");
+      this.shift(x, y);
+    }
+    getCenter() {
+      const { lat, lng } = this.center;
+      return { lat: () => lat, lng: () => lng };
+    }
+    moveCamera({ center }) {
+      state.camera.push("moveCamera");
+      this.shift((center.lng - this.center.lng) * 5000, (this.center.lat - center.lat) * 5000);
+    }
+    getZoom() {
+      return this.zoom;
+    }
+    setZoom(zoom) {
+      this.zoom = zoom;
+      this.redraw();
+    }
+    addListener(event, handler) {
+      const entry = [event, handler];
+      this.handlers.push(entry);
+      return { remove: () => { this.handlers = this.handlers.filter((item) => item !== entry); } };
+    }
+  }
+  class FakeOverlayView {
+    setMap(map) {
+      this.map = map;
+      if (map === null) {
+        this.onRemove();
+        return;
+      }
+      this.onAdd();
+      map.overlays.push(this);
+      setTimeout(() => this.draw(), 0);
+    }
+    getPanes() {
+      return this.map ? { overlayLayer: this.map.pane } : null;
+    }
+    getProjection() {
+      const box = this.map.element.getBoundingClientRect();
+      return {
+        fromLatLngToDivPixel: ({ lat, lng }) => ({
+          x: (lng - 90.33) * 5000 + box.width / 4,
+          y: (23.89 - lat) * 5000 + box.height / 8,
+        }),
+      };
+    }
+  }
   const libraries = {
     core: {},
-    maps: {},
+    maps: { Map: FakeMap, OverlayView: FakeOverlayView },
     places: {
       AutocompleteSessionToken: FakeToken,
       AutocompleteSuggestion: {
@@ -162,6 +292,12 @@ const STUB_SCRIPT = `
 `;
 
 const keep = (item: unknown): unknown => item;
+
+function toMapRecord(item: unknown): MapRecord {
+  if (!isRecord(item) || !isRecord(item["options"]) || !Array.isArray(item["setOptions"]))
+    throw new Error("the Maps stub recorded a malformed map");
+  return { options: item["options"], setOptions: item["setOptions"].filter(isRecord) };
+}
 
 function toCall(item: unknown): AutocompleteCall {
   if (!isRecord(item)) throw new Error("the Maps stub recorded a malformed request");
@@ -233,6 +369,10 @@ export interface MapsStub {
   releaseScript(): void;
   /** Lets a held `computeRoutes` answer now. A no-op when not held. */
   releaseRoute(): Promise<void>;
+  /** Lets a held map report idle now (planning#197). A no-op when not held. */
+  releaseIdle(): Promise<void>;
+  /** Calls `window.gm_authFailure`, as Google does when it refuses the key (planning#197). */
+  failAuth(): Promise<void>;
 }
 
 export async function installMapsStub(page: Page, options: StubOptions = {}): Promise<MapsStub> {
@@ -244,6 +384,7 @@ export async function installMapsStub(page: Page, options: StubOptions = {}): Pr
   page.once("close", release);
   await page.addInitScript((given) => {
     const { promise: routeGate, resolve: letGo } = Promise.withResolvers<void>();
+    const { promise: idleGate, resolve: letIdle } = Promise.withResolvers<void>();
     Reflect.set(window, "__metroStub", {
       options: given,
       autocomplete: [],
@@ -251,9 +392,13 @@ export async function installMapsStub(page: Page, options: StubOptions = {}): Pr
       routes: [],
       routesAnswered: 0,
       librariesImported: [],
+      maps: [],
+      camera: [],
       routeGate,
+      idleGate,
     });
     Reflect.set(window, "__metroReleaseRoute", letGo);
+    Reflect.set(window, "__metroReleaseIdle", letIdle);
   }, options);
   // Later routes win in Playwright, so the catch-all is registered first.
   await page.route(GOOGLE_HOSTS, async (route) => {
@@ -281,16 +426,32 @@ export async function installMapsStub(page: Page, options: StubOptions = {}): Pr
         if (typeof letGo === "function") Reflect.apply(letGo, undefined, []);
       });
     },
+    releaseIdle: async () => {
+      await page.evaluate(() => {
+        const letGo: unknown = Reflect.get(window, "__metroReleaseIdle");
+        if (typeof letGo === "function") Reflect.apply(letGo, undefined, []);
+      });
+    },
+    failAuth: async () => {
+      await page.evaluate(() => {
+        const refuse: unknown = Reflect.get(window, "gm_authFailure");
+        if (typeof refuse !== "function") throw new Error("the page defines no gm_authFailure");
+        Reflect.apply(refuse, window, []);
+      });
+    },
     calls: async () => {
       const raw = await page.evaluate(() => JSON.stringify(Reflect.get(window, "__metroStub")));
       const recorded: unknown = JSON.parse(raw);
       if (!isRecord(recorded)) throw new Error("the Maps stub recorded nothing");
-      const { autocomplete, fetchFields, routes, librariesImported, routesAnswered } = recorded;
+      const { autocomplete, fetchFields, routes, librariesImported, routesAnswered, maps, camera } =
+        recorded;
       if (
         !Array.isArray(autocomplete) ||
         !Array.isArray(fetchFields) ||
         !Array.isArray(routes) ||
-        !Array.isArray(librariesImported)
+        !Array.isArray(librariesImported) ||
+        !Array.isArray(maps) ||
+        !Array.isArray(camera)
       )
         throw new Error("the Maps stub recorded no call lists");
       if (typeof routesAnswered !== "number") throw new Error("the Maps stub recorded no progress");
@@ -301,6 +462,8 @@ export async function installMapsStub(page: Page, options: StubOptions = {}): Pr
         scriptUrls,
         librariesImported: librariesImported.map(String),
         routesAnswered,
+        maps: maps.map(toMapRecord),
+        camera: camera.map(String),
       };
     },
   };

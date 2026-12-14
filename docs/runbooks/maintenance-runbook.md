@@ -1,6 +1,6 @@
 # Maintenance runbook
 
-These are operator procedures run by the owner or on a trigger. The runbook is split by task. Each part is 12 KB or less. The standing rules are in [maintenance](maintenance.md).
+These are operator procedures run by the owner or on a trigger. The runbook is split by task. Each part is 12 KB or less. The standing rules are in [maintenance](../agents/maintenance.md).
 
 | Part                                                       | Topics                                                                                                                     |
 | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |

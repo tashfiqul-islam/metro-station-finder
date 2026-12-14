@@ -6,6 +6,13 @@ import { linksAreTabbable } from "./keyboard";
 import { installMapsStub, placeSearch, stubGeolocation } from "./maps-stub";
 
 /**
+ * Marks drawn on the shell's map, wherever it draws them: in the schematic svg, or, once the walking route has loaded
+ * Google and the base map is shown (planning#197), in the marks svg inside Google's overlay pane. Only one of the two
+ * holds marks at a time, so a count is exact either way.
+ */
+const mapMarks = (page: Page, selector: string) => page.locator(`.line-map ${selector}`);
+
+/**
  * METRO-113: "Use my location" and every location state, in the real build with the enforced CSP and the
  * fake geolocation seam. Synthetic coordinates near the public station coordinates only (23.87, 90.367 is near
  * Uttara North, the first station); no real device position and no real Google call.
@@ -126,8 +133,8 @@ test.describe("use my location (METRO-113)", () => {
       "href",
       /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&destination=[\d.]+,[\d.]+$/u,
     );
-    await expect(page.locator("svg.map .map__pin--hl")).toHaveCount(1);
-    await expect(page.locator("svg.map .map__me")).toHaveCount(1);
+    await expect(mapMarks(page, ".map__pin--hl")).toHaveCount(1);
+    await expect(mapMarks(page, ".map__me")).toHaveCount(1);
     // METRO-114: a good fix asks for one walking route and shows it as an estimate.
     await expect(page.locator(".result__walk")).toContainText("about 1.2 km, 15 min · est.");
     await expect(page.getByText("The walking route is unavailable.")).toHaveCount(0);
@@ -145,8 +152,8 @@ test.describe("use my location (METRO-113)", () => {
     await expect(rough(page)).toContainText("with an error of about 25 km");
     await expect(rough(page).getByRole("button", { name: "Try again" })).toBeFocused();
     await expect(page.locator(".result")).toHaveCount(0);
-    await expect(page.locator("svg.map .map__pin--hl")).toHaveCount(0);
-    await expect(page.locator("svg.map .map__me")).toHaveCount(0);
+    await expect(mapMarks(page, ".map__pin--hl")).toHaveCount(0);
+    await expect(mapMarks(page, ".map__me")).toHaveCount(0);
     await expect(page.getByRole("alert")).toHaveCount(0);
     expect(await snap(page)).toBe("half");
   });
@@ -170,7 +177,7 @@ test.describe("use my location (METRO-113)", () => {
     await open(page);
     await locate(page).click();
     await expect(heading(page, "Uttara North")).toBeFocused();
-    await expect(page.locator("svg.map .map__me")).toHaveCount(1);
+    await expect(mapMarks(page, ".map__me")).toHaveCount(1);
   });
 
   test("METRO-113 denied: the fixed copy, the search action focused, no Try again, no alert role", async ({
@@ -217,7 +224,7 @@ test.describe("use my location (METRO-113)", () => {
     });
     await expect(heading(page, "Farmgate")).toBeFocused();
     await expect(page.locator(".result")).toHaveCount(0);
-    await expect(page.locator("svg.map .map__me")).toHaveCount(0);
+    await expect(mapMarks(page, ".map__me")).toHaveCount(0);
   });
 
   test("METRO-113 unavailable or timeout: Try again first and focused, then it asks again", async ({
@@ -254,8 +261,8 @@ test.describe("use my location (METRO-113)", () => {
     await locate(page).click();
     await expect(heading(page, "Nearest station")).toBeFocused();
     await expect(page.getByText("No station could be found for that location.")).toBeVisible();
-    await expect(page.locator("svg.map .map__pin--hl")).toHaveCount(0);
-    await expect(page.locator("svg.map .map__me")).toHaveCount(0);
+    await expect(mapMarks(page, ".map__pin--hl")).toHaveCount(0);
+    await expect(mapMarks(page, ".map__me")).toHaveCount(0);
   });
 
   test("METRO-113 order A: a station picked after a location result replaces it everywhere", async ({
@@ -271,8 +278,8 @@ test.describe("use my location (METRO-113)", () => {
     await expect(page.locator(".result")).toHaveCount(0);
     await expect(page.locator(".ticket")).toHaveCount(1);
     await expect(page.getByRole("article")).toHaveCount(1);
-    await expect(page.locator("svg.map .map__pin--hl")).toHaveCount(1);
-    await expect(page.locator("svg.map .map__me")).toHaveCount(0);
+    await expect(mapMarks(page, ".map__pin--hl")).toHaveCount(1);
+    await expect(mapMarks(page, ".map__me")).toHaveCount(0);
     await expect(page.getByRole("list", { name: /^Stations on MRT Line 6/u })).toContainText(
       "Farmgate, highlighted",
     );
@@ -295,8 +302,8 @@ test.describe("use my location (METRO-113)", () => {
     await expect(page.getByRole("list", { name: /^Stations on MRT Line 6/u })).toContainText(
       "Uttara North, highlighted",
     );
-    await expect(page.locator("svg.map .map__pin--hl")).toHaveCount(1);
-    await expect(page.locator("svg.map .map__me")).toHaveCount(1);
+    await expect(mapMarks(page, ".map__pin--hl")).toHaveCount(1);
+    await expect(mapMarks(page, ".map__me")).toHaveCount(1);
   });
 
   test("METRO-113 the position never leaves the device: no request of any kind follows a fix", async ({

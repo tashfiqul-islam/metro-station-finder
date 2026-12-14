@@ -68,7 +68,7 @@ No station/fare functionality, provider integration, product API contract, data 
 
 ## Release-time branch transition
 
-The plan, readiness checklist, order and rollback for moving the default branch from `master` to `main` at v1.0.0 are in [ADR-0008](adr/0008-default-branch-switch.md); the ordered commands are in the [cutover runbook](agents/cutover-runbook.md); `bun run cutover:preflight` is the read-only precondition report. Until the owner says go, the default stays `master` and ticket pull requests target `feature/metro-rebuild`. The base-branch documents change together at runbook step 6.4 (`bun run branches:check` fails if only some do). Earlier controller observations of 2026-11-03 are history in the [METRO-11 evidence](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-11.md).
+The plan, readiness checklist, order and rollback for moving the default branch from `master` to `main` at v1.0.0 are in [ADR-0008](adr/0008-default-branch-switch.md); the ordered commands are in the [cutover runbook](runbooks/cutover-runbook.md); `bun run cutover:preflight` is the read-only precondition report. Until the owner says go, the default stays `master` and ticket pull requests target `feature/metro-rebuild`. The base-branch documents change together at runbook step 6.4 (`bun run branches:check` fails if only some do). Earlier controller observations of 2026-11-03 are history in the [METRO-11 evidence](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-11.md).
 
 ## Configuration ownership
 

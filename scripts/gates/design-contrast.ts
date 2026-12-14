@@ -402,3 +402,44 @@ export const PAIRS: readonly PairRow[] = [
   ["text", "Line card: value", "fg", "raised", 4.5, 19.11, 15.41],
   ["text", "Line card: label", "muted-fg", "raised", 4.5, 6.3, 6.51],
 ];
+
+/**
+ * The Google base map's label colours (planning#197): the styler arrays draw `map-locality` and `map-area` text on the
+ * map's land, roads, parks and background, with a `map-label-stroke` halo. Not in the handoff's table, so checked
+ * here with the same WCAG rule (4.5:1 for text) in both themes; there is no published figure to compare.
+ */
+export const BASE_MAP_PAIRS: readonly PairRow[] = [
+  ...[
+    "map-bg",
+    "map-land-built",
+    "map-land-natural",
+    "map-road",
+    "map-highway",
+    "map-label-stroke",
+  ].map((bg): PairRow => [
+    "text",
+    `Base map: locality label on ${bg}`,
+    "map-locality",
+    bg,
+    4.5,
+    0,
+    0,
+  ]),
+  ...[
+    "map-land-built",
+    "map-land-natural",
+    "map-road",
+    "map-road-local",
+    "map-highway",
+    "map-park",
+    "map-label-stroke",
+  ].map((bg): PairRow => [
+    "text",
+    `Base map: place and road label on ${bg}`,
+    "map-area",
+    bg,
+    4.5,
+    0,
+    0,
+  ]),
+];
