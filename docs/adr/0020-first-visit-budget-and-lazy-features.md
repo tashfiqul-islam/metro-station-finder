@@ -89,8 +89,8 @@ Measured on this branch merged with `feature/metro-rebuild` at c448614 (`bun run
 
 | Bucket              | Before (4ba8298) | After                            | Limit            |
 | ------------------- | ---------------- | -------------------------------- | ---------------- |
-| First-visit JS      | 249,911 / 79,433 | 247,030 / 78,473                 | 250,000 / 80,000 |
-| Entry chunk         | 249,316 / 79,084 | 246,435 / 78,124                 | (in the above)   |
+| First-visit JS      | 249,911 / 79,433 | 247,116 / 78,501                 | 250,000 / 80,000 |
+| Entry chunk         | 249,316 / 79,084 | 246,521 / 78,152                 | (in the above)   |
 | Nearby (closure)    | 79,061 / 26,068  | 83,743 / 28,172 (route table in) | 108,900 / 36,700 |
 | Deferred shell      | 31,270 / 13,616  | 31,467 / 13,779                  | 32,000 / 14,000  |
 | Total lazy          | 174,452 / 61,686 | 179,158 / 63,696                 | 196,500 / 65,200 |
@@ -100,7 +100,7 @@ Lab LCP (`vitals-lab`, chromium, the same machine, 10 runs each). Base c448614: 
 
 Consequences:
 
-- Easier: a screen adds one `defineRoute` entry (ADR-0028 unchanged), nothing to the entry, and nothing to the e2e stylesheet checks. Its budget edit is the total lazy ceiling only. First-visit JS headroom is 2,970 raw / 1,527 gzip.
+- Easier: a screen adds one `defineRoute` entry (ADR-0028 unchanged), nothing to the entry, and nothing to the e2e stylesheet checks. Its budget edit is the total lazy ceiling only. First-visit JS headroom is 2,884 raw / 1,499 gzip.
 - Harder: the total lazy ceiling, at 97.7 percent of its gzip, is now the bound that matters, so the next screen of any size raises it. The per-screen limit is looser than the old per-screen buckets for every screen but Nearby's raw, and looser than Nearby's old gzip limit (30,000).
 - The deferred shell is at 98.3 percent raw / 98.4 percent gzip: the core station-id check moved with the table into a 195-byte shared chunk that the deferred shell also counts.
 - Unverified: the table preload on a throttled real network. The lab runs unthrottled on localhost.
