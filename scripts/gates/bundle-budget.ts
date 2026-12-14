@@ -3,27 +3,31 @@ import { join, relative, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 
 /**
- * First-visit JS limits: every JS file of the first visit (the entry chunk, the chunks it imports statically and
- * the public head script). These are the numbers METRO-12 set for the whole build, unchanged since METRO-104
- * (ADR-0020); METRO-116 (ADR-0023) only stops CSS from counting against them.
+ * Every limit below is derived in ADR-0035 (planning#240) from the 2,500 ms LCP target on Lighthouse's Slow 4G profile:
+ * the measured size at 3e480e8 plus 15 percent, rounded up to the next hundred, inside the bucket's derived budget. A
+ * limit changes only through an ADR that names the performance reason; cut bytes first (`CUT_BYTES_FIRST`).
+ *
+ * First-visit JS: every JS file of the first visit (the entry chunk, the chunks it imports statically and the public
+ * head script). Measured 249,239 raw / 79,384 gzip; derived budget 370,441 / 137,364 (the LCP path less the CSS and
+ * the largest screen).
  */
-export const FIRST_VISIT_JS_BUDGET = { raw: 250_000, gzip: 80_000 } as const;
+export const FIRST_VISIT_JS_BUDGET = { raw: 286_700, gzip: 91_300 } as const;
 
-/**
- * First-visit CSS limits (METRO-116, ADR-0023), sized from the measured 14,141 raw / 3,975 gzip with about 40
- * percent raw and 50 percent gzip margin. The owner confirms them in the PR.
- */
-export const FIRST_VISIT_CSS_BUDGET = { raw: 20_000, gzip: 6_000 } as const;
+/** First-visit CSS (ADR-0023): measured 19,835 / 5,084; derived 141,037 / 63,064 (ADR-0035). */
+export const FIRST_VISIT_CSS_BUDGET = { raw: 22_900, gzip: 5_900 } as const;
 
 /**
  * The first-visit preload (planning#207): the files `index.html` links as `<link rel="modulepreload">` beyond the
  * first-visit set, today the route table chunk and its static imports. They download on every first visit, beside the
  * entry, so they have a bucket of their own instead of hiding among the lazy files; they are not folded into the
- * first-visit JS limit. Measured 4,712 raw / 2,259 gzip on the planning#207 branch (`routes-*.js` and `station-*.js`);
- * the limit is that plus 30 percent, rounded up to the next hundred. Each new route grows it (about 150 to 500 raw
- * bytes: its entry in the table and its screen's preload list).
+ * first-visit JS limit. Measured 5,948 / 2,802; derived 127,150 / 60,782 (ADR-0035). Each new
+ * route grows it (about 150 to 500 raw bytes: its entry in the table and its screen's preload list).
  */
-export const FIRST_VISIT_PRELOAD_LIMIT = { raw: 6_200, gzip: 3_000 } as const;
+export const FIRST_VISIT_PRELOAD_LIMIT = { raw: 6_900, gzip: 3_300 } as const;
+
+/** Printed once after any limit failure (ADR-0035): the fix is fewer bytes, not a higher limit. */
+export const CUT_BYTES_FIRST =
+  "Cut bytes first: move code that the first paint or the failing load does not need behind a lazy boundary, or delete it. A limit changes only through an ADR that names the performance reason (ADR-0035).";
 
 /** One fixed message when `index.html` preloads a file the build lacks. */
 export const PRELOAD_MISSING = "index.html preloads a file that is not in the build";
@@ -32,11 +36,11 @@ export const PRELOAD_MISSING = "index.html preloads a file that is not in the bu
  * One limit for every lazy screen (planning#207, ADR-0020 amendment). A screen is a chunk the route table
  * (`src/routes.tsx`) lists in its `dynamicImports`: exactly the screens its loaders import. Each screen counts its
  * chunk, its CSS and its full static `imports` closure, chunks it shares with other roots included (ADR-0029), plus
- * the route table's closure, which loads before any screen. The largest screen, Nearby, measured 83,743 raw / 28,172
- * gzip on the planning#207 branch (its route table included); the limit is that plus 30 percent, rounded up to the
- * next hundred. A new screen needs no line of its own; it raises only the total lazy ceiling, by its measured need.
+ * the route table's closure, which loads before any screen. Every screen is on the LCP path of its own deep link.
+ * The largest, Nearby, measured 85,724 / 29,552; derived 206,926 / 87,532 (ADR-0035). A new screen needs no line of
+ * its own; it counts only in the total lazy ceiling.
  */
-export const PER_SCREEN_LIMIT = { raw: 108_900, gzip: 36_700 } as const;
+export const PER_SCREEN_LIMIT = { raw: 98_600, gzip: 34_000 } as const;
 
 /**
  * The app's route table (planning#207): a lazy chunk the built HTML preloads and the entry imports before the first
@@ -47,30 +51,17 @@ const ROUTE_TABLE_ROOT = /^src\/routes\.tsx$/u;
 
 /**
  * The deferred shell (ADR-0029): shell parts loaded after first paint, counted as the union of the static
- * closures of the deferred shell roots below. Measured 20,061 raw / 8,979 gzip at 287f3a8, plus the rev-10 section
- * nav measured lazy on a trial build (4,815 / 1,642): 24,876 / 10,621. 32,000 / 14,000 left 29 percent raw
- * and 32 percent gzip. planning#197 adds the Google base map to the Maps adapter chunk (`maps-*.js`, 5,241 / 2,548 to
- * 9,488 / 4,161, all of the shell's growth): measured 35,714 / 15,396 with it on 481403e, so the limit is that
- * measured value rounded up to the next hundred, 35,800 / 15,400 (ADR-0020 amendment 2026-12-14). planning#230 moves
- * the camera at once for Show whole line under reduced motion (`fitBounds` may animate): 36,159 / 15,577 measured,
- * +445 / +181 on the 35,714 / 15,396 above, so the limit is 36,200 / 15,600, rounded up to the next hundred by the CTO
- * ruling on planning#230 (reduced motion is accessibility, never cut; ADR-0029 amendment 2026-12-14, planning#230).
+ * closures of the deferred shell roots below. Measured 36,159 / 15,581; derived 301,283 / 340,269 (ADR-0035).
  */
-export const DEFERRED_SHELL_LIMIT = { raw: 36_200, gzip: 15_600 } as const;
+export const DEFERRED_SHELL_LIMIT = { raw: 41_600, gzip: 18_000 } as const;
 
 /**
  * The map layer (planning#177, ADR-0029 amendment 2026-12-13, ADR-0030): the shell's one map, loaded lazily once and
  * kept across routes, in a bucket of its own so its growth (the Google base map of planning#156) shows on its own.
- * It counts the full static closure of `MAP_LAYER_ROOT`, shared chunks included. Measured 21,779 raw /
- * 8,143 gzip on the planning#177 branch (its JS and CSS, the shared button CSS and the station dataset chunk it shares
- * with Nearby and the Maps adapter); the limit is that plus 30 percent, rounded up to the next hundred. planning#197
- * (the marks over the Google base map) measures 28,370 / 10,899 on 481403e: the raw fits 28,400, which stays; the
- * gzip limit is the measured value rounded up to the next hundred, 10,900 (ADR-0020 amendment 2026-12-14). planning#238
- * (WCAG 2.4.11: the base map stays hidden, and out of the tab order, until the line map is its overlay) measures
- * 28,445 / 10,906, +80 / +27 on 28,365 / 10,879 at 9984ee9; both are over, so the limit is the measured value rounded
- * up to the next hundred, 28,500 / 11,000 (ADR-0029 amendment 2026-12-15).
+ * It counts the full static closure of `MAP_LAYER_ROOT`, shared chunks included. Measured 28,445 / 10,906; derived
+ * 293,569 / 335,594 (ADR-0035).
  */
-export const MAP_LAYER_LIMIT = { raw: 28_500, gzip: 11_000 } as const;
+export const MAP_LAYER_LIMIT = { raw: 32_800, gzip: 12_600 } as const;
 
 /** The map layer's lazy root, by manifest key. A lookalike key matches nothing and fails closed. */
 const MAP_LAYER_ROOT = /^src\/shell\/map\/MapLayer\.tsx$/u;
@@ -79,11 +70,9 @@ const MAP_LAYER_ROOT = /^src\/shell\/map\/MapLayer\.tsx$/u;
  * The command palette (planning#195, ADR-0029 amendment 2026-12-14, ADR-0034): its trigger, loaded after first paint,
  * and the dialog, loaded on its first opening, in a bucket of their own like the map layer, because the deferred shell
  * has no room left; the first visit keeps only the shortcut handler. It counts the full static closure of
- * `PALETTE_ROOTS`, shared chunks included. Measured 24,272 raw / 9,825 gzip on the planning#195 branch after its review (the
- * dialog's and the trigger's JS and CSS, the palette copy chunk, the station dataset and the chunks it shares); the
- * limit is the next hundred above that, 24,300 / 9,900 (no headroom beyond rounding: the CTO ruling for planning#195).
+ * `PALETTE_ROOTS`, shared chunks included. Measured 24,272 / 9,825; derived 289,396 / 334,513 (ADR-0035).
  */
-export const PALETTE_LIMIT = { raw: 24_300, gzip: 9_900 } as const;
+export const PALETTE_LIMIT = { raw: 28_000, gzip: 11_300 } as const;
 
 /** The palette's lazy roots, by exact manifest key. A lookalike key matches nothing and fails closed. */
 const PALETTE_ROOTS: readonly RegExp[] = [
@@ -93,33 +82,11 @@ const PALETTE_ROOTS: readonly RegExp[] = [
 
 /**
  * One ceiling on every lazy file, each counted once however many buckets count it (ADR-0029); the worker has
- * its own bucket and is not in it. Measured 108,045 raw / 33,028 gzip at 287f3a8, plus the lazy nav: 112,860 /
- * 34,670. 147,000 / 45,000 leaves 30 percent of each. A new screen raises it by that screen's measured need in
- * the PR that adds the screen, with the owner's approval: a one-number change, the only budget edit a screen makes
- * (planning#207, ADR-0020 amendment). Settings (planning#193): total lazy 125,045 / 41,552 at 4f44801, 137,678 / 45,925
- * with the screen; the ceiling rises by that 12,633 / 4,373, rounded up to the next hundred.
- * Route and fare (planning#190): total lazy 137,810 / 45,983 at ba3c4c9, 159,451 / 54,772 with the screen; the
- * ceiling rises by that 21,641 / 8,789, rounded up to the next hundred.
- * Station detail (planning#194): total lazy 159,620 / 54,847 at 61b3532, 174,676 / 61,805 with the screen; the
- * ceiling rises by that 15,056 / 6,958, rounded up to the next hundred.
- * The Google base map (planning#197): total lazy 187,786 / 67,302 with it on 481403e; the raw fits 196,500, which
- * stays; the gzip ceiling is the measured value rounded up to the next hundred, 67,400.
- * Reduced-motion fit (planning#230, same CTO ruling): total lazy 188,231 / 67,481 measured with it, +445 / +179 on
- * the 187,786 / 67,302 above; the raw fits 196,500, which stays; the gzip ceiling is 67,500, rounded up to the next
- * hundred.
- * Line (planning#192, CTO ruling): total lazy 188,231 / 67,481 at 8133efd; 195,617 / 71,072 with the screen and the
- * shell's arrival-focus fix for overlapping route loads with its bounded stylesheet wait (planning#192 review); the
- * raw fits 196,500, which stays; the gzip ceiling is the measured value rounded up to the next hundred, 71,100.
- * Scrubber and fare map (planning#191, CTO ruling): total lazy 195,617 / 71,072 at fa3b4c4; 213,569 / 76,563 with
- * them and their review fixes; both are over, so both ceilings are the measured values rounded up to the next
- * hundred, 213,600 / 76,600.
- * Command palette (planning#195, CTO ruling): total lazy 212,305 / 76,181 at 58bb540; 232,497 / 83,525 with the
- * palette's trigger and dialog; the ceiling is the measured value rounded up to the next hundred, 232,500 / 83,600 (after the planning#195 review fixes).
- * Focus not obscured by the base map (planning#238, WCAG 2.4.11): total lazy 232,497 / 83,525 at 9984ee9; 232,577 /
- * 83,545 with the fix; the raw ceiling is the measured value rounded up to the next hundred, 232,600; the gzip fits
- * 83,600, which stays.
+ * its own bucket and is not in it. The service worker precaches every lazy file after load and idle, so the
+ * ceiling bounds that download. Measured 232,577 / 83,545; derived gzip 320,596, raw not bound by the main thread
+ * (ADR-0035). A new screen fits while the ceiling has room; past it, cut bytes or bring an ADR.
  */
-export const TOTAL_LAZY_CEILING = { raw: 232_600, gzip: 83_600 } as const;
+export const TOTAL_LAZY_CEILING = { raw: 267_500, gzip: 96_100 } as const;
 
 /**
  * Lazy roots that are not screens, by manifest key: the reveal helper, the Maps adapter chunk (its loader and
@@ -182,8 +149,8 @@ export const HEAD_SCRIPT_MISSING =
  */
 export const WORKER_SCRIPTS = ["sw.js"] as const;
 
-/** The worker bucket: sized from the measured 3,824 raw / 1,730 gzip with about 55 percent raw margin. */
-export const WORKER_LIMIT = { raw: 6_000, gzip: 2_800 } as const;
+/** The worker bucket: measured 5,415 / 2,440; derived 354,000 / 361,000 (ADR-0035). */
+export const WORKER_LIMIT = { raw: 6_300, gzip: 2_900 } as const;
 
 /** One fixed message when the built app registers `/sw.js` but the build has no such file. */
 export const WORKER_MISSING = "The app registers /sw.js but the build has no sw.js";
@@ -547,5 +514,7 @@ export async function bundleMain(args: readonly string[]): Promise<number> {
   const report = evaluateBundle(assets, manifest, indexHtml, LAZY_MODEL, registersWorker);
   for (const line of report.lines) console.log(line);
   for (const problem of report.problems) console.error(problem);
+  // Limits are checked only once the build is classified, which is when the report has lines; a fail-closed error has none.
+  if (report.lines.length > 0 && report.problems.length > 0) console.error(CUT_BYTES_FIRST);
   return report.problems.length === 0 ? 0 : 1;
 }
