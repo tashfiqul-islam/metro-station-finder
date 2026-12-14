@@ -3,27 +3,27 @@ import { join, relative, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 
 /**
- * Every limit below is derived in ADR-0035 (planning#240) from the 2,500 ms LCP target on Lighthouse's Slow 4G profile:
- * the measured size at 3e480e8 plus 15 percent, rounded up to the next hundred, inside the bucket's derived budget. A
- * limit changes only through an ADR that names the performance reason; cut bytes first (`CUT_BYTES_FIRST`).
+ * Limits (ADR-0035, planning#240). A limit changes only through an ADR that names the performance reason; cut bytes
+ * first (`CUT_BYTES_FIRST`). The first-visit limits are not raised: the measured Slow 4G LCP (5,788 ms) already misses
+ * the 2,500 ms target, so no raise has a performance basis. The other limits are headroom only: the measured size at
+ * 3e480e8 plus 15 percent, rounded up to the next hundred.
  *
  * First-visit JS: every JS file of the first visit (the entry chunk, the chunks it imports statically and the public
- * head script). Measured 249,239 raw / 79,384 gzip; derived budget 354,500 / 132,100 (the LCP path less the CSS and
- * screen limits).
+ * head script). Measured 249,239 raw / 79,384 gzip; kept at 250,000 / 80,000 (CTO ruling on planning#240).
  */
-export const FIRST_VISIT_JS_BUDGET = { raw: 286_700, gzip: 91_300 } as const;
+export const FIRST_VISIT_JS_BUDGET = { raw: 250_000, gzip: 80_000 } as const;
 
-/** First-visit CSS (ADR-0023): measured 19,835 / 5,084; derived 90,700 / 46,700 (ADR-0035). */
-export const FIRST_VISIT_CSS_BUDGET = { raw: 22_900, gzip: 5_900 } as const;
+/** First-visit CSS (ADR-0023): measured 19,835 / 5,084; it fits, so the limit is kept (ADR-0035). */
+export const FIRST_VISIT_CSS_BUDGET = { raw: 20_000, gzip: 6_000 } as const;
 
 /**
  * The first-visit preload (planning#207): the files `index.html` links as `<link rel="modulepreload">` beyond the
  * first-visit set, today the route table chunk and its static imports. They download on every first visit, beside the
  * entry, so they have a bucket of their own instead of hiding among the lazy files; they are not folded into the
- * first-visit JS limit. Measured 5,948 / 2,802; bounded by the per-screen limit it sits in (ADR-0035). Each new
+ * first-visit JS limit. Measured 5,948 / 2,802; it fits, so the limit is kept (ADR-0035). Each new
  * route grows it (about 150 to 500 raw bytes: its entry in the table and its screen's preload list).
  */
-export const FIRST_VISIT_PRELOAD_LIMIT = { raw: 6_900, gzip: 3_300 } as const;
+export const FIRST_VISIT_PRELOAD_LIMIT = { raw: 6_200, gzip: 3_000 } as const;
 
 /** Printed once after any limit failure (ADR-0035): the fix is fewer bytes, not a higher limit. */
 export const CUT_BYTES_FIRST =
@@ -37,7 +37,7 @@ export const PRELOAD_MISSING = "index.html preloads a file that is not in the bu
  * (`src/routes.tsx`) lists in its `dynamicImports`: exactly the screens its loaders import. Each screen counts its
  * chunk, its CSS and its full static `imports` closure, chunks it shares with other roots included (ADR-0029), plus
  * the route table's closure, which loads before any screen. Every screen is on the LCP path of its own deep link.
- * The largest, Nearby, measured 85,724 / 29,552; derived 166,400 / 74,800 for a deep link (ADR-0035). A new screen needs no line of
+ * The largest, Nearby, measured 85,724 / 29,552; headroom only (ADR-0035). A new screen needs no line of
  * its own; it counts only in the total lazy ceiling.
  */
 export const PER_SCREEN_LIMIT = { raw: 98_600, gzip: 34_000 } as const;

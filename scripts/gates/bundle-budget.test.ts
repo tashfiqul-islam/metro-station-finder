@@ -281,7 +281,7 @@ describe("budget model v2 (planning#170)", () => {
       "  assets/SectionNav.css: 4243 raw; 1270 gzip; lazy (deferred-shell)",
     );
     expect(report.lines).toContain(
-      "First-visit CSS: 19401 bytes raw; 4979 bytes gzip (budget 22900 / 5900)",
+      "First-visit CSS: 19401 bytes raw; 4979 bytes gzip (budget 20000 / 6000)",
     );
     expect(report.lines).toContain(
       "Deferred shell: 4815 bytes raw (limit 41600; 11.6 percent used); 1642 bytes gzip (limit 18000; 9.1 percent used)",
@@ -565,11 +565,11 @@ describe("palette bucket (planning#195)", () => {
   });
 });
 
-test("the limits are pinned (ADR-0035): first-visit JS 286700 / 91300, CSS 22900 / 5900, preload 6900 / 3300, each screen 98600 / 34000, deferred shell 41600 / 18000, map layer 32800 / 12600, palette 28000 / 11300, total lazy 267500 / 96100", () => {
-  expect(FIRST_VISIT_JS_BUDGET).toEqual({ raw: 286_700, gzip: 91_300 });
-  expect(FIRST_VISIT_CSS_BUDGET).toEqual({ raw: 22_900, gzip: 5_900 });
+test("the limits are pinned (ADR-0035): first-visit JS 250000 / 80000, CSS 20000 / 6000 and preload 6200 / 3000 (kept), each screen 98600 / 34000, deferred shell 41600 / 18000, map layer 32800 / 12600, palette 28000 / 11300, total lazy 267500 / 96100", () => {
+  expect(FIRST_VISIT_JS_BUDGET).toEqual({ raw: 250_000, gzip: 80_000 });
+  expect(FIRST_VISIT_CSS_BUDGET).toEqual({ raw: 20_000, gzip: 6_000 });
   expect(PER_SCREEN_LIMIT).toEqual({ raw: 98_600, gzip: 34_000 });
-  expect(FIRST_VISIT_PRELOAD_LIMIT).toEqual({ raw: 6_900, gzip: 3_300 });
+  expect(FIRST_VISIT_PRELOAD_LIMIT).toEqual({ raw: 6_200, gzip: 3_000 });
   expect(DEFERRED_SHELL_LIMIT).toEqual({ raw: 41_600, gzip: 18_000 });
   expect(MAP_LAYER_LIMIT).toEqual({ raw: 32_800, gzip: 12_600 });
   expect(TOTAL_LAZY_CEILING).toEqual({ raw: 267_500, gzip: 96_100 });
@@ -658,9 +658,9 @@ test("evaluateBundle marks each file with its class, prints every total and pass
     "  assets/lazy.css: 30 raw; 30 gzip; lazy (nearby/Nearby)",
     "  assets/shared.css: 20 raw; 20 gzip; first-visit",
     "  assets/index.css: 10 raw; 10 gzip; first-visit",
-    "First-visit JS: 1500 bytes raw; 600 bytes gzip (budget 286700 / 91300)",
-    "First-visit CSS: 30 bytes raw; 30 bytes gzip (budget 22900 / 5900)",
-    "First-visit preload: 0 bytes raw (limit 6900; 0.0 percent used); 0 bytes gzip (limit 3300; 0.0 percent used)",
+    "First-visit JS: 1500 bytes raw; 600 bytes gzip (budget 250000 / 80000)",
+    "First-visit CSS: 30 bytes raw; 30 bytes gzip (budget 20000 / 6000)",
+    "First-visit preload: 0 bytes raw (limit 6200; 0.0 percent used); 0 bytes gzip (limit 3000; 0.0 percent used)",
     "Lazy screen nearby/Nearby: 2080 bytes raw (limit 98600; 2.1 percent used); 180 bytes gzip (limit 34000; 0.5 percent used)",
     "Deferred shell: 90 bytes raw (limit 41600; 0.2 percent used); 90 bytes gzip (limit 18000; 0.5 percent used)",
     "Map layer: 0 bytes raw (limit 32800; 0.0 percent used); 0 bytes gzip (limit 12600; 0.0 percent used)",
@@ -1430,10 +1430,10 @@ test("a dynamic import inside a static chunk is not followed", () => {
   expect(report.problems).toEqual([]);
   expect(report.lines).toContain("  assets/deep.js: 50000 raw; 9000 gzip; lazy (nearby/Nearby)");
   expect(report.lines).toContain(
-    "First-visit JS: 200 bytes raw; 100 bytes gzip (budget 286700 / 91300)",
+    "First-visit JS: 200 bytes raw; 100 bytes gzip (budget 250000 / 80000)",
   );
   expect(report.lines).toContain(
-    "First-visit CSS: 0 bytes raw; 0 bytes gzip (budget 22900 / 5900)",
+    "First-visit CSS: 0 bytes raw; 0 bytes gzip (budget 20000 / 6000)",
   );
 });
 
@@ -1650,10 +1650,10 @@ test("a diamond: a static chunk with CSS shared by the entry's chain and a lazy 
   const report = evaluateBundle(assets, diamond);
   expect(report.problems).toEqual([]);
   expect(report.lines).toContain(
-    "First-visit JS: 1000 bytes raw; 100 bytes gzip (budget 286700 / 91300)",
+    "First-visit JS: 1000 bytes raw; 100 bytes gzip (budget 250000 / 80000)",
   );
   expect(report.lines).toContain(
-    "First-visit CSS: 50 bytes raw; 5 bytes gzip (budget 22900 / 5900)",
+    "First-visit CSS: 50 bytes raw; 5 bytes gzip (budget 20000 / 6000)",
   );
   expect(report.lines).toContain("  assets/lazy.css: 7000 raw; 700 gzip; lazy (nearby/Nearby)");
   expect(report.lines).toContain("  assets/shared.css: 50 raw; 5 gzip; first-visit");
@@ -1690,10 +1690,10 @@ test("METRO-105 a classic head script from public/ counts as first-visit JS and 
   expect(report.problems).toEqual([]);
   expect(report.lines).toContain("  theme-boot.js: 400 raw; 250 gzip; first-visit");
   expect(report.lines).toContain(
-    `First-visit JS: ${1000 + 500 + 400} bytes raw; ${400 + 200 + 250} bytes gzip (budget 286700 / 91300)`,
+    `First-visit JS: ${1000 + 500 + 400} bytes raw; ${400 + 200 + 250} bytes gzip (budget 250000 / 80000)`,
   );
   expect(report.lines).toContain(
-    `First-visit CSS: ${10 + 20} bytes raw; ${10 + 20} bytes gzip (budget 22900 / 5900)`,
+    `First-visit CSS: ${10 + 20} bytes raw; ${10 + 20} bytes gzip (budget 20000 / 6000)`,
   );
   const without = evaluateBundle(build(), SPLIT);
   expect(without.problems).toEqual([]);
@@ -1982,7 +1982,7 @@ describe("the first-visit preload (planning#207)", () => {
     const report = evaluateBundle(preloadFiles({ raw: 3000, gzip: 1000 }), tabled, html);
     expect(report.problems).toEqual([]);
     expect(report.lines).toContain(
-      "First-visit preload: 3200 bytes raw (limit 6900; 46.4 percent used); 1100 bytes gzip (limit 3300; 33.3 percent used)",
+      "First-visit preload: 3200 bytes raw (limit 6200; 51.6 percent used); 1100 bytes gzip (limit 3000; 36.7 percent used)",
     );
     expect(lineOf(report.lines, "First-visit JS")).toContain("100 bytes raw");
     // Without the preload links nothing is in the bucket.
