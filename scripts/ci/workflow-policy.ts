@@ -1,4 +1,5 @@
 import { isRecord } from "../lib/guards.ts";
+import { INSTALL_BUDGET_SECONDS } from "./install-playwright.ts";
 
 /** One parsed workflow file: its name, the whole document and its jobs. */
 export interface ParsedWorkflow {
@@ -334,6 +335,13 @@ export function concurrencyViolations(workflows: ParsedWorkflow[]): string[] {
   return found;
 }
 
+/** A step command that installs Playwright browsers: the CI script (planning#209) or a direct `playwright install`. */
+export function runsBrowserInstall(run: unknown): run is string {
+  return (
+    typeof run === "string" && /\bplaywright\s+install\b|\binstall-playwright\.ts\b/u.test(run)
+  );
+}
+
 /** The longest a browser install step may run (METRO-90): normal installs take under two minutes. */
 export const BROWSER_INSTALL_MAX_MINUTES = 10;
 
@@ -349,7 +357,7 @@ export function browserInstallTimeoutViolations(workflows: ParsedWorkflow[]): st
     for (const [id, job] of Object.entries(workflow.jobs)) {
       for (const step of stepsOf(job)) {
         const run = step["run"];
-        if (typeof run !== "string" || !/\bplaywright\s+install\b/u.test(run)) continue;
+        if (!runsBrowserInstall(run)) continue;
         const name = typeof step["name"] === "string" ? step["name"] : run;
         const limit = step["timeout-minutes"];
         const where = `${workflow.file} job ${id} step ${name}`;
@@ -363,21 +371,18 @@ export function browserInstallTimeoutViolations(workflows: ParsedWorkflow[]): st
   return found;
 }
 
-/** Seconds a retry loop can take in the worst case, read from its `timeout --kill-after=Ns Ms` and `for attempt in` lines. */
+/**
+ * Seconds the browser install can take in the worst case: the budget of `scripts/ci/install-playwright.ts`
+ * (every attempt running to its limit, pauses and recovery included), or undefined for any other install command,
+ * which has no bounded retry (planning#209).
+ */
 export function installBudgetSeconds(run: string): number | undefined {
-  const timeout = /timeout --kill-after=(\d+)s (\d+)s/u.exec(run);
-  const attempts = /for attempt in ((?:\d+ ?)+); do/u.exec(run);
-  if (timeout === null || attempts === null) return undefined;
-  const count = (attempts[1] ?? "").trim().split(/\s+/u).length;
-  // A few seconds of cleanup (apt stop, dpkg, mirror switch) between two attempts.
-  const cleanup = 15;
-  return count * (Number(timeout[1]) + Number(timeout[2])) + (count - 1) * cleanup;
+  return /\binstall-playwright\.ts\b/u.test(run) ? INSTALL_BUDGET_SECONDS : undefined;
 }
 
 /**
  * The install step's retry budget must fit inside its own `timeout-minutes`, or the step limit would cut the
- * retry that the loop promises. A `run` step without `shell:` uses `bash -e {0}` (no pipefail), so the retry
- * script must not rely on pipefail; it has no pipes.
+ * retry that the loop promises. The install runs as a script, so a shell without pipefail is no concern.
  */
 export function installBudgetViolations(workflows: ParsedWorkflow[]): string[] {
   const found: string[] = [];
@@ -385,7 +390,7 @@ export function installBudgetViolations(workflows: ParsedWorkflow[]): string[] {
     for (const [id, job] of Object.entries(workflow.jobs)) {
       for (const step of stepsOf(job)) {
         const run = step["run"];
-        if (typeof run !== "string" || !/\bplaywright\s+install\b/u.test(run)) continue;
+        if (!runsBrowserInstall(run)) continue;
         const budget = installBudgetSeconds(run);
         const limit = step["timeout-minutes"];
         const where = `${workflow.file} job ${id} step ${String(step["name"])}`;
@@ -569,7 +574,11 @@ export function browserTierViolations(workflow: ParsedWorkflow): string[] {
         [...text.matchAll(/--project(?:=|\s+)["']?([^\s"']+)/gu)].some((m) => m[1] !== "chromium")
       )
         found.push(`${where} runs a non-Chromium Playwright project`);
-      if (/playwright\s+install\b[^\n]*\b(?:firefox|webkit)\b/u.test(run))
+      // The CI script takes the browser set as its argument, usually "$BROWSERS" from the step env.
+      if (
+        (/playwright\s+install\b/u.test(run) || /\binstall-playwright\.ts\b/u.test(run)) &&
+        /\b(?:firefox|webkit)\b/u.test(text)
+      )
         found.push(`${where} installs a non-Chromium browser`);
     }
   }
@@ -722,7 +731,7 @@ export function smokeProjectViolations(workflow: ParsedWorkflow, configText: str
     found.push(`${workflow.file}: smoke run step does not pass --project="$PROJECT"`);
   if (envOf(run, "PROJECT") !== "${{ matrix.project }}")
     found.push(`${workflow.file}: smoke run step PROJECT is not the matrix project`);
-  const install = stepWith(smoke, "playwright install");
+  const install = stepsOf(smoke).find((step) => runsBrowserInstall(step["run"]));
   if (install === undefined || !String(install["run"]).includes('"$BROWSERS"'))
     found.push(`${workflow.file}: smoke install step does not install "$BROWSERS"`);
   if (envOf(install, "BROWSERS") !== "${{ matrix.browsers }}")

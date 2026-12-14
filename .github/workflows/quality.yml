@@ -99,7 +99,8 @@ jobs:
     needs: [changes]
     if: ${{ needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # 15: the browser install step may use 10 (planning#209), and a persistent failure must end in that step, not in the job limit.
+    timeout-minutes: 15
     permissions:
       contents: read
     strategy:
@@ -141,37 +142,14 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
       - name: Install Playwright browsers
-        # Budget: two attempts of at most 140 s plus 5 s to stop each, a few seconds of cleanup between them (about
-        # 300 s in all) inside a 6 minute step limit. Normal installs took 37 to 99 s and slow ones 107 to 148 s
-        # (docs/evidence/metro-90.md); a retry resumes from the partial downloads. The ticket said about 5 minutes; the
-        # attempts do not fit in 5.
-        timeout-minutes: 6
-        run: |
-          for attempt in 1 2; do
-            if timeout --kill-after=5s 140s bun run playwright install --with-deps chromium; then exit 0; fi
-            echo "::warning::Playwright browser install attempt $attempt failed or timed out"
-            if [ "$attempt" = 1 ]; then
-              # timeout stops bun and sudo but not the root apt-get they started; stop it so the retry gets the dpkg lock.
-              sudo pkill -x apt-get || true
-              sleep 3
-              sudo dpkg --configure -a || true
-              # Both stalled logs read in detail ended during the fetch from azure.archive.ubuntu.com; retry from Canonical's archive.
-              switched=no
-              if compgen -G "/etc/apt/sources.list.d/*.sources" > /dev/null; then
-                if grep -qs "mirror+file:/etc/apt/apt-mirrors.txt" /etc/apt/sources.list.d/*.sources; then
-                  sudo sed -i 's#mirror+file:/etc/apt/apt-mirrors.txt#http://archive.ubuntu.com/ubuntu/#' /etc/apt/sources.list.d/*.sources || true
-                  # Switched only if the original token was there and is gone now; a file that already named archive.ubuntu.com proves nothing.
-                  if ! grep -qs "mirror+file:/etc/apt/apt-mirrors.txt" /etc/apt/sources.list.d/*.sources; then switched=yes; fi
-                fi
-              fi
-              if [ "$switched" = yes ]; then
-                echo "::notice::Retrying the Playwright install from archive.ubuntu.com"
-              else
-                echo "::warning::Could not switch the apt mirror; retrying with the default"
-              fi
-            fi
-          done
-          exit 1
+        # planning#209: scripts/ci/install-playwright.ts removes the preinstalled packages.microsoft.com apt source (its 403
+        # failed `apt-get update` with exit code 100 on both attempts of run 49187718372), retries the system dependencies
+        # three times with pauses of 10 s and 30 s, then the browser download twice. The step limit covers the worst case
+        # (INSTALL_BUDGET_SECONDS, checked by workflow-policy); the last failure fails the step with its own output.
+        timeout-minutes: 10
+        env:
+          BROWSERS: chromium
+        run: node scripts/ci/install-playwright.ts "$BROWSERS"
       - name: Prepare the system package cache for saving
         run: |
           sudo chown -R "$USER" "$HOME/apt-archives"
@@ -280,39 +258,14 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-${{ matrix.browsers }}
       - name: Install Playwright browsers
-        # Budget: two attempts of at most 140 s plus 5 s to stop each, a few seconds of cleanup between them (about
-        # 300 s in all) inside a 6 minute step limit. Normal installs took 37 to 99 s and slow ones 107 to 148 s
-        # (docs/evidence/metro-90.md); a retry resumes from the partial downloads. The ticket said about 5 minutes; the
-        # attempts do not fit in 5.
-        timeout-minutes: 6
+        # planning#209: scripts/ci/install-playwright.ts removes the preinstalled packages.microsoft.com apt source (its 403
+        # failed `apt-get update` with exit code 100 on both attempts of run 49187718372), retries the system dependencies
+        # three times with pauses of 10 s and 30 s, then the browser download twice. The step limit covers the worst case
+        # (INSTALL_BUDGET_SECONDS, checked by workflow-policy); the last failure fails the step with its own output.
+        timeout-minutes: 10
         env:
           BROWSERS: ${{ matrix.browsers }}
-        run: |
-          for attempt in 1 2; do
-            if timeout --kill-after=5s 140s bun run playwright install --with-deps "$BROWSERS"; then exit 0; fi
-            echo "::warning::Playwright browser install attempt $attempt failed or timed out"
-            if [ "$attempt" = 1 ]; then
-              # timeout stops bun and sudo but not the root apt-get they started; stop it so the retry gets the dpkg lock.
-              sudo pkill -x apt-get || true
-              sleep 3
-              sudo dpkg --configure -a || true
-              # Both stalled logs read in detail ended during the fetch from azure.archive.ubuntu.com; retry from Canonical's archive.
-              switched=no
-              if compgen -G "/etc/apt/sources.list.d/*.sources" > /dev/null; then
-                if grep -qs "mirror+file:/etc/apt/apt-mirrors.txt" /etc/apt/sources.list.d/*.sources; then
-                  sudo sed -i 's#mirror+file:/etc/apt/apt-mirrors.txt#http://archive.ubuntu.com/ubuntu/#' /etc/apt/sources.list.d/*.sources || true
-                  # Switched only if the original token was there and is gone now; a file that already named archive.ubuntu.com proves nothing.
-                  if ! grep -qs "mirror+file:/etc/apt/apt-mirrors.txt" /etc/apt/sources.list.d/*.sources; then switched=yes; fi
-                fi
-              fi
-              if [ "$switched" = yes ]; then
-                echo "::notice::Retrying the Playwright install from archive.ubuntu.com"
-              else
-                echo "::warning::Could not switch the apt mirror; retrying with the default"
-              fi
-            fi
-          done
-          exit 1
+        run: node scripts/ci/install-playwright.ts "$BROWSERS"
       - name: Prepare the system package cache for saving
         run: |
           sudo chown -R "$USER" "$HOME/apt-archives"
