@@ -25,16 +25,18 @@ async function openSlice(page: Page, options: StubOptions = {}) {
 
 /**
  * Controls the layout shell adds before the slice: the Home link and the section nav's tab links, read from the DOM
- * so a new tab needs no edit here (links count where this browser Tabs to them), the theme button, and the sheet
- * handle's three below 768 px.
+ * so a new tab needs no edit here (links count where this browser Tabs to them), the palette trigger and the theme
+ * button, and the sheet handle's three below 768 px.
  */
 async function shellControls(page: Page): Promise<number> {
   const width = await page.evaluate(() => window.innerWidth);
   // The nav is a deferred shell chunk: wait for it before counting its links.
   const tabs = page.getByRole("navigation", { name: "Sections" }).getByRole("link");
   await expect(tabs.first()).toBeVisible();
+  // planning#195: the palette trigger is a lazy chunk too.
+  await expect(page.getByRole("button", { name: "Search stations and actions" })).toBeVisible();
   const links = (await linksAreTabbable(page)) ? 1 + (await tabs.count()) : 0;
-  return links + (width < 768 ? 4 : 1);
+  return links + (width < 768 ? 5 : 2);
 }
 
 // METRO-163: the one search field; the places behind it are covered in place-search.e2e.ts.

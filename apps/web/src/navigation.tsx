@@ -21,6 +21,7 @@ let shown = "";
 const place = (): string => window.location.pathname + window.location.search;
 
 function popped(): void {
+  arrivalTarget = null;
   const now = place();
   if (now !== shown) navigations += 1;
   shown = now;
@@ -77,6 +78,18 @@ export function setRoutePaths(paths: readonly string[]): void {
   routePaths = new Set(paths);
 }
 
+/** Whether the route table registered by `AppRoutes` has this path (the command palette offers only these). */
+export const isRoutePath = (path: string): boolean => routePaths.has(path);
+
+/**
+ * A selector inside the arriving screen that takes focus instead of its `h1` (planning#195: the palette's "Use my
+ * location" lands on the existing button). Each navigation sets or clears it, so it never outlives its own arrival.
+ */
+let arrivalTarget: string | null = null;
+
+/** The focus target of the latest navigation, or null for the screen's `h1`. */
+export const arrivalFocus = (): string | null => arrivalTarget;
+
 const SLUG_FRAGMENT = /^#[a-z][a-z0-9-]*$/u;
 
 /**
@@ -100,11 +113,14 @@ export const canGoBackInApp = (): boolean => depth() > 0;
  * and no arrival, so focus stays. Checks the path, the query values and the fragment before the URL changes, and
  * throws on another origin, a path that is not a route's, a fragment that is not a lowercase slug, or a query value
  * that looks like a position: the user's position never goes into the URL (ADR-0009), and a caller that tries is a
- * bug.
+ * bug. `focus` names a selector in the arriving screen that takes focus instead of its `h1`.
  */
 export function navigate(
   to: string,
-  { replace = false }: { readonly replace?: boolean } = {},
+  {
+    replace = false,
+    focus = null,
+  }: { readonly replace?: boolean; readonly focus?: string | null } = {},
 ): void {
   const url = new URL(to, window.location.href);
   if (url.origin !== window.location.origin)
@@ -115,6 +131,7 @@ export function navigate(
     throw new RangeError("navigate() takes a fragment that is a lowercase slug");
   if ([...url.searchParams].flat().some(looksLikePosition))
     throw new RangeError("A position never goes into the URL");
+  arrivalTarget = focus;
   if (replace) window.history.replaceState({ depth: depth() }, "", url);
   else {
     window.history.pushState({ depth: depth() + 1 }, "", url);

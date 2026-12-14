@@ -71,6 +71,16 @@
   text-transform: uppercase;
   color: var(--color-muted-fg);
 }
+/* A group of the listbox (Actions, Stations): its label and its rows, spaced like the list itself. */
+.palette__set {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
 /* The active option is the only highlighted row: the pointer moves aria-selected, so there is no separate hover style. */
 .palette__item {
   display: flex;
@@ -197,5 +207,19 @@
   .palette__box {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+  }
+  /* The box is solid, so nothing behind it shows through. */
+  .palette__box {
+    background: var(--color-card);
+  }
+}
+/* Forced colours: the box keeps an edge and the active row a system highlight, as its tint is dropped. */
+@media (forced-colors: active) {
+  .palette__box {
+    border: 1px solid CanvasText;
+  }
+  .palette__item[aria-selected="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }

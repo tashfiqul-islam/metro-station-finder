@@ -3,7 +3,7 @@ import type { ComponentType, Dispatch, ReactNode, SetStateAction } from "react";
 
 import { Pending, lazyFeature } from "./lazy-feature";
 import type { FeatureLoader } from "./lazy-feature";
-import { useNavigations } from "./navigation";
+import { arrivalFocus, useNavigations } from "./navigation";
 import { MapOverlayContext } from "./shell/map/overlay-context";
 import type { MapOverlay } from "./shell/map/overlay-context";
 import { mounted } from "./shell/mounted";
@@ -90,6 +90,10 @@ function Arrival({ children }: { readonly children: ReactNode }): ReactNode {
       if (heading === null) throw new Error("A routed screen has no h1");
       // Focusable by script only: the heading never becomes a Tab stop.
       heading.tabIndex = -1;
+      // A navigation may name its own target in the screen (planning#195); the heading is the fallback.
+      const target = arrivalFocus();
+      const into =
+        (target === null ? null : mounted(box).querySelector<HTMLElement>(target)) ?? heading;
       // Another route still loading may have stylesheets in flight (Vite adds a screen's CSS before its chunk
       // runs). While one is, WebKit leaves this just-shown screen unstyled: the heading takes focus and loses it to
       // the body once the sheet arrives (planning#192). So focus waits for every sheet in flight, loaded or failed;
@@ -97,13 +101,11 @@ function Arrival({ children }: { readonly children: ReactNode }): ReactNode {
       // rider moves focus during the wait, it stays where they put it.
       const inFlight = inFlightSheets();
       const before = document.activeElement;
-      if (inFlight.length === 0) heading.focus();
+      if (inFlight.length === 0) into.focus();
       else
         void sheetsSettled(inFlight).then(() => {
           const now = document.activeElement;
-          return (
-            live && (now === before || now === null || now === document.body) && heading.focus()
-          );
+          return live && (now === before || now === null || now === document.body) && into.focus();
         });
     }
     return () => {

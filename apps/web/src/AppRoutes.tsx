@@ -13,6 +13,7 @@ import {
 import type { Entry, Overlays } from "./route-screens";
 import type { Kept, RouteTable, routes, toEntry } from "./routes";
 import { AppShell } from "./shell/AppShell";
+import { PaletteLauncher } from "./shell/palette/PaletteLauncher";
 
 interface AppRoutesProps {
   /** The route table; the app's own by default, loaded lazily. A test passes its own. */
@@ -155,6 +156,7 @@ export function AppRoutes({ routes: given }: AppRoutesProps) {
         shell's geometry follows whether a nav is wanted, not whether its chunk has loaded, so the sheet never
         jumps. */}
       <AppShell
+        actions={<PaletteLauncher />}
         map={
           <MapLayer
             overlay={shownPath === undefined ? undefined : overlays[shownPath]}

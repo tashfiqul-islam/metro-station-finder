@@ -238,7 +238,9 @@ test.describe("user preferences", () => {
         await page.locator(".panel").evaluate((n) => getComputedStyle(n).transitionDuration),
       ),
       button: seconds(
-        await page.locator(".icon-btn").evaluate((n) => getComputedStyle(n).transitionDuration),
+        await page
+          .getByRole("button", { name: /^Theme: /u })
+          .evaluate((n) => getComputedStyle(n).transitionDuration),
       ),
     };
     for (const value of [...durations.panel, ...durations.button])
@@ -252,7 +254,7 @@ test.describe("user preferences", () => {
     await open(page);
     expect(await mediaMatches(page, "(prefers-reduced-motion: no-preference)")).toBe(true);
     const duration = await page
-      .locator(".icon-btn")
+      .getByRole("button", { name: /^Theme: /u })
       .evaluate((node) => Number.parseFloat(getComputedStyle(node).transitionDuration));
     expect(duration).toBeGreaterThan(0.05);
   });

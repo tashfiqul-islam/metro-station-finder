@@ -1,0 +1,62 @@
+# ADR-0034: Command palette: an inert-page modal, one global shortcut, a fixed list of actions
+
+- Status: Accepted
+- Date: 2026-12-14
+- Ticket and specification: metro-station-finder/planning#195, no separate specification; the ticket and the design handoff revision 10 (`docs/design/handoff/interactions.md` "Command palette", `handoff.md`, `apps/web/src/styles/components/palette.css` and `header-extras.css`) are the contract. The ticket names this record ADR-0033; that number went to planning#214 first.
+
+## Context
+
+- The ticket asks for a command palette: Ctrl+K (Cmd+K on Apple platforms) or a search button in the controls cluster opens a modal dialog; a rider types a station name or an action and runs it with the keyboard.
+- Repo-verified: `palette.css` sets the scrim (`.palette`: fixed, full viewport, flex, its own padding and background) and the box (`.palette__box`). A native `<dialog>` opened with `showModal()` gets user-agent rules for `dialog` and `dialog:modal` (`max-width`, `max-height`, `margin: auto`, `border`, `padding`, `background`, `color`, `width` and `height: fit-content`); the scrim would need a reset for each of them, a CSS value change the ticket rules out as the condition for the native element.
+- Repo-verified: the controls cluster `.ctl-cluster` has a `backdrop-filter`, which makes it the containing block of a fixed descendant, so a palette drawn inside the cluster could not cover the page.
+- Repo-verified (`bun run build`, then `bun run bundle:check`, at 05edde5): the deferred shell was 36,159 / 15,575 of 36,200 / 15,600 (raw / gzip bytes), the first-visit JS 247,154 / 78,524 of 250,000 / 80,000 and the first-visit CSS 19,778 of 20,000. The trigger's stylesheet (`header-extras.css`, with the lazy `tokens-parts.css` it imports) cannot be in the first visit, and the deferred shell has no room for the trigger or the palette.
+- ADR-0029: a deferred shell root (`^src/shell/[A-Za-z][\w-]*\.tsx?$`) counts in the deferred shell; a lazy chunk no root reaches fails the gate as unclassified.
+- Decision 4 of the ticket: "Use my location" in the palette goes to Nearby and focuses its existing button; the palette asks for no position (ADR-0009).
+
+## Decision
+
+- We will draw the palette as a `role="dialog"` box with `aria-modal="true"` and the name "Search stations and actions", inside the `.palette` scrim, rendered as a child of `body` through a React portal. While it is open every other child of `body` (the app root among them) has the `inert` attribute, so Tab, the pointer and assistive technology reach only the dialog. Focus moves to the input on opening. Escape, a click on the scrim, the shortcut again or running a row closes it, and focus goes back to what opened it: the pressed trigger, or the element that had focus when the shortcut was pressed. We will not use `<dialog>`.
+- We will register one `keydown` listener on `document` for Ctrl+K and Cmd+K with no other modifier, on every platform (`aria-keyshortcuts="Control+K Meta+K"`). It toggles the palette. While the palette is closed it leaves the key to a focused text field (a text-like `input`, a `textarea`, a `select` or a `contenteditable` element, read through shadow roots), which keeps its own shortcuts. The trigger shows "⌘K" when `navigator.platform` names an Apple platform and "Ctrl K" otherwise, because the bundled Latin fonts have no "⌘" (handoff, Visual changes rule 3).
+- We will offer a fixed list of five actions in this order: Use my location, Route and fare, Line, Settings, and Switch to dark or light theme (the appearance not shown). Each action with a route is listed only while that path is in the route table (`isRoutePath` in `navigation.tsx`); stations are listed only while Station detail (`/station`) is. Typed text filters actions by a case-insensitive substring of their label and stations by `matchStations`. There is no fuzzy search and no new dependency.
+- We will split the palette into three parts by what each costs:
+  - First visit: `src/shell/palette/PaletteLauncher.tsx`, the shortcut handler and the open state, statically imported by `AppRoutes`, which passes it to the shell's `actions` slot.
+  - After first paint: `src/shell/palette/PaletteTrigger.tsx`, the trigger buttons and `header-extras.css`, a lazy chunk like the offline chip; a trigger chunk that cannot load draws nothing and the shortcut still works.
+  - On first opening: `src/shell/palette/CommandPalette.tsx`, the dialog, `palette.css` and the station list.
+- The two lazy chunks are nested under `src/shell/palette/`, so they are not deferred shell roots. They form a `palette` bucket of their own in `scripts/gates/bundle-budget.ts`, by exact manifest key, counted like the map layer (ADR-0029 amendment 2026-12-13): the full static closure of each root, shared chunks included, once in the total lazy ceiling. Their closures must not reach a `src/features/` key; the gate fails with the deferred shell's fixed message if they do. The pure station helpers the palette needs (`match.ts`, `stop.ts`) moved from `src/features/station-picker/` to `src/stations/` for that reason.
+- The trigger's "Ctrl K" label draws in the page's font (`palette-trigger.css`), not the mono font `.kbd` sets: the trigger shows on a desktop first visit, which downloads Hanken Grotesk only (METRO-105, `e2e/design-foundation.e2e.ts`); a mono label there fetched JetBrains Mono on every desktop first visit. The palette itself keeps the mono font for its group labels, hints and keys.
+- A navigation can name its own focus target: `navigate(path, { focus: selector })` makes the arriving screen focus that element instead of its `h1`; every navigation and every Back or Forward clears it. "Use my location" uses it for the `.locate` button.
+
+Measured with `bun run build`, then `bun run bundle:check` (before at 05edde5, the base of the ticket branch; after on the ticket branch):
+
+| Bucket              | Before           | After            | Limit                                                                                      |
+| ------------------- | ---------------- | ---------------- | ------------------------------------------------------------------------------------------ |
+| First-visit JS      | 247,154 / 78,524 | 249,237 / 79,341 | 250,000 / 80,000 (unchanged)                                                               |
+| First-visit CSS     | 19,778 / 5,064   | 19,778 / 5,064   | 20,000 / 6,000 (unchanged)                                                                 |
+| First-visit preload | 5,695 / 2,688    | 6,056 / 2,878    | 6,200 / 3,000 (unchanged)                                                                  |
+| Deferred shell      | 36,159 / 15,575  | 36,159 / 15,584  | 36,200 / 15,600 (unchanged)                                                                |
+| Palette             | none             | 24,100 / 9,800   | 24,200 / 9,900 (new: the next hundred above the measured value)                            |
+| Total lazy          | 194,985 / 70,673 | 214,487 / 77,842 | 214,500 / 77,900 (was 196,500 / 71,100; the measured value rounded up to the next hundred) |
+
+## Consequences
+
+- The first visit pays only for the shortcut handler and the open state: 2,083 raw / 817 gzip bytes of first-visit JS, which leaves 763 / 659 under the unchanged limit. The trigger appears a moment after first paint, beside the theme button; the shortcut works from the first render.
+- On the first opening, keys typed before the palette chunk has arrived are not in its input (Inferred; the chunk is about 8 KB). Later openings are immediate.
+- The new shared chunks moved `search.css` into a stylesheet that loads after Nearby's own, which turned off the search field's focus ring (`e2e/nearest-station.e2e.ts` A6 caught it). Its rule in `place-search.css` now has one more class, so it wins whatever order the chunks' stylesheets load in.
+- The palette chunk and its stylesheet are fetched on the first opening. Opened offline before that, the chunk cannot load: the secondary failure status of `lazy-feature.tsx` announces it, with its Reload button, and the page stays usable. That status is drawn at the end of `body`, outside the dialog, and may be off screen (Inferred); the palette is a shortcut to things the page offers anyway.
+- Pressing "Use my location" in the palette while Nearby is already shown adds a history entry, as a press on its tab does.
+- Cost if wrong: a rider whose browser or assistive technology mishandles `inert` could reach the page behind the dialog. `inert` is in every engine of the support matrix (ADR-0031); the e2e journey checks Tab on all four Playwright projects.
+
+## Alternatives considered
+
+- A native `<dialog>` with `showModal()`: rejected under the ticket's own condition; `palette.css` would need a reset for each user-agent rule above.
+- The palette as a top-level module of `src/shell/` (the ticket's path), counted in the deferred shell: rejected; the deferred shell had 41 raw and 25 gzip bytes left, and its limit is not raised for a new part.
+- The trigger in the first visit: rejected; its stylesheet imports the lazy tokens and the first-visit CSS had 222 raw bytes left.
+- A fuzzy-search dependency: rejected by the ticket; substring matching over five labels and sixteen stations is enough.
+
+## Confirmation
+
+- `apps/web/src/shell/palette/CommandPalette.test.tsx` (Vitest): the shortcut, Escape, the scrim and the trigger open and close the dialog with focus back and the page behind inert; the text field rule; the list, its groups and its one active option; the filters and the empty state; the arrows and the pointer; each action, the station's sheet rule and the theme label; "⌘K" and "Ctrl K" from an injected platform string.
+- `apps/web/src/shell/palette/palette-model.test.ts`: the actions offered by the route table, the filters and the theme target.
+- `apps/web/src/AppRoutes.nav.test.tsx`: a navigation's focus target, the `h1` fallback, and Back clearing it.
+- `e2e/palette.e2e.ts` on all four Playwright projects: AC1, AC5, AC6 (no geolocation request, no Google request), AC10 (axe in both themes at 390 and 1280 px, from the trigger and from the shortcut; reduced motion; reduced transparency on Chromium; forced colours outside WebKit).
+- `scripts/gates/bundle-budget.test.ts` ("palette bucket (planning#195)"): the bucket's closure, its limit at and one byte over, lookalike keys failing closed, the `src/features/` rule, the pinned limit; `bun run bundle:check` on the real build.
