@@ -19,6 +19,7 @@ import { FaresFromHere } from "./FaresFromHere";
 import { fareHref } from "./href";
 import { Neighbours } from "./Neighbours";
 
+import "../../styles/fonts-mono.css";
 import "../../styles/components/typography.css";
 import "../../styles/components/button.css";
 import "../../styles/components/button-rest.css";

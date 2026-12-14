@@ -1,7 +1,5 @@
 /* compare.css: Compared, the shortlisted stations ranked by time. A row switches the plan to that station. Colours only via var(--…). */
 
-@import "../fonts-mono.css";
-
 .compare {
   display: flex;
   flex-direction: column;

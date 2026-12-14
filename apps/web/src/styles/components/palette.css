@@ -1,7 +1,6 @@
 /* palette.css: Command palette. Colours only via var(--…). Breakpoint 768px. */
 
 @import "../tokens-parts.css";
-@import "../fonts-mono.css";
 
 /* ════════════ Command palette ════════════ */
 .palette {
