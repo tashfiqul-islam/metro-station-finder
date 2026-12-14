@@ -45,6 +45,8 @@ export interface StubOptions {
    * `onAdd` after `setMap`, not inside it, so a map can report idle before the marks have a pane.
    */
   readonly holdOverlay?: boolean;
+  /** The map's frame holds a tab stop, as Google's map div and attribution links do on the live map (planning#238). */
+  readonly focusableMap?: boolean;
 }
 
 /** One `google.maps.Map` the page made, as the stub saw it (planning#197). */
@@ -171,6 +173,13 @@ const STUB_SCRIPT = `
         mark.textContent = text;
         place(mark, { position: "absolute", bottom: "0", [side]: "0", padding: "4px", background: "#fff", color: "#000" });
         frame.append(mark);
+      }
+      if (state.options.focusableMap) {
+        const stop = document.createElement("div");
+        stop.className = "stub-focusable";
+        stop.tabIndex = 0;
+        stop.textContent = "Map";
+        frame.append(stop);
       }
       element.append(frame);
       const idle = () => {

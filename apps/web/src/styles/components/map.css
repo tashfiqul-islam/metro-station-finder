@@ -4,8 +4,8 @@
 
 /* ════════════ Map (schematic SVG) ════════════ */
 .map {
-  /* Positioned, so it paints over the fixed .gmap before it (DOM order) while the marks cannot yet be placed on a
-     ready base map: the schematic and the focused map's ring stay on top (WCAG 2.4.11, planning#238). */
+  /* Positioned, so it paints over the fixed .gmap before it (DOM order) whenever both show: the schematic and the
+     focused map's ring stay on top (WCAG 2.4.11, planning#238). */
   position: relative;
   display: block;
   width: 100%;
@@ -20,8 +20,8 @@
 /* The base map fills the map slot (the viewport: .app is fixed at inset 0) except where Google's logo and terms links
    would sit under our panels: on phones it ends above the sheet at its snapped height (--sheet-rest: peek or half,
    never a mid-drag height), from 768px it starts right of the sidebar (handoff: attribution stays visible). The frame
-   is its camera padding (base-map.ts). It stays hidden until Google first reports idle, so the schematic is replaced
-   only by a painted map. */
+   is its camera padding (base-map.ts). It stays hidden until the svg becomes the overlay (below), so the schematic
+   is replaced only by a painted map with our marks on it. */
 .gmap {
   position: fixed;
   top: 0;
@@ -46,7 +46,9 @@
   overflow: visible;
   pointer-events: none;
 }
-.gmap:not([data-ready]) {
+/* Hidden (so out of the tab order too) until the svg is the overlay, which needs Google's idle and the marks placed in
+   its pane: the one switch, so the base map never shows, or takes focus, under the schematic (planning#238). */
+.line-map:not(:has(> .map--overlay)) > .gmap {
   visibility: hidden;
 }
 .map--overlay {

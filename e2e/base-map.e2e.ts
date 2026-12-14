@@ -487,6 +487,34 @@ test("planning#238 a base map that is ready before the marks have a pane stays u
   await expectOverlay(page);
 });
 
+/** Whether Tab, from the top of the page, lands inside the base map within `presses` presses. */
+async function tabReachesBaseMap(page: Page, presses: number): Promise<boolean> {
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  });
+  for (let press = 0; press < presses; press += 1) {
+    await page.keyboard.press("Tab");
+    if (await page.evaluate(() => (document.activeElement?.closest(".gmap") ?? null) !== null))
+      return true;
+  }
+  return false;
+}
+
+test("planning#238 the base map takes no focus until the marks are its overlay, then it does", async ({
+  page,
+}) => {
+  const stub = await open(page, { holdOverlay: true, focusableMap: true });
+  await placeSearch(page).focus();
+  await expect(gmap(page)).toHaveAttribute("data-ready", "");
+  await expectSchematic(page);
+  // 40 presses pass every control of the page more than once.
+  expect(await tabReachesBaseMap(page, 40), "Tab reaches the hidden base map").toBe(false);
+  await stub.releaseOverlay();
+  await expectOverlay(page);
+  // The probe can see the base map's tab stop once it shows, so the check above is not vacuous.
+  expect(await tabReachesBaseMap(page, 40), "Tab reaches the shown base map").toBe(true);
+});
+
 test("planning#197 the marks sit in Google's overlay pane and move with it during a drag, before any redraw", async ({
   page,
 }) => {
