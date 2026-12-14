@@ -37,6 +37,8 @@ We will not raise a first-visit limit while the measured LCP misses its target, 
 
 ### The LCP target is not met today (current gap)
 
+> Closed 2026-12-15 by [ADR-0036](0036-slow-4g-lcp-home-screen-preload.md) (planning#244): on Lighthouse's Slow 4G figures (150 ms, 1,638.4 Kbps, 4x CPU) through CDP, gzip-encoded, the median LCP is 1,664 ms (2,408 ms before, same test) and a lab test gates it. The first-visit preload bucket now counts the route table's closure only; the home screen's preloads count in its screen bucket. No limit value changed.
+
 - Measured at today's size: LCP **5,788 ms**, against the 2,500 ms target.
   - Method: the built client served gzip-encoded by a throwaway local server, with Maps and `/api` blocked, Chromium at 412 px mobile.
   - Throttling: Lighthouse's DevTools-throttling Slow 4G preset, applied through CDP: 562.5 ms per-request latency, 1,474.56 Kbps down, 675 Kbps up and a 4x CPU slowdown.
