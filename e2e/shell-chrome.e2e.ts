@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { axeBuilder, emulateMedia, expect, test } from "./fixtures";
+import { linksAreTabbable } from "./keyboard";
 import { installMapsStub } from "./maps-stub";
 
 /**
@@ -184,9 +185,13 @@ test.describe("from 768 px", () => {
     const panel = await box(page, ".panel");
     expect(Math.round(placed.x + placed.width)).toBe(Math.round(panel.x + panel.width - 14));
     expect(Math.round(placed.y + placed.height / 2)).toBe(Math.round(brand.y + brand.height / 2));
-    // Focus order: Home, then the theme button; the chip between them is skipped.
-    await page.keyboard.press("Tab");
-    await expect(home(page)).toBeFocused();
+    // Focus order: Home, then the theme button; the chip between them is skipped. A browser that does not Tab to
+    // links (WebKit on macOS and Windows: Safari's "Press Tab to highlight each item" is off) starts at the theme
+    // button, so the Home stop is asserted only where links are tabbable, as in the other specs.
+    if (await linksAreTabbable(page)) {
+      await page.keyboard.press("Tab");
+      await expect(home(page)).toBeFocused();
+    }
     await page.keyboard.press("Tab");
     await expect(theme(page)).toBeFocused();
     // One announcement: the chip is in no live region; the offline notice fills its polite region once.
