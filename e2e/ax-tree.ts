@@ -10,8 +10,12 @@ import type { Locator, Page } from "@playwright/test";
  */
 export async function chromiumOptionTree(page: Page): Promise<string[][]> {
   const cdp = await page.context().newCDPSession(page);
-  const { nodes } = await cdp.send("Accessibility.getFullAXTree");
-  await cdp.detach();
+  let nodes: Awaited<ReturnType<typeof cdp.send<"Accessibility.getFullAXTree">>>["nodes"];
+  try {
+    ({ nodes } = await cdp.send("Accessibility.getFullAXTree"));
+  } finally {
+    await cdp.detach();
+  }
   type AxNode = (typeof nodes)[number];
   const byId = new Map(nodes.map((node) => [node.nodeId, node]));
   const exposedParent = (node: AxNode | undefined): AxNode | undefined => {
