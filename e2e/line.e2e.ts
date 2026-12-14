@@ -147,13 +147,9 @@ for (const width of [390, 1280] as const) {
       await open(page);
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       const { count, last } = await head(page);
-      // Arrival by a link puts focus on the h1; Tab enters the direction group once, at its checked radio. Nearby
-      // is waited for first: in WebKit a tab pressed while another screen is still loading can lose the arrival
-      // focus (planning#192 PR, reported as a separate shell race), which is not what this test checks.
+      // Arrival by a link puts focus on the h1; Tab enters the direction group once, at its checked radio. Line is
+      // pressed at once, while Nearby may still be loading: the last navigation's h1 must keep focus.
       await tab(page, "Nearby").click();
-      await expect(
-        page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
-      ).toBeFocused();
       await tab(page, "Line").click();
       await expect(heading(page)).toBeFocused();
       await page.keyboard.press("Tab");

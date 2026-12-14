@@ -32,6 +32,19 @@ export interface Entry {
 /** Each visited route's map overlay, by path. */
 export type Overlays = Readonly<Partial<Record<string, MapOverlay>>>;
 
+/** Settles once every given stylesheet has loaded or failed to load. */
+function sheetsSettled(links: readonly HTMLLinkElement[]): Promise<unknown> {
+  return Promise.all(
+    links.map(
+      (link) =>
+        new Promise((resolve) => {
+          link.addEventListener("load", resolve, { once: true });
+          link.addEventListener("error", resolve, { once: true });
+        }),
+    ),
+  );
+}
+
 /**
  * The screen once its chunk has loaded, in a `display: contents` box so the layout is the screen's own. After a
  * navigation (not on the first load) it moves focus to the screen's `h1`: when the screen first mounts, and again
@@ -41,12 +54,25 @@ function Arrival({ children }: { readonly children: ReactNode }): ReactNode {
   const box = useRef<HTMLDivElement>(null);
   const navigations = useNavigations();
   useEffect(() => {
-    if (navigations === 0) return;
-    const heading = mounted(box).querySelector("h1");
-    if (heading === null) throw new Error("A routed screen has no h1");
-    // Focusable by script only: the heading never becomes a Tab stop.
-    heading.tabIndex = -1;
-    heading.focus();
+    let live = true;
+    if (navigations > 0) {
+      const heading = mounted(box).querySelector("h1");
+      if (heading === null) throw new Error("A routed screen has no h1");
+      // Focusable by script only: the heading never becomes a Tab stop.
+      heading.tabIndex = -1;
+      // Another route still loading may have stylesheets in flight (Vite adds a screen's CSS before its chunk
+      // runs). While one is, WebKit leaves this just-shown screen unstyled: the heading takes focus and loses it to
+      // the body once the sheet arrives (planning#192). So focus waits for every sheet in flight, loaded or failed;
+      // a later navigation hides this screen, and the cleanup drops the wait, so the last navigation wins.
+      const inFlight = [
+        ...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'),
+      ].filter((link) => link.sheet === null);
+      if (inFlight.length === 0) heading.focus();
+      else void sheetsSettled(inFlight).then(() => live && heading.focus());
+    }
+    return () => {
+      live = false;
+    };
   }, [navigations]);
   return (
     <div className="screen" ref={box}>
