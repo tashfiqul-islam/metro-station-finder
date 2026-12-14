@@ -19,10 +19,10 @@ Read when: preparing or implementing a ticket, opening or reviewing a PR, commit
 
 ### Independent review
 
-- Every PR not entirely markdown under `docs/` or at the root gets an independent review. Docs-only PRs write `none (docs only)` in `Reviewer` and still need green `Quality gates`. The owner's merge is the owner review. Code typos are not exempt.
-- The reviewer works in a fresh, different session with read-only tools. It follows the [checklist](review-checklist.md), which sets its inputs.
-- Reports are leads, not authority. Verify each finding, then record one disposition: fixed (commit), disproved (evidence), accepted (reason, who) or deferred (ticket). Fix or disprove Critical findings. Important ones may also be accepted or deferred, with the reason. Merge only with dispositions recorded and hosted checks green. After each merge, read the integration branch's push run of `Quality gates`: a pull request that touches no web path runs Chromium only, so pushes still matter.
-- `Reviewer` names the agent or person and links a comment or review on this PR that holds the report, the dispositions and `Reviewed-head: <40-char SHA>`. The coordinator posts it with `bun run review:post`; never hand-edit the section. The record rules are in the [checklist](review-checklist.md). Until the record exists, open the PR with a `## Reviewer pending` section: `Reviewer record` then shows in progress, not failed, and the merge stays blocked. A placeholder, stale head, malformed record or second Reviewer section fails. A fork PR cannot create the check (read-only token): it stays blocked and the owner reviews it by hand.
+- Review tier comes from changed paths, never labels or body. A: markdown under `docs/` or at the root; `Reviewer` says `none (docs only)`. B: A paths, `e2e/`, `apps/web/test-support/`, `apps/` or `packages/` `*.test.ts(x)`, and `bun.lock` with `package.json` changing only versions, to plain semver. CLAUDE.md, AGENTS.md or any other path makes the PR C. B and C get an independent review; all need green `Quality gates`. The owner's merge is the owner review.
+- The reviewer works in a fresh, different session with read-only tools and follows the [checklist](review-checklist.md), which sets its inputs.
+- Reports are leads. Verify each finding, then record one disposition: fixed (commit), disproved (evidence), accepted (reason, who) or deferred (ticket). Fix or disprove Critical findings. Important ones may be accepted or deferred with a reason. Merge only with dispositions recorded and hosted checks green. After each merge, read the integration push run of `Quality gates`: a PR with no web path runs Chromium only.
+- `Reviewer` names the agent or person and links a comment or review on this PR holding `Reviewed-head: <40-char SHA>` and, for C, a `Dispositions` section with real content; for B, a `Verdict: approve` line. The coordinator posts it with `bun run review:post`; never hand-edit the section. Until the record exists, open the PR with a `## Reviewer pending` section: the check stays in progress and the merge blocked. A placeholder, stale head, malformed record or second Reviewer section fails. A fork PR cannot create the check (read-only token), so the owner reviews it by hand.
 
 ### Attribution
 
@@ -39,7 +39,7 @@ Read when: preparing or implementing a ticket, opening or reviewing a PR, commit
 
 ## Enforced by
 
-- `scripts/ci/reviewer-record.ts`: leaves `Reviewer record` pending until a record exists and fails an invalid one. If the check is stuck in progress, read the `Evaluate the Reviewer record` job.
+- `scripts/ci/reviewer-record.ts`: picks the tier, leaves `Reviewer record` pending until a record exists and fails an invalid one. If the check is stuck in progress, read the `Evaluate the Reviewer record` job.
 - `scripts/ci/commit-message.ts`: rejects non-Conventional subjects and an AI-agent `Signed-off-by`. Extend its identity list only with a test.
 - `scripts/gates/base-branch.ts` (`branches:check`): fails when CONTRIBUTING.md, this file and tracker.md name different bases.
 - `validateTag` (`scripts/release/cutover-preflight.ts`): fails a tag that breaks the grammar.
