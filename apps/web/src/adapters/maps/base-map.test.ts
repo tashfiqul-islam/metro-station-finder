@@ -253,7 +253,7 @@ test("planning#241 a map with no tiles within the watchdog fails once; tiles in 
   }
 });
 
-test("planning#241 the watchdog waits while the element has no size (a short viewport), then counts again", () => {
+test("planning#241 the watchdog waits while the element has no size (a short viewport), then gives a full window", () => {
   vi.useFakeTimers();
   try {
     const fake = fakeLibrary();
@@ -265,8 +265,33 @@ test("planning#241 the watchdog waits while the element has no size (a short vie
     vi.advanceTimersByTime(TILES_WATCHDOG_MS * 3);
     expect(fail).not.toHaveBeenCalled();
     height = 500;
+    // The size is read when the next window starts; that window is the first that counts.
+    vi.advanceTimersByTime(TILES_WATCHDOG_MS);
+    expect(fail).not.toHaveBeenCalled();
     vi.advanceTimersByTime(TILES_WATCHDOG_MS);
     expect(fail).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("planning#241 a map that gains its size late gets a full window: size at 19 s, tiles at 25 s, it stays", () => {
+  vi.useFakeTimers();
+  try {
+    const fake = fakeLibrary();
+    const ready = vi.fn<() => void>();
+    const fail = vi.fn<() => void>();
+    const host = element();
+    let height = 0;
+    host.getBoundingClientRect = () => DOMRect.fromRect({ width: 390, height });
+    createBaseMap(fake.library, host, "light", ready, tokens().read, fail);
+    // A phone turned from landscape to portrait: the map gains its size 1 s before the first window ends.
+    vi.advanceTimersByTime(19_000);
+    height = 500;
+    vi.advanceTimersByTime(6000);
+    for (const handler of fake.tiles) handler();
+    expect(fail).not.toHaveBeenCalled();
+    expect(ready).toHaveBeenCalledTimes(1);
   } finally {
     vi.useRealTimers();
   }

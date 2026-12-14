@@ -144,9 +144,11 @@ const made = new WeakMap<
  *
  * Ready is Google's first `tilesloaded` ("when the visible tiles have finished loading", Maps JavaScript reference
  * "Map", Context7, read 2026-12-15), not `idle`, which the owner's run saw reported over an empty map (planning#241).
- * A map that reports no tiles within `TILES_WATCHDOG_MS` of having a size calls `onFail`: the map layer then drops
- * the base map alone and keeps the schematic, never an empty map area. While the element has no size (a short
- * viewport) Google is not expected to draw, so the watchdog waits.
+ * A map that reports no tiles within a `TILES_WATCHDOG_MS` window that began, and ended, with its element sized calls
+ * `onFail`: the map layer then drops the base map alone and keeps the schematic, never an empty map area. While the
+ * element has no size (a short viewport) Google is not expected to draw, so windows only wait. The first window that
+ * starts with a size is a fresh one, so a map gets the whole budget from then: at least 20 s after it gains its size,
+ * and at most 40 s, as the size is read when each window starts and ends.
  *
  * The styles are read before the map is made, so a missing token throws here (`MissingMapToken`) and the map layer's
  * boundary shows it. A constructor that throws gives null, and the caller reports Maps unavailable. A second call for
@@ -201,13 +203,19 @@ export function createBaseMap<M extends MapLike>(
     }
   }
   const marks = new Marks();
+  const hasSize = (): boolean => {
+    const box = element.getBoundingClientRect();
+    return box.width > 0 && box.height > 0;
+  };
+  // Only a window that began with the element sized can give the map up. A window that began with no size is
+  // followed by a fresh one, so a map that gains its size late (a phone turned upright) still gets the whole budget.
   const arm = (): void => {
     if (painted || watchdog !== undefined) return;
+    const counting = hasSize();
     watchdog = setTimeout(() => {
       watchdog = undefined;
-      const box = element.getBoundingClientRect();
-      if (box.width === 0 || box.height === 0) arm();
-      else for (const fail of failing) fail();
+      if (counting && hasSize()) for (const fail of failing) fail();
+      else arm();
     }, TILES_WATCHDOG_MS);
   };
   map.addListener("tilesloaded", () => {
