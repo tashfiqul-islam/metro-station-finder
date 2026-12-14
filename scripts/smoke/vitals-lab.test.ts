@@ -82,8 +82,8 @@ test("planning#244 a throttled median at the tripwire passes; above it, a shifti
   ]);
 });
 
-test("planning#244 the tripwire is the CI median of 3,184 ms plus 10 percent, and the preset is Lighthouse's DevTools Slow 4G", () => {
-  expect(THROTTLED_TRIPWIRE_MS).toBe(Math.ceil((3184 * 1.1) / 10) * 10);
+test("planning#244 the tripwire is the highest hosted CI median, 3,256 ms, plus 10 percent, and the preset is Lighthouse's DevTools Slow 4G", () => {
+  expect(THROTTLED_TRIPWIRE_MS).toBe(Math.ceil((3256 * 1.1) / 10) * 10);
   // A return to the ungrouped first path (4,704 ms median at ADR-0036's head) must fail it.
   expect(evaluateThrottledLcp(runs(4704)).problems).not.toEqual([]);
   expect(SLOW_4G).toEqual({

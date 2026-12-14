@@ -70,9 +70,10 @@ const modules = (paths: readonly string[]) =>
  * set: it wraps every module, adds a runtime chunk and makes the route table a non-facade chunk, so the build fails
  * (`scripts/build/route-table-preload.ts`) and first-visit JS would be about 252,100 / 81,300 of 250,000 / 80,000.
  * Without it, order is safe here (ADR-0036 amendment): the build reports no circular chunk and no static import cycle;
- * every grouped module has no module-level side effect (pure declarations only); and on `/` the base and grouped
- * builds load the same 458 rules and give identical computed styles for all 211 elements at 412 px (light, dark) and
- * 1,280 px. The four reordered rule pairs that share a class and a property all differ in specificity.
+ * no grouped module has a module-level effect outside the module (declarations and pure initialisers), and cross-chunk
+ * reads are ordered because there is no chunk cycle; and on `/` the base and grouped builds load the same 458 rules
+ * and give identical computed styles for all 211 elements at 412 px (light, dark) and 1,280 px. The four reordered rule
+ * pairs that share a class and a property all differ in specificity.
  */
 const FIRST_SCREEN_GROUPS = [
   {
