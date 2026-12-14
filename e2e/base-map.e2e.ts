@@ -304,15 +304,19 @@ test("planning#197 AC7 offline, nothing loads until an interaction, and going on
   // Offline, an interaction asks nothing (no adapter chunk, no script).
   await dragMap(page);
   await expectSchematic(page);
-  // The page's own "online" handlers have run once a listener added after them has: then the network comes back.
-  const online = page.evaluate(
-    () =>
-      new Promise<void>((resolve) =>
-        window.addEventListener("online", () => resolve(), { once: true }),
-      ),
-  );
+  // The page's own "online" handlers have run once a listener added after them has. The listener is in place before
+  // the network comes back, and the test then waits for the flag it sets.
+  await page.evaluate(() => {
+    window.addEventListener(
+      "online",
+      () => document.documentElement.setAttribute("data-test-online", ""),
+      {
+        once: true,
+      },
+    );
+  });
   await context.setOffline(false);
-  await online;
+  await page.waitForFunction(() => document.documentElement.hasAttribute("data-test-online"));
   await afterEarlierRequests(page);
   expect(loads).toEqual([]);
   expect((await stub.calls()).scriptUrls).toEqual([]);
