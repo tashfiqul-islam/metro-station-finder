@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import rootConfig from "../../vitest.config";
@@ -80,14 +81,16 @@ const fiveFunctions = {
 };
 
 /**
- * Runs Vitest in a throwaway project under `.local/` that takes its test options from the real core project
+ * Runs Vitest in a throwaway project in the OS temp directory that takes its test options from the real core project
  * and its coverage options (provider, reporters, exclude, thresholds) from the real root config. Only `root`
  * and the file lists are replaced, so changing either real config changes what this fixture proves.
  */
 async function runFixture(folder: string, fixture: { source: string; test: string }) {
-  await mkdir(".local", { recursive: true });
-  const root = await mkdtemp(resolve(".local/vitest-coverage-"));
+  // Outside the repository: editors scan the workspace and hold handles on new folders, so removing them
+  // fails with EBUSY on Windows (planning#228). The junction lets `vitest/config` and the coverage provider resolve.
+  const root = await mkdtemp(join(tmpdir(), "metro-vitest-coverage-"));
   try {
+    await symlink(resolve("node_modules"), join(root, "node_modules"), "junction");
     await mkdir(join(root, folder), { recursive: true });
     await writeFile(join(root, folder, "subject.ts"), fixture.source);
     await writeFile(join(root, folder, "subject.test.ts"), fixture.test);

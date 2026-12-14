@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, writeFile, rm, symlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 
 const projects = ["packages/core", "apps/web", "apps/api", "scripts", "."];
@@ -109,8 +110,10 @@ async function projectDirectory(
   project: string,
   files: readonly { name: string; source: string }[],
 ): Promise<string> {
-  await mkdir(resolve(".local"), { recursive: true });
-  const root = await mkdtemp(resolve(".local/types-"));
+  // Outside the repository: editors scan the workspace and hold handles on new folders, so removing them
+  // fails with EBUSY on Windows (planning#228). The junction lets type packages resolve as they do in the repository.
+  const root = await mkdtemp(join(tmpdir(), "metro-types-"));
+  await symlink(resolve("node_modules"), join(root, "node_modules"), "junction");
   for (const file of files) await writeFile(join(root, file.name), file.source);
   await writeFile(
     join(root, "tsconfig.json"),
