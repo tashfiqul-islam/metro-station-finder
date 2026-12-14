@@ -228,6 +228,15 @@ test("METRO-36 the untrusted body reaches the script only through an environment
   expect(text.match(/pull_request\.body/gu)).toHaveLength(2);
 });
 
+test("planning#226 the evaluator gets no label, title or author, so only the changed paths set the tier", () => {
+  const { steps } = parsed();
+  const check = steps.find((step) => step["run"] === "node scripts/ci/reviewer-record.ts");
+  expect(new Set(Object.keys(isRecord(check?.["env"]) ? check["env"] : {}))).toEqual(
+    new Set(["BASE_SHA", "GH_TOKEN", "HEAD_SHA", "PR_BODY", "PR_NUMBER", "REPOSITORY"]),
+  );
+  expect(text).not.toMatch(/labels|labeled|\.title|\.user\.login|github\.actor/u);
+});
+
 test("METRO-36 an oversized body fails with a clear message before the body is passed on", () => {
   const { steps } = parsed();
   const index = steps.findIndex(

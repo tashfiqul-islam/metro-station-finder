@@ -14,10 +14,13 @@ import {
 import {
   evaluateReviewer,
   gitChangedPaths,
+  gitDependencyOnly,
   gitProcessEnv,
   isDocsOnly,
   readReviewerValue,
   reviewerRecordMain,
+  reviewTier,
+  sameExceptDependencies,
   type ReviewContext,
 } from "./reviewer-record";
 
@@ -35,7 +38,10 @@ const body = (reviewer: string): string =>
 const pendingBody = (): string =>
   "## Ticket\n\n- Ticket ID: planning#211\n\n## Reviewer pending\n\nPending: the coordinator posts the record.\n\n## Review disposition\n\nnone\n";
 const crlf = (text: string): string => text.replaceAll("\n", "\r\n");
-const code = ["scripts/x.ts"];
+/** A product path: Tier C, so a record needs the full shape (planning#226). */
+const code = ["apps/api/src/app.ts"];
+/** The full (Tier C) record: a report with a Dispositions heading. */
+const DISPOSITIONS = "Report.\n\n## Dispositions\n\nnone\n\n";
 
 const commit = (sha: string, ...parents: string[]): PrCommit => ({ sha, parents });
 /** FIRST on top of the base, HEAD on top of FIRST: the reviewed commit is FIRST or HEAD. */
@@ -49,6 +55,8 @@ interface Fake {
   /** Answers for successive commit-list reads (the last one repeats); overrides `commits`. */
   readonly commitReads?: readonly (readonly PrCommit[] | Error)[];
   readonly ancestors?: readonly string[] | Error;
+  /** Manifests that differ only in their dependency fields. */
+  readonly dependencyOnly?: readonly string[];
 }
 /** Rejects with `found` when it is an error, else resolves to it. */
 const answer = <T>(found: T | Error): Promise<T> =>
@@ -61,7 +69,7 @@ function fakeLookups(fake: Fake = {}): { readonly lookups: Lookups; readonly req
       requested.push(`record ${kind} ${id}`);
       return answer(
         fake.records?.[`${kind}-${id}`] ?? {
-          body: `Disposition.\nReviewed-head: ${HEAD}\n`,
+          body: `${DISPOSITIONS}Reviewed-head: ${HEAD}\n`,
           target: issueTarget,
         },
       );
@@ -100,6 +108,7 @@ async function decide(
     number: 35,
     head,
     lookups: spy.lookups,
+    dependencyOnly: (path) => fake.dependencyOnly?.includes(path) ?? false,
     sleep: (milliseconds) => {
       pauses.push(milliseconds);
       return Promise.resolve();
@@ -111,9 +120,13 @@ async function decide(
 }
 const ok = async (text: string, paths: readonly string[] = code, fake: Fake = {}) =>
   (await decide(text, paths, fake)).result.ok;
-const recordWith = (text: string, target = issueTarget): Fake => ({
+/** A record holding exactly `text`. */
+const rawRecord = (text: string, target = issueTarget): Fake => ({
   records: { "issuecomment-1": { body: text, target } },
 });
+/** A full record: `text` after a report with a Dispositions heading. */
+const recordWith = (text: string, target = issueTarget): Fake =>
+  rawRecord(`${DISPOSITIONS}${text}`, target);
 const reviewedFirst = recordWith(`Reviewed-head: ${FIRST}`);
 
 test("METRO-134 a recorded reviewer passes, in every body shape GitHub renders the same", async () => {
@@ -450,7 +463,7 @@ test("METRO-134 a huge comment is refused unread and its text is never echoed", 
 });
 
 const review = (target: string): Fake => ({
-  records: { "pullrequestreview-77": { body: `Reviewed-head: ${HEAD}`, target } },
+  records: { "pullrequestreview-77": { body: `${DISPOSITIONS}Reviewed-head: ${HEAD}`, target } },
 });
 test("METRO-134 a comment or review that belongs to another pull request fails", async () => {
   for (const target of [
@@ -481,7 +494,7 @@ test("METRO-134 several links: one valid record is enough, a repeat is read once
   const links = [1, 2, 3, 4]
     .map((id) => `https://github.com/o/r/pull/35#issuecomment-${id}`)
     .join(" ");
-  const good: RecordText = { body: `Reviewed-head: ${HEAD}`, target: issueTarget };
+  const good: RecordText = { body: `${DISPOSITIONS}Reviewed-head: ${HEAD}`, target: issueTarget };
   const bad = (text: string): RecordText => ({ body: text, target: issueTarget });
   const text = body(`${identity} ${links} ${links}`);
   const some = await decide(text, code, {
@@ -539,6 +552,7 @@ async function run(
       calls.push([base, head]);
       return code;
     },
+    dependencyOnly: () => false,
     log: (m) => logs.push(m),
     error: (m) => errors.push(m),
     lookups: (pull, token) => {
@@ -721,6 +735,184 @@ test("METRO-36 the real CLI treats shell syntax in the body as data and still re
     env: { ...process.env, ...goodEnv, PR_BODY: evil },
   });
   expect(result.exitCode).toBe(1);
+});
+
+const noBump = (): boolean => false;
+const webBump = (path: string): boolean => path === "apps/web/package.json";
+const manifest = (extra: Record<string, unknown>): string =>
+  JSON.stringify({ name: "x", scripts: { check: "a" }, devDependencies: { a: "1.0.0" }, ...extra });
+
+test("planning#226 the tier comes from the changed paths alone", () => {
+  expect(reviewTier(["docs/a.md", "README.md"], noBump)).toBe("A");
+  expect(reviewTier(["CLAUDE.md"], noBump)).toBe("A");
+  for (const path of [
+    "e2e/fare.e2e.ts",
+    "e2e/fixtures.ts",
+    "apps/web/test-support/lazy.ts",
+    "apps/web/src/features/fare/fare.test.tsx",
+    "packages/core/src/geo/distance.test.ts",
+    "scripts/build/image-size.ts",
+    "scripts/gates/links.test.ts",
+    "scripts/policy/hooks.test.ts",
+    "scripts/README.md",
+    "bun.lock",
+  ])
+    expect(reviewTier([path], noBump), path).toBe("B");
+  expect(reviewTier(["e2e/fare.e2e.ts", "docs/a.md"], noBump)).toBe("B");
+  for (const path of [
+    "apps/api/src/app.ts",
+    "packages/contracts/src/index.ts",
+    "packages/core/src/stations/dataset.ts",
+    ".github/workflows/quality.yml",
+    ".claude/settings.json",
+    ".claude/agents/independent-reviewer.md",
+    "scripts/ci/reviewer-record.ts",
+    "scripts/ci/workflows.test.ts",
+    "scripts/release/production.ts",
+    "scripts/gates/secrets.ts",
+    "scripts/gates/secrets-index.test.ts",
+    "scripts/gates/google-containment.ts",
+    "scripts/gates/fixture-coordinates.ts",
+    "scripts/build/maps-key.ts",
+    "scripts/lib/git-env.ts",
+    "mise.toml",
+    "mise.lock",
+    "package.json",
+    "tsconfig.test.json",
+    "scripts/../apps/api/src/app.ts",
+    "scripts\\..\\x.ts",
+  ])
+    expect(reviewTier([path], noBump), path).toBe("C");
+  expect(reviewTier([], noBump)).toBe("C");
+  // A manifest is Tier B only when it differs in its dependency fields alone.
+  expect(reviewTier(["apps/web/package.json", "bun.lock"], webBump)).toBe("B");
+  expect(reviewTier(["apps/api/package.json", "bun.lock"], webBump)).toBe("C");
+});
+
+test("planning#226 one Tier C path makes a mixed change Tier C", () => {
+  for (const extra of ["apps/api/src/app.ts", "CLAUDE.md", "AGENTS.md", ".claude/settings.json"])
+    expect(reviewTier(["e2e/fare.e2e.ts", "bun.lock", extra], noBump), extra).toBe("C");
+});
+
+test("planning#226 only the dependency fields of a manifest may change for a dependency bump", () => {
+  expect(sameExceptDependencies(manifest({}), manifest({ devDependencies: { a: "1.0.1" } }))).toBe(
+    true,
+  );
+  expect(
+    sameExceptDependencies(
+      manifest({}),
+      manifest({ dependencies: { b: "2" }, overrides: { c: "3" } }),
+    ),
+  ).toBe(true);
+  for (const after of [
+    manifest({ scripts: { check: "true" } }),
+    manifest({ trustedDependencies: ["a"] }),
+    manifest({ packageManager: "bun@9" }),
+  ])
+    expect(sameExceptDependencies(manifest({}), after), after).toBe(false);
+  expect(sameExceptDependencies("{", "{")).toBe(false);
+  expect(sameExceptDependencies("[]", "[]")).toBe(false);
+});
+
+test("planning#226 git compares a manifest at the merge base and the head; a missing side is not a bump", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "metro-bump-"));
+  try {
+    const git = (...args: string[]): string => {
+      const result = Bun.spawnSync(["git", "-C", dir, ...args], { env: cleanGitEnv() });
+      if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+      return result.stdout.toString().trim();
+    };
+    const write = (text: Record<string, unknown>) =>
+      writeFile(join(dir, "package.json"), JSON.stringify(text));
+    git("init", "-q");
+    git("config", "user.email", "test@example.com");
+    git("config", "user.name", "Test");
+    git("config", "commit.gpgsign", "false");
+    await write({ name: "x", scripts: { check: "a" }, devDependencies: { a: "1.0.0" } });
+    git("add", "package.json");
+    git("commit", "-q", "-m", "base");
+    const base = git("rev-parse", "HEAD");
+    await write({ name: "x", scripts: { check: "a" }, devDependencies: { a: "1.0.1" } });
+    git("commit", "-q", "-am", "bump");
+    const bump = git("rev-parse", "HEAD");
+    await write({ name: "x", scripts: { check: "true" }, devDependencies: { a: "1.0.1" } });
+    git("commit", "-q", "-am", "scripts");
+    const scripts = git("rev-parse", "HEAD");
+    expect(gitDependencyOnly(base, bump, "package.json", dir)).toBe(true);
+    expect(gitDependencyOnly(base, scripts, "package.json", dir)).toBe(false);
+    expect(gitDependencyOnly(base, bump, "apps/web/package.json", dir)).toBe(false);
+    expect(gitDependencyOnly(hex("9"), bump, "package.json", dir)).toBe(false);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}, 30000);
+
+const tierB = ["e2e/fare.e2e.ts"];
+
+test("planning#226 a Tier B record needs a Verdict: approve line, bound to the head", async () => {
+  for (const text of [
+    `Verdict: approve\nReviewed-head: ${HEAD}`,
+    `Short pass.\r\nVerdict: approve\r\nReviewed-head: ${HEAD}\r\n`,
+    `${DISPOSITIONS}Verdict: approve\nReviewed-head: ${HEAD}`,
+  ]) {
+    const { result } = await decide(body(valid), tierB, rawRecord(text));
+    expect(result.ok, text).toBe(true);
+    expect(result.reason).toContain("Tier B");
+  }
+  for (const [text, reason] of [
+    [`Reviewed-head: ${HEAD}`, 'needs a "Verdict: approve" line'],
+    [`${DISPOSITIONS}Reviewed-head: ${HEAD}`, 'needs a "Verdict: approve" line'],
+    [`Verdict: approved\nReviewed-head: ${HEAD}`, "not exactly"],
+    [`Verdict: pending\nReviewed-head: ${HEAD}`, "not exactly"],
+    [`Verdict: changes requested\nReviewed-head: ${HEAD}`, "not exactly"],
+    [`Verdict: approve\nVerdict: TBD\nReviewed-head: ${HEAD}`, "not exactly"],
+    [`Verdict: approve \nReviewed-head: ${HEAD}`, "not exactly"],
+    ["Verdict: approve", "Reviewed-head"],
+    [`Verdict: approve\nReviewed-head: ${hex("9")}`, "not a commit of this pull request"],
+  ] as const) {
+    const { result } = await decide(body(valid), tierB, rawRecord(text));
+    expect(result.ok, text).toBe(false);
+    expect(result.reason, text).toContain(reason);
+  }
+  // The placeholder rejection still applies to the Reviewer section of a Tier B change.
+  expect(
+    await ok(
+      body(`${identity} pending ${link}`),
+      tierB,
+      rawRecord(`Verdict: approve\nReviewed-head: ${HEAD}`),
+    ),
+  ).toBe(false);
+  expect(await ok(body("none (docs only)"), tierB)).toBe(false);
+});
+
+test("planning#226 a Tier C record needs the Dispositions heading; a Tier B shape fails", async () => {
+  const short = rawRecord(`Verdict: approve\nReviewed-head: ${HEAD}`);
+  const { result } = await decide(body(valid), code, short);
+  expect(result.ok).toBe(false);
+  expect(result.reason).toContain("Tier C");
+  expect(
+    (await decide(body(valid), ["e2e/fare.e2e.ts", "apps/api/src/app.ts"], short)).result.ok,
+  ).toBe(false);
+  const full = await decide(body(valid), code, recordWith(`Reviewed-head: ${HEAD}`));
+  expect(full.result.ok).toBe(true);
+  expect(full.result.reason).toContain("Tier C");
+});
+
+test("planning#226 a label or body claim cannot lower the tier", async () => {
+  const short = rawRecord(`Verdict: approve\nReviewed-head: ${HEAD}`);
+  for (const claim of [
+    "Tier: B",
+    "Tier A (docs only)",
+    "Labels: tier-b, dependencies, renovate",
+    "Renovate dependency bump; tests only",
+  ]) {
+    const text = `## Tier\n\n${claim}\n\n${body(valid)}`;
+    expect(await ok(text, code, short), claim).toBe(false);
+    expect(
+      await ok(`## Ticket\n\n${claim}\n\n## Reviewer\n\nnone (docs only)\n`, code),
+      claim,
+    ).toBe(false);
+  }
 });
 
 test("METRO-36 a heading of the same or a higher level ends the section", () => {

@@ -26,6 +26,11 @@ import {
  * The body and the comment are untrusted text: only ever parsed here as data, never executed or echoed, and
  * every scan is linear and size-bounded so a huge text cannot stall the job. Failure reasons are fixed text.
  * Any lookup error fails closed.
+ *
+ * Review tier (planning#226) comes from the changed paths only, never from a label or the body: Tier A (docs only)
+ * needs no record; Tier B (tests, non-security `scripts/` tooling, dependency-only manifest and lockfile changes)
+ * accepts a short record with a `Verdict: approve` line; anything else is Tier C and its record needs a
+ * `Dispositions` heading. Both record tiers keep the placeholder rejection and the head binding.
  */
 
 export interface ReviewerDecision {
@@ -42,6 +47,25 @@ const PENDING_HEADING = /^ {0,3}#{1,6}[ \t]*reviewer[ \t]+pending[ \t]*#*[ \t]*$
 const FENCE = /^ {0,3}(`{3,}|~{3,})/u;
 const DOCS_PATH = /^(?:docs\/(?:[^/\\]+\/)*[^/\\]+\.md|[^/\\]+\.md)$/u;
 const MIN_VALUE_LENGTH = 10;
+/** Tier B test paths: e2e, the web test support, and test files of the apps and packages. */
+const TEST_PATH = /^(?:e2e\/|apps\/web\/test-support\/|(?:apps|packages)\/.+\.test\.tsx?$)/u;
+/** Security gates and the merge and deploy path under `scripts/` stay Tier C. */
+const SECURITY_SCRIPT =
+  /^scripts\/(?:ci|release)\/|^scripts\/.*(?:secret|token|credential|permission|deny|containment|coordinates|maps-key|git-env|git-isolation)/iu;
+const MANIFEST = /^(?:(?:apps|packages)\/[\w.-]+\/)?package\.json$/u;
+/** Root agent instructions are documentation alone (Tier A) but never ride along in a Tier B change. */
+const AGENT_RULES = /^(?:CLAUDE|AGENTS)\.md$/iu;
+/** The manifest fields a Renovate dependency bump may change; any other difference is Tier C. */
+const DEPENDENCY_FIELDS = [
+  "dependencies",
+  "devDependencies",
+  "optionalDependencies",
+  "peerDependencies",
+  "overrides",
+] as const;
+const VERDICT_LINE_START = /^Verdict:/iu;
+const VERDICT_LINE = /^Verdict: approve$/u;
+const DISPOSITIONS_HEADING = /^ {0,3}#{1,6}[ \t]*dispositions?\b/imu;
 /** Phrases that mean the review has not happened yet or the value was never filled in. */
 const PLACEHOLDER =
   /\b(?:pending|tbd|todo|placeholder)\b|\bto be (?:recorded|added|done|filled|completed|determined)\b|\bn\/a\b|\bnone yet\b|\bnot yet\b|\bwill be\b|\bfill(?:ed)? in\b/iu;
@@ -143,6 +167,48 @@ export function isDocsOnly(paths: readonly string[]): boolean {
   return paths.length > 0 && paths.every((path) => DOCS_PATH.test(path) && !path.includes(".."));
 }
 
+export type ReviewTier = "A" | "B" | "C";
+
+/**
+ * The review tier from the changed paths alone. `dependencyOnly` says whether a changed `package.json` differs
+ * only in its dependency fields. A single Tier C path makes the whole change Tier C.
+ */
+export function reviewTier(
+  paths: readonly string[],
+  dependencyOnly: (path: string) => boolean,
+): ReviewTier {
+  if (isDocsOnly(paths)) return "A";
+  const lowRisk = (path: string): boolean =>
+    !path.includes("..") &&
+    !path.includes("\\") &&
+    ((DOCS_PATH.test(path) && !AGENT_RULES.test(path)) ||
+      TEST_PATH.test(path) ||
+      (path.startsWith("scripts/") && !SECURITY_SCRIPT.test(path)) ||
+      path === "bun.lock" ||
+      (MANIFEST.test(path) && dependencyOnly(path)));
+  return paths.length > 0 && paths.every(lowRisk) ? "B" : "C";
+}
+
+/** A manifest without its dependency fields, as comparable text; undefined when it is not a JSON object. */
+function withoutDependencies(text: string): string | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return undefined; // Not a manifest Renovate could have bumped: the caller treats it as Tier C.
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined;
+  const rest: Record<string, unknown> = { ...parsed };
+  for (const field of DEPENDENCY_FIELDS) delete rest[field];
+  return JSON.stringify(rest);
+}
+
+/** True when two manifest texts are equal once the dependency fields are removed; unparsable text is not. */
+export function sameExceptDependencies(before: string, after: string): boolean {
+  const left = withoutDependencies(before);
+  return left !== undefined && left === withoutDependencies(after);
+}
+
 /** Identity text left once links are removed; a bare link or a short placeholder carries none. */
 function hasIdentityText(value: string): boolean {
   const text = value.replaceAll(/https?:\/\/\S+/giu, " ").replaceAll(/[^\p{L}\p{N}]+/gu, "");
@@ -156,6 +222,8 @@ export interface ReviewContext {
   readonly number: number;
   readonly head: string;
   readonly lookups: Lookups;
+  /** Whether a changed `package.json` differs only in its dependency fields (see `reviewTier`). */
+  readonly dependencyOnly: (path: string) => boolean;
   /** Pause between commit-list reads; injected so tests use no timers. */
   readonly sleep: (milliseconds: number) => Promise<void>;
 }
@@ -281,8 +349,28 @@ async function bindingFailure(
   return "";
 }
 
-/** Checks one linked record against this pull request: its owner, its `Reviewed-head` line and the binding. */
-async function recordFailure(link: RecordLink, context: ReviewContext): Promise<string> {
+/** The record shape a tier needs, beyond the `Reviewed-head` line; "" when it is met. */
+function shapeFailure(text: string, tier: ReviewTier): string {
+  // Tier A needs no record; one given anyway is still checked for its head binding above.
+  if (tier === "A") return "";
+  if (tier === "C")
+    return DISPOSITIONS_HEADING.test(text)
+      ? ""
+      : "This change is Tier C (product, contract, workflow, security gate or settings paths), so the linked comment or review needs the full record: the report and a Dispositions heading.";
+  const verdicts = text.split(/\r?\n/u).filter((line) => VERDICT_LINE_START.test(line));
+  if (verdicts.length === 0)
+    return 'This change is Tier B; the linked comment or review needs a "Verdict: approve" line (or the change is not approved yet).';
+  return verdicts.every((line) => VERDICT_LINE.test(line))
+    ? ""
+    : 'A "Verdict:" line in the linked comment or review is not exactly "Verdict: approve".';
+}
+
+/** Checks one linked record against this pull request: its owner, its `Reviewed-head` line, the binding and the shape. */
+async function recordFailure(
+  link: RecordLink,
+  context: ReviewContext,
+  tier: ReviewTier,
+): Promise<string> {
   const what = link.kind === "issuecomment" ? "comment" : "review";
   let record: RecordText;
   try {
@@ -297,7 +385,8 @@ async function recordFailure(link: RecordLink, context: ReviewContext): Promise<
   const reviewed = readReviewedHead(record.body);
   if ("reason" in reviewed) return reviewed.reason;
   const commits = await readCommits(context);
-  return typeof commits === "string" ? commits : bindingFailure(reviewed.sha, context, commits);
+  if (typeof commits === "string") return commits;
+  return (await bindingFailure(reviewed.sha, context, commits)) || shapeFailure(record.body, tier);
 }
 
 /**
@@ -344,8 +433,10 @@ export async function evaluateReviewer(
       reason:
         'The "Reviewer" section of the pull request body is missing or empty. Record the reviewer agent definition and a link to the comment or review on this pull request that holds the disposition (docs/agents/workflow.md).',
     };
+  // Paths only: nothing in the body (or a label, which is never read) can lower the tier.
+  const tier = reviewTier(changedPaths, context.dependencyOnly);
   if (MARKER.test(value))
-    return isDocsOnly(changedPaths)
+    return tier === "A"
       ? { ok: true, reason: "Documentation-only change; no independent reviewer required." }
       : {
           ok: false,
@@ -367,12 +458,11 @@ export async function evaluateReviewer(
     );
   let firstFailure = "";
   for (const link of own) {
-    const failure = await recordFailure(link, context);
+    const failure = await recordFailure(link, context, tier);
     if (failure === "")
       return {
         ok: true,
-        reason:
-          "Reviewer record found on this pull request and bound to the reviewed head (authenticity is not proven).",
+        reason: `Tier ${tier} reviewer record found on this pull request and bound to the reviewed head (authenticity is not proven).`,
       };
     firstFailure ||= failure;
   }
@@ -402,8 +492,30 @@ export function gitChangedPaths(base: string, head: string, cwd?: string): strin
   return result.stdout.split("\0").filter((path) => path !== "");
 }
 
+/**
+ * Whether `path` differs between the merge base and the head only in its dependency fields. A file missing on
+ * either side, or any git failure, answers false, which only ever raises the tier to C.
+ */
+export function gitDependencyOnly(base: string, head: string, path: string, cwd?: string): boolean {
+  const git = (...args: string[]) =>
+    spawnSync("git", args, {
+      encoding: "utf8",
+      shell: false,
+      env: gitProcessEnv(),
+      ...(cwd === undefined ? {} : { cwd }),
+    });
+  const mergeBase = git("merge-base", base, head);
+  if (mergeBase.status !== 0) return false;
+  const before = git("show", `${mergeBase.stdout.trim()}:${path}`);
+  const after = git("show", `${head}:${path}`);
+  return (
+    before.status === 0 && after.status === 0 && sameExceptDependencies(before.stdout, after.stdout)
+  );
+}
+
 export interface Deps {
   readonly changedPaths: (base: string, head: string) => string[];
+  readonly dependencyOnly: (base: string, head: string, path: string) => boolean;
   readonly log: (message: string) => void;
   readonly error: (message: string) => void;
   readonly lookups: (pull: PullRef, token: string) => Lookups;
@@ -427,6 +539,7 @@ export async function reviewerRecordMain(
   env: Readonly<Record<string, string | undefined>>,
   deps: Deps = {
     changedPaths: (base, head) => gitChangedPaths(base, head),
+    dependencyOnly: (base, head, path) => gitDependencyOnly(base, head, path),
     log: (m) => console.log(m),
     error: (m) => console.error(m),
     lookups: (pull, token) => createLookups(realFetch, token, pull),
@@ -450,6 +563,7 @@ export async function reviewerRecordMain(
       ...pull,
       head,
       lookups: deps.lookups(pull, token),
+      dependencyOnly: (path) => deps.dependencyOnly(base, head, path),
       sleep: deps.sleep,
     });
     // The decision goes to the workflow's `finish` job, which alone completes the check run (planning#211):
