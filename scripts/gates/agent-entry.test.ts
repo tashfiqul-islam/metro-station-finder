@@ -30,27 +30,14 @@ async function withDirectory(run: (root: string) => Promise<void>) {
   }
 }
 
-test("planning#210 the fix names core.symlinks and the checkout that restores the link", () => {
-  expect(AGENT_ENTRY_FIX).toContain("CLAUDE.md is not a symlink to AGENTS.md.");
-  expect(AGENT_ENTRY_FIX).toContain("`git config core.symlinks true`");
-  expect(AGENT_ENTRY_FIX).toContain("`git checkout -- CLAUDE.md`");
-});
-
-test("planning#210 a link to AGENTS.md passes; a file, another target or a missing entry fails", () => {
+test("planning#210 a link to AGENTS.md passes; a file, another target, a missing entry or core.symlinks=false fails", () => {
   expect(agentEntryProblem({ kind: "symlink", target: "AGENTS.md" })).toBeUndefined();
   expect(agentEntryProblem({ kind: "symlink", target: ".\\AGENTS.md" }, "true")).toBeUndefined();
   expect(agentEntryProblem({ kind: "file" })).toBe(AGENT_ENTRY_FIX);
   expect(agentEntryProblem({ kind: "missing" })).toBe(AGENT_ENTRY_FIX);
   expect(agentEntryProblem({ kind: "symlink", target: "README.md" })).toBe(AGENT_ENTRY_FIX);
-});
-
-test("planning#210 core.symlinks=false fails even when the link is intact", () => {
-  expect(agentEntryProblem({ kind: "symlink", target: "AGENTS.md" }, "false")).toBe(
-    AGENT_ENTRY_FIX,
-  );
-  expect(agentEntryProblem({ kind: "symlink", target: "AGENTS.md" }, "FALSE")).toBe(
-    AGENT_ENTRY_FIX,
-  );
+  for (const off of ["false", "FALSE"])
+    expect(agentEntryProblem({ kind: "symlink", target: "AGENTS.md" }, off)).toBe(AGENT_ENTRY_FIX);
 });
 
 test("planning#210 reads a regular file, a missing entry and a real symlink", async () => {

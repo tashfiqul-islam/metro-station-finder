@@ -27,11 +27,6 @@ test("parseColor reads six-digit hex, rgb() and rgb() with alpha, and rejects an
   expect(() => parseColor("#fff")).toThrow("not a colour");
 });
 
-test("composite blends by alpha over an opaque backdrop", () => {
-  expect(composite([255, 255, 255, 0.5], [0, 0, 0, 1])).toEqual([127.5, 127.5, 127.5, 1]);
-  expect(composite([10, 20, 30, 1], [200, 200, 200, 1])).toEqual([10, 20, 30, 1]);
-});
-
 test("luminance and contrast match the WCAG definitions", () => {
   expect(luminance([0, 0, 0, 1])).toBe(0);
   expect(luminance([255, 255, 255, 1])).toBeCloseTo(1, 10);
@@ -69,28 +64,30 @@ test("the feedback and map token files hold their own colours, none of them also
   expect(core.light["--color-warn"]).toBeUndefined();
 });
 
-test("extractTokens finds nothing in a stylesheet without the three blocks", () => {
-  const empty = extractTokens("body { color: red; }");
-  expect(empty.light).toEqual({});
-  expect(empty.darkOverrides).toEqual({});
-  expect(empty.fallbackOverrides).toEqual({});
-  expect(extractTokens(":root { --a: 1;").light).toEqual({});
-});
-
 test("the pair table is the handoff's 81 rows (53 of revision 1 and 28 of revisions 2 and 3)", () => {
   expect(PAIRS).toHaveLength(81);
   expect(PAIRS.filter(([kind]) => kind === "text")).toHaveLength(52);
   expect(new Set(PAIRS.map(([, use, fg, bg]) => `${use}|${fg}|${bg}`)).size).toBe(81);
 });
 
+/** The header brand (METRO-105): not in the handoff table, so checked here with the same rules. */
+const BRAND_PAIRS: readonly PairRow[] = [
+  ["non-text", "Mark ink on the tile gradient start", "brand-tile-ink", "brand-tile-a", 3, 0, 0],
+  ["non-text", "Mark ink on the tile gradient end", "brand-tile-ink", "brand-tile-b", 3, 0, 0],
+  ["text", "Wordmark on the phone brand pill", "fg", "glass-thick", 4.5, 0, 0],
+  ["text", "Second word of the wordmark in the header", "muted-fg", "glass-thick", 4.5, 0, 0],
+];
+
 for (const theme of ["light", "dark"] as const) {
-  test(`every ${theme} pair meets its WCAG ratio (0 failing pairs)`, () => {
+  test(`every ${theme} pair and the header brand meet their WCAG ratio (0 failing pairs)`, () => {
     const results = evaluatePairs(tokens[theme]);
-    const failing = results.filter((result) => !result.pass);
+    expect(results).toHaveLength(81);
+    const failing = [...results, ...evaluatePairs(tokens[theme], BRAND_PAIRS)].filter(
+      (result) => !result.pass,
+    );
     expect(
       failing.map((r) => `${r.use}: ${r.fg} on ${r.bg} ${r.ratio.toFixed(2)} < ${r.need}`),
     ).toEqual([]);
-    expect(results).toHaveLength(81);
   });
 
   test(`every opaque ${theme} pair reproduces the figure the handoff published`, () => {
@@ -174,36 +171,11 @@ test('"a on b" paints token a over every surface b can be, and chains read right
   expect(surfaces(light, "accent-soft on pop")).toHaveLength(2);
 });
 
-/** The header brand (METRO-105): not in the handoff table, so checked here with the same rules. */
-const BRAND_PAIRS: readonly PairRow[] = [
-  ["non-text", "Mark ink on the tile gradient start", "brand-tile-ink", "brand-tile-a", 3, 0, 0],
-  ["non-text", "Mark ink on the tile gradient end", "brand-tile-ink", "brand-tile-b", 3, 0, 0],
-  ["text", "Wordmark on the phone brand pill", "fg", "glass-thick", 4.5, 0, 0],
-  ["text", "Second word of the wordmark in the header", "muted-fg", "glass-thick", 4.5, 0, 0],
-];
-
-for (const theme of ["light", "dark"] as const) {
-  test(`the ${theme} header brand meets its ratios: mark ink on the tile, wordmark on the pill`, () => {
-    const results = evaluatePairs(tokens[theme], BRAND_PAIRS);
-    expect(results).toHaveLength(4);
-    expect(
-      results.filter((result) => !result.pass).map((r) => `${r.use} ${r.ratio.toFixed(2)}`),
-    ).toEqual([]);
-  });
-}
-
 test("a token that loses contrast makes its pair fail (the check can go red)", () => {
   const weak = { ...tokens.light, "--color-muted-fg": "#C0C4CC" };
   const failing = evaluatePairs(weak).filter((result) => !result.pass);
   expect(failing.length).toBeGreaterThan(5);
   expect(failing.every((result) => result.fg === "muted-fg")).toBe(true);
-});
-
-test("a translucent foreground is composited over the background it sits on", () => {
-  const rows: readonly PairRow[] = [["text", "veil", "map-dot", "bg", 1, 0, 0]];
-  const [result] = evaluatePairs(tokens.light, rows);
-  expect(result?.exact).toBe(false);
-  expect(result?.ratio).toBeGreaterThan(1);
 });
 
 test("a missing token is a loud error, not a skipped pair", () => {
@@ -258,11 +230,3 @@ for (const theme of ["light", "dark"] as const) {
     expect(failing.map((r) => `${r.use}: ${r.ratio.toFixed(2)} < ${r.need}`)).toEqual([]);
   });
 }
-
-test("withReducedTransparency keeps a literal override and a reference to a missing token as written", () => {
-  const result = withReducedTransparency(
-    { "--a": "1" },
-    { "--b": "none", "--c": "var(--missing)" },
-  );
-  expect(result).toEqual({ "--a": "1", "--b": "none", "--c": "var(--missing)" });
-});

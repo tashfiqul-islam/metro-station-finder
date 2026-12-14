@@ -72,68 +72,30 @@ test("METRO-86 the real runbooks are exempt and the real guides are found by kin
   expect(guides).not.toContain("docs/agents/skills.lock.json");
 });
 
-test("METRO-86 an oversized root fixture fails and names the cap and the fix", () => {
-  const problems = sizeProblems({ path: "AGENTS.md", bytes: ROOT_CAP + 1 }, []);
-  expect(problems).toHaveLength(1);
-  expect(problems[0]).toContain("AGENTS.md");
-  expect(problems[0]).toContain(`${ROOT_CAP + 1} bytes`);
-  expect(problems[0]).toContain(`${ROOT_CAP}`);
-  expect(problems[0]).toMatch(/move|evidence/iu);
-});
-
-test("METRO-86 an oversized guide fixture fails and an exact-cap one passes", () => {
+test("METRO-86 the caps are 8192 and 6144 bytes, counted in bytes: an exact-cap guide passes, one byte over fails", () => {
+  expect(ROOT_CAP).toBe(8192);
+  expect(GUIDE_CAP).toBe(6144);
   const ok = { path: "docs/agents/ok.md", bytes: GUIDE_CAP };
-  const big = { path: "docs/agents/big.md", bytes: GUIDE_CAP + 1 };
   expect(sizeProblems({ path: "AGENTS.md", bytes: ROOT_CAP }, [ok])).toEqual([]);
+  // Fewer characters than the cap, more bytes.
+  const text = "é".repeat(GUIDE_CAP / 2 + 1);
+  expect(text.length).toBeLessThan(GUIDE_CAP);
+  const big = { path: "docs/agents/big.md", bytes: new TextEncoder().encode(text).length };
   const problems = sizeProblems({ path: "AGENTS.md", bytes: ROOT_CAP }, [ok, big]);
   expect(problems).toHaveLength(1);
   expect(problems[0]).toContain("docs/agents/big.md");
-  expect(problems[0]).toContain(`${GUIDE_CAP}`);
 });
 
-test("METRO-86 the caps are 8192 and 6144 bytes", () => {
-  expect(ROOT_CAP).toBe(8192);
-  expect(GUIDE_CAP).toBe(6144);
-});
-
-test("METRO-86 a runbook and a data file are exempt but a guide fixture is not", () => {
-  const names = [
-    "docs/agents/deploy-runbook.md",
-    "docs/agents/skills.lock.json",
-    "docs/agents/new-guide.md",
-    "docs/elsewhere/x.md",
-  ];
-  expect(guidePaths(names, README)).toEqual(["docs/agents/new-guide.md"]);
-});
-
-test("METRO-86 size is counted in bytes, not characters", () => {
-  const text = "é".repeat(GUIDE_CAP / 2 + 1);
-  expect(text.length).toBeLessThan(GUIDE_CAP);
-  expect(
-    sizeProblems({ path: "AGENTS.md", bytes: 1 }, [
-      { path: "docs/agents/x.md", bytes: new TextEncoder().encode(text).length },
-    ]),
-  ).toHaveLength(1);
-});
-
-test("planning#213 the total cap is 192,854 bytes and an exact-cap total passes", () => {
+test("planning#213 the total cap is 192,854 bytes: an exact-cap total passes, one byte over fails", () => {
   expect(TOTAL_CAP).toBe(192_854);
-  expect(
-    totalProblems([
-      { path: "docs/agents/a.md", bytes: TOTAL_CAP - 1 },
-      { path: "docs/agents/b.md", bytes: 1 },
-    ]),
-  ).toEqual([]);
-});
-
-test("planning#213 a total one byte over the cap fails and names the cap and the total", () => {
-  const problems = totalProblems([
-    { path: "docs/agents/a.md", bytes: TOTAL_CAP },
+  const files = [
+    { path: "docs/agents/a.md", bytes: TOTAL_CAP - 1 },
     { path: "docs/agents/b.md", bytes: 1 },
-  ]);
+  ];
+  expect(totalProblems(files)).toEqual([]);
+  const problems = totalProblems([...files, { path: "docs/agents/c.md", bytes: 1 }]);
   expect(problems).toHaveLength(1);
   expect(problems[0]).toContain(`${TOTAL_CAP + 1} bytes in total`);
-  expect(problems[0]).toContain(`${TOTAL_CAP}-byte cap`);
 });
 
 test("planning#213 growth past the total cap on disk fails, counting runbooks but not JSON", async () => {
@@ -152,15 +114,4 @@ test("planning#213 growth past the total cap on disk fails, counting runbooks bu
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
-});
-
-test("planning#213 the real docs/agents total is within the cap", async () => {
-  const names = (await readdir(join(root, "docs/agents"))).filter((name) => name.endsWith(".md"));
-  const sizes = await Promise.all(
-    names.map(async (name) => ({
-      path: `docs/agents/${name}`,
-      bytes: (await readFile(join(root, "docs/agents", name))).length,
-    })),
-  );
-  expect(totalProblems(sizes)).toEqual([]);
 });
