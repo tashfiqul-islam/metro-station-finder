@@ -6,9 +6,10 @@ import { NEARBY_SCREEN, builtManifest } from "./stylesheets";
 /** How long after the table and the entry are in the first screen's request may start (see the test). */
 const SCREEN_SLACK_MS = 250;
 /**
- * How long after the screen's chunk and the entry are in its h1 may appear. React holds a revealed Suspense boundary
- * back about 300 ms after any fallback showed; since planning#244 the first screen is drawn without its boundary, but a
- * boundary on the table would add such a wait (about 560 ms measured on planning#207).
+ * How long after the screen's chunk and the entry are in its h1 may appear. A boundary on the table adds about 560 ms
+ * (planning#207) and fails this. A returning 300 ms hold on the first screen is caught deterministically by
+ * `apps/web/src/AppRoutes.firstscreen.test.tsx` and by the throttled tripwire (planning#244): 200 ms here failed 10 of 10
+ * loads on four local workers and 1 of 5 on one, because the entry's run and render alone take up to about 430 ms.
  */
 const H1_SLACK_MS = 450;
 
@@ -83,7 +84,8 @@ test("planning#207 the route table chunk is requested from the HTML, before the 
   expect(timing.screenStart ?? Infinity).toBeLessThan(ready + SCREEN_SLACK_MS);
   // planning#244: the home screen is requested from the HTML too, before the entry has finished downloading.
   expect(timing.screenStart ?? Infinity).toBeLessThan(timing.entryEnd ?? -Infinity);
-  // And the screen is drawn soon after its chunk and the entry are in, not held back behind a boundary.
+  // And the screen is drawn soon after its chunk and the entry are in, not held back behind a boundary. Since the
+  // screen is preloaded (planning#244), its chunk is in before the entry has run, so the anchor is the later of the two.
   expect(timing.h1At).toBeLessThan(
     Math.max(timing.screenEnd ?? Infinity, timing.entryEnd ?? Infinity) + H1_SLACK_MS,
   );

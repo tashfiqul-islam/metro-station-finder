@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-15
-- Ticket and specification: metro-station-finder/planning#244, no separate specification. Amends [ADR-0035](0035-bundle-limits-from-a-performance-target.md) (the first-visit preload bucket) and the first-visit preload row of [ADR-0029](0029-bundle-budget-model-v2.md). No limit value changes. The 2,500 ms target is **not met**; planning#244 stays open for it.
+- Ticket and specification: metro-station-finder/planning#244, no separate specification. Amends [ADR-0035](0035-bundle-limits-from-a-performance-target.md) and [ADR-0029](0029-bundle-budget-model-v2.md): adds the "Home screen preload" first-visit bucket. No existing limit value changes. The 2,500 ms target is **not met**; planning#244 stays open for it.
 
 ## Context
 
@@ -37,7 +37,7 @@ Context7-verified (Lighthouse `docs/throttling.md`, read 2026-12-15): request-le
 
 1. **Preload the home screen.** `scripts/build/route-table-preload.ts` adds the home screen (`src/features/nearby/Nearby.tsx`, the route at `/`) and its static imports as `modulepreload`, and their stylesheets as `preload as="style"`, beside the route table. Wave 2 joins wave 1.
 2. **Draw the first screen without its lazy boundary.** `AppRoutes` (`src/AppRoutes.tsx`) loads the first route's screen itself and shows the page's one pending status until that import settles. `Kept` then draws the loaded screen directly, so its commit is not a held retry. Later routes, a failed import, and a screen mounted before its import settled keep their lazy boundaries. The screen replaces the same pending box the lazy boundary showed, so nothing new flashes; measured CLS is 0.0007 or less on every load.
-3. **Preload bucket rule.** "First-visit preload" counts only the route table's closure, as before. The home screen's preloaded files count in the Nearby screen bucket, which already bounds them. Any other preload fails `bundle:check` (`PRELOAD_OUTSIDE`).
+3. **A first-visit bucket for the home screen preload, with no hidden bytes.** The home screen's preloaded scripts and stylesheets download on every first visit, so they get their own first-visit bucket, "Home screen preload". The limit is 91,800 raw / 30,800 gzip: the measured 79,764 / 26,727 plus 15 percent, rounded up to the next hundred. ADR-0035 lets a first-visit limit change only through an ADR that names the performance reason. Here the reason is the measured LCP gain below: 5,756 to 4,704 ms on the DevTools preset. Those files still count in the Nearby screen bucket too. "First-visit preload" keeps counting the route table's closure against its unchanged 6,200 / 3,000. `htmlPreloads` reads `modulepreload` links and `preload` links of scripts and stylesheets. A preload belonging to neither the route table nor the home screen fails `bundle:check` (`PRELOAD_OUTSIDE`). First-visit JS still fits: 249,550 / 79,515 of 250,000 / 80,000.
 4. **A tripwire, not the target.** `e2e/web-vitals-lab.e2e.ts` runs seven loads by the method above. It fails when the median exceeds `THROTTLED_TRIPWIRE_MS`, 5,180 ms: the measured 4,704 ms plus 10 percent, rounded up to the next 10 ms (`scripts/smoke/vitals-lab.ts`). It also fails when any load's CLS exceeds 0.1, when a load reports no LCP, or when fewer than seven loads ran. Lower the tripwire as LCP improves; raise it only through an ADR. It runs in the `vitals-lab` invocation on one worker, once per CI run that builds, in about 50 seconds.
 
 ### Results (7 loads each, gzip, same test)
@@ -62,7 +62,7 @@ Context7-verified (Lighthouse `docs/throttling.md`, read 2026-12-15): request-le
 ## Consequences
 
 - Easier: LCP fell by about 1 s on the DevTools preset, and a return of the second wave or the reveal hold fails a pull request.
-- Harder: a deep link to another screen also downloads the home screen's closure (about 25 KB gzip). `/fare` was not slower at 150 ms (2,160 ms against 2,212 ms without the preloads), because that screen is drawn directly too.
+- Accepted trade-off: a deep link to another screen also downloads the home screen preload (79,764 raw / 26,727 gzip). One `index.html` serves every path, so this cannot be limited to `/`. `/fare` was not slower when measured at 150 ms (2,160 ms against 2,212 ms without the preloads), because its screen is drawn directly too. It was not re-measured on the DevTools preset.
 - Not met: 2,500 ms on the DevTools preset. Remaining levers, Inferred: fewer requests on the first path (about 28 today), since each pays 562.5 ms over HTTP/1.1; and React itself. Preact with `preact/compat` would remove most of React's 218 KB raw (about 70 KB gzip) from the entry. That is about 380 ms of transfer at 1,474.56 Kbps. It is Unverified (nothing installed), needs `Activity` and the other React 19 APIs the app uses, and needs its own ADR with the owner.
 - The home screen is named in two places, the plugin's `HOME_SCREEN` pattern and the gate's `HOME_SCREEN` bucket. If the route at `/` changes, both change; the build fails if the module is gone.
 
@@ -77,6 +77,6 @@ Context7-verified (Lighthouse `docs/throttling.md`, read 2026-12-15): request-le
 
 - `e2e/web-vitals-lab.e2e.ts` (throttled test) and `scripts/smoke/vitals-lab.test.ts`: the tripwire, the CLS check, the preset and the threshold arithmetic.
 - `scripts/build/route-table-preload.test.ts`: the home screen's chunks and stylesheets are preloaded; a missing home screen fails the build.
-- `scripts/gates/bundle-budget.test.ts`: the home screen's preloads stay in their screen bucket; any other preload fails closed.
+- `scripts/gates/bundle-budget.test.ts`: the home screen preload limit is pinned. The home screen's scripts and stylesheets count in that bucket and in their screen bucket, and a font preload is not listed. A module or style preload of any other screen fails closed.
 - `apps/web/src/AppRoutes.firstscreen.test.tsx`: a first screen whose chunk is in never shows its pending status (on a185df4 it does).
 - `e2e/route-table-preload.e2e.ts`: the built HTML preloads the home screen, and Chromium requests it before the entry has downloaded.

@@ -7,7 +7,7 @@
  *
  * planning#244 (ADR-0036): the home screen, the route at `/`, is preloaded the same way, its chunks as module preloads
  * and its stylesheets as style preloads, so the first screen arrives in the entry's request wave instead of one wave
- * after the entry has run. Its bytes count in its own screen bucket, as before.
+ * after the entry has run. Its bytes count in the "Home screen preload" first-visit bucket and in its screen bucket.
  */
 
 /** The route table module, as Rolldown names a chunk's facade module (an absolute path, either slash). */

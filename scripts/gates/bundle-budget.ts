@@ -23,11 +23,19 @@ export const FIRST_VISIT_CSS_BUDGET = { raw: 20_000, gzip: 6_000 } as const;
  * first-visit JS limit. Measured 5,948 / 2,802; it fits, so the limit is kept (ADR-0035). Each new
  * route grows it (about 150 to 500 raw bytes: its entry in the table and its screen's preload list).
  *
- * planning#244 (ADR-0036): the HTML also preloads the home screen's closure (`HOME_SCREEN`). Those files are not in
- * this bucket: they are counted, as before, in the home screen's own bucket, under the per-screen limit, which already
- * bounds a screen on the LCP path of its own link. A preload outside both fails closed (`PRELOAD_OUTSIDE`).
+ * planning#244 (ADR-0036): the home screen's preloads have their own first-visit bucket, `HOME_PRELOAD_LIMIT`.
  */
 export const FIRST_VISIT_PRELOAD_LIMIT = { raw: 6_200, gzip: 3_000 } as const;
+
+/**
+ * The home screen preload (planning#244, ADR-0036): the files `index.html` preloads, as `modulepreload` or as
+ * `preload` of a script or stylesheet, that belong to the home screen (`HOME_SCREEN`) and not to the route table. They
+ * download on every first visit, a deep link to another screen included, so they have a first-visit bucket of their
+ * own; they also still count in the home screen's lazy bucket. A preload of neither fails closed (`PRELOAD_OUTSIDE`).
+ * Its performance reason is ADR-0036's measured LCP gain. Limit: measured 79,764 / 26,727 at the ADR-0036 head plus 15 percent, rounded up to
+ * the next hundred.
+ */
+export const HOME_PRELOAD_LIMIT = { raw: 91_800, gzip: 30_800 } as const;
 
 /** Printed once after any limit failure (ADR-0035): the fix is fewer bytes, not a higher limit. */
 export const CUT_BYTES_FIRST =
@@ -277,14 +285,20 @@ export function firstVisitFiles(manifest: Manifest): ReadonlySet<string> | null 
 }
 
 /**
- * The files `index.html` links as `<link rel="modulepreload">`, by path relative to the build root. The route table
- * preload (planning#207, `scripts/build/route-table-preload.ts`) puts its chunks there; Vite's own links for the
- * entry's static imports are there too when it writes them.
+ * The files `index.html` preloads, by path relative to the build root: every `<link rel="modulepreload">`, and every
+ * `<link rel="preload">` of a script or a stylesheet (planning#244). The route table preload (planning#207,
+ * `scripts/build/route-table-preload.ts`) puts its chunks and the home screen's chunks and stylesheets there; Vite's own
+ * links for the entry's static imports are there too when it writes them. A font preload is not a JS or CSS file and is
+ * not listed.
  */
 export function htmlPreloads(indexHtml: string | null): string[] {
   const links = indexHtml?.match(/<link\b[^>]*>/gu) ?? [];
   return links
-    .filter((link) => /\brel="modulepreload"/u.test(link))
+    .filter(
+      (link) =>
+        /\brel="modulepreload"/u.test(link) ||
+        (/\brel="preload"/u.test(link) && /\bas="(?:script|style)"/u.test(link)),
+    )
     .map((link) => /\bhref="\/([^"]+)"/u.exec(link)?.[1] ?? "")
     .filter((file) => file !== "");
 }
@@ -485,6 +499,12 @@ export function evaluateBundle(
   if (preload.raw > FIRST_VISIT_PRELOAD_LIMIT.raw || preload.gzip > FIRST_VISIT_PRELOAD_LIMIT.gzip)
     problems.push(
       `First-visit preload limit exceeded: ${FIRST_VISIT_PRELOAD_LIMIT.raw} raw / ${FIRST_VISIT_PRELOAD_LIMIT.gzip} gzip bytes`,
+    );
+  const home = total(assets.filter((asset) => preloaded.has(asset.path) && !table.has(asset.path)));
+  lines.push(bucketLine("Home screen preload", "limit", home, HOME_PRELOAD_LIMIT));
+  if (home.raw > HOME_PRELOAD_LIMIT.raw || home.gzip > HOME_PRELOAD_LIMIT.gzip)
+    problems.push(
+      `Home screen preload limit exceeded: ${HOME_PRELOAD_LIMIT.raw} raw / ${HOME_PRELOAD_LIMIT.gzip} gzip bytes`,
     );
   const usedBy = (name: string) =>
     total(sorted.filter((asset) => buckets.get(asset.path)?.has(name) === true));
