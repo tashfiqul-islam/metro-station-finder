@@ -388,7 +388,9 @@ test.describe("the list and the keys (METRO-163)", () => {
     expect((await stub.calls()).routes).toHaveLength(1);
     expect(await snap(page)).toBe("half");
     await expect(placeSearch(page)).toHaveValue("Uttara Area");
-    await expect(page.locator("svg.map .map__me")).toHaveCount(0);
+    // No user pin in either map: the schematic svg or, once Google is shown, the marks in its pane (planning#197).
+    await expect(page.locator(".line-map .map__me")).toHaveCount(0);
+    await expect(page.locator(".line-map .map__pin--hl")).toHaveCount(1);
     // The place used the production footnote, not a sample marker.
     await expect(page.getByText(/^Fares as of: DTCA notice dated/u)).toBeVisible();
   });
