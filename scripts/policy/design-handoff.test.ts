@@ -1,12 +1,5 @@
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { HEAD_SCRIPTS } from "../gates/bundle-budget.ts";
@@ -51,12 +44,14 @@ test("the formatter skips handoff files that it would otherwise reformat", () =>
   expect(skipped.output).toContain("excluded by ignore rules");
 
   // Control: the same bytes outside the folder are rejected, so the skip above is the ignore at work.
-  mkdirSync(".local", { recursive: true });
-  const directory = mkdtempSync(join(".local", "handoff-control-"));
+  // The OS temp directory, not `.local/`: editors scanning the workspace make removal fail with EBUSY (planning#228).
+  const directory = mkdtempSync(join(tmpdir(), "handoff-control-"));
   try {
     const copy = join(directory, "index.html");
     writeFileSync(copy, readFileSync(`${FOLDER}/index.html`));
-    const control = oxfmtCheck(copy);
+    // The copy is outside the repository, so name the repository config explicitly: oxfmt looks for it from
+    // the formatted file's directory (https://oxc.rs/docs/guide/usage/formatter/config.html).
+    const control = oxfmtCheck("-c", ".oxfmtrc.json", copy);
     expect(control.code).toBe(1);
     expect(control.output).toContain("Format issues");
   } finally {

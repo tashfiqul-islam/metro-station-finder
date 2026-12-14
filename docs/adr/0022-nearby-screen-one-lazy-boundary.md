@@ -4,6 +4,15 @@
 - Date: 2026-11-09
 - Ticket and specification: METRO-112 (Plane), parent METRO-109; the ticket description and the owner decisions of 2026-11-09 are the contract.
 
+## Current decision (2026-12-14)
+
+Recorded by planning#227. This section restates the decision as the dated amendments below (METRO-117 and planning#177) leave it, in one place. It changes no decision; the accepted text and every amendment are left as written, and where they differ the later dated note wins.
+
+- The Nearby screen (the nearest-station page and the station picker) loads through one lazy boundary; the shell stays in the entry. The screen loads as a route of the route table ([ADR-0029](0029-bundle-budget-model-v2.md#current-decision-2026-12-14)).
+- The map is not in the boundary. The shell owns one lazily loaded map layer (`shell/map/`, with `MapBoundary`) that stays mounted across routes; the screen hands it plain data with `useMapOverlay`, and the map draws even when the screen's chunk fails. The Maps provider sits above the screens and fetches the adapter chunk on the first request ([ADR-0030](0030-persistent-map-layer-and-app-maps-provider.md)).
+- The picker in `features/station-picker/`, composed by `features/nearby/Nearby.tsx`, is the WAI-ARIA combobox described in the Decision: keys, the polite `output`, the "Browse all" button outside the live region, matching, the sheet rules and the position-free pick result stand as written.
+- Icons come from the per-icon modules in `icons/shapes/`, imported by the lazy chunk that draws them (METRO-117). The "Sample data" tag never ships.
+
 > Amendment 2026-11-11 (METRO-117, decision unchanged): `picker-icons.ts`, `location-icons.ts` and `control-icons.ts` (and their drift tests) are gone; each icon is its own module in `icons/shapes/`, so a lazy chunk imports its icons without pulling an entry export, and "importing from `icon-data.ts`" is no longer a thing (that file is deleted). `common.css`, `nearby.css` and `route.css` are split by component; the `.tag--sample` rule stays removed.
 
 > Amendment 2026-12-13 (planning#177, [ADR-0030](0030-persistent-map-layer-and-app-maps-provider.md)). Supersedes "the Maps adapter" and "the schematic line map" in the list of what the boundary loads, "`AppRoutes` holds the map element in state and passes `setMap` to the lazy screen as its only prop; the screen calls it from an effect (the line map, with the picked station highlighted) and clears it on unmount", and "when the screen's chunk fails to load, no map frame is drawn". The boundary now loads the page and the station picker; the shell owns one lazily loaded map layer (`shell/map/`, with `MapBoundary`) that stays mounted across routes, the screen hands it plain data with `useMapOverlay`, and the map draws even when the screen's chunk fails. The Maps provider sits above the screens and fetches the adapter chunk on the first request. The rest of this record stands.
