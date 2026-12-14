@@ -6,6 +6,7 @@ import {
   dispositionsFailure,
   headingLevels,
   readReviewerValue,
+  reviewerHeadings,
   reviewTier,
   verdictFailure,
 } from "./reviewer-record.ts";
@@ -259,6 +260,45 @@ export function postReview(
   return url;
 }
 
+/** The Reviewer record of a body: its Reviewer section's text up to a trailing attribution line, or "". */
+function reviewerRecord(body: string): string {
+  const lines = readReviewerValue(body).split("\n");
+  const end = lines.findIndex((line) => ATTRIBUTION.test(line));
+  return lines
+    .slice(0, end === -1 ? lines.length : end)
+    .join("\n")
+    .trim();
+}
+
+/**
+ * planning#248: replaces the body of an open pull request with `body` but keeps the Reviewer record the current
+ * body holds, so an edit from a stale copy cannot put `Reviewer pending` back over a posted record. `body` must
+ * have one Reviewer or Reviewer pending section, and never a record of its own: only `review:post` writes it.
+ */
+export function editBody(gh: Gh, number: number, body: string): string {
+  if (!PR_NUMBER.test(String(number))) throw new PostReviewError("Invalid pull request number.");
+  if (body.trim() === "") throw new PostReviewError("The new body is empty.");
+  if (reviewerHeadings(body).total !== 1)
+    throw new PostReviewError("The new body must have exactly one Reviewer pending section.");
+  const own = reviewerRecord(body);
+  const pull = readPull(gh, number);
+  const record = reviewerRecord(pull.body);
+  if (own !== "" && own !== record)
+    throw new PostReviewError(
+      "The new body has its own Reviewer record; only `bun run review:post` writes it. Use a Reviewer pending section.",
+    );
+  const next = record === "" ? body : rewriteReviewerSection(body, record);
+  let updated: unknown;
+  try {
+    updated = send(gh, "PATCH", `repos/${pull.repo}/pulls/${number}`, { body: next });
+  } catch {
+    throw new PostReviewError("The body update failed.");
+  }
+  if (!isRecord(updated) || updated["body"] !== next)
+    throw new PostReviewError("The body update is not confirmed.");
+  return record === "" ? "no Reviewer record yet" : "the Reviewer record kept";
+}
+
 export interface Deps {
   readonly gh: Gh;
   readonly readFile: (path: string, encoding: "utf8") => string;
@@ -299,7 +339,32 @@ export function postReviewMain(argv: readonly string[], deps: Deps): number {
   }
 }
 
-const REAL: Deps = {
+/** CLI body of `bun run pr:body <pr number> <body file>` (planning#248). Returns the exit code. */
+export function editBodyMain(argv: readonly string[], deps: Deps): number {
+  try {
+    const [number, file, ...extra] = argv;
+    if (number === undefined || file === undefined || extra.length > 0)
+      throw new PostReviewError("Usage: bun run pr:body <pr number> <body file>");
+    if (!PR_NUMBER.test(number)) throw new PostReviewError("Invalid pull request number.");
+    let body: string;
+    try {
+      body = deps.readFile(file, "utf8");
+    } catch {
+      throw new PostReviewError("The body file cannot be read.");
+    }
+    deps.log(
+      `Updated the body of pull request ${number}: ${editBody(deps.gh, Number(number), body)}.`,
+    );
+    return 0;
+  } catch (error) {
+    deps.error(
+      error instanceof PostReviewError ? error.message : "Editing the body failed unexpectedly.",
+    );
+    return 1;
+  }
+}
+
+export const REAL: Deps = {
   gh: realGh,
   readFile: readFileSync,
   log: console.log,

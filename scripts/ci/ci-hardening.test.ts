@@ -8,6 +8,7 @@ import {
   CHECKOUT_CREDENTIAL_ALLOWLIST,
   CHECKS_WRITE_ALLOWLIST,
   checkoutCredentialViolations,
+  checkRunFinishViolations,
   checksWriteViolations,
   concurrencyViolations,
   credentialedCacheViolations,
@@ -530,6 +531,59 @@ test("planning#211 a uses step, a checkout, a non-gh step or a reusable workflow
       }),
     ).toEqual([`reviewer-record.yml/${id}: has no steps`]);
   }
+});
+
+/** checkRunFinishViolations after one change to reviewer-record.yml's finish job. */
+function finishMutated(
+  change: (finish: Record<string, unknown>, step: Record<string, unknown>) => void,
+) {
+  const copy = structuredClone(real);
+  const target = copy.find((workflow) => workflow.file === "reviewer-record.yml");
+  const finish = target?.jobs["finish"];
+  const steps = finish?.["steps"];
+  if (finish === undefined || !Array.isArray(steps) || !isRecord(steps[0]))
+    throw new Error("No finish step");
+  change(finish, steps[0]);
+  return checkRunFinishViolations(copy);
+}
+
+test("planning#248 the job that creates a check run has a finisher that completes that run on every path", () => {
+  expect(checkRunFinishViolations(real)).toEqual([]);
+  expect(
+    finishMutated((finish) => {
+      finish["if"] = "${{ needs.start.result == 'success' }}";
+    }),
+  ).toEqual([
+    "reviewer-record.yml/finish: must run if: ${{ always() && needs.start.result == 'success' }}",
+  ]);
+  // The planning#248 cause: a pending decision exited before the PATCH and left the check run in progress.
+  expect(
+    finishMutated((_, step) => {
+      step["run"] = `if [ "$DECISION" = pending ]; then exit 0; fi\n${String(step["run"])}`;
+    }),
+  ).toEqual(["reviewer-record.yml/finish: must not exit before it completes the check run"]);
+  expect(
+    finishMutated((_, step) => {
+      step["env"] = {
+        ...(isRecord(step["env"]) ? step["env"] : {}),
+        CHECK_RUN_ID: "${{ env.LATEST }}",
+      };
+    }),
+  ).toEqual([
+    "reviewer-record.yml/finish: must have one step with CHECK_RUN_ID from needs.start.outputs.id",
+  ]);
+  expect(
+    finishMutated((_, step) => {
+      step["run"] = String(step["run"]).replace("-f status=completed", "-f status=in_progress");
+    }),
+  ).toEqual([
+    "reviewer-record.yml/finish: must PATCH check-runs/$CHECK_RUN_ID with status=completed",
+  ]);
+  expect(
+    finishMutated((finish) => {
+      finish["needs"] = ["evaluate"];
+    }),
+  ).toEqual(["reviewer-record.yml/start: no job completes the check run it creates"]);
 });
 
 /** Policy violations after replacing the run text of the start job's only step. */

@@ -20,6 +20,7 @@
     "format": "node scripts/gates/format.ts --write",
     "format:check": "node scripts/gates/format.ts --check",
     "lint": "oxlint --deny-warnings apps packages scripts e2e playwright.config.ts vitest.config.ts vitest.shared.ts .dependency-cruiser.mts",
+    "pr:body": "node scripts/ci/edit-body.ts",
     "review:post": "node scripts/ci/post-review.ts",
     "scan": "bun run scan:dependencies && bun run scan:secrets",
     "imports:check": "bun run imports -- apps packages scripts e2e playwright.config.ts vitest.config.ts vitest.shared.ts",
