@@ -54,6 +54,12 @@ async function countGeolocation(page: Page): Promise<() => Promise<number>> {
 async function open(page: Page, path = "/line"): Promise<MapsStub> {
   const stub = await installMapsStub(page);
   await page.goto(path);
+  // planning#249: the screen is a lazy chunk (ADR-0020) and `load` does not wait for it. Under CI load the local
+  // Worker took over 5 s to answer it while the page correctly showed its "Loading" status, so wait for that status
+  // to end (the main region and its pending box are drawn by the entry, so this never passes before they exist).
+  const main = page.getByRole("main");
+  await expect(main).toBeVisible();
+  await main.getByText("Loading", { exact: true }).waitFor({ state: "detached" });
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   // The trigger chunk is in: the cluster has its search button.
   await expect(trigger(page)).toBeVisible();
