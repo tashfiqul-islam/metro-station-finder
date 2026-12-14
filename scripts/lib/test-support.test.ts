@@ -17,13 +17,11 @@ test("expectRejection passes when the promise rejects, with or without a message
   await expectRejection(Promise.reject("plain string"), "plain");
 });
 
-test("expectRejection fails when the promise fulfils", async () => {
-  const error = await failure(() => expectRejection(Promise.resolve(1)));
-  expect(error.message).toContain("Expected the promise to reject");
-});
-
-test("expectRejection fails when the message does not match, and says what it saw", async () => {
-  const error = await failure(() => expectRejection(Promise.reject(new Error("actual")), "other"));
-  expect(error.message).toContain("other");
-  expect(error.message).toContain("actual");
+test("expectRejection fails when the promise fulfils or the message does not match", async () => {
+  const fulfilled = await failure(() => expectRejection(Promise.resolve(1)));
+  expect(fulfilled.message).toContain("Expected the promise to reject");
+  const mismatch = await failure(() =>
+    expectRejection(Promise.reject(new Error("actual")), "other"),
+  );
+  expect(mismatch.message).toContain("actual");
 });

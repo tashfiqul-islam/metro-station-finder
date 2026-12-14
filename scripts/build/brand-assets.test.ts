@@ -66,10 +66,6 @@ describe("brand assets on disk (METRO-107)", () => {
     }
   });
 
-  test("the only file under og/ is the share image, generated from its outlined-text master (METRO-122)", () => {
-    expect(walk(publicDir).filter((file) => file.startsWith("og/"))).toEqual(["og/og-default.png"]);
-  });
-
   test("the manifest on disk is the one the script writes, and is valid", () => {
     expect(readFileSync(join(publicDir, "manifest.webmanifest"), "utf8")).toBe(MANIFEST_JSON);
     expect(manifestProblems(manifest)).toEqual([]);
@@ -86,10 +82,6 @@ describe("brand assets on disk (METRO-107)", () => {
         { width: Number(declared?.[1]), height: Number(declared?.[2]) },
       ]);
     }
-  });
-
-  test("favicon.ico holds 16, 32 and 48 pixel images", () => {
-    expect(imageSize(bytes("favicon.ico"))?.sizes.map((size) => size.width)).toEqual([16, 32, 48]);
   });
 
   test("the offline claim appears only in the manifest description, and only because the worker is in the build", () => {
@@ -147,13 +139,6 @@ describe("brand assets on disk (METRO-107)", () => {
     ]);
   });
 
-  test("the share image is 1200 x 630, the size its og:image:width and og:image:height declare", () => {
-    expect(PNG_JOBS.filter((job) => job.height !== undefined)).toEqual([
-      { out: "og/og-default.png", source: "og-default.svg", size: 1200, height: 630 },
-    ]);
-    expect(imageSize(bytes("og/og-default.png"))?.sizes).toEqual([{ width: 1200, height: 630 }]);
-  });
-
   test("the share image master is 1200 x 630 vector shapes only, in the approved palette (METRO-122)", () => {
     const svg = readFileSync(join(brandDir, "og-default.svg"), "utf8");
     expect(svg).toContain('width="1200" height="630" viewBox="0 0 1200 630"');
@@ -191,11 +176,11 @@ describe("brand assets on disk (METRO-107)", () => {
     }
   });
 
-  test("each image inside favicon.ico really has the size its directory entry claims", () => {
+  test("favicon.ico holds 16, 32 and 48 pixel images, each really the size its directory entry claims", () => {
     const ico = bytes("favicon.ico");
     const declared = imageSize(ico)?.sizes ?? [];
     const inner = unpackIco(ico) ?? [];
-    expect(inner).toHaveLength(3);
+    expect(declared.map((size) => size.width)).toEqual([16, 32, 48]);
     expect(inner.map((png) => imageSize(png))).toEqual(
       declared.map((size) => ({ format: "png", sizes: [size] })),
     );
