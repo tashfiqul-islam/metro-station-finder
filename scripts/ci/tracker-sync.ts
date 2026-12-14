@@ -9,13 +9,14 @@ import { isRecord } from "../lib/guards.ts";
  * - a ticket branch created (`create` event, planning#202): In Progress, only from Backlog or Ready;
  * - opened, reopened or ready for review (not a draft): In Review;
  * - merged: Done, and the issue is closed as completed;
+ * - merged with a `Closes ticket: no` line (a partial step, planning#252): In Progress, and the issue stays open;
  * - closed without merging: back to In Progress, only when it was In Review.
  *
  * A Done or Cancelled ticket is never moved back. The ticket comes from the PR body's `Ticket ID:` line or the
  * branch name `ticket/metro-N-...`; when they disagree nothing is written and the job fails. No reference is not
  * an error: the job notes it and writes nothing.
  *
- * The event payload is untrusted: the body is only matched by bounded patterns, never echoed. The token is a
+ * The event payload is untrusted: the body is only matched by bounded, line-anchored patterns, never echoed. The token is a
  * GitHub App installation token limited to the planning repository; it is only ever a request header. Every
  * message is fixed text plus numbers, so neither the body nor an API response can reach the log.
  */
@@ -29,6 +30,9 @@ const API = "https://api.github.com";
 /** The only accepted body line: `- Ticket ID: metro-station-finder/planning#N`, optional list marker. */
 const TICKET_LINE =
   /^[ \t]{0,3}(?:[-*][ \t]+)?Ticket ID:[ \t]*metro-station-finder\/planning#([1-9]\d{0,5})[ \t]*$/gmu;
+/** Any line starting like `- Closes ticket:`; the rest of the line must then be exactly `yes` or `no`. */
+const CLOSES_LINE = /^[ \t]{0,3}(?:[-*][ \t]+)?Closes ticket:(.*)$/gmu;
+const CLOSES_VALUE = /^[ \t]*(yes|no)[ \t]*$/u;
 const BRANCH = /^ticket\/metro-([1-9]\d{0,5})-[a-z0-9][a-z0-9-]{0,80}$/u;
 /** GitHub caps a body at 65,536 characters; anything longer is not scanned. */
 const MAX_BODY = 65_536;
@@ -90,6 +94,23 @@ export function findTicket(body: string, branch: string): TicketRef {
   if (found.size > 1) return { kind: "conflict" };
   const [number] = found;
   return number === undefined ? { kind: "none" } : { kind: "ticket", number };
+}
+
+/**
+ * Whether merging closes the ticket (planning#252): false only for a `Closes ticket: no` line, true without one.
+ * A line with any other value, or lines that disagree, fail: a typo must not close a ticket that should stay open.
+ */
+export function closesTicket(body: string): boolean {
+  const values = new Set<string>();
+  if (body.length <= MAX_BODY)
+    for (const match of body.matchAll(CLOSES_LINE)) {
+      const value = CLOSES_VALUE.exec(match[1] ?? "")?.[1];
+      if (value === undefined)
+        throw new SyncError("The Closes ticket line must say exactly yes or no; nothing changed.");
+      values.add(value);
+    }
+  if (values.size > 1) throw new SyncError("The Closes ticket lines disagree; nothing changed.");
+  return !values.has("no");
 }
 
 /** The Status an event asks for, or undefined when the event moves nothing. */
@@ -261,15 +282,16 @@ const STARTABLE = new Set(["Backlog", "Ready"]);
 
 /** Applies one event. Returns the line to log; throws SyncError for anything that must fail the job. */
 export async function syncTicket(event: PullEvent, tracker: Tracker): Promise<string> {
-  const target = targetFor(event);
+  const asked = targetFor(event);
   const subject = event.number === 0 ? "Branch created" : `Pull request ${event.number}`;
-  if (target === undefined) return `${subject}: nothing to sync for this event.`;
+  if (asked === undefined) return `${subject}: nothing to sync for this event.`;
   const ref = findTicket(event.body, event.branch);
   if (ref.kind === "conflict")
     throw new SyncError(
       `${subject}: the Ticket ID line and the branch name name different tickets; nothing changed.`,
     );
   if (ref.kind === "none") return `${subject}: no planning ticket referenced; nothing changed.`;
+  const target = asked === "Done" && !closesTicket(event.body) ? "Step" : asked;
   const where = `planning#${ref.number}`;
   const ticket = await tracker.ticket(ref.number);
   if (ticket === null) throw new SyncError(`${where} does not exist or is not readable.`);
@@ -287,6 +309,12 @@ export async function syncTicket(event: PullEvent, tracker: Tracker): Promise<st
     if (ticket.status !== "In Review") return `${where} is not In Review; left unchanged.`;
     await tracker.setStatus(await tracker.board(), ticket.itemId, "In Progress");
     return `${where} moved to In Progress (pull request ${event.number} closed without merging).`;
+  }
+  if (target === "Step") {
+    if (!ticket.open) return `${where} is closed; left unchanged.`;
+    if (ticket.status === "In Progress") return `${where} is already In Progress; nothing changed.`;
+    await tracker.setStatus(await tracker.board(), ticket.itemId, "In Progress");
+    return `${where} moved to In Progress (pull request ${event.number} merged as a partial step; left open).`;
   }
   if (target === "Done" && ticket.status === "Cancelled")
     return `${where} is Cancelled; left unchanged.`;
