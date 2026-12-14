@@ -3,6 +3,7 @@ import { isRecord } from "../lib/guards";
 import {
   buildComment,
   postReview,
+  reportShapeFailure,
   PostReviewError,
   postReviewMain,
   realGh,
@@ -23,6 +24,8 @@ const PENDING = `## Ticket\n\n- Ticket ID: metro-station-finder/planning#202\n\n
 interface Fake {
   body: string;
   head: string;
+  /** Changed paths `gh pr view` lists; product code (Tier C) unless set. */
+  files?: readonly string[];
   /** Head returned by the reads after the comment is posted. */
   headAfterComment?: string;
 }
@@ -45,10 +48,11 @@ function fakeGh(fake: Fake) {
   const gh: Gh = (args, input) => {
     const key = args.join(" ");
     calls.push(key);
-    if (key === "pr view 7 --json body,headRefOid,state,url") {
+    if (key === "pr view 7 --json body,files,headRefOid,state,url") {
       const head =
         posted && fake.headAfterComment !== undefined ? fake.headAfterComment : fake.head;
-      return JSON.stringify({ body: fake.body, headRefOid: head, state: "OPEN", url: URL });
+      const files = (fake.files ?? ["apps/api/src/app.ts"]).map((path) => ({ path }));
+      return JSON.stringify({ body: fake.body, files, headRefOid: head, state: "OPEN", url: URL });
     }
     if (key === "api --method POST repos/o/r/issues/7/comments --input -") {
       posted = true;
@@ -103,12 +107,47 @@ test("planning#202 AC1 posts the report with the head line, links it from the Re
   expect(result.ok).toBe(true);
 });
 
-test("planning#202 a report without dispositions gets a placeholder section, one with them does not", () => {
-  expect(buildComment("## Findings\n\nnone\n", HEAD)).toContain("## Dispositions");
-  expect(buildComment("### Dispositions\n\nfixed\n", HEAD)).not.toContain("Pending");
-  expect(buildComment("## Findings\n\nnone\n", HEAD).endsWith(`Reviewed-head: ${HEAD}\n`)).toBe(
-    true,
+test("planning#226 the comment is the report and the head line, with no placeholder section", () => {
+  expect(buildComment("## Findings\n\nnone\n", HEAD)).toBe(
+    `## Findings\n\nnone\n\nReviewed-head: ${HEAD}\n`,
   );
+});
+
+test("planning#226 a Tier C report without real dispositions is refused before anything is posted", () => {
+  for (const report of [
+    "## Findings\n\nnone\n",
+    "## Findings\n\nnone\n\n## Dispositions\n\n",
+    "## Dispositions\n\nPending: record one disposition per finding.\n",
+    "## Dispositions\n\n<!-- fixed -->\n",
+    "## Dispositions\n\nTBD\n",
+    "Verdict: approve\n",
+  ]) {
+    const { gh, calls, writes } = fakeGh({ body: PENDING, head: HEAD });
+    expect(() => postReview(gh, 7, HEAD, report, AGENT), report).toThrow("Tier C");
+    expect(writes).toEqual([]);
+    expect(calls).toEqual(["pr view 7 --json body,files,headRefOid,state,url"]);
+  }
+});
+
+test("planning#226 a Tier B report may carry a Verdict: approve line instead of dispositions", () => {
+  const tierB = ["e2e/fare.e2e.ts"];
+  const fake: Fake = { body: PENDING, head: HEAD, files: tierB };
+  const { gh, writes } = fakeGh(fake);
+  postReview(gh, 7, HEAD, "## Findings\n\nnone\n\n**Verdict:** approve\n", AGENT);
+  expect(commentText(writes)).toContain("**Verdict:** approve");
+  expect(reportShapeFailure("Verdict: approve", tierB)).toBe("");
+  expect(reportShapeFailure("## Dispositions\n\n- fixed\n", tierB)).toBe("");
+  for (const report of [
+    "## Findings\n\nnone\n",
+    "Verdict: pending",
+    "Verdict: approve\nVerdict: no",
+  ])
+    expect(reportShapeFailure(report, tierB), report).toContain('"Verdict: approve"');
+  // A list at the gh cap may be partial, so it is treated as Tier C.
+  const many = Array.from({ length: 100 }, (_, index) => `e2e/t${index}.e2e.ts`);
+  expect(reportShapeFailure("Verdict: approve", many)).toContain("Tier C");
+  expect(reportShapeFailure("Verdict: approve", many.slice(1))).toBe("");
+  expect(reportShapeFailure("Verdict: approve", ["e2e/a.e2e.ts", "CLAUDE.md"])).toContain("Tier C");
 });
 
 test("planning#202 an existing Reviewer section is replaced too, and CRLF line endings are kept", () => {
@@ -221,6 +260,9 @@ test("planning#202 a pull request that is not open, unreadable or oddly shaped s
       url: "https://github.com/o/r/pull/8",
     }),
     JSON.stringify({ body: "x", headRefOid: "short", state: "OPEN", url: URL }),
+    JSON.stringify({ body: "x", headRefOid: HEAD, state: "OPEN", url: URL }),
+    JSON.stringify({ body: "x", files: [{ path: 1 }], headRefOid: HEAD, state: "OPEN", url: URL }),
+    JSON.stringify({ body: "x", files: [{}], headRefOid: HEAD, state: "OPEN", url: URL }),
     JSON.stringify({ body: PENDING, headRefOid: HEAD, state: "MERGED", url: URL }),
   ];
   for (const answer of answers) {

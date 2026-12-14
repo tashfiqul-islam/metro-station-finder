@@ -14,13 +14,13 @@ import {
 import {
   evaluateReviewer,
   gitChangedPaths,
-  gitDependencyOnly,
+  gitVersionBumpOnly,
   gitProcessEnv,
   isDocsOnly,
   readReviewerValue,
   reviewerRecordMain,
   reviewTier,
-  sameExceptDependencies,
+  versionBumpOnly,
   type ReviewContext,
 } from "./reviewer-record";
 
@@ -744,22 +744,19 @@ const manifest = (extra: Record<string, unknown>): string =>
 
 test("planning#226 the tier comes from the changed paths alone", () => {
   expect(reviewTier(["docs/a.md", "README.md"], noBump)).toBe("A");
-  expect(reviewTier(["CLAUDE.md"], noBump)).toBe("A");
   for (const path of [
     "e2e/fare.e2e.ts",
     "e2e/fixtures.ts",
     "apps/web/test-support/lazy.ts",
     "apps/web/src/features/fare/fare.test.tsx",
     "packages/core/src/geo/distance.test.ts",
-    "scripts/build/image-size.ts",
-    "scripts/build/image-size.test.ts",
-    "scripts/smoke/smoke-port.ts",
-    "scripts/lib/test-support.ts",
-    "bun.lock",
   ])
     expect(reviewTier([path], noBump), path).toBe("B");
   expect(reviewTier(["e2e/fare.e2e.ts", "docs/a.md"], noBump)).toBe("B");
   for (const path of [
+    "CLAUDE.md",
+    "AGENTS.md",
+    "docs/agents/AGENTS.md",
     "apps/api/src/app.ts",
     "packages/contracts/src/index.ts",
     "packages/core/src/stations/dataset.ts",
@@ -768,41 +765,46 @@ test("planning#226 the tier comes from the changed paths alone", () => {
     ".claude/agents/independent-reviewer.md",
     "scripts/gates/links.ts",
     "scripts/gates/links.test.ts",
-    "scripts/gates/coverage-scope.ts",
     "scripts/policy/hooks.test.ts",
-    "scripts/policy/vitest-coverage.test.ts",
+    "scripts/lib/test-support.ts",
+    "scripts/lib/test-support.test.ts",
+    "scripts/build/image-size.ts",
+    "scripts/build/image-size.test.ts",
+    "scripts/smoke/smoke-port.ts",
     "scripts/windows/verify-metro-preparation.ps1",
     "scripts/README.md",
-    "scripts/tsconfig.json",
     "scripts/x.ts",
+    "scripts/ci/reviewer-record.ts",
+    "scripts/release/production.ts",
     "vitest.config.ts",
-    "vitest.shared.ts",
     ".dependency-cruiser.mts",
     ".oxlintrc.json",
     "knip.json",
     "tsconfig.base.json",
+    "tsconfig.test.json",
     "hk.pkl",
-    "scripts/ci/reviewer-record.ts",
-    "scripts/ci/workflows.test.ts",
-    "scripts/release/production.ts",
-    "scripts/gates/secrets.ts",
-    "scripts/gates/secrets-index.test.ts",
-    "scripts/gates/google-containment.ts",
-    "scripts/gates/fixture-coordinates.ts",
-    "scripts/build/maps-key.ts",
-    "scripts/lib/git-env.ts",
     "mise.toml",
     "mise.lock",
+    "bun.lock",
     "package.json",
-    "tsconfig.test.json",
-    "scripts/../apps/api/src/app.ts",
-    "scripts\\..\\x.ts",
+    "e2e/../apps/api/src/app.ts",
+    "apps/web/../../scripts/gates/x.test.ts",
+    "e2e/a\\b.ts",
+    "docs/a\\b.md",
   ])
     expect(reviewTier([path], noBump), path).toBe("C");
   expect(reviewTier([], noBump)).toBe("C");
-  // A manifest is Tier B only when it differs in its dependency fields alone.
+});
+
+test("planning#226 a dependency bump is Tier B only as bun.lock with a qualifying package.json", () => {
   expect(reviewTier(["apps/web/package.json", "bun.lock"], webBump)).toBe("B");
+  expect(reviewTier(["apps/web/package.json", "bun.lock", "e2e/a.e2e.ts"], webBump)).toBe("B");
+  expect(reviewTier(["bun.lock"], webBump)).toBe("C");
+  expect(reviewTier(["apps/web/package.json"], webBump)).toBe("C");
   expect(reviewTier(["apps/api/package.json", "bun.lock"], webBump)).toBe("C");
+  expect(reviewTier(["apps/web/package.json", "apps/api/package.json", "bun.lock"], webBump)).toBe(
+    "C",
+  );
 });
 
 test("planning#226 one Tier C path makes a mixed change Tier C", () => {
@@ -813,28 +815,53 @@ test("planning#226 one Tier C path makes a mixed change Tier C", () => {
     ".claude/settings.json",
     "scripts/gates/links.ts",
     "scripts/policy/coverage.test.ts",
+    "scripts/lib/guards.ts",
   ])
-    expect(reviewTier(["e2e/fare.e2e.ts", "bun.lock", extra], noBump), extra).toBe("C");
+    expect(reviewTier(["e2e/fare.e2e.ts", "docs/a.md", extra], noBump), extra).toBe("C");
 });
 
-test("planning#226 only the dependency fields of a manifest may change for a dependency bump", () => {
-  expect(sameExceptDependencies(manifest({}), manifest({ devDependencies: { a: "1.0.1" } }))).toBe(
-    true,
-  );
-  expect(
-    sameExceptDependencies(
-      manifest({}),
-      manifest({ dependencies: { b: "2" }, overrides: { c: "3" } }),
-    ),
-  ).toBe(true);
+test("planning#226 a manifest bump changes only dependency versions, to plain semver", () => {
+  const bumped = (devDependencies: Record<string, unknown>) =>
+    versionBumpOnly(manifest({}), manifest({ devDependencies }));
+  for (const version of ["1.0.1", "^1.2.3", "~2.0.0", "3.0.0-beta.1"])
+    expect(bumped({ a: version }), version).toBe(true);
+  for (const version of [
+    "file:../a",
+    "link:a",
+    "github:o/r",
+    "git+https://example.com/a.git",
+    "https://example.com/a.tgz",
+    "workspace:*",
+    "latest",
+    ">=1.0.0",
+    "1.0",
+    1,
+  ])
+    expect(bumped({ a: version }), String(version)).toBe(false);
+  expect(bumped({ a: "1.0.0", b: "1.0.0" })).toBe(false);
+  expect(bumped({ b: "1.0.0" })).toBe(false);
+  expect(bumped({})).toBe(false);
+  expect(versionBumpOnly(manifest({}), manifest({}))).toBe(true);
+  // An unchanged non-semver specifier is not a change.
+  const workspace = manifest({ dependencies: { w: "workspace:*" } });
+  expect(versionBumpOnly(workspace, workspace)).toBe(true);
   for (const after of [
     manifest({ scripts: { check: "true" } }),
     manifest({ trustedDependencies: ["a"] }),
     manifest({ packageManager: "bun@9" }),
+    manifest({ overrides: { c: "3.0.0" } }),
+    manifest({ dependencies: { b: "2.0.0" } }),
+    manifest({ dependencies: [] }),
   ])
-    expect(sameExceptDependencies(manifest({}), after), after).toBe(false);
-  expect(sameExceptDependencies("{", "{")).toBe(false);
-  expect(sameExceptDependencies("[]", "[]")).toBe(false);
+    expect(versionBumpOnly(manifest({}), after), after).toBe(false);
+  expect(
+    versionBumpOnly(
+      manifest({ overrides: { c: "1.0.0" } }),
+      manifest({ overrides: { c: "2.0.0" } }),
+    ),
+  ).toBe(false);
+  expect(versionBumpOnly("{", "{")).toBe(false);
+  expect(versionBumpOnly("[]", "[]")).toBe(false);
 });
 
 test("planning#226 git compares a manifest at the merge base and the head; a missing side is not a bump", async () => {
@@ -861,10 +888,10 @@ test("planning#226 git compares a manifest at the merge base and the head; a mis
     await write({ name: "x", scripts: { check: "true" }, devDependencies: { a: "1.0.1" } });
     git("commit", "-q", "-am", "scripts");
     const scripts = git("rev-parse", "HEAD");
-    expect(gitDependencyOnly(base, bump, "package.json", dir)).toBe(true);
-    expect(gitDependencyOnly(base, scripts, "package.json", dir)).toBe(false);
-    expect(gitDependencyOnly(base, bump, "apps/web/package.json", dir)).toBe(false);
-    expect(gitDependencyOnly(hex("9"), bump, "package.json", dir)).toBe(false);
+    expect(gitVersionBumpOnly(base, bump, "package.json", dir)).toBe(true);
+    expect(gitVersionBumpOnly(base, scripts, "package.json", dir)).toBe(false);
+    expect(gitVersionBumpOnly(base, bump, "apps/web/package.json", dir)).toBe(false);
+    expect(gitVersionBumpOnly(hex("9"), bump, "package.json", dir)).toBe(false);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -877,6 +904,10 @@ test("planning#226 a Tier B record needs a Verdict: approve line, bound to the h
     `Verdict: approve\nReviewed-head: ${HEAD}`,
     `Short pass.\r\nVerdict: approve\r\nReviewed-head: ${HEAD}\r\n`,
     `${DISPOSITIONS}Verdict: approve\nReviewed-head: ${HEAD}`,
+    `**Verdict:** approve\nReviewed-head: ${HEAD}`,
+    `**Verdict: approve**\nReviewed-head: ${HEAD}`,
+    `  Verdict: approve\nReviewed-head: ${HEAD}`,
+    `\t**Verdict:** approve\nReviewed-head: ${HEAD}`,
   ]) {
     const { result } = await decide(body(valid), tierB, rawRecord(text));
     expect(result.ok, text).toBe(true);
@@ -890,6 +921,9 @@ test("planning#226 a Tier B record needs a Verdict: approve line, bound to the h
     [`Verdict: changes requested\nReviewed-head: ${HEAD}`, "not exactly"],
     [`Verdict: approve\nVerdict: TBD\nReviewed-head: ${HEAD}`, "not exactly"],
     [`Verdict: approve \nReviewed-head: ${HEAD}`, "not exactly"],
+    [`**Verdict:** pending\nReviewed-head: ${HEAD}`, "not exactly"],
+    [`Verdict: approve\n  **Verdict:** changes requested\nReviewed-head: ${HEAD}`, "not exactly"],
+    [`*Verdict:* approve\nReviewed-head: ${HEAD}`, 'needs a "Verdict: approve" line'],
     ["Verdict: approve", "Reviewed-head"],
     [`Verdict: approve\nReviewed-head: ${hex("9")}`, "not a commit of this pull request"],
   ] as const) {
@@ -908,7 +942,7 @@ test("planning#226 a Tier B record needs a Verdict: approve line, bound to the h
   expect(await ok(body("none (docs only)"), tierB)).toBe(false);
 });
 
-test("planning#226 a Tier C record needs the Dispositions heading; a Tier B shape fails", async () => {
+test("planning#226 a Tier C record needs a Dispositions section with real content; a Tier B shape fails", async () => {
   const short = rawRecord(`Verdict: approve\nReviewed-head: ${HEAD}`);
   const { result } = await decide(body(valid), code, short);
   expect(result.ok).toBe(false);
@@ -919,6 +953,27 @@ test("planning#226 a Tier C record needs the Dispositions heading; a Tier B shap
   const full = await decide(body(valid), code, recordWith(`Reviewed-head: ${HEAD}`));
   expect(full.result.ok).toBe(true);
   expect(full.result.reason).toContain("Tier C");
+  for (const [section, reason] of [
+    ["## Dispositions\n\n", "not empty"],
+    ["## Dispositions\n\n<!-- fixed -->\n\n", "not empty"],
+    ["## Dispositions\n## Next\nfixed\n\n", "not empty"],
+    ["## Dispositions of findings\n\nfixed\n\n", "not empty"],
+    ["## Dispositions\n\nPending: record one disposition per finding.\n\n", "placeholder"],
+    ["### Dispositions\n\n- Minor: TBD\n\n", "placeholder"],
+    ["## Dispositions\n\nto be added\n\n", "placeholder"],
+  ] as const) {
+    const decision = await decide(body(valid), code, rawRecord(`${section}Reviewed-head: ${HEAD}`));
+    expect(decision.result.ok, section).toBe(false);
+    expect(decision.result.reason, section).toContain(reason);
+  }
+  for (const section of [
+    "## Dispositions\n\n- Minor: fixed in abc1234.\n\n",
+    "# dispositions #\nnone\n",
+  ])
+    expect(
+      await ok(body(valid), code, rawRecord(`${section}Reviewed-head: ${HEAD}`)),
+      section,
+    ).toBe(true);
 });
 
 test("planning#226 a label or body claim cannot lower the tier", async () => {

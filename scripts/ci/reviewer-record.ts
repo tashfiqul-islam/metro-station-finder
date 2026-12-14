@@ -27,10 +27,11 @@ import {
  * every scan is linear and size-bounded so a huge text cannot stall the job. Failure reasons are fixed text.
  * Any lookup error fails closed.
  *
- * Review tier (planning#226) comes from the changed paths only, never from a label or the body: Tier A (docs only)
- * needs no record; Tier B (tests, `scripts/{lib,smoke,build}` tooling without sensitive names, dependency-only manifest and lockfile changes)
- * accepts a short record with a `Verdict: approve` line; anything else is Tier C and its record needs a
- * `Dispositions` heading. Both record tiers keep the placeholder rejection and the head binding.
+ * Review tier (planning#226) comes from the changed paths only, never from a label or the body: Tier A (docs
+ * only, but not CLAUDE.md or AGENTS.md) needs no record; Tier B (tests, or `bun.lock` with `package.json` files
+ * whose dependency versions alone change) accepts a short record with a `Verdict: approve` line; anything else is
+ * Tier C and its record needs a `Dispositions` section with real content. Both keep the placeholder rejection and
+ * the head binding.
  */
 
 export interface ReviewerDecision {
@@ -49,25 +50,21 @@ const DOCS_PATH = /^(?:docs\/(?:[^/\\]+\/)*[^/\\]+\.md|[^/\\]+\.md)$/u;
 const MIN_VALUE_LENGTH = 10;
 /** Tier B test paths: e2e, the web test support, and test files of the apps and packages. */
 const TEST_PATH = /^(?:e2e\/|apps\/web\/test-support\/|(?:apps|packages)\/.+\.test\.tsx?$)/u;
-/** The only Tier B tooling under `scripts/`: gates, policy tests, CI and release code are gate policy (Tier C). */
-const TOOLING_SCRIPT = /^scripts\/(?:lib|smoke|build)\//u;
-/** Sensitive names stay Tier C even inside the tooling folders. */
-const SENSITIVE_SCRIPT =
-  /secret|token|credential|permission|deny|containment|coordinates|maps-key|git-env|git-isolation/iu;
 const MANIFEST = /^(?:(?:apps|packages)\/[\w.-]+\/)?package\.json$/u;
-/** Root agent instructions are documentation alone (Tier A) but never ride along in a Tier B change. */
-const AGENT_RULES = /^(?:CLAUDE|AGENTS)\.md$/iu;
-/** The manifest fields a Renovate dependency bump may change; any other difference is Tier C. */
+/** Agent instructions are gate policy: any change to them is Tier C. */
+const AGENT_RULES = /(?:^|\/)(?:CLAUDE|AGENTS)\.md$/iu;
+/** The manifest maps a Renovate dependency bump may change, and only in their version strings. */
 const DEPENDENCY_FIELDS = [
   "dependencies",
   "devDependencies",
   "optionalDependencies",
   "peerDependencies",
-  "overrides",
 ] as const;
+/** A plain semver version or caret/tilde range: no `file:`, `link:`, git, URL or workspace specifier. */
+const PLAIN_VERSION = /^[~^]?\d{1,9}\.\d{1,9}\.\d{1,9}(?:-[0-9A-Za-z.-]{1,64})?$/u;
 const VERDICT_LINE_START = /^Verdict:/iu;
 const VERDICT_LINE = /^Verdict: approve$/u;
-const DISPOSITIONS_HEADING = /^ {0,3}#{1,6}[ \t]*dispositions?\b/imu;
+const DISPOSITIONS_HEADING = /^ {0,3}#{1,6}[ \t]*dispositions?[ \t]*#*[ \t]*$/iu;
 /** Phrases that mean the review has not happened yet or the value was never filled in. */
 const PLACEHOLDER =
   /\b(?:pending|tbd|todo|placeholder)\b|\bto be (?:recorded|added|done|filled|completed|determined)\b|\bn\/a\b|\bnone yet\b|\bnot yet\b|\bwill be\b|\bfill(?:ed)? in\b/iu;
@@ -127,11 +124,16 @@ export function headingLevels(lines: readonly string[]): number[] {
  * heading of the same or a higher level. Setext (underlined) headings are not supported.
  */
 export function readReviewerValue(body: string): string {
+  return readSection(body, REVIEWER_HEADING);
+}
+
+/** The visible text under the first non-empty heading that matches `heading`, or "" when absent. */
+export function readSection(body: string, heading: RegExp): string {
   const lines = stripComments(body).split(/\r?\n/u);
   const levels = headingLevels(lines);
   for (const [start, line] of lines.entries()) {
     const level = levels[start] ?? 0;
-    if (level === 0 || !REVIEWER_HEADING.test(line)) continue;
+    if (level === 0 || !heading.test(line)) continue;
     let end = start + 1;
     while (end < lines.length && !((levels[end] ?? 0) > 0 && (levels[end] ?? 0) <= level)) end += 1;
     const value = lines
@@ -172,43 +174,64 @@ export function isDocsOnly(paths: readonly string[]): boolean {
 export type ReviewTier = "A" | "B" | "C";
 
 /**
- * The review tier from the changed paths alone. `dependencyOnly` says whether a changed `package.json` differs
- * only in its dependency fields. A single Tier C path makes the whole change Tier C.
+ * The review tier from the changed paths alone. `isVersionBump` says whether a changed `package.json` differs
+ * only in dependency version strings (see `versionBumpOnly`). A single Tier C path makes the whole change Tier C.
+ * A dependency bump is Tier B only as `bun.lock` together with at least one qualifying manifest.
  */
 export function reviewTier(
   paths: readonly string[],
-  dependencyOnly: (path: string) => boolean,
+  isVersionBump: (path: string) => boolean,
 ): ReviewTier {
+  if (paths.some((path) => AGENT_RULES.test(path))) return "C";
   if (isDocsOnly(paths)) return "A";
   const lowRisk = (path: string): boolean =>
     !path.includes("..") &&
     !path.includes("\\") &&
-    ((DOCS_PATH.test(path) && !AGENT_RULES.test(path)) ||
+    (DOCS_PATH.test(path) ||
       TEST_PATH.test(path) ||
-      (TOOLING_SCRIPT.test(path) && !SENSITIVE_SCRIPT.test(path)) ||
       path === "bun.lock" ||
-      (MANIFEST.test(path) && dependencyOnly(path)));
-  return paths.length > 0 && paths.every(lowRisk) ? "B" : "C";
+      (MANIFEST.test(path) && isVersionBump(path)));
+  const lockfile = paths.includes("bun.lock");
+  const manifest = paths.some((path) => MANIFEST.test(path));
+  return paths.length > 0 && paths.every(lowRisk) && lockfile === manifest ? "B" : "C";
 }
 
-/** A manifest without its dependency fields, as comparable text; undefined when it is not a JSON object. */
-function withoutDependencies(text: string): string | undefined {
-  let parsed: unknown;
+function asObject(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? { ...value }
+    : undefined;
+}
+
+/**
+ * True when two manifest texts differ only in dependency version strings: every other field is equal, each
+ * dependency map has the same names, and every changed version is a plain semver version or range.
+ * Unparsable text is never a bump.
+ */
+export function versionBumpOnly(before: string, after: string): boolean {
+  let left: Record<string, unknown> | undefined;
+  let right: Record<string, unknown> | undefined;
   try {
-    parsed = JSON.parse(text);
+    left = asObject(JSON.parse(before));
+    right = asObject(JSON.parse(after));
   } catch {
-    return undefined; // Not a manifest Renovate could have bumped: the caller treats it as Tier C.
+    return false; // Not a manifest Renovate could have bumped: the caller treats it as Tier C.
   }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined;
-  const rest: Record<string, unknown> = { ...parsed };
-  for (const field of DEPENDENCY_FIELDS) delete rest[field];
-  return JSON.stringify(rest);
-}
-
-/** True when two manifest texts are equal once the dependency fields are removed; unparsable text is not. */
-export function sameExceptDependencies(before: string, after: string): boolean {
-  const left = withoutDependencies(before);
-  return left !== undefined && left === withoutDependencies(after);
+  if (left === undefined || right === undefined) return false;
+  for (const field of DEPENDENCY_FIELDS) {
+    const old = left[field] === undefined ? {} : asObject(left[field]);
+    const next = right[field] === undefined ? {} : asObject(right[field]);
+    if (old === undefined || next === undefined) return false;
+    const names = Object.keys(old);
+    if (JSON.stringify(names) !== JSON.stringify(Object.keys(next))) return false;
+    for (const name of names) {
+      const version = next[name];
+      if (version !== old[name] && (typeof version !== "string" || !PLAIN_VERSION.test(version)))
+        return false;
+    }
+    delete left[field];
+    delete right[field];
+  }
+  return JSON.stringify(left) === JSON.stringify(right);
 }
 
 /** Identity text left once links are removed; a bare link or a short placeholder carries none. */
@@ -224,7 +247,7 @@ export interface ReviewContext {
   readonly number: number;
   readonly head: string;
   readonly lookups: Lookups;
-  /** Whether a changed `package.json` differs only in its dependency fields (see `reviewTier`). */
+  /** Whether a changed `package.json` differs only in dependency version strings (see `reviewTier`). */
   readonly dependencyOnly: (path: string) => boolean;
   /** Pause between commit-list reads; injected so tests use no timers. */
   readonly sleep: (milliseconds: number) => Promise<void>;
@@ -351,20 +374,46 @@ async function bindingFailure(
   return "";
 }
 
+/** The Tier B verdict: "" when the text has `Verdict: approve` and no other verdict, else a failure reason. */
+export function verdictFailure(text: string): string {
+  // Leading spaces and bold markers (`**Verdict:** approve`) are formatting, not part of the verdict.
+  const verdicts = text
+    .split(/\r?\n/u)
+    .map((line) => line.replace(/^[ \t]+/u, "").replaceAll("**", ""))
+    .filter((line) => VERDICT_LINE_START.test(line));
+  if (verdicts.length === 0)
+    return 'needs a "Verdict: approve" line (or the change is not approved yet).';
+  return verdicts.every((line) => VERDICT_LINE.test(line))
+    ? ""
+    : 'has a "Verdict:" line that is not exactly "Verdict: approve".';
+}
+
+/** The Tier C dispositions: "" when a Dispositions section has real content, else a failure reason. */
+export function dispositionsFailure(text: string): string {
+  // The record's own `Reviewed-head:` line often closes the last section; it is not a disposition.
+  const value = readSection(text, DISPOSITIONS_HEADING)
+    .split(/\r?\n/u)
+    .filter((line) => !HEAD_LINE_START.test(line))
+    .join("\n")
+    .trim();
+  if (value === "") return "needs a Dispositions section that is not empty.";
+  return PLACEHOLDER.test(value)
+    ? "has a placeholder in its Dispositions section; record one disposition per finding."
+    : "";
+}
+
 /** The record shape a tier needs, beyond the `Reviewed-head` line; "" when it is met. */
 function shapeFailure(text: string, tier: ReviewTier): string {
   // Tier A needs no record; one given anyway is still checked for its head binding above.
   if (tier === "A") return "";
-  if (tier === "C")
-    return DISPOSITIONS_HEADING.test(text)
+  if (tier === "C") {
+    const failure = dispositionsFailure(text);
+    return failure === ""
       ? ""
-      : "This change is Tier C (product, contract, workflow, security gate or settings paths), so the linked comment or review needs the full record: the report and a Dispositions heading.";
-  const verdicts = text.split(/\r?\n/u).filter((line) => VERDICT_LINE_START.test(line));
-  if (verdicts.length === 0)
-    return 'This change is Tier B; the linked comment or review needs a "Verdict: approve" line (or the change is not approved yet).';
-  return verdicts.every((line) => VERDICT_LINE.test(line))
-    ? ""
-    : 'A "Verdict:" line in the linked comment or review is not exactly "Verdict: approve".';
+      : `This change is Tier C, so the linked comment or review ${failure}`;
+  }
+  const failure = verdictFailure(text);
+  return failure === "" ? "" : `This change is Tier B; the linked comment or review ${failure}`;
 }
 
 /** Checks one linked record against this pull request: its owner, its `Reviewed-head` line, the binding and the shape. */
@@ -495,10 +544,15 @@ export function gitChangedPaths(base: string, head: string, cwd?: string): strin
 }
 
 /**
- * Whether `path` differs between the merge base and the head only in its dependency fields. A file missing on
+ * Whether `path` differs between the merge base and the head only in dependency versions. A file missing on
  * either side, or any git failure, answers false, which only ever raises the tier to C.
  */
-export function gitDependencyOnly(base: string, head: string, path: string, cwd?: string): boolean {
+export function gitVersionBumpOnly(
+  base: string,
+  head: string,
+  path: string,
+  cwd?: string,
+): boolean {
   const git = (...args: string[]) =>
     spawnSync("git", args, {
       encoding: "utf8",
@@ -510,9 +564,7 @@ export function gitDependencyOnly(base: string, head: string, path: string, cwd?
   if (mergeBase.status !== 0) return false;
   const before = git("show", `${mergeBase.stdout.trim()}:${path}`);
   const after = git("show", `${head}:${path}`);
-  return (
-    before.status === 0 && after.status === 0 && sameExceptDependencies(before.stdout, after.stdout)
-  );
+  return before.status === 0 && after.status === 0 && versionBumpOnly(before.stdout, after.stdout);
 }
 
 export interface Deps {
@@ -541,7 +593,7 @@ export async function reviewerRecordMain(
   env: Readonly<Record<string, string | undefined>>,
   deps: Deps = {
     changedPaths: (base, head) => gitChangedPaths(base, head),
-    dependencyOnly: (base, head, path) => gitDependencyOnly(base, head, path),
+    dependencyOnly: (base, head, path) => gitVersionBumpOnly(base, head, path),
     log: (m) => console.log(m),
     error: (m) => console.error(m),
     lookups: (pull, token) => createLookups(realFetch, token, pull),
