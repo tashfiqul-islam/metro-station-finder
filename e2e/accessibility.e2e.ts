@@ -195,6 +195,31 @@ test.describe("animations settle before axe (METRO-125)", () => {
       }
     });
   });
+
+  // planning#235: an animation's time moves only in a rendering update, which hosted WebKit can withhold for
+  // seconds. Chromium's DevTools protocol can stop the document timeline, which is what the page then sees.
+  test("planning#235 a finite animation the timeline does not advance is finished once its time has passed", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(
+      browserName !== "chromium",
+      "Only Chromium can stop the document timeline (DevTools protocol)",
+    );
+    await page.setContent(FADING);
+    const session = await page.context().newCDPSession(page);
+    await session.send("Animation.enable");
+    await session.send("Animation.setPlaybackRate", { playbackRate: 0 });
+    await fade(page, { duration: 300, fill: "forwards" });
+    expect(await fadeState(page)).toBe("running");
+    await animationsSettled(page);
+    expect(await fadeState(page)).toBe("finished");
+    expect(
+      await page.evaluate(
+        () => getComputedStyle(document.getElementById("p") ?? document.body).opacity,
+      ),
+    ).toBe("1");
+  });
 });
 
 test.describe("keyboard flow (METRO-41)", () => {

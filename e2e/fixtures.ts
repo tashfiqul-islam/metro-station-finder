@@ -52,16 +52,26 @@ export const AXE_TAGS = [
   "best-practice",
 ] as const;
 
+declare global {
+  interface Window {
+    /** When `animationsSettled` first saw each animation that kept the page from settling (planning#235). */
+    e2eSettleSeen?: WeakMap<Animation, number>;
+  }
+}
+
 /** Numbers each settle wait, so its performance marks have a name of their own. */
 let settleCalls = 0;
 
 /**
  * Waits until no finite animation on the page is running or pending (the notice rises over 280 ms; METRO-125).
  * Axe reads the colours the page shows at that instant: mid-fade a notice's text is a pale blend and fails
- * contrast, which under load happened in about one run in five. A paused animation is not waited for (it would
- * never finish) and an infinite one (the loading shimmer) is not a state the page settles into. The condition is
- * polled every 50 ms on a timer (planning#204: not on animation frames, which hosted WebKit can stop delivering),
- * so an animation created after the first look is covered; the wait is bounded and never hangs.
+ * contrast, which under load happened in about one run in five. An animation's time moves only in a rendering
+ * update, so while hosted WebKit renders nothing a 280 ms fade stays running (and pending) for seconds
+ * (planning#235). Once its whole duration has passed on the wall clock since the wait first saw it, the wait calls
+ * `finish()`, which shows its end state without a frame. A paused animation is not waited for (it would
+ * never finish) and an infinite one (the loading shimmer) is not a state the page settles into.
+ * The condition is polled every 50 ms on a timer (planning#204: not on animation frames, which hosted WebKit can stop
+ * delivering), so an animation created after the first look is covered; the wait is bounded and never hangs.
  *
  * Diagnostics (METRO-183): every poll leaves a `performance.mark` under a per-call name (cleared once settled or
  * reported). On Playwright's timeout the error keeps the original timeout message first, then a JSON report of how
@@ -76,19 +86,32 @@ export async function animationsSettled(page: Page): Promise<void> {
     await page.waitForFunction(
       (name) => {
         performance.mark(name);
-        const settled = document
-          .getAnimations()
-          .every(
-            (animation) =>
-              animation.effect?.getComputedTiming().iterations === Infinity ||
-              (animation.playState !== "running" && !animation.pending),
-          );
+        const now = performance.now();
+        const seen = (window.e2eSettleSeen ??= new WeakMap());
+        const blocking = document.getAnimations().filter((animation) => {
+          const timing = animation.effect?.getComputedTiming();
+          if (
+            timing?.iterations === Infinity ||
+            (animation.playState !== "running" && !animation.pending)
+          )
+            return false;
+          const first = seen.get(animation) ?? now;
+          seen.set(animation, first);
+          // planning#235: its whole duration has passed since this wait first saw it, but no rendering update
+          // advanced it. Finish it, so the page shows the end state that update would have shown.
+          if (
+            animation.playbackRate > 0 &&
+            now - first >= Number(timing?.endTime ?? 0) / animation.playbackRate
+          )
+            animation.finish();
+          return animation.playState === "running" || animation.pending;
+        });
+        const settled = blocking.length === 0;
         if (settled) performance.clearMarks(name);
         return settled;
       },
       mark,
-      // A timer, not animation frames: hosted WebKit can deliver no frame for over 5 s (planning#204), and the
-      // condition reads computed timing, which needs no frame.
+      // A timer, not animation frames: hosted WebKit can deliver no frame for over 5 s (planning#204).
       { timeout: 5000, polling: 50 },
     );
   } catch (error) {
@@ -165,8 +188,8 @@ async function unsettledReport(page: Page, mark: string): Promise<string> {
 }
 
 /**
- * Axe runs through this one builder, in the guard and in every test. Its `analyze` first waits for the page's
- * finite animations to settle, so no call site reads a half-faded colour; the configuration is unchanged.
+ * Axe runs through this one builder, in the guard and in every test. Its `analyze` first settles the page's
+ * finite animations, so no call site reads a half-faded colour; the configuration is unchanged.
  */
 export function axeBuilder(page: Page): AxeBuilder {
   const builder = new AxeBuilder({ page }).withTags([...AXE_TAGS]);
