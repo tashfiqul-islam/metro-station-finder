@@ -91,10 +91,11 @@ const MAP_LAYER_ROOT = /^src\/shell\/map\/MapLayer\.tsx$/u;
  * Line (planning#192, CTO ruling): total lazy 188,231 / 67,481 at 8133efd; 195,617 / 71,072 with the screen and the
  * shell's arrival-focus fix for overlapping route loads with its bounded stylesheet wait (planning#192 review); the
  * raw fits 196,500, which stays; the gzip ceiling is the measured value rounded up to the next hundred, 71,100.
- * Scrubber and fare map (planning#191, CTO ruling): total lazy 195,617 / 71,072 at fa3b4c4; 212,996 / 76,298 with
- * them; both are over, so both ceilings are the measured values rounded up to the next hundred, 213,000 / 76,400.
+ * Scrubber and fare map (planning#191, CTO ruling): total lazy 195,617 / 71,072 at fa3b4c4; 213,569 / 76,563 with
+ * them and their review fixes; both are over, so both ceilings are the measured values rounded up to the next
+ * hundred, 213,600 / 76,600.
  */
-export const TOTAL_LAZY_CEILING = { raw: 213_000, gzip: 76_400 } as const;
+export const TOTAL_LAZY_CEILING = { raw: 213_600, gzip: 76_600 } as const;
 
 /**
  * Lazy roots that are not screens, by manifest key: the reveal helper, the Maps adapter chunk (its loader and
