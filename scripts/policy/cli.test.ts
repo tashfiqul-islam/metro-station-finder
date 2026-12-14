@@ -1,10 +1,9 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { runCiResults } from "../ci/ci-results";
 import { commitMessageMain, runCommitMessageCli, validateRange } from "../ci/commit-message";
-import { checkCoreBoundary, runBoundaryCheck } from "../gates/boundaries";
 import { runLinkCheck } from "../gates/links";
 import { cleanGitEnv } from "../lib/git-env";
 
@@ -42,47 +41,6 @@ test("FND-T1 runCiResults passes only when every required job succeeded", () => 
   } finally {
     spies.log.mockRestore();
     spies.error.mockRestore();
-  }
-});
-
-test("FND-T1 runBoundaryCheck reports success and failure through the exit code", async () => {
-  const spies = quiet();
-  const root = await tempRoot();
-  try {
-    await mkdir(join(root, "src"));
-    await writeFile(join(root, "package.json"), "{}");
-    await writeFile(join(root, "src", "ok.ts"), "export const a = 1;\n");
-    await runBoundaryCheck(root);
-    expect(spies.log).toHaveBeenCalledWith("Core boundary passed");
-    expect(process.exitCode ?? 0).toBe(0);
-    await writeFile(join(root, "src", "bad.ts"), "import 'hono';\n");
-    await runBoundaryCheck(root);
-    expect(process.exitCode).toBe(1);
-    expect(String(spies.error.mock.calls[0]?.[0])).toContain("external module hono");
-  } finally {
-    spies.log.mockRestore();
-    spies.error.mockRestore();
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("FND-T1 the core boundary walks nested folders and rejects symlinks, require and import types", async () => {
-  const root = await tempRoot();
-  try {
-    await mkdir(join(root, "src", "nested"), { recursive: true });
-    await writeFile(join(root, "package.json"), "{}");
-    await writeFile(join(root, "src", "nested", "deep.ts"), "import 'hono';\n");
-    await writeFile(join(root, "src", "eq.ts"), "import x = require('node:fs'); export { x };\n");
-    await writeFile(join(root, "src", "type.ts"), "export type T = import('react').FC;\n");
-    await mkdir(join(root, "elsewhere"));
-    await symlink(join(root, "elsewhere"), join(root, "src", "link"), "junction");
-    const errors = (await checkCoreBoundary(root)).join("\n");
-    expect(errors).toContain("deep.ts: external module hono");
-    expect(errors).toContain("eq.ts: external module node:fs");
-    expect(errors).toContain("type.ts: external module react");
-    expect(errors).toContain("cannot contain a symlink");
-  } finally {
-    await rm(root, { recursive: true, force: true });
   }
 });
 

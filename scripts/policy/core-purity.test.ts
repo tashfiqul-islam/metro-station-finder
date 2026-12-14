@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -119,3 +119,31 @@ test("METRO-215 control: pure core source passes lint", async () => {
   expect(result.output).not.toContain("no-restricted-globals");
   expect(result.exitCode).toBe(0);
 }, 30000);
+
+// planning#221 (moved from scripts/gates/boundaries.ts): dependency-cruiser (core-imports-only-core) and lint
+// (import/no-dynamic-require) reject core's imports; these two facts are not imports, so they are checked here.
+test("planning#221 core declares no dependency of any kind", async () => {
+  const manifest: unknown = JSON.parse(
+    await readFile(resolve("packages/core/package.json"), "utf8"),
+  );
+  if (!isRecord(manifest)) throw new Error("packages/core/package.json: expected an object");
+  for (const section of [
+    "dependencies",
+    "devDependencies",
+    "peerDependencies",
+    "optionalDependencies",
+  ])
+    expect(manifest[section], section).toBeUndefined();
+});
+
+test("planning#221 core source holds no symlink, which could pull files from outside core", async () => {
+  const entries = await readdir(resolve("packages/core/src"), {
+    recursive: true,
+    withFileTypes: true,
+  });
+  expect(
+    entries
+      .filter((entry) => entry.isSymbolicLink())
+      .map((entry) => join(entry.parentPath, entry.name)),
+  ).toEqual([]);
+});

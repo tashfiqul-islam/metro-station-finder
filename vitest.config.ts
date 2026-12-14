@@ -41,7 +41,13 @@ export default defineConfig({
       provider: "istanbul",
       reporter: ["text", "lcov"],
       reportsDirectory: "coverage/vitest",
-      include: ["apps/api/src/**/*.ts", "apps/web/src/**/*.{ts,tsx}", "packages/*/src/**/*.ts"],
+      // Every product source file, loaded by a test or not: a file no test loads is reported at 0 percent and fails the
+      // per-file thresholds below (planning#221; this replaced scripts/gates/coverage-scope.ts).
+      include: [
+        "apps/api/src/**/*.{ts,tsx}",
+        "apps/web/src/**/*.{ts,tsx}",
+        "packages/*/src/**/*.{ts,tsx}",
+      ],
       exclude: ["{apps,packages}/*/src/**/*.test.{ts,tsx}"],
       // ADR-0033: every file keeps a floor of 80 percent lines and functions; the domain packages and the API keep
       // 100 percent on all four measures. A glob does not inherit the top-level perFile, so each sets its own.

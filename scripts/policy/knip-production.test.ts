@@ -37,8 +37,14 @@ test("planning#188 the web production entries are the app and the offline shell 
   expect(workspace("apps/web")["entry"]).toEqual(["src/main.tsx!", "src/sw/sw.ts!"]);
 });
 
-test("planning#188 the API production entry is the Worker module", () => {
-  expect(workspace("apps/api")["entry"]).toEqual(["src/index.ts!"]);
+// planning#221: Knip's Wrangler plugin takes the production entry from `main`, so a knip.json entry was redundant
+// (Knip printed a configuration hint). Without either, `unused:production` would report every API file unused.
+test("planning#188 the API production entry is the Worker module, taken from wrangler.jsonc", () => {
+  expect(workspace("apps/api")["entry"]).toBeUndefined();
+  const wrangler: unknown = Bun.JSON5.parse(
+    readFileSync(resolve("apps/api/wrangler.jsonc"), "utf8"),
+  );
+  expect(isRecord(wrangler) ? wrangler["main"] : null).toBe("src/index.ts");
 });
 
 test("planning#188 every workspace project pattern marks production code with !", () => {

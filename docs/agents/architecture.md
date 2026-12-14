@@ -13,11 +13,11 @@ Read when: changing packages, imports, providers, workspace names or structure, 
 
 ## Enforced by
 
-- `bun run imports:check` (dependency-cruiser, `.dependency-cruiser.mts`): fails on cycles, unresolved imports and any layering rule above. Each rule is proven red by a fixture in `scripts/policy/layering.test.ts`. Fix the import, not the rule.
+- `bun run imports:check` (dependency-cruiser, `.dependency-cruiser.mts`): fails on cycles, unresolved imports and any layering rule above, including a core import of a package, a runtime builtin (`node:*`) or a path outside core. Each rule is proven red by a fixture in `scripts/policy/layering.test.ts`. Fix the import, not the rule.
 - Rule `maps-library-only-in-maps-adapter` in the same file, with a fixture per import form in `scripts/policy/layering.test.ts`; `scripts/gates/google-containment.test.ts` covers the ambient `google.maps` global as a text guard (an alias is not caught).
 - Rule `web-imports-contracts-as-types-only` (same file and fixtures): non-test web code may `import type` from contracts, never a runtime import, so valibot stays out of the browser ([ADR-0019](../adr/0019-telemetry-endpoint.md)).
 - Core stays free of browser globals and DOM types: neither its source project nor the package test project loads the DOM lib (typecheck), and `no-restricted-globals` in `.oxlintrc.json` bans `window`, `document`, `navigator`, `localStorage`, `sessionStorage`, `fetch`, `location`, `self` and `globalThis` in `packages/core/src`, tests included; `scripts/policy/core-purity.test.ts` plants each one and `HTMLElement` (METRO-215).
-- `scripts/gates/boundaries.ts` (in `check`): fails core on external or escaping imports and on declared dependencies. It is a narrow smoke guard, not a sandbox.
+- `import/no-dynamic-require` (`.oxlintrc.json`, core only): fails a computed module reference, which the cruiser cannot see. `scripts/policy/core-purity.test.ts`: fails a declared dependency in core's manifest or a symlink under `packages/core/src` (planning#221).
 
 ## Read more
 

@@ -22,7 +22,7 @@ Read when: writing or changing tests, fixing a bug, reproducing a CI failure or 
 
 - `scripts/gates/configuration.ts` (in `check`): fails when the Order rule breaks, and on a root `projects` directory Bun does not ignore.
 - `scripts/policy/coverage.test.ts`: fails if a file below the floor passes the gate or Bun starts emitting branch records (then add a branch threshold).
-- `scripts/gates/vitest-sync.test.ts`, `scripts/policy/{test-order,test-hygiene,vitest-coverage}.test.ts`, `scripts/gates/coverage-scope.ts`: fail on the drift each names. Fix code or test, not the check.
+- `scripts/gates/vitest-sync.test.ts`, `scripts/policy/{test-order,test-hygiene,vitest-coverage}.test.ts`: fail on the drift each names. Vitest `coverage.include` fails a source file no test loads. Fix code or test, not the check.
 
 ## Read more
 
