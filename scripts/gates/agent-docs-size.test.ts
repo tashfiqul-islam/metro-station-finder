@@ -5,9 +5,11 @@ import { join, resolve } from "node:path";
 import {
   GUIDE_CAP,
   ROOT_CAP,
+  TOTAL_CAP,
   checkAgentDocs,
   guidePaths,
   sizeProblems,
+  totalProblems,
 } from "./agent-docs-size.ts";
 
 // METRO-86: the root AGENTS.md is a map and each guide stays short. Bytes, not lines, are the budget.
@@ -112,4 +114,53 @@ test("METRO-86 size is counted in bytes, not characters", () => {
       { path: "docs/agents/x.md", bytes: new TextEncoder().encode(text).length },
     ]),
   ).toHaveLength(1);
+});
+
+test("planning#213 the total cap is 192,854 bytes and an exact-cap total passes", () => {
+  expect(TOTAL_CAP).toBe(192_854);
+  expect(
+    totalProblems([
+      { path: "docs/agents/a.md", bytes: TOTAL_CAP - 1 },
+      { path: "docs/agents/b.md", bytes: 1 },
+    ]),
+  ).toEqual([]);
+});
+
+test("planning#213 a total one byte over the cap fails and names the cap and the total", () => {
+  const problems = totalProblems([
+    { path: "docs/agents/a.md", bytes: TOTAL_CAP },
+    { path: "docs/agents/b.md", bytes: 1 },
+  ]);
+  expect(problems).toHaveLength(1);
+  expect(problems[0]).toContain(`${TOTAL_CAP + 1} bytes in total`);
+  expect(problems[0]).toContain(`${TOTAL_CAP}-byte cap`);
+});
+
+test("planning#213 growth past the total cap on disk fails, counting runbooks but not JSON", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "agent-docs-total-"));
+  try {
+    await mkdir(join(dir, "docs/agents"), { recursive: true });
+    await writeFile(join(dir, "AGENTS.md"), "ok");
+    await writeFile(join(dir, "docs/README.md"), README);
+    await writeFile(join(dir, "docs/agents/skills.lock.json"), "d".repeat(TOTAL_CAP));
+    await writeFile(join(dir, "docs/agents/deploy-runbook.md"), "p".repeat(TOTAL_CAP));
+    expect(await checkAgentDocs(dir)).toEqual([]);
+    await writeFile(join(dir, "docs/agents/small.md"), "ok");
+    const problems = await checkAgentDocs(dir);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("docs/agents/*.md");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("planning#213 the real docs/agents total is within the cap", async () => {
+  const names = (await readdir(join(root, "docs/agents"))).filter((name) => name.endsWith(".md"));
+  const sizes = await Promise.all(
+    names.map(async (name) => ({
+      path: `docs/agents/${name}`,
+      bytes: (await readFile(join(root, "docs/agents", name))).length,
+    })),
+  );
+  expect(totalProblems(sizes)).toEqual([]);
 });
