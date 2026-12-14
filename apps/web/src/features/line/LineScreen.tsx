@@ -9,7 +9,6 @@ import { arrowUp } from "../../icons/shapes/arrow-up";
 import { chevronRight } from "../../icons/shapes/chevron-right";
 import { Link } from "../../navigation";
 import { stopLabel } from "../station-picker/station-facts";
-import { stationHref } from "../station/href";
 import { lineCopy } from "./copy";
 import { lineStops } from "./stops";
 import type { Direction } from "./stops";
@@ -83,9 +82,11 @@ export default function LineScreen({
       <ol className="line-list" data-dir={direction} aria-label={lineCopy.list(towards.name)}>
         {lineStops(stations, direction).map(({ station, stop, terminus }) => (
           <li key={station.id}>
+            {/* The URL is written here as Route and fare's trip list does: importing `station/href` would split it
+                into a lazy chunk of its own. */}
             <Link
               className={terminus ? "line-row line-row--term" : "line-row"}
-              href={stationHref(station.id)}
+              href={`/station?station=${station.id}`}
             >
               <span className="line-row__idx" aria-hidden="true">
                 {stopLabel(stop)}
