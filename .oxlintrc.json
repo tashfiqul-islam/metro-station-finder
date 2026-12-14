@@ -117,6 +117,25 @@
       }
     },
     {
+      // METRO-215: core stays pure TypeScript a native app can reuse, so no browser global anywhere in it, tests
+      // included (none needs one). Core's tsconfig has no DOM lib, which fails the typecheck of production source; this
+      // rule also covers the test files, whose project (tsconfig.package-test.json) does load DOM. It is a different
+      // rule key from the overrides around it, so none of them replaces it.
+      "files": ["packages/core/src/**"],
+      "rules": {
+        "eslint/no-restricted-globals": [
+          "error",
+          { "name": "window", "message": "Core is pure: no browser global (ADR-0018)." },
+          { "name": "document", "message": "Core is pure: no browser global (ADR-0018)." },
+          { "name": "navigator", "message": "Core is pure: no browser global (ADR-0018)." },
+          { "name": "localStorage", "message": "Core is pure: no browser global (ADR-0018)." },
+          { "name": "sessionStorage", "message": "Core is pure: no browser global (ADR-0018)." },
+          { "name": "fetch", "message": "Core is pure: no browser global (ADR-0018)." },
+          { "name": "location", "message": "Core is pure: no browser global (ADR-0018)." }
+        ]
+      }
+    },
+    {
       "files": ["**/*.test.ts", "**/*.test.tsx"],
       "plugins": [
         "eslint",
