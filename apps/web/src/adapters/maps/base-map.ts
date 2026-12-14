@@ -171,6 +171,10 @@ export function createBaseMap<M extends MapLike>(
     for (const ready of waiting) ready();
     waiting.clear();
   });
+  // shortcut: under reduced motion the fit and the zoom keys still use `fitBounds`, which "may cause a smooth
+  // animation", and `setZoom`, whose entry says nothing on animation (Maps JavaScript reference "Map", read
+  // 2026-12-14). Routing them through `moveCamera` measured +253 gzip bytes in this chunk, and the deferred shell has
+  // 5 left (planning#230); do it when the owner raises that limit.
   const fit = (): void => map.fitBounds(lineBounds(), framePadding(element));
   const setTheme = (next: MapTheme): void => {
     if (next === shown) return;

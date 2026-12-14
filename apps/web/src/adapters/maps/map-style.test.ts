@@ -100,7 +100,14 @@ function block(css: string, selector: string): Record<string, string> {
   );
 }
 
-test("planning#197 AC5 the style values come from the shipped tokens, in light and in dark", () => {
+/** The declarations of `selector`'s first rule inside the OS-dark media block (System theme, dark OS). */
+const osDarkBlock = (css: string, selector: string): Record<string, string> => {
+  const media = css.indexOf("@media (prefers-color-scheme: dark)");
+  if (media === -1) throw new Error("no OS-dark block");
+  return block(css.slice(media), selector);
+};
+
+test("planning#197 AC5 the style values come from the shipped tokens, in light, in dark and in OS dark", () => {
   // Read as files: Vitest does not hand CSS to a test as text.
   const core = readFileSync(join(import.meta.dirname, "../../styles/tokens.css"), "utf8");
   const map = readFileSync(join(import.meta.dirname, "../../styles/tokens-map.css"), "utf8");
@@ -110,7 +117,12 @@ test("planning#197 AC5 the style values come from the shipped tokens, in light a
     ...block(core, ':root[data-theme="dark"]'),
     ...block(map, ':root[data-theme="dark"]'),
   };
-  for (const tokens of [light, dark]) {
+  const osDark = {
+    ...light,
+    ...osDarkBlock(core, ":root:not([data-theme])"),
+    ...osDarkBlock(map, ":root:not([data-theme])"),
+  };
+  for (const tokens of [light, dark, osDark]) {
     const style = resolveMapStyle((name) => tokens[name] ?? "");
     for (const [index, [, , stylers]] of MAP_STYLE_RULES.entries()) {
       const want = stylers.flatMap((s) => ("token" in s ? [tokens[s.token]?.toLowerCase()] : []));
@@ -121,5 +133,9 @@ test("planning#197 AC5 the style values come from the shipped tokens, in light a
   // The two themes differ, so the style follows the theme.
   expect(resolveMapStyle((name) => dark[name] ?? "")).not.toEqual(
     resolveMapStyle((name) => light[name] ?? ""),
+  );
+  // Under System on a dark OS the map is the chosen dark theme's map (planning#230).
+  expect(resolveMapStyle((name) => osDark[name] ?? "")).toEqual(
+    resolveMapStyle((name) => dark[name] ?? ""),
   );
 });

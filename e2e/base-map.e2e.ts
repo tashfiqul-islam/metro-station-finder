@@ -327,10 +327,8 @@ test("planning#197 AC7 offline, nothing loads until an interaction, and going on
   expectNoLoadBefore(loads, control);
 });
 
-test("planning#197 AC1 a direct visit to /fare and the Fare screen's own actions ask Google nothing; Nearby still loads the map", async ({
-  page,
-}) => {
-  const loads = watchMapsLoads(page);
+/** A direct visit to /fare, then the Fare screen's own actions and every way to use its map. */
+async function useFare(page: Page): Promise<MapsStub> {
   const stub = await open(page, {}, "/fare?from=mirpur-11&to=shahbagh");
   await expect(page.getByRole("heading", { level: 1, name: "Route and fare" })).toBeVisible();
   // The Fare screen's own actions: swap, pick a station.
@@ -354,8 +352,29 @@ test("planning#197 AC1 a direct visit to /fare and the Fare screen's own actions
   expect(stub.blocked).toEqual([]);
   await expectSchematic(page);
   await expect(gmap(page)).toHaveCount(0);
+  return stub;
+}
+
+test("planning#230 a Fare-only visit starts no request towards Google at all, a late one included", async ({
+  page,
+}) => {
+  const loads = watchMapsLoads(page);
+  const stub = await useFare(page);
+  // No control load follows, so every load seen is the Fare screen's own. Leaving the page ends the visit: a load
+  // the screen starts late, after its actions, has started (and been seen) by then. The fixture skips axe on
+  // about:blank; the Fare screen's axe scans are in fare.e2e.ts.
+  await page.goto("about:blank");
+  expect(loads.map((load) => load.url)).toEqual([]);
+  expect(stub.blocked).toEqual([]);
+});
+
+test("planning#197 AC1 a direct visit to /fare and the Fare screen's own actions ask Google nothing; Nearby still loads the map", async ({
+  page,
+}) => {
+  const loads = watchMapsLoads(page);
+  const stub = await useFare(page);
   // Control: on Nearby the same drag loads the base map, once. Every load from the page's start is checked at the
-  // end, so one the screen started late is caught too.
+  // end, so one the screen started late is caught too; a Fare-only visit is the test above.
   const control = Date.now();
   await page.getByRole("link", { name: "Nearby" }).click();
   await expect(
@@ -489,7 +508,10 @@ test("planning#197 AC8 under reduced motion the map keys move Google's camera at
 test("planning#197 AC8 with motion allowed the map keys pan with Google's panBy (the control)", async ({
   page,
 }) => {
+  // Pinned, so the control does not depend on the browser's default (planning#230).
+  await emulateMedia(page, { reducedMotion: "no-preference" });
   const stub = await open(page);
+  expect(await mediaMatches(page, "(prefers-reduced-motion: no-preference)")).toBe(true);
   await dragMap(page);
   await expectOverlay(page);
   await mapSvg(page).focus();

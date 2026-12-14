@@ -101,6 +101,8 @@ const element = (): HTMLElement => document.createElement("div");
 
 /** Reduced motion asked for. */
 const still = (): boolean => true;
+/** No preference: Google may animate. */
+const moving = (): boolean => false;
 
 const withoutLandBuilt = (name: string): string =>
   name === "--color-map-land-built" ? "" : tokens().read(name);
@@ -206,7 +208,14 @@ test("planning#197 the marks layer gives its pane, reports each draw, places in 
 
 test("planning#197 AC8 the camera keys reach Google: pan by pixels, zoom one level within 10 to 18, fit the line", () => {
   const fake = fakeLibrary();
-  const map = createBaseMap(fake.library, element(), "light", vi.fn<() => void>(), tokens().read);
+  const map = createBaseMap(
+    fake.library,
+    element(),
+    "light",
+    vi.fn<() => void>(),
+    tokens().read,
+    moving,
+  );
   map?.panBy(60, 0);
   expect(fake.panBy).toHaveBeenCalledWith(60, 0);
   map?.zoomBy(1);
