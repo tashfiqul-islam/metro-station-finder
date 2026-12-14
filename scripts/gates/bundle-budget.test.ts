@@ -188,24 +188,26 @@ describe("budget model v2 (planning#170)", () => {
     );
     const overRaw = sharing({ raw: nearbyRaw + 1, gzip: 10_000 }, { raw: routeRaw, gzip: 10_000 });
     expect(evaluateBundle(overRaw, SHARING, null, TWO_SCREENS).problems).toEqual([TOTAL_OVER]);
-    // Gzip: 21,000 + 21,000 + 9,000 = 51,000 with each screen at its 30,000; the deferred shell's reveal chunk
-    // (7,200 of its 14,000) brings the total to the ceiling of 58,200.
+    // Gzip: 21,000 + 21,000 + 9,000 = 51,000 with each screen at its 30,000; the map layer (1,000 of its 10,600)
+    // and the deferred shell's reveal chunk (13,200 of its 14,000) bring the total to the ceiling of 65,200.
     const withShell = manifest({
       "index.html": {
         file: "assets/index.js",
         isEntry: true,
-        dynamicImports: [SCREEN, ROUTE, "src/theme/reveal.ts"],
+        dynamicImports: [SCREEN, ROUTE, "src/theme/reveal.ts", "src/shell/map/MapLayer.tsx"],
       },
       [SCREEN]: { file: "assets/nearby.js", isDynamicEntry: true, imports: ["_both.js"] },
       [ROUTE]: { file: "assets/route.js", isDynamicEntry: true, imports: ["_both.js"] },
       "_both.js": { file: "assets/both.js" },
       "src/theme/reveal.ts": { file: "assets/reveal.js", isDynamicEntry: true },
+      "src/shell/map/MapLayer.tsx": { file: "assets/layer.js", isDynamicEntry: true },
     });
     const gzipBuild = (reveal: number) => [
       ...sharing({ raw: 1000, gzip: 21_000 }, { raw: 1000, gzip: 21_000 }),
+      asset("assets/layer.js", 100, 1000),
       asset("assets/reveal.js", 100, reveal),
     ];
-    const revealAt = TOTAL_LAZY_CEILING.gzip - 51_000;
+    const revealAt = TOTAL_LAZY_CEILING.gzip - 52_000;
     expect(evaluateBundle(gzipBuild(revealAt), withShell, null, TWO_SCREENS).problems).toEqual([]);
     expect(evaluateBundle(gzipBuild(revealAt + 1), withShell, null, TWO_SCREENS).problems).toEqual([
       TOTAL_OVER,
