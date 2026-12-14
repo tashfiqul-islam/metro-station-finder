@@ -6,12 +6,13 @@ import { vi } from "vitest";
  */
 class StubMediaQueryList extends EventTarget {
   onchange: EventListener | null = null;
+  readonly media: string;
+  readonly matches: boolean;
 
-  constructor(
-    readonly media: string,
-    readonly matches: boolean,
-  ) {
+  constructor(media: string, matches: boolean) {
     super();
+    this.media = media;
+    this.matches = matches;
   }
 
   addListener(listener: EventListener | null): void {
