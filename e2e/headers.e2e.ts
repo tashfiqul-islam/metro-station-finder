@@ -163,11 +163,11 @@ test.describe("security headers and caching (METRO-31)", () => {
         styleElements: document.querySelectorAll("style").length,
         styleAttributes: document.querySelectorAll("[style]").length,
       }));
-      // Only same-origin stylesheets, as linked files (exactly seven: the entry's, the Nearby screen chunk's (the page and the picker, METRO-112), the map layer's and the button stylesheet those two share, planning#177, the offline chip's, loaded with the deferred shell, planning#160, and since planning#193 the section nav's `SectionNav-*.css`, now drawn with two tabs, and `typography-*.css`, the typography and fields stylesheets Nearby shares with Settings; since planning#190 eight, with `ticket-*.css`, the component stylesheets Nearby shares with Route and fare), allowed by
+      // Only same-origin stylesheets, as linked files (exactly seven: the entry's, the Nearby screen chunk's (the page and the picker, METRO-112), the map layer's and the button stylesheet those two share, planning#177, the offline chip's, loaded with the deferred shell, planning#160, and since planning#193 the section nav's `SectionNav-*.css`, now drawn with two tabs, and `typography-*.css`, the typography and fields stylesheets Nearby shares with Settings; since planning#190 eight, with `ticket-*.css`, the component stylesheets Nearby shares with Route and fare; since planning#194 eleven, as Station detail shares parts with Nearby: `roundel-*.css` (with Route and fare too), `show-on-map-*.css` (the result stylesheet) and `fields-*.css`, split from `typography-*.css` because Station detail takes typography and not fields), allowed by
       // `style-src 'self'`; nothing inline (METRO-58, METRO-105).
       expect(styling).toEqual({
-        stylesheets: 8,
-        linked: 8,
+        stylesheets: 11,
+        linked: 11,
         foreign: 0,
         styleElements: 0,
         styleAttributes: 0,
