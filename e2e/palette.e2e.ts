@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 
+import { chromiumOptionTree, optionContexts } from "./ax-tree";
 import { axeBuilder, emulateMedia, expect, mediaMatches, test } from "./fixtures";
 import { installMapsStub } from "./maps-stub";
 import type { MapsStub } from "./maps-stub";
@@ -177,6 +178,27 @@ test("planning#195 AC2 AC4 the empty query lists actions then 16 stations; the a
   await option(page, "Line").hover();
   await expect(active(page)).toContainText("Line");
   await expect(input(page)).toBeFocused();
+});
+
+// planning#242: see e2e/ax-tree.ts. Chromium's computed tree on chromium and mobile-chrome; the option's required
+// context on every project.
+test("planning#242 AC2 the computed accessibility tree lists every result as an option of its named group", async ({
+  page,
+  browserName,
+}) => {
+  await open(page);
+  await shortcut(page);
+  await expectOpen(page);
+  await expect(dialog(page).getByRole("option")).toHaveCount(21);
+  if (browserName === "chromium") {
+    expect(await chromiumOptionTree(page), "options in Chromium's computed tree").toEqual([
+      ...Array.from({ length: 5 }, () => ["group", "actions", "listbox"]),
+      ...Array.from({ length: 16 }, () => ["group", "stations", "listbox"]),
+    ]);
+  }
+  expect(await optionContexts(dialog(page).getByRole("listbox"))).toEqual(
+    Array.from({ length: 21 }, () => "group"),
+  );
 });
 
 test("planning#195 AC3 typing filters, and no match shows the empty state as a status", async ({

@@ -1,5 +1,6 @@
 import type { Locator, Page, Request } from "@playwright/test";
 
+import { chromiumOptionTree, optionContexts } from "./ax-tree";
 import { axeBuilder, expect, test } from "./fixtures";
 import {
   expectNoCoordinateInApi,
@@ -264,42 +265,6 @@ test.describe("volume rules (METRO-163)", () => {
   });
 });
 
-/**
- * Chromium's own computed accessibility tree (CDP), which is what a screen reader reads: the open "mir" list holds
- * four options, each in its named group, each group in the listbox. Ignored nodes are skipped, as assistive
- * technology skips them. Group names are lower-cased because the label is upper-cased by CSS.
- */
-async function expectChromiumOptions(page: Page): Promise<void> {
-  const cdp = await page.context().newCDPSession(page);
-  const { nodes } = await cdp.send("Accessibility.getFullAXTree");
-  await cdp.detach();
-  type AxNode = (typeof nodes)[number];
-  const byId = new Map(nodes.map((node) => [node.nodeId, node]));
-  const exposedParent = (node: AxNode | undefined): AxNode | undefined => {
-    let parent = node?.parentId === undefined ? undefined : byId.get(node.parentId);
-    while (parent?.ignored === true) {
-      parent = parent.parentId === undefined ? undefined : byId.get(parent.parentId);
-    }
-    return parent;
-  };
-  const tree = nodes
-    .filter((node) => !node.ignored && node.role?.value === "option")
-    .map((option) => {
-      const group = exposedParent(option);
-      return [
-        String(group?.role?.value),
-        String(group?.name?.value).toLowerCase(),
-        String(exposedParent(group)?.role?.value),
-      ];
-    });
-  expect(tree, "options in Chromium's computed tree").toEqual([
-    ["group", "stations", "listbox"],
-    ["group", "stations", "listbox"],
-    ["group", "places", "listbox"],
-    ["group", "places", "listbox"],
-  ]);
-}
-
 test.describe("the list and the keys (METRO-163)", () => {
   test.afterEach(async ({ page }) => {
     await settle(page);
@@ -342,10 +307,8 @@ test.describe("the list and the keys (METRO-163)", () => {
     await expect(page.getByRole("option")).toHaveCount(4);
   });
 
-  // planning#242: Chromium exposed the options inside a `<fieldset>` as `generic`, so a screen reader heard a
-  // listbox with 0 options; Playwright's own role queries still found them. Chromium's computed tree is read through
-  // CDP. Firefox and WebKit offer no computed tree to Playwright, so on every project each option must also sit
-  // directly in an element with an explicit `group` or `listbox` role, the context the ARIA pattern requires.
+  // planning#242: see e2e/ax-tree.ts. Chromium's computed tree on chromium and mobile-chrome; the option's
+  // required context on every project.
   test("planning#242 AC2 the computed accessibility tree lists every suggestion as an option of its named group", async ({
     page,
     browserName,
@@ -354,13 +317,15 @@ test.describe("the list and the keys (METRO-163)", () => {
     await placeSearch(page).fill("mir");
     await expect(placeOptions(page)).toHaveCount(2);
     await expect(stationOptions(page)).toHaveCount(2);
-    if (browserName === "chromium") await expectChromiumOptions(page);
-    const contexts = await listbox(page)
-      .getByRole("option")
-      .evaluateAll((options) =>
-        options.map((option) => option.parentElement?.getAttribute("role")),
-      );
-    expect(contexts).toEqual(["group", "group", "group", "group"]);
+    if (browserName === "chromium") {
+      expect(await chromiumOptionTree(page), "options in Chromium's computed tree").toEqual([
+        ["group", "stations", "listbox"],
+        ["group", "stations", "listbox"],
+        ["group", "places", "listbox"],
+        ["group", "places", "listbox"],
+      ]);
+    }
+    expect(await optionContexts(listbox(page))).toEqual(["group", "group", "group", "group"]);
   });
 
   test("METRO-163 AC3 at most five stations", async ({ page }) => {
