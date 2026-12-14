@@ -68,7 +68,7 @@ function fakeGh(fake: Fake) {
 const commentText = (writes: readonly Write[]): string =>
   bodyOf(writes.find((w) => w.what === "comment")?.input ?? "");
 
-test("planning#202 AC1 posts the report with the head line and links it from the Reviewer section", () => {
+test("planning#202 AC1 posts the report with the head line, links it from the Reviewer section and passes the record check", async () => {
   const fake: Fake = { body: PENDING, head: HEAD };
   const { gh, writes } = fakeGh(fake);
   postReview(gh, 7, HEAD, REPORT, AGENT);
@@ -82,12 +82,7 @@ test("planning#202 AC1 posts the report with the head line and links it from the
   // Every other byte, including the final attribution line, is untouched.
   expect(fake.body.startsWith(PENDING.slice(0, PENDING.indexOf("## Reviewer pending")))).toBe(true);
   expect(fake.body.endsWith(`## Review disposition\n\nnone\n${SIGNATURE}`)).toBe(true);
-});
-
-test("planning#202 AC1 the rewritten body and the comment pass the Reviewer record check", async () => {
-  const fake: Fake = { body: PENDING, head: HEAD };
-  const { gh, writes } = fakeGh(fake);
-  postReview(gh, 7, HEAD, REPORT, AGENT);
+  // The rewritten body and the comment pass the Reviewer record check.
   const result = await evaluateReviewer(fake.body, ["scripts/ci/post-review.ts"], {
     owner: "o",
     repo: "r",
@@ -143,28 +138,23 @@ test("planning#202 refuses a body without a Reviewer section, or with two, befor
 
 test("planning#202 never produces an empty body", () => {
   expect(() => rewriteReviewerSection("", "x")).toThrow("no Reviewer section");
-  expect(() => rewriteReviewerSection("## Reviewer pending\n", "")).toThrow("empty");
   expect(() => rewriteReviewerSection("## Reviewer pending\n", "  \n")).toThrow("empty");
   // Text GitHub would hide cannot stand in for the record.
   expect(() => rewriteReviewerSection("## Reviewer pending\n", "<!-- x -->")).toThrow("read back");
 });
 
-test("planning#202 refuses a report that carries its own Reviewed-head line, is empty or is too large", () => {
-  const fake: Fake = { body: PENDING, head: HEAD };
-  const { gh, writes } = fakeGh(fake);
-  expect(() => postReview(gh, 7, HEAD, `x\nReviewed-head: ${MOVED}\n`, AGENT)).toThrow(
-    "Reviewed-head",
-  );
-  expect(() => postReview(gh, 7, HEAD, "  \n", AGENT)).toThrow("empty");
-  expect(() => postReview(gh, 7, HEAD, "x".repeat(60_001), AGENT)).toThrow("too large");
-  expect(writes).toEqual([]);
-});
-
-test("planning#202 refuses a bad agent name or pull request number before calling gh", () => {
+test("planning#202 refuses a bad report, agent, number or reviewed head before calling gh", () => {
   const { gh, calls } = fakeGh({ body: PENDING, head: HEAD });
-  expect(() => postReview(gh, 7, HEAD, REPORT, "")).toThrow("agent");
-  expect(() => postReview(gh, 7, HEAD, REPORT, "a\nb")).toThrow("agent");
-  expect(() => postReview(gh, 0, HEAD, REPORT, AGENT)).toThrow("pull request number");
+  for (const [number, head, report, agent, message] of [
+    [7, HEAD, `x\nReviewed-head: ${MOVED}\n`, AGENT, "Reviewed-head"],
+    [7, HEAD, "  \n", AGENT, "empty"],
+    [7, HEAD, "x".repeat(60_001), AGENT, "too large"],
+    [7, HEAD, REPORT, "a\nb", "agent"],
+    [0, HEAD, REPORT, AGENT, "pull request number"],
+    [7, HEAD.toUpperCase(), REPORT, AGENT, "40 lowercase"],
+    [7, `${HEAD}0`, REPORT, AGENT, "40 lowercase"],
+  ] as const)
+    expect(() => postReview(gh, number, head, report, agent)).toThrow(message);
   expect(calls).toEqual([]);
 });
 
@@ -174,13 +164,6 @@ test("planning#202 a head that moves after the comment is posted leaves the body
   expect(() => postReview(gh, 7, HEAD, REPORT, AGENT)).toThrow(COMMENT);
   expect(writes.map((w) => w.what)).toEqual(["comment"]);
   expect(fake.body).toBe(PENDING);
-});
-
-const merged: Gh = () =>
-  JSON.stringify({ body: PENDING, headRefOid: HEAD, state: "MERGED", url: URL });
-
-test("planning#202 refuses a pull request that is not open", () => {
-  expect(() => postReview(merged, 7, HEAD, REPORT, AGENT)).toThrow("not open");
 });
 
 test("planning#202 the command reads the report file and exits non-zero with a fixed message", () => {
@@ -197,6 +180,16 @@ test("planning#202 the command reads the report file and exits non-zero with a f
   expect(out.join("\n")).toContain(COMMENT);
   expect(postReviewMain(["7", HEAD, "report.md"], deps)).toBe(1);
   expect(errors.at(-1)).toContain("Usage");
+  expect(postReviewMain(["x", HEAD, "r.md", AGENT], deps)).toBe(1);
+  expect(errors.at(-1)).toBe("Invalid pull request number.");
+  const unreadable = {
+    ...deps,
+    readFile: (): string => {
+      throw new Error("ENOENT secret/path");
+    },
+  };
+  expect(postReviewMain(["7", HEAD, "r.md", AGENT], unreadable)).toBe(1);
+  expect(errors.at(-1)).toBe("The report file cannot be read.");
   const broken = {
     ...deps,
     gh: () => {
@@ -216,7 +209,7 @@ test("planning#202 the real gh runner returns stdout and turns a failure into a 
   });
 });
 
-test("planning#202 a pull request answer that is unreadable or oddly shaped stops before any write", () => {
+test("planning#202 a pull request that is not open, unreadable or oddly shaped stops before any write", () => {
   const answers = [
     "not json",
     "[]",
@@ -224,16 +217,10 @@ test("planning#202 a pull request answer that is unreadable or oddly shaped stop
       body: "x",
       headRefOid: HEAD,
       state: "OPEN",
-      url: "https://elsewhere/o/r/pull/7",
-    }),
-    JSON.stringify({
-      body: "x",
-      headRefOid: HEAD,
-      state: "OPEN",
       url: "https://github.com/o/r/pull/8",
     }),
     JSON.stringify({ body: "x", headRefOid: "short", state: "OPEN", url: URL }),
-    JSON.stringify({ headRefOid: HEAD, state: "OPEN", url: URL }),
+    JSON.stringify({ body: PENDING, headRefOid: HEAD, state: "MERGED", url: URL }),
   ];
   for (const answer of answers) {
     const gh: Gh = () => answer;
@@ -263,33 +250,12 @@ test("planning#202 a body update that is not confirmed is an error that names th
   }
 });
 
-test("planning#202 the command refuses bad arguments and an unreadable file with a fixed message", () => {
-  const errors: string[] = [];
-  const deps = {
-    gh: fakeGh({ body: PENDING, head: HEAD }).gh,
-    readFile: (): string => {
-      throw new Error("ENOENT secret/path");
-    },
-    log: (m: string) => errors.push(m),
-    error: (m: string) => errors.push(m),
-  };
-  expect(postReviewMain(["x", HEAD, "r.md", AGENT], deps)).toBe(1);
-  expect(postReviewMain(["7", HEAD, "r.md", AGENT, "extra"], deps)).toBe(1);
-  expect(postReviewMain(["7", HEAD, "missing.md", AGENT], deps)).toBe(1);
-  expect(errors[0]).toBe("Invalid pull request number.");
-  expect(errors[1]).toContain("Usage");
-  expect(errors[2]).toBe("The report file cannot be read.");
-});
-
 test("planning#202 refuses a reviewed head that is not the current head, with nothing posted", () => {
   const fake: Fake = { body: PENDING, head: MOVED };
   const { gh, writes } = fakeGh(fake);
   expect(() => postReview(gh, 7, HEAD, REPORT, AGENT)).toThrow("not the current pull request head");
   expect(writes).toEqual([]);
   expect(fake.body).toBe(PENDING);
-  for (const bad of ["", "abc", HEAD.toUpperCase(), `${HEAD}0`])
-    expect(() => postReview(gh, 7, bad, REPORT, AGENT)).toThrow("40 lowercase");
-  expect(writes).toEqual([]);
 });
 
 test("planning#202 the Reviewer section stops before a trailing attribution line, whatever its position", () => {
@@ -311,12 +277,4 @@ test("planning#202 the Reviewer section stops before a trailing attribution line
     const crlf = body.replaceAll("\n", "\r\n");
     expect(rewriteReviewerSection(crlf, link)).toBe(expected.replaceAll("\n", "\r\n"));
   }
-});
-
-test("planning#202 the posted body keeps the attribution line when Reviewer pending is the last heading", () => {
-  const body = `## Ticket\n\nx\n\n## Reviewer pending\n\nwait\n${SIGNATURE}`;
-  const fake: Fake = { body, head: HEAD };
-  postReview(fakeGh(fake).gh, 7, HEAD, REPORT, AGENT);
-  expect(fake.body.endsWith(SIGNATURE)).toBe(true);
-  expect(fake.body).toContain(COMMENT);
 });

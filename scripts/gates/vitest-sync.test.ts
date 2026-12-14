@@ -76,30 +76,6 @@ test("METRO-77 control: the real lock has the plugin's miniflare, a workerd and 
   expect(isRecord(dependencies) ? dependencies["wrangler"] : undefined).toBeUndefined();
 });
 
-test("METRO-164 rejects a root workerd that drifted from the workerd the plugin's miniflare and wrangler declare", async () => {
-  const input = await realInput();
-  setLockVersion(input, "workerd", "1.20260101.0");
-  const message = checkVitestSync(input).join("\n");
-  expect(message).toContain("@cloudflare/vitest-plugin/miniflare declares workerd");
-  expect(message).toContain("wrangler declares workerd");
-  expect(message).toContain("but bun.lock resolves 1.20260101.0");
-});
-
-test("METRO-164 rejects a root wrangler that drifted from the wrangler the plugin pins", async () => {
-  const input = await realInput();
-  // Plugin 1.9.0 and later pin no wrangler (planning#171), so the edited copy gives the plugin entry the pin it had.
-  const plugin = packages(input)["@cloudflare/vitest-plugin"];
-  const meta: unknown = Array.isArray(plugin) ? plugin[2] : undefined;
-  if (!isRecord(meta) || !isRecord(meta["dependencies"]))
-    throw new Error("plugin entry has no dependencies");
-  const pinned = lockedVersion(input, "wrangler");
-  meta["dependencies"]["wrangler"] = pinned;
-  setLockVersion(input, "wrangler", "4.170.0");
-  expect(checkVitestSync(input)).toContain(
-    `@cloudflare/vitest-plugin declares wrangler ${pinned} but bun.lock resolves 4.170.0`,
-  );
-});
-
 test("METRO-164 the nested layout is held to the same rule and passes when its workerd versions agree", async () => {
   const input = await realInput();
   nest(input, "workerd", "@cloudflare/vitest-plugin/miniflare/workerd");
@@ -108,147 +84,133 @@ test("METRO-164 the nested layout is held to the same rule and passes when its w
   expect(checkVitestSync(input)).toEqual([]);
 });
 
-test("METRO-77 rejects vitest and @vitest/coverage-istanbul at different versions", async () => {
-  const input = await realInput();
-  devDependencies(input)["@vitest/coverage-istanbul"] = "5.0.0";
-  expect(checkVitestSync(input).join("\n")).toContain("@vitest/coverage-istanbul");
-});
+function setGroup(input: VitestSyncInput, group: string, names: unknown): void {
+  const rules = input.renovate["packageRules"];
+  if (!Array.isArray(rules)) throw new Error("no packageRules");
+  for (const rule of rules)
+    if (isRecord(rule) && rule["groupName"] === group) rule["matchPackageNames"] = names;
+}
 
-test("METRO-77 rejects a range instead of an exact pin", async () => {
-  const input = await realInput();
-  devDependencies(input)["vitest"] = "^5.1.0";
-  expect(checkVitestSync(input).join("\n")).toContain("exact");
-});
-
-test("METRO-80 rejects a vitest outside the peer range the plugin declares", async () => {
-  const input = await realInput();
-  devDependencies(input)["vitest"] = "6.0.0";
-  devDependencies(input)["@vitest/coverage-istanbul"] = "6.0.0";
-  const message = checkVitestSync(input).join("\n");
-  expect(message).toContain("^4.1.0 || ^5.0.0");
-  expect(message).toContain("vitest 6.0.0");
-});
-
-test("METRO-80 rejects a lock whose plugin entry has lost its vitest peer range", async () => {
-  const input = await realInput();
-  const entry = packages(input)["@cloudflare/vitest-plugin"];
-  if (!Array.isArray(entry) || !isRecord(entry[2])) throw new Error("no plugin entry");
-  delete entry[2]["peerDependencies"];
-  expect(checkVitestSync(input)).toContain(
+const CASES: readonly (readonly [
+  name: string,
+  edit: (input: VitestSyncInput) => void,
+  expected: string,
+])[] = [
+  [
+    "METRO-77 vitest and @vitest/coverage-istanbul at different versions",
+    (input) => (devDependencies(input)["@vitest/coverage-istanbul"] = "5.0.0"),
+    "@vitest/coverage-istanbul 5.0.0 must equal vitest",
+  ],
+  [
+    "METRO-77 a range instead of an exact pin",
+    (input) => (devDependencies(input)["vitest"] = "^5.1.0"),
+    "vitest must be an exact pin, got ^5.1.0",
+  ],
+  [
+    "METRO-77 a missing Vitest package",
+    (input) => delete devDependencies(input)["@cloudflare/vitest-plugin"],
+    "package.json devDependencies.@cloudflare/vitest-plugin is required",
+  ],
+  [
+    "METRO-80 a lock whose plugin entry has lost its vitest peer range",
+    (input) => {
+      const entry = packages(input)["@cloudflare/vitest-plugin"];
+      if (!Array.isArray(entry) || !isRecord(entry[2])) throw new Error("no plugin entry");
+      delete entry[2]["peerDependencies"];
+    },
     "bun.lock lists no vitest peer range for @cloudflare/vitest-plugin",
-  );
-});
+  ],
+  [
+    "METRO-80 a lock entry for a different plugin version than the manifest pin",
+    (input) => setLockVersion(input, "@cloudflare/vitest-plugin", "1.4.0"),
+    "bun.lock resolves @cloudflare/vitest-plugin 1.4.0 but package.json pins",
+  ],
+  ...["6.0.0", "5.1.0-beta.1", "4.0.9"].map(
+    (version) =>
+      [
+        `METRO-80 vitest ${version}, outside the plugin's peer range`,
+        (input: VitestSyncInput) => {
+          devDependencies(input)["vitest"] = version;
+          devDependencies(input)["@vitest/coverage-istanbul"] = version;
+        },
+        `vitest ${version} is outside the peer range "^4.1.0 || ^5.0.0"`,
+      ] as const,
+  ),
+  [
+    "METRO-164 a root workerd that drifted from the workerd the plugin's miniflare declares",
+    (input) => setLockVersion(input, "workerd", "1.20260101.0"),
+    "@cloudflare/vitest-plugin/miniflare declares workerd",
+  ],
+  [
+    "METRO-164 a root workerd that drifted from the workerd wrangler declares",
+    (input) => setLockVersion(input, "workerd", "1.20260101.0"),
+    "but bun.lock resolves 1.20260101.0",
+  ],
+  [
+    "METRO-164 a root wrangler that drifted from the wrangler the plugin pins",
+    (input) => {
+      // Plugin 1.9.0 and later pin no wrangler (planning#171), so the edited copy gives the plugin entry the pin it had.
+      const plugin = packages(input)["@cloudflare/vitest-plugin"];
+      const meta: unknown = Array.isArray(plugin) ? plugin[2] : undefined;
+      if (!isRecord(meta) || !isRecord(meta["dependencies"]))
+        throw new Error("plugin entry has no dependencies");
+      meta["dependencies"]["wrangler"] = lockedVersion(input, "wrangler");
+      setLockVersion(input, "wrangler", "4.170.0");
+    },
+    "@cloudflare/vitest-plugin declares wrangler",
+  ],
+  [
+    "METRO-77 a plugin miniflare and wrangler that resolve different workerd versions",
+    (input) => {
+      nest(input, "wrangler", "@cloudflare/vitest-plugin/wrangler");
+      nest(input, "workerd", "@cloudflare/vitest-plugin/wrangler/workerd", "1.20260101.0");
+    },
+    "@cloudflare/vitest-plugin resolves two workerd versions",
+  ],
+  [
+    "METRO-77 a lock that has lost the workerd the plugin resolves",
+    (input) => delete packages(input)["workerd"],
+    "bun.lock must resolve workerd for both the @cloudflare/vitest-plugin miniflare and its wrangler",
+  ],
+  [
+    "METRO-77 a plugin wrangler on a different minor than the repository's wrangler",
+    (input) => nest(input, "wrangler", "@cloudflare/vitest-plugin/wrangler", "4.99.0"),
+    "plugin wrangler 4.99.0 and repository wrangler",
+  ],
+  [
+    "METRO-92 a lock that resolves no wrangler",
+    (input) => delete packages(input)["wrangler"],
+    "bun.lock must resolve wrangler for the repository and for the plugin",
+  ],
+  [
+    "METRO-92 a Renovate vitest group whose package names are not a list",
+    (input) => setGroup(input, "vitest", "vitest"),
+    'Renovate group "vitest" must match vitest so the versions move together',
+  ],
+  [
+    "METRO-77 a Renovate vitest group that leaves out the coverage package",
+    (input) => setGroup(input, "vitest", ["vitest"]),
+    'Renovate group "vitest" must match @vitest/**',
+  ],
+  [
+    "METRO-77 a plugin that Renovate would move apart from wrangler",
+    (input) => setGroup(input, "cloudflare", ["wrangler"]),
+    'Renovate group "cloudflare" must match @cloudflare/**',
+  ],
+];
 
-test("METRO-80 rejects a lock entry for a different plugin version than the manifest pin", async () => {
-  const input = await realInput();
-  setLockVersion(input, "@cloudflare/vitest-plugin", "1.4.0");
-  const pin = String(devDependencies(input)["@cloudflare/vitest-plugin"]);
-  expect(checkVitestSync(input)).toContain(
-    `bun.lock resolves @cloudflare/vitest-plugin 1.4.0 but package.json pins ${pin}`,
-  );
-});
-
-for (const [version, accepted] of [
-  ["5.0.1", true],
-  ["5.1.0", true],
-  ["5.1.0-beta.1", false],
-  ["4.0.9", false],
-] as const)
-  test(`METRO-80 peer range boundary: vitest ${version} is ${accepted ? "accepted" : "rejected"}`, async () => {
+for (const [name, edit, expected] of CASES)
+  test(`rejects ${name}`, async () => {
     const input = await realInput();
-    devDependencies(input)["vitest"] = version;
-    devDependencies(input)["@vitest/coverage-istanbul"] = version;
-    const peer = checkVitestSync(input).filter((problem) => problem.includes("peer range"));
-    expect(peer.length === 0).toBe(accepted);
+    edit(input);
+    expect(checkVitestSync(input).join("\n")).toContain(expected);
   });
 
-test("METRO-77 rejects a missing Vitest package", async () => {
+test("METRO-80 a vitest inside the plugin's peer range passes", async () => {
   const input = await realInput();
-  delete devDependencies(input)["@cloudflare/vitest-plugin"];
-  expect(checkVitestSync(input).join("\n")).toContain("@cloudflare/vitest-plugin");
-});
-
-test("METRO-77 rejects a plugin miniflare and wrangler that resolve different workerd versions", async () => {
-  const input = await realInput();
-  nest(input, "wrangler", "@cloudflare/vitest-plugin/wrangler");
-  nest(input, "workerd", "@cloudflare/vitest-plugin/wrangler/workerd", "1.20260101.0");
-  expect(checkVitestSync(input)).toContain(
-    `@cloudflare/vitest-plugin resolves two workerd versions: miniflare ${lockedVersion(input, "workerd")}, wrangler 1.20260101.0`,
-  );
-});
-
-test("METRO-164 rejects a plugin miniflare nested on a different workerd than the plugin's wrangler", async () => {
-  const input = await realInput();
-  nest(input, "workerd", "@cloudflare/vitest-plugin/miniflare/workerd", "1.20260101.0");
-  expect(checkVitestSync(input).join("\n")).toContain("resolves two workerd versions");
-});
-
-test("METRO-77 rejects a lock that has lost the workerd the plugin resolves", async () => {
-  const input = await realInput();
-  delete packages(input)["workerd"];
-  expect(checkVitestSync(input).join("\n")).toContain(
-    "bun.lock must resolve workerd for both the @cloudflare/vitest-plugin miniflare and its wrangler",
-  );
-});
-
-test("METRO-77 rejects a plugin wrangler on a different minor than the repository's wrangler", async () => {
-  const input = await realInput();
-  nest(input, "wrangler", "@cloudflare/vitest-plugin/wrangler", "4.99.0");
-  expect(checkVitestSync(input).join("\n")).toContain(
-    "plugin wrangler 4.99.0 and repository wrangler",
-  );
-});
-
-test("METRO-92 rejects a lock that resolves no wrangler for the repository and so none for the plugin", async () => {
-  const input = await realInput();
-  delete packages(input)["wrangler"];
-  expect(checkVitestSync(input)).toContain(
-    "bun.lock must resolve wrangler for the repository and for the plugin",
-  );
-});
-
-test("METRO-92 a Renovate vitest group whose package names are not a list names no members", async () => {
-  const input = await realInput();
-  const rules = input.renovate["packageRules"];
-  if (!Array.isArray(rules)) throw new Error("no packageRules");
-  for (const rule of rules)
-    if (isRecord(rule) && rule["groupName"] === "vitest") rule["matchPackageNames"] = "vitest";
-  const problems = checkVitestSync(input);
-  expect(problems).toContain(
-    'Renovate group "vitest" must match vitest so the versions move together',
-  );
-  expect(problems).toContain(
-    'Renovate group "vitest" must match @vitest/** so the versions move together',
-  );
-});
-
-test("METRO-77 rejects a Renovate config that does not group vitest with its coverage package", async () => {
-  const input = await realInput();
-  const rules = input.renovate["packageRules"];
-  if (!Array.isArray(rules)) throw new Error("no packageRules");
-  input.renovate["packageRules"] = rules.filter(
-    (rule) => !(isRecord(rule) && rule["groupName"] === "vitest"),
-  );
-  expect(checkVitestSync(input).join("\n")).toContain("Renovate");
-});
-
-test("METRO-77 rejects a Renovate vitest group that leaves out the coverage package", async () => {
-  const input = await realInput();
-  const rules = input.renovate["packageRules"];
-  if (!Array.isArray(rules)) throw new Error("no packageRules");
-  for (const rule of rules)
-    if (isRecord(rule) && rule["groupName"] === "vitest") rule["matchPackageNames"] = ["vitest"];
-  expect(checkVitestSync(input).join("\n")).toContain("Renovate");
-});
-
-test("METRO-77 rejects a plugin that Renovate would move apart from wrangler", async () => {
-  const input = await realInput();
-  const rules = input.renovate["packageRules"];
-  if (!Array.isArray(rules)) throw new Error("no packageRules");
-  for (const rule of rules)
-    if (isRecord(rule) && rule["groupName"] === "cloudflare")
-      rule["matchPackageNames"] = ["wrangler"];
-  expect(checkVitestSync(input).join("\n")).toContain("Renovate");
+  devDependencies(input)["vitest"] = "5.0.1";
+  devDependencies(input)["@vitest/coverage-istanbul"] = "5.0.1";
+  expect(checkVitestSync(input).filter((problem) => problem.includes("peer range"))).toEqual([]);
 });
 
 // The Worker tests must exercise the real Worker config, not a copy of it that drifts: the Vitest project

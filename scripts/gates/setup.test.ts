@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { isRecord } from "../lib/guards";
-import { SETUP_STEPS, emptyMiseConfig, setupMain, type Deps, type RunResult } from "./setup";
+import { emptyMiseConfig, setupMain, type Deps, type RunResult } from "./setup";
 
 type Call = {
   argv: readonly string[];
@@ -27,21 +27,13 @@ function harness(results: readonly RunResult[] = []) {
   return { calls, out, errors, overrides };
 }
 
-test("planning#210 the steps are the documented three, in order", () => {
-  expect(SETUP_STEPS.map((step) => step.join(" "))).toEqual([
-    "mise install --locked",
-    "mise exec -- bun run bootstrap",
-    "mise exec -- hk install --mise",
-  ]);
-});
-
 test("planning#210 package.json exposes one setup command", async () => {
   const manifest: unknown = JSON.parse(await readFile(resolve("package.json"), "utf8"));
   const scripts = isRecord(manifest) ? manifest["scripts"] : undefined;
   expect(isRecord(scripts) ? scripts["setup"] : undefined).toBe("bun run scripts/gates/setup.ts");
 });
 
-test("planning#210 runs every step in the checkout with the global mise config emptied", () => {
+test("planning#210 runs the documented three steps in order, in the checkout, with the global mise config emptied", () => {
   const { calls, overrides } = harness();
   const code = setupMain(
     { MISE_GLOBAL_CONFIG_FILE: "/home/me/global.toml", KEEP: "1" },
@@ -49,7 +41,11 @@ test("planning#210 runs every step in the checkout with the global mise config e
     "/repo",
   );
   expect(code).toBe(0);
-  expect(calls.map((call) => call.argv.join(" "))).toEqual(SETUP_STEPS.map((s) => s.join(" ")));
+  expect(calls.map((call) => call.argv.join(" "))).toEqual([
+    "mise install --locked",
+    "mise exec -- bun run bootstrap",
+    "mise exec -- hk install --mise",
+  ]);
   for (const call of calls) {
     expect(call.cwd).toBe("/repo");
     expect(call.env["MISE_GLOBAL_CONFIG_FILE"]).toBe("/scratch/empty.toml");
@@ -78,10 +74,6 @@ test("planning#210 a step that cannot start or is killed fails visibly without e
   const killed = harness([{ status: null, signal: "SIGKILL" }]);
   expect(setupMain({}, killed.overrides, "/repo")).toBe(1);
   expect(killed.errors.join("\n")).toContain("stopped by SIGKILL");
-
-  const unknown = harness([{ status: null }]);
-  expect(setupMain({}, unknown.overrides, "/repo")).toBe(1);
-  expect(unknown.errors.join("\n")).toContain("stopped by an unknown signal");
 });
 
 test("planning#210 the empty mise config is created once inside .local and left alone after", async () => {

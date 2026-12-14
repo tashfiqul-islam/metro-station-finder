@@ -51,18 +51,12 @@ const FILES = [
   "docs/agents/workflow.md",
 ];
 
-test("METRO-75 structureProblems passes when every file has a row and every row a file", () => {
+test("METRO-75 structureProblems passes when every file has a row and every row a file, and fails on a stray file or an empty row", () => {
   expect(structureProblems(FILES, README)).toEqual([]);
-});
-
-test("METRO-75 structureProblems fails on a file with no row", () => {
   expect(structureProblems([...FILES, "docs/stray/notes.md"], README)).toEqual([
     "docs/stray/notes.md has no row in docs/README.md",
   ]);
-});
-
-test("METRO-75 structureProblems fails on a row that matches no file", () => {
-  expect(structureProblems(["docs/README.md"], README)).toEqual([
+  expect(structureProblems(FILES.slice(0, 1), README)).toEqual([
     "map row docs/adr/ matches no file",
     "map row docs/specifications/ matches no file",
     "map row docs/agents/cutover-runbook.md matches no file",

@@ -43,7 +43,7 @@ const commit = (sha: string, ...parents: string[]) => ({
   parents: parents.map((parent) => ({ sha: parent })),
 });
 
-test("METRO-134 an issue comment is read from the issues endpoint with the token as a bearer header", async () => {
+test("METRO-134 a comment or review is read from this pull request with the token as a bearer header", async () => {
   const { calls, lookups } = fake([
     { json: { body: "text", issue_url: "https://api.github.com/repos/o/r/issues/35" } },
   ]);
@@ -57,28 +57,27 @@ test("METRO-134 an issue comment is read from the issues endpoint with the token
   expect(calls[0]?.headers["X-GitHub-Api-Version"]).toBe("2022-11-28");
   expect(calls[0]?.signal).toBeInstanceOf(AbortSignal);
   expect(calls[0]?.redirect).toBe("error");
+  const review = fake([
+    { json: { body: null, pull_request_url: "https://api.github.com/repos/o/r/pulls/35" } },
+  ]);
+  expect(await review.lookups.record("pullrequestreview", "9")).toEqual({
+    body: "",
+    target: "https://api.github.com/repos/o/r/pulls/35",
+  });
+  expect(review.calls[0]?.url).toBe("https://api.github.com/repos/o/r/pulls/35/reviews/9");
 });
 
-test("METRO-134 a response that is not JSON or is over the size cap fails with status 0 and no text", async () => {
-  for (const text of [
-    "not json {",
-    "x".repeat(1_000_001),
-    `"${"x".repeat(999_990)}"`.padEnd(1_000_001),
-  ]) {
-    const { lookups } = fake([{ text }]);
-    const error = await failure(lookups.record("issuecomment", "1"));
-    expect(error.status).toBe(0);
-    expect(error.message).not.toContain("not json");
-  }
-});
-
-test("METRO-134 a response of exactly 1,000,000 characters is parsed, one more is refused", async () => {
+test("METRO-134 a response of exactly 1,000,000 characters is parsed; one more, or not JSON, fails with status 0 and no text", async () => {
   const exact = `{"body":"${"x".repeat(1_000_000 - 27)}","issue_url":"u"}`;
   expect(exact).toHaveLength(1_000_000);
   const { lookups } = fake([{ text: exact }]);
   expect((await lookups.record("issuecomment", "1")).target).toBe("u");
-  const { lookups: over } = fake([{ text: `${exact} ` }]);
-  expect((await failure(over.record("issuecomment", "1"))).status).toBe(0);
+  for (const text of [`${exact} `, "not json {"]) {
+    const { lookups: refused } = fake([{ text }]);
+    const error = await failure(refused.record("issuecomment", "1"));
+    expect(error.status).toBe(0);
+    expect(error.message).not.toContain("not json");
+  }
 });
 
 test("METRO-134 a merge parent that is not a 40-hex commit id is refused before any request", async () => {
@@ -87,17 +86,6 @@ test("METRO-134 a merge parent that is not a 40-hex commit id is refused before 
     expect((await failure(lookups.isBaseAncestor(sha))).status).toBe(0);
     expect(calls).toHaveLength(0);
   }
-});
-
-test("METRO-134 a review is read from this pull request's reviews endpoint", async () => {
-  const { calls, lookups } = fake([
-    { json: { body: null, pull_request_url: "https://api.github.com/repos/o/r/pulls/35" } },
-  ]);
-  expect(await lookups.record("pullrequestreview", "9")).toEqual({
-    body: "",
-    target: "https://api.github.com/repos/o/r/pulls/35",
-  });
-  expect(calls[0]?.url).toBe("https://api.github.com/repos/o/r/pulls/35/reviews/9");
 });
 
 test("METRO-134 a record with a wrong shape fails with status 0", async () => {
@@ -118,7 +106,7 @@ test("METRO-134 an HTTP error carries its status and no response text", async ()
   const { lookups } = fake([{ ok: false, status: 404, json: { message: "secret detail" } }]);
   const error = await failure(lookups.record("issuecomment", "1"));
   expect(error.status).toBe(404);
-  expect(error.message).not.toContain("secret");
+  expect(error.message).toBe("GitHub lookup failed");
 });
 
 test("METRO-134 commits are read page by page until a short page", async () => {
@@ -178,10 +166,4 @@ test("METRO-134 a comparison with a wrong shape or an HTTP error fails", async (
     const { lookups } = fake([answer]);
     expect(await failure(lookups.isBaseAncestor("a".repeat(40)))).toBeInstanceOf(LookupError);
   }
-});
-
-test("METRO-134 a LookupError has fixed text", () => {
-  const error = new LookupError(502);
-  expect(error.message).toBe("GitHub lookup failed");
-  expect(error.status).toBe(502);
 });

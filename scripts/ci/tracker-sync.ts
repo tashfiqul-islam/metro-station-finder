@@ -314,9 +314,9 @@ export async function trackerSyncMain(
   env: Readonly<Record<string, string | undefined>>,
   deps: Deps = {
     readFile: (file) => readFileSync(file, "utf8"),
-    http: (url, init) => fetch(url, init),
-    log: (message) => console.log(message),
-    error: (message) => console.error(message),
+    http: fetch,
+    log: console.log,
+    error: console.error,
   },
 ): Promise<void> {
   try {

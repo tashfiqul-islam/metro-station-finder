@@ -95,15 +95,12 @@ async function runMain(
 }
 const pull = (body: unknown) => ({ pull_request: { body, base: { sha: A }, head: { sha: B } } });
 
-test("METRO-201 the entry diffs the PR range and fails a dataset change without a source", async () => {
+test("METRO-201 the entry diffs the PR range: a dataset change fails without a source, passes with one", async () => {
   const missing = await runMain(pull("no source"), touched);
   expect(missing.asked).toEqual([[A, B]]);
   expect(missing.exitCode).toBe(1);
   expect(missing.errors.join()).toContain("Source:");
   expect((await runMain(pull(null), touched)).exitCode).toBe(1);
-});
-
-test("METRO-201 the entry passes with a source, or when the dataset is untouched", async () => {
   const cited = await runMain(pull("Source: https://example.test/fares"), touched);
   expect(cited).toMatchObject({ exitCode: 0, errors: [] });
   expect(cited.logs).toHaveLength(1);

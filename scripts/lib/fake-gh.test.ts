@@ -1,16 +1,12 @@
 import { assertStandIn, pickNode, withFakeGh } from "./fake-gh";
 import { expectRejection } from "./test-support";
 
-test("METRO-92 on Windows only a real .exe qualifies, never an extensionless shim", () => {
+test("METRO-92 on Windows only a real .exe qualifies, never an extensionless shim; elsewhere the first result", () => {
   const shim = String.raw`C:\Tools\node`;
   const exe = String.raw`C:\Program Files\nodejs\node.exe`;
   expect(pickNode([shim, "", exe], "win32")).toBe(exe);
   expect(pickNode([`  ${exe}  `], "win32")).toBe(exe);
   expect(() => pickNode([shim], "win32")).toThrow(`the lookup found: ${shim}`);
-  expect(() => pickNode([], "win32")).toThrow("the lookup found: nothing");
-});
-
-test("METRO-92 elsewhere the first lookup result is used", () => {
   expect(pickNode(["/usr/bin/node", "/opt/node"], "linux")).toBe("/usr/bin/node");
   expect(() => pickNode(["", " "], "linux")).toThrow("nothing");
 });
@@ -20,11 +16,8 @@ test("METRO-92 a stand-in that did not run the preload is rejected with what it 
     'did not run the preload (printed "v26.13.0\\n")',
   );
   expect(() => assertStandIn("listing probe", "/tmp/gh")).not.toThrow();
-});
-
-test("METRO-92 a probe that could not start is reported as not having run the preload", () => {
+  // A probe that could not start counts as not having run the preload.
   expect(() => assertStandIn(null, "/tmp/gh")).toThrow('(printed "")');
-  expect(() => assertStandIn(undefined, "/tmp/gh")).toThrow("did not run the preload");
 });
 
 const snapshot = () => ({

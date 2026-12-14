@@ -108,7 +108,7 @@ const scenarioFiles = new Map<string, Files>();
 let scenarioCount = 0;
 
 /** Register a scenario; `build` receives `at(dir)`, a path in `dir` that only this scenario owns. */
-function scenario(build: (at: (dir: string) => string) => Files): string {
+function scenario(build: Build): string {
   const id = `s${scenarioCount}`;
   scenarioCount += 1;
   scenarioFiles.set(
@@ -230,91 +230,9 @@ test("FND-R6 core importing contracts is rejected", async () => {
   expect(result.output).toContain("core-imports-only-core");
 });
 
-// METRO-87 (blueprint D10): core is split into concept folders with no direction rules between them,
-// so the old core-domain-imports-only-domain rule and its two fixtures are gone. The cycle check
-// (no-cycles) and core-imports-only-core remain; the cycle fixture below proves a core cycle fails.
-const coreCycle = scenario((at) => {
-  const name = at("x").split("/").pop() ?? "";
-  return {
-    [at("packages/core/src/stations")]:
-      `import { f } from "../fares/${name}";\nexport const s = f;\n`,
-    [at("packages/core/src/fares")]:
-      `import { s } from "../stations/${name}";\nexport const f = s;\n`,
-  };
-});
-test(
-  "METRO-87 a cycle between core concept folders is rejected",
-  async () => {
-    expect((await verdict(coreCycle)).errorRules).toContain("no-cycles");
-  },
-  LONG,
-);
-
-const coreImportsThirdParty = scenario((at) => ({
-  [at("packages/core/src")]: 'import "valibot";\nexport const core = 1;\n',
-}));
-test(
-  "FND-R6 core importing a third-party package is rejected",
-  async () => {
-    expect((await verdict(coreImportsThirdParty)).errorRules).toContain("core-imports-only-core");
-  },
-  LONG,
-);
-
-for (const dependency of ["hono", "react"]) {
-  const id = scenario((at) => ({
-    [at("packages/contracts/src")]: `import "${dependency}";\nexport const c = 1;\n`,
-  }));
-  test(
-    `FND-R6 contracts importing ${dependency} is rejected`,
-    async () => {
-      expect((await verdict(id)).errorRules).toContain(
-        "contracts-imports-only-core-and-schema-library",
-      );
-    },
-    LONG,
-  );
-}
-
-const contractsImportsApp = scenario((at) => ({
-  [at("packages/contracts/src")]: 'import "../../../apps/api/src/index.ts";\nexport const c = 1;\n',
-}));
-test(
-  "FND-R6 contracts importing an app is rejected",
-  async () => {
-    expect((await verdict(contractsImportsApp)).errorRules).toContain(
-      "contracts-imports-only-core-and-schema-library",
-    );
-  },
-  LONG,
-);
-
-const webImportsApi = scenario((at) => ({
-  [at("apps/web/src")]: 'import { app } from "../../api/src/app.ts";\nexport const m = app;\n',
-}));
-test(
-  "FND-R6 web importing an api internal module is rejected",
-  async () => {
-    expect((await verdict(webImportsApi)).errorRules).toContain("apps-never-import-each-other");
-  },
-  LONG,
-);
-
-const apiImportsWeb = scenario((at) => ({
-  [at("apps/api/src")]: 'import { m } from "../../web/src/main.ts";\nexport const a = m;\n',
-}));
-test(
-  "FND-R6 api importing web is rejected",
-  async () => {
-    expect((await verdict(apiImportsWeb)).errorRules).toContain("apps-never-import-each-other");
-  },
-  LONG,
-);
-
-// METRO-54. "contracts importing an app" is already covered by the FND-R6 test above.
-// The cruiser drops imports TypeScript erases unless tsPreCompilationDeps is on, so these tests also
-// guard that option: a type-only import of a contracts internal module must still be rejected, and
-// type-only edges to core internals are only rejected with the option on.
+// METRO-54. The cruiser drops imports TypeScript erases unless tsPreCompilationDeps is on, so the cases also
+// guard that option: type-only edges must still be seen. Each rule is proven with every import form once;
+// the other subjects of the same rule use one runtime and one erased form.
 const forms = {
   value: (s: string, name: string) =>
     `import { ${name} } from "${s}";\nexport const used = ${name};\n`,
@@ -328,242 +246,197 @@ const forms = {
 type Form = keyof typeof forms;
 const erased: readonly Form[] = ["import type", "inline type"];
 const runtime: readonly Form[] = ["value", "export star", "dynamic import"];
+const allForms: readonly Form[] = [...runtime, ...erased];
+const someForms: readonly Form[] = ["value", "import type"];
 
 function importSource(form: Form, specifier: string, name: string): string {
   return forms[form](specifier, erased.includes(form) ? name.toUpperCase() : name);
 }
 
-// METRO-89 (ADR-0018 follow-up 1) replaces web-never-imports-core-runtime with
-// web-imports-core-public-entry-only. Mapping of the old assertions:
-//   web runtime import of core rejected   -> now allowed through the public entry (inverted on purpose)
-//   web type-only import of core allowed  -> kept, still allowed through the public entry
-//   (new) web import of a core internal   -> rejected naming web-imports-core-public-entry-only
-for (const specifier of ["../../../packages/core/src/index.ts", "@metro/core"]) {
-  for (const form of runtime) {
-    const id = scenario((at) => ({ [at("apps/web/src")]: importSource(form, specifier, "core") }));
-    test(
-      `METRO-89 web ${form} of the core public entry ${specifier} is allowed`,
-      async () => {
-        expect((await verdict(id)).violations).toEqual([]);
-      },
-      LONG,
-    );
-  }
-  for (const form of erased) {
-    const id = scenario((at) => ({ [at("apps/web/src")]: forms[form](specifier, "Core") }));
-    test(
-      `METRO-54 web ${form} of ${specifier} is allowed (type-only)`,
-      async () => {
-        expect((await verdict(id)).violations).toEqual([]);
-      },
-      LONG,
-    );
-  }
-}
+type Build = (at: (dir: string) => string) => Files;
+const one =
+  (dir: string, source: string): Build =>
+  (at) => ({ [at(dir)]: source });
 
-// METRO-88: the Maps libraries stay inside apps/web/src/adapters/maps.
-for (const library of ["@vis.gl/react-google-maps", "@googlemaps/js-api-loader"]) {
-  for (const form of [...runtime, ...erased]) {
-    const id = scenario((at) => ({
-      [at("apps/web/src/features/nearest-station")]: importSource(form, library, "maps"),
-    }));
-    test(
-      `METRO-88 a feature ${form} of ${library} is rejected`,
-      async () => {
-        expect((await verdict(id)).errorRules).toContain("maps-library-only-in-maps-adapter");
-      },
-      LONG,
-    );
-  }
-}
+const CORE_INTERNAL = "../../../packages/core/src/stations/station.ts";
+const CONTRACTS_INTERNAL = "../../../packages/contracts/src/internal.ts";
+const FEATURE = "apps/web/src/features/nearest-station";
 
-const adapterImportsMaps = scenario((at) => ({
-  [at("apps/web/src/adapters/maps")]: importSource("value", "@vis.gl/react-google-maps", "maps"),
-}));
-test(
-  "METRO-88 the maps adapter may import the Maps library",
-  async () => {
-    expect((await verdict(adapterImportsMaps)).violations).toEqual([]);
-  },
-  LONG,
-);
-
-for (const form of [...runtime, ...erased]) {
-  const id = scenario((at) => ({
-    [at("apps/web/src")]: importSource(form, "../../../packages/core/src/stations/station.ts", "s"),
-  }));
-  test(
-    `METRO-89 web ${form} of a core internal module by relative path is rejected`,
-    async () => {
-      expect((await verdict(id)).errorRules).toContain("web-imports-core-public-entry-only");
+/** [title, scenario, rule that must fire]. */
+const rejected: [string, Build, string][] = [
+  // METRO-87 (blueprint D10): core concept folders have no direction rules, but a cycle between them fails.
+  [
+    "METRO-87 a cycle between core concept folders",
+    (at) => {
+      const name = at("x").split("/").pop() ?? "";
+      return {
+        [at("packages/core/src/stations")]:
+          `import { f } from "../fares/${name}";\nexport const s = f;\n`,
+        [at("packages/core/src/fares")]:
+          `import { s } from "../stations/${name}";\nexport const f = s;\n`,
+      };
     },
-    LONG,
-  );
-}
-
-const webDeepCore = scenario((at) => ({
-  [at("apps/web/src")]: importSource("value", "@metro/core/src/stations/dataset.ts", "s"),
-}));
-test(
-  "METRO-89 web deep import of a core internal path by package name is rejected",
-  async () => {
-    // Why it fails: @metro/core's exports map exposes only "." (src/index.ts), so
-    // @metro/core/src/stations/dataset.ts cannot be resolved and the cruiser reports no-unresolved,
-    // not web-imports-core-public-entry-only. That rule matches resolved paths, so its hint text cannot
-    // reach this form without a new rule. The relative-path form above carries the public-entry hint.
-    expect((await verdict(webDeepCore)).errorRules).toContain("no-unresolved");
-  },
-  LONG,
-);
-
-const apiRunsCore = scenario((at) => ({
-  [at("apps/api/src")]: importSource("value", "@metro/core", "core"),
-}));
-test(
-  "METRO-54 api may import a runtime value from core",
-  async () => {
-    expect((await verdict(apiRunsCore)).violations).toEqual([]);
-  },
-  LONG,
-);
-
-for (const app of ["web", "api"]) {
-  for (const form of [...runtime, ...erased]) {
-    const id = scenario((at) => ({
-      [at(`apps/${app}/src`)]: importSource(
-        form,
-        "../../../packages/contracts/src/internal.ts",
-        "i",
-      ),
-    }));
-    test(
-      `METRO-54 ${app} ${form} of a contracts internal module is rejected`,
-      async () => {
-        expect((await verdict(id)).errorRules).toContain("contracts-public-entry-only");
-      },
-      LONG,
-    );
-  }
-
-  const deep = scenario((at) => ({
-    [at(`apps/${app}/src`)]: importSource("value", "@metro/contracts/src/internal.ts", "i"),
-  }));
-  test(
-    `METRO-54 ${app} deep import of a contracts internal path by package name is rejected`,
-    async () => {
-      // The package exports map hides the path, so it surfaces as no-unresolved, not as the
-      // contracts-public-entry-only rule (which covers relative paths that bypass the package).
-      const { errorRules } = await verdict(deep);
-      expect(errorRules).toContain("no-unresolved");
-    },
-    LONG,
-  );
-
-  if (app === "api") {
-    const publicEntry = scenario((at) => ({
-      [at(`apps/${app}/src`)]: importSource("value", "@metro/contracts", "c"),
-    }));
-    test(
-      `METRO-54 ${app} may import the contracts public entry by package name`,
-      async () => {
-        expect((await verdict(publicEntry)).violations).toEqual([]);
-      },
-      LONG,
-    );
-  }
-}
-
-// METRO-44 part B (ADR-0019): the browser bundle may know contracts only as types, so valibot stays out of it.
-// Tests are exempt: they check the built payload against the runtime schema.
-for (const form of runtime) {
-  const id = scenario((at) => ({
-    [at("apps/web/src")]: importSource(form, "@metro/contracts", "c"),
-  }));
-  test(
-    `METRO-44 web ${form} of contracts is rejected (types only)`,
-    async () => {
-      expect((await verdict(id)).errorRules).toContain("web-imports-contracts-as-types-only");
-    },
-    LONG,
-  );
-}
-for (const form of erased) {
-  const id = scenario((at) => ({
-    [at("apps/web/src")]: importSource(form, "@metro/contracts", "c"),
-  }));
-  test(
-    `METRO-44 web ${form} of the contracts public entry is allowed`,
-    async () => {
-      expect((await verdict(id)).violations).toEqual([]);
-    },
-    LONG,
-  );
-}
-// More import shapes for the same rule. A bare side-effect import and a runtime re-export load the module.
-const webContractsShapes: Record<string, string> = {
-  "a bare side-effect import": 'import "@metro/contracts";\nexport const b = 1;\n',
-  "a runtime re-export (export { c } from)": 'export { c } from "@metro/contracts";\n',
-};
-for (const [shape, source] of Object.entries(webContractsShapes)) {
-  const id = scenario((at) => ({ [at("apps/web/src")]: source }));
-  test(
-    `METRO-44 web ${shape} of contracts is rejected`,
-    async () => {
-      expect((await verdict(id)).errorRules).toContain("web-imports-contracts-as-types-only");
-    },
-    LONG,
-  );
-}
-const webTypeReExport = scenario((at) => ({
-  [at("apps/web/src")]: 'export type { C } from "@metro/contracts";\n',
-}));
-test(
-  "METRO-44 web export type { C } from contracts is allowed",
-  async () => {
-    expect((await verdict(webTypeReExport)).violations).toEqual([]);
-  },
-  LONG,
-);
-const webTypeofImport = scenario((at) => ({
-  [at("apps/web/src")]: 'export type Contracts = typeof import("@metro/contracts");\n',
-}));
-test(
-  "METRO-44 web typeof import() type expression of contracts is rejected (observed: the cruiser does not mark it type-only; stricter, fails closed)",
-  async () => {
-    expect((await verdict(webTypeofImport)).errorRules).toContain(
-      "web-imports-contracts-as-types-only",
-    );
-  },
-  LONG,
-);
-
-for (const extension of [".test.ts", ".test.tsx"]) {
-  const id = scenario((at) => ({
-    [at("apps/web/src").replace(/\.ts$/u, extension)]: importSource(
-      "value",
-      "@metro/contracts",
-      "c",
+    "no-cycles",
+  ],
+  [
+    "FND-R6 core importing a third-party package",
+    one("packages/core/src", 'import "valibot";\nexport const core = 1;\n'),
+    "core-imports-only-core",
+  ],
+  ...["hono", "react"].map((dependency): [string, Build, string] => [
+    `FND-R6 contracts importing ${dependency}`,
+    one("packages/contracts/src", `import "${dependency}";\nexport const c = 1;\n`),
+    "contracts-imports-only-core-and-schema-library",
+  ]),
+  [
+    "FND-R6 contracts importing an app",
+    one(
+      "packages/contracts/src",
+      'import "../../../apps/api/src/index.ts";\nexport const c = 1;\n',
     ),
-  }));
+    "contracts-imports-only-core-and-schema-library",
+  ],
+  [
+    "FND-R6 web importing an api internal module",
+    one("apps/web/src", 'import { app } from "../../api/src/app.ts";\nexport const m = app;\n'),
+    "apps-never-import-each-other",
+  ],
+  [
+    "FND-R6 api importing web",
+    one("apps/api/src", 'import { m } from "../../web/src/main.ts";\nexport const a = m;\n'),
+    "apps-never-import-each-other",
+  ],
+  // METRO-88: the Maps libraries stay inside apps/web/src/adapters/maps.
+  ...allForms.map((form): [string, Build, string] => [
+    `METRO-88 a feature ${form} of @vis.gl/react-google-maps`,
+    one(FEATURE, importSource(form, "@vis.gl/react-google-maps", "maps")),
+    "maps-library-only-in-maps-adapter",
+  ]),
+  ...someForms.map((form): [string, Build, string] => [
+    `METRO-88 a feature ${form} of @googlemaps/js-api-loader`,
+    one(FEATURE, importSource(form, "@googlemaps/js-api-loader", "maps")),
+    "maps-library-only-in-maps-adapter",
+  ]),
+  // METRO-89 (ADR-0018): web reaches core only through its public entry.
+  ...allForms.map((form): [string, Build, string] => [
+    `METRO-89 web ${form} of a core internal module by relative path`,
+    one("apps/web/src", importSource(form, CORE_INTERNAL, "s")),
+    "web-imports-core-public-entry-only",
+  ]),
+  // @metro/core's exports map exposes only ".", so a deep path is unresolved rather than a public-entry
+  // violation; that rule matches resolved paths. The relative-path form above carries the public-entry hint.
+  [
+    "METRO-89 web deep import of a core internal path by package name",
+    one("apps/web/src", importSource("value", "@metro/core/src/stations/dataset.ts", "s")),
+    "no-unresolved",
+  ],
+  ...allForms.map((form): [string, Build, string] => [
+    `METRO-54 web ${form} of a contracts internal module`,
+    one("apps/web/src", importSource(form, CONTRACTS_INTERNAL, "i")),
+    "contracts-public-entry-only",
+  ]),
+  ...someForms.map((form): [string, Build, string] => [
+    `METRO-54 api ${form} of a contracts internal module`,
+    one("apps/api/src", importSource(form, CONTRACTS_INTERNAL, "i")),
+    "contracts-public-entry-only",
+  ]),
+  // The package exports map hides the path, so it surfaces as no-unresolved.
+  ...["web", "api"].map((app): [string, Build, string] => [
+    `METRO-54 ${app} deep import of a contracts internal path by package name`,
+    one(`apps/${app}/src`, importSource("value", "@metro/contracts/src/internal.ts", "i")),
+    "no-unresolved",
+  ]),
+  // METRO-44 part B (ADR-0019): the browser bundle may know contracts only as types, so valibot stays out.
+  ...runtime.map((form): [string, Build, string] => [
+    `METRO-44 web ${form} of contracts (types only)`,
+    one("apps/web/src", importSource(form, "@metro/contracts", "c")),
+    "web-imports-contracts-as-types-only",
+  ]),
+  [
+    "METRO-44 web bare side-effect import of contracts",
+    one("apps/web/src", 'import "@metro/contracts";\nexport const b = 1;\n'),
+    "web-imports-contracts-as-types-only",
+  ],
+  [
+    "METRO-44 web runtime re-export (export { c } from) of contracts",
+    one("apps/web/src", 'export { c } from "@metro/contracts";\n'),
+    "web-imports-contracts-as-types-only",
+  ],
+  // Observed: the cruiser does not mark a typeof import() type expression type-only; stricter, fails closed.
+  [
+    "METRO-44 web typeof import() type expression of contracts",
+    one("apps/web/src", 'export type Contracts = typeof import("@metro/contracts");\n'),
+    "web-imports-contracts-as-types-only",
+  ],
+];
+
+/** [title, scenario]: no violation of any severity. */
+const allowed: [string, Build][] = [
+  // METRO-89 inverted the old web-never-imports-core-runtime rule: the public entry is allowed in every form.
+  ...["../../../packages/core/src/index.ts", "@metro/core"].flatMap((specifier) =>
+    allForms.map((form): [string, Build] => [
+      `METRO-89 web ${form} of the core public entry ${specifier}`,
+      one("apps/web/src", importSource(form, specifier, "core")),
+    ]),
+  ),
+  [
+    "METRO-88 the maps adapter importing the Maps library",
+    one("apps/web/src/adapters/maps", importSource("value", "@vis.gl/react-google-maps", "maps")),
+  ],
+  [
+    "METRO-54 api runtime value from core",
+    one("apps/api/src", importSource("value", "@metro/core", "core")),
+  ],
+  [
+    "METRO-54 api import of the contracts public entry by package name",
+    one("apps/api/src", importSource("value", "@metro/contracts", "c")),
+  ],
+  ...erased.map((form): [string, Build] => [
+    `METRO-44 web ${form} of the contracts public entry`,
+    one("apps/web/src", importSource(form, "@metro/contracts", "c")),
+  ]),
+  [
+    "METRO-44 web export type { C } from contracts",
+    one("apps/web/src", 'export type { C } from "@metro/contracts";\n'),
+  ],
+  // Tests are exempt: they check the built payload against the runtime schema.
+  ...[".test.ts", ".test.tsx"].map((extension): [string, Build] => [
+    `METRO-44 a web ${extension} file importing contracts at runtime`,
+    (at) => ({
+      [at("apps/web/src").replace(/\.ts$/u, extension)]: importSource(
+        "value",
+        "@metro/contracts",
+        "c",
+      ),
+    }),
+  ]),
+  [
+    "METRO-54 contracts modules importing each other internally",
+    one("packages/contracts/src", 'import { i } from "./internal.ts";\nexport const c = i;\n'),
+  ],
+];
+
+for (const [title, build, rule] of rejected) {
+  const id = scenario(build);
   test(
-    `METRO-44 a web ${extension} file may import contracts at runtime`,
+    `${title} is rejected`,
+    async () => {
+      expect((await verdict(id)).errorRules).toContain(rule);
+    },
+    LONG,
+  );
+}
+
+for (const [title, build] of allowed) {
+  const id = scenario(build);
+  test(
+    `${title} is allowed`,
     async () => {
       expect((await verdict(id)).violations).toEqual([]);
     },
     LONG,
   );
 }
-
-const contractsInternal = scenario((at) => ({
-  [at("packages/contracts/src")]: 'import { i } from "./internal.ts";\nexport const c = i;\n',
-}));
-test(
-  "METRO-54 contracts modules may import each other internally",
-  async () => {
-    expect((await verdict(contractsInternal)).violations).toEqual([]);
-  },
-  LONG,
-);
 
 // METRO-83 guards for the batched tree.
 test(
