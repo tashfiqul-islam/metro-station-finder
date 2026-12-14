@@ -1,7 +1,5 @@
 /* steps.css: Turn-by-turn steps (Routes navigation instructions), collapsed by default. Colours only via var(--…). */
 
-@import "../fonts-mono.css";
-
 .steps {
   display: flex;
   flex-direction: column;

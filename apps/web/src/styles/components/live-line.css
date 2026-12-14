@@ -1,7 +1,5 @@
 /* live-line.css: Nearby live line, the top of the line card (line-card.css). Colours only via var(--…). */
 
-@import "../fonts-mono.css";
-
 .live-line {
   display: flex;
   flex-direction: column;

@@ -1,7 +1,5 @@
 /* typography.css: Type blocks: eyebrow, section label, screen title, screen head, tag, footnote. Colours only via var(--…). Breakpoint 768px. */
 
-@import "../fonts-mono.css";
-
 /* ════════════ Typography blocks ════════════ */
 .eyebrow {
   font-family: var(--font-mono);

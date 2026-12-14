@@ -17,6 +17,7 @@ import { StationPicker } from "./StationPicker";
 import { StationsOnTrip } from "./StationsOnTrip";
 import { Ticket } from "./Ticket";
 
+import "../../styles/fonts-mono.css";
 import "../../styles/components/typography.css";
 import "../../styles/components/button.css";
 import "../../styles/components/button-rest.css";

@@ -1,7 +1,5 @@
 /* scrubber.css: Scrubber (drag along the line) and the data-pos, data-a and data-b position steps. Colours only via var(--…). Breakpoint 768px. */
 
-@import "../fonts-mono.css";
-
 /* Scrubber (drag along the line). Positions come from data-pos (0–15) → --pos. The app may set --pos via CSSOM while dragging. */
 .scrub {
   display: flex;

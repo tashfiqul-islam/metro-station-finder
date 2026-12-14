@@ -12,6 +12,7 @@ import { pickerCopy } from "./copy";
 import { FareRangeText } from "./FareRangeText";
 import { directionsUrl, fareRange, stopLabel } from "./station-facts";
 
+import "../../styles/fonts-mono.css";
 import "../../styles/components/typography.css";
 import "../../styles/components/button.css";
 import "../../styles/components/button-rest.css";
