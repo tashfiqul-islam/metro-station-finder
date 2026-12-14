@@ -27,5 +27,5 @@ Read when: changing tools, dependencies, pins, hooks, CI credentials, deploys, r
 
 ## Read more
 
-- [Moved detail](../evidence/metro-86-moved-maintenance.md): lock trust anchors, token scope, bots.
+- [Moved detail](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-86-moved-maintenance.md): lock trust anchors, token scope, bots.
 - [ADR-0006](../adr/0006-cloudflare-preview.md), [ADR-0012](../adr/0012-production-deploy.md).

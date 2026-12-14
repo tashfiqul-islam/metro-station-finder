@@ -1,6 +1,6 @@
 # Uptime probe, SLO and triage runbook
 
-Status: written for METRO-44 part A on 2026-11-08; the hosted scheduled behaviour is Unverified until the default-branch switch. Labels: Repo-verified (read in this repository), Unverified (not run or not checked here). Standing log rules: [observability](observability.md). Rollback: [deploy runbook](deploy-runbook-checks.md), section 7. Evidence: [metro-44a](../evidence/metro-44a.md).
+Status: written for METRO-44 part A on 2026-11-08; the hosted scheduled behaviour is Unverified until the default-branch switch. Labels: Repo-verified (read in this repository), Unverified (not run or not checked here). Standing log rules: [observability](observability.md). Rollback: [deploy runbook](deploy-runbook-checks.md), section 7. Evidence: [metro-44a](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-44a.md).
 
 ## What the probe is (Repo-verified)
 

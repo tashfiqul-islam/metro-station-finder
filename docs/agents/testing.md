@@ -26,4 +26,4 @@ Read when: writing or changing tests, fixing a bug, reproducing a CI failure or 
 
 ## Read more
 
-- [ADR-0005](../adr/0005-test-strategy.md), [ADR-0016](../adr/0016-test-runner.md), [moved testing detail](../evidence/metro-86-moved-testing.md).
+- [ADR-0005](../adr/0005-test-strategy.md), [ADR-0016](../adr/0016-test-runner.md), [moved testing detail](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-86-moved-testing.md).

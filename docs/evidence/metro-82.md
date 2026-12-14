@@ -107,6 +107,6 @@ Hosted, from the Actions logs (the `bun test` row of the METRO-81 table; `Checks
 | 42180849982 attempt 2 (re-run of the same commit)           | 1 m 18.5 s     | 1 m 35.3 s  | 1 m 56 s                                 |
 | 42181897244, PR #83 `06c0e5f`, `--parallel=4`               | 1 m 32.4 s     | not read    | 2 m 11 s                                 |
 
-Earlier `Checks` jobs from [METRO-81](metro-81.md): 2 m 59 s (PR #78) and 2 m 44 s (PR #80).
+Earlier `Checks` jobs from [METRO-81](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-81.md): 2 m 59 s (PR #78) and 2 m 44 s (PR #80).
 
 Reading. The `bun test` row under `--parallel=4` was 63.8, 98.6, 78.5 and 92.4 s against 98.7 and 80.0 s serial, so the hosted gain is inside run-to-run noise (identical commits varied by about 20 s). The probe's paired comparison (80 s serial against 61 to 64 s) is the only controlled-looking sample and is a single sample per mode with the order caveats above. The local gain is large (95 s to 37 s on 20 cores); the hosted benefit is small and not proven by these samples, and a median over more hosted runs would be needed (Unverified). The slowest subprocess-bound files are the remaining time; that is METRO-83.

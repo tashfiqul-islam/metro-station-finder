@@ -25,5 +25,5 @@ Read when: building or changing components in `apps/web/src`, interaction, focus
 
 ## Read more
 
-- [Moved UI detail](../evidence/metro-86-moved-ui.md): measurements, trade-offs, unverified items.
-- [Design handoff reference](../design/handoff/README.md), [METRO-105](../evidence/metro-105.md).
+- [Moved UI detail](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-86-moved-ui.md): measurements, trade-offs, unverified items.
+- [Design handoff reference](../design/handoff/README.md), [METRO-105](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-105.md).

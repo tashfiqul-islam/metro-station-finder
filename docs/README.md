@@ -1,6 +1,6 @@
 # Documentation map
 
-Every file under `docs/` has exactly one kind. The Kinds table defines the kinds and the Map table assigns files to them. Machine-checked by `scripts/gates/docs-structure.test.ts`: a docs file with no map row, or a map row that matches no file. The byte-cap check (`scripts/gates/agent-docs-size.ts`) reads the Map to tell a capped guide from an exempt runbook. The Kinds table, every "must never contain" entry and every naming rule is advisory and enforced only by review. Method and the full file list: [inventory](evidence/docs-inventory-2026-11.md). Agents start from the root `CLAUDE.md`, which routes to the guides.
+Every file under `docs/` has exactly one kind. The Kinds table defines the kinds and the Map table assigns files to them. Machine-checked by `scripts/gates/docs-structure.test.ts`: a docs file with no map row, or a map row that matches no file. The byte-cap check (`scripts/gates/agent-docs-size.ts`) reads the Map to tell a capped guide from an exempt runbook. The Kinds table, every "must never contain" entry and every naming rule is advisory and enforced only by review. Method and the full file list: [inventory](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/docs-inventory-2026-11.md). Agents start from the root `CLAUDE.md`, which routes to the guides.
 
 ## Kinds
 
@@ -51,7 +51,6 @@ First cell is a path: a trailing `/` covers a directory, otherwise it is one fil
 | `docs/design/handoff/`                           | reference | owner design handoff, reference only, never shipped or imported                |
 | `docs/templates/`                                | template  | specification and ticket forms                                                 |
 | `docs/examples/`                                 | example   | synthetic preparation and untrusted-input fixtures                             |
-| `docs/superpowers/plans/`                        | history   | dated task plans; their task lists are frozen history                          |
 
 ## Ownership: code, docs, tracker, git
 
@@ -84,6 +83,10 @@ First cell is a path: a trailing `/` covers a directory, otherwise it is one fil
 ## Guide template and size caps
 
 Every guide under `docs/agents/` uses one shape: `# <Area>`, a `Read when:` line, then `## Rules` (one imperative rule per line, reason where not obvious), `## Enforced by` (script, what it fails on, fix the code not the check) and `## Read more` (ADR, evidence). History, measurements, rejected options and run IDs go to the ADR or evidence file they came from, with a link back. The root `AGENTS.md` is at most 8,192 bytes and each guide at most 6,144 bytes; runbooks (map kind `runbook`) are exempt. `scripts/gates/agent-docs-size.test.ts` checks both caps. Guidance, not checked: aim for 5,500 bytes or less per guide so rules can be added without trimming, and split a runbook over 12 KB by task into parts of about 12 KB or less, with a short index at the original path. Each part needs its own map row (checked).
+
+## Archive
+
+Dated evidence that no ADR, guide, gate or test cites, the `metro-86-moved-*` detail files and the dated plans (`docs/superpowers/plans/`) were removed from the head and stay readable at the signed tag `docs-archive-2026-12`. Remaining links to them are permalinks of the form `https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/<path>`. Evidence that an ADR, `AGENTS.md`, source code or a workflow comment cites by path stays under `docs/evidence/`.
 
 ## Adding a document
 
