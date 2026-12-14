@@ -242,14 +242,14 @@ describe("budget model v2 (planning#170)", () => {
       "First-visit CSS: 19401 bytes raw; 4979 bytes gzip (budget 20000 / 6000)",
     );
     expect(report.lines).toContain(
-      "Deferred shell: 4815 bytes raw (limit 35800; 13.4 percent used); 1642 bytes gzip (limit 15400; 10.7 percent used)",
+      "Deferred shell: 4815 bytes raw (limit 36000; 13.4 percent used); 1642 bytes gzip (limit 15500; 10.6 percent used)",
     );
   });
 
   test("AC3: nav CSS that takes the deferred shell one byte over its limit fails that bucket alone", () => {
-    expect(navBuild({ raw: 35_800 - 572, gzip: 1270 }).problems).toEqual([]);
-    expect(navBuild({ raw: 35_800 - 571, gzip: 1270 }).problems).toEqual([SHELL_OVER]);
-    expect(navBuild({ raw: 4243, gzip: 15_400 - 371 }).problems).toEqual([SHELL_OVER]);
+    expect(navBuild({ raw: 36_000 - 572, gzip: 1270 }).problems).toEqual([]);
+    expect(navBuild({ raw: 36_000 - 571, gzip: 1270 }).problems).toEqual([SHELL_OVER]);
+    expect(navBuild({ raw: 4243, gzip: 15_500 - 371 }).problems).toEqual([SHELL_OVER]);
   });
 
   test("a deferred shell root whose static closure reaches a src/features/ chunk fails closed, with no listing", () => {
@@ -325,10 +325,10 @@ describe("map layer bucket (planning#177)", () => {
     );
     // 10,000 + 1,000 + 2,000 + 600; the layer does not count in the deferred shell.
     expect(report.lines).toContain(
-      "Map layer: 13600 bytes raw (limit 32500; 41.8 percent used); 5400 bytes gzip (limit 12100; 44.6 percent used)",
+      "Map layer: 13600 bytes raw (limit 32600; 41.7 percent used); 5400 bytes gzip (limit 12100; 44.6 percent used)",
     );
     expect(report.lines).toContain(
-      "Deferred shell: 0 bytes raw (limit 35800; 0.0 percent used); 0 bytes gzip (limit 15400; 0.0 percent used)",
+      "Deferred shell: 0 bytes raw (limit 36000; 0.0 percent used); 0 bytes gzip (limit 15500; 0.0 percent used)",
     );
     expect(report.lines).toContain(
       "Total lazy: 14600 bytes raw (ceiling 181400; 8.0 percent used); 5900 bytes gzip (ceiling 58200; 10.1 percent used)",
@@ -413,7 +413,7 @@ describe("map layer bucket (planning#177)", () => {
   });
 });
 
-test("the limits are pinned: first-visit JS 250000 / 80000 and CSS 20000 / 6000 (unchanged), screens nearby 120000 / 30000, fare 56700 / 18800 and settings 29100 / 9300, deferred shell 35800 / 15400 and map layer 32500 / 12100 (planning#197), total lazy 181400 / 58200", () => {
+test("the limits are pinned: first-visit JS 250000 / 80000 and CSS 20000 / 6000 (unchanged), screens nearby 120000 / 30000, fare 56700 / 18800 and settings 29100 / 9300, deferred shell 36000 / 15500 and map layer 32600 / 12100 (planning#197), total lazy 181400 / 58200", () => {
   expect(FIRST_VISIT_JS_BUDGET).toEqual({ raw: 250_000, gzip: 80_000 });
   expect(FIRST_VISIT_CSS_BUDGET).toEqual({ raw: 20_000, gzip: 6_000 });
   expect([...LAZY_SCREEN_LIMITS]).toEqual([
@@ -421,8 +421,8 @@ test("the limits are pinned: first-visit JS 250000 / 80000 and CSS 20000 / 6000 
     ["src/features/fare/FareScreen.tsx", { name: "fare", raw: 56_700, gzip: 18_800 }],
     ["src/features/settings/SettingsScreen.tsx", { name: "settings", raw: 29_100, gzip: 9_300 }],
   ]);
-  expect(DEFERRED_SHELL_LIMIT).toEqual({ raw: 35_800, gzip: 15_400 });
-  expect(MAP_LAYER_LIMIT).toEqual({ raw: 32_500, gzip: 12_100 });
+  expect(DEFERRED_SHELL_LIMIT).toEqual({ raw: 36_000, gzip: 15_500 });
+  expect(MAP_LAYER_LIMIT).toEqual({ raw: 32_600, gzip: 12_100 });
   expect(TOTAL_LAZY_CEILING).toEqual({ raw: 181_400, gzip: 58_200 });
 });
 
@@ -512,8 +512,8 @@ test("evaluateBundle marks each file with its class, prints every total and pass
     "Lazy screen nearby: 2080 bytes raw (limit 120000; 1.7 percent used); 180 bytes gzip (limit 30000; 0.6 percent used)",
     "Lazy screen fare: 0 bytes raw (limit 56700; 0.0 percent used); 0 bytes gzip (limit 18800; 0.0 percent used)",
     "Lazy screen settings: 0 bytes raw (limit 29100; 0.0 percent used); 0 bytes gzip (limit 9300; 0.0 percent used)",
-    "Deferred shell: 90 bytes raw (limit 35800; 0.3 percent used); 90 bytes gzip (limit 15400; 0.6 percent used)",
-    "Map layer: 0 bytes raw (limit 32500; 0.0 percent used); 0 bytes gzip (limit 12100; 0.0 percent used)",
+    "Deferred shell: 90 bytes raw (limit 36000; 0.3 percent used); 90 bytes gzip (limit 15500; 0.6 percent used)",
+    "Map layer: 0 bytes raw (limit 32600; 0.0 percent used); 0 bytes gzip (limit 12100; 0.0 percent used)",
     "Total lazy: 2120 bytes raw (ceiling 181400; 1.2 percent used); 220 bytes gzip (ceiling 58200; 0.4 percent used)",
   ]);
 });
@@ -662,9 +662,9 @@ describe("per-screen limit", () => {
   });
 
   test("with the real limits, full Nearby plus a full deferred shell fits the ceiling; a full map layer as well does not (planning#197)", () => {
-    // Nearby (120,000 / 30,000) and the deferred shell (35,800 / 15,400 since planning#197) both full are
-    // 155,800 / 45,400, inside 181,400 / 58,200 (planning#190). Adding the map layer full (32,500 / 12,100 since
-    // planning#197) makes 188,300 / 57,500: every bucket is exactly at its own limit and only the total fails.
+    // Nearby (120,000 / 30,000) and the deferred shell (36,000 / 15,500 since planning#197) both full are
+    // 156,000 / 45,500, inside 181,400 / 58,200 (planning#190). Adding the map layer full (32,600 / 12,100 since
+    // planning#197) makes 188,600 / 57,600: every bucket is exactly at its own limit and only the total fails.
     const LAYER = "src/shell/map/MapLayer.tsx";
     const text = (withLayer: boolean) =>
       manifest({
@@ -684,10 +684,10 @@ describe("per-screen limit", () => {
     ];
     expect(evaluateBundle(base, text(false)).problems).toEqual([]);
     const all = [...base, asset("assets/layer.js", MAP_LAYER_LIMIT.raw, MAP_LAYER_LIMIT.gzip)];
-    expect(SCREEN_RAW + SHELL_RAW + MAP_LAYER_LIMIT.raw).toBe(188_300);
+    expect(SCREEN_RAW + SHELL_RAW + MAP_LAYER_LIMIT.raw).toBe(188_600);
     const report = evaluateBundle(all, text(true));
     expect(report.problems).toEqual([TOTAL_OVER]);
-    expect(lineOf(report.lines, "Total lazy")).toContain("188300 bytes raw");
+    expect(lineOf(report.lines, "Total lazy")).toContain("188600 bytes raw");
   });
 
   test("a screen absent from the build reports zero use and passes", () => {
@@ -708,7 +708,7 @@ describe("per-screen limit", () => {
       "Lazy screen nearby: 60000 bytes raw (limit 120000; 50.0 percent used); 15000 bytes gzip (limit 30000; 50.0 percent used)",
     );
     expect(lines).toContain(
-      "Deferred shell: 16000 bytes raw (limit 35800; 44.7 percent used); 7000 bytes gzip (limit 15400; 45.5 percent used)",
+      "Deferred shell: 16000 bytes raw (limit 36000; 44.4 percent used); 7000 bytes gzip (limit 15500; 45.2 percent used)",
     );
     expect(lines).toContain(
       "Total lazy: 75950 bytes raw (ceiling 181400; 41.9 percent used); 21950 bytes gzip (ceiling 58200; 37.7 percent used)",
@@ -858,7 +858,7 @@ describe("a screen counts its full static closure; a chunk two roots reach count
       asset("assets/b.js", 1, SHELL_GZIP),
     ];
     const report = evaluateBundle(files, chain);
-    expect(report.lines).toContain("  assets/b.js: 1 raw; 15400 gzip; lazy (deferred-shell)");
+    expect(report.lines).toContain("  assets/b.js: 1 raw; 15500 gzip; lazy (deferred-shell)");
     expect(report.problems).toEqual([SHELL_OVER]);
   });
 

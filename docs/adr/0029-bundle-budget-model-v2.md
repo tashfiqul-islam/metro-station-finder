@@ -115,4 +115,4 @@ CTO ruling of 2026-12-13 on planning#185, a gate-policy change. The deferred she
 
 ## Amendment 2026-12-14 (planning#197)
 
-The deferred shell limit is 35,800 / 15,400 (was 32,000 / 14,000): the Google base map in the Maps adapter chunk, raised by its measured need only. The map-layer limit is 32,500 / 12,100 (was 28,400 / 10,600). Numbers and measurement in the ADR-0020 amendment of the same date; the model is unchanged.
+The deferred shell limit is 36,000 / 15,500 (was 32,000 / 14,000): the Google base map in the Maps adapter chunk, raised by its measured need only. The map-layer limit is 32,600 / 12,100 (was 28,400 / 10,600). Numbers and measurement in the ADR-0020 amendment of the same date; the model is unchanged.

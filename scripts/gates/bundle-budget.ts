@@ -43,11 +43,11 @@ export const LAZY_SCREEN_LIMITS: ReadonlyMap<string, ScreenLimit> = new Map([
  * closures of the deferred shell roots below. Measured 20,061 raw / 8,979 gzip at 287f3a8, plus the rev-10 section
  * nav measured lazy on a trial build (4,815 / 1,642): 24,876 / 10,621. 32,000 / 14,000 left 29 percent raw
  * and 32 percent gzip. planning#197 adds the Google base map to the Maps adapter chunk (`maps-*.js`, 5,241 / 2,545 to
- * 9,019 / 3,942; no other shell chunk changes): measured 31,270 / 13,605 on a8989fe and 35,048 / 15,004 with it, so
- * the limit rises by that need only (3,778 / 1,399, rounded up to the next hundred), to 35,800 / 15,400 (ADR-0020
+ * 9,143 / 4,001; no other shell chunk grows): measured 31,270 / 13,605 on 007df32 and 35,172 / 15,056 with it, so
+ * the limit rises by that need only (3,902 / 1,451, rounded up to the next hundred), to 36,000 / 15,500 (ADR-0020
  * amendment 2026-12-14).
  */
-export const DEFERRED_SHELL_LIMIT = { raw: 35_800, gzip: 15_400 } as const;
+export const DEFERRED_SHELL_LIMIT = { raw: 36_000, gzip: 15_500 } as const;
 
 /**
  * The map layer (planning#177, ADR-0029 amendment 2026-12-13, ADR-0030): the shell's one map, loaded lazily once and
@@ -55,11 +55,11 @@ export const DEFERRED_SHELL_LIMIT = { raw: 35_800, gzip: 15_400 } as const;
  * It counts the full static closure of `MAP_LAYER_ROOT`, shared chunks included. Measured 21,779 raw /
  * 8,143 gzip on the planning#177 branch (its JS and CSS, the shared button CSS and the station dataset chunk it shares
  * with Nearby and the Maps adapter); the limit is that plus 30 percent, rounded up to the next hundred. planning#197
- * (the marks over the Google base map) measured 24,115 / 9,301 on a8989fe and 28,118 / 10,781 with it, so the limit
- * rises by that need only (4,003 / 1,480, rounded up to the next hundred), to 32,500 / 12,100 (ADR-0020 amendment
+ * (the marks over the Google base map) measured 24,115 / 9,301 on 007df32 and 28,236 / 10,733 with it, so the limit
+ * rises by that need only (4,121 / 1,432, rounded up to the next hundred), to 32,600 / 12,100 (ADR-0020 amendment
  * 2026-12-14).
  */
-export const MAP_LAYER_LIMIT = { raw: 32_500, gzip: 12_100 } as const;
+export const MAP_LAYER_LIMIT = { raw: 32_600, gzip: 12_100 } as const;
 
 /** The map layer's lazy root, by manifest key. A lookalike key matches nothing and fails closed. */
 const MAP_LAYER_ROOT = /^src\/shell\/map\/MapLayer\.tsx$/u;
