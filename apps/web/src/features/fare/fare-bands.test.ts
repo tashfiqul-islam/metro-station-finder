@@ -48,8 +48,8 @@ test("planning#191 bands spread evenly from the lowest fare (1) to the highest (
 
 test("planning#191 AC5 the same station is band 0; a gap has no band, never a zero", () => {
   const range = { low: 15, high: 35 };
-  expect(cellBand({ kind: "same" }, range)).toBe("0");
-  expect(cellBand({ kind: "fare", amount: 35 }, range)).toBe("9");
+  expect(cellBand({ kind: "same" }, range)).toBe(0);
+  expect(cellBand({ kind: "fare", amount: 35 }, range)).toBe(9);
   expect(cellBand({ kind: "none" }, range)).toBeUndefined();
   expect(cellBand({ kind: "fare", amount: 35 }, null)).toBeUndefined();
 });

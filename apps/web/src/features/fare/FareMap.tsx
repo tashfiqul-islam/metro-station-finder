@@ -129,7 +129,7 @@ export function FareMap({ stations, fares, from, to, onChoose }: FareMapProps): 
         {range === null ? null : (
           <span className="fare-map__scale">
             <Price amount={range.low} />
-            {["1", "3", "5", "7", "9"].map((band) => (
+            {[1, 3, 5, 7, 9].map((band) => (
               <span key={band} className="fare-map__swatch" data-band={band} />
             ))}
             <Price amount={range.high} />

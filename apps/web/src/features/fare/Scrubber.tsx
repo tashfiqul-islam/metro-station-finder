@@ -1,5 +1,5 @@
 import type { Station } from "@metro/core";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent, ReactElement } from "react";
 
 import { mounted } from "../../shell/mounted";
@@ -12,7 +12,7 @@ interface ScrubberProps {
   readonly stations: readonly Station[];
   readonly from: Station | null;
   readonly to: Station | null;
-  /** Sets an end without a toast: each stop of a drag and each slider key. */
+  /** Sets an end without a toast: each slider key. */
   readonly onMove: (end: ScrubEnd, station: Station) => void;
   /** Sets an end with the screen's toast, whose Undo restores `previous`: a tap, or once when a drag ends. */
   readonly onSet: (end: ScrubEnd, station: Station, previous: Station | null) => void;
@@ -41,39 +41,47 @@ function fractionOf(event: PointerEvent<HTMLElement>): number {
 /**
  * The scrubber (handoff `interactions.md`, Route and fare: Scrubber): two `role="slider"` handles on a track of
  * one tick per station. A tap with an end unset sets From, then To. With both set, a pointer on the track captures
- * the nearer handle; it follows the pointer (`--pos` through the CSSOM) and snaps to the nearest stop, which sets
- * that end at once; the toast comes once, when the drag ends. Arrows move a handle one stop, Home and End to the
- * termini. Ticks, fill and resting handles are placed by `data-pos`, `data-a` and `data-b` (`scrubber.css`).
+ * the nearer handle; it follows the pointer (`--pos` through the CSSOM) and its slider value snaps to the nearest
+ * stop. The end is set once, with the toast, when the drag ends: the screen writes its ends to the URL in an
+ * effect, and a pointer move is a continuous update whose effects React may flush in the same render as the next
+ * move, so a write per stop could bring back a stop already left. Arrows move a handle one stop, Home and End to
+ * the termini. Ticks, fill and resting handles are placed by `data-pos`, `data-a` and `data-b` (`scrubber.css`).
  */
 export function Scrubber({ stations, from, to, onMove, onSet }: ScrubberProps): ReactElement {
   const fromHandle = useRef<HTMLSpanElement>(null);
   const toHandle = useRef<HTMLSpanElement>(null);
   const drag = useRef<Drag | null>(null);
+  // The stop under a dragged handle, shown until the drag ends.
+  const [dragged, setDragged] = useState<{
+    readonly end: ScrubEnd;
+    readonly station: Station;
+  } | null>(null);
   const count = stations.length;
-  const a = from === null ? -1 : stations.indexOf(from);
-  const b = to === null ? -1 : stations.indexOf(to);
+  const shownFrom = dragged?.end === "from" ? dragged.station : from;
+  const shownTo = dragged?.end === "to" ? dragged.station : to;
+  const a = shownFrom === null ? -1 : stations.indexOf(shownFrom);
+  const b = shownTo === null ? -1 : stations.indexOf(shownTo);
   const handleOf = (end: ScrubEnd) => (end === "from" ? fromHandle : toHandle);
-  const stationOf = (end: ScrubEnd): Station | null => (end === "from" ? from : to);
+  const stopOf = (event: PointerEvent<HTMLElement>): Station =>
+    stationAt(stations, stopAt(fractionOf(event), count));
 
-  /** Places the dragged handle under the pointer and sets its end to the nearest stop. */
-  function follow(end: ScrubEnd, fraction: number): void {
-    mounted(handleOf(end)).style.setProperty("--pos", `${fraction * 100}%`);
-    const station = stationAt(stations, stopAt(fraction, count));
-    if (station !== stationOf(end)) onMove(end, station);
+  /** Places the dragged handle under the pointer and shows the nearest stop. */
+  function follow(end: ScrubEnd, event: PointerEvent<HTMLElement>): void {
+    mounted(handleOf(end)).style.setProperty("--pos", `${fractionOf(event) * 100}%`);
+    const station = stopOf(event);
+    if (station !== (end === "from" ? shownFrom : shownTo)) setDragged({ end, station });
   }
 
   function down(event: PointerEvent<HTMLDivElement>): void {
     // One pointer at a time: a second finger during a drag is ignored.
     if (drag.current !== null) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
-    const fraction = fractionOf(event);
     if (from === null || to === null) {
       // Tap two stops: the first sets From, the second To.
-      const end = from === null ? "from" : "to";
-      onSet(end, stationAt(stations, stopAt(fraction, count)), null);
+      onSet(from === null ? "from" : "to", stopOf(event), null);
       return;
     }
-    const end = nearerEnd(fraction * (count - 1), a, b);
+    const end = nearerEnd(fractionOf(event) * (count - 1), a, b);
     event.currentTarget.setPointerCapture(event.pointerId);
     event.currentTarget.setAttribute("data-dragging", "");
     drag.current = {
@@ -81,25 +89,28 @@ export function Scrubber({ stations, from, to, onMove, onSet }: ScrubberProps): 
       end,
       previous: end === "from" ? from : to,
     };
-    follow(end, fraction);
+    follow(end, event);
   }
 
   function move(event: PointerEvent<HTMLDivElement>): void {
     const current = drag.current;
     if (current?.pointerId !== event.pointerId) return;
-    follow(current.end, fractionOf(event));
+    follow(current.end, event);
   }
 
-  /** A release keeps the stop and toasts once; a cancelled pointer puts the handle back where it was. */
+  /**
+   * A release sets the end to the stop nearest the release point, with one toast, unless it is where the drag
+   * began; a cancelled pointer puts the handle back where it was.
+   */
   function finish(event: PointerEvent<HTMLDivElement>): void {
     const current = drag.current;
     if (current?.pointerId !== event.pointerId) return;
     drag.current = null;
     clearDrag(event.currentTarget, mounted(handleOf(current.end)));
-    const station = stationOf(current.end);
-    if (event.type !== "pointerup") onMove(current.end, current.previous);
-    else if (station !== null && station !== current.previous)
-      onSet(current.end, station, current.previous);
+    setDragged(null);
+    if (event.type !== "pointerup") return;
+    const station = stopOf(event);
+    if (station !== current.previous) onSet(current.end, station, current.previous);
   }
 
   function key(end: ScrubEnd, stop: number, event: KeyboardEvent<HTMLSpanElement>): void {
@@ -135,7 +146,7 @@ export function Scrubber({ stations, from, to, onMove, onSet }: ScrubberProps): 
 
   const low = Math.min(a, b);
   const high = Math.max(a, b);
-  const both = from !== null && to !== null;
+  const both = shownFrom !== null && shownTo !== null;
   return (
     <div className="scrub">
       <p className="scrub__title">{fareCopy.scrubTitle}</p>
@@ -157,8 +168,8 @@ export function Scrubber({ stations, from, to, onMove, onSet }: ScrubberProps): 
             data-in={both && stop > low && stop < high ? "" : undefined}
           />
         ))}
-        {handle("from", from, a)}
-        {handle("to", to, b)}
+        {handle("from", shownFrom, a)}
+        {handle("to", shownTo, b)}
       </div>
       <p className="scrub__ends" aria-hidden="true">
         <span>{stationAt(stations, 0).name}</span>

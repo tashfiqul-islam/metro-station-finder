@@ -41,8 +41,8 @@ export function bandOf(amount: number, { low, high }: FareRange): number {
 }
 
 /** The `data-band` of a cell: `0` for the same station, the fare's band, or none at all for no fare. */
-export function cellBand(cell: FareCell, range: FareRange | null): string | undefined {
-  if (cell.kind === "same") return "0";
+export function cellBand(cell: FareCell, range: FareRange | null): number | undefined {
+  if (cell.kind === "same") return 0;
   if (cell.kind === "none" || range === null) return undefined;
-  return String(bandOf(cell.amount, range));
+  return bandOf(cell.amount, range);
 }

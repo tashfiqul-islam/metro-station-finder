@@ -158,6 +158,8 @@ test("planning#191 AC3 a drag captures the nearer handle, follows the pointer, s
   expect(to.style.getPropertyValue("--pos")).toBe(`${(74 / 150) * 100}%`);
   expect(to.getAttribute("aria-valuenow")).toBe("8");
   expect(toastText()).toBe("");
+  // The screen's ends (and so the URL) change once, on release, not at each stop.
+  expect(screen.getByRole("button", { name: "To: Station 13" })).toBeTruthy();
   await act(async () => {
     fireEvent.pointerUp(area, { ...pointer, pointerId: 1, clientX: 74 });
   });
