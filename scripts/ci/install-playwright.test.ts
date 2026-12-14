@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -12,6 +12,8 @@ import {
   main,
   sleepSeconds,
   runCommand,
+  REFUSAL,
+  type Host,
   runnerDeps,
   withRetries,
   type Deps,
@@ -149,9 +151,9 @@ test("planning#209 withRetries returns the exit code of the last attempt, not th
   expect(call).toBe(3);
 });
 
-test("planning#209 the worst case adds up to 565 s, inside the ten minute step limit", () => {
-  // prepare 15 + deps 3 x 105 + pauses 40 + recovery 30 + browsers 2 x 80 + sleepSeconds 5.
-  expect(INSTALL_BUDGET_SECONDS).toBe(565);
+test("planning#209 the worst case adds up to 575 s, inside the ten minute step limit", () => {
+  // prepare 15 + deps 3 x 105 + pauses 40 + recovery 2 x 20 + browsers 2 x 80 + sleepSeconds 5.
+  expect(INSTALL_BUDGET_SECONDS).toBe(575);
   expect(INSTALL_BUDGET_SECONDS).toBeLessThan(10 * 60);
 });
 
@@ -235,7 +237,7 @@ test("planning#209 recover stops apt, repairs dpkg and switches the mirror list 
     fixture.deps.recover();
     expect(fixture.commands).toEqual([
       ["sudo", "pkill", "-x", "apt-get"],
-      ["sudo", "dpkg", "--configure", "-a"],
+      ["timeout", "--kill-after=5s", "10s", "sudo", "dpkg", "--configure", "-a"],
       [
         "sudo",
         "sed",
@@ -257,7 +259,8 @@ test("planning#209 recover leaves the mirror alone when it is already switched",
   const fixture = sourcesFixture({ "ubuntu.sources": "URIs: http://archive.ubuntu.com/ubuntu/\n" });
   try {
     fixture.deps.recover();
-    expect(fixture.commands.map((argv) => argv[1])).toEqual(["pkill", "dpkg"]);
+    expect(fixture.commands).toHaveLength(2);
+    expect(fixture.commands.some((argv) => argv.includes("sed"))).toBe(false);
     expect(fixture.logs).toEqual([]);
   } finally {
     rmSync(fixture.dir, { recursive: true });
@@ -267,10 +270,10 @@ test("planning#209 recover leaves the mirror alone when it is already switched",
 test("planning#209 main takes exactly one browser set and returns the install exit code", () => {
   const { deps } = harness(() => 0);
   const failing = harness((argv) => (isDeps(argv) ? 100 : 0));
-  expect(main(["chromium"], deps)).toBe(0);
-  expect(main(["chromium"], failing.deps)).toBe(100);
-  expect(main([], deps)).toBe(2);
-  expect(main(["chromium", "firefox"], deps)).toBe(2);
+  expect(main(["chromium"], deps, CI)).toBe(0);
+  expect(main(["chromium"], failing.deps, CI)).toBe(100);
+  expect(main([], deps, CI)).toBe(2);
+  expect(main(["chromium", "firefox"], deps, CI)).toBe(2);
 });
 
 test("planning#209 the runner dependencies default to real commands, a real clock and the console", () => {
@@ -282,5 +285,73 @@ test("planning#209 the runner dependencies default to real commands, a real cloc
     expect(() => real.log("")).not.toThrow();
   } finally {
     rmSync(dir, { recursive: true });
+  }
+});
+
+const CI: Host = { env: { GITHUB_ACTIONS: "true" }, platform: "linux" };
+
+test("planning#209 main refuses outside GitHub Actions or off Linux, before any command, sudo included", () => {
+  for (const host of [
+    { env: {}, platform: "linux" },
+    { env: { GITHUB_ACTIONS: "false" }, platform: "linux" },
+    { env: { GITHUB_ACTIONS: "true" }, platform: "win32" },
+    { env: { GITHUB_ACTIONS: "true" }, platform: "darwin" },
+    { env: {}, platform: "win32" },
+  ] satisfies Host[]) {
+    // Real runner dependencies over a sources directory that holds a Microsoft source: refusing means no sudo rm.
+    const fixture = sourcesFixture({ "m.list": "deb https://packages.microsoft.com/x y z\n" });
+    try {
+      const errors: unknown[] = [];
+      const original = console.error;
+      console.error = (...args: unknown[]) => void errors.push(args[0]);
+      try {
+        expect(main(["chromium"], fixture.deps, host)).toBe(2);
+      } finally {
+        console.error = original;
+      }
+      expect(errors).toEqual([REFUSAL]);
+      expect(fixture.commands).toEqual([]);
+    } finally {
+      rmSync(fixture.dir, { recursive: true });
+    }
+  }
+});
+
+test("planning#209 main runs on a GitHub Actions Linux runner, and its default host is the real process", () => {
+  const { deps } = harness(() => 0);
+  expect(main(["chromium"], deps, CI)).toBe(0);
+  // The default host is this process: it is accepted only on Linux inside GitHub Actions.
+  const real = process.env["GITHUB_ACTIONS"] === "true" && process.platform === "linux";
+  expect(main(["chromium"], deps)).toBe(real ? 0 : 2);
+});
+
+test("planning#209 recover bounds dpkg and says so when it fails or is cut", () => {
+  const dir = mkdtempSync(join(tmpdir(), "apt-sources-"));
+  try {
+    const logs: string[] = [];
+    runnerDeps(
+      dir,
+      (argv) => (argv.includes("dpkg") ? 124 : 0),
+      () => {},
+      (line) => void logs.push(line),
+    ).recover();
+    expect(logs).toEqual([
+      "::warning::dpkg --configure -a did not finish within 10 s or failed (exit code 124); retrying anyway",
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
+
+test("planning#209 source scans skip subdirectories, even ones named like a source file", () => {
+  const fixture = sourcesFixture({ "real.list": "deb https://packages.microsoft.com/x y z\n" });
+  try {
+    mkdirSync(join(fixture.dir, "dir.list"));
+    mkdirSync(join(fixture.dir, "dir.sources"));
+    expect(fixture.deps.prepare()).toBe(0);
+    expect(fixture.commands).toEqual([["sudo", "rm", "-f", "--", join(fixture.dir, "real.list")]]);
+    fixture.deps.recover();
+  } finally {
+    rmSync(fixture.dir, { recursive: true });
   }
 });

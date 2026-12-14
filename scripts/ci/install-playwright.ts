@@ -23,7 +23,9 @@ export const BROWSER_ATTEMPT_SECONDS = 75;
 export const DEPS_PAUSES = [10, 30] as const;
 export const BROWSER_PAUSES = [5] as const;
 /** Allowance for the work between two dependency attempts (stop apt, `dpkg --configure -a`, mirror switch) and before the first. */
-export const RECOVERY_SECONDS = 15;
+/** `dpkg --configure -a` gets its own bound inside the recovery allowance. */
+export const DPKG_SECONDS = 10;
+export const RECOVERY_SECONDS = 20;
 export const PREPARE_SECONDS = 15;
 
 const sum = (values: readonly number[]): number => values.reduce((a, b) => a + b, 0);
@@ -124,9 +126,9 @@ export function sleepSeconds(seconds: number): void {
 }
 
 function filesMentioning(dir: string, text: string, suffix = ""): string[] {
-  return readdirSync(dir)
-    .filter((name) => name.endsWith(suffix))
-    .map((name) => join(dir, name))
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith(suffix))
+    .map((entry) => join(dir, entry.name))
     .filter((path) => readFileSync(path, "utf8").includes(text));
 }
 
@@ -151,7 +153,11 @@ export function runnerDeps(
       // The exit codes are not needed: there may be no apt-get running and nothing half installed.
       run(["sudo", "pkill", "-x", "apt-get"]);
       sleep(3);
-      run(["sudo", "dpkg", "--configure", "-a"]);
+      const dpkg = run(limited(DPKG_SECONDS, ["sudo", "dpkg", "--configure", "-a"]));
+      if (dpkg !== 0)
+        log(
+          `::warning::dpkg --configure -a did not finish within ${String(DPKG_SECONDS)} s or failed (exit code ${String(dpkg)}); retrying anyway`,
+        );
       // Stalls read in detail ended during the fetch from azure.archive.ubuntu.com (METRO-90); retry from Canonical.
       const mirrored = filesMentioning(sourcesDir, MIRROR_LIST, ".sources");
       if (mirrored.length > 0) {
@@ -162,8 +168,27 @@ export function runnerDeps(
   };
 }
 
-/** The command line: one argument, the browser set. Returns the exit code (2 for a bad command line). */
-export function main(args: readonly string[], deps: Deps): number {
+export const REFUSAL =
+  "install-playwright.ts changes the system with sudo and runs only on a GitHub Actions Linux runner";
+
+export interface Host {
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly platform: string;
+}
+
+/**
+ * The command line: one argument, the browser set. Refuses (exit code 2, before any command runs) outside a
+ * GitHub Actions Linux runner, because it calls sudo; also 2 for a bad command line.
+ */
+export function main(
+  args: readonly string[],
+  deps: Deps,
+  host: Host = { env: process.env, platform: process.platform },
+): number {
+  if (host.env["GITHUB_ACTIONS"] !== "true" || host.platform !== "linux") {
+    console.error(REFUSAL);
+    return 2;
+  }
   const [browsers, ...extra] = args;
   if (browsers === undefined || extra.length > 0) {
     console.error("usage: node scripts/ci/install-playwright.ts <chromium|firefox|webkit>");
