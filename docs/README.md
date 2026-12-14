@@ -1,6 +1,6 @@
 # Documentation map
 
-Every file under `docs/` has exactly one kind. The Kinds table defines the kinds and the Map table assigns files to them. Machine-checked by `scripts/gates/docs-structure.test.ts`: a docs file with no map row, or a map row that matches no file. The byte-cap check (`scripts/gates/agent-docs-size.ts`) reads the Map to tell a capped guide from an exempt runbook. The Kinds table, every "must never contain" entry and every naming rule is advisory and enforced only by review. Method and the full file list: [inventory](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/docs-inventory-2026-11.md). Agents start from the root `CLAUDE.md`, which routes to the guides.
+Every file under `docs/` has exactly one kind. The Kinds table defines the kinds and the Map table assigns files to them. Machine-checked by `scripts/gates/docs-structure.test.ts`: a docs file with no map row, or a map row that matches no file. The byte-cap check (`scripts/gates/agent-docs-size.ts`) reads the Map to tell a capped guide from an exempt runbook. The Kinds table, every "must never contain" entry and every naming rule is advisory and enforced only by review. Agents start from the root `CLAUDE.md`, which routes to the guides.
 
 ## Kinds
 
@@ -68,7 +68,7 @@ First cell is a path: a trailing `/` covers a directory, otherwise it is one fil
 
 ## Naming
 
-- ADR: `docs/adr/NNNN-short-title.md`, number never reused. ADR-0010 is unused and stays unused; the next ADR takes the next number after the highest in `docs/adr/` (0027 at the time of writing).
+- ADR: `docs/adr/NNNN-short-title.md`, number never reused. ADR-0010 is unused and stays unused; the next ADR takes the next number after the highest in `docs/adr/`.
 - A dated amendment note on an accepted ADR is allowed when it does not change the decision (ADR-0002 already has one). A note that changes the decision needs a superseding ADR.
 - Evidence: `metro-<ticket-or-topic>.md` for ticket evidence (for example `metro-12.md`, `metro-release-sync.md`), `<topic>-YYYY-MM.md` for dated audits and measurements (for example `audit-2026-11.md`). One file, `dhaka-mrt-line-6.md`, fits neither pattern. Naming is a convention; it is not machine-checked.
 - Plans: `YYYY-MM-DD-topic.md`.

@@ -4,8 +4,8 @@ Read when: changing tools, dependencies, pins, hooks, CI credentials, deploys, r
 
 ## Rules
 
-- Use Bun and the exact pins in `mise.toml`, package manifests and `bun.lock`. `bun run setup` runs `mise install --locked`, `mise exec -- bun run bootstrap` and `mise exec -- hk install --mise` in order, stops at the first failure and sets an empty `MISE_GLOBAL_CONFIG_FILE` itself; rerunning it changes nothing. By hand, run the same three. A personal global mise config that pins `latest` makes `--locked` fail; point `MISE_GLOBAL_CONFIG_FILE` at an empty file. `mise.toml` sets `tool_config.locked = true` and never the global `locked` setting. A global tool install is not project evidence.
-- Install hooks per checkout with `mise exec -- hk install --mise`, repeated for linked worktrees. Preserve staged-snapshot stashing and failure restoration. Test real hooks in disposable fixtures, never in the caller's index or worktree ([testing](testing.md)).
+- Use Bun and the exact pins in `mise.toml`, package manifests and `bun.lock`. `bun run setup` runs the three setup commands in [AGENTS.md](../../AGENTS.md#commands) in order, stops at the first failure and sets an empty `MISE_GLOBAL_CONFIG_FILE` itself; rerunning it changes nothing. `mise.toml` sets `tool_config.locked = true` and never the global `locked` setting. A global tool install is not project evidence.
+- Install hooks per checkout, repeated for linked worktrees. Preserve staged-snapshot stashing and failure restoration. Test real hooks in disposable fixtures, never in the caller's index or worktree ([testing](testing.md)).
 - `mise.lock` (with `.mise/locks/`) records per-platform URL and sha256 for `windows-x64` and `linux-x64` only. Update a pin by editing `mise.toml`, running `mise lock` (never edit the lock by hand), reviewing `git diff mise.lock .mise` and committing both. A new tool also needs a reviewed backend entry in `scripts/gates/mise-lock.ts`. Every workflow using `jdx/mise-action` sets workflow-level `MISE_LOCKED: "1"`.
 - Renovate PRs must use a `minimumReleaseAge` equal to Bun's `install.minimumReleaseAge` in `bunfig.toml` (259200 s). Advisories bypass the cooldown. A pin newer than the cooldown needs a reason in evidence. Until the cutover, pins are bumped by hand monthly ([runbook](maintenance-runbook-tooling.md#monthly-dependency-bump-planning171)). If a bump fails `check` on the lock, run `mise lock` on the PR branch. `bun-types` equals the version `@types/bun` depends on.
 - CI actions are pinned to full commits on `ubuntu-24.04` with the mise version in `mise.toml` `min_version`, `permissions: {}` at workflow level, job-level read-only `contents` and no persisted checkout credentials. Verify official release commits before updating; keep least privilege.
@@ -27,5 +27,4 @@ Read when: changing tools, dependencies, pins, hooks, CI credentials, deploys, r
 
 ## Read more
 
-- [Moved detail](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-86-moved-maintenance.md): lock trust anchors, token scope, bots.
 - [ADR-0006](../adr/0006-cloudflare-preview.md), [ADR-0012](../adr/0012-production-deploy.md).

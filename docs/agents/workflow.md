@@ -46,4 +46,4 @@ Read when: preparing or implementing a ticket, opening or reviewing a PR, commit
 
 ## Read more
 
-- [Details](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-86-moved-workflow.md).
+- [ADR-0027](../adr/0027-github-native-releases.md) releases.

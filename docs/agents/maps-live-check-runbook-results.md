@@ -1,6 +1,6 @@
 # Maps live check runbook, part 2: reading the result
 
-Part 2 of the [Maps live check runbook](maps-live-check-runbook.md). It holds how to read the output and what the recorded runs settled. Run by the owner, by hand, never by CI or an agent.
+Part 2 of the [Maps live check runbook](maps-live-check-runbook.md). It holds how to read the output. Run by the owner, by hand, never by CI or an agent.
 
 ## Read the result
 
@@ -32,27 +32,8 @@ The Routes call may bill as Compute Routes Essentials, Pro or Enterprise; the pr
 
 Billing data can lag up to 48 hours, so look a day or two after a run. The Quotas page is real time but is not a source of truth for billing.
 
-## font-src
+`font-src` keeps `https://fonts.gstatic.com` (METRO-100). What past runs settled: [evidence](../evidence/metro-224.md#maps-live-check-recorded-runs).
 
-Decided in METRO-100, closed: keep `https://fonts.gstatic.com` in `font-src`. Google's CSP guide lists it, it is harmless (fonts only), and removing it risks silently blocking glyph files with no visible error.
-
-## What the first run settled (2026-11-08, METRO-96)
-
-- Confirmed: `style-src 'self'` blocked the Google fonts stylesheet and two inline styles. METRO-96 allows the stylesheet and two hashes (ADR-0011 amendment); that is not a resolution until the owner run prints PASS. Places requests 7 and Routes requests 1 came from the owner typing by hand, not from the script.
-- Inferred, Unverified: the widget uses a closed shadow root (`shadowRoot` was never read), so the old locator `gmp-place-autocomplete input` found nothing. The script now clicks the host and types; whether that focuses the inner input is unproven.
-- Settled by the passing run on 2026-11-08 (e5a2e04): no CSP message, Maps 3.66.13d, Places requests 10 and Routes requests 1 for one search.
-- Measured (owner-run probe, 2026-11-08, base e5a2e04), relayed by the owner; not re-run by an agent: the CDP accessibility tree includes the widget's shadow content; the search control is `combobox "Search For a Place"`; Tab order is the combobox, then button "Use my location", then focus leaves the page; 9 Places requests for a 9-character query; 5 options and a listbox after typing. Details in [metro-100 evidence](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-100.md).
-- Still open: that `smoke:live` itself prints the same (not run since METRO-100); what a screen reader says (announcements, arrow-key highlighting, `aria-activedescendant`, Escape, Shift+Tab); label consistency (settled by METRO-101: the visible label is now `Search for a place`); the METRO-102 hint-text experiment (settled and removed, see "What the METRO-102 run settled"); whether the root is closed; the SKU of the Routes call (steps above).
-
-## What the METRO-102 run settled
-
-Measured (owner's third live run, 2026-11-08 19:17, relayed in a comment on PR #102; not re-run by an agent), with the hint-text (`placeholder`) option set to "Search for a place":
-
-1. Name: `Search control: combobox "Search For a Place"`, UNCHANGED (compared exactly, case-sensitive, with `Search for a place`; capital F and P means unchanged). Decision closed: the option has no effect on the name and was removed.
-2. Description: `Combobox description: before typing matches the hint, after typing matches the hint`. Google wires our `description`; the visible hint paragraph is not the only carrier. Whether a screen reader announces it: Unverified.
-3. Unnamed images: `Unnamed images by parent: before typing group 1, after typing option 5, button 1, group 1`, `Named images: before typing 0, after typing 1`, `Widget images: before typing 1 (1 unnamed), after typing 8 (7 unnamed)`. They are Google's own icons (5 inside the suggestion options, 1 inside a button, 1 inside a group) that we cannot name (no documented option); any workaround is a new ticket. Whether a screen reader announces them: Unverified.
-4. Places requests 10, Routes 1, CSP messages 0, PASS.
-
-For the next run, the three report lines above still print and read the same way (the exact line descriptions are in the steps above). See the [METRO-102 evidence](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-102.md) and the specification's METRO-102 subsection.
+## Script import
 
 The one script-to-app import (`smoke-live.ts` reads the hint from the feature's `copy.ts`, which has no imports) is pinned by `scripts/policy/script-imports.test.ts`: any other script import under `apps/` fails it. It was chosen over a duplicated constant so the hint cannot drift.

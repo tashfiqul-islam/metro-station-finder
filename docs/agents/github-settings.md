@@ -31,18 +31,7 @@ mise exec -- bun run github:settings -- check tashfiqul-islam/metro-station-find
 
 Use the `gh` login of the repository admin. It is not a CI job and not a required check: the workflow `GITHUB_TOKEN` has no `administration` scope (the `permissions` key lists actions, artifact-metadata, attestations, checks, code-quality, contents, copilot-requests, deployments, discussions, id-token, issues, packages, pages, pull-requests, security-events, statuses and vulnerability-alerts; Web-verified, GitHub workflow syntax reference, read 2026-11-05), and the endpoints above need administrator access (immutable releases, vulnerability alerts, automated security fixes: "admin read access"; Web-verified, GitHub REST docs, read 2026-11-05). No PAT secret is added for this. Unverified: that `GITHUB_TOKEN` would fail on each endpoint; it is not tried because no workflow job calls them.
 
-Live output on 2026-11-05, before the owner steps and before METRO-175 (default setup was expected `configured` then, alerts were `INFO`; all six `FAIL` lines are expected until the owner acts; the two secret scanning lines are paraphrased because the verbatim `key=value` text trips the Gitleaks generic-api-key rule):
-
-```text
-FAIL actions sha pinning: sha_pinning_required=false (expected true; ...)   [shortened]
-FAIL code scanning default setup: state=not-configured, languages=actions,javascript,javascript-typescript,typescript (expected state configured with javascript-typescript, actions)
-FAIL secret scanning: reported as disabled (expected enabled)   [paraphrased]
-FAIL secret scanning push protection: reported as disabled (expected enabled)   [paraphrased]
-FAIL private vulnerability reporting: enabled=false (expected true; ...)   [shortened]
-FAIL immutable releases: enabled=false (expected true; ...)   [shortened]
-INFO dependabot security updates: off, enabled=false, paused=false (reported, not enforced)
-INFO vulnerability alerts: off, gh: Vulnerability alerts are disabled. (HTTP 404) (reported, not enforced)
-```
+Recorded live output: [evidence](../evidence/metro-224.md#github-settings-live-output-2026-11-05).
 
 Reading the immutable-releases endpoint differs on purpose between the two tools. This check treats a 404 as `FAIL` (unreadable): a 404 can mean "not enabled" or "no admin access", and an enforced item must not pass on a guess (GitHub documents 404 as "not enabled", but today's live answer for the disabled state is `200 {"enabled":false}`, so a 404 is unexpected). `cutover:preflight` treats a 404 as "off" (pass) because it only asks whether a throwaway rehearsal tag can be deleted, and "not enabled" is the safe reading for that question.
 
