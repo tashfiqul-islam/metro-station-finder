@@ -22,9 +22,9 @@ afterAll(() => {
 
 test("METRO-93 the app renders the nearest-station slice with the real adapter and no key", async () => {
   render(<AppRoutes />);
-  // The slice is a lazy chunk (ADR-0021): a fixed pending status first, then the slice inside the shell.
-  // One status for the screen; the map beside it is silent while it loads.
-  expect(screen.getByText("Loading").closest("output")?.className).toBe("lazy");
+  // The slice is a lazy chunk (ADR-0021): a fixed pending box first, then the slice inside the shell. The route
+  // table's box is silent and the screen's is the one status (planning#207); the map beside it is silent too.
+  expect(screen.getByText("Loading").closest(".lazy")).not.toBeNull();
   expect(
     await screen.findByRole("heading", { level: 1, name: "Nearest Metro station" }),
   ).toBeTruthy();

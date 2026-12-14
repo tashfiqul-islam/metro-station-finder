@@ -175,6 +175,11 @@ jobs:
           key: ${{ steps.browser-cache.outputs.cache-primary-key }}
       - name: Build the application
         run: bun run build
+      - name: Check that a new route does not grow the first visit
+        # planning#207: two client builds of its own (as is, and with a fixture route, from one config), so it does not
+        # reuse the build above; it fails when the route costs the first-visit files 100 raw bytes or more. One shard.
+        if: ${{ matrix.shard == '1/4' }}
+        run: bun run route-cost
       - name: Run browser smoke tests
         # --shuffle picks a seed per shard and prints it ("shard k of N, shuffle seed S"); reproduce with
         # `bun run smoke -- --shuffle S --project=chromium --shard=k/N`. The shard split does not depend on the seed.

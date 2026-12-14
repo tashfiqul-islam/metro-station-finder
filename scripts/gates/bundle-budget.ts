@@ -15,31 +15,35 @@ export const FIRST_VISIT_JS_BUDGET = { raw: 250_000, gzip: 80_000 } as const;
  */
 export const FIRST_VISIT_CSS_BUDGET = { raw: 20_000, gzip: 6_000 } as const;
 
-/** A lazy screen: its dynamic-entry chunk, its full static `imports` closure and their CSS share these limits. */
-export interface ScreenLimit {
-  readonly name: string;
-  readonly raw: number;
-  readonly gzip: number;
-}
+/**
+ * The first-visit preload (planning#207): the files `index.html` links as `<link rel="modulepreload">` beyond the
+ * first-visit set, today the route table chunk and its static imports. They download on every first visit, beside the
+ * entry, so they have a bucket of their own instead of hiding among the lazy files; they are not folded into the
+ * first-visit JS limit. Measured 4,712 raw / 2,259 gzip on the planning#207 branch (`routes-*.js` and `station-*.js`);
+ * the limit is that plus 30 percent, rounded up to the next hundred. Each new route grows it (about 150 to 500 raw
+ * bytes: its entry in the table and its screen's preload list).
+ */
+export const FIRST_VISIT_PRELOAD_LIMIT = { raw: 6_200, gzip: 3_000 } as const;
+
+/** One fixed message when `index.html` preloads a file the build lacks. */
+export const PRELOAD_MISSING = "index.html preloads a file that is not in the build";
 
 /**
- * Lazy screens by Vite manifest key (the source path of the dynamic entry; stable, unlike the hashed file
- * name). A new screen is added here with its own fixed limits, in the PR that adds it, with the owner's
- * approval (ADR-0023, ADR-0029). The limit counts the screen's full static closure, chunks it shares with other
- * roots included (ADR-0029). Nearby's closure measures 91,364 raw / 25,641 gzip at 287f3a8; 120,000 / 30,000 is
- * unchanged and leaves 31 percent raw and 17 percent gzip. Settings (planning#193) measures 22,377 / 7,103 on its
- * branch (its JS and CSS, and the type and dataset chunks it shares with Nearby); the limit is that plus 30 percent,
- * rounded up to the next hundred. Route and fare (planning#190) measured 43,612 / 14,428 on its branch; its limit is
- * that plus 30 percent, rounded up to the next hundred. Station detail (planning#194) measured 33,134 / 12,572 on its
- * branch (its JS and CSS and the chunks it shares with Nearby, Route and fare and Settings); its limit is that plus
- * 30 percent, rounded up to the next hundred.
+ * One limit for every lazy screen (planning#207, ADR-0020 amendment). A screen is a chunk the route table
+ * (`src/routes.tsx`) lists in its `dynamicImports`: exactly the screens its loaders import. Each screen counts its
+ * chunk, its CSS and its full static `imports` closure, chunks it shares with other roots included (ADR-0029), plus
+ * the route table's closure, which loads before any screen. The largest screen, Nearby, measured 83,743 raw / 28,172
+ * gzip on the planning#207 branch (its route table included); the limit is that plus 30 percent, rounded up to the
+ * next hundred. A new screen needs no line of its own; it raises only the total lazy ceiling, by its measured need.
  */
-export const LAZY_SCREEN_LIMITS: ReadonlyMap<string, ScreenLimit> = new Map([
-  ["src/features/nearby/Nearby.tsx", { name: "nearby", raw: 120_000, gzip: 30_000 }],
-  ["src/features/fare/FareScreen.tsx", { name: "fare", raw: 56_700, gzip: 18_800 }],
-  ["src/features/settings/SettingsScreen.tsx", { name: "settings", raw: 29_100, gzip: 9_300 }],
-  ["src/features/station/StationScreen.tsx", { name: "station", raw: 43_100, gzip: 16_400 }],
-]);
+export const PER_SCREEN_LIMIT = { raw: 108_900, gzip: 36_700 } as const;
+
+/**
+ * The app's route table (planning#207): a lazy chunk the built HTML preloads and the entry imports before the first
+ * render. Its `dynamicImports` are the screens, and its closure counts in every screen's bucket. A lookalike key
+ * matches nothing; a table no screen loads with fails closed as unclassified, as does any other dynamic chunk.
+ */
+const ROUTE_TABLE_ROOT = /^src\/routes\.tsx$/u;
 
 /**
  * The deferred shell (ADR-0029): shell parts loaded after first paint, counted as the union of the static
@@ -65,7 +69,8 @@ const MAP_LAYER_ROOT = /^src\/shell\/map\/MapLayer\.tsx$/u;
  * One ceiling on every lazy file, each counted once however many buckets count it (ADR-0029); the worker has
  * its own bucket and is not in it. Measured 108,045 raw / 33,028 gzip at 287f3a8, plus the lazy nav: 112,860 /
  * 34,670. 147,000 / 45,000 leaves 30 percent of each. A new screen raises it by that screen's measured need in
- * the PR that adds the screen. Settings (planning#193): total lazy 125,045 / 41,552 at 4f44801, 137,678 / 45,925
+ * the PR that adds the screen, with the owner's approval: a one-number change, the only budget edit a screen makes
+ * (planning#207, ADR-0020 amendment). Settings (planning#193): total lazy 125,045 / 41,552 at 4f44801, 137,678 / 45,925
  * with the screen; the ceiling rises by that 12,633 / 4,373, rounded up to the next hundred.
  * Route and fare (planning#190): total lazy 137,810 / 45,983 at ba3c4c9, 159,451 / 54,772 with the screen; the
  * ceiling rises by that 21,641 / 8,789, rounded up to the next hundred.
@@ -94,19 +99,19 @@ const DEFERRED_SHELL_ROOTS: readonly RegExp[] = [
 
 /** Which lazy roots exist. Tests pass their own; the gate uses `LAZY_MODEL`. */
 export interface LazyModel {
-  readonly screens: ReadonlyMap<string, ScreenLimit>;
+  readonly routeTableRoot: RegExp;
   readonly shellRoots: readonly RegExp[];
   readonly mapLayerRoot: RegExp;
 }
 export const LAZY_MODEL: LazyModel = {
-  screens: LAZY_SCREEN_LIMITS,
+  routeTableRoot: ROUTE_TABLE_ROOT,
   shellRoots: DEFERRED_SHELL_ROOTS,
   mapLayerRoot: MAP_LAYER_ROOT,
 };
 
 /** Fixed prefix; the keys of the unclassified chunks follow, in manifest order. */
 export const UNCLASSIFIED_PREFIX =
-  "Unclassified lazy chunk, add it to the per-screen limits or the deferred shell roots (ADR-0029): ";
+  "Unclassified lazy chunk, not reached from a screen the route table loads, the route table or a deferred shell root (ADR-0029): ";
 
 /** Fixed prefix; the `src/features/` keys a deferred shell root statically reaches follow, in manifest order. */
 export const SHELL_SCREEN_PREFIX =
@@ -184,6 +189,7 @@ interface Chunk {
   readonly file: string;
   readonly imports: readonly string[];
   readonly css: readonly string[];
+  readonly dynamicImports: readonly string[];
   readonly isEntry: boolean;
 }
 export type Manifest = ReadonlyMap<string, Chunk>;
@@ -215,8 +221,10 @@ export function parseManifest(text: string | null): Manifest | null {
     const file = value["file"];
     const imports = strings(value["imports"]);
     const css = strings(value["css"]);
-    if (typeof file !== "string" || imports === null || css === null) return null;
-    manifest.set(key, { file, imports, css, isEntry: value["isEntry"] === true });
+    const dynamicImports = strings(value["dynamicImports"]);
+    if (typeof file !== "string" || imports === null || css === null || dynamicImports === null)
+      return null;
+    manifest.set(key, { file, imports, css, dynamicImports, isEntry: value["isEntry"] === true });
   }
   return manifest;
 }
@@ -246,6 +254,19 @@ export function firstVisitFiles(manifest: Manifest): ReadonlySet<string> | null 
   return files;
 }
 
+/**
+ * The files `index.html` links as `<link rel="modulepreload">`, by path relative to the build root. The route table
+ * preload (planning#207, `scripts/build/route-table-preload.ts`) puts its chunks there; Vite's own links for the
+ * entry's static imports are there too when it writes them.
+ */
+export function htmlPreloads(indexHtml: string | null): string[] {
+  const links = indexHtml?.match(/<link\b[^>]*>/gu) ?? [];
+  return links
+    .filter((link) => /\brel="modulepreload"/u.test(link))
+    .map((link) => /\bhref="\/([^"]+)"/u.exec(link)?.[1] ?? "")
+    .filter((file) => file !== "");
+}
+
 export interface BudgetReport {
   readonly lines: string[];
   readonly problems: string[];
@@ -260,10 +281,13 @@ const total = (assets: readonly Asset[]) => ({
   gzip: assets.reduce((sum, asset) => sum + asset.gzip, 0),
 });
 
+/** A screen's bucket name: its key under `src/features/`, without the extension (`nearby/Nearby`). */
+const screenName = (key: string) => key.replace(/^src\/features\//u, "").replace(/\.tsx?$/u, "");
+
 /**
  * Buckets of each lazy JS/CSS file: the screens, the deferred shell and the map layer whose roots reach it. Each
  * root counts its own file, its CSS and the full static `imports` closure below it, minus first-visit files, so a
- * chunk two roots import counts in both (ADR-0029). Chunks no root reaches are returned as keys, unless the key
+ * chunk two roots import counts in both (ADR-0029). A screen also counts the route table's closure (planning#207). Chunks no root reaches are returned as keys, unless the key
  * is CSS-only and its stylesheet is already counted in a bucket (the key Vite emits for a stylesheet two roots
  * list). So are
  * `src/features/` keys a shell root (deferred shell or map layer) reaches: a screen hidden in the shell.
@@ -273,17 +297,22 @@ function classifyLazy(manifest: Manifest, first: ReadonlySet<string>, model: Laz
   const buckets = new Map<string, Set<string>>();
   const reached = new Set<string>();
   const shellReached = new Set<string>();
+  const table = [...manifest.keys()].filter((key) => model.routeTableRoot.test(key));
+  const screens: string[] = [];
   for (const root of manifest.keys()) {
-    const bucket =
-      model.screens.get(root)?.name ??
-      (model.shellRoots.some((rule) => rule.test(root))
+    const screen = table.some((key) => manifest.get(key)?.dynamicImports.includes(root) === true);
+    if (screen) screens.push(screenName(root));
+    const bucket = screen
+      ? screenName(root)
+      : model.shellRoots.some((rule) => rule.test(root))
         ? SHELL
         : model.mapLayerRoot.test(root)
           ? MAP_LAYER
-          : null);
+          : null;
     if (bucket === null) continue;
-    const seen = new Set<string>([root]);
-    const pending = [root];
+    const starts = screen ? [root, ...table] : [root];
+    const seen = new Set<string>(starts);
+    const pending = [...starts];
     for (let key = pending.pop(); key !== undefined; key = pending.pop()) {
       const chunk = manifest.get(key);
       if (chunk === undefined) continue;
@@ -312,7 +341,8 @@ function classifyLazy(manifest: Manifest, first: ReadonlySet<string>, model: Laz
   const shellScreens = [...manifest.keys()].filter(
     (key) => shellReached.has(key) && key.startsWith("src/features/"),
   );
-  return { buckets, unclassified, shellScreens };
+  screens.sort((a, b) => a.localeCompare(b));
+  return { buckets, unclassified, shellScreens, screens };
 }
 
 /** The buckets that count a lazy file, sorted, for its listing label. */
@@ -353,6 +383,9 @@ export function evaluateBundle(
   const files = chunks === null ? null : new Set([...chunks, ...heads]);
   if (manifest === null || files === null || [...files].some((file) => !onDisk.has(file)))
     return { lines: [], problems: [MANIFEST_FAILURE] };
+  const preloaded = new Set(htmlPreloads(indexHtml).filter((file) => !files.has(file)));
+  if ([...preloaded].some((file) => !onDisk.has(file)))
+    return { lines: [], problems: [PRELOAD_MISSING] };
   // Every emitted file must be known to the manifest, as a chunk `file` or in a `css` list.
   const listed = new Set<string>([...heads, ...workers]);
   for (const chunk of manifest.values()) {
@@ -362,7 +395,7 @@ export function evaluateBundle(
   if (assets.some((asset) => !listed.has(asset.path)))
     return { lines: [], problems: [MANIFEST_STALE] };
   // Fail closed: a lazy chunk no screen or deferred shell root reaches has no limit, so it cannot pass.
-  const { buckets, unclassified, shellScreens } = classifyLazy(manifest, files, model);
+  const { buckets, unclassified, shellScreens, screens } = classifyLazy(manifest, files, model);
   if (unclassified.length > 0)
     return { lines: [], problems: [UNCLASSIFIED_PREFIX + unclassified.join(", ")] };
   // Fail closed: a deferred shell root must not carry a screen into the shell bucket.
@@ -396,13 +429,21 @@ export function evaluateBundle(
     problems.push(
       `Bundle budget exceeded for the first visit CSS: ${FIRST_VISIT_CSS_BUDGET.raw} raw / ${FIRST_VISIT_CSS_BUDGET.gzip} gzip bytes`,
     );
+  const preload = total(assets.filter((asset) => preloaded.has(asset.path)));
+  lines.push(bucketLine("First-visit preload", "limit", preload, FIRST_VISIT_PRELOAD_LIMIT));
+  if (preload.raw > FIRST_VISIT_PRELOAD_LIMIT.raw || preload.gzip > FIRST_VISIT_PRELOAD_LIMIT.gzip)
+    problems.push(
+      `First-visit preload limit exceeded: ${FIRST_VISIT_PRELOAD_LIMIT.raw} raw / ${FIRST_VISIT_PRELOAD_LIMIT.gzip} gzip bytes`,
+    );
   const usedBy = (name: string) =>
     total(sorted.filter((asset) => buckets.get(asset.path)?.has(name) === true));
-  for (const { name, raw, gzip } of model.screens.values()) {
+  for (const name of screens) {
     const used = usedBy(name);
-    lines.push(bucketLine(`Lazy screen ${name}`, "limit", used, { raw, gzip }));
-    if (used.raw > raw || used.gzip > gzip)
-      problems.push(`Lazy screen limit exceeded for ${name}: ${raw} raw / ${gzip} gzip bytes`);
+    lines.push(bucketLine(`Lazy screen ${name}`, "limit", used, PER_SCREEN_LIMIT));
+    if (used.raw > PER_SCREEN_LIMIT.raw || used.gzip > PER_SCREEN_LIMIT.gzip)
+      problems.push(
+        `Lazy screen limit exceeded for ${name}: ${PER_SCREEN_LIMIT.raw} raw / ${PER_SCREEN_LIMIT.gzip} gzip bytes`,
+      );
   }
   const shell = usedBy(SHELL);
   lines.push(bucketLine("Deferred shell", "limit", shell, DEFERRED_SHELL_LIMIT));

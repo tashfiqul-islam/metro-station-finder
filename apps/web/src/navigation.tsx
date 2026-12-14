@@ -59,8 +59,16 @@ export function useNavigations(): number {
 }
 
 /** A pathname without its trailing slashes (the root stays `/`), as the route table writes paths. */
-export const routePath = (path: string): string =>
-  path.length > 1 ? path.replace(/\/+$/u, "") : path;
+const routePath = (path: string): string => (path.length > 1 ? path.replace(/\/+$/u, "") : path);
+
+/** The route that owns `path` (a trailing slash does not matter), or the first route when none does. */
+export function matchRoute<T extends { readonly path: string }>(
+  table: readonly [T, ...T[]],
+  path: string,
+): T {
+  const clean = routePath(path);
+  return table.find((entry) => entry.path === clean) ?? table[0];
+}
 
 /** The route table's paths, registered by `AppRoutes`; `navigate` goes only to these. */
 let routePaths: ReadonlySet<string> = new Set();
@@ -122,7 +130,8 @@ type LinkProps = Omit<ComponentProps<"a">, "href" | "onClick" | "target"> & {
 
 /**
  * An in-app link: a plain primary click (or Enter) navigates in the page; a click with a modifier key or another
- * button keeps the browser's own behaviour (a new tab or window).
+ * button keeps the browser's own behaviour (a new tab or window), as does any click before a route table is
+ * registered (a page load).
  */
 export function Link({ href, children, ...rest }: LinkProps): ReactElement {
   return (
@@ -132,6 +141,8 @@ export function Link({ href, children, ...rest }: LinkProps): ReactElement {
       onClick={(event) => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
           return;
+        // The app's route table loads after first paint (planning#207); until it has, the browser follows the link.
+        if (routePaths.size === 0) return;
         event.preventDefault();
         navigate(href);
       }}

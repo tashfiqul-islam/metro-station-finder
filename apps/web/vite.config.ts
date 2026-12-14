@@ -6,6 +6,7 @@ import { build, defineConfig } from "vite";
 import { BROWSER_TARGETS } from "../../scripts/build/browser-targets.ts";
 import { mapsKeyPlugin, REQUIRE_MAPS_KEY_FLAG } from "../../scripts/build/maps-key.ts";
 import { reactCompilerGate } from "../../scripts/build/react-compiler-gate.ts";
+import { routeTablePreloadPlugin } from "../../scripts/build/route-table-preload.ts";
 import { siteOriginPlugin } from "../../scripts/build/site-origin.ts";
 import { serviceWorkerPlugin, type WorkerConfig } from "../../scripts/build/sw-plugin.ts";
 import { smokePort } from "../../scripts/smoke/smoke-port.ts";
@@ -48,6 +49,8 @@ export default defineConfig({
     // %SITE_ORIGIN% in index.html becomes the one origin constant (METRO-122).
     siteOriginPlugin(),
     react(),
+    // planning#207: the lazy route table downloads beside the entry, not after it.
+    routeTablePreloadPlugin(),
     babel({ presets: [reactCompilerPreset(compilerGate.options)] }),
     compilerGate.plugin,
     // planning#173: the preview and production build steps set the flag, and then a missing key fails the build.
