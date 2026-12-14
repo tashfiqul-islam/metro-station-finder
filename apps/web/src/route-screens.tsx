@@ -32,17 +32,47 @@ export interface Entry {
 /** Each visited route's map overlay, by path. */
 export type Overlays = Readonly<Partial<Record<string, MapOverlay>>>;
 
-/** Settles once every given stylesheet has loaded or failed to load. */
-function sheetsSettled(links: readonly HTMLLinkElement[]): Promise<unknown> {
-  return Promise.all(
-    links.map(
-      (link) =>
-        new Promise((resolve) => {
-          link.addEventListener("load", resolve, { once: true });
-          link.addEventListener("error", resolve, { once: true });
-        }),
-    ),
+/**
+ * Stylesheet links that have loaded or failed. A failed, blocked or disabled link keeps `sheet === null` and never
+ * fires again, so a link is in flight only while it has `sheet === null`, is enabled and has settled neither way.
+ * `load` and `error` do not bubble, but they pass the document in the capture phase. Recorded from when the route
+ * table loads; a link that failed before that is covered by the bound below.
+ */
+const settledSheets = new WeakSet<EventTarget>();
+for (const type of ["load", "error"])
+  document.addEventListener(
+    type,
+    ({ target }) => target !== null && settledSheets.add(target),
+    true,
   );
+
+/**
+ * The longest wait for stylesheets in flight before focus goes ahead anyway. A screen's stylesheets are a few KB from
+ * our own origin and normally arrive in tens of milliseconds; 1 s leaves room for a slow phone network and stays
+ * short enough that a rider is never left without focus for long if a sheet hangs (WebKit may then drop the focus,
+ * the rarer failure, rather than never giving it).
+ */
+const SHEET_WAIT_MS = 1000;
+
+const inFlightSheets = (): HTMLLinkElement[] =>
+  [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].filter(
+    (link) => link.sheet === null && !link.disabled && !settledSheets.has(link),
+  );
+
+/** Settles once every given stylesheet has loaded or failed, or after `SHEET_WAIT_MS`, whichever is first. */
+function sheetsSettled(links: readonly HTMLLinkElement[]): Promise<unknown> {
+  return Promise.race([
+    Promise.all(
+      links.map(
+        (link) =>
+          new Promise((resolve) => {
+            link.addEventListener("load", resolve, { once: true });
+            link.addEventListener("error", resolve, { once: true });
+          }),
+      ),
+    ),
+    new Promise((resolve) => setTimeout(resolve, SHEET_WAIT_MS)),
+  ]);
 }
 
 /**
@@ -63,12 +93,18 @@ function Arrival({ children }: { readonly children: ReactNode }): ReactNode {
       // Another route still loading may have stylesheets in flight (Vite adds a screen's CSS before its chunk
       // runs). While one is, WebKit leaves this just-shown screen unstyled: the heading takes focus and loses it to
       // the body once the sheet arrives (planning#192). So focus waits for every sheet in flight, loaded or failed;
-      // a later navigation hides this screen, and the cleanup drops the wait, so the last navigation wins.
-      const inFlight = [
-        ...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'),
-      ].filter((link) => link.sheet === null);
+      // a later navigation hides this screen, and the cleanup drops the wait, so the last navigation wins. If the
+      // rider moves focus during the wait, it stays where they put it.
+      const inFlight = inFlightSheets();
+      const before = document.activeElement;
       if (inFlight.length === 0) heading.focus();
-      else void sheetsSettled(inFlight).then(() => live && heading.focus());
+      else
+        void sheetsSettled(inFlight).then(() => {
+          const now = document.activeElement;
+          return (
+            live && (now === before || now === null || now === document.body) && heading.focus()
+          );
+        });
     }
     return () => {
       live = false;

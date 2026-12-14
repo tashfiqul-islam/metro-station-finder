@@ -14,7 +14,12 @@ import type { RouteTable } from "./routes";
  * shown, and the first screen's load finishing later moves nothing.
  */
 function First() {
-  return <h1>First screen</h1>;
+  return (
+    <>
+      <h1>First screen</h1>
+      <button type="button">Elsewhere</button>
+    </>
+  );
 }
 function Slow() {
   return <h1>Slow screen</h1>;
@@ -57,20 +62,33 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.useRealTimers();
+  for (const link of document.head.querySelectorAll("link[data-test-sheet]")) link.remove();
 });
 afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
-/** A stylesheet still in flight, as Vite adds a loading screen's CSS: no `sheet` until it settles. */
+/** Focus leaves every element (a module-wide navigation count may have focused a heading on mount). */
+function blurAll(): void {
+  act(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  });
+}
+
+/**
+ * A stylesheet still in flight, as Vite adds a loading screen's CSS: no `sheet` until it settles. It stays in the
+ * document either way, as a real one does: loaded with a sheet, failed with none.
+ */
 function sheetInFlight(): { readonly settle: (event: "load" | "error") => void } {
   const link = document.createElement("link");
   link.rel = "stylesheet";
+  link.dataset["testSheet"] = "";
   Object.defineProperty(link, "sheet", { configurable: true, value: null });
   document.head.append(link);
   return {
     settle: (event) => {
-      link.remove();
+      if (event === "load") Object.defineProperty(link, "sheet", { configurable: true, value: {} });
       link.dispatchEvent(new Event(event));
     },
   };
@@ -85,6 +103,7 @@ test("planning#192 overlapping loads: the last navigation focuses its own h1 onc
   // The slow screen is still loading, and its stylesheet is in flight.
   expect(screen.queryByRole("heading", { level: 1, name: "Slow screen" })).toBeNull();
   const css = sheetInFlight();
+  blurAll();
   await act(async () => {
     navigate("/");
   });
@@ -139,4 +158,61 @@ test("planning#192 overlapping loads: a sheet that fails still lets focus land, 
   });
   expect(document.activeElement).toBe(slow);
   expect(firstFocused).toBe(0);
+});
+
+test("planning#192 review: a stylesheet that failed before the navigation does not hold the focus back", async () => {
+  render(<AppRoutes routes={table} />);
+  const first = await screen.findByRole("heading", { level: 1, name: "First screen" });
+  // Failed and still in the document with no sheet, as a blocked or missing stylesheet stays.
+  sheetInFlight().settle("error");
+  blurAll();
+  await act(async () => {
+    navigate("/slow");
+  });
+  await act(async () => {
+    navigate("/");
+  });
+  expect(document.activeElement).toBe(first);
+});
+
+test("planning#192 review: a stylesheet that never settles holds the focus back for 1 s at most", async () => {
+  render(<AppRoutes routes={table} />);
+  const first = await screen.findByRole("heading", { level: 1, name: "First screen" });
+  sheetInFlight();
+  blurAll();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  await act(async () => {
+    navigate("/slow");
+  });
+  await act(async () => {
+    navigate("/");
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(999);
+  });
+  expect(document.activeElement).not.toBe(first);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1);
+  });
+  expect(document.activeElement).toBe(first);
+});
+
+test("planning#192 review: a focus the rider moves during the wait stays where they put it", async () => {
+  render(<AppRoutes routes={table} />);
+  await screen.findByRole("heading", { level: 1, name: "First screen" });
+  const css = sheetInFlight();
+  await act(async () => {
+    navigate("/slow");
+  });
+  await act(async () => {
+    navigate("/");
+  });
+  const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
+  act(() => {
+    elsewhere.focus();
+  });
+  await act(async () => {
+    css.settle("load");
+  });
+  expect(document.activeElement).toBe(elsewhere);
 });
