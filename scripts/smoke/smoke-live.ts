@@ -11,6 +11,7 @@ import {
   ciRefusal,
   focusIsIgnored,
   focusedEntry,
+  googleRequestsByHost,
   liveReport,
   snapshotEntries,
   typingReachedWidget,
@@ -30,8 +31,6 @@ import { smokePort } from "./smoke-port.ts";
  */
 const web = fileURLToPath(new URL("../../apps/web", import.meta.url));
 const vite = fileURLToPath(new URL("../../node_modules/vite/bin/vite.js", import.meta.url));
-/** Hosts the page may only reach once a typed text asks for places (METRO-163). */
-const GOOGLE_HOST = /(^|\.)(googleapis|gstatic|google|googleusercontent)\.com$/u;
 /** A neighbourhood name, not an address or a person's place, and not a station name (a station name asks Google nothing). */
 const QUERY = "Gulshan";
 
@@ -98,7 +97,12 @@ async function readWidgetIds(cdp: CDPSession | null): Promise<ReadonlySet<number
   }
 }
 
-/** Presses Tab from the top of the page and records the focused role and name, up to the cap. */
+/**
+ * Presses Tab and records the focused role and name, up to the cap. The caller runs it on a freshly opened page
+ * that nothing has focused yet, so the first press lands on the first focusable control (planning#219: a walk
+ * started inside the focused field skipped it, and "Reached by Tab" read "no"). Focus moves while the key is
+ * handled, and the tree read below is made after that, so no wait is needed between them.
+ */
 async function walkTab(
   page: Page,
   cdp: CDPSession | null,
@@ -107,7 +111,6 @@ async function walkTab(
   let order: readonly AxEntry[] = [];
   for (let press = 0; press < MAX_TAB_STOPS; press += 1) {
     await page.keyboard.press("Tab");
-    await page.waitForTimeout(100);
     const tree = await readTree(cdp);
     const focused = focusedEntry(tree, widgetIds);
     const step = addTabStop(
@@ -143,7 +146,7 @@ async function main(): Promise<boolean> {
     version: null,
     cspMessages: [],
     placesRequests: 0,
-    googleBeforeQuery: 0,
+    googleBeforeQuery: new Map(),
     placesDuringTabWalk: 0,
     placesAfterQuery: 0,
     routesRequests: 0,
@@ -151,6 +154,7 @@ async function main(): Promise<boolean> {
     routeShown: false,
     failedStep: null,
     accessibility: null,
+    suggestions: null,
   };
   // Everything after the server starts is inside try/finally, so a launch failure cannot orphan it.
   let browser: Browser | null = null;
@@ -165,31 +169,28 @@ async function main(): Promise<boolean> {
       if (text.includes("Content Security Policy")) csp.push(text);
     });
     let queried = false;
+    // URLs seen before the first query, kept in memory only: the report keeps their Google hosts and drops the
+    // rest (the query string carries the key).
+    const beforeQuery: string[] = [];
     page.on("request", (request: Request) => {
-      const { host } = new URL(request.url());
+      const url = request.url();
+      const { host } = new URL(url);
       if (host === "places.googleapis.com") run.placesRequests += 1;
       if (host === "routes.googleapis.com") run.routesRequests += 1;
-      // METRO-163: nothing from Google before a query that asks for places (below, the field is focused and two
-      // characters typed first: still nothing may reach Google).
-      if (!queried && GOOGLE_HOST.test(host)) run.googleBeforeQuery += 1;
+      if (!queried) beforeQuery.push(url);
     });
     let step = "open the page";
     try {
       await page.goto(`${origin}/`);
       step = "open the page and find the search field";
-      // METRO-163: the one search field starts with nothing from Google loaded. Give the page time to settle, then
-      // focus it and type two characters (below the three the rule needs): still nothing may reach Google.
+      // planning#197: the base map loads Google on page open; Places and Routes still wait for a query
+      // (METRO-163). Give the page time to settle before the reads.
       const field = page.getByRole("combobox", { name: "Search a place or station", exact: true });
       await field.waitFor({ state: "visible", timeout: 30_000 });
       await page.waitForTimeout(2000);
-      await field.focus();
-      await page.keyboard.type("Gu", { delay: 120 });
-      await page.waitForTimeout(1000);
-      queried = true;
-      step = "type the query so that places are asked for (is VITE_GOOGLE_MAPS_API_KEY set?)";
-      await field.fill("");
-      // Accessibility, first read: the search block is our own markup, read through the browser's tree like
-      // before (the report says when a read fails). Tab does not search.
+      // Accessibility, first read and the Tab walk, before anything is focused: the walk starts from the top of
+      // the page (planning#219). The search block is our own markup, read through the browser's tree (the
+      // report says when a read fails). Tab does not search.
       step = "read the accessibility tree";
       // From here a read was attempted, so the report prints its lines (failed reads as such).
       let reads: AccessibilityRun = {
@@ -211,12 +212,21 @@ async function main(): Promise<boolean> {
         tabEnd: walk.end,
       };
       run.accessibility = reads;
-      // Focus alone might send a Places request. Count what arrived so far as the baseline, so a request
-      // seen during the Tab walk cannot pass for typing. This excludes only the walk: a request caused by
-      // host.click() itself would still satisfy the check, and a late walk request can arrive after this
-      // snapshot. The report prints the walk count so the owner can see it.
+      // The walk focused the field on its way, which may load Places (the field's first focus). Count what
+      // arrived so far: a Places request here is focus alone, never typing (expected 0).
+      run.placesDuringTabWalk = run.placesRequests;
+      // METRO-163: focus the field and type two characters (below the three the rule needs): still no Places
+      // request.
+      step = "focus the search field and type two characters";
+      await field.focus();
+      await page.keyboard.type("Gu", { delay: 120 });
+      await page.waitForTimeout(1000);
+      queried = true;
+      step = "type the query so that places are asked for (is VITE_GOOGLE_MAPS_API_KEY set?)";
+      await field.fill("");
+      // Count what arrived so far as the baseline, so a request seen before typing cannot pass for typing.
+      // A request caused by field.click() itself would still satisfy the check; the report prints the walk count.
       const baseline = run.placesRequests;
-      run.placesDuringTabWalk = baseline;
       step = "type the query";
       await field.click();
       // One input event, so one request after the debounce whatever the machine's speed (typing key by key
@@ -236,10 +246,23 @@ async function main(): Promise<boolean> {
       // window in which a second request would show up (nothing else is waited for by time).
       await page.waitForTimeout(500);
       run.placesAfterQuery = run.placesRequests - baseline;
-      // Maps loads once a text asks for places, so the version can be read only now.
+      // Read after a Places request went out, so the Maps script has loaded.
       const version: unknown = await page.evaluate("window.google?.maps?.version ?? null");
       run.version = typeof version === "string" ? version : null;
-      await page.waitForTimeout(1500);
+      // planning#219: wait for the first option to show (an observable condition, not a fixed pause), then
+      // count. A list that never fills is not thrown on: the count of 0 below fails the report.
+      step = "read the suggestion list";
+      const options = page
+        .getByRole("listbox", { name: "Suggestions", exact: true })
+        .getByRole("option");
+      await options
+        .first()
+        .waitFor({ timeout: 10_000 })
+        .catch(() => null);
+      run.suggestions = {
+        expanded: (await field.getAttribute("aria-expanded")) === "true",
+        options: await options.count(),
+      };
       // Second read, with the suggestions showing.
       const suggested = await readTree(cdp);
       const suggestedIds = await readWidgetIds(cdp);
@@ -266,6 +289,7 @@ async function main(): Promise<boolean> {
       run.failedStep = step;
     }
     run.cspMessages = csp;
+    run.googleBeforeQuery = googleRequestsByHost(beforeQuery);
   } finally {
     if (cdp !== null) await bounded(cdp.detach()).catch(() => null);
     await browser?.close();
