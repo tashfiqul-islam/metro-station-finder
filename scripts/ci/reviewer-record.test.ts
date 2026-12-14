@@ -752,9 +752,9 @@ test("planning#226 the tier comes from the changed paths alone", () => {
     "apps/web/src/features/fare/fare.test.tsx",
     "packages/core/src/geo/distance.test.ts",
     "scripts/build/image-size.ts",
-    "scripts/gates/links.test.ts",
-    "scripts/policy/hooks.test.ts",
-    "scripts/README.md",
+    "scripts/build/image-size.test.ts",
+    "scripts/smoke/smoke-port.ts",
+    "scripts/lib/test-support.ts",
     "bun.lock",
   ])
     expect(reviewTier([path], noBump), path).toBe("B");
@@ -766,6 +766,22 @@ test("planning#226 the tier comes from the changed paths alone", () => {
     ".github/workflows/quality.yml",
     ".claude/settings.json",
     ".claude/agents/independent-reviewer.md",
+    "scripts/gates/links.ts",
+    "scripts/gates/links.test.ts",
+    "scripts/gates/coverage-scope.ts",
+    "scripts/policy/hooks.test.ts",
+    "scripts/policy/vitest-coverage.test.ts",
+    "scripts/windows/verify-metro-preparation.ps1",
+    "scripts/README.md",
+    "scripts/tsconfig.json",
+    "scripts/x.ts",
+    "vitest.config.ts",
+    "vitest.shared.ts",
+    ".dependency-cruiser.mts",
+    ".oxlintrc.json",
+    "knip.json",
+    "tsconfig.base.json",
+    "hk.pkl",
     "scripts/ci/reviewer-record.ts",
     "scripts/ci/workflows.test.ts",
     "scripts/release/production.ts",
@@ -790,7 +806,14 @@ test("planning#226 the tier comes from the changed paths alone", () => {
 });
 
 test("planning#226 one Tier C path makes a mixed change Tier C", () => {
-  for (const extra of ["apps/api/src/app.ts", "CLAUDE.md", "AGENTS.md", ".claude/settings.json"])
+  for (const extra of [
+    "apps/api/src/app.ts",
+    "CLAUDE.md",
+    "AGENTS.md",
+    ".claude/settings.json",
+    "scripts/gates/links.ts",
+    "scripts/policy/coverage.test.ts",
+  ])
     expect(reviewTier(["e2e/fare.e2e.ts", "bun.lock", extra], noBump), extra).toBe("C");
 });
 

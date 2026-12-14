@@ -28,7 +28,7 @@ import {
  * Any lookup error fails closed.
  *
  * Review tier (planning#226) comes from the changed paths only, never from a label or the body: Tier A (docs only)
- * needs no record; Tier B (tests, non-security `scripts/` tooling, dependency-only manifest and lockfile changes)
+ * needs no record; Tier B (tests, `scripts/{lib,smoke,build}` tooling without sensitive names, dependency-only manifest and lockfile changes)
  * accepts a short record with a `Verdict: approve` line; anything else is Tier C and its record needs a
  * `Dispositions` heading. Both record tiers keep the placeholder rejection and the head binding.
  */
@@ -49,9 +49,11 @@ const DOCS_PATH = /^(?:docs\/(?:[^/\\]+\/)*[^/\\]+\.md|[^/\\]+\.md)$/u;
 const MIN_VALUE_LENGTH = 10;
 /** Tier B test paths: e2e, the web test support, and test files of the apps and packages. */
 const TEST_PATH = /^(?:e2e\/|apps\/web\/test-support\/|(?:apps|packages)\/.+\.test\.tsx?$)/u;
-/** Security gates and the merge and deploy path under `scripts/` stay Tier C. */
-const SECURITY_SCRIPT =
-  /^scripts\/(?:ci|release)\/|^scripts\/.*(?:secret|token|credential|permission|deny|containment|coordinates|maps-key|git-env|git-isolation)/iu;
+/** The only Tier B tooling under `scripts/`: gates, policy tests, CI and release code are gate policy (Tier C). */
+const TOOLING_SCRIPT = /^scripts\/(?:lib|smoke|build)\//u;
+/** Sensitive names stay Tier C even inside the tooling folders. */
+const SENSITIVE_SCRIPT =
+  /secret|token|credential|permission|deny|containment|coordinates|maps-key|git-env|git-isolation/iu;
 const MANIFEST = /^(?:(?:apps|packages)\/[\w.-]+\/)?package\.json$/u;
 /** Root agent instructions are documentation alone (Tier A) but never ride along in a Tier B change. */
 const AGENT_RULES = /^(?:CLAUDE|AGENTS)\.md$/iu;
@@ -183,7 +185,7 @@ export function reviewTier(
     !path.includes("\\") &&
     ((DOCS_PATH.test(path) && !AGENT_RULES.test(path)) ||
       TEST_PATH.test(path) ||
-      (path.startsWith("scripts/") && !SECURITY_SCRIPT.test(path)) ||
+      (TOOLING_SCRIPT.test(path) && !SENSITIVE_SCRIPT.test(path)) ||
       path === "bun.lock" ||
       (MANIFEST.test(path) && dependencyOnly(path)));
   return paths.length > 0 && paths.every(lowRisk) ? "B" : "C";
