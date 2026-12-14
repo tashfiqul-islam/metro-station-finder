@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 import { isRecord } from "../lib/guards";
+import { createLinkedProject, removeLinkedProject } from "../lib/linked-project";
 
 // METRO-215: packages/core stays pure TypeScript a native app can reuse. A planted browser global or DOM type in core
 // must fail the typecheck (neither core's source project nor the package test project has the DOM lib) and the lint
@@ -38,8 +39,7 @@ for (const [project, file] of [
   ["tsconfig.package-test.json", "violation.test.ts"],
 ] as const) {
   test(`METRO-215 ${project} rejects every planted DOM global and type`, async () => {
-    await mkdir(resolve(".local"), { recursive: true });
-    const root = await mkdtemp(resolve(".local/core-purity-"));
+    const root = await createLinkedProject("metro-core-purity-");
     try {
       await writeFile(join(root, file), DOM_VIOLATION);
       await writeFile(
@@ -55,7 +55,7 @@ for (const [project, file] of [
       for (const name of [...GLOBALS.filter((n) => n !== "globalThis"), "HTMLElement"])
         expect(output, name).toMatch(new RegExp(`TS\\d+: .*'${name}'`, "u"));
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await removeLinkedProject(root);
     }
   });
 }
@@ -163,10 +163,12 @@ test("planning#221 the real core declares no dependency and holds no symlink", a
   expect(await coreProblems(resolve("packages/core"))).toEqual([]);
 });
 
-/** A temporary copy of the real core package, so a planted violation never touches the repository. */
+/**
+ * A temporary copy of the real core package, so a planted violation never touches the repository. It lives
+ * in the OS temp directory: editors scan the workspace and hold handles on new folders (planning#228).
+ */
 async function withCoreCopy(run: (root: string) => Promise<void>): Promise<void> {
-  await mkdir(resolve(".local"), { recursive: true });
-  const root = await mkdtemp(resolve(".local/core-copy-"));
+  const root = await mkdtemp(join(tmpdir(), "metro-core-copy-"));
   try {
     await cp(resolve("packages/core"), root, { recursive: true });
     await run(root);

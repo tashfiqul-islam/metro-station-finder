@@ -1,9 +1,10 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import rootConfig from "../../vitest.config";
 import { cleanGitEnv } from "../lib/git-env";
 import { isRecord } from "../lib/guards";
+import { createLinkedProject, removeLinkedProject } from "../lib/linked-project";
 
 // METRO-176 (ADR-0016 stage 4, narrowed): packages/core and packages/contracts run on Vitest in node projects.
 // ADR-0033: they (and apps/api) keep a per-file istanbul gate of 100 percent statements, lines, functions and
@@ -84,7 +85,7 @@ const fiveFunctions = {
 };
 
 /**
- * Runs Vitest in a throwaway project under `.local/` that takes its test options from the real core project
+ * Runs Vitest in a throwaway project in the OS temp directory that takes its test options from the real core project
  * and its coverage options (provider, reporters, exclude, thresholds) from the real root config. Only `root`
  * and the file lists are replaced, so changing either real config changes what this fixture proves. With `orphan`,
  * a second source that no test loads is written beside the subject and the real `coverage.include` is kept.
@@ -94,8 +95,8 @@ async function runFixture(
   fixture: { source: string; test: string },
   orphan?: string,
 ) {
-  await mkdir(".local", { recursive: true });
-  const root = await mkdtemp(resolve(".local/vitest-coverage-"));
+  // The junction lets `vitest/config` and the coverage provider resolve (planning#228).
+  const root = await createLinkedProject("metro-vitest-coverage-");
   try {
     await mkdir(join(root, folder), { recursive: true });
     await writeFile(join(root, folder, "subject.ts"), fixture.source);
@@ -120,7 +121,7 @@ async function runFixture(
       output: result.stdout.toString() + result.stderr.toString(),
     };
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await removeLinkedProject(root);
   }
 }
 

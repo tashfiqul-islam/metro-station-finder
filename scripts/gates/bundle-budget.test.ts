@@ -1,5 +1,6 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 
 import {
@@ -93,8 +94,8 @@ const SPLIT = manifest({
 });
 
 async function fixture(run: (root: string) => Promise<void>) {
-  await mkdir(".local", { recursive: true });
-  const root = await mkdtemp(resolve(".local/bundle-"));
+  // Outside the repository: editors and their extensions scan the workspace (planning#228).
+  const root = await mkdtemp(join(tmpdir(), "metro-bundle-"));
   try {
     await mkdir(join(root, "assets"));
     await run(root);
