@@ -6,6 +6,8 @@
 
 ## Current decision (2026-12-14)
 
+> Limits superseded 2026-12-15 by [ADR-0035](0035-bundle-limits-from-a-performance-target.md) (planning#240): every number in the table below, and every rule here or in the notes that raises a limit to a measured value rounded up to the next hundred or raises the total lazy ceiling by a screen's measured need. First-visit limits are not raised while the measured LCP misses 2,500 ms, the other limits are measured plus 15 percent, and every limit changes only through an ADR that names the performance reason. The bucket model and the other rules stand.
+
 Recorded by planning#227. This is the one current statement of the bundle budget and of lazy loading. It restates the dated amendments below, the still-current parts of [ADR-0020](0020-first-visit-budget-and-lazy-features.md) and [ADR-0023](0023-bundle-budget-model.md), which it supersedes, and their amendments (the ADR-0020 notes of 2026-12-14 included). It changes no decision; the accepted text and every amendment are left as written, and where they differ the later dated note wins. Measurements stay in the notes they came from.
 
 `scripts/gates/bundle-budget.ts` (`bun run bundle:check`) reads the Vite manifest (`.vite/manifest.json`, kept out of the upload by `.assetsignore`) and limits every bucket in raw and gzip bytes, gzip per file:
