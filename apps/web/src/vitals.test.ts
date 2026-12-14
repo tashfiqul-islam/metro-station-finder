@@ -285,7 +285,24 @@ describe("METRO-104 afterIdle", () => {
     afterIdle(task);
     expect(idle).not.toHaveBeenCalled();
     dispatchEvent(new Event("load"));
-    expect(idle).toHaveBeenCalledWith(task, { timeout: 1000 });
+    expect(idle).toHaveBeenCalledWith(expect.any(Function), { timeout: 1000 });
+    idle.mock.calls[0]?.[0]({ didTimeout: false, timeRemaining: () => 0 });
+    expect(task).toHaveBeenCalledTimes(1);
+  });
+
+  test("planning#245 offline when the page is idle, it waits for the connection before it runs the task", () => {
+    vi.spyOn(document, "readyState", "get").mockReturnValue("complete");
+    const idle = vi.fn<typeof requestIdleCallback>();
+    vi.stubGlobal("requestIdleCallback", idle);
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const task = vi.fn<() => void>();
+    afterIdle(task);
+    idle.mock.calls[0]?.[0]({ didTimeout: false, timeRemaining: () => 0 });
+    expect(task).not.toHaveBeenCalled();
+    dispatchEvent(new Event("online"));
+    expect(task).toHaveBeenCalledTimes(1);
+    dispatchEvent(new Event("online"));
+    expect(task).toHaveBeenCalledTimes(1);
   });
 
   test("with a loaded page and no requestIdleCallback it falls back to a 1 s timer", () => {
