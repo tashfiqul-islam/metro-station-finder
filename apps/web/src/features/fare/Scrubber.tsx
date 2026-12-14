@@ -73,8 +73,8 @@ export function Scrubber({ stations, from, to, onMove, onSet }: ScrubberProps): 
   }
 
   function down(event: PointerEvent<HTMLDivElement>): void {
-    // One pointer at a time: a second finger during a drag is ignored.
-    if (drag.current !== null) return;
+    // One pointer at a time: a second finger, during a drag or a tap, is ignored.
+    if (drag.current !== null || !event.isPrimary) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     if (from === null || to === null) {
       // Tap two stops: the first sets From, the second To.
@@ -100,7 +100,7 @@ export function Scrubber({ stations, from, to, onMove, onSet }: ScrubberProps): 
 
   /**
    * A release sets the end to the stop nearest the release point, with one toast, unless it is where the drag
-   * began; a cancelled pointer puts the handle back where it was.
+   * began; a cancelled pointer, or one whose capture is lost before its release, puts the handle back where it was.
    */
   function finish(event: PointerEvent<HTMLDivElement>): void {
     const current = drag.current;
@@ -157,6 +157,7 @@ export function Scrubber({ stations, from, to, onMove, onSet }: ScrubberProps): 
         onPointerMove={move}
         onPointerUp={finish}
         onPointerCancel={finish}
+        onLostPointerCapture={finish}
       >
         <span className="scrub__track" />
         {both ? <span className="scrub__fill" data-a={low} data-b={high} /> : null}

@@ -192,3 +192,20 @@ test("planning#191 the fare map steps aside while a picker is open", () => {
   fireEvent.click(screen.getByRole("button", { name: "From: Choose station" }));
   expect(screen.queryByRole("application", { name: fareCopy.fareMapLabel })).toBeNull();
 });
+
+test("planning#191 Enter on the same station or on the trip already set does nothing", async () => {
+  const grid = show({ from: stop(2), to: stop(5) });
+  await act(async () => {
+    fireEvent.keyDown(grid, { key: "Enter" });
+  });
+  expect(toastText()).toBe("");
+  for (let step = 0; step < 3; step += 1) fireEvent.keyDown(grid, { key: "ArrowLeft" });
+  expect(reading()).toBe("Station 2 to Station 2");
+  await act(async () => {
+    fireEvent.keyDown(grid, { key: "Enter" });
+    fireEvent.click(cell(2, 2));
+  });
+  expect(toastText()).toBe("");
+  expect(screen.getByRole("button", { name: "To: Station 5" })).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+});

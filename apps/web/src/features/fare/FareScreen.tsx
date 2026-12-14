@@ -1,4 +1,4 @@
-import { baselineDataset, findFare } from "@metro/core";
+import { baselineDataset } from "@metro/core";
 import type { Station, StationDataset, StationId } from "@metro/core";
 import { useEffect, useRef, useState } from "react";
 import type { ReactElement, RefObject } from "react";
@@ -13,6 +13,7 @@ import { useMapOverlay } from "../../shell/map/overlay";
 import { mounted } from "../../shell/mounted";
 import { useToast } from "../../shell/toast";
 import { fareCopy } from "./copy";
+import { fareCell } from "./fare-bands";
 import { FareMap } from "./FareMap";
 import { Scrubber } from "./Scrubber";
 import { StationPicker } from "./StationPicker";
@@ -106,23 +107,11 @@ export default function FareScreen({
   const toast = useToast();
   const fromButton = useRef<HTMLButtonElement>(null);
   const toButton = useRef<HTMLButtonElement>(null);
-  const [ends, setEnds] = useState<Ends>({
-    from: params.from ?? null,
-    to: params.to ?? null,
-  });
-  const [seen, setSeen] = useState(params);
+  const [ends, setEnds] = useState<Ends>({ from: params.from ?? null, to: params.to ?? null });
+  /** The pair the screen itself last wrote to the URL; it starts as the pair the URL brought. */
+  const written = useRef<Ends>({ from: params.from ?? null, to: params.to ?? null });
   const [picking, setPicking] = useState<End | null>(null);
   const [flipped, setFlipped] = useState(false);
-
-  // Adjusting state during render, as React documents for this: an id the URL brings sets its end before any effect
-  // writes the URL back, so the old pair is never written over it.
-  if (params.from !== seen.from || params.to !== seen.to) {
-    setSeen(params);
-    setEnds((now) => ({
-      from: params.from ?? now.from,
-      to: params.to ?? now.to,
-    }));
-  }
 
   const station = (id: StationId | null): Station | null =>
     stations.find((each) => each.id === id) ?? null;
@@ -131,8 +120,21 @@ export default function FareScreen({
   const fromId = from?.id ?? null;
   const toId = to?.id ?? null;
 
+  // An id the URL brings sets its end. Declared before the URL write below, so in the render that brings it the old
+  // pair is never written over it. The echo of the screen's own last write is not news: it can arrive after a newer
+  // pair is already set (a continuous-priority update shares a render with the flushed write), and must not bring
+  // the old pair back.
+  const paramFrom = params.from ?? null;
+  const paramTo = params.to ?? null;
   useEffect(() => {
-    const url = urlOf({ from: fromId, to: toId });
+    if (paramFrom === written.current.from && paramTo === written.current.to) return;
+    setEnds((now) => ({ from: paramFrom ?? now.from, to: paramTo ?? now.to }));
+  }, [paramFrom, paramTo]);
+
+  useEffect(() => {
+    const pair = { from: fromId, to: toId };
+    written.current = pair;
+    const url = urlOf(pair);
     if (window.location.pathname + window.location.search !== url) navigate(url, { replace: true });
   }, [fromId, toId]);
 
@@ -207,12 +209,12 @@ export default function FareScreen({
       a < b
         ? stations.slice(a, b + 1)
         : stations.slice(b, a + 1).reduceRight<Station[]>((list, each) => list.concat(each), []);
-    const quote = findFare(fares, from.id, to.id);
+    const cell = fareCell(fares, from.id, to.id);
     result = (
       <>
-        {/* A fare is never zero: a zero or a gap reads as no fare. */}
-        {quote.kind === "fare" && quote.fare.amount > 0 ? (
-          <Ticket stations={stations} from={from} to={to} amount={quote.fare.amount} />
+        {/* A fare is never zero: a zero or a gap reads as no fare (`fareCell`). */}
+        {cell.kind === "fare" ? (
+          <Ticket stations={stations} from={from} to={to} amount={cell.amount} />
         ) : (
           <output className="notice" data-tone="info">
             <span className="notice__chip" aria-hidden="true">

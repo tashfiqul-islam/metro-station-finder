@@ -1,6 +1,7 @@
 import { stationId } from "@metro/core";
 import type { Station, StationDataset, StationId } from "@metro/core";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useEffect, useState } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { setRoutePaths } from "../../navigation";
@@ -211,4 +212,63 @@ test("planning#191 the end labels are the termini of the line, hidden from assis
     `Station ${COUNT}`,
   ]);
   expect(document.querySelectorAll("[style]")).toHaveLength(0);
+});
+
+type Params = { readonly from?: StationId; readonly to?: StationId };
+
+/**
+ * The route's params as the app hands them over, with a seam: while `echo` holds a pair, the next key press also
+ * delivers it as params, in the same render as the change the key makes.
+ */
+function Echoing({ echo }: { readonly echo: { current: Params | null } }) {
+  const [params, setParams] = useState<Params>({ from: stop(5), to: stop(13) });
+  useEffect(() => {
+    const send = () => {
+      if (echo.current !== null) setParams(echo.current);
+    };
+    document.addEventListener("keydown", send, true);
+    return () => document.removeEventListener("keydown", send, true);
+  }, [echo]);
+  return <FareScreen params={params} dataset={dataset} />;
+}
+
+test("planning#191 a stale echo of the screen's own URL write does not bring back an end it has moved on from", () => {
+  const echo: { current: Params | null } = { current: null };
+  render(
+    <AppShell>
+      <MapOverlayContext value={vi.fn<() => void>()}>
+        <Echoing echo={echo} />
+      </MapOverlayContext>
+    </AppShell>,
+  );
+  const to = slider("To");
+  fireEvent.keyDown(to, { key: "ArrowRight" });
+  expect(window.location.search).toBe("?from=stop-5&to=stop-14");
+  // The echo of that write arrives only with the next key, after the screen has moved To on to stop 15.
+  echo.current = { from: stop(5), to: stop(14) };
+  fireEvent.keyDown(to, { key: "ArrowRight" });
+  expect(to.getAttribute("aria-valuenow")).toBe("15");
+  expect(screen.getByRole("button", { name: "To: Station 15" })).toBeTruthy();
+  expect(window.location.search).toBe("?from=stop-5&to=stop-15");
+  // A pair the screen did not write is still news: an incoming id sets its end.
+  echo.current = { from: stop(2), to: stop(15) };
+  fireEvent.keyDown(to, { key: "a" });
+  expect(screen.getByRole("button", { name: "From: Station 2" })).toBeTruthy();
+});
+
+test("planning#191 a second pointer neither taps nor drags", () => {
+  const area = show();
+  fireEvent.pointerDown(area, { ...pointer, pointerId: 2, clientX: xOf(3), isPrimary: false });
+  expect(screen.queryAllByRole("slider")).toEqual([]);
+});
+
+test("planning#191 a drag whose capture is lost before release puts the handle back", () => {
+  const area = show({ from: stop(5), to: stop(13) });
+  vi.spyOn(area, "setPointerCapture");
+  fireEvent.pointerDown(area, { ...pointer, pointerId: 1, clientX: xOf(12) });
+  expect(slider("To").getAttribute("aria-valuenow")).toBe("12");
+  fireEvent.lostPointerCapture(area, { pointerId: 1 });
+  expect(slider("To").getAttribute("aria-valuenow")).toBe("13");
+  expect(area.hasAttribute("data-dragging")).toBe(false);
+  expect(toastText()).toBe("");
 });

@@ -1,5 +1,5 @@
 import type { FareTable, Station } from "@metro/core";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { KeyboardEvent, MouseEvent, PointerEvent, ReactElement } from "react";
 
 import { Price } from "../../ui/Price";
@@ -38,13 +38,16 @@ function cellOf(event: MouseEvent<HTMLDivElement> | PointerEvent<HTMLDivElement>
  */
 export function FareMap({ stations, fares, from, to, onChoose }: FareMapProps): ReactElement {
   const count = stations.length;
-  const cells = stations.flatMap((row) =>
-    stations.map((column) => ({
-      key: `${row.id}-${column.id}`,
-      cell: fareCell(fares, row.id, column.id),
-    })),
-  );
-  const range = fareRange(cells.map(({ cell }) => cell));
+  // 256 fare lookups: once per line and table, not on every move of the active cell.
+  const { cells, range } = useMemo(() => {
+    const all = stations.flatMap((row) =>
+      stations.map((column) => ({
+        key: `${row.id}-${column.id}`,
+        cell: fareCell(fares, row.id, column.id),
+      })),
+    );
+    return { cells: all, range: fareRange(all.map(({ cell }) => cell)) };
+  }, [stations, fares]);
   const trip =
     from === null || to === null ? null : stations.indexOf(from) * count + stations.indexOf(to);
   // The cell the pointer or the arrows last reached; until then the trip, else the whole line.
@@ -56,7 +59,9 @@ export function FareMap({ stations, fares, from, to, onChoose }: FareMapProps): 
   const columnStation = stationAt(stations, column);
   const reading = fareCell(fares, rowStation.id, columnStation.id);
 
+  /** Sets the trip of a cell; the same station is no trip, and the trip already set is not set again. */
   function choose(index: number): void {
+    if (Math.floor(index / count) === index % count || index === trip) return;
     onChoose(stationAt(stations, Math.floor(index / count)), stationAt(stations, index % count));
   }
 
