@@ -126,17 +126,17 @@ jobs:
         uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
         with:
           version: 2026.10.25
-      - name: Install dependencies
-        run: bun run bootstrap
       - name: Resolve Playwright version and runner image
         id: playwright
+        # planning#222: the image version keys the system package cache; an empty one would share a key across images.
         run: |
+          if [ -z "${ImageVersion:-}" ]; then echo "::error::ImageVersion is empty: the system package cache key needs the runner image version" >&2; exit 1; fi
           echo "version=$(node -p 'require("./package.json").devDependencies["@playwright/test"]')" >> "$GITHUB_OUTPUT"
           echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
       - name: Keep downloaded system packages in a cacheable directory
         # Playwright's --with-deps runs apt-get as root; its ~100 MB download from the Ubuntu mirror stalled or crawled
-        # in seven hosted installs (docs/evidence/metro-90.md). planning#222: a cache hit installs these files from disk
-        # with no mirror; a miss fetches them with apt, which checks each against the signed index before it is saved.
+        # in seven hosted installs (docs/evidence/metro-90.md). planning#222: apt checks the packages against the signed
+        # index only on a miss; a hit installs the cached .deb files as local files, without that check.
         run: |
           mkdir -p "$HOME/apt-archives/partial"
           echo "Dir::Cache::Archives \"$HOME/apt-archives\";" | sudo tee /etc/apt/apt.conf.d/90-ci-archives > /dev/null
@@ -152,6 +152,10 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
+      # planning#222: the locked packages without their lifecycle scripts, so the Playwright CLI is on disk before the
+      # caches are saved and no repository or dependency script has run yet (bootstrap runs after the save).
+      - name: Install the locked packages without scripts
+        run: bun install --frozen-lockfile --ignore-scripts
       - name: Install Playwright browsers
         # planning#209: scripts/ci/install-playwright.ts removes the preinstalled packages.microsoft.com apt source (its 403
         # failed `apt-get update` with exit code 100 on both attempts of run 49187718372), retries the system dependencies
@@ -167,9 +171,9 @@ jobs:
         run: |
           sudo chown -R "$USER" "$HOME/apt-archives"
           sudo rm -rf "$HOME/apt-archives/partial" "$HOME/apt-archives/lock"
-      # Both caches are saved here, before the build and smoke steps run (they execute repository code with sudo available),
-      # so that code cannot write into a cache that later runs restore. Bootstrap and the install itself still ran earlier.
-      # Only a restore miss saves.
+      # Both caches are saved here, before bootstrap, the build and the smoke steps run (they execute repository code with
+      # sudo available), so only apt and the Playwright download write what later runs restore (planning#222). Only a
+      # restore miss saves.
       - name: Save the system package cache
         if: ${{ steps.apt-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -182,6 +186,8 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: ${{ steps.browser-cache.outputs.cache-primary-key }}
+      - name: Install dependencies
+        run: bun run bootstrap
       - name: Build the application
         run: bun run build
       - name: Check that a new route does not grow the first visit
@@ -251,17 +257,17 @@ jobs:
         uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
         with:
           version: 2026.10.25
-      - name: Install dependencies
-        run: bun run bootstrap
       - name: Resolve Playwright version and runner image
         id: playwright
+        # planning#222: the image version keys the system package cache; an empty one would share a key across images.
         run: |
+          if [ -z "${ImageVersion:-}" ]; then echo "::error::ImageVersion is empty: the system package cache key needs the runner image version" >&2; exit 1; fi
           echo "version=$(node -p 'require("./package.json").devDependencies["@playwright/test"]')" >> "$GITHUB_OUTPUT"
           echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
       - name: Keep downloaded system packages in a cacheable directory
         # Playwright's --with-deps runs apt-get as root; its ~100 MB download from the Ubuntu mirror stalled or crawled
-        # in seven hosted installs (docs/evidence/metro-90.md). planning#222: a cache hit installs these files from disk
-        # with no mirror; a miss fetches them with apt, which checks each against the signed index before it is saved.
+        # in seven hosted installs (docs/evidence/metro-90.md). planning#222: apt checks the packages against the signed
+        # index only on a miss; a hit installs the cached .deb files as local files, without that check.
         run: |
           mkdir -p "$HOME/apt-archives/partial"
           echo "Dir::Cache::Archives \"$HOME/apt-archives\";" | sudo tee /etc/apt/apt.conf.d/90-ci-archives > /dev/null
@@ -277,6 +283,10 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-${{ matrix.browsers }}
+      # planning#222: the locked packages without their lifecycle scripts, so the Playwright CLI is on disk before the
+      # caches are saved and no repository or dependency script has run yet (bootstrap runs after the save).
+      - name: Install the locked packages without scripts
+        run: bun install --frozen-lockfile --ignore-scripts
       - name: Install Playwright browsers
         # planning#209: scripts/ci/install-playwright.ts removes the preinstalled packages.microsoft.com apt source (its 403
         # failed `apt-get update` with exit code 100 on both attempts of run 49187718372), retries the system dependencies
@@ -292,9 +302,9 @@ jobs:
         run: |
           sudo chown -R "$USER" "$HOME/apt-archives"
           sudo rm -rf "$HOME/apt-archives/partial" "$HOME/apt-archives/lock"
-      # Both caches are saved here, before the build and smoke steps run (they execute repository code with sudo available),
-      # so that code cannot write into a cache that later runs restore. Bootstrap and the install itself still ran earlier.
-      # Only a restore miss saves.
+      # Both caches are saved here, before bootstrap, the build and the smoke steps run (they execute repository code with
+      # sudo available), so only apt and the Playwright download write what later runs restore (planning#222). Only a
+      # restore miss saves.
       - name: Save the system package cache
         if: ${{ steps.apt-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -307,6 +317,8 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: ${{ steps.browser-cache.outputs.cache-primary-key }}
+      - name: Install dependencies
+        run: bun run bootstrap
       - name: Build the application
         run: bun run build
       - name: Run browser smoke tests
