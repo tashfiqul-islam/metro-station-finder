@@ -64,23 +64,42 @@ We will apply the existing limits, 250,000 raw and 80,000 gzip, to the first-vis
 
 Context (Repo-verified, `bun run build` and `bun run bundle:check` at 4ba8298): first-visit JS was 249,911 raw / 79,433 gzip of 250,000 / 80,000. Each route cost the entry chunk about 500 raw bytes (the Station detail route alone 513: its `defineRoute` entry and its screen's names and indices in Vite's preload map), the section-nav labels and icons 588, and the JS names in the preload map 743. Each new screen also edited the bucket list here and two e2e stylesheet counts.
 
-- The app's route table is a lazy chunk. `AppRoutes` imports `routes.tsx` only as `import("./routes")` (and types), on the first render, through a `lazyFeature` gate: the route's fixed pending state while it loads, the fixed failure region if it cannot be fetched. The shell is drawn at once, as before, with room for the section nav, since the app's table has several tabs. `matchRoute` moved to `navigation.tsx`. The route table, its titles, tabs, icons, screen loaders and Vite's preload list of each screen are out of the entry, so a new route costs the entry nothing; `scripts/gates/route-cost.test.ts` builds the client with and without a fixture route and fails at 100 raw bytes of growth (146 at 4ba8298, 0 now).
-- One per-screen limit replaces the per-screen buckets: a screen is any manifest key one folder under `src/features/` (`^src/features/[\w-]+/[A-Za-z][\w-]*\.tsx?$`), named `<folder>/<module>` in the report; it counts its full static closure as before plus the route table's closure, which loads before any screen. The limit is the largest screen, Nearby, 82,347 raw / 27,575 gzip with the route table, plus 30 percent, rounded up to the next hundred: 107,100 / 35,900. A new screen needs no budget edit while it fits that limit and the total lazy ceiling (unchanged, 196,500 / 65,200); raising the ceiling is an owner decision of its own. The first-visit JS and CSS limits, the deferred shell and map layer limits and fail-closed classification are unchanged; a lazy chunk no screen, route table or shell root reaches still fails with one fixed message.
-- The e2e stylesheet checks are rules, not counts (`e2e/stylesheets.ts`): every stylesheet is a first-party linked file under `/assets/`, none is loaded twice, the stylesheets the HTML links are exactly the entry's first-visit CSS, each shown screen's stylesheets are loaded and none that only screens not shown need. `e2e/stylesheet-rules.e2e.ts` plants a duplicate and another screen's stylesheet and expects each to fail.
+Decision:
+
+- The route table is a lazy chunk. Only `AppRoutes` imports `routes.tsx`, and only as `import("./routes")` (and types). That chunk carries the routes, their titles, tabs, icons and screen loaders, with Vite's preload list of each screen. It also carries the code that draws a screen (`route-screens.tsx`: the arrival focus, the kept screens, each route's lazy boundary). `matchRoute` moved to `navigation.tsx`.
+- The table adds no serial network step. `scripts/build/route-table-preload.ts` links the table chunk and its static imports as `<link rel="modulepreload">` in the built `index.html`: a few HTML bytes, no entry JS. `main.tsx` starts the import at module evaluation (`startRouteTable`), and when the table is in, it starts the current path's screen import before React renders the route. The table goes into `AppRoutes` state without a Suspense boundary of its own. A first version used one, and React's reveal throttle held the first screen's request back by about 300 ms.
+- First paint is unchanged: the shell, with room for the section nav, and one pending status that speaks once. The screen's own pending box after it is quiet. If the table chunk cannot be fetched, the fixed failure region with Reload shows, as for a screen. Accepted by the CTO: a brand-link click before the table loads is a page load, and a deep link keeps the page's own title until the table arrives.
+- The table chunk is fetched on every first visit, beside the entry, but it is not counted in first-visit JS. The first-visit set stays the manifest's static closure (the preload gap above). Its bytes count in every screen's bucket, since every screen needs it.
+- Budget: one per-screen limit replaces the per-screen buckets, as the CTO ruled.
+  - A screen is a chunk the route table (`src/routes.tsx`) lists in its manifest `dynamicImports`. Any other lazy chunk that no screen, route table or deferred shell root reaches fails closed, a lazy part of a feature included.
+  - Each screen counts its full static closure, as before, plus the route table's closure.
+  - The limit is the largest screen, Nearby, at 83,743 raw / 28,172 gzip with the table, plus 30 percent, rounded up to the next hundred: 108,900 / 36,700.
+  - A new screen adds no line of its own. It raises only the total lazy ceiling, by its measured need: a one-number change, with the owner's approval.
+  - The first-visit JS and CSS limits, the deferred shell and map layer limits and the total lazy ceiling (196,500 / 65,200) are unchanged.
+- `bun run route-cost` (`scripts/gates/route-cost.ts`, in the CI build job) builds the client twice from the app's Vite config, with and without a fixture route, and sums every first-visit file. It fails at 100 raw bytes of growth: 146 at 4ba8298, 0 now.
+- The e2e stylesheet checks are rules, not counts (`e2e/stylesheets.ts`). Loaded means present in `document.styleSheets`. The rules:
+  - every stylesheet is a first-party linked file under `/assets/`, and every linked one has loaded;
+  - none is loaded twice;
+  - the HTML links exactly the entry's first-visit CSS, and it has loaded;
+  - each shown screen's stylesheets have loaded, and none that only screens not shown need has.
+
+  `e2e/stylesheet-rules.e2e.ts` plants a duplicate, another screen's stylesheet and a 404 stylesheet, and expects each to fail. `e2e/route-table-preload.e2e.ts` fails if the table chunk is requested after `domInteractive`, that is, by the entry instead of the HTML.
 
 Measured on this branch merged with `feature/metro-rebuild` at c448614 (`bun run build`, then `bun run bundle:check`):
 
 | Bucket           | Before (4ba8298) | After                            | Limit            |
 | ---------------- | ---------------- | -------------------------------- | ---------------- |
-| First-visit JS   | 249,911 / 79,433 | 247,765 / 78,607                 | 250,000 / 80,000 |
-| Entry chunk      | 249,316 / 79,084 | 247,170 / 78,258                 | (in the above)   |
-| Nearby (closure) | 79,061 / 26,068  | 82,347 / 27,575 (route table in) | 107,100 / 35,900 |
-| Deferred shell   | 31,270 / 13,616  | 31,467 / 13,782                  | 32,000 / 14,000  |
-| Total lazy       | 174,452 / 61,686 | 177,772 / 63,220                 | 196,500 / 65,200 |
+| First-visit JS   | 249,911 / 79,433 | 247,030 / 78,473                 | 250,000 / 80,000 |
+| Entry chunk      | 249,316 / 79,084 | 246,435 / 78,124                 | (in the above)   |
+| Nearby (closure) | 79,061 / 26,068  | 83,743 / 28,172 (route table in) | 108,900 / 36,700 |
+| Deferred shell   | 31,270 / 13,616  | 31,467 / 13,779                  | 32,000 / 14,000  |
+| Total lazy       | 174,452 / 61,686 | 179,158 / 63,696                 | 196,500 / 65,200 |
+
+Lab LCP (`vitals-lab`, chromium, the same machine, 10 runs each). Base c448614: median 426 ms in one run and 416 ms in a second. With the table preloaded and started early: median 424 ms. With the first version (no preload, Suspense gate): median about 720 ms. CLS 0 throughout.
 
 Consequences:
 
-- Easier: a screen adds one `defineRoute` entry (ADR-0028 unchanged) and nothing to the entry, the budget file or the e2e stylesheet checks. First-visit JS headroom is 2,235 raw / 1,393 gzip.
-- Harder: the first screen now waits for the route table chunk (3,060 raw) before its own chunk is requested. The table is requested on the first render, beside the shell's own work, so the delay is at most one round trip and less where React's first render takes longer; it was not measured on a real network (Unverified). The web-vitals lab spec still passes. Until the table has loaded, an in-app link is an ordinary link (a page load), the section nav is not drawn yet (its room is) and a deep link's document title is set when the table arrives.
-- The per-screen limit is looser than the old per-screen buckets for every screen but Nearby's raw, and looser than Nearby's gzip limit (30,000 before); the total lazy ceiling, at 97.0 percent of its gzip, is the bound that now matters, and the next screen of any size will need an owner decision on it.
-- The core station-id check moved with the route table into a 195-byte shared chunk that the deferred shell also counts: the deferred shell is at 98.3 percent raw / 98.4 percent gzip.
+- Easier: a screen adds one `defineRoute` entry (ADR-0028 unchanged), nothing to the entry, and nothing to the e2e stylesheet checks. Its budget edit is the total lazy ceiling only. First-visit JS headroom is 2,970 raw / 1,527 gzip.
+- Harder: the total lazy ceiling, at 97.7 percent of its gzip, is now the bound that matters, so the next screen of any size raises it. The per-screen limit is looser than the old per-screen buckets for every screen but Nearby's raw, and looser than Nearby's old gzip limit (30,000).
+- The deferred shell is at 98.3 percent raw / 98.4 percent gzip: the core station-id check moved with the table into a 195-byte shared chunk that the deferred shell also counts.
+- Unverified: the table preload on a throttled real network. The lab runs unthrottled on localhost.

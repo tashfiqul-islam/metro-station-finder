@@ -22,18 +22,16 @@ async function openNearby(page: Page): Promise<void> {
   ).toBeVisible();
 }
 
-/** Adds a `<link rel="stylesheet">` to the page and waits for its sheet, as a chunk's own link would load. */
+/** Adds a `<link rel="stylesheet">` to the page and waits until it has loaded or failed, as a chunk's own link would. */
 async function plant(page: Page, href: string): Promise<void> {
   await page.evaluate(
     async (path) =>
-      new Promise<void>((resolve, reject) => {
+      new Promise((resolve) => {
         const link = document.createElement("link");
         link.rel = "stylesheet";
         link.href = path;
-        link.addEventListener("load", () => resolve(), { once: true });
-        link.addEventListener("error", () => reject(new Error("planted stylesheet failed")), {
-          once: true,
-        });
+        link.addEventListener("load", resolve, { once: true });
+        link.addEventListener("error", resolve, { once: true });
         document.head.append(link);
       }),
     href,
@@ -85,4 +83,17 @@ test("planning#207 another screen's own stylesheet on Nearby fails the rules", a
   expect(stylesheetProblems(await readStyling(page), manifest, [NEARBY_SCREEN])).toEqual([
     `A stylesheet of a screen not shown is loaded: /${fareCss}`,
   ]);
+});
+
+test.describe("a planted stylesheet that does not exist", () => {
+  // The planted file is a 404; the browser reports that one failed request on the console.
+  test.use({ allowedConsoleError: /404/u });
+
+  test("planning#207 a linked stylesheet that never loaded fails the rules", async ({ page }) => {
+    await openNearby(page);
+    await plant(page, "/assets/planted-missing.css");
+    expect(stylesheetProblems(await readStyling(page), builtManifest(), [NEARBY_SCREEN])).toEqual([
+      "Linked but not loaded: /assets/planted-missing.css",
+    ]);
+  });
 });
