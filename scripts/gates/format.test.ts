@@ -1,6 +1,6 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 for (const [extension, source] of [
   ["json", '{"value":1}'],
@@ -11,7 +11,10 @@ for (const [extension, source] of [
     // The OS temp directory, not `.local/`: editors scanning the workspace make removal fail with EBUSY (planning#228).
     const root = await mkdtemp(join(tmpdir(), "format-"));
     const path = join(root, `config.${extension}`);
-    const run = (mode: string) => Bun.spawnSync(["bun", "run", "oxfmt", mode, path]);
+    // The fixture is outside the repository, so name the repository config explicitly: oxfmt looks for it
+    // from the formatted file's directory (https://oxc.rs/docs/guide/usage/formatter/config.html).
+    const config = resolve(".oxfmtrc.json");
+    const run = (mode: string) => Bun.spawnSync(["bun", "run", "oxfmt", "-c", config, mode, path]);
     try {
       await writeFile(path, source);
       expect(run("--check").exitCode).not.toBe(0);

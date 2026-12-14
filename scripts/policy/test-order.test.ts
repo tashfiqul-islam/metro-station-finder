@@ -215,6 +215,8 @@ test("ADR-0016 the repository's sequence option picks a new seed per run", async
 test("METRO-79 the real web project config shuffles tests inside a file and reproduces by seed", async () => {
   // Stays in the repository: the real web config loads apps/web/vitest.setup.ts through Vite's module runner,
   // which fails to load it from a fixture root in the OS temp directory ("Cannot find module '/@fs/...'").
+  // Known risk: under `.local/` this fixture can still fail with EBUSY on removal while an editor indexes the
+  // workspace (planning#228, planning#231).
   await mkdir(".local", { recursive: true });
   const root = await mkdtemp(resolve(".local/vitest-web-order-"));
   try {

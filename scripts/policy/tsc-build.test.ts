@@ -1,9 +1,10 @@
-import { cp, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 
 import { cleanGitEnv } from "../lib/git-env";
 import { isRecord } from "../lib/guards";
+import { removeLinkedTree } from "../lib/linked-project";
 
 /**
  * METRO-42. Two compiler-level gates:
@@ -48,9 +49,13 @@ const exists = (path: string) =>
     () => false,
   );
 
-/** Copy the project structure (no dependencies, no VCS) and link the installed dependencies. */
-async function createScratchCopy(): Promise<string> {
+/**
+ * Copy the project structure (no dependencies, no VCS) and link the installed dependencies. `links` maps
+ * each link inside the copy to the repository folder it points at, so removal can unlink them first.
+ */
+async function createScratchCopy(): Promise<{ copy: string; links: Record<string, string> }> {
   const copy = await mkdtemp(join(tmpdir(), "tsc-build-"));
+  const links: Record<string, string> = {};
   try {
     const skip = new Set(["node_modules", ".git", ".local", ".claude", "docs", "coverage", "dist"]);
     for (const entry of [
@@ -85,12 +90,14 @@ async function createScratchCopy(): Promise<string> {
       "packages/contracts/node_modules",
       "packages/core/node_modules",
     ]) {
-      if (await exists(join(root, dependencies)))
+      if (await exists(join(root, dependencies))) {
         await symlink(join(root, dependencies), join(copy, dependencies), "junction");
+        links[dependencies] = join(root, dependencies);
+      }
     }
-    return copy;
+    return { copy, links };
   } catch (error) {
-    await removeWithRetry(copy);
+    await removeLinkedTree(copy, links);
     throw error;
   }
 }
@@ -119,7 +126,7 @@ const SYNTAX_FIXTURES = [
  * `references` between them, so one project's error cannot skip another (a later `references` entry would
  * make a dependent's own test fail visibly, not pass silently). The tests below assert on these outputs.
  */
-let copyDir: string | undefined;
+let scratch: { copy: string; links: Record<string, string> } | undefined;
 let shared:
   | Promise<{
       copy: string;
@@ -130,8 +137,8 @@ let shared:
   | undefined;
 function sharedRun() {
   shared ??= (async () => {
-    const copy = await createScratchCopy();
-    copyDir = copy;
+    scratch = await createScratchCopy();
+    const { copy } = scratch;
     const verbose = Bun.spawnSync(["bun", "run", "tsc", "-b", "--verbose"], {
       cwd: copy,
       env: cleanGitEnv(),
@@ -158,26 +165,10 @@ afterAll(async () => {
   } catch {
     // The test that awaited the same promise reports the failure; here only the copy is removed.
   }
-  if (copyDir !== undefined) await removeWithRetry(copyDir);
+  // Unlinks the five dependency links first, so the removal never reaches the repository, then fails if a
+  // linked folder is gone. No retry: the copy is outside the workspace that editors scan (planning#231).
+  if (scratch !== undefined) await removeLinkedTree(scratch.copy, scratch.links);
 });
-
-/**
- * Windows can briefly hold the copy (EBUSY) right after tsc exits, and Bun's `rm` does not retry that code
- * itself. Only EBUSY is retried, a bounded number of times, and the last error is rethrown, so a copy that
- * really cannot be removed still fails the test.
- */
-async function removeWithRetry(path: string): Promise<void> {
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      await rm(path, { recursive: true, force: true });
-      return;
-    } catch (error) {
-      const busy = error instanceof Error && "code" in error && error.code === "EBUSY";
-      if (!busy || attempt >= 10) throw error;
-      await Bun.sleep(300);
-    }
-  }
-}
 
 function typecheck(copy: string) {
   const result = Bun.spawnSync(["bun", "run", "typecheck"], { cwd: copy, env: cleanGitEnv() });

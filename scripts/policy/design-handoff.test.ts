@@ -49,7 +49,9 @@ test("the formatter skips handoff files that it would otherwise reformat", () =>
   try {
     const copy = join(directory, "index.html");
     writeFileSync(copy, readFileSync(`${FOLDER}/index.html`));
-    const control = oxfmtCheck(copy);
+    // The copy is outside the repository, so name the repository config explicitly: oxfmt looks for it from
+    // the formatted file's directory (https://oxc.rs/docs/guide/usage/formatter/config.html).
+    const control = oxfmtCheck("-c", ".oxfmtrc.json", copy);
     expect(control.code).toBe(1);
     expect(control.output).toContain("Format issues");
   } finally {
