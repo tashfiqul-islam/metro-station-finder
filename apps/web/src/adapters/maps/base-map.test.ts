@@ -227,23 +227,6 @@ test("planning#241 ready is reported once, only after Google's first tilesloaded
   expect(fail).not.toHaveBeenCalled();
 });
 
-test("planning#241 a map whose element has no size when its tiles load is never ready and fails", () => {
-  for (const [width, height] of [
-    [1422, 0],
-    [0, 600],
-  ] as const) {
-    const fake = fakeLibrary();
-    const ready = vi.fn<() => void>();
-    const fail = vi.fn<() => void>();
-    const host = element();
-    host.getBoundingClientRect = () => DOMRect.fromRect({ width, height });
-    createBaseMap(fake.library, host, "light", ready, tokens().read, fail);
-    for (const handler of fake.tiles) handler();
-    expect(ready).not.toHaveBeenCalled();
-    expect(fail).toHaveBeenCalledTimes(1);
-  }
-});
-
 test("planning#241 a map with no tiles within the watchdog fails once; tiles in time stop the watchdog", () => {
   vi.useFakeTimers();
   try {
@@ -256,6 +239,8 @@ test("planning#241 a map with no tiles within the watchdog fails once; tiles in 
     expect(fail).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(fail).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(TILES_WATCHDOG_MS * 2);
+    expect(fail).toHaveBeenCalledTimes(1);
     expect(ready).not.toHaveBeenCalled();
     const loaded = fakeLibrary();
     const failLoaded = vi.fn<() => void>();
@@ -263,6 +248,52 @@ test("planning#241 a map with no tiles within the watchdog fails once; tiles in 
     for (const handler of loaded.tiles) handler();
     vi.advanceTimersByTime(TILES_WATCHDOG_MS * 2);
     expect(failLoaded).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("planning#241 the watchdog waits while the element has no size (a short viewport), then counts again", () => {
+  vi.useFakeTimers();
+  try {
+    const fake = fakeLibrary();
+    const fail = vi.fn<() => void>();
+    const host = element();
+    let height = 0;
+    host.getBoundingClientRect = () => DOMRect.fromRect({ width: 390, height });
+    createBaseMap(fake.library, host, "light", vi.fn<() => void>(), tokens().read, fail);
+    vi.advanceTimersByTime(TILES_WATCHDOG_MS * 3);
+    expect(fail).not.toHaveBeenCalled();
+    height = 500;
+    vi.advanceTimersByTime(TILES_WATCHDOG_MS);
+    expect(fail).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("planning#241 the watchdog stops when the last handle is let go, and a re-attached handle is told", () => {
+  vi.useFakeTimers();
+  try {
+    const fake = fakeLibrary();
+    const host = sized();
+    const first = vi.fn<() => void>();
+    createBaseMap(
+      fake.library,
+      host,
+      "light",
+      vi.fn<() => void>(),
+      tokens().read,
+      first,
+    )?.destroy();
+    vi.advanceTimersByTime(TILES_WATCHDOG_MS * 2);
+    expect(first).not.toHaveBeenCalled();
+    const second = vi.fn<() => void>();
+    createBaseMap(fake.library, host, "light", vi.fn<() => void>(), tokens().read, second);
+    vi.advanceTimersByTime(TILES_WATCHDOG_MS);
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(first).not.toHaveBeenCalled();
+    expect(fake.made).toHaveLength(1);
   } finally {
     vi.useRealTimers();
   }

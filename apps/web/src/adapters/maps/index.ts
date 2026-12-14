@@ -71,9 +71,9 @@ export function startMaps(
   const baseMapOf = (makeMap: MakeBaseMap | undefined): BaseMapFactory | undefined =>
     makeMap === undefined
       ? undefined
-      : (element, theme, onReady) => {
+      : (element, theme, onReady, onFail) => {
           if (refused) return null;
-          const made = makeMap(element, theme, onReady, read, refuse);
+          const made = makeMap(element, theme, onReady, read, onFail);
           if (made === null) refuse();
           return made;
         };
