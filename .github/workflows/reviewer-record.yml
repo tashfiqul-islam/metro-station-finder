@@ -14,14 +14,38 @@ env:
 concurrency:
   group: reviewer-record-${{ github.event.pull_request.number }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+# planning#211: the required check "Reviewer record" is a check run, created in progress by `start` and completed by
+# `finish`. Only those two jobs hold `checks: write`; each has one `gh api` step and no checkout or third-party
+# action. `evaluate` runs repository code and third-party actions with read-only permissions. A skipped or neutral
+# job would count as success for a required check, and a stuck run keeps the merge blocked.
 jobs:
-  review:
-    name: Reviewer record
+  start:
+    name: Start the Reviewer record
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      checks: write # create the "Reviewer record" check run (planning#211)
+    outputs:
+      id: ${{ steps.create.outputs.id }}
+    steps:
+      - name: Create the Reviewer record check run, in progress
+        id: create
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gh api --method POST "repos/$REPOSITORY/check-runs" -f name="Reviewer record" -f head_sha="$HEAD_SHA" -f status=in_progress -f "output[title]=Reviewer record" -f "output[summary]=Waiting for the independent review record." --jq '"id=" + (.id | tostring)' >> "$GITHUB_OUTPUT"
+  evaluate:
+    name: Evaluate the Reviewer record
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read # read this pull request's comments, reviews and commits (METRO-134)
+    outputs:
+      decision: ${{ steps.check.outputs.decision }}
+      summary: ${{ steps.check.outputs.summary }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,6 +72,7 @@ jobs:
         # METRO-201: reads the body from the event payload file, so no body reaches an environment variable here.
         run: node scripts/ci/data-source.ts
       - name: Require a recorded independent reviewer
+        id: check
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -56,3 +81,28 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/reviewer-record.ts
+  finish:
+    name: Finish the Reviewer record
+    needs: [start, evaluate]
+    # Runs after a failed or cancelled evaluate too, so the check run never stays in progress for a broken
+    # evaluator. Without a check run (start failed, for example a read-only fork token) there is nothing to finish.
+    if: ${{ always() && needs.start.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      checks: write # complete the "Reviewer record" check run (planning#211)
+    steps:
+      - name: Complete the Reviewer record check run from the evaluator's decision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          CHECK_RUN_ID: ${{ needs.start.outputs.id }}
+          EVALUATE_RESULT: ${{ needs.evaluate.result }}
+          DECISION: ${{ needs.evaluate.outputs.decision }}
+          SUMMARY: ${{ needs.evaluate.outputs.summary }}
+        run: |
+          if [ "$EVALUATE_RESULT" = success ] && [ "$DECISION" = pending ]; then exit 0; fi
+          CONCLUSION=failure
+          if [ "$EVALUATE_RESULT" = success ] && [ "$DECISION" = pass ]; then CONCLUSION=success
+          elif [ "$DECISION" != fail ]; then SUMMARY="The evaluator did not finish; read the Evaluate job."; fi
+          gh api --method PATCH "repos/$REPOSITORY/check-runs/$CHECK_RUN_ID" -f status=completed -f conclusion="$CONCLUSION" -f "output[title]=Reviewer record" -f "output[summary]=$SUMMARY"

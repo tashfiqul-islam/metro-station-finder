@@ -22,7 +22,7 @@ Read when: preparing or implementing a ticket, opening or reviewing a PR, commit
 - Every PR not entirely markdown under `docs/` or at the root gets an independent review. Docs-only PRs write `none (docs only)` in `Reviewer` and still need green `Quality gates`. The owner's merge is the owner review. Code typos are not exempt.
 - The reviewer works in a fresh, different session with read-only tools. It follows the [checklist](review-checklist.md), which sets its inputs.
 - Reports are leads, not authority. Verify each finding, then record one disposition: fixed (commit), disproved (evidence), accepted (reason, who) or deferred (ticket). Fix or disprove Critical findings. Important ones may also be accepted or deferred, with the reason. Merge only with dispositions recorded and hosted checks green. After each merge, read the integration branch's push run of `Quality gates`: only pushes run Firefox, WebKit and mobile-chrome.
-- `Reviewer` names the agent or person and links a comment or review on this PR that holds the report, the dispositions and `Reviewed-head: <40-char SHA>`. The coordinator posts it with `bun run review:post`; never hand-edit the section. The record rules are in the [checklist](review-checklist.md).
+- `Reviewer` names the agent or person and links a comment or review on this PR that holds the report, the dispositions and `Reviewed-head: <40-char SHA>`. The coordinator posts it with `bun run review:post`; never hand-edit the section. The record rules are in the [checklist](review-checklist.md). Until the record exists, open the PR with a `## Reviewer pending` section: `Reviewer record` then shows in progress, not failed, and the merge stays blocked. A placeholder, stale head, malformed record or second Reviewer section fails. A fork PR cannot create the check (read-only token): it stays blocked and the owner reviews it by hand.
 
 ### Attribution
 
@@ -39,7 +39,7 @@ Read when: preparing or implementing a ticket, opening or reviewing a PR, commit
 
 ## Enforced by
 
-- `scripts/ci/reviewer-record.ts`: fails a PR without the review record.
+- `scripts/ci/reviewer-record.ts`: leaves `Reviewer record` pending until a record exists and fails an invalid one. If the check is stuck in progress, read the `Evaluate the Reviewer record` job.
 - `scripts/ci/commit-message.ts`: rejects non-Conventional subjects and an AI-agent `Signed-off-by`. Extend its identity list only with a test.
 - `scripts/gates/base-branch.ts` (`branches:check`): fails when CONTRIBUTING.md, this file and tracker.md name different bases.
 - `validateTag` (`scripts/release/cutover-preflight.ts`): fails a tag that breaks the grammar.

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -163,6 +163,80 @@ test("METRO-36 visible text beside a comment still counts", async () =>
 test("METRO-36 a comment cannot split a word into a fake value", async () =>
   expect(await ok(body("<!-- a -->TBD<!-- b -->"))).toBe(false));
 
+const pendingBody = (text = "Pending: the coordinator posts the record."): string =>
+  `## Ticket\n\n- Ticket ID: planning#211\n\n## Reviewer pending\n\n${text}\n\n## Review disposition\n\nnone\n`;
+
+test("planning#211 a body that still has a Reviewer pending section is pending, not failed", async () => {
+  const result = await ev(pendingBody(), code);
+  expect(result.ok).toBe(false);
+  expect(result.pending).toBe(true);
+  expect(result.reason).toContain("pending");
+  for (const heading of [
+    "## Reviewer pending",
+    "### reviewer pending ###",
+    "#  Reviewer   Pending",
+  ])
+    expect((await ev(`${heading}\nwait\n`, code)).pending).toBe(true);
+});
+test("planning#211 pending needs no GitHub lookup and applies to a docs-only change too", async () => {
+  const spy = fakeLookups();
+  const result = await evaluateReviewer(pendingBody(), ["docs/a.md"], {
+    ...context(),
+    lookups: spy.lookups,
+  });
+  expect(result.pending).toBe(true);
+  expect(spy.requested).toEqual([]);
+});
+test("planning#211 a hidden or quoted Reviewer pending heading is not pending", async () => {
+  for (const text of [
+    "## Ticket\n\nx\n\n<!--\n## Reviewer pending\n-->\n",
+    "```\n## Reviewer pending\n```\n",
+    "Reviewer pending\n",
+    "## Reviewer pending soon\n",
+  ]) {
+    const result = await ev(text, code);
+    expect(result.ok).toBe(false);
+    expect(result.pending).toBeUndefined();
+  }
+});
+test("planning#211 more than one Reviewer section fails, whatever the mix, with a fixed message", async () => {
+  for (const text of [
+    `${body(valid)}\n## Reviewer pending\n\nold\n`,
+    `${pendingBody()}\n## Reviewer\n\n${valid}\n`,
+    `${body(valid)}\n### Reviewer\n\n${valid}\n`,
+    `${pendingBody()}\n## Reviewer pending\n\nagain\n`,
+    `## Reviewer\n\n<!-- empty template -->\n\n${pendingBody()}`,
+  ]) {
+    const result = await ev(text, code);
+    expect(result.ok).toBe(false);
+    expect(result.pending).toBeUndefined();
+    expect(result.reason).toContain("more than one Reviewer section");
+  }
+});
+test("planning#211 headings in a code fence or an HTML comment do not make a second section", async () => {
+  const hidden = "```\n## Reviewer\n```\n\n<!--\n## Reviewer pending\n-->\n";
+  expect(await ok(`${body(valid)}\n${hidden}`)).toBe(true);
+  expect((await ev(`${pendingBody()}\n${hidden}`, code)).pending).toBe(true);
+});
+test("planning#211 a present Reviewer section is never pending: placeholder, bad record, stale head all fail", async () => {
+  const stale = recordWith(`Reviewed-head: ${FIRST}`);
+  const cases: [string, Fake][] = [
+    [body("pending"), {}],
+    [body("TBD"), {}],
+    [body(valid), recordWith("no head line here")],
+    [body(valid), recordWith(`Reviewed-head: ${hex("9")}`)],
+    [body(valid), { ...stale, commits: [commit(FIRST, BASE), commit(HEAD, FIRST, hex("7"))] }],
+    [`${pendingBody()}\n## Reviewer\n\npending\n`, {}],
+    ["## Ticket\n\nx\n", {}],
+    ["", {}],
+  ];
+  for (const [text, fake] of cases) {
+    const result = await ev(text, code, fake);
+    expect(result.ok).toBe(false);
+    expect(result.pending).toBeUndefined();
+  }
+});
+
 test("METRO-36 the docs-only marker passes when only documentation changed", async () => {
   for (const marker of ["none (docs only)", "None (Docs Only)", "none (docs only): wording fix"])
     expect(await ok(body(marker), ["docs/agents/workflow.md", "README.md"])).toBe(true);
@@ -227,7 +301,8 @@ test("METRO-36 a duplicate heading falls back to the first non-empty section", a
   expect(readReviewerValue(`## Reviewer\n\n## Ticket\nx\n## Reviewer\nsecond value`)).toBe(
     "second value",
   );
-  expect(await ok(`## Reviewer\n\n## Reviewer\n${valid}`)).toBe(true);
+  // planning#211: two Reviewer sections now fail outright, as review:post refuses to choose between them.
+  expect(await ok(`## Reviewer\n\n## Reviewer\n${valid}`)).toBe(false);
 });
 
 const identity = "independent-reviewer subagent";
@@ -663,19 +738,26 @@ const goodEnv = {
   REPOSITORY: "o/r",
   PR_NUMBER: "35",
   GH_TOKEN: "t",
+  GITHUB_OUTPUT: "/dev/null",
 };
 async function run(
   env: Record<string, string | undefined>,
   files: string[] | Error = code,
   fake: Fake = {},
+  outputError?: Error,
 ) {
   const errors: string[] = [];
   const logs: string[] = [];
   const calls: string[][] = [];
   const pulls: unknown[] = [];
+  const outputs: [string, string][] = [];
   const previous = process.exitCode;
   process.exitCode = 0;
   await reviewerRecordMain(env, {
+    output: (name, value) => {
+      if (outputError) throw outputError;
+      outputs.push([name, value]);
+    },
     changedPaths: (base, head) => {
       calls.push([base, head]);
       if (files instanceof Error) throw files;
@@ -691,7 +773,7 @@ async function run(
   });
   const exitCode = currentExit();
   process.exitCode = previous;
-  return { errors, logs, exitCode, calls, pulls };
+  return { errors, logs, exitCode, calls, pulls, outputs };
 }
 const passing: Fake = recordWith(`Reviewed-head: ${sha}`);
 const passingCommits: Fake = { ...passing, commits: [commit(sha, BASE)] };
@@ -701,6 +783,53 @@ test("METRO-134 the entry point passes a valid body and reports success", async 
   expect(result.logs.join("\n")).toContain("bound to the reviewed head");
   expect(result.calls).toEqual([[sha, sha]]);
   expect(result.pulls).toEqual([[{ owner: "o", repo: "r", number: 35, base: sha }, "t"]]);
+});
+test("planning#211 the entry point reports the decision pass with the reason", async () => {
+  const result = await run({ ...goodEnv, PR_BODY: body(valid) }, code, passingCommits);
+  expect(result.exitCode ?? 0).toBe(0);
+  expect(result.outputs.map(([name]) => name)).toEqual(["decision", "summary"]);
+  expect(result.outputs[0]?.[1]).toBe("pass");
+  expect(result.outputs[1]?.[1]).toContain("bound to the reviewed head");
+});
+test("planning#211 the entry point reports pending and exits 0 for a pending section", async () => {
+  const result = await run({ ...goodEnv, PR_BODY: pendingBody() });
+  expect(result.exitCode ?? 0).toBe(0);
+  expect(result.errors).toEqual([]);
+  expect(result.outputs.map(([name]) => name)).toEqual(["decision", "summary"]);
+  expect(result.outputs[0]?.[1]).toBe("pending");
+  expect(result.outputs[1]?.[1]).toContain("pending");
+});
+test("planning#211 the entry point reports fail with the reason and exits 1 for an invalid record", async () => {
+  for (const text of [
+    body("pending"),
+    body(valid),
+    "",
+    `${body(valid)}\n## Reviewer pending\n\nx\n`,
+  ]) {
+    const result = await run({ ...goodEnv, PR_BODY: text }, code, recordWith("no head line"));
+    expect(result.exitCode).toBe(1);
+    expect(result.outputs[0]).toEqual(["decision", "fail"]);
+    expect(result.outputs[1]?.[1]).toBe(result.errors[0]);
+    expect(result.outputs).toHaveLength(2);
+  }
+});
+test("planning#211 no decision is reported when the output cannot be written", async () => {
+  const result = await run(
+    { ...goodEnv, PR_BODY: body(valid) },
+    code,
+    passingCommits,
+    new Error("disk"),
+  );
+  expect(result.exitCode).toBe(1);
+  expect(result.errors).toEqual(["disk"]);
+});
+test("planning#211 the entry point needs an output file", async () => {
+  for (const patch of [{ GITHUB_OUTPUT: undefined }, { GITHUB_OUTPUT: "" }]) {
+    const result = await run({ ...goodEnv, ...patch, PR_BODY: body(valid) }, code, passingCommits);
+    expect(result.exitCode).toBe(1);
+    expect(result.outputs).toEqual([]);
+    expect(result.errors.join("\n")).toContain("must be set");
+  }
 });
 test("METRO-36 the entry point fails with the reason for an unset body", async () => {
   const result = await run(goodEnv);
@@ -753,6 +882,7 @@ test("METRO-134 the entry point turns a non-Error throw into text", async () => 
   await reviewerRecordMain(
     { ...goodEnv, PR_BODY: body(valid) },
     {
+      output: () => {},
       changedPaths: () => {
         const thrown: unknown = "plain text";
         throw thrown;
@@ -839,9 +969,9 @@ test("METRO-134 the default dependencies use real git, the console and fetch (st
   let found = false;
   const originalFetch = globalThis.fetch;
   globalThis.fetch = Object.assign(
-    (input: string | URL | Request): Promise<Response> => {
+    (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      requests.push(url);
+      requests.push(`${init?.method ?? "GET"} ${url}`);
       if (!found) return Promise.resolve(new Response("{}", { status: 404 }));
       const answer = url.includes("/commits")
         ? [{ sha: head, parents: [] }]
@@ -851,7 +981,15 @@ test("METRO-134 the default dependencies use real git, the console and fetch (st
     { preconnect: originalFetch.preconnect },
   );
   process.exitCode = 0;
-  const env = { ...goodEnv, BASE_SHA: head, HEAD_SHA: head, GH_TOKEN: "tok-default" };
+  const dir = await mkdtemp(join(tmpdir(), "metro-output-"));
+  const outputFile = join(dir, "output");
+  const env = {
+    ...goodEnv,
+    BASE_SHA: head,
+    HEAD_SHA: head,
+    GH_TOKEN: "tok-default",
+    GITHUB_OUTPUT: outputFile,
+  };
   try {
     await reviewerRecordMain({ ...env, PR_BODY: body(valid) });
     expect(currentExit()).toBe(1);
@@ -860,12 +998,28 @@ test("METRO-134 the default dependencies use real git, the console and fetch (st
       "error:Could not read the linked comment on this pull request (HTTP 404)",
     );
     expect(out[0]).not.toContain("tok-default");
-    expect(requests).toEqual(["https://api.github.com/repos/o/r/issues/comments/1"]);
+    expect(requests).toEqual(["GET https://api.github.com/repos/o/r/issues/comments/1"]);
     found = true;
     await reviewerRecordMain({ ...env, PR_BODY: body(valid) });
     expect(out[1]).toContain("log:Reviewer record found on this pull request");
     await reviewerRecordMain({ ...env, PR_BODY: "" });
+    const lines = (await readFile(outputFile, "utf8")).split("\n").filter((line) => line !== "");
+    expect(lines.map((line) => line.split("=")[0])).toEqual([
+      "decision",
+      "summary",
+      "decision",
+      "summary",
+      "decision",
+      "summary",
+    ]);
+    expect(lines.filter((line) => line.startsWith("decision="))).toEqual([
+      "decision=fail",
+      "decision=pass",
+      "decision=fail",
+    ]);
+    expect(lines.join("\n")).not.toContain("tok-default");
   } finally {
+    await rm(dir, { recursive: true, force: true });
     console.log = originalLog;
     console.error = originalError;
     globalThis.fetch = originalFetch;

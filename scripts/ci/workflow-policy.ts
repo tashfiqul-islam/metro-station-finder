@@ -614,6 +614,54 @@ export function checkoutCredentialViolations(
   return found;
 }
 
+/** Jobs that may hold `checks: write`, keyed `file/job` (planning#211): they create and complete one check run. */
+export const CHECKS_WRITE_ALLOWLIST: readonly string[] = [
+  "reviewer-record.yml/start",
+  "reviewer-record.yml/finish",
+];
+
+function grantsChecksWrite(permissions: unknown): boolean {
+  return (
+    permissions === "write-all" || (isRecord(permissions) && permissions["checks"] === "write")
+  );
+}
+
+/**
+ * planning#211: no job that checks out code or runs a third-party action may hold `checks: write` (a check run
+ * can make a required check pass). Only the allowlisted jobs may hold it, never the workflow level, and an
+ * allowlisted job has only `run` steps that call `gh api`: no `uses`, so no checkout and no action, and no
+ * reusable workflow. `write-all` counts as a grant.
+ */
+export function checksWriteViolations(
+  workflows: ParsedWorkflow[],
+  allowlist: readonly string[] = CHECKS_WRITE_ALLOWLIST,
+): string[] {
+  const found: string[] = [];
+  for (const workflow of workflows) {
+    if (grantsChecksWrite(workflow.doc["permissions"]))
+      found.push(`${workflow.file}: the workflow level grants checks: write`);
+    for (const [id, job] of Object.entries(workflow.jobs)) {
+      const key = `${workflow.file}/${id}`;
+      if (!allowlist.includes(key)) {
+        if (grantsChecksWrite(job["permissions"]))
+          found.push(`${key}: only ${allowlist.join(" and ")} may hold checks: write`);
+        continue;
+      }
+      if (job["uses"] !== undefined) found.push(`${key}: must not call a reusable workflow`);
+      const steps = stepsOf(job);
+      if (steps.length === 0) found.push(`${key}: has no steps`);
+      for (const step of steps) {
+        const run = step["run"];
+        if (step["uses"] !== undefined || typeof run !== "string" || !/\bgh api\b/u.test(run))
+          found.push(
+            `${key} step ${String(step["name"])}: must be a run step that calls gh api, with no uses`,
+          );
+      }
+    }
+  }
+  return found;
+}
+
 function isDisabled(condition: unknown): boolean {
   if (condition === false) return true;
   if (typeof condition !== "string") return false;
