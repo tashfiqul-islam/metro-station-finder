@@ -492,6 +492,7 @@ test("planning#202 a branch create event is read as a started ticket branch; tag
     branch: "ticket/metro-202-lighter-workflow",
   });
   expect(targetFor(created())).toBe("Start");
+  expect(targetFor(event({ action: "synchronize" }))).toBeUndefined();
   for (const bad of [{ ref: "ticket/metro-1-x", ref_type: "tag" }, { ref_type: "branch" }])
     expect(() => readEvent(bad)).toThrow("The event is not a pull_request event");
 });

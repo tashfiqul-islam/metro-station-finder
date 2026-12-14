@@ -167,6 +167,7 @@ test(
 // One target per way a link can be unsafe: absolute or drive path, a trailing newline, a `.` or `..` segment,
 // a target that is not tracked, and a link to another link.
 for (const target of [
+  "",
   "/etc/passwd",
   "C:\\secret",
   "AGENTS.md\n",

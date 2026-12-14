@@ -16,6 +16,7 @@ import {
   gitChangedPaths,
   gitProcessEnv,
   isDocsOnly,
+  readReviewerValue,
   reviewerRecordMain,
   type ReviewContext,
 } from "./reviewer-record";
@@ -159,6 +160,14 @@ test("METRO-36 a missing, hidden, empty or placeholder Reviewer value fails", as
     body(`${identity} not yet run ${link}`),
     body(`${identity} will be run, ${link}`),
     body(`${identity} fill in later ${link}`),
+    // One sample per PLACEHOLDER alternative (reviewer-record.ts), each with an identity and a link present.
+    body(`${identity} todo ${link}`),
+    body(`${identity} placeholder ${link}`),
+    body(`${identity}, to be done, ${link}`),
+    body(`${identity}, to be filled later, ${link}`),
+    body(`${identity} none yet ${link}`),
+    body(`${identity} TBD ${link}`),
+    body(`${identity} n/a ${link}`),
   ]) {
     const { result } = await decide(text);
     expect(result.ok, String(text)).toBe(false);
@@ -450,6 +459,7 @@ test("METRO-134 a comment or review that belongs to another pull request fails",
     "https://api.github.com/repos/o/other/issues/35",
     reviewTarget,
     "https://evil.example/repos/o/r/issues/35",
+    "https://api.github.com/repos/O/R/issues/35",
     "https://api.github.com/repos/o/r/issues/35/",
   ]) {
     const { result } = await decide(
@@ -711,4 +721,10 @@ test("METRO-36 the real CLI treats shell syntax in the body as data and still re
     env: { ...process.env, ...goodEnv, PR_BODY: evil },
   });
   expect(result.exitCode).toBe(1);
+});
+
+test("METRO-36 a heading of the same or a higher level ends the section", () => {
+  expect(readReviewerValue(`### Reviewer\nabc\n### Next\ndef`)).toBe("abc");
+  expect(readReviewerValue(`### Reviewer\nabc\n## Next\ndef`)).toBe("abc");
+  expect(readReviewerValue(`## Reviewer\nabc\n# Next\ndef`)).toBe("abc");
 });

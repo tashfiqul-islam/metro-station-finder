@@ -170,6 +170,7 @@ test("METRO-34 the read-only guard rejects writes and unknown commands", () => {
     ["api", "repos/o/r", "repos/o/s"],
     ["api", "repos/o/r", "--jq"],
     ["pr", "list", "--web"],
+    ["pr", "list", "extra"],
     ["pr", "edit", "1", "--base", "main"],
     ["release", "create", "v1.0.0"],
     [],

@@ -69,9 +69,12 @@ test("scrub removes keys, query strings and bare tokens from a console message",
     "failed api-key=SECRETVALUE end",
     "failed Key%3dSECRETVALUE end",
     "failed X-Goog-Api-Key:SECRETVALUE end",
+    "failed x-goog-api-key: SECRETVALUE end",
+    "failed google-maps_key=SECRETVALUE end",
     "failed my_key=SECRETVALUE end",
   ]) {
     expect(scrub(sample), sample).not.toContain("SECRETVALUE");
+    expect(scrub(sample), sample).toContain("[key removed]");
   }
   expect(scrub("monkey=banana and hockey=puck")).toBe("monkey=banana and hockey=puck");
 });
