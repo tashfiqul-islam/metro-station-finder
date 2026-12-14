@@ -4,9 +4,6 @@
 
 /* ════════════ Map (schematic SVG) ════════════ */
 .map {
-  /* Positioned, so it paints over the fixed .gmap before it (DOM order) whenever both show: the schematic and the
-     focused map's ring stay on top (WCAG 2.4.11, planning#238). */
-  position: relative;
   display: block;
   width: 100%;
   height: 100%;
@@ -48,7 +45,7 @@
 }
 /* Hidden (so out of the tab order too) until the svg is the overlay, which needs Google's idle and the marks placed in
    its pane. LineMap sets .line-map--overlay in the same render as .map--overlay: the one switch, so the base map never
-   shows, or takes focus, under the schematic (planning#238). A class, not :has(): Firefox 114 is in ADR-0031's floor. */
+   covers the focused schematic (it is positioned, the svg is not: WCAG 2.4.11) or takes focus under it (planning#238). A class, not :has(): Firefox 114 is in ADR-0031's floor. */
 .line-map:not(.line-map--overlay) > .gmap {
   visibility: hidden;
 }

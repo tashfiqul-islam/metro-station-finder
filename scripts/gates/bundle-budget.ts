@@ -65,9 +65,12 @@ export const DEFERRED_SHELL_LIMIT = { raw: 36_200, gzip: 15_600 } as const;
  * 8,143 gzip on the planning#177 branch (its JS and CSS, the shared button CSS and the station dataset chunk it shares
  * with Nearby and the Maps adapter); the limit is that plus 30 percent, rounded up to the next hundred. planning#197
  * (the marks over the Google base map) measures 28,370 / 10,899 on 481403e: the raw fits 28,400, which stays; the
- * gzip limit is the measured value rounded up to the next hundred, 10,900 (ADR-0020 amendment 2026-12-14).
+ * gzip limit is the measured value rounded up to the next hundred, 10,900 (ADR-0020 amendment 2026-12-14). planning#238
+ * (WCAG 2.4.11: the base map stays hidden, and out of the tab order, until the line map is its overlay) measures
+ * 28,445 / 10,906, +80 / +27 on 28,365 / 10,879 at 9984ee9; both are over, so the limit is the measured value rounded
+ * up to the next hundred, 28,500 / 11,000 (ADR-0029 amendment 2026-12-15).
  */
-export const MAP_LAYER_LIMIT = { raw: 28_400, gzip: 10_900 } as const;
+export const MAP_LAYER_LIMIT = { raw: 28_500, gzip: 11_000 } as const;
 
 /** The map layer's lazy root, by manifest key. A lookalike key matches nothing and fails closed. */
 const MAP_LAYER_ROOT = /^src\/shell\/map\/MapLayer\.tsx$/u;
@@ -112,8 +115,11 @@ const PALETTE_ROOTS: readonly RegExp[] = [
  * hundred, 213,600 / 76,600.
  * Command palette (planning#195, CTO ruling): total lazy 212,305 / 76,181 at 58bb540; 232,497 / 83,525 with the
  * palette's trigger and dialog; the ceiling is the measured value rounded up to the next hundred, 232,500 / 83,600 (after the planning#195 review fixes).
+ * Focus not obscured by the base map (planning#238, WCAG 2.4.11): total lazy 232,497 / 83,525 at 9984ee9; 232,577 /
+ * 83,545 with the fix; the raw ceiling is the measured value rounded up to the next hundred, 232,600; the gzip fits
+ * 83,600, which stays.
  */
-export const TOTAL_LAZY_CEILING = { raw: 232_500, gzip: 83_600 } as const;
+export const TOTAL_LAZY_CEILING = { raw: 232_600, gzip: 83_600 } as const;
 
 /**
  * Lazy roots that are not screens, by manifest key: the reveal helper, the Maps adapter chunk (its loader and
