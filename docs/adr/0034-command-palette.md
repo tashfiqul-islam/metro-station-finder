@@ -4,6 +4,8 @@
 - Date: 2026-12-14
 - Ticket and specification: metro-station-finder/planning#195, no separate specification; the ticket and the design handoff revision 10 (`docs/design/handoff/interactions.md` "Command palette", `handoff.md`, `apps/web/src/styles/components/palette.css` and `header-extras.css`) are the contract. The ticket names this record ADR-0033; that number went to planning#214 first.
 
+> Note 2026-12-15 (planning#240): the palette limit and the total lazy ceiling here, and the "no headroom beyond rounding" ruling, are superseded by [ADR-0035](0035-bundle-limits-from-a-performance-target.md): limits come from the LCP target with at least 15 percent headroom and change only through an ADR that names the performance reason.
+
 ## Context
 
 - The ticket asks for a command palette: Ctrl+K (Cmd+K on Apple platforms) or a search button in the controls cluster opens a modal dialog; a rider types a station name or an action and runs it with the keyboard.

@@ -8,19 +8,19 @@ import { gzipSync } from "node:zlib";
  * limit changes only through an ADR that names the performance reason; cut bytes first (`CUT_BYTES_FIRST`).
  *
  * First-visit JS: every JS file of the first visit (the entry chunk, the chunks it imports statically and the public
- * head script). Measured 249,239 raw / 79,384 gzip; derived budget 370,441 / 137,364 (the LCP path less the CSS and
- * the largest screen).
+ * head script). Measured 249,239 raw / 79,384 gzip; derived budget 354,500 / 132,100 (the LCP path less the CSS and
+ * screen limits).
  */
 export const FIRST_VISIT_JS_BUDGET = { raw: 286_700, gzip: 91_300 } as const;
 
-/** First-visit CSS (ADR-0023): measured 19,835 / 5,084; derived 141,037 / 63,064 (ADR-0035). */
+/** First-visit CSS (ADR-0023): measured 19,835 / 5,084; derived 90,700 / 46,700 (ADR-0035). */
 export const FIRST_VISIT_CSS_BUDGET = { raw: 22_900, gzip: 5_900 } as const;
 
 /**
  * The first-visit preload (planning#207): the files `index.html` links as `<link rel="modulepreload">` beyond the
  * first-visit set, today the route table chunk and its static imports. They download on every first visit, beside the
  * entry, so they have a bucket of their own instead of hiding among the lazy files; they are not folded into the
- * first-visit JS limit. Measured 5,948 / 2,802; derived 127,150 / 60,782 (ADR-0035). Each new
+ * first-visit JS limit. Measured 5,948 / 2,802; bounded by the per-screen limit it sits in (ADR-0035). Each new
  * route grows it (about 150 to 500 raw bytes: its entry in the table and its screen's preload list).
  */
 export const FIRST_VISIT_PRELOAD_LIMIT = { raw: 6_900, gzip: 3_300 } as const;
@@ -37,7 +37,7 @@ export const PRELOAD_MISSING = "index.html preloads a file that is not in the bu
  * (`src/routes.tsx`) lists in its `dynamicImports`: exactly the screens its loaders import. Each screen counts its
  * chunk, its CSS and its full static `imports` closure, chunks it shares with other roots included (ADR-0029), plus
  * the route table's closure, which loads before any screen. Every screen is on the LCP path of its own deep link.
- * The largest, Nearby, measured 85,724 / 29,552; derived 206,926 / 87,532 (ADR-0035). A new screen needs no line of
+ * The largest, Nearby, measured 85,724 / 29,552; derived 166,400 / 74,800 for a deep link (ADR-0035). A new screen needs no line of
  * its own; it counts only in the total lazy ceiling.
  */
 export const PER_SCREEN_LIMIT = { raw: 98_600, gzip: 34_000 } as const;
@@ -51,15 +51,15 @@ const ROUTE_TABLE_ROOT = /^src\/routes\.tsx$/u;
 
 /**
  * The deferred shell (ADR-0029): shell parts loaded after first paint, counted as the union of the static
- * closures of the deferred shell roots below. Measured 36,159 / 15,581; derived 301,283 / 340,269 (ADR-0035).
+ * closures of the deferred shell roots below. Measured 36,159 / 15,581; headroom only; the after-paint figure in ADR-0035 is non-binding.
  */
 export const DEFERRED_SHELL_LIMIT = { raw: 41_600, gzip: 18_000 } as const;
 
 /**
  * The map layer (planning#177, ADR-0029 amendment 2026-12-13, ADR-0030): the shell's one map, loaded lazily once and
  * kept across routes, in a bucket of its own so its growth (the Google base map of planning#156) shows on its own.
- * It counts the full static closure of `MAP_LAYER_ROOT`, shared chunks included. Measured 28,445 / 10,906; derived
- * 293,569 / 335,594 (ADR-0035).
+ * It counts the full static closure of `MAP_LAYER_ROOT`, shared chunks included. Measured 28,445 / 10,906; headroom
+ * only; the after-paint figure in ADR-0035 is non-binding.
  */
 export const MAP_LAYER_LIMIT = { raw: 32_800, gzip: 12_600 } as const;
 
@@ -70,7 +70,7 @@ const MAP_LAYER_ROOT = /^src\/shell\/map\/MapLayer\.tsx$/u;
  * The command palette (planning#195, ADR-0029 amendment 2026-12-14, ADR-0034): its trigger, loaded after first paint,
  * and the dialog, loaded on its first opening, in a bucket of their own like the map layer, because the deferred shell
  * has no room left; the first visit keeps only the shortcut handler. It counts the full static closure of
- * `PALETTE_ROOTS`, shared chunks included. Measured 24,272 / 9,825; derived 289,396 / 334,513 (ADR-0035).
+ * `PALETTE_ROOTS`, shared chunks included. Measured 24,272 / 9,825; headroom only (ADR-0035).
  */
 export const PALETTE_LIMIT = { raw: 28_000, gzip: 11_300 } as const;
 
@@ -83,8 +83,8 @@ const PALETTE_ROOTS: readonly RegExp[] = [
 /**
  * One ceiling on every lazy file, each counted once however many buckets count it (ADR-0029); the worker has
  * its own bucket and is not in it. The service worker precaches every lazy file after load and idle, so the
- * ceiling bounds that download. Measured 232,577 / 83,545; derived gzip 320,596, raw not bound by the main thread
- * (ADR-0035). A new screen fits while the ceiling has room; past it, cut bytes or bring an ADR.
+ * ceiling bounds that download. Measured 232,577 / 83,545; headroom only; no raw bound, as the precache runs
+ * nothing (ADR-0035). A new screen fits while the ceiling has room; past it, cut bytes or bring an ADR.
  */
 export const TOTAL_LAZY_CEILING = { raw: 267_500, gzip: 96_100 } as const;
 
@@ -149,7 +149,7 @@ export const HEAD_SCRIPT_MISSING =
  */
 export const WORKER_SCRIPTS = ["sw.js"] as const;
 
-/** The worker bucket: measured 5,415 / 2,440; derived 354,000 / 361,000 (ADR-0035). */
+/** The worker bucket: measured 5,415 / 2,440; headroom only (ADR-0035). */
 export const WORKER_LIMIT = { raw: 6_300, gzip: 2_900 } as const;
 
 /** One fixed message when the built app registers `/sw.js` but the build has no such file. */

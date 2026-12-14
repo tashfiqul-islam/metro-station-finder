@@ -565,7 +565,7 @@ describe("palette bucket (planning#195)", () => {
   });
 });
 
-test("the limits are pinned: first-visit JS 250000 / 80000 and CSS 20000 / 6000 (unchanged), each screen 108900 / 36700 and the first-visit preload 6200 / 3000 (planning#207), deferred shell 36200 / 15600 (planning#230), palette 24300 / 9900 (planning#195), total lazy 232600 / 83600 and map layer 28500 / 11000 (planning#238)", () => {
+test("the limits are pinned (ADR-0035): first-visit JS 286700 / 91300, CSS 22900 / 5900, preload 6900 / 3300, each screen 98600 / 34000, deferred shell 41600 / 18000, map layer 32800 / 12600, palette 28000 / 11300, total lazy 267500 / 96100", () => {
   expect(FIRST_VISIT_JS_BUDGET).toEqual({ raw: 286_700, gzip: 91_300 });
   expect(FIRST_VISIT_CSS_BUDGET).toEqual({ raw: 22_900, gzip: 5_900 });
   expect(PER_SCREEN_LIMIT).toEqual({ raw: 98_600, gzip: 34_000 });
