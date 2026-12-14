@@ -40,6 +40,11 @@ export interface StubOptions {
   readonly mapThrows?: boolean;
   /** The map's first `idle` waits until the test calls `releaseIdle` (planning#197). */
   readonly holdIdle?: boolean;
+  /**
+   * The overlay's `onAdd` and first `draw` wait until the test calls `releaseOverlay` (planning#238). Google calls
+   * `onAdd` after `setMap`, not inside it, so a map can report idle before the marks have a pane.
+   */
+  readonly holdOverlay?: boolean;
 }
 
 /** One `google.maps.Map` the page made, as the stub saw it (planning#197). */
@@ -231,9 +236,13 @@ const STUB_SCRIPT = `
         this.onRemove();
         return;
       }
-      this.onAdd();
-      map.overlays.push(this);
-      setTimeout(() => this.draw(), 0);
+      const add = () => {
+        this.onAdd();
+        map.overlays.push(this);
+        setTimeout(() => this.draw(), 0);
+      };
+      if (state.options.holdOverlay) state.overlayGate.then(add);
+      else add();
     }
     getPanes() {
       return this.map ? { overlayLayer: this.map.pane } : null;
@@ -384,6 +393,8 @@ export interface MapsStub {
   releaseRoute(): Promise<void>;
   /** Lets a held map report idle now (planning#197). A no-op when not held. */
   releaseIdle(): Promise<void>;
+  /** Lets a held overlay be added and drawn now (planning#238). A no-op when not held. */
+  releaseOverlay(): Promise<void>;
   /** Calls `window.gm_authFailure`, as Google does when it refuses the key (planning#197). */
   failAuth(): Promise<void>;
 }
@@ -398,6 +409,7 @@ export async function installMapsStub(page: Page, options: StubOptions = {}): Pr
   await page.addInitScript((given) => {
     const { promise: routeGate, resolve: letGo } = Promise.withResolvers<void>();
     const { promise: idleGate, resolve: letIdle } = Promise.withResolvers<void>();
+    const { promise: overlayGate, resolve: letOverlay } = Promise.withResolvers<void>();
     Reflect.set(window, "__metroStub", {
       options: given,
       autocomplete: [],
@@ -409,9 +421,11 @@ export async function installMapsStub(page: Page, options: StubOptions = {}): Pr
       camera: [],
       routeGate,
       idleGate,
+      overlayGate,
     });
     Reflect.set(window, "__metroReleaseRoute", letGo);
     Reflect.set(window, "__metroReleaseIdle", letIdle);
+    Reflect.set(window, "__metroReleaseOverlay", letOverlay);
   }, options);
   // Later routes win in Playwright, so the catch-all is registered first.
   await page.route(GOOGLE_HOSTS, async (route) => {
@@ -442,6 +456,12 @@ export async function installMapsStub(page: Page, options: StubOptions = {}): Pr
     releaseIdle: async () => {
       await page.evaluate(() => {
         const letGo: unknown = Reflect.get(window, "__metroReleaseIdle");
+        if (typeof letGo === "function") Reflect.apply(letGo, undefined, []);
+      });
+    },
+    releaseOverlay: async () => {
+      await page.evaluate(() => {
+        const letGo: unknown = Reflect.get(window, "__metroReleaseOverlay");
         if (typeof letGo === "function") Reflect.apply(letGo, undefined, []);
       });
     },
