@@ -9,6 +9,7 @@ import {
   FIRST_VISIT_PRELOAD_LIMIT,
   HEAD_SCRIPT_MISSING,
   PRELOAD_MISSING,
+  PRELOAD_OUTSIDE,
   LAZY_MODEL,
   PER_SCREEN_LIMIT,
   MANIFEST_FAILURE,
@@ -2021,5 +2022,36 @@ describe("the first-visit preload (planning#207)", () => {
         "First-visit preload",
       ),
     ).toContain("210 bytes raw");
+  });
+
+  test("planning#244 the home screen's preloads count in its own screen bucket, not in the preload bucket", () => {
+    const home = `${html}<link rel="modulepreload" crossorigin href="/assets/nearby.js">`;
+    const report = evaluateBundle(preloadFiles({ raw: 3000, gzip: 1000 }), tabled, home);
+    expect(report.problems).toEqual([]);
+    expect(lineOf(report.lines, "First-visit preload")).toContain("3200 bytes raw");
+    // Nearby 1,000 + the table 3,000 + its icon 200, as without the preload.
+    expect(lineOf(report.lines, "Lazy screen nearby/Nearby")).toContain("4200 bytes raw");
+  });
+
+  test("planning#244 a preload of a lazy file outside the route table and the home screen fails closed", () => {
+    const fare = "src/features/fare/FareScreen.tsx";
+    const twoScreens = manifest({
+      "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [TABLE_KEY] },
+      [TABLE_KEY]: {
+        file: "assets/routes.js",
+        isDynamicEntry: true,
+        imports: ["_icon.js"],
+        dynamicImports: [SCREEN, fare],
+      },
+      "_icon.js": { file: "assets/icon.js" },
+      [SCREEN]: { file: "assets/nearby.js", isDynamicEntry: true },
+      [fare]: { file: "assets/fare.js", isDynamicEntry: true },
+    });
+    const files = [...preloadFiles({ raw: 3000, gzip: 1000 }), asset("assets/fare.js", 500, 200)];
+    const other = `${html}<link rel="modulepreload" crossorigin href="/assets/fare.js">`;
+    expect(evaluateBundle(files, twoScreens, other)).toEqual({
+      lines: [],
+      problems: [PRELOAD_OUTSIDE],
+    });
   });
 });

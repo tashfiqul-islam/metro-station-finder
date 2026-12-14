@@ -18,10 +18,14 @@ export const FIRST_VISIT_CSS_BUDGET = { raw: 20_000, gzip: 6_000 } as const;
 
 /**
  * The first-visit preload (planning#207): the files `index.html` links as `<link rel="modulepreload">` beyond the
- * first-visit set, today the route table chunk and its static imports. They download on every first visit, beside the
+ * first-visit set that belong to the route table's static closure. They download on every first visit, beside the
  * entry, so they have a bucket of their own instead of hiding among the lazy files; they are not folded into the
  * first-visit JS limit. Measured 5,948 / 2,802; it fits, so the limit is kept (ADR-0035). Each new
  * route grows it (about 150 to 500 raw bytes: its entry in the table and its screen's preload list).
+ *
+ * planning#244 (ADR-0036): the HTML also preloads the home screen's closure (`HOME_SCREEN`). Those files are not in
+ * this bucket: they are counted, as before, in the home screen's own bucket, under the per-screen limit, which already
+ * bounds a screen on the LCP path of its own link. A preload outside both fails closed (`PRELOAD_OUTSIDE`).
  */
 export const FIRST_VISIT_PRELOAD_LIMIT = { raw: 6_200, gzip: 3_000 } as const;
 
@@ -31,6 +35,13 @@ export const CUT_BYTES_FIRST =
 
 /** One fixed message when `index.html` preloads a file the build lacks. */
 export const PRELOAD_MISSING = "index.html preloads a file that is not in the build";
+
+/** The home screen's bucket name (planning#244): the screen of `/`, preloaded by the HTML with the route table. */
+const HOME_SCREEN = "nearby/Nearby";
+
+/** One fixed message when `index.html` preloads a lazy file of neither the route table nor the home screen. */
+export const PRELOAD_OUTSIDE =
+  "index.html preloads a file outside the route table and the home screen (ADR-0036)";
 
 /**
  * One limit for every lazy screen (planning#207, ADR-0020 amendment). A screen is a chunk the route table
@@ -296,6 +307,24 @@ const total = (assets: readonly Asset[]) => ({
 /** A screen's bucket name: its key under `src/features/`, without the extension (`nearby/Nearby`). */
 const screenName = (key: string) => key.replace(/^src\/features\//u, "").replace(/\.tsx?$/u, "");
 
+/** The files of the route table's static closure (planning#207): what the first-visit preload bucket counts. */
+function tableClosure(manifest: Manifest, model: LazyModel): Set<string> {
+  const pending = [...manifest.keys()].filter((key) => model.routeTableRoot.test(key));
+  const seen = new Set<string>(pending);
+  const files = new Set<string>();
+  for (let key = pending.pop(); key !== undefined; key = pending.pop()) {
+    const chunk = manifest.get(key);
+    if (chunk === undefined) continue;
+    files.add(chunk.file);
+    for (const next of chunk.imports)
+      if (!seen.has(next)) {
+        seen.add(next);
+        pending.push(next);
+      }
+  }
+  return files;
+}
+
 /**
  * Buckets of each lazy JS/CSS file: the screens, the deferred shell and the map layer whose roots reach it. Each
  * root counts its own file, its CSS and the full static `imports` closure below it, minus first-visit files, so a
@@ -415,6 +444,12 @@ export function evaluateBundle(
   // Fail closed: a deferred shell root must not carry a screen into the shell bucket.
   if (shellScreens.length > 0)
     return { lines: [], problems: [SHELL_SCREEN_PREFIX + shellScreens.join(", ")] };
+  // planning#244: a preload outside the route table must be the home screen's, whose bucket counts it.
+  const table = tableClosure(manifest, model);
+  if (
+    [...preloaded].some((file) => !table.has(file) && buckets.get(file)?.has(HOME_SCREEN) !== true)
+  )
+    return { lines: [], problems: [PRELOAD_OUTSIDE] };
 
   const sorted = [...assets];
   sorted.sort((a, b) => b.raw - a.raw || a.path.localeCompare(b.path));
@@ -443,7 +478,9 @@ export function evaluateBundle(
     problems.push(
       `Bundle budget exceeded for the first visit CSS: ${FIRST_VISIT_CSS_BUDGET.raw} raw / ${FIRST_VISIT_CSS_BUDGET.gzip} gzip bytes`,
     );
-  const preload = total(assets.filter((asset) => preloaded.has(asset.path)));
+  const preload = total(
+    assets.filter((asset) => preloaded.has(asset.path) && table.has(asset.path)),
+  );
   lines.push(bucketLine("First-visit preload", "limit", preload, FIRST_VISIT_PRELOAD_LIMIT));
   if (preload.raw > FIRST_VISIT_PRELOAD_LIMIT.raw || preload.gzip > FIRST_VISIT_PRELOAD_LIMIT.gzip)
     problems.push(

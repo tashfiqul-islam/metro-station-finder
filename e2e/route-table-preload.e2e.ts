@@ -6,9 +6,9 @@ import { NEARBY_SCREEN, builtManifest } from "./stylesheets";
 /** How long after the table and the entry are in the first screen's request may start (see the test). */
 const SCREEN_SLACK_MS = 250;
 /**
- * How long after the screen's chunk is in its h1 may appear. React holds a revealed Suspense boundary back about 300 ms
- * after its fallback showed, so the screen's own boundary already costs that (as on base: 270 ms measured); a second
- * boundary on the table adds another such wait (about 560 ms measured).
+ * How long after the screen's chunk and the entry are in its h1 may appear. React holds a revealed Suspense boundary
+ * back about 300 ms after any fallback showed; since planning#244 the first screen is drawn without its boundary, but a
+ * boundary on the table would add such a wait (about 560 ms measured on planning#207).
  */
 const H1_SLACK_MS = 450;
 
@@ -65,6 +65,8 @@ test("planning#207 the route table chunk is requested from the HTML, before the 
   );
   const html = await (await page.request.get("/")).text();
   expect(htmlPreloads(html)).toContain(routes);
+  // planning#244: the home screen is preloaded with the table, so it arrives in the entry's request wave.
+  expect(htmlPreloads(html)).toContain(nearby);
   expect(timing.tableStart, "the route table chunk was requested").not.toBeNull();
   expect(timing.screenEnd, "the Nearby chunk was requested").not.toBeNull();
   expect(timing.tableStart ?? Infinity).toBeLessThan(timing.screenEnd ?? -Infinity);
@@ -79,6 +81,10 @@ test("planning#207 the route table chunk is requested from the HTML, before the 
   // planning#207: 20 to 28 ms with the early start, 325 ms with the gate.
   const ready = Math.max(timing.tableEnd ?? Infinity, timing.entryEnd ?? Infinity);
   expect(timing.screenStart ?? Infinity).toBeLessThan(ready + SCREEN_SLACK_MS);
-  // And the screen is drawn soon after its chunk is in, not held back behind a boundary.
-  expect(timing.h1At).toBeLessThan((timing.screenEnd ?? Infinity) + H1_SLACK_MS);
+  // planning#244: the home screen is requested from the HTML too, before the entry has finished downloading.
+  expect(timing.screenStart ?? Infinity).toBeLessThan(timing.entryEnd ?? -Infinity);
+  // And the screen is drawn soon after its chunk and the entry are in, not held back behind a boundary.
+  expect(timing.h1At).toBeLessThan(
+    Math.max(timing.screenEnd ?? Infinity, timing.entryEnd ?? Infinity) + H1_SLACK_MS,
+  );
 });
