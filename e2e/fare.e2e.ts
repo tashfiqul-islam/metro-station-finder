@@ -33,6 +33,32 @@ const endButton = (page: Page, name: string): Locator =>
 const combo = (page: Page): Locator => page.getByRole("combobox");
 const swap = (page: Page): Locator => page.getByRole("button", { name: "Swap stations" });
 const ticket = (page: Page): Locator => page.getByRole("region", { name: "Single journey" });
+const FARE_MAP =
+  "Fares between all stations. Use the arrow keys to move, Enter to choose the trip.";
+const slider = (page: Page, name: "From" | "To"): Locator =>
+  page.getByRole("slider", { name, exact: true });
+const fareMap = (page: Page): Locator =>
+  page.getByRole("application", { name: FARE_MAP, exact: true });
+const area = (page: Page): Locator => page.locator(".scrub__area");
+
+/** The centre of tick `stop` (1-based) of the scrubber, in page coordinates, the track scrolled into view. */
+async function tickAt(page: Page, stop: number): Promise<{ x: number; y: number }> {
+  await area(page).scrollIntoViewIfNeeded();
+  const box = await page
+    .locator(".scrub__tick")
+    .nth(stop - 1)
+    .boundingBox();
+  if (box === null) throw new Error("the tick is not laid out");
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/** A tap on the track at tick `stop`: one press and release, no drag. */
+async function tapStop(page: Page, stop: number): Promise<void> {
+  const tick = await tickAt(page, stop);
+  const box = await area(page).boundingBox();
+  if (box === null) throw new Error("the track is not laid out");
+  await area(page).click({ position: { x: tick.x - box.x, y: tick.y - box.y } });
+}
 
 /** Records every request the page makes to a Google host, stubbed or not. */
 function watchGoogle(page: Page): string[] {
@@ -102,7 +128,7 @@ test("planning#190 AC8 under reduced motion the swap icon does not animate", asy
   expect(await mediaMatches(page, "(prefers-reduced-motion: reduce)")).toBe(true);
   await swap(page).click();
   await expect(swap(page)).toHaveAttribute("data-flipped", "");
-  // base.css cuts every transition to 0.01 ms under reduced motion.
+  // base.css turns every transition off under reduced motion.
   const turn = await swap(page).evaluate((node) =>
     Number.parseFloat(getComputedStyle(node).transitionDuration),
   );
@@ -166,16 +192,19 @@ for (const width of [390, 1280]) {
       await emulateMedia(page, { colorScheme: scheme });
       await open(page, TRIP);
       expect(await mediaMatches(page, `(prefers-color-scheme: ${scheme})`)).toBe(true);
-      // From, To, Swap, then the stations list: two station links, "Show 5 more", two station links (planning#194:
-      // each name links to its Station detail); the ticket has no control.
+      // From, To, Swap, the two scrubber handles (planning#191), then the stations list: two station links, "Show 5
+      // more", two station links (planning#194: each name links to its Station detail); the ticket has no control;
+      // last the fare map grid, one tab stop (planning#191 AC6).
       const links = await linksAreTabbable(page);
       await expectTabReachesEveryControl(page, {
-        expected: (await shellStops(page)) + 4 + (links ? 4 : 0),
+        expected: (await shellStops(page)) + 7 + (links ? 4 : 0),
       });
       await endButton(page, "From: Mirpur 11").focus();
-      const order: (readonly ["button" | "link", string])[] = [
+      const order: (readonly ["button" | "link" | "slider" | "application", string])[] = [
         ["button", "To: Shahbag"],
         ["button", "Swap stations"],
+        ["slider", "From"],
+        ["slider", "To"],
         ...(links
           ? (["Mirpur 11", "Mirpur 10"] as const).map((name) => ["link", name] as const)
           : []),
@@ -183,6 +212,7 @@ for (const width of [390, 1280]) {
         ...(links
           ? (["Karwan Bazar", "Shahbag"] as const).map((name) => ["link", name] as const)
           : []),
+        ["application", FARE_MAP],
       ];
       for (const [role, name] of order) {
         await page.keyboard.press("Tab");
@@ -225,5 +255,175 @@ test("planning#190 AC11 reduced transparency keeps the screen readable", async (
   await open(page, TRIP);
   expect(await mediaMatches(page, "(prefers-reduced-transparency: reduce)")).toBe(true);
   await expect(ticket(page)).toBeVisible();
+  expect((await axeBuilder(page).analyze()).violations).toEqual([]);
+});
+
+test("planning#191 AC1 AC4 on the empty screen a tap at stop 5 then at stop 13 sets the trip with no drag", async ({
+  page,
+}) => {
+  await open(page);
+  await expect(page.locator(".scrub__hint")).toHaveText("Tap two stops to start");
+  await tapStop(page, 5);
+  await expect(slider(page, "From")).toHaveAttribute("aria-valuenow", "5");
+  await tapStop(page, 13);
+  await expect(slider(page, "To")).toHaveAttribute("aria-valuenow", "13");
+  await expect(slider(page, "From")).toHaveAttribute("aria-valuenow", "5");
+  await expect(page.locator(".scrub__hint")).toHaveText("8 stops");
+  await expect(ticket(page)).toContainText("8 stops");
+  const to = await slider(page, "To").getAttribute("aria-valuetext");
+  await expect(page.locator(".toast")).toContainText(`Destination set to ${to ?? ""}`);
+  expect(new URL(page.url()).search).toMatch(/^\?from=[a-z0-9-]+&to=[a-z0-9-]+$/u);
+});
+
+test("planning#191 AC2 slider keys move a handle one stop, one stop back, to stop 1 and to the last stop", async ({
+  page,
+}) => {
+  await open(page, TRIP);
+  const from = slider(page, "From");
+  await expect(from).toHaveAttribute("aria-valuemax", "16");
+  await from.focus();
+  for (const [key, now] of [
+    ["ArrowRight", "6"],
+    ["ArrowLeft", "5"],
+    ["Home", "1"],
+    ["End", "16"],
+  ] as const) {
+    await page.keyboard.press(key);
+    await expect(from).toHaveAttribute("aria-valuenow", now);
+  }
+  await expect(from).toHaveAttribute("aria-valuetext", "Motijheel");
+  await expect(endButton(page, "From: Motijheel")).toBeVisible();
+  await expect(from).toBeFocused();
+});
+
+test("planning#191 AC3 a drag released between two ticks snaps to the nearest stop, leaves no inline style and toasts once", async ({
+  page,
+}) => {
+  await open(page, TRIP);
+  const to = slider(page, "To");
+  await expect(to).toHaveAttribute("aria-valuenow", "13");
+  // Press on the To handle itself: `hover` scrolls it in and waits until it stands still, so a late layout change
+  // (a font swap, a scrollbar) cannot move the track between measuring a point and pressing on it.
+  await area(page).scrollIntoViewIfNeeded();
+  await to.hover();
+  await page.mouse.down();
+  await expect(area(page)).toHaveAttribute("data-dragging", "");
+  const start = await tickAt(page, 13);
+  const eight = await tickAt(page, 8);
+  const nine = await tickAt(page, 9);
+  // Past the start of the line first: the handle never leaves stop 1.
+  await page.mouse.move(start.x - 2000, start.y, { steps: 4 });
+  await expect(to).toHaveAttribute("aria-valuenow", "1");
+  // Then three tenths of the way from tick 8 to tick 9: nearer 8.
+  await page.mouse.move(eight.x + (nine.x - eight.x) * 0.3, start.y, { steps: 4 });
+  await expect(to).toHaveAttribute("aria-valuenow", "8");
+  await expect(page.locator(".toast")).toHaveCount(0);
+  await page.mouse.up();
+  await expect(area(page)).not.toHaveAttribute("data-dragging");
+  await expect(to).toHaveAttribute("aria-valuenow", "8");
+  await expect(to).toHaveAttribute("data-pos", "7");
+  await expect(page.locator(".scrub [style]")).toHaveCount(0);
+  const name = await to.getAttribute("aria-valuetext");
+  await expect(page.locator(".toast")).toHaveCount(1);
+  await expect(page.locator(".toast")).toContainText(`Destination set to ${name ?? ""}`);
+  await expect(page.locator(".scrub__hint")).toHaveText("3 stops");
+});
+
+test("planning#191 AC4 AC5 the fare map reads each cell aloud as the arrows move; Enter sets the trip and moves the handles", async ({
+  page,
+}) => {
+  await open(page);
+  const reading = page.locator('.fare-map [aria-live="polite"]');
+  await fareMap(page).focus();
+  // With no trip the reading starts on the whole line, row 1 to column 16.
+  await expect(reading.locator(".fare-map__read")).toHaveText("Uttara North to Motijheel");
+  await expect(reading.locator(".fare-map__value")).toHaveText("৳100 100 taka");
+  await page.keyboard.press("ArrowLeft");
+  await expect(reading.locator(".fare-map__read")).toHaveText(
+    "Uttara North to Bangladesh Secretariat",
+  );
+  for (let step = 0; step < 14; step += 1) await page.keyboard.press("ArrowLeft");
+  await expect(reading.locator(".fare-map__read")).toHaveText("Uttara North to Uttara North");
+  await expect(reading.locator(".fare-map__value")).toHaveText("Same station");
+  await expect(page.locator(".fare-map__cell").first()).toHaveAttribute("data-band", "0");
+  for (const key of ["ArrowDown", "ArrowDown", "ArrowRight", "ArrowRight", "ArrowRight"])
+    await page.keyboard.press(key);
+  await expect(reading.locator(".fare-map__read")).toHaveText("Uttara South to Pallabi");
+  await page.keyboard.press("Enter");
+  await expect(endButton(page, "From: Uttara South")).toBeVisible();
+  await expect(endButton(page, "To: Pallabi")).toBeVisible();
+  await expect(slider(page, "From")).toHaveAttribute("aria-valuenow", "3");
+  await expect(slider(page, "To")).toHaveAttribute("aria-valuenow", "4");
+  await expect(ticket(page)).toBeVisible();
+  await expect(page.locator(".toast")).toContainText("Destination set to Pallabi");
+  await expect(fareMap(page)).toBeFocused();
+  // The legend reads the lowest and highest fare from the table.
+  await expect(page.locator(".fare-map__scale")).toHaveText("৳20 20 taka৳100 100 taka");
+});
+
+test("planning#191 AC7 under reduced motion the fill and the handles do not animate", async ({
+  page,
+}) => {
+  await emulateMedia(page, { reducedMotion: "reduce" });
+  await open(page, TRIP);
+  expect(await mediaMatches(page, "(prefers-reduced-motion: reduce)")).toBe(true);
+  for (const part of [".scrub__fill", ".scrub__handle--from", ".scrub__handle--to"]) {
+    const duration = await page
+      .locator(part)
+      .evaluate((node) => Number.parseFloat(getComputedStyle(node).transitionDuration));
+    expect(duration).toBeLessThan(0.001);
+  }
+});
+
+test("planning#191 AC7 under reduced motion a handle move starts no transition anywhere on the page", async ({
+  page,
+}) => {
+  await emulateMedia(page, { reducedMotion: "reduce" });
+  await open(page, TRIP);
+  await slider(page, "From").focus();
+  // In one turn: the key press, React's commit (a microtask), then the transitions the change started. No rendering
+  // update can run in between, so even a 0.01 ms transition is still there to be seen.
+  const started = await slider(page, "From").evaluate(async (handle) => {
+    handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    for (let turn = 0; turn < 50 && handle.getAttribute("aria-valuenow") !== "6"; turn += 1)
+      await Promise.resolve();
+    return {
+      moved: handle.getAttribute("aria-valuenow"),
+      transitions: document
+        .getAnimations()
+        .filter((animation) => animation instanceof CSSTransition)
+        .map((animation) => animation.transitionProperty),
+    };
+  });
+  expect(started).toEqual({ moved: "6", transitions: [] });
+});
+
+test("planning#191 AC7 under forced colours the handles differ by shape and the bands stay apart", async ({
+  page,
+}) => {
+  await emulateMedia(page, { forcedColors: "active" });
+  await open(page, TRIP);
+  expect(await mediaMatches(page, "(forced-colors: active)")).toBe(true);
+  const dot = (part: string) =>
+    page.locator(part).evaluate((node) => {
+      const style = getComputedStyle(node, "::before");
+      return { fill: style.backgroundColor, ring: style.borderTopColor };
+    });
+  const from = await dot(".scrub__handle--from");
+  const to = await dot(".scrub__handle--to");
+  // From is a hollow ring (fill and ring differ), To is solid in the ring's colour: shape, not hue.
+  expect(from.fill).not.toBe(from.ring);
+  expect(to.fill).toBe(from.ring);
+  const shade = (band: string) =>
+    page
+      .locator(`.fare-map__cell[data-band="${band}"]`)
+      .first()
+      .evaluate((node) => getComputedStyle(node).backgroundColor);
+  expect(new Set(await Promise.all(["1", "5", "9"].map(shade))).size).toBe(3);
+  const same = await page
+    .locator('.fare-map__cell[data-band="0"]')
+    .first()
+    .evaluate((node) => getComputedStyle(node).outlineStyle);
+  expect(same).toBe("solid");
   expect((await axeBuilder(page).analyze()).violations).toEqual([]);
 });

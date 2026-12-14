@@ -24,4 +24,14 @@ export const fareCopy = {
   same: "Same station picked twice. Choose a different destination to see the fare.",
   chooseDestination: "Choose destination",
   noFare: "The fare for this trip isn’t available. Check the fare chart at the station.",
+  scrubTitle: "Drag along the line",
+  scrubHint: "Tap two stops to start",
+  fareMap: "Fare map",
+  fareTable: "fare table",
+  fareMapLabel: "Fares between all stations. Use the arrow keys to move, Enter to choose the trip.",
+  /** The fare map's reading of a cell: "Mirpur 11 to Shahbag". */
+  trip: (from: string, to: string): string => `${from} to ${to}`,
+  sameStation: "Same station",
+  noFareShort: "No fare",
+  legend: "Rows: from · Columns: to",
 } as const;

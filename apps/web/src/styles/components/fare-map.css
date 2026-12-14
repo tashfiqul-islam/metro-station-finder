@@ -114,3 +114,46 @@
 .fare-map__swatch[data-band="9"] {
   --band: 92%;
 }
+/* A fare map cell with no fare has no band: an empty dashed cell, never the lowest shade. */
+.fare-map__cell:not([data-band]) {
+  background: transparent;
+  outline: 1px dashed var(--color-muted-fg);
+  outline-offset: -1px;
+}
+/* The reading of a same-station or no-fare cell is words, not a figure. */
+.fare-map__value[data-none] {
+  font-size: var(--fs-13);
+  letter-spacing: normal;
+  color: var(--color-muted-fg);
+}
+/* The active cell of the focused grid: a ring of its own, apart from the trip's selected cell. */
+.fare-map__grid:focus-visible .fare-map__cell[data-active] {
+  outline: 2px solid var(--color-fg);
+  outline-offset: 1px;
+  position: relative;
+  z-index: 2;
+}
+/* Forced colours: the bands become steps from Canvas to CanvasText, the same station a solid border and a gap a
+   dashed one, so a cell never relies on hue (handoff, Things that rely on colour). */
+@media (forced-colors: active) {
+  .fare-map__cell,
+  .fare-map__swatch {
+    forced-color-adjust: none;
+    background: color-mix(in oklch, CanvasText var(--band), Canvas);
+  }
+  .fare-map__cell[data-band="0"] {
+    background: Canvas;
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+  .fare-map__cell:not([data-band]) {
+    background: Canvas;
+    outline: 1px dashed CanvasText;
+  }
+  .fare-map__cell[data-selected] {
+    box-shadow: 0 0 0 2px Highlight;
+  }
+  .fare-map__grid:focus-visible .fare-map__cell[data-active] {
+    outline-color: Highlight;
+  }
+}
