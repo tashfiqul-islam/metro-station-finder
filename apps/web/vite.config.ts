@@ -38,19 +38,41 @@ async function bundleWorker(config: WorkerConfig): Promise<string> {
   return chunk.code;
 }
 
-/** A module path under the repository, either slash, as Rolldown passes module ids. */
-const modules = (paths: readonly string[]) =>
-  new RegExp(`[\\\\/](?:${paths.map((path) => path.replaceAll("/", "[\\\\/]")).join("|")})$`, "u");
+/** A repository path as a regex source: metacharacters escaped, and `/` matching either separator. */
+const literalPath = (path: string) =>
+  path.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&").replaceAll("/", "[\\\\/]");
 
 /**
- * planning#244: the home screen's shared modules, merged into three chunks instead of about twenty. Over HTTP/1.1
- * every first-visit request waits for one of six connections, and each pays the full round trip on a slow phone
- * network, so twenty small files cost several rounds more than three. `home-shared` holds what only screens share with
- * Nearby. `home-small` (small modules) and `home-rest` (two small stylesheets) hold what the palette, the map layer or
- * the deferred shell share too, so those after-paint chunks gain only a few hundred bytes each. The station data stays
- * in its own chunk: the map layer and the palette load it. A module left off these lists falls back to Rolldown's
- * default split, which costs requests, never correctness. Any group also moves React's JSX runtime and `privacy.ts` out
- * of the entry into two small first-visit chunks (Rolldown 1.4.0; `chunkOptimization` does not change it).
+ * Matches a Rolldown module id (an absolute path, either separator) that ends in one of the given repository paths. Each
+ * path starts at `apps/web/src/` or `packages/core/src/`, is preceded by a separator, and is matched literally:
+ * regex metacharacters are escaped and `/` matches either separator.
+ */
+const modules = (paths: readonly string[]) =>
+  new RegExp(`[\\\\/](?:${paths.map(literalPath).join("|")})$`, "u");
+
+/**
+ * planning#244: the home screen's shared modules, merged into three chunks instead of about twenty. Over HTTP/1.1 every
+ * first-visit request waits for one of six connections, and each pays the full round trip on a slow phone network, so
+ * twenty small files cost several rounds more than three. `home-shared` holds what only screens share with Nearby.
+ * `home-small` holds small modules and one stylesheet (`empty-rest.css`) that the palette or the deferred shell share
+ * too; `home-rest` holds the two stylesheets the map layer or the palette share. They are two groups because the map
+ * layer needs only `home-rest`: one merged group measured 12,380 / 12,600 gzip in its bucket, against 11,299 with two.
+ * Both are matched before `home-shared` (priority 2), so a module on two lists goes to the smaller group. The station
+ * data stays in its own chunk: the map layer and the palette load it. `online.ts` stays in its own chunk:
+ * `e2e/station-picker.e2e.ts` allows the `offline` event name only in a chunk named `online-*`. A module left off
+ * these lists falls back to Rolldown's default split, which costs requests, never correctness.
+ *
+ * Any group also moves React's JSX runtime and `privacy.ts` out of the entry into two small first-visit chunks
+ * (Rolldown 1.4.0; `experimental.chunkOptimization` does not change it).
+ *
+ * `includeDependenciesRecursively: false` keeps each group to the listed modules, so a group does not pull in the
+ * station data or React. Rolldown's types recommend `output.strictExecutionOrder: true` with it. That option is not
+ * set: it wraps every module, adds a runtime chunk and makes the route table a non-facade chunk, so the build fails
+ * (`scripts/build/route-table-preload.ts`) and first-visit JS would be about 252,100 / 81,300 of 250,000 / 80,000.
+ * Without it, order is safe here (ADR-0036 amendment): the build reports no circular chunk and no static import cycle;
+ * every grouped module has no module-level side effect (pure declarations only); and on `/` the base and grouped
+ * builds load the same 458 rules and give identical computed styles for all 211 elements at 412 px (light, dark) and
+ * 1,280 px. The four reordered rule pairs that share a class and a property all differ in specificity.
  */
 const FIRST_SCREEN_GROUPS = [
   {
@@ -58,49 +80,52 @@ const FIRST_SCREEN_GROUPS = [
     priority: 2,
     includeDependenciesRecursively: false,
     test: modules([
-      "src/icons/shapes/alert.ts",
-      "src/icons/shapes/search.ts",
-      "src/icons/shapes/x.ts",
-      "src/icons/shapes/map-pin.ts",
-      "src/stations/stop.ts",
-      "src/stations/match.ts",
-      "src/ui/reveal-option.ts",
-      "src/styles/components/empty-rest.css",
-      "src/geo/distance.ts",
+      "apps/web/src/icons/shapes/alert.ts",
+      "apps/web/src/icons/shapes/search.ts",
+      "apps/web/src/icons/shapes/x.ts",
+      "apps/web/src/icons/shapes/map-pin.ts",
+      "apps/web/src/stations/stop.ts",
+      "apps/web/src/stations/match.ts",
+      "apps/web/src/ui/reveal-option.ts",
+      "apps/web/src/styles/components/empty-rest.css",
+      "packages/core/src/geo/distance.ts",
     ]),
   },
   {
     name: "home-rest",
     priority: 2,
     includeDependenciesRecursively: false,
-    test: modules(["src/styles/components/button-rest.css", "src/styles/fonts-mono.css"]),
+    test: modules([
+      "apps/web/src/styles/components/button-rest.css",
+      "apps/web/src/styles/fonts-mono.css",
+    ]),
   },
   {
     name: "home-shared",
     priority: 1,
     includeDependenciesRecursively: false,
     test: modules([
-      "src/icons/shapes/chevron-right.ts",
-      "src/icons/shapes/external-link.ts",
-      "src/icons/shapes/navigation.ts",
-      "src/shell/map/overlay.ts",
-      "src/ui/Price.tsx",
-      "src/features/nearest-station/copy.ts",
-      "src/features/nearest-station/format.ts",
-      "src/fares/fare.ts",
-      "src/fares/quote-fare.ts",
-      "src/features/station-picker/station-facts.ts",
-      "src/features/station-picker/copy.ts",
-      "src/features/station-picker/show-on-map.ts",
-      "src/geo/pace.ts",
-      "src/preferences/pace.ts",
-      "src/styles/components/roundel.css",
-      "src/styles/components/fields.css",
-      "src/styles/components/result.css",
-      "src/styles/components/search.css",
-      "src/styles/components/notice.css",
-      "src/styles/components/ticket.css",
-      "src/styles/components/typography.css",
+      "apps/web/src/icons/shapes/chevron-right.ts",
+      "apps/web/src/icons/shapes/external-link.ts",
+      "apps/web/src/icons/shapes/navigation.ts",
+      "apps/web/src/shell/map/overlay.ts",
+      "apps/web/src/ui/Price.tsx",
+      "apps/web/src/features/nearest-station/copy.ts",
+      "apps/web/src/features/nearest-station/format.ts",
+      "packages/core/src/fares/fare.ts",
+      "packages/core/src/fares/quote-fare.ts",
+      "apps/web/src/features/station-picker/station-facts.ts",
+      "apps/web/src/features/station-picker/copy.ts",
+      "apps/web/src/features/station-picker/show-on-map.ts",
+      "packages/core/src/geo/pace.ts",
+      "apps/web/src/preferences/pace.ts",
+      "apps/web/src/styles/components/roundel.css",
+      "apps/web/src/styles/components/fields.css",
+      "apps/web/src/styles/components/result.css",
+      "apps/web/src/styles/components/search.css",
+      "apps/web/src/styles/components/notice.css",
+      "apps/web/src/styles/components/ticket.css",
+      "apps/web/src/styles/components/typography.css",
     ]),
   },
 ];
