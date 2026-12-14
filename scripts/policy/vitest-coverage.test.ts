@@ -5,10 +5,11 @@ import rootConfig from "../../vitest.config";
 import { cleanGitEnv } from "../lib/git-env";
 import { isRecord } from "../lib/guards";
 
-// METRO-176 (ADR-0016 stage 4, narrowed): packages/core and packages/contracts run on Vitest in node projects
-// under the same per-file istanbul gate as the apps: 100 percent statements, lines, functions and branches.
-// Bun cannot measure branches (see coverage.test.ts), so these tests prove the Vitest gate itself: the real
-// root config lists the package projects and sources, and a source file with an untested branch fails it.
+// METRO-176 (ADR-0016 stage 4, narrowed): packages/core and packages/contracts run on Vitest in node projects.
+// ADR-0033: they (and apps/api) keep a per-file istanbul gate of 100 percent statements, lines, functions and
+// branches; every other file, apps/web included, has a per-file floor of 80 percent lines and functions. Bun cannot
+// measure branches (see coverage.test.ts), so these tests prove the Vitest gate itself on fixtures run with the real
+// root config: an untested branch fails under packages/core and passes under apps/web, and a function floor breach fails.
 
 const VITEST = resolve("node_modules/vitest/vitest.mjs");
 const ROOT_CONFIG = resolve("vitest.config.ts").replaceAll("\\", "/");
@@ -38,13 +39,14 @@ test("METRO-176 the root Vitest config measures package sources and skips their 
   expect(coverage?.exclude).toContain("{apps,packages}/*/src/**/*.test.{ts,tsx}");
 });
 
-test("METRO-176 the gate is 100 percent per file on branches as well as statements, lines and functions", () => {
+test("ADR-0033 core and contracts keep 100 percent per file on all four measures; the rest has an 80 percent floor", () => {
+  const full = { perFile: true, statements: 100, lines: 100, functions: 100, branches: 100 };
   expect(coverage?.thresholds).toEqual({
     perFile: true,
-    statements: 100,
-    lines: 100,
-    functions: 100,
-    branches: 100,
+    lines: 80,
+    functions: 80,
+    "packages/{core,contracts}/src/**": full,
+    "apps/api/src/**": full,
   });
 });
 
@@ -64,28 +66,38 @@ test("METRO-176 every package test file imports its API from vitest, never bun:t
 });
 
 /** A source with one branch (`flag ? 1 : 2`) and a test that takes only the first arm when `both` is false. */
-const subject = "export function pick(flag: boolean): number {\n  return flag ? 1 : 2;\n}\n";
-const subjectTest = (both: boolean) =>
-  `import { expect, test } from "vitest";\nimport { pick } from "./subject.ts";\n\ntest("picks", () => {\n  expect(pick(true)).toBe(1);\n${both ? "  expect(pick(false)).toBe(2);\n" : ""}});\n`;
+const branchy = (both: boolean) => ({
+  source: "export function pick(flag: boolean): number {\n  return flag ? 1 : 2;\n}\n",
+  test: `import { expect, test } from "vitest";\nimport { pick } from "./subject.ts";\n\ntest("picks", () => {\n  expect(pick(true)).toBe(1);\n${both ? "  expect(pick(false)).toBe(2);\n" : ""}});\n`,
+});
+
+/** Five functions, three of them called: 60 percent of functions and lines, no branch. */
+const fiveFunctions = {
+  source: [0, 1, 2, 3, 4]
+    .map((n) => `export function f${n}(): number {\n  return ${n};\n}\n`)
+    .join(""),
+  test: `import { expect, test } from "vitest";\nimport { f0, f1, f2 } from "./subject.ts";\n\ntest("calls three", () => {\n  expect(f0() + f1() + f2()).toBe(3);\n});\n`,
+};
 
 /**
  * Runs Vitest in a throwaway project under `.local/` that takes its test options from the real core project
  * and its coverage options (provider, reporters, exclude, thresholds) from the real root config. Only `root`
  * and the file lists are replaced, so changing either real config changes what this fixture proves.
  */
-async function runFixture(both: boolean) {
+async function runFixture(folder: string, fixture: { source: string; test: string }) {
   await mkdir(".local", { recursive: true });
   const root = await mkdtemp(resolve(".local/vitest-coverage-"));
   try {
-    await writeFile(join(root, "subject.ts"), subject);
-    await writeFile(join(root, "subject.test.ts"), subjectTest(both));
+    await mkdir(join(root, folder), { recursive: true });
+    await writeFile(join(root, folder, "subject.ts"), fixture.source);
+    await writeFile(join(root, folder, "subject.test.ts"), fixture.test);
     const fixtureRoot = root.replaceAll("\\", "/");
     await writeFile(
       join(root, "vitest.config.ts"),
       `import { defineConfig } from "vitest/config";\n\nimport real from "${ROOT_CONFIG}";\n\n` +
         `const core = real.test.projects.find((project) => project.test?.name === "core");\n\n` +
-        `export default defineConfig({\n  test: {\n    ...core.test,\n    root: "${fixtureRoot}",\n    include: ["subject.test.ts"],\n` +
-        `    coverage: { ...real.test.coverage, include: ["subject.ts"], reportsDirectory: "${fixtureRoot}/coverage" },\n  },\n});\n`,
+        `export default defineConfig({\n  test: {\n    ...core.test,\n    root: "${fixtureRoot}",\n    include: ["**/subject.test.ts"],\n` +
+        `    coverage: { ...real.test.coverage, include: ["**/subject.ts"], reportsDirectory: "${fixtureRoot}/coverage" },\n  },\n});\n`,
     );
     const result = Bun.spawnSync(["node", VITEST, "run", "--coverage"], {
       cwd: root,
@@ -102,8 +114,8 @@ async function runFixture(both: boolean) {
   }
 }
 
-test("METRO-176 a fixture with an untested branch fails the gate and names the branches", async () => {
-  const result = await runFixture(false);
+test("ADR-0033 an untested branch under packages/core fails the 100 percent gate and names the branches", async () => {
+  const result = await runFixture("packages/core/src", branchy(false));
   expect(result.exitCode).not.toBe(0);
   expect(result.output).toMatch(
     /Coverage for branches \(50%\) does not meet .*threshold \(100%\)/u,
@@ -111,8 +123,23 @@ test("METRO-176 a fixture with an untested branch fails the gate and names the b
   expect(result.output).toMatch(/1 passed/u);
 }, 120000);
 
-test("METRO-176 the same fixture with both branches tested passes the gate", async () => {
-  const result = await runFixture(true);
+test("ADR-0033 the same fixture with both branches tested passes the gate", async () => {
+  const result = await runFixture("packages/core/src", branchy(true));
   expect(result.output).not.toMatch(/does not meet/u);
   expect(result.exitCode).toBe(0);
+}, 120000);
+
+test("ADR-0033 the untested branch passes under apps/web, which has only the floor", async () => {
+  const result = await runFixture("apps/web/src", branchy(false));
+  expect(result.output).not.toMatch(/does not meet/u);
+  expect(result.exitCode).toBe(0);
+}, 120000);
+
+test("ADR-0033 a web file below the 80 percent function floor fails", async () => {
+  const result = await runFixture("apps/web/src", fiveFunctions);
+  expect(result.exitCode).not.toBe(0);
+  expect(result.output).toMatch(
+    /Coverage for functions \(60%\) does not meet .*threshold \(80%\)/u,
+  );
+  expect(result.output).toMatch(/1 passed/u);
 }, 120000);

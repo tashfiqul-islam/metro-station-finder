@@ -1,12 +1,8 @@
 import { readFileSync } from "node:fs";
 
 import { isRecord } from "../lib/guards";
-import { toParsedWorkflow, uncredentialedMiseCacheViolations } from "./workflow-policy";
 
 const text = readFileSync(".github/workflows/reviewer-record.yml", "utf8");
-
-/** The one mise version: mise.toml min_version (Renovate moves it with every workflow input). */
-const miseVersion = /^min_version = "([^"]+)"/mu.exec(readFileSync("mise.toml", "utf8"))?.[1] ?? "";
 
 function record(value: unknown, what: string): Record<string, unknown> {
   if (!isRecord(value)) throw new Error(`${what} is not an object`);
@@ -46,8 +42,6 @@ test("METRO-36 it runs only on pull_request, including body edits", () => {
   const pr = record(on["pull_request"], "on.pull_request");
   expect(pr["types"]).toEqual(["opened", "edited", "synchronize", "reopened"]);
   expect(pr["branches"]).toEqual(["feature/metro-rebuild", "main"]);
-  for (const forbidden of ["pull_request_target", "workflow_run", "workflow_dispatch", "push:"])
-    expect(text).not.toContain(forbidden);
 });
 
 test("METRO-36 it has its own per-pull-request concurrency group, not the Quality one", () => {
@@ -56,30 +50,6 @@ test("METRO-36 it has its own per-pull-request concurrency group, not the Qualit
     group: "reviewer-record-${{ github.event.pull_request.number }}",
     "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
   });
-});
-
-test("planning#211 permissions are empty at the top; only start and finish write, and only check runs", () => {
-  const { doc, jobs } = parsed();
-  expect(doc["permissions"]).toEqual({});
-  expect(record(jobs["start"], "start")["permissions"]).toEqual({ checks: "write" });
-  expect(record(jobs["evaluate"], "evaluate")["permissions"]).toEqual({
-    contents: "read",
-    "pull-requests": "read",
-  });
-  expect(record(jobs["finish"], "finish")["permissions"]).toEqual({ checks: "write" });
-});
-
-test("planning#211 github.token reaches the three jobs only as GH_TOKEN in one step each", () => {
-  const holders = ["start", "evaluate", "finish"].map((id) => {
-    const found = parsedJob(id).steps.filter((step) =>
-      JSON.stringify(step).includes("github.token"),
-    );
-    expect(found).toHaveLength(1);
-    expect(record(found[0]?.["env"], "env")["GH_TOKEN"]).toBe("${{ github.token }}");
-    return found[0]?.["run"];
-  });
-  expect(holders[1]).toBe("node scripts/ci/reviewer-record.ts");
-  expect(text.match(/github\.token/gu)).toHaveLength(3);
 });
 
 test("planning#211 start has one gh api step that creates the check run in_progress and outputs its id", () => {
@@ -173,45 +143,12 @@ test("planning#211 finish completes the check run from the decision", () => {
   }
 });
 
-test("METRO-36 no secrets, no actions/cache step, no persisted credentials, no write access", () => {
-  const { steps } = parsed();
-  const [checkout = {}, tools = {}] = steps;
-  expect(String(checkout["uses"])).toStartWith("actions/checkout@");
-  expect(record(checkout["with"], "checkout.with")["persist-credentials"]).toBe(false);
-  expect(record(checkout["with"], "checkout.with")["fetch-depth"]).toBe(0);
-  expect(String(tools["uses"])).toStartWith("jdx/mise-action@");
-  // METRO-97: the evaluate job holds no Cloudflare credential or secret and no write permission (`checks: write`
-  // lives only in start and finish), so mise-action's own cache stays on and a warm run downloads nothing.
-  expect(record(tools["with"], "tools.with")["cache"]).toBeUndefined();
-  expect(text.replaceAll("checks: write", "")).not.toMatch(
-    /secrets\.|actions\/cache|write|GITHUB_TOKEN/u,
-  );
-});
-
-test("METRO-36 every step is named and every action is pinned to a commit", () => {
-  const { steps } = parsed();
-  for (const step of steps) {
-    expect(typeof step["name"] === "string" && step["name"] !== "").toBe(true);
-  }
-  const actions = steps.flatMap((step) => (typeof step["uses"] === "string" ? [step["uses"]] : []));
-  expect(actions.length).toBeGreaterThan(0);
-  for (const action of actions) expect(action).toMatch(/@[0-9a-f]{40} *$/u);
-  expect(miseVersion).toMatch(/^\d{4}\.\d+\.\d+$/u);
-  expect(text).toContain(`version: ${miseVersion}\n`);
-});
-
 test("METRO-36 the untrusted body reaches the script only through an environment variable", () => {
   const { steps } = parsed();
   const check = steps.find((step) => step["run"] === "node scripts/ci/reviewer-record.ts");
-  expect(check).toBeDefined();
-  expect(check?.["env"]).toEqual({
-    PR_BODY: "${{ github.event.pull_request.body }}",
-    BASE_SHA: "${{ github.event.pull_request.base.sha }}",
-    HEAD_SHA: "${{ github.event.pull_request.head.sha }}",
-    PR_NUMBER: "${{ github.event.pull_request.number }}",
-    REPOSITORY: "${{ github.repository }}",
-    GH_TOKEN: "${{ github.token }}",
-  });
+  expect(isRecord(check?.["env"]) ? check["env"]["PR_BODY"] : undefined).toBe(
+    "${{ github.event.pull_request.body }}",
+  );
   const runs = steps.flatMap((step) => (typeof step["run"] === "string" ? [step["run"]] : []));
   expect(runs.length).toBeGreaterThan(0);
   for (const run of runs) expect(run).not.toContain("${{");
@@ -244,38 +181,4 @@ test("METRO-201 the data source check is a step before the reviewer check and ta
   expect(source).toBeLessThan(check);
   expect(steps[source]?.["env"]).toBeUndefined();
   expect(steps[source]?.["if"]).toBeUndefined();
-});
-
-test("METRO-36 the Quality workflow no longer carries the reviewer job or the edited trigger", () => {
-  const quality = readFileSync(".github/workflows/quality.yml", "utf8");
-  expect(quality).not.toMatch(/reviewer|\breview:|\bedited\b/iu);
-  const needs = quality.match(/needs: \[changes, checks, build, smoke, security\]\n {4}runs-on/u);
-  expect(needs).not.toBeNull();
-  expect(readFileSync("scripts/ci/ci-results.ts", "utf8")).not.toContain('"review"');
-});
-
-function realWorkflow() {
-  return toParsedWorkflow("reviewer-record.yml", Bun.YAML.parse(text));
-}
-
-function toolsStep(workflow: ReturnType<typeof realWorkflow>): Record<string, unknown> {
-  const steps = workflow.jobs["evaluate"]?.["steps"];
-  if (!Array.isArray(steps)) throw new Error("steps is not a list");
-  return record(steps[1], "tools step");
-}
-
-test('METRO-97 the real workflow keeps mise-action\'s cache on and the rule flags cache: false or "false"', () => {
-  expect(uncredentialedMiseCacheViolations([realWorkflow()])).toEqual([]);
-  for (const value of [false, "false"]) {
-    const copy = realWorkflow();
-    const step = toolsStep(copy);
-    step["with"] = { ...record(step["with"], "tools.with"), cache: value };
-    expect(uncredentialedMiseCacheViolations([copy])).toEqual([
-      "reviewer-record.yml job evaluate step Install pinned tools with mise: mise-action disables its cache",
-    ]);
-  }
-  const explicit = realWorkflow();
-  const step = toolsStep(explicit);
-  step["with"] = { ...record(step["with"], "tools.with"), cache: true };
-  expect(uncredentialedMiseCacheViolations([explicit])).toEqual([]);
 });

@@ -77,20 +77,21 @@ export function neverCalled() {
     loader,
   );
   expect(result.code).not.toBe(0);
-  expect(result.output).toMatch(/subject.tss*|s*50.00s*|s*16.67/u);
+  expect(result.output).toMatch(/subject\.ts\s*\|\s*50\.00\s*\|\s*16\.67/u);
 });
 
-// METRO-94: the Bun gate is 100 percent lines and functions per file. One missed function in a hundred (99 percent) must fail.
-const hundredFunctions = (called: number) => ({
-  "subject.ts": Array.from(
-    { length: 100 },
+// ADR-0033: the Bun gate is a floor of 80 percent lines and functions per file. 79 of 100 functions must fail, 80 pass.
+/** A source `name.ts` with `total` one-line functions and a test that calls the first `called` of them. */
+const functions = (name: string, total: number, called: number) => ({
+  [`${name}.ts`]: Array.from(
+    { length: total },
     (_, index) => `export function f${index}() {
   return ${index};
 }
 `,
   ).join(""),
-  "subject.test.ts":
-    `import { ${Array.from({ length: called }, (_, index) => `f${index}`).join(", ")} } from "./subject";
+  [`${name}.test.ts`]:
+    `import { ${Array.from({ length: called }, (_, index) => `f${index}`).join(", ")} } from "./${name}";
 ` +
     `test("calls ${called}", () => {
 ${Array.from(
@@ -100,17 +101,28 @@ ${Array.from(
 ).join("")}});
 `,
 });
+const hundredFunctions = (called: number) => functions("subject", 100, called);
 
-test("METRO-94 a file with 99 of 100 functions covered fails the 100 percent gate", async () => {
-  const result = await runFiles(hundredFunctions(99));
+test("planning#214 a file with 79 of 100 functions covered fails the 80 percent floor", async () => {
+  const result = await runFiles(hundredFunctions(79));
   expect(result.code).not.toBe(0);
-  expect(result.output).toMatch(/subject\.ts\s*\|\s*99\.00\s*\|/u);
+  expect(result.output).toMatch(/subject\.ts\s*\|\s*79\.00\s*\|/u);
   expect(result.output).toMatch(/\n\s*0 fail\n/u);
 });
 
-test("METRO-94 a file with 100 of 100 functions covered passes the gate", async () => {
-  const result = await runFiles(hundredFunctions(100));
+test("planning#214 a file with 80 of 100 functions covered passes the floor", async () => {
+  const result = await runFiles(hundredFunctions(80));
+  expect(result.output).toMatch(/subject\.ts\s*\|\s*80\.00\s*\|/u);
   expect(result.code).toBe(0);
+});
+
+// The floor applies to each file, not to the total: a.ts at 100 and b.ts at 70 average 85 percent, and must fail.
+test("planning#214 one file below the floor fails even when the total is above it", async () => {
+  const result = await runFiles({ ...functions("a", 100, 100), ...functions("b", 10, 7) });
+  expect(result.output).toMatch(/All files\s*\|\s*85\.00\s*\|/u);
+  expect(result.output).toMatch(/b\.ts\s*\|\s*70\.00\s*\|/u);
+  expect(result.output).toMatch(/\n\s*0 fail\n/u);
+  expect(result.code).not.toBe(0);
 });
 
 // METRO-82: `check` runs `bun test --parallel=4`. The gate must hold with exactly those flags.
@@ -141,7 +153,7 @@ test("METRO-82 under the check flags the lcov report holds every file from every
 test("METRO-82 under the check flags an uncovered function in one worker's file still fails the gate", async () => {
   const result = await runFiles(twoFiles(true), await checkFlags());
   expect(result.code).not.toBe(0);
-  // Bun 1.4.4 prints no "threshold" sentence: the failure is the exit code plus the table row below 100 with no failed test.
+  // Bun prints no "threshold" sentence: the failure is the exit code plus the table row below the floor with no failed test.
   expect(result.output).toMatch(/b\.ts\s*\|\s*50\.00\s*\|\s*16\.67/u);
   expect(result.output).toMatch(/\n\s*0 fail\n/u);
   expect(result.lcov).toMatch(/SF:b\.ts[\s\S]*?LF:6\r?\nLH:1\r?\n/u);
@@ -192,15 +204,15 @@ test("METRO-82 a source loaded by two workers keeps the union of what each cover
 test("METRO-82 a function that no worker covers still fails the gate with no failed test", async () => {
   const result = await runFiles(shared(false), await checkFlags());
   expect(result.code).not.toBe(0);
-  // No "threshold" sentence in Bun 1.4.4 output: the table row below 100 and zero failed tests show the cause.
+  // No "threshold" sentence in Bun's output: the table row below the floor and zero failed tests show the cause.
   expect(result.output).toMatch(/shared\.ts\s*\|\s*50\.00\s*\|\s*50\.00/u);
   expect(result.output).toMatch(/\n\s*0 fail\n/u);
   expect(result.lcov).toMatch(/SF:shared\.ts\r?\nFNF:2\r?\nFNH:1\r?\n/u);
 }, 60000);
 
-// METRO-50 decision: the gate measures lines and functions only because Bun 1.4.4 emits no branch data. This is a
+// METRO-50 decision: the gate measures lines and functions only because Bun emits no branch data. This is a
 // tripwire, not a gate: if a Bun upgrade starts writing BRF/BRH/BRDA, this test fails and the branch threshold
-// (90 percent per file, matching the Vitest apps, with a failing fixture) should be added instead of deleting the test.
+// (a per-file floor like ADR-0033's, with a failing fixture) should be added instead of deleting the test.
 test("METRO-50 Bun's lcov report carries no branch records, so no branch gate is possible", async () => {
   const root = await mkdtemp(join(tmpdir(), "metro-branches-"));
   try {

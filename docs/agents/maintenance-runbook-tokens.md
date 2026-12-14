@@ -22,7 +22,7 @@ Cloudflare has no first-party OIDC for wrangler, so preview (and later productio
 
 **Environment.** The `preview` environment has no protection rules, by owner decision ([evidence](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-cloudflare-preview.md)), so scheduled and manual runs use it as configured. Warning: if required reviewers are ever added to `preview`, this alarm would wait for approval and stop being an alarm, and so would every preview deploy; keep the alarm and the deploys on an environment without reviewers. The environment's deployment-branch policy has not been verified (the evidence records none set). Any branch allowed to use `preview` can read the token, the same exposure PR previews already have; keep the token scoped to the one account.
 
-Accepted checks for this procedure are in `scripts/release/cloudflare-token-check.test.ts` and `scripts/release/cloudflare-token-check-workflow.test.ts`. The live workflow has not been run: it needs the workflow registered on the default branch (or dispatched from a branch the `preview` environment accepts) and the owner's go-ahead to use the real secret. Each verify request times out after 15 seconds.
+Accepted checks for this procedure are in `scripts/release/cloudflare-token-check.test.ts` and `secretViolations` in `scripts/ci/workflow-policy.ts` (run by `scripts/ci/ci-hardening.test.ts`). The live workflow has not been run: it needs the workflow registered on the default branch (or dispatched from a branch the `preview` environment accepts) and the owner's go-ahead to use the real secret. Each verify request times out after 15 seconds.
 
 ## Local tokens outside the repository (METRO-85)
 

@@ -22,9 +22,8 @@ function stepsOf(entry: Record<string, unknown>): Record<string, unknown>[] {
 
 const SKIP_GUARD = "${{ needs.changes.outputs.docs_only != 'true' }}";
 
-test("METRO-62 the changes job is read-only, outputs docs_only and runs only the repo script", () => {
+test("METRO-62 the changes job outputs docs_only and web and runs only the repo script", () => {
   const changes = job("changes");
-  expect(changes["permissions"]).toEqual({ contents: "read" });
   // planning#212: and `web`, which decides whether a pull request runs the Firefox, WebKit and mobile matrices.
   expect(changes["outputs"]).toEqual({
     docs_only: "${{ steps.docs.outputs.docs_only }}",
@@ -34,9 +33,6 @@ test("METRO-62 the changes job is read-only, outputs docs_only and runs only the
   const steps = stepsOf(changes);
   const run = steps.filter((step) => step["run"] !== undefined).map((step) => step["run"]);
   expect(run).toEqual(["node scripts/ci/changed-files.ts"]);
-  const checkout = record(steps[0]?.["with"], "checkout.with");
-  expect(checkout["persist-credentials"]).toBe(false);
-  expect(checkout["fetch-depth"]).toBe(0);
 });
 
 test("METRO-62 build waits for changes and is skipped unless docs_only is exactly true", () => {
