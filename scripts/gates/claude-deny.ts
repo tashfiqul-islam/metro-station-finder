@@ -42,10 +42,18 @@ export const COMMAND_DENY_RULES: readonly {
     hardRule: "ask first on gate policy; no ruleset bypass (quality-gates: no bypass)",
   })),
   ...[
-    "gh api *-X*",
-    "gh api *--method*",
-    "gh api *rulesets*",
-    "gh api */protection*",
+    ...["PATCH", "PUT", "DELETE"].flatMap((method) => [
+      `gh api *-X ${method}*`,
+      `gh api *-X${method}*`,
+      `gh api *--method ${method}*`,
+      `gh api *--method=${method}*`,
+    ]),
+    ...["rulesets", "/protection"].flatMap((path) => [
+      `gh api *-X*POST*${path}*`,
+      `gh api *${path}*-X*POST*`,
+      `gh api *--method*POST*${path}*`,
+      `gh api *${path}*--method*POST*`,
+    ]),
     "gh repo edit*",
   ].map((pattern) => ({
     pattern,
@@ -54,7 +62,10 @@ export const COMMAND_DENY_RULES: readonly {
   })),
 ];
 
-/** File-read deny rules: the hard rule "never read secrets or .env files". */
+/**
+ * File-read deny rules: the hard rule "never read secrets or .env files". The shell forms cover the
+ * usual readers only; a script that opens the file itself is not caught.
+ */
 export const READ_DENY_RULES: readonly string[] = [
   "Read(./.env)",
   "Read(./.env.*)",
@@ -62,6 +73,9 @@ export const READ_DENY_RULES: readonly string[] = [
   "Read(/.env.*)",
   "Read(**/.env)",
   "Read(**/.env.*)",
+  ...["cat", "type", "Get-Content", "less", "head", "tail"].map(
+    (reader) => `Bash(${reader} *.env*)`,
+  ),
   "PowerShell(Get-Content *.env*)",
 ];
 
@@ -71,14 +85,28 @@ export const REQUIRED_DENY_RULES: readonly string[] = [
   ...COMMAND_DENY_RULES.flatMap(({ pattern }) => [`Bash(${pattern})`, `PowerShell(${pattern})`]),
 ];
 
-/** Problems with the parsed settings: a missing deny rule, or any allow rule (the file holds deny rules only). */
+const FILE = ".claude/settings.json";
+
+function onlyKey(value: Record<string, unknown>, key: string, where: string): string[] {
+  return Object.keys(value)
+    .filter((name) => name !== key)
+    .map((name) => `${FILE}: ${where} may hold only "${key}", found "${name}"`);
+}
+
+/**
+ * Problems with the parsed settings. The file must hold exactly `permissions`, which must hold exactly
+ * `deny` (no allow, ask, defaultMode or hooks), and the deny list must keep every required rule.
+ */
 export function denyRuleProblems(settings: unknown): string[] {
-  const permissions = isRecord(settings) ? settings["permissions"] : undefined;
-  if (!isRecord(permissions)) return [".claude/settings.json: permissions object missing"];
+  if (!isRecord(settings)) return [`${FILE}: expected a JSON object`];
+  const permissions = settings["permissions"];
+  if (!isRecord(permissions)) return [`${FILE}: permissions object missing`];
   const deny = Array.isArray(permissions["deny"]) ? permissions["deny"] : [];
-  const problems = REQUIRED_DENY_RULES.filter((rule) => !deny.includes(rule)).map(
-    (rule) => `.claude/settings.json: deny rule missing: ${rule}`,
-  );
-  if ("allow" in permissions) problems.push(".claude/settings.json: allow rules are not permitted");
-  return problems;
+  return [
+    ...onlyKey(settings, "permissions", "the top level"),
+    ...onlyKey(permissions, "deny", "permissions"),
+    ...REQUIRED_DENY_RULES.filter((rule) => !deny.includes(rule)).map(
+      (rule) => `${FILE}: deny rule missing: ${rule}`,
+    ),
+  ];
 }

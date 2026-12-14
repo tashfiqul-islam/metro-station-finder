@@ -29,11 +29,43 @@ test("planning#225 every command pattern is denied for both Bash and PowerShell"
   }
 });
 
-test("planning#225 an allow list, a missing deny list or missing permissions fail", () => {
-  expect(denyRuleProblems({ permissions: { deny: [...REQUIRED_DENY_RULES], allow: [] } })).toEqual([
-    ".claude/settings.json: allow rules are not permitted",
-  ]);
+for (const key of ["allow", "ask", "defaultMode"])
+  test(`planning#225 permissions holding "${key}" beside deny fails`, () => {
+    const permissions = {
+      deny: [...REQUIRED_DENY_RULES],
+      [key]: key === "defaultMode" ? "default" : [],
+    };
+    expect(denyRuleProblems({ permissions })).toEqual([
+      `.claude/settings.json: permissions may hold only "deny", found "${key}"`,
+    ]);
+  });
+
+for (const key of ["hooks", "env"])
+  test(`planning#225 a top-level "${key}" beside permissions fails`, () => {
+    expect(denyRuleProblems({ ...withDeny([...REQUIRED_DENY_RULES]), [key]: {} })).toEqual([
+      `.claude/settings.json: the top level may hold only "permissions", found "${key}"`,
+    ]);
+  });
+
+test("planning#225 a missing deny list, missing permissions or a non-object file fail", () => {
   expect(denyRuleProblems({ permissions: {} })).toHaveLength(REQUIRED_DENY_RULES.length);
-  for (const broken of [undefined, {}, { permissions: [] }])
+  for (const broken of [{}, { permissions: [] }])
     expect(denyRuleProblems(broken)).toEqual([".claude/settings.json: permissions object missing"]);
+  for (const broken of [undefined, [], "x"])
+    expect(denyRuleProblems(broken)).toEqual([".claude/settings.json: expected a JSON object"]);
+});
+
+test("planning#225 explicit write methods and settings-path POSTs are denied, reads are not", () => {
+  const patterns = COMMAND_DENY_RULES.map(({ pattern }) => pattern);
+  for (const method of ["PATCH", "PUT", "DELETE"])
+    expect(patterns).toContain(`gh api *-X ${method}*`);
+  expect(patterns).toContain("gh api *-X*POST*rulesets*");
+  expect(patterns).toContain("gh api */protection*--method*POST*");
+  for (const tooBroad of [
+    "gh api *-X*",
+    "gh api *--method*",
+    "gh api *rulesets*",
+    "gh api */protection*",
+  ])
+    expect(patterns).not.toContain(tooBroad);
 });
