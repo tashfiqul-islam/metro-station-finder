@@ -72,8 +72,9 @@ interface PollDetail {
  *
  * Stall (planning#235): an animation's time moves only in a rendering update, and hosted WebKit can make none for
  * seconds while timers still run, so a 280 ms fade stays running. If the 5 s wait times out and the document
- * timeline stood still at every poll (no rendering update in the whole window), the wait runs once more, bounded at
- * 5 s, until a rendering update has arrived and the condition holds. This follows the test runner's stall, not the
+ * timeline stood still over consecutive polls spanning at least 1 s (no rendering update in that second), the wait
+ * runs once more, bounded at 5 s, until a rendering update has arrived and the condition holds. A timeline that
+ * becomes inactive meanwhile fails it at once. This follows the test runner's stall, not the
  * app: a page that renders and still runs an animation fails at 5 s as before.
  *
  * Diagnostics (METRO-183): every poll leaves a `performance.mark` under a per-call name (cleared once settled or
@@ -114,6 +115,11 @@ async function settlePolls(page: Page, mark: string, stalledAt: number | null): 
     ({ name, after }) => {
       const now = performance.now();
       const timeline = document.timeline.currentTime;
+      // Waiting out a stall needs the timeline to move again; an inactive one never will, so fail now.
+      if (after !== null && timeline === null)
+        throw new Error(
+          "animationsSettled: the document timeline became inactive while waiting out a stall",
+        );
       const blockedBy = document
         .getAnimations()
         .filter(
@@ -159,22 +165,33 @@ async function within2s<T>(read: Promise<T>, silent: T, gone: T): Promise<T> {
   }
 }
 
-/** The timeline's time if it stood still at every poll so far (a stall), else null. */
+/**
+ * A stall is a run of consecutive polls, lasting at least 1 s, at which the timeline had one and the same time: no
+ * rendering update for that second. A page that keeps rendering moves the timeline between 50 ms polls, so it never
+ * qualifies. Gives the last poll's timeline time (the extension waits for a rendering update past it), else null.
+ */
 async function stalledTimeline(page: Page, mark: string): Promise<number | null> {
   const read = page.evaluate((name) => {
-    const times = performance.getEntriesByName(name, "mark").map((entry) => {
+    const polls = performance.getEntriesByName(name, "mark").map((entry) => {
       const detail: unknown = entry instanceof PerformanceMark ? entry.detail : null;
-      return typeof detail === "object" &&
+      const timeline =
+        typeof detail === "object" &&
         detail !== null &&
         "timeline" in detail &&
         typeof detail.timeline === "number"
-        ? detail.timeline
-        : null;
+          ? detail.timeline
+          : null;
+      return { at: entry.startTime, timeline };
     });
-    const first = times[0];
-    return times.length > 1 && typeof first === "number" && times.every((time) => time === first)
-      ? first
-      : null;
+    let runStart = polls[0];
+    let longest = 0;
+    for (const poll of polls) {
+      if (runStart === undefined || poll.timeline === null || poll.timeline !== runStart.timeline)
+        runStart = poll;
+      else longest = Math.max(longest, poll.at - runStart.at);
+    }
+    const last = polls.at(-1)?.timeline ?? null;
+    return longest >= 1000 ? last : null;
   }, mark);
   return within2s(read, null, null);
 }
