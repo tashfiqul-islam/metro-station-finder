@@ -35,12 +35,20 @@ export function toParsedWorkflow(file: string, doc: unknown): ParsedWorkflow {
 
 const CREDENTIAL_NAME = /CLOUDFLARE_/u;
 // An expression that reads the secrets context: secrets.X, secrets['X'], toJSON(secrets).
-const SECRETS_EXPRESSION = /\$\{\{[^}]*\bsecrets\b[^}]*\}\}/u;
+// Lazy, so an expression holding `}` (`format('{0}', secrets.X)`) is still one match.
+const EXPRESSION = /\$\{\{([\s\S]*?)\}\}/gu;
+
+/** The inner text of every `${{ ... }}` expression in a value. */
+function expressionsOf(value: unknown): string[] {
+  return [...JSON.stringify(value ?? null).matchAll(EXPRESSION)].map((match) => match[1] ?? "");
+}
 
 function holdsCredential(value: unknown): boolean {
   if (value === undefined) return false;
-  const text = JSON.stringify(value);
-  return CREDENTIAL_NAME.test(text) || SECRETS_EXPRESSION.test(text);
+  return (
+    CREDENTIAL_NAME.test(JSON.stringify(value)) ||
+    expressionsOf(value).some((inner) => /\bsecrets\b/u.test(inner))
+  );
 }
 
 function localUses(value: unknown): string | undefined {
@@ -732,28 +740,42 @@ export const JOB_ENVIRONMENTS: Readonly<Record<string, string>> = {
   "quality.yml/preview": "preview",
 };
 
+// `secrets.NAME`, `secrets['NAME']`, `github.token` and `github['token']`.
+const NAMED_READ =
+  /\bsecrets(?:\.(\w+)|\[\s*'(\w+)'\s*\])|\bgithub(?:\.token\b|\[\s*'token'\s*\])/gu;
+
 /** The secrets a value reads (`secrets.NAME`, `github.token`), plus "secrets" for any other read of the context. */
 function secretReads(value: unknown): string[] {
   const reads: string[] = [];
-  for (const [, inner = ""] of JSON.stringify(value ?? null).matchAll(/\$\{\{([^}]*)\}\}/gu)) {
-    for (const match of inner.matchAll(/\bsecrets\.(\w+)|\bgithub\.token\b/gu))
-      reads.push(match[1] ?? "github.token");
-    if (/\bsecrets\b/u.test(inner.replaceAll(/\bsecrets\.\w+/gu, ""))) reads.push("secrets");
+  for (const inner of expressionsOf(value)) {
+    for (const match of inner.matchAll(NAMED_READ))
+      reads.push(match[1] ?? match[2] ?? "github.token");
+    if (/\bsecrets\b/u.test(inner.replaceAll(NAMED_READ, ""))) reads.push("secrets");
   }
   return reads;
 }
 
+// A secret read inside a local composite action is never listed: the calling step passes it in `with` instead.
+const compositeSecretRule: StepRule = (step, _uses, here, found) => {
+  if (here.includes(" (action ") && secretReads(step).length > 0)
+    found.push(`${here}: a local action reads a secret`);
+};
+
 /**
  * planning#214: a secret or `github.token` is read only in the `env` or `with` of a step listed in `steps`, and only
  * the names listed for it; never at workflow or job level, in `run` or `if`, through `secrets:` on a job or a dynamic
- * read such as `toJSON(secrets)`. Each job's GitHub environment is exactly the one in `environments`, or none.
+ * read such as `toJSON(secrets)`, or inside a local composite action. Each job's GitHub environment is exactly the
+ * one in `environments`, or none. A reading step must have a unique name, and an entry of `steps` for a workflow
+ * passed in that matches no reading step is stale.
  */
 export function secretViolations(
   workflows: ParsedWorkflow[],
+  readAction: ReadAction,
   steps: Readonly<Record<string, readonly string[]>> = SECRET_STEPS,
   environments: Readonly<Record<string, string>> = JOB_ENVIRONMENTS,
 ): string[] {
   const found: string[] = [];
+  const readers = new Set<string>();
   for (const workflow of workflows) {
     const { jobs: _jobs, ...top } = workflow.doc;
     if (secretReads(top).length > 0)
@@ -770,32 +792,51 @@ export function secretViolations(
           `${key}: environment ${String(environment)} is not ${String(environments[key])}`,
         );
       for (const step of stepsOf(job)) {
-        const here = `${key}/${String(step["name"])}`;
+        const name = step["name"];
+        const here = `${key}/${String(name)}`;
         const { env, with: inputs, ...other } = step;
         if (secretReads(other).length > 0)
           found.push(`${here}: reads a secret outside env or with`);
-        for (const name of new Set(secretReads([env, inputs])))
-          if (!(steps[here] ?? []).includes(name)) found.push(`${here}: may not read ${name}`);
+        const reads = new Set(secretReads([env, inputs]));
+        if (reads.size === 0) continue;
+        if (typeof name !== "string" || name === "")
+          found.push(`${key}: a step that reads a secret has no name`);
+        else if (readers.has(here))
+          found.push(`${here}: two steps that read a secret share this name`);
+        readers.add(here);
+        for (const read of reads)
+          if (!(steps[here] ?? []).includes(read)) found.push(`${here}: may not read ${read}`);
       }
+      const local = stepsOf(job).filter((step) => localUses(step["uses"]) !== undefined);
+      scanSteps(local, key, readAction, new Set(), found, compositeSecretRule);
     }
   }
+  const files = new Set(workflows.map((workflow) => workflow.file));
+  for (const entry of Object.keys(steps))
+    if (files.has(entry.split("/")[0] ?? "") && !readers.has(entry))
+      found.push(`${entry}: listed in SECRET_STEPS but no such step reads a secret`);
   return found;
 }
 
-/** Write scopes a job may hold, keyed `file/job` (planning#214); every other scope is `read` or `none`. */
-export const WRITE_PERMISSIONS: Readonly<Record<string, readonly string[]>> = {
-  "codeql.yml/analyze": ["security-events"],
-  "reviewer-record.yml/finish": ["checks"],
-  "reviewer-record.yml/start": ["checks"],
+/**
+ * Scopes a job may hold beyond `contents: read`, keyed `file/job`, with the level (planning#214). Every other scope,
+ * read or write, must be absent or `none`.
+ */
+export const JOB_PERMISSIONS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  "codeql.yml/analyze": { "security-events": "write" },
+  "quality.yml/preview": { "pull-requests": "read" },
+  "reviewer-record.yml/evaluate": { "pull-requests": "read" },
+  "reviewer-record.yml/finish": { checks: "write" },
+  "reviewer-record.yml/start": { checks: "write" },
 };
 
 /**
  * planning#214: the workflow-level `permissions` is exactly `{}`, every job sets its own as a mapping (never
- * `write-all` or `read-all`), and a `write` scope is allowed only where `writes` lists it.
+ * `write-all` or `read-all`), and each scope is `none`, `contents: read`, or the level `allowed` lists for that job.
  */
 export function permissionViolations(
   workflows: ParsedWorkflow[],
-  writes: Readonly<Record<string, readonly string[]>> = WRITE_PERMISSIONS,
+  allowed: Readonly<Record<string, Readonly<Record<string, string>>>> = JOB_PERMISSIONS,
 ): string[] {
   const found: string[] = [];
   for (const workflow of workflows) {
@@ -810,7 +851,11 @@ export function permissionViolations(
         continue;
       }
       for (const [scope, level] of Object.entries(permissions))
-        if (level !== "read" && level !== "none" && !(writes[key] ?? []).includes(scope))
+        if (
+          level !== "none" &&
+          !(scope === "contents" && level === "read") &&
+          allowed[key]?.[scope] !== level
+        )
           found.push(`${key}: ${scope}: ${String(level)} is not allowed`);
     }
   }
