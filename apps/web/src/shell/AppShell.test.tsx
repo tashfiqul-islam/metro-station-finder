@@ -1,14 +1,17 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { COLD_GRAPH_MS, preloadLazy } from "../../test-support/lazy";
 import { locate } from "../icons/shapes/locate";
 import { search } from "../icons/shapes/search";
 import { AppShell, useSheet } from "./AppShell";
 import { SectionNav } from "./SectionNav";
 
-beforeAll(() => {
+// Loads the offline chip's lazy chunk (ADR-0029), with a hook timeout sized for a cold graph (METRO-125, planning#206).
+beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
+  await preloadLazy(() => import("./OfflineChip"));
+}, COLD_GRAPH_MS);
 beforeEach(() => {
   vi.stubGlobal("innerHeight", 844);
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
@@ -451,6 +454,15 @@ function connection(online: boolean): void {
   });
 }
 
+/**
+ * Waits for the chip's lazy boundary to resolve. The chunk is already loaded (`beforeAll`), so this is only the
+ * lazy hand-off; `vi.dynamicImportSettled` resolves when every started import has settled and one timer tick later.
+ */
+const chipLoaded = (): Promise<void> =>
+  act(async () => {
+    await vi.dynamicImportSettled();
+  });
+
 // Revision 10, handoff.md "Offline chip (rev 3)": "`.offline-chip` reads "Offline" with the `wifi-off` icon. It
 // shows whenever `navigator.onLine` is false and disappears on the `online` event. Phone: in the header row,
 // directly after the brand chip. [...] It is a status, not a control, and is announced once through the polite
@@ -458,7 +470,8 @@ function connection(online: boolean): void {
 test("planning#160 the offline chip shows while the browser reports no connection, after the brand, and is not a control or a live region", async () => {
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   render(<AppShell>x</AppShell>);
-  const chip = await screen.findByText("Offline");
+  await chipLoaded();
+  const chip = screen.getByText("Offline");
   expect(chip.classList.contains("offline-chip")).toBe(true);
   expect(chip.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
   expect(screen.getByRole("banner").contains(chip)).toBe(true);
@@ -474,24 +487,39 @@ test("planning#160 the offline chip shows while the browser reports no connectio
 });
 
 test("planning#160 online, no offline chip is drawn", async () => {
+  // A fresh shell whose chip import is counted, so the case cannot pass while the lazy boundary is still pending.
+  vi.resetModules();
+  const chunk = vi.fn<(importOriginal: () => Promise<unknown>) => Promise<unknown>>(
+    async (importOriginal) => importOriginal(),
+  );
+  vi.doMock("./OfflineChip", chunk);
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
-  render(<AppShell>x</AppShell>);
-  await act(async () => {});
-  expect(screen.queryByText("Offline")).toBeNull();
+  try {
+    const { AppShell: Fresh } = await import("./AppShell");
+    render(<Fresh>x</Fresh>);
+    await chipLoaded();
+    expect(chunk).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Offline")).toBeNull();
+  } finally {
+    vi.doUnmock("./OfflineChip");
+  }
 });
 
 // planning#160 review: a status chip fails quietly. A chip chunk that cannot load draws nothing: no failure region
 // and no extra Tab stop in the header.
 test("planning#160 a chip chunk that cannot load leaves the header with no extra focusable element", async () => {
   vi.resetModules();
-  vi.doMock("./OfflineChip", () => {
+  const chunk = vi.fn<() => never>(() => {
     throw new TypeError("chunk failed");
   });
+  vi.doMock("./OfflineChip", chunk);
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   try {
     const { AppShell: Fresh } = await import("./AppShell");
     render(<Fresh>x</Fresh>);
-    await act(async () => {});
+    await chipLoaded();
+    // The import was attempted and has failed, so the empty header below is the settled state, not a pending one.
+    expect(chunk).toHaveBeenCalledTimes(1);
     const header = screen.getByRole("banner");
     const focusable = [
       ...header.querySelectorAll("a[href], button, input, select, textarea, [tabindex]"),

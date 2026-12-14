@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import type { ReactElement } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 
+import { COLD_GRAPH_MS, preloadLazy } from "../test-support/lazy";
 import { AppRoutes } from "./AppRoutes";
 import { line } from "./icons/shapes/line";
 import { locate } from "./icons/shapes/locate";
@@ -55,9 +56,14 @@ const four: RouteTable = [
   }),
 ];
 
-beforeAll(() => {
+// Loads the lazy chunks the tests render, with a hook timeout sized for a cold graph (METRO-125, planning#206).
+beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
+  await preloadLazy(
+    () => import("./shell/map/MapLayer"),
+    () => import("./shell/SectionNav"),
+  );
+}, COLD_GRAPH_MS);
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
 });
@@ -115,8 +121,9 @@ test("planning#160 opening a tab from a peeking sheet opens it to half", async (
   const app = container.querySelector(".app");
   fireEvent.click(screen.getByRole("button", { name: "Make panel smaller" }));
   expect(app?.getAttribute("data-snap")).toBe("peek");
+  const settingsTab = await screen.findByRole("link", { name: "Settings" });
   await act(async () => {
-    fireEvent.click(screen.getByRole("link", { name: "Settings" }), { button: 0 });
+    fireEvent.click(settingsTab, { button: 0 });
   });
   await screen.findByRole("heading", { name: "Settings screen" });
   expect(app?.getAttribute("data-snap")).toBe("half");
@@ -127,8 +134,9 @@ test("planning#160 opening a tab from a peeking sheet opens it to half", async (
 test("planning#160 a navigation to an unloaded route announces once: the route status, not the pending text", async () => {
   render(<AppRoutes routes={four} />);
   await screen.findByRole("heading", { name: "Nearby screen" });
+  const lineTab = await screen.findByRole("link", { name: "Line" });
   await act(async () => {
-    fireEvent.click(screen.getByRole("link", { name: "Line" }), { button: 0 });
+    fireEvent.click(lineTab, { button: 0 });
   });
   // The pending text is on screen, but not in a live region.
   const pending = screen.getByText("Loading");

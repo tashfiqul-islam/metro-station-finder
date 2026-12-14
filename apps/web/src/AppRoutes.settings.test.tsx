@@ -1,17 +1,22 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { COLD_GRAPH_MS, preloadLazy } from "../test-support/lazy";
 import { AppRoutes } from "./AppRoutes";
 import { locate } from "./icons/shapes/locate";
 import { navigate } from "./navigation";
 import { defineRoute, routes } from "./routes";
 import type { RouteTable } from "./routes";
 
-// The real Settings route beside a light home screen, so the test waits only for what it checks.
-const COLD_GRAPH_MS = 30_000;
+// Loads the lazy chunks the tests render, with a hook timeout sized for a cold graph (METRO-125, planning#206).
+// The real Settings route beside a light home screen.
 beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-  await Promise.all([import("./features/settings/SettingsScreen"), import("./shell/map/MapLayer")]);
+  await preloadLazy(
+    () => import("./features/settings/SettingsScreen"),
+    () => import("./shell/map/MapLayer"),
+    () => import("./shell/SectionNav"),
+  );
 }, COLD_GRAPH_MS);
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
