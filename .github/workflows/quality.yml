@@ -80,6 +80,11 @@ jobs:
         run: node scripts/ci/commit-message.ts --range "$BASE_SHA..$HEAD_SHA"
       - name: Run all checks with per-command timing
         run: bun run check:timed
+      # planning#222: the scans were the `security` job (0.4 min); they run here, on this job's full-history checkout.
+      - name: Scan dependencies and the working tree
+        run: bun run scan
+      - name: Scan full Git history for secrets
+        run: bun run scan:history
       - name: Upload lcov coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -97,8 +102,9 @@ jobs:
     # METRO-168: each project is split into Playwright shards (`--shard k/N`), one runner per shard; a test checks
     # that every project's shards are exactly 1/N to N/N. Shard counts follow the measured smoke time per project.
     # planning#183: each shard runs one Playwright worker (playwright.config.ts), so the counts were raised to keep the
-    # wall time: Chromium 4, Firefox 4, WebKit 6, mobile 3 (17 browser jobs; with Checks and Security 19 run at once).
-    # planning#203: a pull request runs only this Chromium job (4 shards); the other 13 run on push and workflow_dispatch.
+    # wall time. planning#222: Chromium 3, Firefox 4, WebKit 5, mobile 3 (15 browser jobs; with Checks 16 run at once),
+    # the fewest that keep the push wall time within 10% of the 17-shard layout (measured in the planning#222 PR).
+    # planning#203: a pull request runs only this Chromium job (3 shards); the other 12 run on push and workflow_dispatch.
     # planning#212: and on a pull request that touches apps/web, e2e, packages, the Playwright config or the dependencies.
     needs: [changes]
     if: ${{ needs.changes.outputs.docs_only != 'true' }}
@@ -110,7 +116,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ["1/4", "2/4", "3/4", "4/4"]
+        shard: ["1/3", "2/3", "3/3"]
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -129,7 +135,8 @@ jobs:
           echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
       - name: Keep downloaded system packages in a cacheable directory
         # Playwright's --with-deps runs apt-get as root; its ~100 MB download from the Ubuntu mirror stalled or crawled
-        # in seven hosted installs (docs/evidence/metro-90.md). apt re-checks every cached package against the signed index.
+        # in seven hosted installs (docs/evidence/metro-90.md). planning#222: a cache hit installs these files from disk
+        # with no mirror; a miss fetches them with apt, which checks each against the signed index before it is saved.
         run: |
           mkdir -p "$HOME/apt-archives/partial"
           echo "Dir::Cache::Archives \"$HOME/apt-archives\";" | sudo tee /etc/apt/apt.conf.d/90-ci-archives > /dev/null
@@ -150,9 +157,11 @@ jobs:
         # failed `apt-get update` with exit code 100 on both attempts of run 49187718372), retries the system dependencies
         # three times with pauses of 10 s and 30 s, then the browser download twice. The step limit covers the worst case
         # (INSTALL_BUDGET_SECONDS, checked by workflow-policy); the last failure fails the step with its own output.
+        # planning#222: on a system package cache hit it installs the cached files once, without `apt-get update`.
         timeout-minutes: 10
         env:
           BROWSERS: chromium
+          APT_CACHE_HIT: ${{ steps.apt-cache.outputs.cache-hit }}
         run: node scripts/ci/install-playwright.ts "$BROWSERS"
       - name: Prepare the system package cache for saving
         run: |
@@ -189,9 +198,9 @@ jobs:
       - name: Run the web-vitals lab spec alone
         # METRO-128: the lab LCP measurement must not share the CPU with other tests, so it is its own Playwright
         # project (`vitals-lab`, one worker) in its own invocation, after the shards' smoke step on this runner. It
-        # runs once per CI run (one shard: the shortest, 1/4) and `!cancelled()` runs it after a failed smoke step.
+        # runs once per CI run (one shard: the shortest, 1/3) and `!cancelled()` runs it after a failed smoke step.
         # Budgets unchanged (LCP 2,500 ms, CLS 0.1), no retries. Its report is under playwright-report/lab.
-        if: ${{ !cancelled() && matrix.shard == '1/4' }}
+        if: ${{ !cancelled() && matrix.shard == '1/3' }}
         run: bun run smoke -- --shuffle --vitals-lab
       - name: Upload Playwright report and traces
         if: ${{ failure() }}
@@ -224,12 +233,11 @@ jobs:
           - { project: firefox, browsers: firefox, shard: "2/4" }
           - { project: firefox, browsers: firefox, shard: "3/4" }
           - { project: firefox, browsers: firefox, shard: "4/4" }
-          - { project: webkit, browsers: webkit, shard: "1/6" }
-          - { project: webkit, browsers: webkit, shard: "2/6" }
-          - { project: webkit, browsers: webkit, shard: "3/6" }
-          - { project: webkit, browsers: webkit, shard: "4/6" }
-          - { project: webkit, browsers: webkit, shard: "5/6" }
-          - { project: webkit, browsers: webkit, shard: "6/6" }
+          - { project: webkit, browsers: webkit, shard: "1/5" }
+          - { project: webkit, browsers: webkit, shard: "2/5" }
+          - { project: webkit, browsers: webkit, shard: "3/5" }
+          - { project: webkit, browsers: webkit, shard: "4/5" }
+          - { project: webkit, browsers: webkit, shard: "5/5" }
           # The Pixel 7 viewport runs in Chromium.
           - { project: mobile-chrome, browsers: chromium, shard: "1/3" }
           - { project: mobile-chrome, browsers: chromium, shard: "2/3" }
@@ -252,7 +260,8 @@ jobs:
           echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
       - name: Keep downloaded system packages in a cacheable directory
         # Playwright's --with-deps runs apt-get as root; its ~100 MB download from the Ubuntu mirror stalled or crawled
-        # in seven hosted installs (docs/evidence/metro-90.md). apt re-checks every cached package against the signed index.
+        # in seven hosted installs (docs/evidence/metro-90.md). planning#222: a cache hit installs these files from disk
+        # with no mirror; a miss fetches them with apt, which checks each against the signed index before it is saved.
         run: |
           mkdir -p "$HOME/apt-archives/partial"
           echo "Dir::Cache::Archives \"$HOME/apt-archives\";" | sudo tee /etc/apt/apt.conf.d/90-ci-archives > /dev/null
@@ -273,9 +282,11 @@ jobs:
         # failed `apt-get update` with exit code 100 on both attempts of run 49187718372), retries the system dependencies
         # three times with pauses of 10 s and 30 s, then the browser download twice. The step limit covers the worst case
         # (INSTALL_BUDGET_SECONDS, checked by workflow-policy); the last failure fails the step with its own output.
+        # planning#222: on a system package cache hit it installs the cached files once, without `apt-get update`.
         timeout-minutes: 10
         env:
           BROWSERS: ${{ matrix.browsers }}
+          APT_CACHE_HIT: ${{ steps.apt-cache.outputs.cache-hit }}
         run: node scripts/ci/install-playwright.ts "$BROWSERS"
       - name: Prepare the system package cache for saving
         run: |
@@ -314,32 +325,10 @@ jobs:
             playwright-report/
             test-results/
           if-no-files-found: warn
-  security:
-    name: Security
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - name: Check out the repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Install pinned tools with mise
-        uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
-        with:
-          version: 2026.10.25
-      - name: Install dependencies
-        run: bun run bootstrap
-      - name: Scan dependencies and the working tree
-        run: bun run scan
-      - name: Scan full Git history for secrets
-        run: bun run scan:history
   quality:
     name: Quality gates
     if: ${{ always() }}
-    needs: [changes, checks, build, smoke, security]
+    needs: [changes, checks, build, smoke]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -368,7 +357,7 @@ jobs:
     # availability cannot block merges.
     if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !endsWith(github.actor, '[bot]') && !endsWith(github.event.pull_request.user.login, '[bot]') && github.event.pull_request.user.type != 'Bot' && github.event.sender.type != 'Bot' && needs.changes.outputs.docs_only != 'true' }}
     # Not `smoke`: a pull request skips it (planning#203), and a skipped need would skip this job.
-    needs: [changes, checks, build, security]
+    needs: [changes, checks, build]
     runs-on: ubuntu-24.04
     # 20 minutes: the mise install retry chain may use 13.5 (3 attempts of 4, pauses of 30 s and 60 s) and at least 6 remain for the rest of the job.
     timeout-minutes: 20

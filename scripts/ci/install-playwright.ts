@@ -11,6 +11,11 @@ import { join } from "node:path";
  * last attempt the exit code of the last attempt is returned and its output is already in the log: no
  * continue-on-error, no skipped browser.
  *
+ * planning#222: on a hit of the system package cache (keyed by runner image, Playwright version and browser set) the
+ * cached `.deb` files are installed with apt from disk, once, with no `apt-get update`, so an Ubuntu mirror outage
+ * cannot fail the step. A hit that does not install fails the step: the cache entry is broken and must be deleted
+ * (`gh cache delete <key>`), not hidden behind a download. Only a miss fetches from the mirror, with the retries above.
+ *
  * The step budget is in this file (`INSTALL_BUDGET_SECONDS`); workflow-policy checks it against the step limit.
  */
 
@@ -19,6 +24,8 @@ export const KILL_AFTER_SECONDS = 5;
 /** Seconds one attempt may run before `timeout` stops it; a stalled apt fetch took 13 to 20 minutes (METRO-90). */
 export const DEPS_ATTEMPT_SECONDS = 100;
 export const BROWSER_ATTEMPT_SECONDS = 75;
+/** The one install from cached packages: local files only, so no network wait; WebKit's set is the largest. */
+export const OFFLINE_ATTEMPT_SECONDS = 90;
 /** Pauses between attempts, so the attempt count is one more: dependencies 3 attempts, browsers 2. */
 export const DEPS_PAUSES = [10, 30] as const;
 export const BROWSER_PAUSES = [5] as const;
@@ -30,12 +37,16 @@ export const PREPARE_SECONDS = 15;
 
 const sum = (values: readonly number[]): number => values.reduce((a, b) => a + b, 0);
 
-/** The longest the whole install can take, every attempt running to its limit. */
-export const INSTALL_BUDGET_SECONDS =
-  PREPARE_SECONDS +
+/** The longest the dependency step can take from the mirror (a cache miss), every attempt running to its limit. */
+export const ONLINE_DEPS_SECONDS =
   (DEPS_PAUSES.length + 1) * (DEPS_ATTEMPT_SECONDS + KILL_AFTER_SECONDS) +
   sum(DEPS_PAUSES) +
-  DEPS_PAUSES.length * RECOVERY_SECONDS +
+  DEPS_PAUSES.length * RECOVERY_SECONDS;
+
+/** The longest the whole install can take: a hit or a miss, whichever is longer, every attempt running to its limit. */
+export const INSTALL_BUDGET_SECONDS =
+  PREPARE_SECONDS +
+  Math.max(ONLINE_DEPS_SECONDS, OFFLINE_ATTEMPT_SECONDS + KILL_AFTER_SECONDS) +
   (BROWSER_PAUSES.length + 1) * (BROWSER_ATTEMPT_SECONDS + KILL_AFTER_SECONDS) +
   sum(BROWSER_PAUSES);
 
@@ -83,8 +94,15 @@ function limited(seconds: number, argv: readonly string[]): string[] {
   return ["timeout", `--kill-after=${String(KILL_AFTER_SECONDS)}s`, `${String(seconds)}s`, ...argv];
 }
 
-/** Installs the OS dependencies, then the browser binaries, of one browser set. Returns the exit code. */
-export function installPlaywright(deps: Deps, browsers: string): number {
+/**
+ * Installs the OS dependencies, then the browser binaries, of one browser set. Returns the exit code. `cached` is the
+ * list of `.deb` files from a system package cache hit, or undefined on a miss.
+ */
+export function installPlaywright(
+  deps: Deps,
+  browsers: string,
+  cached?: readonly string[],
+): number {
   if (!(BROWSER_SETS as readonly string[]).includes(browsers))
     throw new Error(
       `Unknown browser set "${browsers}"; expected one of ${BROWSER_SETS.join(", ")}`,
@@ -92,13 +110,16 @@ export function installPlaywright(deps: Deps, browsers: string): number {
   const prepared = deps.prepare();
   if (prepared !== 0) return prepared;
   const playwright = ["bun", "run", "playwright"];
-  const system = withRetries(
-    deps,
-    "Playwright system dependencies",
-    limited(DEPS_ATTEMPT_SECONDS, [...playwright, "install-deps", browsers]),
-    DEPS_PAUSES,
-    deps.recover,
-  );
+  const system =
+    cached === undefined
+      ? withRetries(
+          deps,
+          "Playwright system dependencies",
+          limited(DEPS_ATTEMPT_SECONDS, [...playwright, "install-deps", browsers]),
+          DEPS_PAUSES,
+          deps.recover,
+        )
+      : installCached(deps, cached);
   if (system !== 0) return system;
   return withRetries(
     deps,
@@ -106,6 +127,41 @@ export function installPlaywright(deps: Deps, browsers: string): number {
     limited(BROWSER_ATTEMPT_SECONDS, [...playwright, "install", browsers]),
     BROWSER_PAUSES,
   );
+}
+
+function installCached(deps: Pick<Deps, "run" | "log">, cached: readonly string[]): number {
+  // An empty hit: the miss that saved it downloaded nothing, because the image already had every package.
+  if (cached.length === 0) {
+    deps.log("System package cache hit with no packages: the runner image has them all");
+    return 0;
+  }
+  deps.log(`Installing ${String(cached.length)} cached system packages without the mirror`);
+  const status = deps.run(
+    limited(OFFLINE_ATTEMPT_SECONDS, [
+      "sudo",
+      "apt-get",
+      "install",
+      "-y",
+      "--no-install-recommends",
+      ...cached,
+    ]),
+  );
+  if (status !== 0)
+    deps.log(
+      `::error::Installing the cached system packages failed with exit code ${String(status)}; delete the system package cache entry of this key and rerun`,
+    );
+  return status;
+}
+
+/** The apt archive directory under `$HOME`: quality.yml points `Dir::Cache::Archives` at it and caches it. */
+export const APT_ARCHIVES = "apt-archives";
+
+/** The `.deb` files in a restored apt archive directory, sorted, as absolute paths apt reads as local files. */
+export function cachedDebs(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".deb"))
+    .map((entry) => join(dir, entry.name))
+    .toSorted();
 }
 
 const MICROSOFT_HOST = "packages.microsoft.com";
@@ -178,7 +234,8 @@ export interface Host {
 
 /**
  * The command line: one argument, the browser set. Refuses (exit code 2, before any command runs) outside a
- * GitHub Actions Linux runner, because it calls sudo; also 2 for a bad command line.
+ * GitHub Actions Linux runner, because it calls sudo; also 2 for a bad command line. `APT_CACHE_HIT=true` (the
+ * restore step's `cache-hit` output) installs the `.deb` files of `$HOME/apt-archives` instead of fetching them.
  */
 export function main(
   args: readonly string[],
@@ -194,7 +251,15 @@ export function main(
     console.error("usage: node scripts/ci/install-playwright.ts <chromium|firefox|webkit>");
     return 2;
   }
-  return installPlaywright(deps, browsers);
+  if (host.env["APT_CACHE_HIT"] !== "true") return installPlaywright(deps, browsers);
+  const home = host.env["HOME"];
+  if (home === undefined || home === "") {
+    console.error(
+      "APT_CACHE_HIT is true but HOME is not set, so the apt archive directory is unknown",
+    );
+    return 2;
+  }
+  return installPlaywright(deps, browsers, cachedDebs(join(home, APT_ARCHIVES)));
 }
 
 const SOURCES_DIR = "/etc/apt/sources.list.d";

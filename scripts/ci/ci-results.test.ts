@@ -6,7 +6,6 @@ const passing = {
   checks: { result: "success" },
   build: { result: "success" },
   smoke: { result: "success" },
-  security: { result: "success" },
 };
 test("aggregate accepts all required successes", () =>
   expect(requiredJobsSucceeded(passing)).toBe(true));
@@ -83,7 +82,7 @@ for (const event of ["pull_request", "push", "workflow_dispatch"]) {
       expect(requiredJobsSucceeded({ ...passing, smoke: { result } }, event)).toBe(false));
   }
   test(`planning#203 only smoke may be skipped for the browser tier on ${event}`, () => {
-    for (const job of ["changes", "checks", "build", "security"])
+    for (const job of ["changes", "checks", "build"])
       expect(requiredJobsSucceeded({ ...passing, [job]: { result: "skipped" } }, event)).toBe(
         false,
       );
@@ -147,10 +146,8 @@ test("planning#212 a skipped smoke passes only for web=false on a pull request",
   for (const event of ["push", "workflow_dispatch", "schedule", "", undefined])
     expect(requiredJobsSucceeded(skipped, event), String(event)).toBe(false);
 });
-for (const job of ["checks", "security"]) {
-  test(`METRO-62 a skipped ${job} fails even on a docs-only change`, () =>
-    expect(requiredJobsSucceeded({ ...docsOnly, [job]: { result: "skipped" } })).toBe(false));
-}
+test("METRO-62 a skipped checks fails even on a docs-only change", () =>
+  expect(requiredJobsSucceeded({ ...docsOnly, checks: { result: "skipped" } })).toBe(false));
 test("METRO-62 a docs-only claim cannot excuse a skipped build when changes did not succeed", () => {
   for (const result of ["failure", "cancelled", "skipped"])
     expect(
