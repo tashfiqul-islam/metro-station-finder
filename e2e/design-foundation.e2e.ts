@@ -361,13 +361,18 @@ test.describe("user preferences", () => {
       else await expect(home.locator(".brand__name-b")).toBeHidden();
       // The brand is the one Home link. Since planning#193 the section nav is drawn (two tabs), and its Nearby tab
       // is the only other link to "/": a section link, not a Home link (the one-route state is unit-tested in
-      // AppRoutes.tabs.test.tsx).
-      const toRoot = await page.evaluate(() =>
-        [...document.querySelectorAll("a[href='/']")].map((link) =>
-          link.closest("nav") === null ? "outside nav" : (link.textContent ?? "").trim(),
-        ),
-      );
-      expect(toRoot.toSorted()).toEqual(["Nearby", "outside nav"]);
+      // AppRoutes.tabs.test.tsx). planning#229: the nav renders after the lazy route table loads, so the read retries.
+      await expect
+        .poll(async () =>
+          (
+            await page.evaluate(() =>
+              [...document.querySelectorAll("a[href='/']")].map((link) =>
+                link.closest("nav") === null ? "outside nav" : (link.textContent ?? "").trim(),
+              ),
+            )
+          ).toSorted(),
+        )
+        .toEqual(["Nearby", "outside nav"]);
     });
   }
 
