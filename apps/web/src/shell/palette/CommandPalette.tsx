@@ -281,20 +281,30 @@ export default function CommandPalette({
           hidden={rows.length === 0}
         >
           {results.actions.length === 0 ? null : (
-            <fieldset className="palette__set" aria-labelledby={`${base}-actions`}>
+            <div
+              className="palette__set"
+              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a fieldset breaks option ownership: Chromium exposes its options as generic (planning#242)
+              role="group"
+              aria-labelledby={`${base}-actions`}
+            >
               <p className="palette__group" id={`${base}-actions`}>
                 {paletteCopy.actionsGroup}
               </p>
               {rows.slice(0, stationStart).map((row, index) => option(row, index))}
-            </fieldset>
+            </div>
           )}
           {results.stations.length === 0 ? null : (
-            <fieldset className="palette__set" aria-labelledby={`${base}-stations`}>
+            <div
+              className="palette__set"
+              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a fieldset breaks option ownership: Chromium exposes its options as generic (planning#242)
+              role="group"
+              aria-labelledby={`${base}-stations`}
+            >
               <p className="palette__group" id={`${base}-stations`}>
                 {paletteCopy.stationsGroup}
               </p>
               {rows.slice(stationStart).map((row, index) => option(row, stationStart + index))}
-            </fieldset>
+            </div>
           )}
         </div>
         {/* Always mounted, so "No results" is announced when the text stops matching. */}

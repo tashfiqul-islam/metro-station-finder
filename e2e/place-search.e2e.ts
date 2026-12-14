@@ -1,5 +1,6 @@
 import type { Locator, Page, Request } from "@playwright/test";
 
+import { chromiumOptionTree, optionContexts } from "./ax-tree";
 import { axeBuilder, expect, test } from "./fixtures";
 import {
   expectNoCoordinateInApi,
@@ -284,8 +285,8 @@ test.describe("the list and the keys (METRO-163)", () => {
     await expect(stations.first()).toContainText("Stop 5 of 16");
     // The order in the page: the Stations group, then the Places group, then its attribution.
     const order = await listbox(page).evaluate((list) =>
-      [...list.querySelectorAll("fieldset, .search__attr")].map((node) =>
-        node.tagName === "FIELDSET" ? "group" : node.className,
+      [...list.querySelectorAll("[role=group], .search__attr")].map((node) =>
+        node.getAttribute("role") === "group" ? "group" : node.className,
       ),
     );
     expect(order).toEqual(["group", "group", "search__attr"]);
@@ -304,6 +305,27 @@ test.describe("the list and the keys (METRO-163)", () => {
     }));
     expect(facts).toEqual({ role: null, focusable: false, inOption: false, last: true });
     await expect(page.getByRole("option")).toHaveCount(4);
+  });
+
+  // planning#242: see e2e/ax-tree.ts. Chromium's computed tree on chromium and mobile-chrome; the option's
+  // required context on every project.
+  test("planning#242 AC2 the computed accessibility tree lists every suggestion as an option of its named group", async ({
+    page,
+    browserName,
+  }) => {
+    await open(page);
+    await placeSearch(page).fill("mir");
+    await expect(placeOptions(page)).toHaveCount(2);
+    await expect(stationOptions(page)).toHaveCount(2);
+    if (browserName === "chromium") {
+      expect(await chromiumOptionTree(page), "options in Chromium's computed tree").toEqual([
+        ["group", "stations", "listbox"],
+        ["group", "stations", "listbox"],
+        ["group", "places", "listbox"],
+        ["group", "places", "listbox"],
+      ]);
+    }
+    expect(await optionContexts(listbox(page))).toEqual(["group", "group", "group", "group"]);
   });
 
   test("METRO-163 AC3 at most five stations", async ({ page }) => {

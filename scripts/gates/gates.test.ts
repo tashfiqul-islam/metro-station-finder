@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 
 import { cleanGitEnv } from "../lib/git-env";
 import { isRecord } from "../lib/guards";
+import { CUT_BYTES_FIRST, FIRST_VISIT_JS_BUDGET } from "./bundle-budget";
 
 // Outside the repository: editors and their extensions scan the workspace and hold handles on new
 // folders, so removing them fails with EBUSY on Windows (planning#228).
@@ -106,9 +107,10 @@ test("bundle gate CLI accepts artifacts within budget and rejects a first visit 
     const ok = runBundle(root);
     expect(ok.stdout.toString()).toContain("small.js: 16 raw;");
     expect(ok.exitCode).toBe(0);
-    await writeFile(join(root, "small.js"), "x".repeat(250_001));
+    await writeFile(join(root, "small.js"), "x".repeat(FIRST_VISIT_JS_BUDGET.raw + 1));
     const over = runBundle(root);
     expect(over.stderr.toString()).toContain("Bundle budget exceeded for the first visit");
+    expect(over.stderr.toString()).toContain(CUT_BYTES_FIRST);
     expect(over.exitCode).not.toBe(0);
   }));
 

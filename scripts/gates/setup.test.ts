@@ -3,8 +3,13 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { isRecord } from "../lib/guards";
-import { MISE_CEILING_FIX, miseConfigProblem } from "./mise-config";
-import { emptyMiseConfig, setupMain, type Deps, type RunResult } from "./setup";
+import {
+  emptyMiseConfig,
+  MISE_CEILING_FIX,
+  MISE_GLOBAL_FIX,
+  miseConfigProblem,
+} from "./mise-config";
+import { setupMain, type Deps, type RunResult } from "./setup";
 
 type Call = {
   argv: readonly string[];
@@ -22,6 +27,7 @@ function harness(results: readonly RunResult[] = []) {
       return results[calls.length - 1] ?? { status: 0 };
     },
     emptyMiseConfig: () => "/scratch/empty.toml",
+    miseProblem: () => {},
     log: (line) => out.push(line),
     error: (line) => errors.push(line),
   };
@@ -104,7 +110,7 @@ test("planning#210 the real runner and console report a program that does not ex
   try {
     const real = setupMain(
       { PATH: "" },
-      { emptyMiseConfig: () => "/scratch/empty.toml" },
+      { emptyMiseConfig: () => "/scratch/empty.toml", miseProblem: () => {} },
       process.cwd(),
     );
     expect(real).toBe(127);
@@ -183,6 +189,35 @@ test("planning#232 setup's environment ignores a parent-folder mise config, and 
     });
     expect(plainGlobal).toContain(`jq (${otherGlobal})`);
     expect(plainGlobal).not.toContain(MISE_CEILING_FIX);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+// Real mise with a fake config in a temporary directory. A system config survives setup's emptied global config and
+// ceiling, so `mise install --locked` would fail on it: setup must stop before step 1 with the fix instead.
+test("planning#239 setup fails with the fix before step 1 when a mise config it does not replace adds a tool", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "metro-setup-mise-"));
+  try {
+    const system = join(dir, "system.toml");
+    const empty = join(dir, "empty.toml");
+    await writeFile(system, '[tools]\njq = "latest"\n');
+    await writeFile(empty, "");
+    const { calls, errors, overrides } = harness();
+    const env = {
+      ...process.env,
+      MISE_SYSTEM_CONFIG_FILE: system,
+      MISE_CONFIG_DIR: join(dir, "config"),
+    };
+    const code = setupMain(
+      env,
+      { ...overrides, emptyMiseConfig: () => empty, miseProblem: miseConfigProblem },
+      resolve("."),
+    );
+    expect(code).toBe(1);
+    expect(calls).toHaveLength(0);
+    expect(errors.join("\n")).toContain(`jq (${system})`);
+    expect(errors.join("\n")).toContain(MISE_GLOBAL_FIX);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
