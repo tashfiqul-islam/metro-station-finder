@@ -1,7 +1,5 @@
 /* neighbour.css: Neighbour strip. Colours only via var(--…). Breakpoint 768px. */
 
-@import "../fonts-mono.css";
-
 .nb {
   display: flex;
   flex-direction: column;

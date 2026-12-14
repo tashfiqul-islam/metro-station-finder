@@ -7,6 +7,7 @@ import { Link } from "../../navigation";
 import { stationCopy } from "./copy";
 import { stationHref } from "./href";
 
+import "../../styles/fonts-mono.css";
 import "../../styles/components/neighbour.css";
 
 /** A neighbouring stop: a link to its own Station detail. */

@@ -1,7 +1,5 @@
 /* fare-map.css: Fare map: 16 x 16 cells banded by fare. Colours only via var(--…). Breakpoint 768px. */
 
-@import "../fonts-mono.css";
-
 .fare-map {
   display: flex;
   flex-direction: column;

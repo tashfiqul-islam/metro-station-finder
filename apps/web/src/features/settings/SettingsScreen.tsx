@@ -16,6 +16,7 @@ import { copy } from "../nearest-station/copy";
 import { formatIsoDate } from "../nearest-station/format";
 import { settingsCopy } from "./copy";
 
+import "../../styles/fonts-mono.css";
 import "../../styles/components/typography.css";
 import "../../styles/components/fields.css";
 import "../../styles/components/line.css";

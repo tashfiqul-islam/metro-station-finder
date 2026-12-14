@@ -13,6 +13,7 @@ import { lineCopy } from "./copy";
 import { lineStops } from "./stops";
 import type { Direction } from "./stops";
 
+import "../../styles/fonts-mono.css";
 import "../../styles/components/typography.css";
 import "../../styles/components/result.css";
 import "../../styles/components/line.css";
