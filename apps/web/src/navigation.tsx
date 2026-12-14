@@ -59,8 +59,7 @@ export function useNavigations(): number {
 }
 
 /** A pathname without its trailing slashes (the root stays `/`), as the route table writes paths. */
-export const routePath = (path: string): string =>
-  path.length > 1 ? path.replace(/\/+$/u, "") : path;
+const routePath = (path: string): string => (path.length > 1 ? path.replace(/\/+$/u, "") : path);
 
 /** The route that owns `path` (a trailing slash does not matter), or the first route when none does. */
 export function matchRoute<T extends { readonly path: string }>(

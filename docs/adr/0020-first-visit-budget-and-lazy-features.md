@@ -68,19 +68,19 @@ Context (Repo-verified, `bun run build` and `bun run bundle:check` at 4ba8298): 
 - One per-screen limit replaces the per-screen buckets: a screen is any manifest key one folder under `src/features/` (`^src/features/[\w-]+/[A-Za-z][\w-]*\.tsx?$`), named `<folder>/<module>` in the report; it counts its full static closure as before plus the route table's closure, which loads before any screen. The limit is the largest screen, Nearby, 82,347 raw / 27,575 gzip with the route table, plus 30 percent, rounded up to the next hundred: 107,100 / 35,900. A new screen needs no budget edit while it fits that limit and the total lazy ceiling (unchanged, 196,500 / 65,200); raising the ceiling is an owner decision of its own. The first-visit JS and CSS limits, the deferred shell and map layer limits and fail-closed classification are unchanged; a lazy chunk no screen, route table or shell root reaches still fails with one fixed message.
 - The e2e stylesheet checks are rules, not counts (`e2e/stylesheets.ts`): every stylesheet is a first-party linked file under `/assets/`, none is loaded twice, the stylesheets the HTML links are exactly the entry's first-visit CSS, each shown screen's stylesheets are loaded and none that only screens not shown need. `e2e/stylesheet-rules.e2e.ts` plants a duplicate and another screen's stylesheet and expects each to fail.
 
-Measured on this branch (`bun run build`, then `bun run bundle:check`):
+Measured on this branch merged with `feature/metro-rebuild` at c448614 (`bun run build`, then `bun run bundle:check`):
 
 | Bucket           | Before (4ba8298) | After                            | Limit            |
 | ---------------- | ---------------- | -------------------------------- | ---------------- |
-| First-visit JS   | 249,911 / 79,433 | 247,779 / 78,605                 | 250,000 / 80,000 |
-| Entry chunk      | 249,316 / 79,084 | 247,184 / 78,256                 | (in the above)   |
+| First-visit JS   | 249,911 / 79,433 | 247,765 / 78,607                 | 250,000 / 80,000 |
+| Entry chunk      | 249,316 / 79,084 | 247,170 / 78,258                 | (in the above)   |
 | Nearby (closure) | 79,061 / 26,068  | 82,347 / 27,575 (route table in) | 107,100 / 35,900 |
-| Deferred shell   | 31,270 / 13,616  | 31,467 / 13,778                  | 32,000 / 14,000  |
+| Deferred shell   | 31,270 / 13,616  | 31,467 / 13,782                  | 32,000 / 14,000  |
 | Total lazy       | 174,452 / 61,686 | 177,772 / 63,220                 | 196,500 / 65,200 |
 
 Consequences:
 
-- Easier: a screen adds one `defineRoute` entry (ADR-0028 unchanged) and nothing to the entry, the budget file or the e2e stylesheet checks. First-visit JS headroom is 2,221 raw / 1,395 gzip.
+- Easier: a screen adds one `defineRoute` entry (ADR-0028 unchanged) and nothing to the entry, the budget file or the e2e stylesheet checks. First-visit JS headroom is 2,235 raw / 1,393 gzip.
 - Harder: the first screen now waits for the route table chunk (3,060 raw) before its own chunk is requested. The table is requested on the first render, beside the shell's own work, so the delay is at most one round trip and less where React's first render takes longer; it was not measured on a real network (Unverified). The web-vitals lab spec still passes. Until the table has loaded, an in-app link is an ordinary link (a page load), the section nav is not drawn yet (its room is) and a deep link's document title is set when the table arrives.
 - The per-screen limit is looser than the old per-screen buckets for every screen but Nearby's raw, and looser than Nearby's gzip limit (30,000 before); the total lazy ceiling, at 97.0 percent of its gzip, is the bound that now matters, and the next screen of any size will need an owner decision on it.
 - The core station-id check moved with the route table into a 195-byte shared chunk that the deferred shell also counts: the deferred shell is at 98.3 percent raw / 98.4 percent gzip.
