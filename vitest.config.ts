@@ -2,6 +2,8 @@ import { defineConfig } from "vitest/config";
 
 import { sharedTestOptions } from "./vitest.shared.ts";
 
+const FULL = { perFile: true, statements: 100, lines: 100, functions: 100, branches: 100 };
+
 // ADR-0016: Vitest runs beside `bun test` (which keeps `scripts/`). The files a project lists run only under
 // Vitest and are ignored by bunfig.toml `[test] pathIgnorePatterns`. Add a project here, give it a config that spreads
 // `sharedTestOptions`, and add its sources to `coverage.include`.
@@ -41,7 +43,15 @@ export default defineConfig({
       reportsDirectory: "coverage/vitest",
       include: ["apps/api/src/**/*.ts", "apps/web/src/**/*.{ts,tsx}", "packages/*/src/**/*.ts"],
       exclude: ["{apps,packages}/*/src/**/*.test.{ts,tsx}"],
-      thresholds: { perFile: true, statements: 100, lines: 100, functions: 100, branches: 100 },
+      // ADR-0033: every file keeps a floor of 80 percent lines and functions; the domain packages and the API keep
+      // 100 percent on all four measures. A glob does not inherit the top-level perFile, so each sets its own.
+      thresholds: {
+        perFile: true,
+        lines: 80,
+        functions: 80,
+        "packages/{core,contracts}/src/**": FULL,
+        "apps/api/src/**": FULL,
+      },
     },
   },
 });

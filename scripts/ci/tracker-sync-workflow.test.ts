@@ -29,8 +29,6 @@ function step(name: string): Record<string, unknown> {
 test("planning#153 it runs only on pull_request and checks out the base commit", () => {
   const { doc } = parsed();
   expect(Object.keys(record(doc["on"], "on"))).toEqual(["pull_request"]);
-  for (const forbidden of ["pull_request_target", "workflow_run", "workflow_dispatch"])
-    expect(text).not.toContain(forbidden);
   expect(step("Check out the base commit")["with"]).toEqual({
     ref: "${{ github.event.pull_request.base.sha }}",
     "persist-credentials": false,

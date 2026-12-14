@@ -18,4 +18,4 @@ Read when: you need the rebuild, cutover or legacy-baseline facts that hold only
 
 ## Read more
 
-- [ADR-0008](../adr/0008-default-branch-switch.md), [cutover runbook](cutover-runbook.md), [development notes](../development.md#release-time-branch-transition), [METRO-11 evidence](../evidence/metro-11.md).
+- [ADR-0008](../adr/0008-default-branch-switch.md), [cutover runbook](cutover-runbook.md), [development notes](../development.md#release-time-branch-transition), [METRO-11 evidence](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-11.md).

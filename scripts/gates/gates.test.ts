@@ -129,16 +129,33 @@ const SCREEN_KEY = "src/features/nearby/Nearby.tsx";
  * A Vite manifest naming `entry` as the index.html entry and every `lazy` entry (manifest key to file) as a
  * dynamic import. METRO-116: a lazy chunk needs a class, so the keys are real ones.
  */
-async function writeManifest(root: string, entry: string, lazy: Record<string, string> = {}) {
+/**
+ * A manifest with an entry and lazy chunks. As in the app, a route table loads every `src/features/` chunk except
+ * `unrouted`: those are the screens (planning#207).
+ */
+async function writeManifest(
+  root: string,
+  entry: string,
+  lazy: Record<string, string> = {},
+  unrouted: readonly string[] = [],
+) {
   await mkdir(join(root, ".vite"), { recursive: true });
   const chunks = Object.fromEntries(
     Object.entries(lazy).map(([key, file]) => [key, { file, isDynamicEntry: true }]),
   );
+  const screens = Object.keys(lazy).filter(
+    (key) => key.startsWith("src/features/") && !unrouted.includes(key),
+  );
+  const table =
+    screens.length === 0
+      ? {}
+      : { "src/routes.tsx": { file: "routes.js", isDynamicEntry: true, dynamicImports: screens } };
   await writeFile(
     join(root, ".vite", "manifest.json"),
     JSON.stringify({
       "index.html": { file: entry, isEntry: true, dynamicImports: Object.keys(lazy) },
       ...chunks,
+      ...table,
     }),
   );
 }
@@ -180,11 +197,11 @@ test("bundle gate accepts artifacts within budget and prints every total", () =>
 test("bundle gate: a lazy screen exactly at its raw limit leaves the first visit unchanged and passes", () =>
   fixture(async (root) => {
     await writeFile(join(root, "entry.js"), "x".repeat(1000));
-    await writeFile(join(root, "lazy.js"), "y".repeat(120_000));
+    await writeFile(join(root, "lazy.js"), "y".repeat(108_900));
     await writeManifest(root, "entry.js", { [SCREEN_KEY]: "lazy.js" });
     const result = runBundle(root);
-    expect(result.stdout.toString()).toContain("lazy.js: 120000 raw;");
-    expect(result.stdout.toString()).toContain("; lazy (nearby)");
+    expect(result.stdout.toString()).toContain("lazy.js: 108900 raw;");
+    expect(result.stdout.toString()).toContain("; lazy (nearby/Nearby)");
     expect(result.stdout.toString()).toContain("First-visit JS: 1000 bytes raw;");
     expect(result.stderr.toString()).toBe("");
     expect(result.exitCode).toBe(0);
@@ -193,7 +210,7 @@ test("bundle gate: a lazy screen exactly at its raw limit leaves the first visit
 test("bundle gate: a lazy screen one byte over its raw limit fails on the screen limit, though it gzips small", () =>
   fixture(async (root) => {
     await writeFile(join(root, "entry.js"), "x".repeat(1000));
-    await writeFile(join(root, "lazy.js"), "y".repeat(120_001));
+    await writeFile(join(root, "lazy.js"), "y".repeat(108_901));
     await writeManifest(root, "entry.js", { [SCREEN_KEY]: "lazy.js" });
     const result = runBundle(root);
     expect(result.stderr.toString()).toContain("Lazy screen limit exceeded for nearby");
@@ -204,8 +221,8 @@ test("bundle gate: a lazy screen one byte over its raw limit fails on the screen
 test("bundle gate: a lazy screen over its gzip limit fails on the screen limit alone", () =>
   fixture(async (root) => {
     await writeFile(join(root, "entry.js"), "x".repeat(1000));
-    // Incompressible bytes: the screen's gzip exceeds its 30,000 limit.
-    await writeFile(join(root, "lazy.js"), randomBytes(31_000));
+    // Incompressible bytes: the screen's gzip exceeds the 36,700 per-screen limit (planning#207).
+    await writeFile(join(root, "lazy.js"), randomBytes(37_500));
     await writeManifest(root, "entry.js", { [SCREEN_KEY]: "lazy.js" });
     const result = runBundle(root);
     expect(result.stderr.toString()).toContain("Lazy screen limit exceeded for nearby");
@@ -228,13 +245,13 @@ test("bundle gate: a deferred shell chunk over its limit fails on that limit alo
 test("bundle gate: lazy buckets each within their limits but one byte over the total lazy ceiling fail on the ceiling alone", () =>
   fixture(async (root) => {
     await writeFile(join(root, "entry.js"), "x".repeat(1000));
-    // 119,000 + 28,000 + 12,701 + 21,700 + 15,100 = 196,501 raw: Nearby, Settings, the deferred shell, Route and fare
+    // 107,000 + 28,000 + 20,901 + 21,700 + 27,100 = 204,701 raw: Nearby, Settings, the deferred shell, Route and fare
     // and Station detail are each under their own limit.
-    await writeFile(join(root, "lazy.js"), "y".repeat(119_000));
+    await writeFile(join(root, "lazy.js"), "y".repeat(107_000));
     await writeFile(join(root, "settings.js"), "s".repeat(28_000));
-    await writeFile(join(root, "reveal.js"), "z".repeat(12_701));
+    await writeFile(join(root, "reveal.js"), "z".repeat(20_901));
     await writeFile(join(root, "fare.js"), "w".repeat(21_700));
-    await writeFile(join(root, "station.js"), "v".repeat(15_100));
+    await writeFile(join(root, "station.js"), "v".repeat(27_100));
     await writeManifest(root, "entry.js", {
       [SCREEN_KEY]: "lazy.js",
       "src/features/settings/SettingsScreen.tsx": "settings.js",
@@ -244,7 +261,7 @@ test("bundle gate: lazy buckets each within their limits but one byte over the t
     });
     const result = runBundle(root);
     expect(result.stderr.toString().trim()).toBe(
-      "Total lazy ceiling exceeded: 196500 raw / 65200 gzip bytes",
+      "Total lazy ceiling exceeded: 204700 raw / 68300 gzip bytes",
     );
     expect(result.exitCode).not.toBe(0);
   }));
@@ -252,13 +269,13 @@ test("bundle gate: lazy buckets each within their limits but one byte over the t
 test("bundle gate: a map layer chunk over its limit fails on that limit alone (planning#177)", () =>
   fixture(async (root) => {
     await writeFile(join(root, "entry.js"), "x".repeat(1000));
-    await writeFile(join(root, "layer.js"), "m".repeat(32_601));
+    await writeFile(join(root, "layer.js"), "m".repeat(32_501));
     await writeManifest(root, "entry.js", { "src/shell/map/MapLayer.tsx": "layer.js" });
     const result = runBundle(root);
-    expect(result.stdout.toString()).toContain("layer.js: 32601 raw;");
+    expect(result.stdout.toString()).toContain("layer.js: 32501 raw;");
     expect(result.stdout.toString()).toContain("; lazy (map-layer)");
     expect(result.stderr.toString().trim()).toBe(
-      "Map layer limit exceeded: 32600 raw / 12100 gzip bytes",
+      "Map layer limit exceeded: 32500 raw / 12100 gzip bytes",
     );
     expect(result.exitCode).not.toBe(0);
   }));
@@ -267,10 +284,12 @@ test("bundle gate fails closed on a lazy chunk with no class, however small", ()
   fixture(async (root) => {
     await writeFile(join(root, "entry.js"), "x".repeat(1000));
     await writeFile(join(root, "route.js"), "y");
-    await writeManifest(root, "entry.js", { "src/features/route/Route.tsx": "route.js" });
+    // A feature chunk the route table does not load is no screen (planning#207).
+    const key = "src/features/route/Route.tsx";
+    await writeManifest(root, "entry.js", { [key]: "route.js" }, [key]);
     const result = runBundle(root);
     expect(result.stderr.toString()).toContain("Unclassified lazy chunk");
-    expect(result.stderr.toString()).toContain("src/features/route/Route.tsx");
+    expect(result.stderr.toString()).toContain(key);
     expect(result.exitCode).not.toBe(0);
   }));
 

@@ -60,6 +60,55 @@ We will apply the existing limits, 250,000 raw and 80,000 gzip, to the first-vis
 
 - Station detail adds a `station` bucket (43,100 raw / 16,400 gzip, its measured 33,134 / 12,572 plus 30 percent) and raises the total lazy ceiling (ADR-0029) by its measured growth (159,620 / 54,847 at 61b3532 to 174,676 / 61,805), rounded up to the next hundred, from 181,400 / 58,200 to 196,500 / 65,200 (`scripts/gates/bundle-budget.ts`); no first-visit limit moves.
 
+## Amendment 2026-12-14 (planning#207)
+
+Context (Repo-verified, `bun run build` and `bun run bundle:check` at 4ba8298): first-visit JS was 249,911 raw / 79,433 gzip of 250,000 / 80,000. Each route cost the entry chunk about 500 raw bytes (the Station detail route alone 513: its `defineRoute` entry and its screen's names and indices in Vite's preload map), the section-nav labels and icons 588, and the JS names in the preload map 743. Each new screen also edited the bucket list here and two e2e stylesheet counts.
+
+Decision:
+
+- The route table is a lazy chunk. Only `AppRoutes` imports `routes.tsx`, and only as `import("./routes")` (and types). That chunk carries the routes, their titles, tabs, icons and screen loaders, with Vite's preload list of each screen. It also carries the code that draws a screen (`route-screens.tsx`: the arrival focus, the kept screens, each route's lazy boundary). `matchRoute` moved to `navigation.tsx`.
+- The table adds no serial network step. `scripts/build/route-table-preload.ts` links the table chunk and its static imports as `<link rel="modulepreload">` in the built `index.html`: a few HTML bytes, no entry JS. `main.tsx` starts the import at module evaluation (`startRouteTable`), and when the table is in, it starts the current path's screen import before React renders the route. The table goes into `AppRoutes` state without a Suspense boundary of its own. A first version used one, and React's reveal throttle held the first screen's request back by about 300 ms.
+- First paint is unchanged: the shell, with room for the section nav, and the pending box. While the table loads the box is silent; the screen's pending status that replaces it speaks, as before, so a first load announces "Loading" once. If the table chunk cannot be fetched, the fixed failure region with Reload shows, as for a screen. Accepted by the CTO: a brand-link click before the table loads is a page load, and a deep link keeps the page's own title until the table arrives.
+- The table chunk and its static imports are first-visit downloads: the HTML preloads them. They get a bucket of their own, `first-visit preload` (`FIRST_VISIT_PRELOAD_LIMIT`). It counts every file `index.html` links as `modulepreload` beyond the first-visit set. The limit is the measured 4,712 raw / 2,259 gzip plus 30 percent: 6,200 / 3,000. A preloaded file the build lacks fails closed. These bytes are not folded into the 250,000 first-visit JS limit. They also count in every screen's bucket, as the table loads before any screen.
+- Budget: one per-screen limit replaces the per-screen buckets, as the CTO ruled.
+  - A screen is a chunk the route table (`src/routes.tsx`) lists in its manifest `dynamicImports`. Any other lazy chunk that no screen, route table or deferred shell root reaches fails closed, a lazy part of a feature included.
+  - Each screen counts its full static closure, as before, plus the route table's closure.
+  - The limit is the largest screen, Nearby, at 83,743 raw / 28,172 gzip with the table, plus 30 percent, rounded up to the next hundred: 108,900 / 36,700.
+  - A new screen adds no line of its own. It raises only the total lazy ceiling, by its measured need: a one-number change, with the owner's approval.
+  - The first-visit JS and CSS limits, the deferred shell and map layer limits and the total lazy ceiling (196,500 / 65,200) are unchanged.
+- `bun run route-cost` (`scripts/gates/route-cost.ts`, in the CI build job) builds the client twice from the app's Vite config, with and without a fixture route (a tab with a typed query). It enforces the CTO's two limits. The route must add under 100 raw bytes to the first-visit files (the entry and its static closure): 146 at 4ba8298, 0 now. It must add under 200 raw bytes to those files plus the first-visit preload: 143 now, all of it the route's own entry in the preloaded table. The preload bucket also bounds that growth over many routes.
+- The e2e stylesheet checks are rules, not counts (`e2e/stylesheets.ts`). Loaded means present in `document.styleSheets`. The rules:
+  - every stylesheet is a first-party linked file under `/assets/`, and every linked one has loaded;
+  - none is loaded twice;
+  - the HTML links exactly the entry's first-visit CSS, and it has loaded;
+  - each shown screen's stylesheets have loaded, and none that only screens not shown need has.
+
+  `e2e/stylesheet-rules.e2e.ts` plants a duplicate, another screen's stylesheet and a 404 stylesheet, and expects each to fail. `e2e/route-table-preload.e2e.ts` fails if the table chunk is requested after `domInteractive`, that is, by the entry instead of the HTML.
+
+Measured on this branch merged with `feature/metro-rebuild` at c448614 (`bun run build`, then `bun run bundle:check`):
+
+| Bucket              | Before (4ba8298) | After                            | Limit            |
+| ------------------- | ---------------- | -------------------------------- | ---------------- |
+| First-visit JS      | 249,911 / 79,433 | 247,116 / 78,501                 | 250,000 / 80,000 |
+| Entry chunk         | 249,316 / 79,084 | 246,521 / 78,152                 | (in the above)   |
+| Nearby (closure)    | 79,061 / 26,068  | 83,743 / 28,172 (route table in) | 108,900 / 36,700 |
+| Deferred shell      | 31,270 / 13,616  | 31,467 / 13,779                  | 32,000 / 14,000  |
+| Total lazy          | 174,452 / 61,686 | 179,158 / 63,696                 | 196,500 / 65,200 |
+| First-visit preload | none             | 4,712 / 2,259 (table + station)  | 6,200 / 3,000    |
+
+Lab LCP (`vitals-lab`, chromium, the same machine, 10 runs each). Base c448614: median 426 ms in one run and 416 ms in a second. With the table preloaded and started early: median 424 ms. With the first version (no preload, Suspense gate): median about 720 ms. CLS 0 throughout.
+
+Consequences:
+
+- Easier: a screen adds one `defineRoute` entry (ADR-0028 unchanged), nothing to the entry, and nothing to the e2e stylesheet checks. Its budget edit is the total lazy ceiling only. First-visit JS headroom is 2,884 raw / 1,499 gzip.
+- Harder: the total lazy ceiling, at 97.7 percent of its gzip, is now the bound that matters, so the next screen of any size raises it. The per-screen limit is looser than the old per-screen buckets for every screen but Nearby's raw, and looser than Nearby's old gzip limit (30,000).
+- The deferred shell is at 98.3 percent raw / 98.4 percent gzip: the core station-id check moved with the table into a 195-byte shared chunk that the deferred shell also counts.
+- Unverified: the table preload on a throttled real network. The lab runs unthrottled on localhost.
+
 ## Amendment 2026-12-14 (planning#197)
 
-- The Google base map raises the deferred shell bucket (ADR-0029) from 32,000 / 14,000 to 36,000 / 15,500 and the map-layer bucket from 28,400 / 10,600 to 32,600 / 12,100, each by its measured growth only (on abc92d3: deferred shell 31,270 / 13,616 to 35,172 / 15,062, all of it the Maps adapter chunk `maps-*.js`, 5,241 / 2,548 to 9,143 / 4,003, which is where the base-map code belongs, behind the adapter's lazy boundary; `MapLayer` imports only types from the adapter, so no base-map code reaches another shell chunk; map layer 24,115 / 9,313 to 28,236 / 10,739), rounded up to the next hundred (`scripts/gates/bundle-budget.ts`). The total lazy ceiling (182,716 / 64,682 against 196,500 / 65,200) and every first-visit limit are unchanged; the first visit grows by 59 bytes (the route flag) to 249,970 of 250,000.
+- The Google base map raises three lazy limits, each by its measured growth only, rounded up to the next hundred (`scripts/gates/bundle-budget.ts`), measured on 481403e against this change:
+  - The deferred shell bucket (ADR-0029) goes from 32,000 / 14,000 to 36,000 / 15,500 (31,467 / 13,781 to 35,369 / 15,235). All of that growth is the Maps adapter chunk `maps-*.js` (5,241 / 2,548 to 9,143 / 4,004), which is where the base-map code belongs, behind the adapter's lazy boundary. `MapLayer` imports only types from the adapter, so no base-map code reaches another shell chunk.
+  - The map-layer bucket goes from 28,400 / 10,600 to 32,500 / 12,100 (24,312 / 9,475 to 28,396 / 10,910: the overlay in Google's pane).
+  - The total lazy ceiling goes from 196,500 / 65,200 to 204,700 / 68,300 (179,263 / 63,739 to 187,457 / 66,743).
+- The per-screen limit, the first-visit preload limit and every first-visit limit are unchanged. The first visit is 247,141 of 250,000.

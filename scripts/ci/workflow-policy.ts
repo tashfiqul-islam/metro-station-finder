@@ -1,4 +1,5 @@
 import { isRecord } from "../lib/guards.ts";
+import { INSTALL_BUDGET_SECONDS } from "./install-playwright.ts";
 
 /** One parsed workflow file: its name, the whole document and its jobs. */
 export interface ParsedWorkflow {
@@ -34,12 +35,20 @@ export function toParsedWorkflow(file: string, doc: unknown): ParsedWorkflow {
 
 const CREDENTIAL_NAME = /CLOUDFLARE_/u;
 // An expression that reads the secrets context: secrets.X, secrets['X'], toJSON(secrets).
-const SECRETS_EXPRESSION = /\$\{\{[^}]*\bsecrets\b[^}]*\}\}/u;
+// Lazy, so an expression holding `}` (`format('{0}', secrets.X)`) is still one match.
+const EXPRESSION = /\$\{\{([\s\S]*?)\}\}/gu;
+
+/** The inner text of every `${{ ... }}` expression in a value. */
+function expressionsOf(value: unknown): string[] {
+  return [...JSON.stringify(value ?? null).matchAll(EXPRESSION)].map((match) => match[1] ?? "");
+}
 
 function holdsCredential(value: unknown): boolean {
   if (value === undefined) return false;
-  const text = JSON.stringify(value);
-  return CREDENTIAL_NAME.test(text) || SECRETS_EXPRESSION.test(text);
+  return (
+    CREDENTIAL_NAME.test(JSON.stringify(value)) ||
+    expressionsOf(value).some((inner) => /\bsecrets\b/iu.test(inner))
+  );
 }
 
 function localUses(value: unknown): string | undefined {
@@ -334,6 +343,13 @@ export function concurrencyViolations(workflows: ParsedWorkflow[]): string[] {
   return found;
 }
 
+/** A step command that installs Playwright browsers: the CI script (planning#209) or a direct `playwright install`. */
+export function runsBrowserInstall(run: unknown): run is string {
+  return (
+    typeof run === "string" && /\bplaywright\s+install\b|\binstall-playwright\.ts\b/u.test(run)
+  );
+}
+
 /** The longest a browser install step may run (METRO-90): normal installs take under two minutes. */
 export const BROWSER_INSTALL_MAX_MINUTES = 10;
 
@@ -349,7 +365,7 @@ export function browserInstallTimeoutViolations(workflows: ParsedWorkflow[]): st
     for (const [id, job] of Object.entries(workflow.jobs)) {
       for (const step of stepsOf(job)) {
         const run = step["run"];
-        if (typeof run !== "string" || !/\bplaywright\s+install\b/u.test(run)) continue;
+        if (!runsBrowserInstall(run)) continue;
         const name = typeof step["name"] === "string" ? step["name"] : run;
         const limit = step["timeout-minutes"];
         const where = `${workflow.file} job ${id} step ${name}`;
@@ -363,21 +379,18 @@ export function browserInstallTimeoutViolations(workflows: ParsedWorkflow[]): st
   return found;
 }
 
-/** Seconds a retry loop can take in the worst case, read from its `timeout --kill-after=Ns Ms` and `for attempt in` lines. */
+/**
+ * Seconds the browser install can take in the worst case: the budget of `scripts/ci/install-playwright.ts`
+ * (every attempt running to its limit, pauses and recovery included), or undefined for any other install command,
+ * which has no bounded retry (planning#209).
+ */
 export function installBudgetSeconds(run: string): number | undefined {
-  const timeout = /timeout --kill-after=(\d+)s (\d+)s/u.exec(run);
-  const attempts = /for attempt in ((?:\d+ ?)+); do/u.exec(run);
-  if (timeout === null || attempts === null) return undefined;
-  const count = (attempts[1] ?? "").trim().split(/\s+/u).length;
-  // A few seconds of cleanup (apt stop, dpkg, mirror switch) between two attempts.
-  const cleanup = 15;
-  return count * (Number(timeout[1]) + Number(timeout[2])) + (count - 1) * cleanup;
+  return /\binstall-playwright\.ts\b/u.test(run) ? INSTALL_BUDGET_SECONDS : undefined;
 }
 
 /**
  * The install step's retry budget must fit inside its own `timeout-minutes`, or the step limit would cut the
- * retry that the loop promises. A `run` step without `shell:` uses `bash -e {0}` (no pipefail), so the retry
- * script must not rely on pipefail; it has no pipes.
+ * retry that the loop promises. The install runs as a script, so a shell without pipefail is no concern.
  */
 export function installBudgetViolations(workflows: ParsedWorkflow[]): string[] {
   const found: string[] = [];
@@ -385,7 +398,7 @@ export function installBudgetViolations(workflows: ParsedWorkflow[]): string[] {
     for (const [id, job] of Object.entries(workflow.jobs)) {
       for (const step of stepsOf(job)) {
         const run = step["run"];
-        if (typeof run !== "string" || !/\bplaywright\s+install\b/u.test(run)) continue;
+        if (!runsBrowserInstall(run)) continue;
         const budget = installBudgetSeconds(run);
         const limit = step["timeout-minutes"];
         const where = `${workflow.file} job ${id} step ${String(step["name"])}`;
@@ -533,9 +546,16 @@ export function vitalsLabViolations(workflow: ParsedWorkflow, configText: string
   return found;
 }
 
-/** planning#203: the `smoke` matrix (Firefox, WebKit, mobile-chrome) is off on pull requests and on for every other event. */
+/**
+ * planning#203, planning#212: the `smoke` matrix (Firefox, WebKit, mobile-chrome) is on for every event but a pull
+ * request, and on a pull request exactly when `changes` reports `web` as "true" (the web app, e2e, packages or the
+ * web dependencies changed). A web pull request therefore cannot skip it.
+ */
 export const BROWSER_TIER_IF =
-  "${{ needs.changes.outputs.docs_only != 'true' && github.event_name != 'pull_request' }}";
+  "${{ needs.changes.outputs.docs_only != 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.web == 'true') }}";
+
+/** The `changes` job output `web` that `BROWSER_TIER_IF` reads. */
+export const WEB_OUTPUT = "${{ steps.docs.outputs.web }}";
 
 function stringValues(value: unknown): string[] {
   return isRecord(value)
@@ -545,10 +565,11 @@ function stringValues(value: unknown): string[] {
 
 /**
  * planning#203: a pull request runs Chromium only (the `build` job); the other browsers run in the `smoke` matrix on
- * push and `workflow_dispatch`. The matrix job has exactly `BROWSER_TIER_IF`, the workflow still has all three
+ * push and `workflow_dispatch`. planning#212: and on a pull request whose `changes` job reports `web` as "true". The
+ * matrix job has exactly `BROWSER_TIER_IF`, the `changes` job outputs `web`, the workflow still has all three
  * triggers, and no other job runs a non-Chromium Playwright project or installs another browser. `Quality gates`
- * (`ci-results.ts`) fails a skipped `smoke` on any event but `pull_request`; the projects and shards stay checked by
- * `smokeProjectViolations`.
+ * (`ci-results.ts`) fails a skipped `smoke` on any event but `pull_request` and on a pull request unless `web` is
+ * "false"; the projects and shards stay checked by `smokeProjectViolations`.
  */
 export function browserTierViolations(workflow: ParsedWorkflow): string[] {
   const found: string[] = [];
@@ -558,6 +579,9 @@ export function browserTierViolations(workflow: ParsedWorkflow): string[] {
       found.push(`${workflow.file}: the workflow does not run on ${trigger}`);
   if (workflow.jobs["smoke"]?.["if"] !== BROWSER_TIER_IF)
     found.push(`${workflow.file}: job smoke must have if: ${BROWSER_TIER_IF}`);
+  const outputs = workflow.jobs["changes"]?.["outputs"];
+  if (!isRecord(outputs) || outputs["web"] !== WEB_OUTPUT)
+    found.push(`${workflow.file}: job changes must output web: ${WEB_OUTPUT}`);
   for (const [id, job] of Object.entries(workflow.jobs)) {
     if (id === "smoke") continue;
     for (const step of stepsOf(job)) {
@@ -569,7 +593,11 @@ export function browserTierViolations(workflow: ParsedWorkflow): string[] {
         [...text.matchAll(/--project(?:=|\s+)["']?([^\s"']+)/gu)].some((m) => m[1] !== "chromium")
       )
         found.push(`${where} runs a non-Chromium Playwright project`);
-      if (/playwright\s+install\b[^\n]*\b(?:firefox|webkit)\b/u.test(run))
+      // The CI script takes the browser set as its argument, usually "$BROWSERS" from the step env.
+      if (
+        (/playwright\s+install\b/u.test(run) || /\binstall-playwright\.ts\b/u.test(run)) &&
+        /\b(?:firefox|webkit)\b/u.test(text)
+      )
         found.push(`${where} installs a non-Chromium browser`);
     }
   }
@@ -611,6 +639,326 @@ export function checkoutCredentialViolations(
         checkoutStepRule,
       );
     }
+  return found;
+}
+
+/** Jobs that may hold `checks: write`, keyed `file/job` (planning#211): they create and complete one check run. */
+export const CHECKS_WRITE_ALLOWLIST: readonly string[] = [
+  "reviewer-record.yml/start",
+  "reviewer-record.yml/finish",
+];
+
+/** Allowlisted jobs whose run step may hold nothing but `gh api` calls (planning#217); `finish` needs shell logic. */
+export const GH_API_ONLY_JOBS: readonly string[] = ["reviewer-record.yml/start"];
+
+function grantsChecksWrite(permissions: unknown): boolean {
+  return (
+    permissions === "write-all" || (isRecord(permissions) && permissions["checks"] === "write")
+  );
+}
+
+function count(text: string, character: string): number {
+  return text.split(character).length - 1;
+}
+
+/**
+ * What is wrong with one `gh api ...` call: a backslash, backtick, `;`, `$(` or expression anywhere, an odd number of
+ * `"` or `'` (an escaped or multi-line quote), or a shell operator outside quotes (quoted text is data).
+ */
+function ghApiCallProblem(call: string): string | undefined {
+  if (!call.startsWith("gh api ")) return "is not a gh api call";
+  if (/[\\`;]|\$\(|\$\{\{/u.test(call)) return "has a backslash, backtick, ;, $( or an expression";
+  if (count(call, '"') % 2 === 1 || count(call, "'") % 2 === 1) return "has an unbalanced quote";
+  const bare = call.replaceAll(/'[^']*'|"[^"]*"/gu, "");
+  return /[&|<>(){}]/u.test(bare) ? "has a shell operator outside quotes" : undefined;
+}
+
+/**
+ * planning#217: a run step of a `GH_API_ONLY_JOBS` job has only these line shapes, so several `gh api` calls can
+ * share one step and nothing else can run, and everything else fails:
+ * - `gh api ...`, optionally ending in `>> "$GITHUB_OUTPUT"`;
+ * - `IDS="$(gh api ...)"` on its own line (errexit fails the step when the listing fails; inside a `for` word
+ *   list it would be hidden), then `for ID in $IDS; do` and `done`.
+ * Each `gh api` call is checked by `ghApiCallProblem`.
+ */
+export function ghApiOnlyProblems(run: string): string[] {
+  const found: string[] = [];
+  for (const raw of run.split("\n")) {
+    const line = raw.trim();
+    if (line === "" || line === "done" || line === "for ID in $IDS; do") continue;
+    const call = /^IDS="\$\((gh api .*)\)"$/u.exec(line)?.[1];
+    const problem = ghApiCallProblem(call ?? line.replace(/ >> "\$GITHUB_OUTPUT"$/u, ""));
+    if (problem !== undefined) found.push(`${JSON.stringify(line)} ${problem}`);
+  }
+  return found;
+}
+
+/**
+ * planning#211: no job that checks out code or runs a third-party action may hold `checks: write` (a check run
+ * can make a required check pass). Only the allowlisted jobs may hold it, never the workflow level, and an
+ * allowlisted job has only `run` steps that call `gh api`: no `uses`, so no checkout and no action, and no
+ * reusable workflow. `write-all` counts as a grant.
+ */
+export function checksWriteViolations(
+  workflows: ParsedWorkflow[],
+  allowlist: readonly string[] = CHECKS_WRITE_ALLOWLIST,
+): string[] {
+  const found: string[] = [];
+  for (const workflow of workflows) {
+    if (grantsChecksWrite(workflow.doc["permissions"]))
+      found.push(`${workflow.file}: the workflow level grants checks: write`);
+    for (const [id, job] of Object.entries(workflow.jobs)) {
+      const key = `${workflow.file}/${id}`;
+      if (!allowlist.includes(key)) {
+        if (grantsChecksWrite(job["permissions"]))
+          found.push(`${key}: only ${allowlist.join(" and ")} may hold checks: write`);
+        continue;
+      }
+      if (job["uses"] !== undefined) found.push(`${key}: must not call a reusable workflow`);
+      const steps = stepsOf(job);
+      if (steps.length === 0) found.push(`${key}: has no steps`);
+      for (const step of steps) {
+        const run = step["run"];
+        if (step["uses"] !== undefined || typeof run !== "string" || !/\bgh api\b/u.test(run))
+          found.push(
+            `${key} step ${String(step["name"])}: must be a run step that calls gh api, with no uses`,
+          );
+        else if (GH_API_ONLY_JOBS.includes(key))
+          for (const problem of ghApiOnlyProblems(run))
+            found.push(`${key} step ${String(step["name"])}: ${problem}`);
+      }
+    }
+  }
+  return found;
+}
+
+/**
+ * Steps that may read a secret or `github.token`, keyed `file/job/step name`, with the names each may read
+ * (planning#214). Adding a step here is a reviewed change; a reader not listed fails `secretViolations`.
+ */
+export const SECRET_STEPS: Readonly<Record<string, readonly string[]>> = {
+  "cloudflare-token-check.yml/check/Verify the token is active and not expiring within 14 days": [
+    "CLOUDFLARE_API_TOKEN",
+  ],
+  "preview-cleanup.yml/cleanup/Require the Cloudflare secrets": ["CLOUDFLARE_API_TOKEN"],
+  "preview-cleanup.yml/cleanup/Delete the preview Worker": ["CLOUDFLARE_API_TOKEN"],
+  "production-deploy.yml/deploy/Require the Cloudflare credentials": ["CLOUDFLARE_API_TOKEN"],
+  "production-deploy.yml/deploy/Verify the Cloudflare token is active and not expiring within 14 days":
+    ["CLOUDFLARE_API_TOKEN"],
+  "production-deploy.yml/deploy/Build with the default configuration (no CLOUDFLARE_ENV)": [
+    "VITE_GOOGLE_MAPS_API_KEY",
+  ],
+  "production-deploy.yml/deploy/Read the deployment that serves production now": [
+    "CLOUDFLARE_API_TOKEN",
+  ],
+  "production-deploy.yml/deploy/Upload the new version without deploying it": [
+    "CLOUDFLARE_API_TOKEN",
+  ],
+  "production-deploy.yml/deploy/Stage the new version at 0 percent": ["CLOUDFLARE_API_TOKEN"],
+  "production-deploy.yml/deploy/Roll the new version out to 100 percent": ["CLOUDFLARE_API_TOKEN"],
+  "production-deploy.yml/deploy/Roll back to the previous version": ["CLOUDFLARE_API_TOKEN"],
+  "quality.yml/preview/Require the Cloudflare secrets": ["CLOUDFLARE_API_TOKEN"],
+  "quality.yml/preview/Stop when the pull request is no longer open": ["github.token"],
+  "quality.yml/preview/Build the preview environment": ["GOOGLE_MAPS_API_KEY"],
+  "quality.yml/preview/Deploy the preview Worker": ["CLOUDFLARE_API_TOKEN"],
+  "quality.yml/preview/Count deployments": ["CLOUDFLARE_API_TOKEN"],
+  "quality.yml/preview/Exercise rollback on the preview Worker": ["CLOUDFLARE_API_TOKEN"],
+  "quality.yml/preview/Redeploy the checked commit after the rollback exercise": [
+    "CLOUDFLARE_API_TOKEN",
+  ],
+  "reviewer-record.yml/start/Create the Reviewer record check run, in progress": ["github.token"],
+  "reviewer-record.yml/evaluate/Require a recorded independent reviewer": ["github.token"],
+  "reviewer-record.yml/finish/Complete the Reviewer record check run from the evaluator's decision":
+    ["github.token"],
+  "tracker-start.yml/start/Mint a planning token from the tracker App": ["TRACKER_APP_PRIVATE_KEY"],
+  "tracker-sync.yml/sync/Mint a planning token from the tracker App": ["TRACKER_APP_PRIVATE_KEY"],
+};
+
+/** The GitHub environment each job may use, keyed `file/job`; every other job uses none (planning#214). */
+export const JOB_ENVIRONMENTS: Readonly<Record<string, string>> = {
+  "cloudflare-token-check.yml/check": "preview",
+  "preview-cleanup.yml/cleanup": "preview",
+  "production-deploy.yml/deploy": "production",
+  "quality.yml/preview": "preview",
+};
+
+/**
+ * Exact prose that names the word "secrets" or "github" without reading it, removed from a step's text before the
+ * scan, keyed by step name, each with its reason (planning#214).
+ */
+export const SECRET_PROSE: Readonly<
+  Record<string, { readonly text: readonly string[]; readonly reason: string }>
+> = {
+  "Require the Cloudflare secrets": {
+    text: ["Require the Cloudflare secrets", "preview.ts secrets"],
+    reason: "the step name and the `secrets` subcommand of preview.ts, not the secrets context",
+  },
+  "Require the Cloudflare credentials": {
+    text: ["the GitHub environment production"],
+    reason: "the error message names the GitHub environment, not the github context",
+  },
+  "Scan full Git history for secrets": {
+    text: ["Scan full Git history for secrets"],
+    reason: "the step name of the history secret scan",
+  },
+};
+
+const SECRETS_WORD = /\bsecrets\b/iu;
+// `github` not followed by `.` and a property other than `token`, or by `/` or `-` (action names such as
+// github/codeql-action and create-github-app-token; neither character can follow `github` in an expression).
+const GITHUB_READ = /\bgithub\b(?!\s*(?:\.\s*(?!token\b)[a-z_]|[/-]))/iu;
+const NAMED_SECRET = /\bsecrets\s*(?:\.\s*(\w+)|\[\s*['"](\w+)['"]\s*\])/giu;
+
+/**
+ * What a text reads, failing closed: each named secret (upper case), "secrets" for any other mention of the word,
+ * and "github.token" for any `github` that is not a plain property such as `github.sha`. No expression is parsed.
+ */
+function textReads(text: string): Set<string> {
+  const reads = new Set<string>();
+  for (const match of text.matchAll(NAMED_SECRET))
+    reads.add((match[1] ?? match[2] ?? "").toUpperCase());
+  if (SECRETS_WORD.test(text.replaceAll(NAMED_SECRET, ""))) reads.add("secrets");
+  if (GITHUB_READ.test(text)) reads.add("github.token");
+  return reads;
+}
+
+function stepText(step: Record<string, unknown>): string {
+  let text = JSON.stringify(step);
+  for (const prose of SECRET_PROSE[String(step["name"])]?.text ?? [])
+    text = text.replaceAll(prose, "");
+  return text;
+}
+
+/** Flags any read inside a local composite action, its input defaults and the actions it calls, once each. */
+function compositeReads(
+  uses: string,
+  where: string,
+  readAction: ReadAction,
+  seen: Set<string>,
+  found: string[],
+): void {
+  if (/\.ya?ml$/u.test(uses) || seen.has(uses)) return;
+  seen.add(uses);
+  const action = readAction(uses);
+  if (!isRecord(action) || !isRecord(action["runs"])) {
+    found.push(`${where}: local action ${uses} cannot be read`);
+    return;
+  }
+  const here = `${where} (action ${uses})`;
+  if (textReads(JSON.stringify(action["inputs"] ?? null)).size > 0)
+    found.push(`${here}: an input default reads a secret`);
+  for (const step of stepsOf(action["runs"])) {
+    if (textReads(stepText(step)).size > 0)
+      found.push(`${here} step ${String(step["name"])}: a local action reads a secret`);
+    const local = localUses(step["uses"]);
+    if (local !== undefined)
+      compositeReads(local, `${here} step ${String(step["name"])}`, readAction, seen, found);
+  }
+}
+
+/**
+ * planning#214, fail closed: any mention of `secrets` (any case) or a `github` read other than a plain property is a
+ * read. Reads may happen only in a step listed in `steps`, only of the names listed for it, and only in its `env` or
+ * `with`; a listed name the step no longer reads is stale. Workflow level, job level (and `secrets:` on a job) and
+ * local composite actions (their steps and input defaults, nested, cycles once) read nothing. Each job's GitHub
+ * environment is exactly the one in `environments`, or none. A reading step has a unique name, and an entry of
+ * `steps` for a workflow passed in that matches no reading step is stale.
+ */
+export function secretViolations(
+  workflows: ParsedWorkflow[],
+  readAction: ReadAction,
+  steps: Readonly<Record<string, readonly string[]>> = SECRET_STEPS,
+  environments: Readonly<Record<string, string>> = JOB_ENVIRONMENTS,
+): string[] {
+  const found: string[] = [];
+  const readers = new Set<string>();
+  for (const workflow of workflows) {
+    const { jobs: _jobs, ...top } = workflow.doc;
+    if (textReads(JSON.stringify(top)).size > 0)
+      found.push(`${workflow.file}: reads a secret at workflow level`);
+    for (const [id, job] of Object.entries(workflow.jobs)) {
+      const key = `${workflow.file}/${id}`;
+      const { steps: _steps, ...rest } = job;
+      if (job["secrets"] !== undefined || textReads(JSON.stringify(rest)).size > 0)
+        found.push(`${key}: reads a secret at job level`);
+      const raw = job["environment"];
+      const environment = isRecord(raw) ? raw["name"] : raw;
+      if (environment !== environments[key])
+        found.push(
+          `${key}: environment ${String(environment)} is not ${String(environments[key])}`,
+        );
+      for (const step of stepsOf(job)) {
+        const name = step["name"];
+        const here = `${key}/${String(name)}`;
+        const { env: _env, with: _with, ...other } = step;
+        if (textReads(stepText(other)).size > 0)
+          found.push(`${here}: reads a secret outside env or with`);
+        const local = localUses(step["uses"]);
+        if (local !== undefined)
+          compositeReads(local, `${key} step ${String(name)}`, readAction, new Set(), found);
+        const reads = textReads(stepText(step));
+        if (reads.size === 0) continue;
+        if (typeof name !== "string" || name === "")
+          found.push(`${key}: a step that reads a secret has no name`);
+        else if (readers.has(here))
+          found.push(`${here}: two steps that read a secret share this name`);
+        readers.add(here);
+        const allowed = steps[here] ?? [];
+        for (const read of reads)
+          if (!allowed.includes(read)) found.push(`${here}: may not read ${read}`);
+        for (const listed of allowed)
+          if (!reads.has(listed)) found.push(`${here}: no longer reads ${listed}`);
+      }
+    }
+  }
+  const files = new Set(workflows.map((workflow) => workflow.file));
+  for (const entry of Object.keys(steps))
+    if (files.has(entry.split("/")[0] ?? "") && !readers.has(entry))
+      found.push(`${entry}: listed in SECRET_STEPS but no such step reads a secret`);
+  return found;
+}
+
+/**
+ * Scopes a job may hold beyond `contents: read`, keyed `file/job`, with the level (planning#214). Every other scope,
+ * read or write, must be absent or `none`.
+ */
+export const JOB_PERMISSIONS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  "codeql.yml/analyze": { "security-events": "write" },
+  "quality.yml/preview": { "pull-requests": "read" },
+  "reviewer-record.yml/evaluate": { "pull-requests": "read" },
+  "reviewer-record.yml/finish": { checks: "write" },
+  "reviewer-record.yml/start": { checks: "write" },
+};
+
+/**
+ * planning#214: the workflow-level `permissions` is exactly `{}`, every job sets its own as a mapping (never
+ * `write-all` or `read-all`), and each scope is `none`, `contents: read`, or the level `allowed` lists for that job.
+ */
+export function permissionViolations(
+  workflows: ParsedWorkflow[],
+  allowed: Readonly<Record<string, Readonly<Record<string, string>>>> = JOB_PERMISSIONS,
+): string[] {
+  const found: string[] = [];
+  for (const workflow of workflows) {
+    const top = workflow.doc["permissions"];
+    if (!isRecord(top) || Object.keys(top).length > 0)
+      found.push(`${workflow.file}: workflow permissions must be {}`);
+    for (const [id, job] of Object.entries(workflow.jobs)) {
+      const key = `${workflow.file}/${id}`;
+      const permissions = job["permissions"];
+      if (!isRecord(permissions)) {
+        found.push(`${key}: permissions must be a mapping`);
+        continue;
+      }
+      for (const [scope, level] of Object.entries(permissions))
+        if (
+          level !== "none" &&
+          !(scope === "contents" && level === "read") &&
+          allowed[key]?.[scope] !== level
+        )
+          found.push(`${key}: ${scope}: ${String(level)} is not allowed`);
+    }
+  }
   return found;
 }
 
@@ -674,7 +1022,7 @@ export function smokeProjectViolations(workflow: ParsedWorkflow, configText: str
     found.push(`${workflow.file}: smoke run step does not pass --project="$PROJECT"`);
   if (envOf(run, "PROJECT") !== "${{ matrix.project }}")
     found.push(`${workflow.file}: smoke run step PROJECT is not the matrix project`);
-  const install = stepWith(smoke, "playwright install");
+  const install = stepsOf(smoke).find((step) => runsBrowserInstall(step["run"]));
   if (install === undefined || !String(install["run"]).includes('"$BROWSERS"'))
     found.push(`${workflow.file}: smoke install step does not install "$BROWSERS"`);
   if (envOf(install, "BROWSERS") !== "${{ matrix.browsers }}")

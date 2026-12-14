@@ -7,7 +7,7 @@ Run scripts from the repository root (`node scripts/gates/links.ts`); most are w
 
 | Concern            | Folder     | What is in it                                                                                                                                                                             |
 | ------------------ | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Repository checks  | `gates/`   | The gates of `bun run check` and the scans: links, boundaries, bundle budget, configuration, docs and routing rules, secrets, tool pins, formatting, tool preflight.                      |
+| Repository checks  | `gates/`   | The gates of `bun run check` and the scans: links, boundaries, bundle budget, configuration, docs and routing rules, secrets, tool pins, formatting, tool preflight, `bun run setup`.     |
 | CI and review      | `ci/`      | Changed-files and CI result checks, commit-message and Reviewer record checks and poster, workflow lint and policy, timed check, tracker sync, and the tests that pin the workflow files. |
 | Release and deploy | `release/` | Preview and production deploy helpers, cutover preflight and the tag rule, API envelope check, GitHub settings, Cloudflare token check, uptime probe, and their workflow tests.           |
 | Browser checks     | `smoke/`   | `bun run smoke`, the owner-run live check, its report, the smoke port and the lab web-vitals rules.                                                                                       |

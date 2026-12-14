@@ -7,7 +7,7 @@ on:
     # Quality gates run for cutover:preflight to read (ADR-0008 item 8). Remove it then, not before.
     branches: [feature/metro-rebuild, main]
   # planning#203: pull requests run the Chromium shards only; push and a manual run also run Firefox, WebKit and the
-  # mobile viewport (job `smoke`). `Quality gates` fails a manual run on any ref but the two integration branches
+  # mobile viewport (job `smoke`), as does a pull request that touches the web app (planning#212). `Quality gates` fails a manual run on any ref but the two integration branches
   # (scripts/ci/ci-results.ts), so a dispatch cannot put a green gate on a pull request commit.
   workflow_dispatch:
 permissions: {}
@@ -33,6 +33,9 @@ jobs:
       contents: read
     outputs:
       docs_only: ${{ steps.docs.outputs.docs_only }}
+      # planning#212: "false" only for a pull request that touches none of apps/web, e2e, packages, the Playwright
+      # config or the root dependency files; push, dispatch and any doubt give "true" (scripts/ci/changed-files.ts).
+      web: ${{ steps.docs.outputs.web }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -96,10 +99,12 @@ jobs:
     # planning#183: each shard runs one Playwright worker (playwright.config.ts), so the counts were raised to keep the
     # wall time: Chromium 4, Firefox 4, WebKit 6, mobile 3 (17 browser jobs; with Checks and Security 19 run at once).
     # planning#203: a pull request runs only this Chromium job (4 shards); the other 13 run on push and workflow_dispatch.
+    # planning#212: and on a pull request that touches apps/web, e2e, packages, the Playwright config or the dependencies.
     needs: [changes]
     if: ${{ needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # 15: the browser install step may use 10 (planning#209), and a persistent failure must end in that step, not in the job limit.
+    timeout-minutes: 15
     permissions:
       contents: read
     strategy:
@@ -141,37 +146,14 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
       - name: Install Playwright browsers
-        # Budget: two attempts of at most 140 s plus 5 s to stop each, a few seconds of cleanup between them (about
-        # 300 s in all) inside a 6 minute step limit. Normal installs took 37 to 99 s and slow ones 107 to 148 s
-        # (docs/evidence/metro-90.md); a retry resumes from the partial downloads. The ticket said about 5 minutes; the
-        # attempts do not fit in 5.
-        timeout-minutes: 6
-        run: |
-          for attempt in 1 2; do
-            if timeout --kill-after=5s 140s bun run playwright install --with-deps chromium; then exit 0; fi
-            echo "::warning::Playwright browser install attempt $attempt failed or timed out"
-            if [ "$attempt" = 1 ]; then
-              # timeout stops bun and sudo but not the root apt-get they started; stop it so the retry gets the dpkg lock.
-              sudo pkill -x apt-get || true
-              sleep 3
-              sudo dpkg --configure -a || true
-              # Both stalled logs read in detail ended during the fetch from azure.archive.ubuntu.com; retry from Canonical's archive.
-              switched=no
-              if compgen -G "/etc/apt/sources.list.d/*.sources" > /dev/null; then
-                if grep -qs "mirror+file:/etc/apt/apt-mirrors.txt" /etc/apt/sources.list.d/*.sources; then
-                  sudo sed -i 's#mirror+file:/etc/apt/apt-mirrors.txt#http://archive.ubuntu.com/ubuntu/#' /etc/apt/sources.list.d/*.sources || true
-                  # Switched only if the original token was there and is gone now; a file that already named archive.ubuntu.com proves nothing.
-                  if ! grep -qs "mirror+file:/etc/apt/apt-mirrors.txt" /etc/apt/sources.list.d/*.sources; then switched=yes; fi
-                fi
-              fi
-              if [ "$switched" = yes ]; then
-                echo "::notice::Retrying the Playwright install from archive.ubuntu.com"
-              else
-                echo "::warning::Could not switch the apt mirror; retrying with the default"
-              fi
-            fi
-          done
-          exit 1
+        # planning#209: scripts/ci/install-playwright.ts removes the preinstalled packages.microsoft.com apt source (its 403
+        # failed `apt-get update` with exit code 100 on both attempts of run 49187718372), retries the system dependencies
+        # three times with pauses of 10 s and 30 s, then the browser download twice. The step limit covers the worst case
+        # (INSTALL_BUDGET_SECONDS, checked by workflow-policy); the last failure fails the step with its own output.
+        timeout-minutes: 10
+        env:
+          BROWSERS: chromium
+        run: node scripts/ci/install-playwright.ts "$BROWSERS"
       - name: Prepare the system package cache for saving
         run: |
           sudo chown -R "$USER" "$HOME/apt-archives"
@@ -193,6 +175,11 @@ jobs:
           key: ${{ steps.browser-cache.outputs.cache-primary-key }}
       - name: Build the application
         run: bun run build
+      - name: Check that a new route does not grow the first visit
+        # planning#207: two client builds of its own (as is, and with a fixture route, from one config), so it does not
+        # reuse the build above; it fails when the route costs the first-visit files 100 raw bytes or more. One shard.
+        if: ${{ matrix.shard == '1/4' }}
+        run: bun run route-cost
       - name: Run browser smoke tests
         # --shuffle picks a seed per shard and prints it ("shard k of N, shuffle seed S"); reproduce with
         # `bun run smoke -- --shuffle S --project=chromium --shard=k/N`. The shard split does not depend on the seed.
@@ -220,9 +207,11 @@ jobs:
   smoke:
     name: Smoke ${{ matrix.project }} ${{ matrix.shard }}
     needs: [changes]
-    # planning#203: not on pull requests, which run only the Chromium job above. `Quality gates` accepts that skip on a
-    # pull request only (scripts/ci/ci-results.ts); on push and workflow_dispatch a skipped or failed job fails it.
-    if: ${{ needs.changes.outputs.docs_only != 'true' && github.event_name != 'pull_request' }}
+    # planning#203, planning#212: a pull request runs only the Chromium job above, unless it touches the web app, e2e
+    # or web dependencies (`web` is "true"): then this matrix runs too. `Quality gates` accepts a skip on a pull request
+    # only when `web` is exactly "false" (scripts/ci/ci-results.ts); on push and workflow_dispatch a skipped or failed
+    # job fails it.
+    if: ${{ needs.changes.outputs.docs_only != 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.web == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -280,39 +269,14 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-${{ matrix.browsers }}
       - name: Install Playwright browsers
-        # Budget: two attempts of at most 140 s plus 5 s to stop each, a few seconds of cleanup between them (about
-        # 300 s in all) inside a 6 minute step limit. Normal installs took 37 to 99 s and slow ones 107 to 148 s
-        # (docs/evidence/metro-90.md); a retry resumes from the partial downloads. The ticket said about 5 minutes; the
-        # attempts do not fit in 5.
-        timeout-minutes: 6
+        # planning#209: scripts/ci/install-playwright.ts removes the preinstalled packages.microsoft.com apt source (its 403
+        # failed `apt-get update` with exit code 100 on both attempts of run 49187718372), retries the system dependencies
+        # three times with pauses of 10 s and 30 s, then the browser download twice. The step limit covers the worst case
+        # (INSTALL_BUDGET_SECONDS, checked by workflow-policy); the last failure fails the step with its own output.
+        timeout-minutes: 10
         env:
           BROWSERS: ${{ matrix.browsers }}
-        run: |
-          for attempt in 1 2; do
-            if timeout --kill-after=5s 140s bun run playwright install --with-deps "$BROWSERS"; then exit 0; fi
-            echo "::warning::Playwright browser install attempt $attempt failed or timed out"
-            if [ "$attempt" = 1 ]; then
-              # timeout stops bun and sudo but not the root apt-get they started; stop it so the retry gets the dpkg lock.
-              sudo pkill -x apt-get || true
-              sleep 3
-              sudo dpkg --configure -a || true
-              # Both stalled logs read in detail ended during the fetch from azure.archive.ubuntu.com; retry from Canonical's archive.
-              switched=no
-              if compgen -G "/etc/apt/sources.list.d/*.sources" > /dev/null; then
-                if grep -qs "mirror+file:/etc/apt/apt-mirrors.txt" /etc/apt/sources.list.d/*.sources; then
-                  sudo sed -i 's#mirror+file:/etc/apt/apt-mirrors.txt#http://archive.ubuntu.com/ubuntu/#' /etc/apt/sources.list.d/*.sources || true
-                  # Switched only if the original token was there and is gone now; a file that already named archive.ubuntu.com proves nothing.
-                  if ! grep -qs "mirror+file:/etc/apt/apt-mirrors.txt" /etc/apt/sources.list.d/*.sources; then switched=yes; fi
-                fi
-              fi
-              if [ "$switched" = yes ]; then
-                echo "::notice::Retrying the Playwright install from archive.ubuntu.com"
-              else
-                echo "::warning::Could not switch the apt mirror; retrying with the default"
-              fi
-            fi
-          done
-          exit 1
+        run: node scripts/ci/install-playwright.ts "$BROWSERS"
       - name: Prepare the system package cache for saving
         run: |
           sudo chown -R "$USER" "$HOME/apt-archives"

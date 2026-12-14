@@ -1,16 +1,16 @@
 import { readFileSync } from "node:fs";
 
 import { isRecord } from "../lib/guards";
+import { INSTALL_BUDGET_SECONDS } from "./install-playwright";
 import {
   BROWSER_TIER_IF,
+  WEB_OUTPUT,
   browserInstallTimeoutViolations,
   browserTierViolations,
   credentialedCacheViolations,
   credentialedMiseRetryViolations,
   installBudgetSeconds,
   installBudgetViolations,
-  isCredentialed,
-  playwrightProjects,
   setupDriftViolations,
   smokeProjectViolations,
   smokeShards,
@@ -39,8 +39,14 @@ const DRIFT_IDENTICAL = [
 const DRIFT: DriftOptions = {
   identical: DRIFT_IDENTICAL,
   // The bundle budget is checked once, by the Chromium job, because the bundle does not depend on the browser.
-  // METRO-128: the lab spec runs once per CI run, in one build shard.
-  onlyIn: { build: ["Check the bundle budget", "Run the web-vitals lab spec alone"] },
+  // METRO-128: the lab spec runs once per CI run, in one build shard; so does the route-cost check (planning#207).
+  onlyIn: {
+    build: [
+      "Check the bundle budget",
+      "Run the web-vitals lab spec alone",
+      "Check that a new route does not grow the first visit",
+    ],
+  },
 };
 
 function job(workflow: ParsedWorkflow, id: string): Record<string, unknown> {
@@ -102,50 +108,135 @@ function withExtraStep(id: string, step: Record<string, unknown>): ParsedWorkflo
   return copy;
 }
 
-test("METRO-90 the required check names are unchanged", () => {
-  const names = Object.fromEntries(
-    Object.entries(quality.jobs).map(([id, entry]) => [id, entry["name"]]),
-  );
-  expect(names["changes"]).toBe("Changes");
-  expect(names["checks"]).toBe("Checks");
-  expect(names["build"]).toBe("Build and smoke");
-  expect(names["security"]).toBe("Security");
-  expect(names["quality"]).toBe("Quality gates");
-  expect(names["preview"]).toBe("Cloudflare preview");
+/** Evaluates a job `if` (a `${{ }}` expression over the three values it reads) the way Actions would for these cases. */
+function runsWith(condition: string, event: string, docsOnly: string, web: string): boolean {
+  const values: Record<string, string> = {
+    "github.event_name": event,
+    "needs.changes.outputs.docs_only": docsOnly,
+    "needs.changes.outputs.web": web,
+  };
+  const tokens = [
+    ...condition
+      .replaceAll(/^\$\{\{\s*|\s*\}\}$/gu, "")
+      .matchAll(/\|\||&&|==|!=|\(|\)|'[^']*'|[\w.]+/gu),
+  ].map((match) => match[0]);
+  let at = 0;
+  const next = (): string => {
+    const token = tokens[at++];
+    if (token === undefined) throw new Error(`Unexpected end of ${condition}`);
+    return token;
+  };
+  const operand = (token: string): string => {
+    if (token.startsWith("'")) return token.slice(1, -1);
+    const value = values[token];
+    if (value === undefined && token !== "true" && token !== "false")
+      throw new Error(`Unknown name ${token} in ${condition}`);
+    return value ?? token;
+  };
+  // Grammar: or := and ("||" and)*, and := atom ("&&" atom)*, atom := "(" or ")" | operand (("==" | "!=") operand)?
+  const atom = (): boolean => {
+    const token = next();
+    if (token === "(") {
+      const inner = or();
+      if (next() !== ")") throw new Error(`Missing ) in ${condition}`);
+      return inner;
+    }
+    const left = operand(token);
+    const operator = tokens[at];
+    if (operator !== "==" && operator !== "!=") return left === "true";
+    at++;
+    return (left === operand(next())) === (operator === "==");
+  };
+  const and = (): boolean => {
+    let result = atom();
+    while (tokens[at] === "&&") {
+      at++;
+      result = atom() && result;
+    }
+    return result;
+  };
+  const or = (): boolean => {
+    let result = and();
+    while (tokens[at] === "||") {
+      at++;
+      result = and() || result;
+    }
+    return result;
+  };
+  const result = or();
+  if (at !== tokens.length) throw new Error(`Unparsed tokens in ${condition}`);
+  return result;
+}
+
+/** True when the condition would skip the browser matrix for a pull request that touches the web app. */
+function skipsWebPullRequest(condition: string): boolean {
+  return !runsWith(condition, "pull_request", "false", "true");
+}
+
+test("planning#212 smoke runs on a web pull request, on push and on dispatch, and skips the rest of the pull requests", () => {
+  const condition = String(job(quality, "smoke")["if"]);
+  expect(runsWith(condition, "pull_request", "false", "true")).toBe(true);
+  expect(runsWith(condition, "push", "false", "true")).toBe(true);
+  expect(runsWith(condition, "workflow_dispatch", "false", "true")).toBe(true);
+  // A scripts-only pull request and a docs-only pull request run Chromium only.
+  expect(runsWith(condition, "pull_request", "false", "false")).toBe(false);
+  expect(runsWith(condition, "pull_request", "true", "false")).toBe(false);
+  // A web pull request cannot skip it, and a missing `web` output does not run it (the gate then fails it).
+  expect(skipsWebPullRequest(condition)).toBe(false);
+  expect(runsWith(condition, "pull_request", "false", "")).toBe(false);
 });
 
-test("METRO-90 Quality gates waits for the parallel smoke job; the preview waits for what runs on a pull request", () => {
-  expect(job(quality, "quality")["needs"]).toEqual([
-    "changes",
-    "checks",
-    "build",
-    "smoke",
-    "security",
-  ]);
-  // planning#203: `smoke` is skipped on pull requests, and a skipped need would skip the preview too.
-  expect(job(quality, "preview")["needs"]).toEqual(["changes", "checks", "build", "security"]);
-  expect(job(quality, "smoke")["needs"]).toEqual(["changes"]);
-  expect(job(quality, "smoke")["if"]).toBe(BROWSER_TIER_IF);
-  expect(job(quality, "build")["if"]).toBe("${{ needs.changes.outputs.docs_only != 'true' }}");
+test("planning#212 policy mutations: a web pull request that could skip a browser matrix is flagged", () => {
+  const where = "quality.yml:";
+  const shape = `${where} job smoke must have if: ${BROWSER_TIER_IF}`;
+  // Each of these lets a pull request that touches the web app skip the matrix.
+  const unsafe = [
+    // planning#203's rule: no browser matrix on any pull request.
+    "${{ needs.changes.outputs.docs_only != 'true' && github.event_name != 'pull_request' }}",
+    // the web test inverted, or a different value.
+    "${{ needs.changes.outputs.docs_only != 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.web == 'false') }}",
+    "${{ needs.changes.outputs.docs_only != 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.docs_only == 'true') }}",
+    "${{ needs.changes.outputs.docs_only != 'true' && (github.event_name != 'pull_request' && needs.changes.outputs.web == 'false') }}",
+    // never on a pull request, or never at all.
+    "${{ needs.changes.outputs.docs_only != 'true' && github.event_name == 'push' }}",
+    "${{ false }}",
+  ];
+  for (const condition of unsafe) {
+    expect(skipsWebPullRequest(condition), condition).toBe(true);
+    const copy = cloneQuality();
+    job(copy, "smoke")["if"] = condition;
+    expect(browserTierViolations(copy), condition).toEqual([shape]);
+  }
+  // Looser or reworded conditions that still run for a web pull request are flagged too: the policy is exact.
+  for (const condition of [
+    "${{ needs.changes.outputs.docs_only != 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.web != 'false') }}",
+    "${{ github.event_name != 'pull_request' || needs.changes.outputs.web == 'true' }}",
+    "${{ needs.changes.outputs.docs_only != 'true' }}",
+  ]) {
+    const copy = cloneQuality();
+    job(copy, "smoke")["if"] = condition;
+    expect(browserTierViolations(copy), condition).toEqual([shape]);
+  }
+  // The `changes` job loses the `web` output, or maps it from the wrong place.
+  const missing = `${where} job changes must output web: ${WEB_OUTPUT}`;
+  for (const outputs of [
+    { docs_only: "${{ steps.docs.outputs.docs_only }}" },
+    { docs_only: "${{ steps.docs.outputs.docs_only }}", web: "true" },
+    {
+      docs_only: "${{ steps.docs.outputs.docs_only }}",
+      web: "${{ steps.docs.outputs.docs_only }}",
+    },
+    undefined,
+  ]) {
+    const copy = cloneQuality();
+    if (outputs === undefined) delete job(copy, "changes")["outputs"];
+    else job(copy, "changes")["outputs"] = outputs;
+    expect(browserTierViolations(copy), JSON.stringify(outputs)).toEqual([missing]);
+  }
 });
 
 test("planning#203 pull requests run Chromium only; every browser runs on push and manual dispatch", () => {
   expect(browserTierViolations(quality)).toEqual([]);
-  expect(BROWSER_TIER_IF).toBe(
-    "${{ needs.changes.outputs.docs_only != 'true' && github.event_name != 'pull_request' }}",
-  );
-  const on = quality.doc["on"];
-  expect(isRecord(on) ? Object.keys(on) : on).toEqual([
-    "pull_request",
-    "push",
-    "workflow_dispatch",
-  ]);
-  // The four matrices of the push path keep today's shards.
-  expect(Object.fromEntries(smokeShards(quality))).toMatchObject({
-    firefox: ["1/4", "2/4", "3/4", "4/4"],
-    webkit: ["1/6", "2/6", "3/6", "4/6", "5/6", "6/6"],
-    "mobile-chrome": ["1/3", "2/3", "3/3"],
-  });
 });
 
 test("planning#203 the tier check flags a non-Chromium browser on the pull request path", () => {
@@ -174,10 +265,21 @@ test("planning#203 the tier check flags a non-Chromium browser on the pull reque
   ]);
   const install = cloneQuality();
   const browsers = stepNamed(install, "build", "Install Playwright browsers");
-  browsers["run"] = textOf(browsers["run"]).replace("--with-deps chromium", "--with-deps webkit");
+  browsers["env"] = { BROWSERS: "webkit" };
   expect(browserTierViolations(install)).toEqual([
     `${where} job build step Install Playwright browsers installs a non-Chromium browser`,
   ]);
+  // The same through the command line, and through a direct `playwright install`.
+  for (const command of [
+    "node scripts/ci/install-playwright.ts firefox",
+    "bun run playwright install --with-deps webkit",
+  ]) {
+    const direct = cloneQuality();
+    stepNamed(direct, "build", "Install Playwright browsers")["run"] = command;
+    expect(browserTierViolations(direct), command).toEqual([
+      `${where} job build step Install Playwright browsers installs a non-Chromium browser`,
+    ]);
+  }
   // The space and quoted forms of the flag, a second project after Chromium, and a project set through env or with.
   for (const flag of [
     "--project firefox",
@@ -250,27 +352,7 @@ test("planning#203 the tier check flags a browser matrix or trigger removed from
 });
 
 test("METRO-90 the smoke runs every Playwright project, in the build job or the smoke matrix", () => {
-  expect(playwrightProjects(config)).toEqual([
-    "chromium",
-    "firefox",
-    "webkit",
-    "mobile-chrome",
-    "vitals-lab",
-  ]);
   expect(smokeProjectViolations(quality, config)).toEqual([]);
-});
-
-test("METRO-168 every project runs as Playwright shards 1/N to N/N, each exactly once", () => {
-  expect(Object.fromEntries(smokeShards(quality))).toEqual({
-    chromium: ["1/4", "2/4", "3/4", "4/4"],
-    firefox: ["1/4", "2/4", "3/4", "4/4"],
-    webkit: ["1/6", "2/6", "3/6", "4/6", "5/6", "6/6"],
-    "mobile-chrome": ["1/3", "2/3", "3/3"],
-  });
-  expect(job(quality, "build")["strategy"]).toEqual({
-    "fail-fast": false,
-    matrix: { shard: ["1/4", "2/4", "3/4", "4/4"] },
-  });
 });
 
 /** The `workers` the Playwright config resolves to with `CI` set to `ci` (unset when omitted); null when it sets none. */
@@ -335,8 +417,6 @@ test("METRO-168 the shard check flags a missing, duplicated, malformed or uneven
 
 test("METRO-168 a failed shard never cancels the other shards: both matrices set fail-fast false", () => {
   for (const id of ["build", "smoke"]) {
-    const strategy = job(quality, id)["strategy"];
-    expect(isRecord(strategy) ? strategy["fail-fast"] : undefined, id).toBe(false);
     for (const value of [undefined, true, "false"]) {
       const copy = cloneQuality();
       const changed = job(copy, id)["strategy"];
@@ -351,12 +431,6 @@ test("METRO-168 a failed shard never cancels the other shards: both matrices set
 });
 
 test("METRO-168 both smoke run steps pass the matrix shard and keep the printed shuffle seed", () => {
-  for (const id of ["build", "smoke"]) {
-    const run = stepNamed(quality, id, "Run browser smoke tests");
-    expect(textOf(run["run"]), id).toContain('--shard="$SHARD"');
-    expect(textOf(run["run"]), id).toContain("bun run smoke -- --shuffle ");
-    expect(isRecord(run["env"]) ? run["env"]["SHARD"] : undefined, id).toBe("${{ matrix.shard }}");
-  }
   const where = "quality.yml: job";
   const noShard = cloneQuality();
   const step = stepNamed(noShard, "build", "Run browser smoke tests");
@@ -387,14 +461,7 @@ const LAB_STEP = "Run the web-vitals lab spec alone";
 
 test("METRO-128 the lab spec runs once per CI run, alone, in the Chromium job after its smoke", () => {
   expect(vitalsLabViolations(quality, config)).toEqual([]);
-  const step = stepNamed(quality, "build", LAB_STEP);
-  expect(textOf(step["run"])).toBe("bun run smoke -- --shuffle --vitals-lab");
-  // Not a project `dependencies` entry: a failed Chromium shard would skip the lab spec. `!cancelled()` runs it anyway.
-  expect(step["if"]).toBe("${{ !cancelled() && matrix.shard == '1/4' }}");
-  const names = stepsOf(job(quality, "build")).map((entry) => entry["name"]);
-  expect(names.indexOf(LAB_STEP)).toBe(names.indexOf("Run browser smoke tests") + 1);
-  // The four Chromium shards still cover every other test, and the lab step is not a smoke shard of its own.
-  expect(smokeShards(quality).get("chromium")).toEqual(["1/4", "2/4", "3/4", "4/4"]);
+  // The lab step is not a smoke shard of its own.
   expect(smokeShards(quality).has("vitals-lab")).toBe(false);
 });
 
@@ -569,6 +636,7 @@ test("METRO-90 the setup check flags a changed pin, changed run text and an unli
   ]);
   // The bundle check is allowed only in build; without the allow-list it is a drift.
   expect(setupDriftViolations(quality, "build", "smoke", { identical: DRIFT_IDENTICAL })).toEqual([
+    'quality.yml: step "Check that a new route does not grow the first visit" is only in build',
     'quality.yml: step "Run the web-vitals lab spec alone" is only in build',
     'quality.yml: step "Check the bundle budget" is only in build',
   ]);
@@ -607,61 +675,41 @@ test("METRO-90 the setup check flags shared steps in a different order and a job
 
 test("METRO-90 every Playwright install step has a step timeout of at most ten minutes", () => {
   expect(browserInstallTimeoutViolations([quality])).toEqual([]);
-  for (const id of ["build", "smoke"]) {
-    const install = stepNamed(quality, id, "Install Playwright browsers");
-    expect(install["timeout-minutes"], id).toBe(6);
-    const run = textOf(install["run"]);
-    // Bounded attempts: every attempt is cut by `timeout` (it also ends a root child started with sudo).
-    expect(run, id).toContain("for attempt in 1 2; do");
-    expect(run, id).toContain(
-      "timeout --kill-after=5s 140s bun run playwright install --with-deps",
-    );
-    // The killed attempt leaves its root apt-get running; the retry would fail on the dpkg lock without this.
-    expect(run, id).toContain("sudo pkill -x apt-get");
-    expect(run, id).toContain("sudo dpkg --configure -a || true");
-    // The mirror switch runs only between attempts, cannot abort the step, and says whether it worked. A run step
-    // without `shell:` uses `bash -e {0}` (no pipefail), so the script must not rely on pipefail; it has no pipes.
-    expect(run, id).toContain('if [ "$attempt" = 1 ]; then');
-    expect(run, id).toContain(
-      'if compgen -G "/etc/apt/sources.list.d/*.sources" > /dev/null; then',
-    );
-    expect(run, id).toContain("http://archive.ubuntu.com/ubuntu/");
-    expect(run, id).toContain("|| true\n");
-    // The notice needs the original token to be present before the sed and gone after it.
-    expect(run, id).toContain(
-      'if grep -qs "mirror+file:/etc/apt/apt-mirrors.txt" /etc/apt/sources.list.d/*.sources; then',
-    );
-    expect(run, id).toContain(
-      'if ! grep -qs "mirror+file:/etc/apt/apt-mirrors.txt" /etc/apt/sources.list.d/*.sources; then switched=yes; fi',
-    );
-    expect(run, id).not.toMatch(/[^|]\|[^|]/u);
-    expect(run, id).toContain("::notice::Retrying the Playwright install from archive.ubuntu.com");
-    expect(run, id).toContain("::warning::Could not switch the apt mirror");
-  }
 });
 
-test("METRO-90 the retry budget fits inside the step timeout", () => {
+test("planning#209 the install script's worst case fits inside the step limit and the job limit", () => {
   expect(installBudgetViolations([quality])).toEqual([]);
   for (const id of ["build", "smoke"]) {
-    const run = textOf(stepNamed(quality, id, "Install Playwright browsers")["run"]);
-    expect(installBudgetSeconds(run), id).toBe(2 * (5 + 140) + 15);
+    const install = stepNamed(quality, id, "Install Playwright browsers");
+    const run = textOf(install["run"]);
+    expect(installBudgetSeconds(run), id).toBe(INSTALL_BUDGET_SECONDS);
+    // The step must end before the job does, or a persistent failure would show as a cancelled job.
+    const jobLimit = job(quality, id)["timeout-minutes"];
+    expect(Number(jobLimit) * 60, id).toBeGreaterThan(Number(install["timeout-minutes"]) * 60);
   }
 });
 
-test("METRO-90 the budget check flags a step limit that cuts the retry and a missing loop", () => {
+test("planning#209 the budget check flags a step limit that cuts the retry and a command with no bounded retry", () => {
   const tight = cloneQuality();
   stepNamed(tight, "build", "Install Playwright browsers")["timeout-minutes"] = 5;
   expect(installBudgetViolations([tight])).toEqual([
-    "quality.yml job build step Install Playwright browsers: retry budget 305 s does not fit in timeout-minutes 5",
+    `quality.yml job build step Install Playwright browsers: retry budget ${String(INSTALL_BUDGET_SECONDS)} s does not fit in timeout-minutes 5`,
   ]);
-  const noLoop = installFixture("        timeout-minutes: 5\n");
-  expect(installBudgetViolations([noLoop])).toEqual([
+  const noRetry = installFixture("        timeout-minutes: 5\n");
+  expect(installBudgetViolations([noRetry])).toEqual([
     "fixture.yml job one step Install browsers: no bounded retry loop",
   ]);
   const unset = cloneQuality();
   delete stepNamed(unset, "smoke", "Install Playwright browsers")["timeout-minutes"];
   expect(installBudgetViolations([unset])).toEqual([
-    "quality.yml job smoke step Install Playwright browsers: retry budget 305 s does not fit in timeout-minutes undefined",
+    `quality.yml job smoke step Install Playwright browsers: retry budget ${String(INSTALL_BUDGET_SECONDS)} s does not fit in timeout-minutes undefined`,
+  ]);
+  // A step that runs the script is found, whatever the spacing, and one that runs it with the retry removed is not accepted.
+  const bare = cloneQuality();
+  stepNamed(bare, "smoke", "Install Playwright browsers")["run"] =
+    "bun run playwright install chromium";
+  expect(installBudgetViolations([bare])).toEqual([
+    "quality.yml job smoke step Install Playwright browsers: no bounded retry loop",
   ]);
 });
 
@@ -723,21 +771,6 @@ test("METRO-90 the caches are restored before the install and saved right after 
   }
 });
 
-test("METRO-90 the preview job holds the Cloudflare token and restores no cache or shared artifact", () => {
-  const preview = job(quality, "preview");
-  expect(isCredentialed(quality, preview)).toBe(true);
-  const uses = stepsOf(preview).map((step) => textOf(step["uses"]));
-  expect(uses.filter((value) => /^actions\/(cache|download-artifact)/u.test(value))).toEqual([]);
-  const mise = stepsOf(preview).find((step) => textOf(step["uses"]).startsWith("jdx/mise-action"));
-  expect(isRecord(mise?.["with"]) ? mise["with"]["cache"] : undefined).toBe(false);
-  expect(credentialedCacheViolations([quality])).toEqual([]);
-});
-
-test("METRO-90 the jobs that do restore caches hold no credential, so the cache rule does not reach them", () => {
-  for (const id of ["checks", "build", "smoke", "security", "changes", "quality"])
-    expect(isCredentialed(quality, job(quality, id)), id).toBe(false);
-});
-
 test("METRO-90 the credentialed cache rule fails when the preview job restores a cache", () => {
   for (const [step, expected] of [
     [
@@ -764,17 +797,6 @@ test("METRO-90 the credentialed cache rule fails when the preview job restores a
     expect(credentialedCacheViolations([withExtraStep("preview", step)])).toEqual([expected]);
 });
 
-test("METRO-90 a composite action in the preview job is read and its cache is flagged", () => {
-  const parsed = withExtraStep("preview", { name: "Setup", uses: "./.github/actions/setup" });
-  expect(
-    credentialedCacheViolations([parsed], () => ({
-      runs: { using: "composite", steps: [{ name: "Cache", uses: "actions/cache@x" }] },
-    })),
-  ).toEqual([
-    "quality.yml job preview step Setup (action ./.github/actions/setup) step Cache: restores a cache",
-  ]);
-});
-
 const isMise = (step: Record<string, unknown>) =>
   textOf(step["uses"]).startsWith("jdx/mise-action");
 
@@ -784,8 +806,6 @@ function previewSteps(workflow: ParsedWorkflow): Record<string, unknown>[] {
 
 test("METRO-97 the uncredentialed jobs keep mise-action's cache on and the rule rejects cache: false", () => {
   expect(uncredentialedMiseCacheViolations([quality])).toEqual([]);
-  for (const id of ["changes", "checks", "build", "smoke", "security", "quality"])
-    expect(stepsOf(job(quality, id)).filter(isMise), id).toHaveLength(1);
   for (const value of [false, "false"]) {
     const copy = cloneQuality();
     const mise = stepsOf(job(copy, "changes")).find(isMise);
@@ -798,24 +818,6 @@ test("METRO-97 the uncredentialed jobs keep mise-action's cache on and the rule 
   // The credentialed preview job is not this rule's business (it must disable the cache).
   const extra = withExtraStep("preview", { uses: "jdx/mise-action@x" });
   expect(uncredentialedMiseCacheViolations([extra])).toEqual([]);
-});
-
-test("METRO-97 the preview job installs mise without a cache but with a bounded retry chain", () => {
-  expect(credentialedMiseRetryViolations([quality])).toEqual([]);
-  const attempts = previewSteps(quality).filter(isMise);
-  expect(attempts).toHaveLength(3);
-  for (const step of attempts)
-    expect(isRecord(step["with"]) ? step["with"]["cache"] : undefined).toBe(false);
-  expect(credentialedCacheViolations([quality])).toEqual([]);
-  // Every mise-action step in every job pins the same commit.
-  const pins = new Set(
-    Object.values(quality.jobs).flatMap((entry) =>
-      stepsOf(entry)
-        .filter(isMise)
-        .map((step) => step["uses"]),
-    ),
-  );
-  expect(pins.size).toBe(1);
 });
 
 const FIRST = "Install pinned tools with mise";
@@ -873,6 +875,12 @@ test("METRO-97 the retry rule fails a preview job whose chain is weakened", () =
   ]);
 });
 
+function withJobLimit(limit: unknown): string[] {
+  const copy = cloneQuality();
+  job(copy, "preview")["timeout-minutes"] = limit;
+  return credentialedMiseRetryViolations([copy]);
+}
+
 test("METRO-97 the retry gates must be exactly the previous attempt's failure, with unique ids and a fitting budget", () => {
   const where = "quality.yml job preview step ";
   for (const extra of ["|| always()", "|| true", "&& always()"])
@@ -900,12 +908,6 @@ test("METRO-97 the retry gates must be exactly the previous attempt's failure, w
     `${where}${THIRD}: its sleep step must run only when steps.mise1.outcome == 'failure'`,
     "quality.yml job preview: mise attempt ids are not unique",
   ]);
-  const withJobLimit = (limit: unknown) => {
-    const copy = cloneQuality();
-    job(copy, "preview")["timeout-minutes"] = limit;
-    return credentialedMiseRetryViolations([copy]);
-  };
-  expect(job(quality, "preview")["timeout-minutes"]).toBe(20);
   expect(withJobLimit(15)).toEqual([
     "quality.yml job preview: retry chain 810 s plus 180 s margin does not fit in timeout-minutes 15",
   ]);

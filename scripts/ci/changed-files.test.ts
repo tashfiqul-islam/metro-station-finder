@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { cleanGitEnv } from "../lib/git-env";
-import { changedFilesMain, docsOnlyFor } from "./changed-files";
+import { changedFilesMain, docsOnlyFor, webFor } from "./changed-files";
 import { gitChangedPaths } from "./reviewer-record";
 
 const BASE = "a".repeat(40);
@@ -89,6 +89,94 @@ test("METRO-62 a huge change list is decided without error", () => {
   expect(decide([...docs, "scripts/x.ts"])).toBe(false);
 });
 
+function web(paths: readonly string[], env: Record<string, string | undefined> = pr) {
+  return webFor(env, () => [...paths]);
+}
+
+test("planning#212 a pull request that touches the web app, e2e, packages or web dependencies is a web change", () => {
+  for (const path of [
+    "apps/web/src/main.tsx",
+    "apps/web/package.json",
+    "apps/web/docs/x.md",
+    "e2e/smoke.spec.ts",
+    "playwright.config.ts",
+    "packages/core/src/index.ts",
+    "packages/contracts/package.json",
+    "packages/core/README.md",
+    "package.json",
+    "bun.lock",
+    "tsconfig.base.json",
+  ]) {
+    expect(web([path]), path).toBe(true);
+    expect(web(["README.md", "scripts/ci/ci-results.ts", path]), path).toBe(true);
+  }
+});
+test("planning#212 an API-only pull request runs every browser: smoke serves the built app through the API Worker", () => {
+  for (const path of ["apps/api/src/app.ts", "apps/api/wrangler.jsonc", "apps/api/package.json"])
+    expect(web([path]), path).toBe(true);
+});
+test("planning#212 the smoke job's own code is a web change: the install script, smoke runner scripts and quality.yml", () => {
+  for (const path of [
+    "scripts/ci/install-playwright.ts",
+    "scripts/smoke/smoke-port.ts",
+    "scripts/smoke/vitals-lab.ts",
+    ".github/workflows/quality.yml",
+  ])
+    expect(web([path]), path).toBe(true);
+  // Their neighbours are not: other CI scripts, tests of the install script, other workflows.
+  for (const path of [
+    "scripts/ci/ci-results.ts",
+    "scripts/ci/install-playwright.test.ts",
+    "scripts/smoke-notes.md",
+    ".github/workflows/quality.yml.bak",
+    ".github/workflows/codeql.yml",
+  ])
+    expect(web([path]), path).toBe(false);
+});
+test("planning#212 docs, other scripts and tool config are not web changes", () => {
+  for (const path of [
+    "README.md",
+    "docs/agents/testing.md",
+    "scripts/ci/ci-results.ts",
+    "scripts/policy/layering.ts",
+    "hk.pkl",
+    "mise.toml",
+    "LICENSE",
+  ])
+    expect(web([path]), path).toBe(false);
+});
+test("planning#212 look-alike paths are not web changes, and real ones are matched exactly", () => {
+  for (const path of [
+    "apps/webhook/x.ts",
+    "e2e-notes.md",
+    "playwright.config.ts.bak",
+    "xpackages/a.ts",
+    "package.json5",
+  ])
+    expect(web([path]), path).toBe(false);
+  expect(web(["apps/web"])).toBe(true);
+});
+test("planning#212 an empty diff, a bad commit id or a git failure runs the web tier", () => {
+  expect(web([])).toBe(true);
+  expect(web(["README.md"], { ...pr, BASE_SHA: "main" })).toBe(true);
+  expect(web(["README.md"], { EVENT_NAME: "pull_request" })).toBe(true);
+  expect(
+    webFor(pr, () => {
+      throw new Error("git diff failed");
+    }),
+  ).toBe(true);
+});
+test("planning#212 every event but a pull request is a web change, whatever the paths", () => {
+  for (const name of ["push", "workflow_dispatch", "merge_group", "schedule", ""])
+    expect(web(["README.md"], { ...pr, EVENT_NAME: name }), name).toBe(true);
+  expect(web(["README.md"], { BASE_SHA: BASE, HEAD_SHA: HEAD })).toBe(true);
+});
+test("planning#212 a huge change list is decided without error", () => {
+  const docs = Array.from({ length: 20_000 }, (_, i) => `docs/f${i}.md`);
+  expect(web(docs)).toBe(false);
+  expect(web([...docs, "apps/web/src/x.ts"])).toBe(true);
+});
+
 function run(paths: string[]) {
   const dir = mkdtempSync(join(tmpdir(), "changed-files-"));
   try {
@@ -104,9 +192,10 @@ function run(paths: string[]) {
     rmSync(dir, { recursive: true, force: true });
   }
 }
-test("METRO-62 main appends docs_only to GITHUB_OUTPUT", () => {
-  expect(run(["README.md"])).toBe("docs_only=true\n");
-  expect(run(["README.md", "package.json"])).toBe("docs_only=false\n");
+test("METRO-62 main appends docs_only and web to GITHUB_OUTPUT", () => {
+  expect(run(["README.md"])).toBe("docs_only=true\nweb=false\n");
+  expect(run(["README.md", "package.json"])).toBe("docs_only=false\nweb=true\n");
+  expect(run(["scripts/ci/ci-results.ts"])).toBe("docs_only=false\nweb=false\n");
 });
 test("METRO-62 main prints the value when GITHUB_OUTPUT is unset and never throws", () => {
   const logs: string[] = [];
@@ -117,6 +206,7 @@ test("METRO-62 main prints the value when GITHUB_OUTPUT is unset and never throw
     log: (m) => logs.push(m),
   });
   expect(logs.join("\n")).toContain("docs_only=false");
+  expect(logs.join("\n")).toContain("web=true");
 });
 
 test("METRO-62 the default reader fails safe on commits that do not exist", () => {
@@ -124,6 +214,7 @@ test("METRO-62 the default reader fails safe on commits that do not exist", () =
   try {
     changedFilesMain(prEnv(BASE, HEAD));
     expect(spy).toHaveBeenCalledWith("docs_only=false");
+    expect(spy).toHaveBeenCalledWith("web=true");
   } finally {
     spy.mockRestore();
   }

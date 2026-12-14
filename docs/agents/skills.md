@@ -32,5 +32,5 @@ Read when: choosing a process skill, preparing a specification or tickets, or ch
 
 ## Read more
 
-- [Moved skills detail](../evidence/metro-86-moved-skills.md): provenance limits, the dated install route, the lookup roots used on the reviewed machine.
-- [METRO-10 evidence](../evidence/metro-10.md), [METRO-11 evidence](../evidence/metro-11.md), [agent-skills-setup](../specifications/agent-skills-setup.md).
+- [Moved skills detail](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-86-moved-skills.md): provenance limits, the dated install route, the lookup roots used on the reviewed machine.
+- [METRO-10 evidence](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-10.md), [METRO-11 evidence](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-11.md), [agent-skills-setup](../specifications/agent-skills-setup.md).

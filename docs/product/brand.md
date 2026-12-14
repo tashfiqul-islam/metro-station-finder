@@ -1,6 +1,6 @@
 # Brand and install assets
 
-Reference for the logo set, the favicons, the app icons, the share image and the web app manifest (METRO-107, METRO-122). The code that produces and checks them is `scripts/build/build-brand-assets.ts`; evidence is in [METRO-107](../evidence/metro-107.md).
+Reference for the logo set, the favicons, the app icons, the share image and the web app manifest (METRO-107, METRO-122). The code that produces and checks them is `scripts/build/build-brand-assets.ts`; evidence is in [METRO-107](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-107.md).
 
 ## Where things live
 

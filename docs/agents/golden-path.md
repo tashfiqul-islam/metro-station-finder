@@ -4,7 +4,7 @@ Read when: starting a new feature, slice, adapter or screen. Copy the reference 
 
 ## Rules
 
-- Wiring ([ADR-0028](../adr/0028-screen-composition.md)): a screen is one `defineRoute({ path, title, params, load })` in `routes.tsx`, a lazy chunk in `AppShell`. Visited screens stay mounted under a hidden `Activity`: clean up in effects. Hand state over with `navigate`/`Link` and typed params (station ids, never a position or place). A screen has one `h1` (focused on arrival) and no `main`, shows map data via `useMapOverlay` (ADR-0030); storage goes through `storage.ts`.
+- Wiring ([ADR-0028](../adr/0028-screen-composition.md)): a screen is one `defineRoute({ path, title, params, load })` in `routes.tsx`, a lazy chunk in `AppShell`; the table itself is a lazy chunk, so only `AppRoutes` may import `routes.tsx`, and only as `import("./routes")` or types. Visited screens stay mounted under a hidden `Activity`: clean up in effects. Hand state over with `navigate`/`Link` and typed params (station ids, never a position or place). A screen has one `h1` (focused on arrival) and no `main`, shows map data via `useMapOverlay` (ADR-0030); storage goes through `storage.ts`.
 - Flow: pure rule in `packages/core` (browser-safe, public entry only) → port and adapter in `apps/web/src/adapters/<provider>` → feature in `apps/web/src/features/<name>` → a `routes.tsx` entry. Files to copy:
   - `adapters/maps/context.ts` (the port types a feature sees, `useMaps`), `provider.tsx` (loads once), `place-search.ts` and `session.ts` (suggestions with our own session token), `routes.ts`, `libraries.ts`, `config.ts` (pinned version, key reader).
   - `features/nearest-station/NearestStation.tsx` (reads `useMaps()`), `copy.ts`, `format.ts`, `geolocate.ts`.
@@ -16,14 +16,14 @@ Read when: starting a new feature, slice, adapter or screen. Copy the reference 
 - Tests sit next to the code ([testing](testing.md)). The journey is `e2e/<name>.e2e.ts`: `installMapsStub` serves a fake API at the real `https://maps.googleapis.com` URL, so the enforced CSP is exercised, and aborts every other Google host. Add `expectTabReachesEveryControl` and an axe scan (the fixture runs it).
 - The CSP is enforced from `apps/web/public/_headers` with exact hosts. Change it only as [security](security.md) says.
 - Lazy features: every slice is loaded with `lazyFeature(() => import("./features/<name>/<Name>"))` from `apps/web/src/lazy-feature.tsx` (literal `import()` only). It gives a fixed `<output>` pending status and a fixed failure region (focus moves to it) with a Reload button: a reload is the recovery. Add no copy of your own for these states, and test the feature itself without the helper. `bun run bundle:check` limits the first-visit JS and CSS, each lazy screen's static closure, the deferred shell, the map layer and a total lazy ceiling (numbers in `scripts/gates/bundle-budget.ts`), and labels each file; a static import of the feature from the entry puts it back in the first visit. Slice CSS is covered in [UI](ui.md). Never raise a limit to pass ([ADR-0020](../adr/0020-first-visit-budget-and-lazy-features.md)). A loaded feature's own render error reaches the root `ErrorBoundary`; only a failed import shows the reload region.
-- A new dependency needs the owner's approval and a bundle-budget measurement (`bun run bundle:check`). A new lazy screen adds its own raw and gzip limits to `LAZY_SCREEN_LIMITS` and raises `TOTAL_LAZY_CEILING` in `scripts/gates/bundle-budget.ts`, with the owner's approval; an unclassified lazy chunk fails the gate ([ADR-0029](../adr/0029-bundle-budget-model-v2.md)).
+- A new dependency needs the owner's approval and a bundle-budget measurement (`bun run bundle:check`). A new screen needs no budget line of its own: each screen the route table loads meets one per-screen limit, and the new screen raises only `TOTAL_LAZY_CEILING`, by its measured need, with the owner's approval; an unclassified lazy chunk fails the gate ([ADR-0020 amendment, planning#207](../adr/0020-first-visit-budget-and-lazy-features.md)).
 
 ## Enforced by
 
 - Maps containment (`maps-library-only-in-maps-adapter` and `scripts/gates/google-containment.test.ts`): see [architecture](architecture.md). Fix the import, not the rule.
 - `apps/web/src/headers.test.ts` and `e2e/headers.e2e.ts`: the enforced header, its exact hosts, and a blocked image that must log a console error and fail the fixture.
 - `e2e/fixtures.ts`: console errors and axe violations fail every journey. `e2e/nearest-station.e2e.ts`: no coordinate in any `/api/*` request, one Essentials fetch, one route.
-- Vitest per-file 100% thresholds ([testing](testing.md)).
+- Vitest per-file coverage thresholds ([testing](testing.md)).
 
 ## Read more
 

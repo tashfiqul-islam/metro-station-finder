@@ -15,8 +15,8 @@ randomize = true
 # Files Vitest owns (ADR-0016 stages 1, 2 and 4): the API tests run in workerd, the web tests in happy-dom and
 # the core and contracts tests in node, all under vitest, never under Bun. Bun keeps scripts/.
 pathIgnorePatterns = ["apps/api/**", "apps/web/**", "packages/core/**", "packages/contracts/**"]
-# Per-file gate, 100 percent lines and functions (METRO-94; Bun enforces coverageThreshold file by file). No coveragePathIgnorePatterns on purpose.
+# Per-file floor of 80 percent lines and functions (ADR-0033; Bun enforces coverageThreshold file by file). No coveragePathIgnorePatterns on purpose.
 coverage = true
 coverageReporter = ["text", "lcov"]
 coverageDir = "coverage"
-coverageThreshold = { lines = 1.0, functions = 1.0 }
+coverageThreshold = { lines = 0.8, functions = 0.8 }

@@ -149,6 +149,24 @@ test("METRO-169 a plain click on Link navigates in the page; a modified or other
   push.mockRestore();
 });
 
+test("planning#207 before a route table is registered, a plain click on Link is the browser's (a page load)", () => {
+  setRoutePaths([]);
+  render(<Link href="/">Home</Link>);
+  const taken: boolean[] = [];
+  const record = (event: Event): void => {
+    taken.push(event.defaultPrevented);
+    event.preventDefault();
+  };
+  window.addEventListener("click", record);
+  const push = vi.spyOn(window.history, "pushState");
+  // No throw from navigate(): the link is left to the browser.
+  fireEvent.click(screen.getByRole("link", { name: "Home" }));
+  expect(taken).toEqual([false]);
+  expect(push).not.toHaveBeenCalled();
+  window.removeEventListener("click", record);
+  push.mockRestore();
+});
+
 test("METRO-169 a fragment-only change (popstate on a #hash) is not an arrival", () => {
   window.history.replaceState(null, "", "/same?from=pallabi");
   render(<Where />);

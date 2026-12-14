@@ -51,4 +51,4 @@ Production deployment, the Plane GitHub integration (split out), changing work i
 ## Live-test notes (2026-11-04)
 
 - Converting a published release to a draft did not fire the `unpublished` event in the live test; reconcile with `workflow_dispatch(tag)` from a `v*` tag or a protected branch. The dispatch ref must be allowed by the `release` environment policy (the ticket branch is not).
-- Evidence: [metro-release-sync](../evidence/metro-release-sync.md).
+- Evidence: [metro-release-sync](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-release-sync.md).

@@ -117,6 +117,31 @@
       }
     },
     {
+      // METRO-215: core stays pure TypeScript a native app can reuse, so no browser global anywhere in it, tests
+      // included (none needs one). Neither core's source project nor the package test project (tsconfig.package-test.json)
+      // loads the DOM lib, so a DOM type or global fails the typecheck; this rule adds the names a non-DOM lib still
+      // allows (globalThis) and fails at lint time. It is a different rule key from the overrides around it, so none of
+      // them replaces it.
+      "files": ["packages/core/src/**"],
+      "rules": {
+        "eslint/no-restricted-globals": [
+          "error",
+          { "name": "window", "message": "Core is pure: no browser global (ADR-0018)." },
+          { "name": "document", "message": "Core is pure: no browser global (ADR-0018)." },
+          { "name": "navigator", "message": "Core is pure: no browser global (ADR-0018)." },
+          { "name": "localStorage", "message": "Core is pure: no browser global (ADR-0018)." },
+          { "name": "sessionStorage", "message": "Core is pure: no browser global (ADR-0018)." },
+          { "name": "fetch", "message": "Core is pure: no browser global (ADR-0018)." },
+          { "name": "location", "message": "Core is pure: no browser global (ADR-0018)." },
+          { "name": "self", "message": "Core is pure: no browser global (ADR-0018)." },
+          {
+            "name": "globalThis",
+            "message": "Core is pure: no browser global (ADR-0018); it also reaches window and fetch."
+          }
+        ]
+      }
+    },
+    {
       "files": ["**/*.test.ts", "**/*.test.tsx"],
       "plugins": [
         "eslint",
