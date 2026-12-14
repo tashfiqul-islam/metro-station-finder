@@ -374,12 +374,21 @@ async function bindingFailure(
   return "";
 }
 
+/**
+ * A line without its markdown dressing: leading spaces, blockquote `>` markers, one list marker (`-`, `*`, `+`,
+ * `1.`) and every `*` and `_` emphasis character, so formatting can neither hide nor fake a verdict.
+ */
+function plainLine(line: string): string {
+  return line
+    .replace(/^[ \t]*(?:>[ \t]*)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?/u, "")
+    .replaceAll(/[*_]/gu, "");
+}
+
 /** The Tier B verdict: "" when the text has `Verdict: approve` and no other verdict, else a failure reason. */
 export function verdictFailure(text: string): string {
-  // Leading spaces and bold markers (`**Verdict:** approve`) are formatting, not part of the verdict.
   const verdicts = text
     .split(/\r?\n/u)
-    .map((line) => line.replace(/^[ \t]+/u, "").replaceAll("**", ""))
+    .map(plainLine)
     .filter((line) => VERDICT_LINE_START.test(line));
   if (verdicts.length === 0)
     return 'needs a "Verdict: approve" line (or the change is not approved yet).';
@@ -388,16 +397,23 @@ export function verdictFailure(text: string): string {
     : 'has a "Verdict:" line that is not exactly "Verdict: approve".';
 }
 
-/** The Tier C dispositions: "" when a Dispositions section has real content, else a failure reason. */
+/** A disposition line with no content: `none`, `-`, `TBC`, `n/a` (after `plainLine`, trailing `.` ignored). */
+const EMPTY_DISPOSITION = /^(?:none|-+|tbc|n\/a)\.?$/iu;
+
+/**
+ * The Tier C dispositions: "" when the first non-empty Dispositions section has at least one line of real text
+ * and no placeholder line, else a failure reason. Headings, blank lines and the record's own `Reviewed-head:`
+ * line are not dispositions. A heading inside a code fence or a blockquote is not a heading, so a report that
+ * quotes a Dispositions section does not count; an unquoted one in the report does (the record is one text).
+ */
 export function dispositionsFailure(text: string): string {
-  // The record's own `Reviewed-head:` line often closes the last section; it is not a disposition.
-  const value = readSection(text, DISPOSITIONS_HEADING)
+  const lines = readSection(text, DISPOSITIONS_HEADING)
     .split(/\r?\n/u)
-    .filter((line) => !HEAD_LINE_START.test(line))
-    .join("\n")
-    .trim();
-  if (value === "") return "needs a Dispositions section that is not empty.";
-  return PLACEHOLDER.test(value)
+    .filter((line) => !HEAD_LINE_START.test(line) && !HEADING.test(line))
+    .map((line) => plainLine(line).trim())
+    .filter((line) => line !== "");
+  if (lines.length === 0) return "needs a Dispositions section with at least one line of text.";
+  return lines.some((line) => EMPTY_DISPOSITION.test(line) || PLACEHOLDER.test(line))
     ? "has a placeholder in its Dispositions section; record one disposition per finding."
     : "";
 }

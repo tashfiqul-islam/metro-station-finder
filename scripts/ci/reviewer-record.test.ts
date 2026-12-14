@@ -41,7 +41,7 @@ const crlf = (text: string): string => text.replaceAll("\n", "\r\n");
 /** A product path: Tier C, so a record needs the full shape (planning#226). */
 const code = ["apps/api/src/app.ts"];
 /** The full (Tier C) record: a report with a Dispositions heading. */
-const DISPOSITIONS = "Report.\n\n## Dispositions\n\nnone\n\n";
+const DISPOSITIONS = "Report.\n\n## Dispositions\n\n- Minor: fixed in abc1234.\n\n";
 
 const commit = (sha: string, ...parents: string[]): PrCommit => ({ sha, parents });
 /** FIRST on top of the base, HEAD on top of FIRST: the reviewed commit is FIRST or HEAD. */
@@ -908,6 +908,10 @@ test("planning#226 a Tier B record needs a Verdict: approve line, bound to the h
     `**Verdict: approve**\nReviewed-head: ${HEAD}`,
     `  Verdict: approve\nReviewed-head: ${HEAD}`,
     `\t**Verdict:** approve\nReviewed-head: ${HEAD}`,
+    `*Verdict:* approve\nReviewed-head: ${HEAD}`,
+    `> - __Verdict:__ approve\nReviewed-head: ${HEAD}`,
+    `1. _Verdict: approve_\nReviewed-head: ${HEAD}`,
+    `+ Verdict: approve\nReviewed-head: ${HEAD}`,
   ]) {
     const { result } = await decide(body(valid), tierB, rawRecord(text));
     expect(result.ok, text).toBe(true);
@@ -923,7 +927,6 @@ test("planning#226 a Tier B record needs a Verdict: approve line, bound to the h
     [`Verdict: approve \nReviewed-head: ${HEAD}`, "not exactly"],
     [`**Verdict:** pending\nReviewed-head: ${HEAD}`, "not exactly"],
     [`Verdict: approve\n  **Verdict:** changes requested\nReviewed-head: ${HEAD}`, "not exactly"],
-    [`*Verdict:* approve\nReviewed-head: ${HEAD}`, 'needs a "Verdict: approve" line'],
     ["Verdict: approve", "Reviewed-head"],
     [`Verdict: approve\nReviewed-head: ${hex("9")}`, "not a commit of this pull request"],
   ] as const) {
@@ -942,6 +945,90 @@ test("planning#226 a Tier B record needs a Verdict: approve line, bound to the h
   expect(await ok(body("none (docs only)"), tierB)).toBe(false);
 });
 
+test("planning#226 a verdict hidden by a quote, list marker or emphasis still counts", async () => {
+  for (const hidden of [
+    "> Verdict: changes requested",
+    ">> Verdict: changes requested",
+    "- Verdict: changes requested",
+    "* Verdict: changes requested",
+    "+ Verdict: changes requested",
+    "1. Verdict: changes requested",
+    "12) Verdict: changes requested",
+    "**Verdict:** changes requested",
+    "__Verdict:__ changes requested",
+    "_Verdict:_ changes requested",
+    "> - **Verdict:** changes requested",
+    "   *Verdict: changes requested*",
+  ]) {
+    const text = `Verdict: approve\n${hidden}\nReviewed-head: ${HEAD}`;
+    const { result } = await decide(body(valid), tierB, rawRecord(text));
+    expect(result.ok, hidden).toBe(false);
+    expect(result.reason, hidden).toContain("not exactly");
+  }
+  // Text that only mentions a verdict mid-line is not a verdict line.
+  expect(
+    await ok(
+      body(valid),
+      tierB,
+      rawRecord(`Verdict: approve\nSee the Verdict: line.\nReviewed-head: ${HEAD}`),
+    ),
+  ).toBe(true);
+});
+
+test("planning#226 every Dispositions line must be real text: none, -, TBC, n/a or a placeholder fail", async () => {
+  for (const section of [
+    "## Dispositions\n\nnone\n\n",
+    "## Dispositions\n\n- None.\n\n",
+    "## Dispositions\n\n-\n\n",
+    "## Dispositions\n\n---\n\n",
+    "## Dispositions\n\nTBC\n\n",
+    "## Dispositions\n\n* n/a\n\n",
+    "## Dispositions\n\n**N/A**\n\n",
+    "## Dispositions\n\n- Minor: fixed in abc1234.\n- Important: TBD\n\n",
+    "## Dispositions\n\n- Minor: fixed in abc1234.\n- none\n\n",
+    "## Dispositions\n\n> pending\n\n",
+  ]) {
+    const decision = await decide(body(valid), code, rawRecord(`${section}Reviewed-head: ${HEAD}`));
+    expect(decision.result.ok, section).toBe(false);
+    expect(decision.result.reason, section).toContain("placeholder");
+  }
+  for (const section of [
+    "## Dispositions\n\n### Critical\n\n### Important\n\n",
+    "## Dispositions\n\n#### Minor\n\n\n",
+    "## Dispositions\n\n- \n\n",
+    "## Dispositions\n\n> \n\n",
+  ]) {
+    const decision = await decide(body(valid), code, rawRecord(`${section}Reviewed-head: ${HEAD}`));
+    expect(decision.result.ok, section).toBe(false);
+    expect(decision.result.reason, section).toContain("at least one line");
+  }
+  for (const section of [
+    "## Dispositions\n\n### Minor\n\n- fixed in abc1234.\n\n",
+    "## Dispositions\n\nNo findings, so no dispositions.\n\n",
+    "## Dispositions\n\n- Minor: none of the cited lines remain; fixed in abc1234.\n\n",
+  ])
+    expect(
+      await ok(body(valid), code, rawRecord(`${section}Reviewed-head: ${HEAD}`)),
+      section,
+    ).toBe(true);
+});
+
+test("planning#226 a Dispositions section quoted in a code fence or a blockquote does not count", async () => {
+  for (const quoted of [
+    "```\n## Dispositions\n\n- fixed\n```\n\n",
+    "~~~md\n## Dispositions\nfixed\n~~~\n\n",
+    "> ## Dispositions\n> - fixed\n\n",
+  ]) {
+    const decision = await decide(
+      body(valid),
+      code,
+      rawRecord(`Report.\n\n${quoted}Reviewed-head: ${HEAD}`),
+    );
+    expect(decision.result.ok, quoted).toBe(false);
+    expect(decision.result.reason, quoted).toContain("at least one line");
+  }
+});
+
 test("planning#226 a Tier C record needs a Dispositions section with real content; a Tier B shape fails", async () => {
   const short = rawRecord(`Verdict: approve\nReviewed-head: ${HEAD}`);
   const { result } = await decide(body(valid), code, short);
@@ -954,10 +1041,10 @@ test("planning#226 a Tier C record needs a Dispositions section with real conten
   expect(full.result.ok).toBe(true);
   expect(full.result.reason).toContain("Tier C");
   for (const [section, reason] of [
-    ["## Dispositions\n\n", "not empty"],
-    ["## Dispositions\n\n<!-- fixed -->\n\n", "not empty"],
-    ["## Dispositions\n## Next\nfixed\n\n", "not empty"],
-    ["## Dispositions of findings\n\nfixed\n\n", "not empty"],
+    ["## Dispositions\n\n", "at least one line"],
+    ["## Dispositions\n\n<!-- fixed -->\n\n", "at least one line"],
+    ["## Dispositions\n## Next\nfixed\n\n", "at least one line"],
+    ["## Dispositions of findings\n\nfixed\n\n", "at least one line"],
     ["## Dispositions\n\nPending: record one disposition per finding.\n\n", "placeholder"],
     ["### Dispositions\n\n- Minor: TBD\n\n", "placeholder"],
     ["## Dispositions\n\nto be added\n\n", "placeholder"],
@@ -968,7 +1055,7 @@ test("planning#226 a Tier C record needs a Dispositions section with real conten
   }
   for (const section of [
     "## Dispositions\n\n- Minor: fixed in abc1234.\n\n",
-    "# dispositions #\nnone\n",
+    "# dispositions #\nAccepted: the owner keeps the wording.\n",
   ])
     expect(
       await ok(body(valid), code, rawRecord(`${section}Reviewed-head: ${HEAD}`)),
