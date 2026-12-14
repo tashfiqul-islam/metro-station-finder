@@ -61,10 +61,12 @@ export function setupMain(
   cwd: string = process.cwd(),
 ): number {
   const deps: Deps = { ...realDeps, ...overrides };
+  const parent = resolve(cwd, "..");
   const stepEnv = {
     ...env,
     MISE_GLOBAL_CONFIG_FILE: deps.emptyMiseConfig(cwd),
-    MISE_CEILING_PATHS: resolve(cwd, ".."),
+    // A checkout at a drive or filesystem root has no parent folder to stop at.
+    ...(parent === resolve(cwd) ? {} : { MISE_CEILING_PATHS: parent }),
   };
   for (const [index, step] of SETUP_STEPS.entries()) {
     const label = `step ${String(index + 1)} of ${String(SETUP_STEPS.length)}: ${step.join(" ")}`;

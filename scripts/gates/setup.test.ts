@@ -118,29 +118,43 @@ test("planning#210 the real runner and console report a program that does not ex
   ]);
 });
 
-// Real mise in a fake checkout below a fake parent-folder config that pins latest. The search stops below `dir`
-// throughout, so no config above the temporary directory (such as the developer's own) is read.
+test("planning#232 a checkout at a filesystem root gets no ceiling, since it has no parent folder", () => {
+  const { calls, overrides } = harness();
+  const top = resolve("/");
+  expect(setupMain({}, overrides, top)).toBe(0);
+  for (const call of calls) expect(call.env).not.toHaveProperty("MISE_CEILING_PATHS");
+});
+
+// Real mise in a fake checkout below a fake parent-folder config that pins latest. Every mise directory and config
+// source points into the temporary directory and the search stops below it, so the developer's own config and
+// tool store are never read. `--dry-run` checks the locked resolution without downloading: it passes offline.
 test("planning#232 setup's environment ignores a parent-folder mise config, and the tools check names the fix without it", async () => {
   const dir = await mkdtemp(join(tmpdir(), "metro-mise-ceiling-"));
   try {
     const parent = join(dir, "parent");
     const checkout = join(parent, "checkout");
-    await mkdir(checkout, { recursive: true });
+    await mkdir(join(parent, ".config", "mise"), { recursive: true });
+    await mkdir(checkout);
     await writeFile(join(parent, "mise.toml"), '[tools]\njq = "latest"\n');
     for (const file of ["mise.toml", "mise.lock", ".mise"])
       await cp(resolve(file), join(checkout, file), { recursive: true });
-    const base = {
+    const base: Record<string, string | undefined> = {
       ...process.env,
       MISE_CEILING_PATHS: dir,
       MISE_TRUSTED_CONFIG_PATHS: dir,
       MISE_SYSTEM_CONFIG_FILE: join(dir, "empty.toml"),
+      MISE_CONFIG_DIR: join(dir, "config"),
+      MISE_DATA_DIR: join(dir, "data"),
+      MISE_CACHE_DIR: join(dir, "cache"),
+      MISE_STATE_DIR: join(dir, "state"),
     };
+    delete base["MISE_ENV"];
     const { calls, overrides } = harness();
     expect(setupMain(base, { ...overrides, emptyMiseConfig }, checkout)).toBe(0);
     const stepEnv = calls[0]?.env ?? {};
     expect(stepEnv["MISE_CEILING_PATHS"]).toBe(parent);
     const install = (env: Readonly<Record<string, string | undefined>>) =>
-      Bun.spawnSync(["mise", "install", "--locked"], { cwd: checkout, env }).exitCode;
+      Bun.spawnSync(["mise", "install", "--locked", "--dry-run"], { cwd: checkout, env }).exitCode;
 
     expect(miseConfigProblem(checkout, stepEnv)).toBeUndefined();
     expect(install(stepEnv)).toBe(0);
@@ -151,6 +165,24 @@ test("planning#232 setup's environment ignores a parent-folder mise config, and 
     expect(problem).toContain(MISE_CEILING_FIX);
     expect(problem).toContain("MISE_CEILING_PATHS");
     expect(install(withoutCeiling)).not.toBe(0);
+
+    // A global config file that is also a parent-folder config (~/.config/mise/config.toml for a checkout under
+    // home) gets the ceiling fix on the first run; a global file outside the parent folders does not.
+    await rm(join(parent, "mise.toml"));
+    const homeGlobal = join(parent, ".config", "mise", "config.toml");
+    const otherGlobal = join(dir, "global.toml");
+    await writeFile(homeGlobal, '[tools]\njq = "latest"\n');
+    await writeFile(otherGlobal, '[tools]\njq = "latest"\n');
+    expect(
+      miseConfigProblem(checkout, { ...withoutCeiling, MISE_GLOBAL_CONFIG_FILE: homeGlobal }),
+    ).toContain(MISE_CEILING_FIX);
+    await rm(homeGlobal);
+    const plainGlobal = miseConfigProblem(checkout, {
+      ...withoutCeiling,
+      MISE_GLOBAL_CONFIG_FILE: otherGlobal,
+    });
+    expect(plainGlobal).toContain(`jq (${otherGlobal})`);
+    expect(plainGlobal).not.toContain(MISE_CEILING_FIX);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
