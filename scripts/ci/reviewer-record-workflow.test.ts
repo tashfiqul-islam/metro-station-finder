@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -17,7 +17,12 @@ function parsedJob(id: string) {
   const job = record(jobs[id], `jobs.${id}`);
   const steps = job["steps"];
   if (!Array.isArray(steps)) throw new Error("steps is not a list");
-  return { doc, jobs, job, steps: (steps as unknown[]).map((s, i) => record(s, `step ${i}`)) };
+  return {
+    doc,
+    jobs,
+    job,
+    steps: (steps as unknown[]).map((s, i) => record(s, `step ${i}`)),
+  };
 }
 
 /** The evaluate job: the one that checks out code and runs third-party actions. */
@@ -141,11 +146,19 @@ test("planning#217 start lists, completes each in-progress run, then creates the
     calls: ["list", "patch 11", "patch 22", "post"],
     written: "id=33\n",
   });
-  expect(runStart("none")).toEqual({ exitCode: 0, calls: ["list", "post"], written: "id=33\n" });
+  expect(runStart("none")).toEqual({
+    exitCode: 0,
+    calls: ["list", "post"],
+    written: "id=33\n",
+  });
 });
 
 test("planning#217 start fails before it changes anything when the listing fails", () => {
-  expect(runStart("fails")).toEqual({ exitCode: 1, calls: ["list"], written: "" });
+  expect(runStart("fails")).toEqual({
+    exitCode: 1,
+    calls: ["list"],
+    written: "",
+  });
 });
 
 test("planning#211 evaluate outputs the decision and the summary from the evaluator step", () => {
@@ -200,7 +213,9 @@ test("planning#211 finish completes the check run from the decision", () => {
   expect(runFinish("pass", "success")).toContain("output[summary]=fixed reason");
   expect(runFinish("fail", "failure")).toContain("conclusion=failure");
   expect(runFinish("fail", "failure")).toContain("output[summary]=fixed reason");
-  expect(runFinish("pending", "success")).toBe("");
+  // planning#248: a pending record completes the run too, as action_required, which still blocks the merge.
+  expect(runFinish("pending", "success")).toContain("conclusion=action_required");
+  expect(runFinish("pending", "success")).toContain("output[summary]=fixed reason");
   // A broken, cancelled or silent evaluator never leaves the run in progress and never passes.
   for (const [decision, result] of [
     ["", "failure"],
@@ -214,6 +229,101 @@ test("planning#211 finish completes the check run from the decision", () => {
     expect(out).toContain("conclusion=failure");
     expect(out).toContain("output[summary]=The evaluator did not finish; read the Evaluate job.");
   }
+});
+
+/**
+ * A fake `gh` that keeps the check runs of one commit as files `<id>` holding `in_progress` or `completed
+ * <conclusion>`, with a log of which id each PATCH hit. The workflow's own start and finish scripts run against it.
+ */
+const FAKE_GH = [
+  "gh() {",
+  '  case "$*" in',
+  "    *--paginate*)",
+  '      for f in "$STATE"/[0-9]*; do [ -f "$f" ] && read -r s < "$f" && [ "$s" = in_progress ] && echo "${f##*/}"; done; true ;;',
+  "    *--method\\ POST*)",
+  '      read -r id < "$STATE/next"; id=$((id + 1)); echo "$id" > "$STATE/next"',
+  '      echo in_progress > "$STATE/$id"; echo "id=$id" ;;',
+  "    *--method\\ PATCH*)",
+  '      id="${4##*/}"; [ -f "$STATE/$id" ] || return 1',
+  '      for arg in "$@"; do case "$arg" in conclusion=*) echo "completed ${arg#conclusion=}" > "$STATE/$id" ;; esac; done',
+  '      echo "$JOB $RUN patched $id" >> "$STATE/log" ;;',
+  "    *) return 1 ;;",
+  "  esac",
+  "}",
+].join("\n");
+
+type Decision = "pass" | "fail" | "pending";
+
+/**
+ * Plays whole workflow runs against one fake commit in one shell, each job in its own subshell, in the order
+ * `steps` gives (for example "start a", then "start b", then "finish a").
+ */
+function playRuns(decisions: Record<string, Decision>, steps: readonly string[]) {
+  const state = mkdtempSync(join(tmpdir(), "checks-")).replaceAll("\\", "/");
+  writeFileSync(`${state}/next`, "0\n");
+  const jobs = steps.map((step) => {
+    const [job = "", run = ""] = step.split(" ");
+    const decision = decisions[run] ?? "pass";
+    const vars =
+      job === "start"
+        ? `GITHUB_OUTPUT="$STATE/output-${run}"`
+        : `read -r CHECK_RUN_ID < "$STATE/output-${run}"; CHECK_RUN_ID="\${CHECK_RUN_ID#id=}" DECISION=${decision} EVALUATE_RESULT=${decision === "fail" ? "failure" : "success"} SUMMARY="fixed reason"`;
+    const script = String(parsedJob(job === "start" ? "start" : "finish").steps[0]?.["run"]);
+    return `(\nJOB=${job} RUN=${run}\n${vars}\n${script}\n)`;
+  });
+  const result = Bun.spawnSync(["sh", "-e", "-c", [FAKE_GH, ...jobs].join("\n")], {
+    env: { ...process.env, REPOSITORY: "o/r", HEAD_SHA: "abc", STATE: state },
+  });
+  expect(result.exitCode).toBe(0);
+  const ids = Object.fromEntries(
+    Object.keys(decisions).map((run) => [
+      run,
+      /^id=(\d+)$/mu.exec(readFileSync(`${state}/output-${run}`, "utf8"))?.[1] ?? "",
+    ]),
+  );
+  const latest = readFileSync(`${state}/next`, "utf8").trim();
+  const checks = Array.from({ length: Number(latest) }, (_, i) =>
+    readFileSync(`${state}/${i + 1}`, "utf8").trim(),
+  );
+  const log = readFileSync(`${state}/log`, "utf8").trim().split("\n");
+  rmSync(state, { recursive: true });
+  return { ids, checks, latest: checks.at(-1), log };
+}
+
+test("planning#248 the PR #249 timeline: pending, pass, pending leaves no check run in progress", () => {
+  const runs = ["start a", "finish a", "start b", "finish b", "start c", "finish c"];
+  const { checks, latest } = playRuns({ a: "pending", b: "pass", c: "pending" }, runs);
+  expect(checks.filter((status) => status === "in_progress")).toEqual([]);
+  // The newest check run, which the required check reads, blocks the merge without hiding as in progress.
+  expect(latest).toBe("completed action_required");
+});
+
+test("planning#248 overlapping runs each complete their own check run and leave none in progress", () => {
+  // Every order of two runs in which each run's start comes before its finish.
+  const orders = [
+    ["start a", "finish a", "start b", "finish b"],
+    ["start a", "start b", "finish a", "finish b"],
+    ["start a", "start b", "finish b", "finish a"],
+  ];
+  // Runs a and b are symmetric, so these orders cover "b starts first" too. At least one decision is pending,
+  // the decision that used to skip the PATCH.
+  const pairs: [Decision, Decision][] = [
+    ["pass", "pending"],
+    ["pending", "pass"],
+    ["pending", "pending"],
+    ["fail", "pending"],
+    ["pending", "fail"],
+  ];
+  for (const steps of orders)
+    for (const [a, b] of pairs) {
+      const { ids, checks, log } = playRuns({ a, b }, steps);
+      expect(checks.filter((status) => status === "in_progress")).toEqual([]);
+      // Each finish completes exactly the id its own start created, never the other run's.
+      for (const run of ["a", "b"])
+        expect(log.filter((line) => line.startsWith(`finish ${run} `))).toEqual([
+          `finish ${run} patched ${ids[run] ?? ""}`,
+        ]);
+    }
 });
 
 test("METRO-36 the untrusted body reaches the script only through an environment variable", () => {

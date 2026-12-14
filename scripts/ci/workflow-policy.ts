@@ -764,6 +764,51 @@ export function checksWriteViolations(
 }
 
 /**
+ * planning#248: a job that creates a check run must have a job that completes that same run on every path. The
+ * finisher needs the creator, runs `always()` once the creator succeeded, has one step that takes the id only from
+ * the creator's output and PATCHes it completed, and has no `exit` that could skip the PATCH. The id never comes from
+ * a listing, so overlapping runs of one workflow cannot complete each other's run in place of their own.
+ */
+export function checkRunFinishViolations(workflows: ParsedWorkflow[]): string[] {
+  const found: string[] = [];
+  for (const workflow of workflows)
+    for (const [id, job] of Object.entries(workflow.jobs)) {
+      const creates = stepsOf(job).some(
+        (step) =>
+          typeof step["run"] === "string" &&
+          step["run"].includes('gh api --method POST "repos/$REPOSITORY/check-runs"'),
+      );
+      if (!creates) continue;
+      const key = `${workflow.file}/${id}`;
+      const finishers = Object.entries(workflow.jobs).filter(([, other]) =>
+        [other["needs"]].flat().includes(id),
+      );
+      const problems = finishers.map(([finishId, finisher]) => {
+        const steps = stepsOf(finisher);
+        const [step] = steps;
+        const run = typeof step?.["run"] === "string" ? step["run"] : "";
+        const env = isRecord(step?.["env"]) ? step["env"] : {};
+        if (finisher["if"] !== `\${{ always() && needs.${id}.result == 'success' }}`)
+          return `${workflow.file}/${finishId}: must run if: \${{ always() && needs.${id}.result == 'success' }}`;
+        if (steps.length !== 1 || env["CHECK_RUN_ID"] !== `\${{ needs.${id}.outputs.id }}`)
+          return `${workflow.file}/${finishId}: must have one step with CHECK_RUN_ID from needs.${id}.outputs.id`;
+        if (
+          !run.includes(
+            'gh api --method PATCH "repos/$REPOSITORY/check-runs/$CHECK_RUN_ID" -f status=completed',
+          )
+        )
+          return `${workflow.file}/${finishId}: must PATCH check-runs/$CHECK_RUN_ID with status=completed`;
+        if (/\bexit\b/u.test(run))
+          return `${workflow.file}/${finishId}: must not exit before it completes the check run`;
+        return ""; // A finisher that completes the run on every path.
+      });
+      if (problems.length === 0) found.push(`${key}: no job completes the check run it creates`);
+      else if (!problems.includes("")) found.push(...problems);
+    }
+  return found;
+}
+
+/**
  * Steps that may read a secret or `github.token`, keyed `file/job/step name`, with the names each may read
  * (planning#214). Adding a step here is a reviewed change; a reader not listed fails `secretViolations`.
  */

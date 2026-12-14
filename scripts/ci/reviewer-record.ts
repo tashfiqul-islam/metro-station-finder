@@ -503,7 +503,7 @@ export async function evaluateReviewer(
       ok: false,
       pending: true,
       reason:
-        'The "Reviewer pending" section is still in the pull request body: no independent review record exists yet. Post the record with `bun run review:post` (docs/agents/workflow.md); the check stays pending and the merge blocked until then.',
+        'The "Reviewer pending" section is still in the pull request body: no independent review record exists yet. Post the record with `bun run review:post` (docs/agents/workflow.md); the check needs action and the merge stays blocked until then.',
     };
   if (value === "")
     return {
@@ -648,7 +648,7 @@ export async function reviewerRecordMain(
       sleep: deps.sleep,
     });
     // The decision goes to the workflow's `finish` job, which alone completes the check run (planning#211):
-    // pending leaves it in progress, so a PR with no record yet is neither green nor red and cannot merge.
+    // pending completes it as action_required (planning#248), so a PR with no record yet is not red and cannot merge.
     deps.output("decision", decision.pending ? "pending" : decision.ok ? "pass" : "fail");
     deps.output("summary", decision.reason);
     if (decision.ok || decision.pending) deps.log(decision.reason);

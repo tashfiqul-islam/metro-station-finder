@@ -8,6 +8,7 @@ import {
   CHECKOUT_CREDENTIAL_ALLOWLIST,
   CHECKS_WRITE_ALLOWLIST,
   checkoutCredentialViolations,
+  checkRunFinishViolations,
   checksWriteViolations,
   concurrencyViolations,
   credentialedCacheViolations,
@@ -389,7 +390,9 @@ test("planning#205 a named allowlist entry exempts one job and nothing else", ()
     }),
   ).toEqual([]);
   expect(
-    checkoutCredentialViolations([parsed], readAction, { "fixture.yml/other": "pushes" }),
+    checkoutCredentialViolations([parsed], readAction, {
+      "fixture.yml/other": "pushes",
+    }),
   ).toHaveLength(1);
   expect(CHECKOUT_CREDENTIAL_ALLOWLIST).toEqual({});
 });
@@ -479,14 +482,20 @@ test("planning#211 checks: write anywhere else fails the policy", () => {
   ).toEqual(["reviewer-record.yml: the workflow level grants checks: write"]);
   expect(
     reviewerMutated((workflow) => {
-      workflow.jobs["evaluate"] = { ...workflow.jobs["evaluate"], permissions: "write-all" };
+      workflow.jobs["evaluate"] = {
+        ...workflow.jobs["evaluate"],
+        permissions: "write-all",
+      };
     }),
   ).toHaveLength(1);
   const other = structuredClone(real);
   const quality = other.find((workflow) => workflow.file === "quality.yml");
   const first = Object.keys(quality?.jobs ?? {})[0] ?? "";
   if (quality === undefined) throw new Error("No quality.yml");
-  quality.jobs[first] = { ...quality.jobs[first], permissions: { checks: "write" } };
+  quality.jobs[first] = {
+    ...quality.jobs[first],
+    permissions: { checks: "write" },
+  };
   expect(checksWriteViolations(other).map((line) => line.split(":")[0])).toEqual([
     `quality.yml/${first}`,
   ]);
@@ -502,7 +511,10 @@ test("planning#211 checks: write anywhere else fails the policy", () => {
 test("planning#211 a uses step, a checkout, a non-gh step or a reusable workflow in start or finish fails the policy", () => {
   for (const id of ["start", "finish"]) {
     for (const step of [
-      { name: "Action", uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" },
+      {
+        name: "Action",
+        uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+      },
       { name: "Script", run: "echo hello" },
       { name: "Both", uses: "someone/else@v1", run: "gh api x" },
     ]) {
@@ -530,6 +542,59 @@ test("planning#211 a uses step, a checkout, a non-gh step or a reusable workflow
       }),
     ).toEqual([`reviewer-record.yml/${id}: has no steps`]);
   }
+});
+
+/** checkRunFinishViolations after one change to reviewer-record.yml's finish job. */
+function finishMutated(
+  change: (finish: Record<string, unknown>, step: Record<string, unknown>) => void,
+) {
+  const copy = structuredClone(real);
+  const target = copy.find((workflow) => workflow.file === "reviewer-record.yml");
+  const finish = target?.jobs["finish"];
+  const steps = finish?.["steps"];
+  if (finish === undefined || !Array.isArray(steps) || !isRecord(steps[0]))
+    throw new Error("No finish step");
+  change(finish, steps[0]);
+  return checkRunFinishViolations(copy);
+}
+
+test("planning#248 the job that creates a check run has a finisher that completes that run on every path", () => {
+  expect(checkRunFinishViolations(real)).toEqual([]);
+  expect(
+    finishMutated((finish) => {
+      finish["if"] = "${{ needs.start.result == 'success' }}";
+    }),
+  ).toEqual([
+    "reviewer-record.yml/finish: must run if: ${{ always() && needs.start.result == 'success' }}",
+  ]);
+  // The planning#248 cause: a pending decision exited before the PATCH and left the check run in progress.
+  expect(
+    finishMutated((_, step) => {
+      step["run"] = `if [ "$DECISION" = pending ]; then exit 0; fi\n${String(step["run"])}`;
+    }),
+  ).toEqual(["reviewer-record.yml/finish: must not exit before it completes the check run"]);
+  expect(
+    finishMutated((_, step) => {
+      step["env"] = {
+        ...(isRecord(step["env"]) ? step["env"] : {}),
+        CHECK_RUN_ID: "${{ env.LATEST }}",
+      };
+    }),
+  ).toEqual([
+    "reviewer-record.yml/finish: must have one step with CHECK_RUN_ID from needs.start.outputs.id",
+  ]);
+  expect(
+    finishMutated((_, step) => {
+      step["run"] = String(step["run"]).replace("-f status=completed", "-f status=in_progress");
+    }),
+  ).toEqual([
+    "reviewer-record.yml/finish: must PATCH check-runs/$CHECK_RUN_ID with status=completed",
+  ]);
+  expect(
+    finishMutated((finish) => {
+      finish["needs"] = ["evaluate"];
+    }),
+  ).toEqual(["reviewer-record.yml/start: no job completes the check run it creates"]);
 });
 
 /** Policy violations after replacing the run text of the start job's only step. */
@@ -620,7 +685,10 @@ test("planning#214 a secret in an unlisted step, run, if, job or workflow env, o
   expect(
     secretMutated("quality.yml", (workflow) => {
       const step = pick(stepList(workflow, "preview"), "Build the preview environment");
-      step["env"] = { ...(isRecord(step["env"]) ? step["env"] : {}), TOKEN: token };
+      step["env"] = {
+        ...(isRecord(step["env"]) ? step["env"] : {}),
+        TOKEN: token,
+      };
     }),
   ).toEqual([
     "quality.yml/preview/Build the preview environment: may not read CLOUDFLARE_API_TOKEN",
@@ -701,7 +769,10 @@ test("planning#214 the scan fails closed: case, whole-context reads and string l
     secretMutated(
       "quality.yml",
       (workflow) =>
-        (build(workflow)["env"] = { SHA: "${{ github.sha }}", REF: "${{ github.event.ref }}" }),
+        (build(workflow)["env"] = {
+          SHA: "${{ github.sha }}",
+          REF: "${{ github.event.ref }}",
+        }),
     ),
   ).toEqual([]);
 });
@@ -724,7 +795,9 @@ test("planning#214 a listed step that stops reading one of its names is stale", 
 /** Two local actions that call each other; the second reads `github.token` in a step and secrets in an input default. */
 function cyclicAction(path: string): unknown {
   if (path === "./a")
-    return { runs: { using: "composite", steps: [{ name: "Call b", uses: "./b" }] } };
+    return {
+      runs: { using: "composite", steps: [{ name: "Call b", uses: "./b" }] },
+    };
   return {
     inputs: { token: { default: "${{ secrets.X }}" } },
     runs: {
@@ -803,7 +876,11 @@ test("planning#214 workflow permissions are {} and only listed jobs hold a write
   expect(
     permissionMutated("codeql.yml", (workflow) => {
       const job = workflow.jobs["analyze"] ?? {};
-      job["permissions"] = { contents: "read", "security-events": "write", actions: "write" };
+      job["permissions"] = {
+        contents: "read",
+        "security-events": "write",
+        actions: "write",
+      };
     }),
   ).toEqual(["codeql.yml/analyze: actions: write is not allowed"]);
   expect(
