@@ -20,6 +20,9 @@ concurrency:
 # `finish`. Only those two jobs hold `checks: write`; each has one `run` step of `gh api` calls and no checkout or
 # third-party action. `evaluate` runs repository code and third-party actions with read-only permissions. A skipped
 # or neutral job would count as success for a required check, and a stuck run keeps the merge blocked.
+# planning#248: `finish` completes the check run its own `start` created (the id comes only from `needs.start`), on
+# every path. A pending record completes it as action_required, which blocks the merge like a failure; leaving it in
+# progress let a later pending run hide an earlier passing run's check until another run cancelled it.
 jobs:
   start:
     name: Start the Reviewer record
@@ -110,8 +113,8 @@ jobs:
           DECISION: ${{ needs.evaluate.outputs.decision }}
           SUMMARY: ${{ needs.evaluate.outputs.summary }}
         run: |
-          if [ "$EVALUATE_RESULT" = success ] && [ "$DECISION" = pending ]; then exit 0; fi
           CONCLUSION=failure
           if [ "$EVALUATE_RESULT" = success ] && [ "$DECISION" = pass ]; then CONCLUSION=success
+          elif [ "$EVALUATE_RESULT" = success ] && [ "$DECISION" = pending ]; then CONCLUSION=action_required
           elif [ "$DECISION" != fail ]; then SUMMARY="The evaluator did not finish; read the Evaluate job."; fi
           gh api --method PATCH "repos/$REPOSITORY/check-runs/$CHECK_RUN_ID" -f status=completed -f conclusion="$CONCLUSION" -f "output[title]=Reviewer record" -f "output[summary]=$SUMMARY"

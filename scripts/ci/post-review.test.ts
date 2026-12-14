@@ -2,6 +2,8 @@ import { withFakeGh } from "../lib/fake-gh";
 import { isRecord } from "../lib/guards";
 import {
   buildComment,
+  editBody,
+  editBodyMain,
   postReview,
   reportShapeFailure,
   PostReviewError,
@@ -320,4 +322,82 @@ test("planning#202 the Reviewer section stops before a trailing attribution line
     const crlf = body.replaceAll("\n", "\r\n");
     expect(rewriteReviewerSection(crlf, link)).toBe(expected.replaceAll("\n", "\r\n"));
   }
+});
+
+test("planning#248 a body edit from a stale copy keeps the posted Reviewer record (the PR #249 sequence)", () => {
+  const fake: Fake = { body: PENDING, head: HEAD };
+  const { gh, writes } = fakeGh(fake);
+  postReview(gh, 7, HEAD, REPORT, AGENT);
+  const recorded = fake.body;
+  // The stale copy: the body as it was before the record, with new results added.
+  const stale = PENDING.replace(
+    "- bun run check: pass",
+    "- bun run check: pass\n- smoke 20 times: pass",
+  );
+  expect(editBody(gh, 7, stale)).toBe("the Reviewer record kept");
+  expect(fake.body).toBe(
+    rewriteReviewerSection(
+      stale,
+      `${AGENT} (independent review of head ${HEAD.slice(0, 12)}): ${COMMENT}`,
+    ),
+  );
+  expect(fake.body).toContain("- smoke 20 times: pass");
+  expect(fake.body).not.toContain("Reviewer pending");
+  expect(fake.body).toContain(
+    recorded.slice(recorded.indexOf("## Reviewer"), recorded.indexOf("## Review disposition")),
+  );
+  expect(writes.map((w) => w.what)).toEqual(["comment", "body", "body"]);
+});
+
+test("planning#248 a body edit before any record writes the body as given", () => {
+  const fake: Fake = { body: PENDING, head: HEAD };
+  const { gh } = fakeGh(fake);
+  const next = PENDING.replace("none\n", "none yet, see below\n");
+  expect(editBody(gh, 7, next)).toBe("no Reviewer record yet");
+  expect(fake.body).toBe(next);
+});
+
+test("planning#248 a body edit never writes its own Reviewer record and needs one Reviewer section", () => {
+  const fake: Fake = { body: PENDING, head: HEAD };
+  const { gh, writes } = fakeGh(fake);
+  const forged = PENDING.replace(
+    "## Reviewer pending\n\nPending: the coordinator posts the record.",
+    `## Reviewer\n\n${AGENT} (independent review of head ${HEAD.slice(0, 12)}): ${COMMENT}`,
+  );
+  expect(() => editBody(gh, 7, forged)).toThrow("only `bun run review:post` writes it");
+  expect(() => editBody(gh, 7, "## Summary\n\nNo section.\n")).toThrow(
+    "exactly one Reviewer pending section",
+  );
+  expect(() => editBody(gh, 7, `${PENDING}\n## Reviewer pending\n`)).toThrow(
+    "exactly one Reviewer pending section",
+  );
+  expect(() => editBody(gh, 7, " \n")).toThrow("The new body is empty.");
+  expect(writes).toEqual([]);
+});
+
+test("planning#248 pr:body reads the body file and prints only its own messages", () => {
+  const fake: Fake = { body: PENDING, head: HEAD };
+  const { gh } = fakeGh(fake);
+  const out: string[] = [];
+  const errors: string[] = [];
+  const deps = {
+    gh,
+    readFile: (): string => PENDING,
+    log: (line: string) => out.push(line),
+    error: (line: string) => errors.push(line),
+  };
+  expect(editBodyMain(["7", "body.md"], deps)).toBe(0);
+  expect(out).toEqual(["Updated the body of pull request 7: no Reviewer record yet."]);
+  expect(editBodyMain(["7"], deps)).toBe(1);
+  expect(errors.at(-1)).toBe("Usage: bun run pr:body <pr number> <body file>");
+  expect(editBodyMain(["x", "body.md"], deps)).toBe(1);
+  expect(errors.at(-1)).toBe("Invalid pull request number.");
+  const unreadable = {
+    ...deps,
+    readFile: (): string => {
+      throw new Error("ENOENT secret/path");
+    },
+  };
+  expect(editBodyMain(["7", "body.md"], unreadable)).toBe(1);
+  expect(errors.at(-1)).toBe("The body file cannot be read.");
 });

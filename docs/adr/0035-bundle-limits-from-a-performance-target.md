@@ -37,6 +37,8 @@ We will not raise a first-visit limit while the measured LCP misses its target, 
 
 ### The LCP target is not met today (current gap)
 
+> Still open (planning#244). [ADR-0036](0036-slow-4g-lcp-home-screen-preload.md) cut the median to 4,704 ms on Lighthouse's DevTools Slow 4G preset (5,756 ms before, same test) and added a regression tripwire at 5,180 ms. The home screen's preloads have a new first-visit bucket, "Home screen preload" (91,800 / 30,800), whose performance reason is that measured gain.
+
 - Measured at today's size: LCP **5,788 ms**, against the 2,500 ms target.
   - Method: the built client served gzip-encoded by a throwaway local server, with Maps and `/api` blocked, Chromium at 412 px mobile.
   - Throttling: Lighthouse's DevTools-throttling Slow 4G preset, applied through CDP: 562.5 ms per-request latency, 1,474.56 Kbps down, 675 Kbps up and a 4x CPU slowdown.

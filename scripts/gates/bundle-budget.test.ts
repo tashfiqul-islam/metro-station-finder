@@ -7,8 +7,11 @@ import {
   FIRST_VISIT_CSS_BUDGET,
   FIRST_VISIT_JS_BUDGET,
   FIRST_VISIT_PRELOAD_LIMIT,
+  HOME_PRELOAD_LIMIT,
+  htmlPreloads,
   HEAD_SCRIPT_MISSING,
   PRELOAD_MISSING,
+  PRELOAD_OUTSIDE,
   LAZY_MODEL,
   PER_SCREEN_LIMIT,
   MANIFEST_FAILURE,
@@ -570,6 +573,8 @@ test("the limits are pinned (ADR-0035): first-visit JS 250000 / 80000, CSS 20000
   expect(FIRST_VISIT_CSS_BUDGET).toEqual({ raw: 20_000, gzip: 6_000 });
   expect(PER_SCREEN_LIMIT).toEqual({ raw: 98_600, gzip: 34_000 });
   expect(FIRST_VISIT_PRELOAD_LIMIT).toEqual({ raw: 6_200, gzip: 3_000 });
+  // planning#244 (ADR-0036): measured 79,764 / 26,727 plus 15 percent, rounded up to the next hundred.
+  expect(HOME_PRELOAD_LIMIT).toEqual({ raw: 91_800, gzip: 30_800 });
   expect(DEFERRED_SHELL_LIMIT).toEqual({ raw: 41_600, gzip: 18_000 });
   expect(MAP_LAYER_LIMIT).toEqual({ raw: 32_800, gzip: 12_600 });
   expect(TOTAL_LAZY_CEILING).toEqual({ raw: 267_500, gzip: 96_100 });
@@ -661,6 +666,7 @@ test("evaluateBundle marks each file with its class, prints every total and pass
     "First-visit JS: 1500 bytes raw; 600 bytes gzip (budget 250000 / 80000)",
     "First-visit CSS: 30 bytes raw; 30 bytes gzip (budget 20000 / 6000)",
     "First-visit preload: 0 bytes raw (limit 6200; 0.0 percent used); 0 bytes gzip (limit 3000; 0.0 percent used)",
+    "Home screen preload: 0 bytes raw (limit 91800; 0.0 percent used); 0 bytes gzip (limit 30800; 0.0 percent used)",
     "Lazy screen nearby/Nearby: 2080 bytes raw (limit 98600; 2.1 percent used); 180 bytes gzip (limit 34000; 0.5 percent used)",
     "Deferred shell: 90 bytes raw (limit 41600; 0.2 percent used); 90 bytes gzip (limit 18000; 0.5 percent used)",
     "Map layer: 0 bytes raw (limit 32800; 0.0 percent used); 0 bytes gzip (limit 12600; 0.0 percent used)",
@@ -1514,14 +1520,17 @@ test("bundleMain reads the manifest from disk: exit 0 within budget, 1 over (out
     } finally {
       console.log = log;
     }
-    expect(lines.at(-8)).toMatch(
+    expect(lines.at(-9)).toMatch(
       /^First-visit JS: \d+ bytes raw; \d+ bytes gzip \(budget \d+ \/ \d+\)$/u,
     );
-    expect(lines.at(-7)).toMatch(
+    expect(lines.at(-8)).toMatch(
       /^First-visit CSS: \d+ bytes raw; \d+ bytes gzip \(budget \d+ \/ \d+\)$/u,
     );
-    expect(lines.at(-6)).toMatch(
+    expect(lines.at(-7)).toMatch(
       /^First-visit preload: \d+ bytes raw \(limit \d+; \d+\.\d percent used\); \d+ bytes gzip \(limit \d+; \d+\.\d percent used\)$/u,
+    );
+    expect(lines.at(-6)).toMatch(
+      /^Home screen preload: \d+ bytes raw \(limit \d+; \d+\.\d percent used\); \d+ bytes gzip \(limit \d+; \d+\.\d percent used\)$/u,
     );
     expect(lines.at(-5)).toMatch(
       /^Lazy screen nearby\/Nearby: \d+ bytes raw \(limit \d+; \d+\.\d percent used\); \d+ bytes gzip \(limit \d+; \d+\.\d percent used\)$/u,
@@ -2021,5 +2030,95 @@ describe("the first-visit preload (planning#207)", () => {
         "First-visit preload",
       ),
     ).toContain("210 bytes raw");
+  });
+
+  test("planning#244 the home screen's preloads, scripts and stylesheets, count in a first-visit bucket of their own and still in its screen bucket", () => {
+    const home = `${html}<link rel="modulepreload" crossorigin href="/assets/nearby.js"><link rel="preload" as="style" crossorigin href="/assets/nearby.css"><link rel="preload" href="/assets/font.woff2" as="font" type="font/woff2" crossorigin>`;
+    const styled = manifest({
+      "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [TABLE_KEY] },
+      [TABLE_KEY]: {
+        file: "assets/routes.js",
+        isDynamicEntry: true,
+        imports: ["_icon.js"],
+        dynamicImports: [SCREEN],
+      },
+      "_icon.js": { file: "assets/icon.js" },
+      [SCREEN]: { file: "assets/nearby.js", isDynamicEntry: true, css: ["assets/nearby.css"] },
+    });
+    const files = [
+      ...preloadFiles({ raw: 3000, gzip: 1000 }),
+      asset("assets/nearby.css", 400, 100),
+    ];
+    const report = evaluateBundle(files, styled, home);
+    expect(report.problems).toEqual([]);
+    expect(lineOf(report.lines, "First-visit preload")).toContain("3200 bytes raw");
+    // The screen's script 1,000 and stylesheet 400; the font is not a JS or CSS file and is not listed.
+    expect(lineOf(report.lines, "Home screen preload")).toMatch(
+      /^Home screen preload: 1400 bytes raw .*; 600 bytes gzip /u,
+    );
+    expect(lineOf(report.lines, "Lazy screen nearby/Nearby")).toContain("4600 bytes raw");
+    const over = [
+      ...preloadFiles({ raw: 3000, gzip: 1000 }),
+      asset("assets/nearby.css", HOME_PRELOAD_LIMIT.raw - 999, 100),
+    ];
+    expect(evaluateBundle(over, styled, home).problems).toContain(
+      `Home screen preload limit exceeded: ${HOME_PRELOAD_LIMIT.raw} raw / ${HOME_PRELOAD_LIMIT.gzip} gzip bytes`,
+    );
+  });
+
+  test("planning#244 htmlPreloads lists module preloads and script or style preloads, never a font", () => {
+    expect(
+      htmlPreloads(
+        '<link rel="modulepreload" href="/a.js"><link rel="preload" as="style" href="/b.css"><link rel="preload" as="script" href="/c.js"><link rel="preload" href="/d.woff2" as="font"><link rel="stylesheet" href="/e.css">',
+      ),
+    ).toEqual(["a.js", "b.css", "c.js"]);
+  });
+
+  test("planning#244 a style preload of a stylesheet outside the route table and the home screen fails closed", () => {
+    const fare = "src/features/fare/FareScreen.tsx";
+    const twoScreens = manifest({
+      "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [TABLE_KEY] },
+      [TABLE_KEY]: {
+        file: "assets/routes.js",
+        isDynamicEntry: true,
+        imports: ["_icon.js"],
+        dynamicImports: [SCREEN, fare],
+      },
+      "_icon.js": { file: "assets/icon.js" },
+      [SCREEN]: { file: "assets/nearby.js", isDynamicEntry: true },
+      [fare]: { file: "assets/fare.js", isDynamicEntry: true, css: ["assets/fare.css"] },
+    });
+    const files = [
+      ...preloadFiles({ raw: 3000, gzip: 1000 }),
+      asset("assets/fare.js", 500, 200),
+      asset("assets/fare.css", 300, 100),
+    ];
+    const foreign = `${html}<link rel="preload" as="style" crossorigin href="/assets/fare.css">`;
+    expect(evaluateBundle(files, twoScreens, foreign)).toEqual({
+      lines: [],
+      problems: [PRELOAD_OUTSIDE],
+    });
+  });
+
+  test("planning#244 a preload of a lazy file outside the route table and the home screen fails closed", () => {
+    const fare = "src/features/fare/FareScreen.tsx";
+    const twoScreens = manifest({
+      "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [TABLE_KEY] },
+      [TABLE_KEY]: {
+        file: "assets/routes.js",
+        isDynamicEntry: true,
+        imports: ["_icon.js"],
+        dynamicImports: [SCREEN, fare],
+      },
+      "_icon.js": { file: "assets/icon.js" },
+      [SCREEN]: { file: "assets/nearby.js", isDynamicEntry: true },
+      [fare]: { file: "assets/fare.js", isDynamicEntry: true },
+    });
+    const files = [...preloadFiles({ raw: 3000, gzip: 1000 }), asset("assets/fare.js", 500, 200)];
+    const other = `${html}<link rel="modulepreload" crossorigin href="/assets/fare.js">`;
+    expect(evaluateBundle(files, twoScreens, other)).toEqual({
+      lines: [],
+      problems: [PRELOAD_OUTSIDE],
+    });
   });
 });
