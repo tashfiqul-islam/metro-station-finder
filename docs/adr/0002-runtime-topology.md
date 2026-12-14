@@ -4,6 +4,17 @@
 - Date: 2026-11-03
 - Ticket and specification: METRO-21, `metro-foundation-completion` revision `2026-11-03-r1`
 
+## Current decision (2026-12-14)
+
+Recorded by planning#227. This section restates the decision as the dated amendments below and [ADR-0011](0011-security-headers.md) leave it, in one place. It changes no decision; the accepted text and every amendment are left as written, and where they differ the later dated note wins.
+
+- Web and API run together through `@cloudflare/vite-plugin`: `vite dev`, `vite build` and `vite preview` serve the SPA and run the Worker in workerd from one origin. The Worker package is `apps/api`; `apps/web/vite.config.ts` references its `wrangler.jsonc` through `configPath`, and the plugin supplies the asset directory.
+- One Worker serves static assets with `assets.not_found_handling: "single-page-application"` and `assets.run_worker_first: ["/api/*", "/assets/*"]` (METRO-31, ADR-0011). API requests and `/assets/*` reach Worker code, so a missing asset is a 404; every other unknown path returns the SPA shell.
+- Build output is `apps/web/dist/client` (assets) and `apps/web/dist/metro_scaffold` (Worker bundle and generated `wrangler.json`).
+- API contract: the API has no routes (METRO-93). An unknown `/api/*` returns 404; a method other than GET or HEAD on `/assets/*` returns 405 with `Allow: GET, HEAD`; an unexpected failure returns 500. Every error uses the `{ error: { code, message } }` envelope and never echoes the cause.
+- `compatibility_date` is `2026-12-01` (planning#182). It is never newer than the oldest workerd that `bun.lock` installs; `scripts/policy/compatibility-date.test.ts` fails otherwise. Each bump re-reads the compatibility flags that become default in the window.
+- The bundle gate measures only the client output in `apps/web/dist/client`; the Worker bundle is not counted. The client limits are those of [ADR-0029](0029-bundle-budget-model-v2.md#current-decision-2026-12-14).
+
 ## Context
 
 Before this change the web app and the Worker ran as separate servers (Vite on 5173, a Wrangler Node API on 8787 through the unstable `unstable_startWorker`), with no same-origin integration and no React Fast Refresh. See [ADR-0001](0001-foundation-baseline.md) and the [METRO-21 evidence](../evidence/metro-foundation-dev-runtime.md). `@cloudflare/vite-plugin` 1.66.0 and `@vitejs/plugin-react` 6.1.2 both declare Vite 8 support in their peer dependencies (Repo-verified, registry), matching the pinned Vite 8.3.5.

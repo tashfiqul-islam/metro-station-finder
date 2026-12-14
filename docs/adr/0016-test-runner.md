@@ -4,6 +4,18 @@
 - Date: 2026-11-06
 - Ticket and specification: METRO-74; measurements in [the Vitest spike](../evidence/vitest-spike-2026-11.md)
 
+## Current decision (2026-12-14)
+
+Recorded by planning#227. This is the one current statement of the test strategy: it restates the dated amendments below and the still-current parts of [ADR-0005](0005-test-strategy.md), which it supersedes. It changes no decision; the accepted text and every amendment are left as written, and where they differ the later dated note wins.
+
+- Runners: Vitest runs `apps/api` inside workerd through `@cloudflare/vitest-plugin`, `apps/web` in happy-dom, and `packages/core` and `packages/contracts` as node-environment inline projects of the root `vitest.config.ts` (METRO-176), all in one istanbul coverage run. `bun test` runs `scripts/` only and stays in `check` for it; stage 3 (scripts on Vitest) is not taken, so removing Bun test, its `bunfig.toml` coverage settings and the tripwire in `scripts/policy/coverage.test.ts` waits for a go against the criterion below. Bun stays the package manager and script runtime.
+- Coverage: the per-file numbers are [ADR-0033](0033-coverage-domain-full-floor-elsewhere.md)'s: 100 percent statements, lines, functions and branches for `packages/core`, `packages/contracts` and `apps/api`, and an 80 percent lines and functions floor for `scripts/` and `apps/web`. `scripts/gates/coverage-scope.ts` reads the Vitest lcov and fails `check` when a tracked product source file is missing from it, apart from its documented exemptions. Scripts are a tested module plus a one-line entry guard (ADR-0005).
+- Order: randomised with a printed seed (`sequence.shuffle`), no fixed seed, no retries.
+- Imports: Vitest test files import from `vitest` with globals off, so the `jest/*` lint rules see them; `bun:test` stays banned, and the Vitest import is banned in `scripts/` and in package and app production code.
+- Versions: Vitest, the plugin and both coverage packages are pinned exactly, at the newest the release cooldown allows.
+- Browser tests: Playwright Test ([ADR-0017](0017-browser-test-tool.md)) against the built `vite preview` running the Worker in workerd; Chromium locally, Chromium, Firefox, WebKit and a mobile Chrome profile in CI; `retries: 0`; fixtures fail a test on console or page errors and on axe violations; specs use the `.e2e.ts` suffix (ADR-0005).
+- Canonical script names for hooks and CI: `check`, `smoke`, `build`, `bundle:check` and `scan` (ADR-0005).
+
 ## Context
 
 Unit, component and in-process API tests run on `bun test` ([ADR-0005](0005-test-strategy.md), [testing](../agents/testing.md)). Known gaps:

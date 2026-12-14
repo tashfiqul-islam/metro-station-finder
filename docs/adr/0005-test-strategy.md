@@ -1,8 +1,10 @@
 # ADR-0005: Test strategy
 
-- Status: Accepted
+- Status: Superseded by ADR-0016
 - Date: 2026-11-03
 - Ticket and specification: METRO-22, `metro-foundation-completion` revision `2026-11-03-r1`
+
+> Superseded 2026-12-14 by [ADR-0016](0016-test-runner.md#current-decision-2026-12-14) (planning#227): the current test strategy is stated once there, including the parts of this record that still hold (Playwright, the canonical script names, `coverage:scope`); the coverage numbers are [ADR-0033](0033-coverage-domain-full-floor-elsewhere.md)'s. No decision changed with this note. The text below is left as written.
 
 ## Context
 
