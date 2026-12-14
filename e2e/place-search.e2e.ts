@@ -104,7 +104,7 @@ async function warmUp(page: Page, stub: MapsStub): Promise<void> {
   await placeSearch(page).fill(placeQuery("uttara"));
   await expect
     .poll(async () => (await stub.calls()).librariesImported.toSorted())
-    .toEqual(["places", "routes"]);
+    .toEqual(["maps", "places", "routes"]);
   await page.clock.runFor(DEBOUNCE_MS);
   await expect.poll(async () => (await calls(stub)).length).toBe(1);
   await expect(placeOptions(page).first()).toBeVisible();
@@ -148,26 +148,35 @@ test.describe("volume rules (METRO-163)", () => {
     expect((await calls(stub))[1]?.input).toBe("Sample");
   });
 
-  test("METRO-163 AC1 nothing from Google loads until a text asks for places", async ({ page }) => {
+  // planning#197: ADR-0009 amendment 3 names the first focus of the field an interaction, so it loads the Maps script;
+  // that supersedes METRO-163's "nothing loads until a text asks for places" for the script (CTO ruling, 2026-12-14).
+  // Places is still asked nothing until a text wants places.
+  test("METRO-163 AC1 nothing from Google loads before the field is focused, and Places is asked nothing until a text wants places", async ({
+    page,
+  }) => {
     const hosts: string[] = [];
     page.on("request", (request: Request) => hosts.push(new URL(request.url()).host));
     const stub = await open(page);
     await expect
       .poll(() => hosts.length, { message: "the page loaded its assets" })
       .toBeGreaterThan(5);
+    await afterRender(page);
+    expect(hosts.filter((host) => host !== new URL(page.url()).host)).toEqual([]);
+    expect((await stub.calls()).scriptUrls).toEqual([]);
     const field = placeSearch(page);
     await field.focus();
+    await expect.poll(async () => (await stub.calls()).scriptUrls.length).toBe(1);
     await field.fill("mo");
     await expect(stationOptions(page).first()).toBeVisible();
     await field.fill("Karwan Bazar");
     await expect(stationOptions(page)).toHaveCount(1);
     await afterRender(page);
-    expect(hosts.filter((host) => host !== new URL(page.url()).host)).toEqual([]);
-    expect((await stub.calls()).scriptUrls).toEqual([]);
-    // Control: a text that asks for places is what loads the script, once.
+    expect(await calls(stub)).toEqual([]);
+    // Control: a text that asks for places is asked, on the script already loaded.
     await field.fill(placeQuery("uttara"));
     await expect(placeOptions(page).first()).toBeVisible();
     expect((await stub.calls()).scriptUrls).toHaveLength(1);
+    expect(await calls(stub)).toHaveLength(1);
   });
 
   test("METRO-163 AC2 one request after 180 ms of no typing, with the final text", async ({
@@ -379,7 +388,9 @@ test.describe("the list and the keys (METRO-163)", () => {
     expect((await stub.calls()).routes).toHaveLength(1);
     expect(await snap(page)).toBe("half");
     await expect(placeSearch(page)).toHaveValue("Uttara Area");
-    await expect(page.locator("svg.map .map__me")).toHaveCount(0);
+    // No user pin in either map: the schematic svg or, once Google is shown, the marks in its pane (planning#197).
+    await expect(page.locator(".line-map .map__me")).toHaveCount(0);
+    await expect(page.locator(".line-map .map__pin--hl")).toHaveCount(1);
     // The place used the production footnote, not a sample marker.
     await expect(page.getByText(/^Fares as of: DTCA notice dated/u)).toBeVisible();
   });
@@ -578,7 +589,7 @@ test.describe("places and routes together (METRO-163)", () => {
     stub.releaseScript();
     await expect
       .poll(async () => (await stub.calls()).librariesImported.toSorted())
-      .toEqual(["places", "routes"]);
+      .toEqual(["maps", "places", "routes"]);
     await afterRender(page);
     expect((await stub.calls()).routes).toEqual([]);
     await expect(page.locator(".result")).toHaveCount(0);

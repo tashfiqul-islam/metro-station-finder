@@ -155,7 +155,12 @@ export function AppRoutes({ routes: given }: AppRoutesProps) {
         shell's geometry follows whether a nav is wanted, not whether its chunk has loaded, so the sheet never
         jumps. */}
       <AppShell
-        map={<MapLayer overlay={shownPath === undefined ? undefined : overlays[shownPath]} />}
+        map={
+          <MapLayer
+            overlay={shownPath === undefined ? undefined : overlays[shownPath]}
+            loadsOnInteraction={route?.mapLoadsGoogle}
+          />
+        }
         nav={
           // `null` keeps the nav's room while the app's own table loads; `undefined` draws no nav.
           routes === null ? null : tabs.length < 2 ? undefined : (

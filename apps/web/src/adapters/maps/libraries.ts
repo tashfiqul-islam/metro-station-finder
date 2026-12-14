@@ -3,14 +3,22 @@ import { importLibrary, setOptions } from "@googlemaps/js-api-loader";
 import { MAPS_VERSION } from "./config";
 
 /** The parts of `@googlemaps/js-api-loader` v2 that are used, so a test can supply a fake. */
-interface LoaderDeps<Places, Routes> {
+interface LoaderDeps<Places, Routes, Maps> {
   readonly setOptions: (options: { key: string; v: string }) => void;
   readonly places: () => Promise<Places>;
   readonly routes: () => Promise<Routes>;
+  readonly maps: () => Promise<Maps>;
 }
 
-export interface Loader<Places, Routes> {
-  readonly load: (apiKey: string) => Promise<{ readonly places: Places; readonly routes: Routes }>;
+/** What one load gives: the three libraries. */
+interface Libraries<Places, Routes, Maps> {
+  readonly places: Places;
+  readonly routes: Routes;
+  readonly maps: Maps;
+}
+
+export interface Loader<Places, Routes, Maps> {
+  readonly load: (apiKey: string) => Promise<Libraries<Places, Routes, Maps>>;
   /**
    * Forgets a failed load so the next `load` tries again. Called only when the connection returns (METRO-114);
    * options are set once, because the Google loader ignores a second `setOptions`.
@@ -19,15 +27,16 @@ export interface Loader<Places, Routes> {
 }
 
 /**
- * Loads the Maps JavaScript API once, when the first caller asks (METRO-114: never at page load). The first call sets the options (key and pinned version) and imports
- * the `places` and `routes` libraries together, so one script request serves both; every later call, a
+ * Loads the Maps JavaScript API once, when the first caller asks (METRO-114: never at page load). The first call sets the options (key and pinned
+ * version) and imports the `places`, `routes` and `maps` libraries
+ * together (planning#197: `maps` for the base map), so one script request serves all three; every later call, a
  * StrictMode re-run or a remount returns the same promise. A failure is kept, not retried: a page reload is
  * the retry, because each attempt is another request to Google.
  */
-export function createLoader<Places, Routes>(
-  deps: LoaderDeps<Places, Routes>,
-): Loader<Places, Routes> {
-  let loading: Promise<{ readonly places: Places; readonly routes: Routes }> | undefined;
+export function createLoader<Places, Routes, Maps>(
+  deps: LoaderDeps<Places, Routes, Maps>,
+): Loader<Places, Routes, Maps> {
+  let loading: Promise<Libraries<Places, Routes, Maps>> | undefined;
   let optionsSet = false;
   return {
     load: (apiKey) => {
@@ -36,8 +45,12 @@ export function createLoader<Places, Routes>(
           optionsSet = true;
           deps.setOptions({ key: apiKey, v: MAPS_VERSION });
         }
-        const [places, routes] = await Promise.all([deps.places(), deps.routes()]);
-        return { places, routes };
+        const [places, routes, maps] = await Promise.all([
+          deps.places(),
+          deps.routes(),
+          deps.maps(),
+        ]);
+        return { places, routes, maps };
       })();
       return loading;
     },
@@ -51,6 +64,7 @@ const loader = createLoader({
   setOptions,
   places: () => importLibrary("places"),
   routes: () => importLibrary("routes"),
+  maps: () => importLibrary("maps"),
 });
 
 export const loadLibraries = loader.load;
