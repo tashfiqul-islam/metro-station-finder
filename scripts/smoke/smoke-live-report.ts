@@ -16,6 +16,62 @@ const UNREADABLE =
   "could not read inside the widget (Unverified whether its closed shadow root hides it)";
 const UNNAMED = "the search control has no accessible name";
 const AMBIGUOUS = "more than one candidate search field";
+const NOT_EXPOSED =
+  "the page shows suggestion options but Chrome's accessibility tree exposes none as an option";
+
+/** Any Google host: requests to these are counted by host until the first query (planning#219). */
+const GOOGLE_HOST = /(^|\.)(googleapis|gstatic|google|googleusercontent)\.com$/u;
+/**
+ * Google hosts the base map may reach before any query (planning#197 loads it on page open): the Maps
+ * JavaScript bootstrap, its tiles and static assets, and the fonts its styles load. Named from the enforced
+ * CSP in `apps/web/public/_headers`, which allows no other Google host for scripts, images, styles or fonts.
+ */
+const BASE_MAP_HOSTS: readonly string[] = [
+  "maps.googleapis.com",
+  "maps.gstatic.com",
+  "fonts.googleapis.com",
+  "fonts.gstatic.com",
+];
+/** Hosts that only a query may reach: exactly 0 requests before it (METRO-163). */
+const QUERY_HOSTS: readonly string[] = ["places.googleapis.com", "routes.googleapis.com"];
+
+/**
+ * Requests to Google hosts counted by host, in first-seen order. Only the host is kept: a URL's path and query
+ * (which carries the key) are dropped here. A URL that does not parse, or is not a Google host, is not counted.
+ */
+export function googleRequestsByHost(urls: readonly string[]): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>();
+  for (const url of urls) {
+    const host = URL.canParse(url) ? new URL(url).hostname : "";
+    if (GOOGLE_HOST.test(host)) counts.set(host, (counts.get(host) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/**
+ * One line per host for the requests before the first query: the base map hosts and the query hosts always
+ * (0 when none), then any other Google host, which fails the run. Places and Routes fail at any count above 0.
+ */
+function beforeQueryLines(counts: ReadonlyMap<string, number>): { lines: string[]; ok: boolean } {
+  const lines = [
+    "Google requests before the first query, by host (base map hosts allowed; Places and Routes expected 0; any other Google host fails):",
+  ];
+  let ok = true;
+  for (const host of BASE_MAP_HOSTS) {
+    lines.push(`  ${host}: ${counts.get(host) ?? 0} (allowed, base map)`);
+  }
+  for (const host of QUERY_HOSTS) {
+    const count = counts.get(host) ?? 0;
+    if (count > 0) ok = false;
+    lines.push(`  ${host}: ${count} (expected 0)`);
+  }
+  for (const [host, count] of counts) {
+    if (BASE_MAP_HOSTS.includes(host) || QUERY_HOSTS.includes(host)) continue;
+    ok = false;
+    lines.push(`  ${host}: ${count} (not allowed)`);
+  }
+  return { lines, ok };
+}
 
 /**
  * Removes any key, any URL query string and any Google-style key token from a console message. Case does
@@ -540,7 +596,10 @@ function namedImages(entries: readonly AxEntry[] | null): string {
   return String(entries.filter((entry) => IMAGE_ROLES.has(entry.role) && entry.name !== "").length);
 }
 
-function accessibilityLines(run: AccessibilityRun | null): {
+function accessibilityLines(
+  run: AccessibilityRun | null,
+  pageOptions: number,
+): {
   lines: string[];
   failure: string | null;
 } {
@@ -550,6 +609,7 @@ function accessibilityLines(run: AccessibilityRun | null): {
   const control = findControl(run);
   const entries = run.afterSuggestions ?? [];
   const options = entries.filter((entry) => entry.role === "option").length;
+  const listboxSeen = entries.some((entry) => entry.role === "listbox");
   const lines = ["Accessibility (roles and names only):"];
   let failure: string | null = null;
   if (control.kind === "none") {
@@ -567,21 +627,24 @@ function accessibilityLines(run: AccessibilityRun | null): {
   }
   lines.push(
     `  Combobox expanded: before typing ${expandedText(run.afterAttach)}, after typing ${expandedText(run.afterSuggestions)}`,
-    `  Widget images: before typing ${imageText(run.afterAttach)}, after typing ${imageText(run.afterSuggestions)}`,
+    `  Search block images: before typing ${imageText(run.afterAttach)}, after typing ${imageText(run.afterSuggestions)}`,
     `  Unnamed images by parent: before typing ${unnamedByParent(run.afterAttach)}, after typing ${unnamedByParent(run.afterSuggestions)}`,
     `  Named images: before typing ${namedImages(run.afterAttach)}, after typing ${namedImages(run.afterSuggestions)}`,
     `  Combobox description: before typing ${descriptionText(run.afterAttach)}, after typing ${descriptionText(run.afterSuggestions)}`,
   );
   lines.push(
-    entries.some((entry) => entry.role === "listbox")
-      ? `  Suggestion list after typing: listbox with ${options} ${options === 1 ? "option" : "options"}`
-      : "  Suggestion list after typing: no listbox seen",
-    `  Tab order (${run.tabOrder.length} stops, at most ${MAX_TAB_STOPS}; ended: ${run.tabEnd}):`,
+    listboxSeen
+      ? `  Suggestion list in the accessibility tree: listbox with ${options} ${options === 1 ? "option" : "options"}`
+      : "  Suggestion list in the accessibility tree: no listbox seen",
+    `  Tab order from the top of the page (${run.tabOrder.length} stops, at most ${MAX_TAB_STOPS}; ended: ${run.tabEnd}):`,
     ...run.tabOrder.map(
       (entry, index) =>
-        `    ${index + 1}. ${describe(entry)}${entry.inWidget === true ? " [in widget]" : ""}`,
+        `    ${index + 1}. ${describe(entry)}${entry.inWidget === true ? " [in search block]" : ""}`,
     ),
   );
+  // The page has options (Playwright's role query) that Chrome's own tree does not expose: a screen reader
+  // would hear an empty list. Only the first failure found is printed.
+  if (failure === null && listboxSeen && options === 0 && pageOptions > 0) failure = NOT_EXPOSED;
   return { lines, failure };
 }
 
@@ -592,10 +655,11 @@ export interface LiveRun {
   readonly cspMessages: readonly string[];
   readonly placesRequests: number;
   /**
-   * Requests to any Google host seen after the page loaded and before the first query that asks for places (the field was focused and two characters typed)
-   * (METRO-163: the Maps script waits for a query that asks for places). Expected 0; more fails the run.
+   * Requests to Google hosts from page open until the first query that asks for places (the Tab walk ran, the
+   * field was focused and two characters typed), by host (`googleRequestsByHost`). The base map hosts are
+   * allowed (planning#197); Places, Routes or any other Google host before the query fails the run.
    */
-  readonly googleBeforeQuery: number;
+  readonly googleBeforeQuery: ReadonlyMap<string, number>;
   /** Places requests already seen when the Tab walk finished, before any click or typing (expected 0). */
   readonly placesDuringTabWalk: number;
   /** Places requests seen after the query was typed and the pause passed: exactly one (one request per pause). */
@@ -607,18 +671,34 @@ export interface LiveRun {
   readonly failedStep: string | null;
   /** Null when the run stopped before the accessibility step, so nothing was read. */
   readonly accessibility: AccessibilityRun | null;
+  /**
+   * The suggestion list after the query, read on the page with Playwright's role query (`listbox` "Suggestions",
+   * its `option`s) once the first option showed or the wait ran out. `expanded` is the field's `aria-expanded`.
+   * Null when the run stopped before the read.
+   */
+  readonly suggestions: { readonly expanded: boolean; readonly options: number } | null;
+}
+
+function suggestionsLine(suggestions: LiveRun["suggestions"]): string {
+  if (suggestions === null) return "Suggestion options on the page: not read (expected at least 1)";
+  const expanded = suggestions.expanded ? "expanded" : "not expanded";
+  return `Suggestion options on the page: ${suggestions.options}, list ${expanded} (expected at least 1)`;
 }
 
 export function liveReport(run: LiveRun): { lines: string[]; pass: boolean } {
   const messages = [...new Set(run.cspMessages.map(scrub))];
   const versionOk = run.version?.startsWith(PINNED_VERSION_PREFIX) ?? false;
-  const accessibility = accessibilityLines(run.accessibility);
+  const pageOptions = run.suggestions?.options ?? 0;
+  const accessibility = accessibilityLines(run.accessibility, pageOptions);
+  const beforeQuery = beforeQueryLines(run.googleBeforeQuery);
   const pass =
     run.accessibility !== null &&
     accessibility.failure === null &&
     messages.length === 0 &&
     versionOk &&
-    run.googleBeforeQuery === 0 &&
+    beforeQuery.ok &&
+    run.suggestions?.expanded === true &&
+    pageOptions > 0 &&
     run.placesDuringTabWalk === 0 &&
     run.placesAfterQuery === 1 &&
     run.stationShown &&
@@ -628,11 +708,12 @@ export function liveReport(run: LiveRun): { lines: string[]; pass: boolean } {
     `Maps version: ${run.version ?? "unknown"}`,
     `CSP messages: ${messages.length}`,
     ...messages.map((message) => `  CSP: ${message}`),
-    `Google requests before the first query: ${run.googleBeforeQuery} (expected 0)`,
+    ...beforeQuery.lines,
     `Places requests (host places.googleapis.com): ${run.placesRequests}`,
     `Places requests during the Tab walk: ${run.placesDuringTabWalk} (expected 0)`,
     `Places requests after the query: ${run.placesAfterQuery} (expected 1)`,
     `Routes requests (host routes.googleapis.com): ${run.routesRequests}`,
+    suggestionsLine(run.suggestions),
     ...accessibility.lines,
   ];
   if (accessibility.failure !== null) lines.push(`Failed check: ${accessibility.failure}`);

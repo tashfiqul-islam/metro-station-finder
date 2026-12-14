@@ -6,6 +6,7 @@ import {
   cleanName,
   focusIsIgnored,
   focusedEntry,
+  googleRequestsByHost,
   liveReport,
   scrub,
   snapshotEntries,
@@ -31,7 +32,11 @@ const accessibility = {
 };
 
 const base = {
-  googleBeforeQuery: 0,
+  googleBeforeQuery: new Map([
+    ["maps.googleapis.com", 9],
+    ["maps.gstatic.com", 4],
+  ]),
+  suggestions: { expanded: true, options: 2 },
   placesDuringTabWalk: 0,
   placesAfterQuery: 1,
   accessibility,
@@ -85,21 +90,28 @@ test("a clean run passes and prints only counts, the version and the verdict", (
   expect(lines).toEqual([
     "Maps version: 3.66.2",
     "CSP messages: 0",
-    "Google requests before the first query: 0 (expected 0)",
+    "Google requests before the first query, by host (base map hosts allowed; Places and Routes expected 0; any other Google host fails):",
+    "  maps.googleapis.com: 9 (allowed, base map)",
+    "  maps.gstatic.com: 4 (allowed, base map)",
+    "  fonts.googleapis.com: 0 (allowed, base map)",
+    "  fonts.gstatic.com: 0 (allowed, base map)",
+    "  places.googleapis.com: 0 (expected 0)",
+    "  routes.googleapis.com: 0 (expected 0)",
     "Places requests (host places.googleapis.com): 3",
     "Places requests during the Tab walk: 0 (expected 0)",
     "Places requests after the query: 1 (expected 1)",
     "Routes requests (host routes.googleapis.com): 1",
+    "Suggestion options on the page: 2, list expanded (expected at least 1)",
     "Accessibility (roles and names only):",
     '  Search control: combobox "Search for a place"',
     "  Reached by Tab: yes (information only)",
     "  Combobox expanded: before typing not reported, after typing not reported",
-    "  Widget images: before typing 0 (0 unnamed), after typing 0 (0 unnamed)",
+    "  Search block images: before typing 0 (0 unnamed), after typing 0 (0 unnamed)",
     "  Unnamed images by parent: before typing no unnamed images, after typing no unnamed images",
     "  Named images: before typing 0, after typing 0",
     "  Combobox description: before typing not reported, after typing not reported",
-    "  Suggestion list after typing: listbox with 2 options",
-    "  Tab order (2 stops, at most 12; ended: wrapped to the first stop):",
+    "  Suggestion list in the accessibility tree: listbox with 2 options",
+    "  Tab order from the top of the page (2 stops, at most 12; ended: wrapped to the first stop):",
     '    1. link "Skip to content"',
     '    2. combobox "Search for a place"',
     "PASS",
@@ -113,7 +125,12 @@ test("METRO-114 METRO-163 each broken run property fails the run", () => {
     { stationShown: false },
     { routeShown: false },
     { failedStep: "select the first suggestion" },
-    { googleBeforeQuery: 1 },
+    { googleBeforeQuery: new Map([["places.googleapis.com", 1]]) },
+    { googleBeforeQuery: new Map([["routes.googleapis.com", 1]]) },
+    { googleBeforeQuery: new Map([["www.google.com", 1]]) },
+    { suggestions: null },
+    { suggestions: { expanded: true, options: 0 } },
+    { suggestions: { expanded: false, options: 0 } },
     { placesDuringTabWalk: 1 },
     { placesAfterQuery: 0 },
     { placesAfterQuery: 2 },
@@ -123,6 +140,85 @@ test("METRO-114 METRO-163 each broken run property fails the run", () => {
     expect(pass, JSON.stringify(broken)).toBe(false);
     expect(lines.at(-1)).toBe("FAIL");
   }
+});
+
+test("planning#219 requests before the query are counted by host from a recorded list; only the host is kept", () => {
+  // A recorded request list as the page would see it, synthetic paths and a key-shaped value only.
+  const recorded = [
+    `https://maps.googleapis.com/maps/api/js?key=${keyLike}&v=3.66&libraries=maps`,
+    "https://maps.googleapis.com/maps/api/mapsjs/gen_204?csp_test=true",
+    "https://maps.gstatic.com/mapfiles/api-3/images/tile.png",
+    "https://fonts.gstatic.com/s/roboto/v1/font.woff2",
+    "http://127.0.0.1:4173/assets/index.js",
+    "data:image/png;base64,AAAA",
+    "not a url",
+  ];
+  const counts = googleRequestsByHost(recorded);
+  expect([...counts]).toEqual([
+    ["maps.googleapis.com", 2],
+    ["maps.gstatic.com", 1],
+    ["fonts.gstatic.com", 1],
+  ]);
+  const { lines, pass } = liveReport({ ...base, googleBeforeQuery: counts });
+  expect(pass).toBe(true);
+  expect(lines).toContain("  maps.googleapis.com: 2 (allowed, base map)");
+  expect(lines).toContain("  places.googleapis.com: 0 (expected 0)");
+  expect(lines.join("\n")).not.toContain(keyLike);
+  expect(lines.join("\n")).not.toMatch(/mapfiles|gen_204|key=/u);
+});
+
+test("planning#219 a Places, Routes or unexpected Google host before the query fails and is named with its count", () => {
+  const recorded = [
+    "https://maps.googleapis.com/maps/api/js",
+    "https://places.googleapis.com/v1/places:autocomplete",
+    "https://routes.googleapis.com/directions/v2:computeRoutes",
+    "https://www.google.com/a",
+    "https://www.google.com/b",
+    "https://lh3.googleusercontent.com/c",
+  ];
+  const { lines, pass } = liveReport({
+    ...base,
+    googleBeforeQuery: googleRequestsByHost(recorded),
+  });
+  expect(pass).toBe(false);
+  expect(lines).toContain("  places.googleapis.com: 1 (expected 0)");
+  expect(lines).toContain("  routes.googleapis.com: 1 (expected 0)");
+  expect(lines).toContain("  www.google.com: 2 (not allowed)");
+  expect(lines).toContain("  lh3.googleusercontent.com: 1 (not allowed)");
+  // Base map hosts alone pass at any count; a lookalike host is not Google and is not counted.
+  const baseOnly = googleRequestsByHost([
+    "https://maps.googleapis.com/x",
+    "https://fonts.googleapis.com/css2",
+    "https://maps.googleapis.com.evil.test/x",
+  ]);
+  expect([...baseOnly.keys()]).toEqual(["maps.googleapis.com", "fonts.googleapis.com"]);
+  expect(liveReport({ ...base, googleBeforeQuery: baseOnly }).pass).toBe(true);
+});
+
+test("planning#219 AC1 an expanded list with 0 options fails; AC2 a list with options reports the count", () => {
+  const empty = liveReport({ ...base, suggestions: { expanded: true, options: 0 } });
+  expect(empty.pass).toBe(false);
+  expect(empty.lines).toContain(
+    "Suggestion options on the page: 0, list expanded (expected at least 1)",
+  );
+  const unread = liveReport({ ...base, suggestions: null });
+  expect(unread.lines).toContain("Suggestion options on the page: not read (expected at least 1)");
+  const filled = liveReport({ ...base, suggestions: { expanded: true, options: 5 } });
+  expect(filled.pass).toBe(true);
+  expect(filled.lines).toContain(
+    "Suggestion options on the page: 5, list expanded (expected at least 1)",
+  );
+});
+
+test("planning#219 options on the page that Chrome's tree does not expose as options fail with a fixed label", () => {
+  // Chrome exposes role=option inside a <fieldset> as `generic`: the tree shows the listbox and no option.
+  const run = { ...accessibility, afterSuggestions: [control, { role: "listbox", name: "" }] };
+  const { lines, pass } = liveReport({ ...base, accessibility: run });
+  expect(pass).toBe(false);
+  expect(lines).toContain("  Suggestion list in the accessibility tree: listbox with 0 options");
+  expect(lines).toContain(
+    "Failed check: the page shows suggestion options but Chrome's accessibility tree exposes none as an option",
+  );
 });
 
 test("a CSP message fails the run and is listed once, scrubbed", () => {
@@ -280,10 +376,10 @@ test("the report prints image counts, the expanded state and widget Tab stops, n
   expect(pass).toBe(true);
   expect(lines).toContain("  Combobox expanded: before typing no, after typing yes");
   expect(lines).toContain(
-    "  Widget images: before typing 1 (1 unnamed), after typing 1 (0 unnamed)",
+    "  Search block images: before typing 1 (1 unnamed), after typing 1 (0 unnamed)",
   );
-  expect(lines).toContain("  Suggestion list after typing: listbox with 1 option");
-  expect(lines).toContain('    1. combobox "Search For a Place" [in widget]');
+  expect(lines).toContain("  Suggestion list in the accessibility tree: listbox with 1 option");
+  expect(lines).toContain('    1. combobox "Search For a Place" [in search block]');
   expect(lines.join("\n")).not.toContain("Real Place Name");
   expect(lines.join("\n")).not.toContain("13");
 });
