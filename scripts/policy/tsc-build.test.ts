@@ -1,8 +1,10 @@
-import { cp, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, stat, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 
 import { cleanGitEnv } from "../lib/git-env";
 import { isRecord } from "../lib/guards";
+import { removeLinkedTree } from "../lib/linked-project";
 
 /**
  * METRO-42. Two compiler-level gates:
@@ -10,7 +12,13 @@ import { isRecord } from "../lib/guards";
  *    (enums, runtime namespaces, parameter properties), so source stays runnable without a transform.
  *  - one `tsc -b` over the solution file checks every project, and a type error in any one of them
  *    fails the command and names that project.
- * Fixtures live in a disposable copy under `.local/`, so tracked files are never touched.
+ * Fixtures live in a disposable copy in the OS temp directory, so tracked files are never touched. It is not
+ * under `.local/`: editors scan the workspace and hold handles on new folders, so removing it fails with EBUSY
+ * on Windows (planning#228, planning#231).
+ *
+ * The copy is taken from the working tree as it is when the test runs. `bun run check` runs this file before
+ * `bun run typecheck`, so a real type error in the working tree fails here first; the failure messages carry
+ * tsc's output so that it names the error instead of reading as an unexplained exit code (planning#231).
  */
 
 const root = resolve(import.meta.dir, "..", "..");
@@ -41,10 +49,13 @@ const exists = (path: string) =>
     () => false,
   );
 
-/** Copy the project structure (no dependencies, no VCS) and link the installed dependencies. */
-async function createScratchCopy(): Promise<string> {
-  await mkdir(join(root, ".local"), { recursive: true });
-  const copy = await mkdtemp(join(root, ".local", "tsc-build-"));
+/**
+ * Copy the project structure (no dependencies, no VCS) and link the installed dependencies. `links` maps
+ * each link inside the copy to the repository folder it points at, so removal can unlink them first.
+ */
+async function createScratchCopy(): Promise<{ copy: string; links: Record<string, string> }> {
+  const copy = await mkdtemp(join(tmpdir(), "tsc-build-"));
+  const links: Record<string, string> = {};
   try {
     const skip = new Set(["node_modules", ".git", ".local", ".claude", "docs", "coverage", "dist"]);
     for (const entry of [
@@ -79,12 +90,14 @@ async function createScratchCopy(): Promise<string> {
       "packages/contracts/node_modules",
       "packages/core/node_modules",
     ]) {
-      if (await exists(join(root, dependencies)))
+      if (await exists(join(root, dependencies))) {
         await symlink(join(root, dependencies), join(copy, dependencies), "junction");
+        links[dependencies] = join(root, dependencies);
+      }
     }
-    return copy;
+    return { copy, links };
   } catch (error) {
-    await removeWithRetry(copy);
+    await removeLinkedTree(copy, links);
     throw error;
   }
 }
@@ -113,19 +126,19 @@ const SYNTAX_FIXTURES = [
  * `references` between them, so one project's error cannot skip another (a later `references` entry would
  * make a dependent's own test fail visibly, not pass silently). The tests below assert on these outputs.
  */
-let copyDir: string | undefined;
+let scratch: { copy: string; links: Record<string, string> } | undefined;
 let shared:
   | Promise<{
       copy: string;
       cold: { exitCode: number; output: string };
-      pristine: { exitCode: number };
+      pristine: { exitCode: number; output: string };
       broken: { exitCode: number; output: string };
     }>
   | undefined;
 function sharedRun() {
   shared ??= (async () => {
-    const copy = await createScratchCopy();
-    copyDir = copy;
+    scratch = await createScratchCopy();
+    const { copy } = scratch;
     const verbose = Bun.spawnSync(["bun", "run", "tsc", "-b", "--verbose"], {
       cwd: copy,
       env: cleanGitEnv(),
@@ -152,26 +165,10 @@ afterAll(async () => {
   } catch {
     // The test that awaited the same promise reports the failure; here only the copy is removed.
   }
-  if (copyDir !== undefined) await removeWithRetry(copyDir);
+  // Unlinks the five dependency links first, so the removal never reaches the repository, then fails if a
+  // linked folder is gone. No retry: the copy is outside the workspace that editors scan (planning#231).
+  if (scratch !== undefined) await removeLinkedTree(scratch.copy, scratch.links);
 });
-
-/**
- * Windows can briefly hold the copy (EBUSY) right after tsc exits, and Bun's `rm` does not retry that code
- * itself. Only EBUSY is retried, a bounded number of times, and the last error is rethrown, so a copy that
- * really cannot be removed still fails the test.
- */
-async function removeWithRetry(path: string): Promise<void> {
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      await rm(path, { recursive: true, force: true });
-      return;
-    } catch (error) {
-      const busy = error instanceof Error && "code" in error && error.code === "EBUSY";
-      if (!busy || attempt >= 10) throw error;
-      await Bun.sleep(300);
-    }
-  }
-}
 
 function typecheck(copy: string) {
   const result = Bun.spawnSync(["bun", "run", "typecheck"], { cwd: copy, env: cleanGitEnv() });
@@ -218,9 +215,9 @@ test("METRO-42 the typecheck script is a single tsc -b over the solution file", 
 test("METRO-42 tsc -b checks all ten referenced projects", async () => {
   // The verbose `tsc -b` ran once on the pristine copy; its output is the evidence here.
   const { cold, pristine } = await sharedRun();
-  expect(cold.exitCode).toBe(0);
+  expect(cold.exitCode, cold.output).toBe(0);
   for (const { config } of PROJECTS) expect(cold.output).toContain(`Building project '${config}'`);
-  expect(pristine.exitCode).toBe(0);
+  expect(pristine.exitCode, pristine.output).toBe(0);
 }, 120000);
 
 for (const { config, fixture } of PROJECTS) {
