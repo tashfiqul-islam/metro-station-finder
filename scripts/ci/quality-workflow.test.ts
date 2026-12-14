@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import { isRecord } from "../lib/guards";
+import { INSTALL_BUDGET_SECONDS } from "./install-playwright";
 import {
   BROWSER_TIER_IF,
   browserInstallTimeoutViolations,
@@ -174,10 +175,21 @@ test("planning#203 the tier check flags a non-Chromium browser on the pull reque
   ]);
   const install = cloneQuality();
   const browsers = stepNamed(install, "build", "Install Playwright browsers");
-  browsers["run"] = textOf(browsers["run"]).replace("--with-deps chromium", "--with-deps webkit");
+  browsers["env"] = { BROWSERS: "webkit" };
   expect(browserTierViolations(install)).toEqual([
     `${where} job build step Install Playwright browsers installs a non-Chromium browser`,
   ]);
+  // The same through the command line, and through a direct `playwright install`.
+  for (const command of [
+    "node scripts/ci/install-playwright.ts firefox",
+    "bun run playwright install --with-deps webkit",
+  ]) {
+    const direct = cloneQuality();
+    stepNamed(direct, "build", "Install Playwright browsers")["run"] = command;
+    expect(browserTierViolations(direct), command).toEqual([
+      `${where} job build step Install Playwright browsers installs a non-Chromium browser`,
+    ]);
+  }
   // The space and quoted forms of the flag, a second project after Chromium, and a project set through env or with.
   for (const flag of [
     "--project firefox",
@@ -609,59 +621,47 @@ test("METRO-90 every Playwright install step has a step timeout of at most ten m
   expect(browserInstallTimeoutViolations([quality])).toEqual([]);
   for (const id of ["build", "smoke"]) {
     const install = stepNamed(quality, id, "Install Playwright browsers");
-    expect(install["timeout-minutes"], id).toBe(6);
-    const run = textOf(install["run"]);
-    // Bounded attempts: every attempt is cut by `timeout` (it also ends a root child started with sudo).
-    expect(run, id).toContain("for attempt in 1 2; do");
-    expect(run, id).toContain(
-      "timeout --kill-after=5s 140s bun run playwright install --with-deps",
-    );
-    // The killed attempt leaves its root apt-get running; the retry would fail on the dpkg lock without this.
-    expect(run, id).toContain("sudo pkill -x apt-get");
-    expect(run, id).toContain("sudo dpkg --configure -a || true");
-    // The mirror switch runs only between attempts, cannot abort the step, and says whether it worked. A run step
-    // without `shell:` uses `bash -e {0}` (no pipefail), so the script must not rely on pipefail; it has no pipes.
-    expect(run, id).toContain('if [ "$attempt" = 1 ]; then');
-    expect(run, id).toContain(
-      'if compgen -G "/etc/apt/sources.list.d/*.sources" > /dev/null; then',
-    );
-    expect(run, id).toContain("http://archive.ubuntu.com/ubuntu/");
-    expect(run, id).toContain("|| true\n");
-    // The notice needs the original token to be present before the sed and gone after it.
-    expect(run, id).toContain(
-      'if grep -qs "mirror+file:/etc/apt/apt-mirrors.txt" /etc/apt/sources.list.d/*.sources; then',
-    );
-    expect(run, id).toContain(
-      'if ! grep -qs "mirror+file:/etc/apt/apt-mirrors.txt" /etc/apt/sources.list.d/*.sources; then switched=yes; fi',
-    );
-    expect(run, id).not.toMatch(/[^|]\|[^|]/u);
-    expect(run, id).toContain("::notice::Retrying the Playwright install from archive.ubuntu.com");
-    expect(run, id).toContain("::warning::Could not switch the apt mirror");
+    expect(install["timeout-minutes"], id).toBe(10);
+    // planning#209: one script retries the system dependencies and the browser download; a loop in the YAML is gone.
+    expect(textOf(install["run"]), id).toBe('node scripts/ci/install-playwright.ts "$BROWSERS"');
+    expect(install["continue-on-error"], id).toBeUndefined();
+    expect(install["if"], id).toBeUndefined();
   }
 });
 
-test("METRO-90 the retry budget fits inside the step timeout", () => {
+test("planning#209 the install script's worst case fits inside the step limit and the job limit", () => {
   expect(installBudgetViolations([quality])).toEqual([]);
   for (const id of ["build", "smoke"]) {
-    const run = textOf(stepNamed(quality, id, "Install Playwright browsers")["run"]);
-    expect(installBudgetSeconds(run), id).toBe(2 * (5 + 140) + 15);
+    const install = stepNamed(quality, id, "Install Playwright browsers");
+    const run = textOf(install["run"]);
+    expect(installBudgetSeconds(run), id).toBe(INSTALL_BUDGET_SECONDS);
+    // The step must end before the job does, or a persistent failure would show as a cancelled job.
+    const jobLimit = job(quality, id)["timeout-minutes"];
+    expect(Number(jobLimit) * 60, id).toBeGreaterThan(Number(install["timeout-minutes"]) * 60);
   }
 });
 
-test("METRO-90 the budget check flags a step limit that cuts the retry and a missing loop", () => {
+test("planning#209 the budget check flags a step limit that cuts the retry and a command with no bounded retry", () => {
   const tight = cloneQuality();
   stepNamed(tight, "build", "Install Playwright browsers")["timeout-minutes"] = 5;
   expect(installBudgetViolations([tight])).toEqual([
-    "quality.yml job build step Install Playwright browsers: retry budget 305 s does not fit in timeout-minutes 5",
+    `quality.yml job build step Install Playwright browsers: retry budget ${String(INSTALL_BUDGET_SECONDS)} s does not fit in timeout-minutes 5`,
   ]);
-  const noLoop = installFixture("        timeout-minutes: 5\n");
-  expect(installBudgetViolations([noLoop])).toEqual([
+  const noRetry = installFixture("        timeout-minutes: 5\n");
+  expect(installBudgetViolations([noRetry])).toEqual([
     "fixture.yml job one step Install browsers: no bounded retry loop",
   ]);
   const unset = cloneQuality();
   delete stepNamed(unset, "smoke", "Install Playwright browsers")["timeout-minutes"];
   expect(installBudgetViolations([unset])).toEqual([
-    "quality.yml job smoke step Install Playwright browsers: retry budget 305 s does not fit in timeout-minutes undefined",
+    `quality.yml job smoke step Install Playwright browsers: retry budget ${String(INSTALL_BUDGET_SECONDS)} s does not fit in timeout-minutes undefined`,
+  ]);
+  // A step that runs the script is found, whatever the spacing, and one that runs it with the retry removed is not accepted.
+  const bare = cloneQuality();
+  stepNamed(bare, "smoke", "Install Playwright browsers")["run"] =
+    "bun run playwright install chromium";
+  expect(installBudgetViolations([bare])).toEqual([
+    "quality.yml job smoke step Install Playwright browsers: no bounded retry loop",
   ]);
 });
 
