@@ -195,6 +195,33 @@ test("planning#219 a Places, Routes or unexpected Google host before the query f
   expect(liveReport({ ...base, googleBeforeQuery: baseOnly }).pass).toBe(true);
 });
 
+test("planning#219 Google's other domains count as Google hosts and fail unless allowed", () => {
+  const others = [
+    "https://www.google.com.bd/a",
+    "https://www.google.co.uk/a",
+    "https://www.google.de/a",
+    "https://lh3.ggpht.com/a",
+    "https://ssl.gstatic.com/a",
+    "https://lh3.googleusercontent.com/a",
+  ];
+  const counts = googleRequestsByHost(others);
+  expect([...counts.keys()]).toEqual(others.map((url) => new URL(url).hostname));
+  for (const url of others) {
+    const { lines, pass } = liveReport({ ...base, googleBeforeQuery: googleRequestsByHost([url]) });
+    expect(pass, url).toBe(false);
+    expect(lines).toContain(`  ${new URL(url).hostname}: 1 (not allowed)`);
+  }
+  // Lookalikes are not Google and are not counted.
+  expect(
+    googleRequestsByHost([
+      "https://notgoogle.com/a",
+      "https://google.com.evil.test/a",
+      "https://ggpht.com.evil.test/a",
+      "https://mygstatic.com/a",
+    ]).size,
+  ).toBe(0);
+});
+
 test("planning#219 AC1 an expanded list with 0 options fails; AC2 a list with options reports the count", () => {
   const empty = liveReport({ ...base, suggestions: { expanded: true, options: 0 } });
   expect(empty.pass).toBe(false);

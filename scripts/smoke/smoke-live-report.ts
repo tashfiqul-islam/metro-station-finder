@@ -19,8 +19,13 @@ const AMBIGUOUS = "more than one candidate search field";
 const NOT_EXPOSED =
   "the page shows suggestion options but Chrome's accessibility tree exposes none as an option";
 
-/** Any Google host: requests to these are counted by host until the first query (planning#219). */
-const GOOGLE_HOST = /(^|\.)(googleapis|gstatic|google|googleusercontent)\.com$/u;
+/**
+ * Any Google host: requests to these are counted by host until the first query (planning#219). Covers
+ * googleapis.com, gstatic.com, googleusercontent.com and ggpht.com, and google.com with its country forms
+ * (google.de, google.co.uk, google.com.bd).
+ */
+const GOOGLE_HOST =
+  /(^|\.)(?:(?:googleapis|gstatic|googleusercontent|ggpht)\.com|google\.(?:com|co)(?:\.[a-z]{2})?|google\.[a-z]{2})$/u;
 /**
  * Google hosts the base map may reach before any query (planning#197 loads it on page open): the Maps
  * JavaScript bootstrap, its tiles and static assets, and the fonts its styles load. Named from the enforced
