@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { isRecord } from "../lib/guards";
 
@@ -62,17 +64,20 @@ test("planning#211 start has one gh api step that creates the check run in_progr
   const run = String(step["run"]);
   // planning#217: the superseded runs are completed before the new one is created.
   const lines = run.split("\n").map((line) => line.trim());
-  const list = lines.findIndex((line) => line.startsWith("for ID in $(gh api --paginate"));
+  const list = lines.findIndex((line) => line.startsWith('IDS="$(gh api --paginate'));
   const create = lines.findIndex((line) => line.startsWith("gh api --method POST"));
   expect(list).toBe(0);
+  expect(lines[list + 1]).toBe("for ID in $IDS; do");
   expect(create).toBeGreaterThan(list);
   expect(lines[list]).toContain("check_name=Reviewer%20record");
   expect(lines[list]).toContain(
     'select(.status == "in_progress" and .app.slug == "github-actions") | .id',
   );
-  expect(lines[list + 1]).toContain('gh api --method PATCH "repos/$REPOSITORY/check-runs/$ID"');
-  expect(lines[list + 1]).toContain("-f status=completed -f conclusion=cancelled");
-  expect(lines[list + 1]).toContain("Superseded by a newer Reviewer record run");
+  expect(lines[list + 2]).toContain('gh api --method PATCH "repos/$REPOSITORY/check-runs/$ID"');
+  expect(lines[list + 2]).toContain("-f status=completed -f conclusion=cancelled");
+  expect(lines[list + 2]).toContain("Superseded by a newer Reviewer record run");
+  // The default shell is `bash -e`, which is what fails the step when the listing fails.
+  expect(step["shell"]).toBeUndefined();
   expect(run).toContain('gh api --method POST "repos/$REPOSITORY/check-runs"');
   expect(run).toContain('-f name="Reviewer record"');
   expect(run).toContain("-f status=in_progress");
@@ -89,6 +94,58 @@ test("planning#211 start has one gh api step that creates the check run in_progr
   expect(job["needs"]).toBeUndefined();
   expect(step["if"]).toBeUndefined();
   expect(step["continue-on-error"]).toBeUndefined();
+});
+
+/** Runs start's script with `gh` stubbed as a shell function, under `sh -e` like the default step shell. */
+function runStart(listing: "two in progress" | "none" | "fails") {
+  const script = String(parsedJob("start").steps[0]?.["run"]);
+  const stub = [
+    'gh() { echo "gh $*" >&2',
+    '  case "$*" in',
+    '    *--paginate*) [ "$LISTING" = fails ] && return 1',
+    '      [ "$LISTING" = none ] || { echo 11; echo 22; } ;;',
+    "    *--method\\ POST*) echo id=33 ;;",
+    "  esac",
+    "}",
+  ].join("\n");
+  const dir = mkdtempSync(join(tmpdir(), "start-"));
+  const output = join(dir, "output").replaceAll("\\", "/");
+  const run = Bun.spawnSync(["sh", "-e", "-c", `${stub}\n${script}`], {
+    env: {
+      ...process.env,
+      REPOSITORY: "o/r",
+      HEAD_SHA: "abc",
+      LISTING: listing,
+      GITHUB_OUTPUT: output,
+    },
+  });
+  // Each stderr line is a stubbed call; reduce it to the call kind and target.
+  const calls = run.stderr
+    .toString()
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) =>
+      line
+        .replace(/^gh api --paginate .*/u, "list")
+        .replace(/^gh api --method PATCH repos\/o\/r\/check-runs\/(\d+) .*/u, "patch $1")
+        .replace(/^gh api --method POST repos\/o\/r\/check-runs .*/u, "post"),
+    );
+  const written = existsSync(output) ? readFileSync(output, "utf8") : "";
+  rmSync(dir, { recursive: true });
+  return { exitCode: run.exitCode, calls, written };
+}
+
+test("planning#217 start lists, completes each in-progress run, then creates the new one", () => {
+  expect(runStart("two in progress")).toEqual({
+    exitCode: 0,
+    calls: ["list", "patch 11", "patch 22", "post"],
+    written: "id=33\n",
+  });
+  expect(runStart("none")).toEqual({ exitCode: 0, calls: ["list", "post"], written: "id=33\n" });
+});
+
+test("planning#217 start fails before it changes anything when the listing fails", () => {
+  expect(runStart("fails")).toEqual({ exitCode: 1, calls: ["list"], written: "" });
 });
 
 test("planning#211 evaluate outputs the decision and the summary from the evaluator step", () => {

@@ -654,26 +654,36 @@ function startRunMutated(run: string) {
 test("planning#217 the start step holds only gh api calls: any other command in it fails the policy", () => {
   const post = 'gh api --method POST "repos/$REPOSITORY/check-runs" -f status=in_progress';
   const loop =
-    'for ID in $(gh api --paginate "repos/$REPOSITORY/x" --jq \'.a[] | .id\'); do\n  gh api --method PATCH "repos/$REPOSITORY/check-runs/$ID" -f status=completed\ndone';
-  // Several gh api calls, a loop over a gh api listing and an output redirect are the allowed shapes.
+    'IDS="$(gh api --paginate "repos/$REPOSITORY/x" --jq \'.a[] | .id\')"\nfor ID in $IDS; do\n  gh api --method PATCH "repos/$REPOSITORY/check-runs/$ID" -f status=completed\ndone';
+  // Several gh api calls, a listing assigned on its own line, a loop over it and an output redirect are the allowed shapes.
   expect(startRunMutated(`${loop}\n${post} >> "$GITHUB_OUTPUT"`)).toEqual([]);
   for (const bad of [
     "echo hello",
     `${post}; curl https://example.test`,
     `${post} && curl https://example.test`,
+    `${post} || curl https://example.test`,
+    `${post} & curl https://example.test`,
     `${post} | sh`,
     `${post} > /tmp/x`,
+    `${post} >> "$GITHUB_OUTPUT" >> /tmp/x`,
     `${post} $(curl https://example.test)`,
     `${post} "$(curl https://example.test)"`,
     `${post} \`curl https://example.test\``,
+    `${post} -f "a=\\"b"`,
+    `${post} -f "a=b\n  c"`,
+    `${post} -f 'a=b'c'`,
     `${post} -f "output[summary]=\${{ github.event.pull_request.body }}"`,
-    "for ID in $(curl https://example.test); do\n  gh api x\ndone",
-    "for ID in $(gh api x; curl https://example.test); do\n  gh api x\ndone",
-    "for ID in $(gh api x) ; do\n  gh api x\ndone",
+    // The listing must stay its own assignment: in a for word list a failed listing would be hidden.
+    "for ID in $(gh api x); do\n  gh api x\ndone",
+    'IDS="$(curl https://example.test)"\nfor ID in $IDS; do\n  gh api x\ndone',
+    'IDS="$(gh api x; curl https://example.test)"',
+    "IDS=$(gh api x)",
+    'IDS="$(gh api x)" "',
+    "for ID in $IDS $OTHER; do",
     `${loop}\nbash -c "gh api x"`,
     "if true; then gh api x; fi",
   ])
-    expect(startRunMutated(`${post}\n${bad}`)).toHaveLength(1);
+    expect(startRunMutated(`${post}\n${bad}`).length).toBeGreaterThan(0);
 });
 
 // planning#214: secrets and github.token are read only by the listed steps, and each job has only its listed environment.

@@ -657,28 +657,37 @@ function grantsChecksWrite(permissions: unknown): boolean {
   );
 }
 
-/** What is wrong with one `gh api ...` command line: metacharacters outside quotes, or substitution anywhere. */
-function ghApiLineProblem(line: string, allowOutput: boolean): string | undefined {
-  if (!line.startsWith("gh api ")) return "is not a gh api call";
-  if (/[`;]|\$\(|\$\{\{/u.test(line)) return "has a substitution, a ; or an expression";
-  const body = allowOutput ? line.replace(/ >> "\$GITHUB_OUTPUT"$/u, "") : line;
-  // Quoted text is data; everything left must be plain words, so no pipe, &&, ||, redirect or subshell.
-  const bare = body.replaceAll(/'[^']*'|"[^"]*"/gu, "");
-  return /[&|<>(){}\\]/u.test(bare) ? "has a shell operator outside quotes" : undefined;
+function count(text: string, character: string): number {
+  return text.split(character).length - 1;
+}
+
+/**
+ * What is wrong with one `gh api ...` call: a backslash, backtick, `;`, `$(` or expression anywhere, an odd number of
+ * `"` or `'` (an escaped or multi-line quote), or a shell operator outside quotes (quoted text is data).
+ */
+function ghApiCallProblem(call: string): string | undefined {
+  if (!call.startsWith("gh api ")) return "is not a gh api call";
+  if (/[\\`;]|\$\(|\$\{\{/u.test(call)) return "has a backslash, backtick, ;, $( or an expression";
+  if (count(call, '"') % 2 === 1 || count(call, "'") % 2 === 1) return "has an unbalanced quote";
+  const bare = call.replaceAll(/'[^']*'|"[^"]*"/gu, "");
+  return /[&|<>(){}]/u.test(bare) ? "has a shell operator outside quotes" : undefined;
 }
 
 /**
  * planning#217: a run step of a `GH_API_ONLY_JOBS` job has only these line shapes, so several `gh api` calls can
- * share one step and nothing else can run: `gh api ...` (optionally `>> "$GITHUB_OUTPUT"`),
- * `for NAME in $(gh api ...); do` and `done`. Each `gh api` call is checked by `ghApiLineProblem`.
+ * share one step and nothing else can run, and everything else fails:
+ * - `gh api ...`, optionally ending in `>> "$GITHUB_OUTPUT"`;
+ * - `IDS="$(gh api ...)"` on its own line (errexit fails the step when the listing fails; inside a `for` word
+ *   list it would be hidden), then `for ID in $IDS; do` and `done`.
+ * Each `gh api` call is checked by `ghApiCallProblem`.
  */
 export function ghApiOnlyProblems(run: string): string[] {
   const found: string[] = [];
   for (const raw of run.split("\n")) {
     const line = raw.trim();
-    const loop = /^for [A-Z_]+ in \$\((gh api .*)\); do$/u.exec(line);
-    if (line === "" || line === "done") continue;
-    const problem = ghApiLineProblem(loop?.[1] ?? line, loop === null);
+    if (line === "" || line === "done" || line === "for ID in $IDS; do") continue;
+    const call = /^IDS="\$\((gh api .*)\)"$/u.exec(line)?.[1];
+    const problem = ghApiCallProblem(call ?? line.replace(/ >> "\$GITHUB_OUTPUT"$/u, ""));
     if (problem !== undefined) found.push(`${JSON.stringify(line)} ${problem}`);
   }
   return found;
