@@ -78,7 +78,7 @@ test("planning#244 the proxy forwards a path to its upstream, gzip-encoded, and 
     else if (target === "/home") answer(302, { location: "/index.html?x=1" }, "");
     else answer(200, { "content-type": "text/javascript" }, "upstream body");
   });
-  const proxy = await startGzipProxy(upstream.origin);
+  const proxy = await startGzipProxy(upstream.origin, ["/assets/app.js", "/away", "/home"]);
   try {
     const ok = await send(proxy, "GET", "/assets/app.js", { "accept-encoding": "gzip" });
     expect(ok.status).toBe(200);
@@ -96,6 +96,10 @@ test("planning#244 the proxy forwards a path to its upstream, gzip-encoded, and 
       expect(refused.status, target).toBe(400);
       expect(refused.body.toString(), target).toBe("bad request target");
     }
+    // A path that is not a built file is not fetched either.
+    const unlisted = await send(proxy, "GET", "/secret");
+    expect(unlisted.status).toBe(404);
+    expect(unlisted.body.toString()).toBe("not found");
     for (const method of ["POST", "PUT", "DELETE"]) {
       const refused = await send(proxy, method, "/api/vitals");
       expect(refused.status, method).toBe(405);

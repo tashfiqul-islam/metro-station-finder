@@ -1,3 +1,6 @@
+import { readdirSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+
 import { devices, type Page } from "@playwright/test";
 
 import { isRecord } from "../scripts/lib/guards";
@@ -196,6 +199,20 @@ test.describe("lab web vitals (METRO-44 part C)", () => {
   });
 });
 
+/** `/` and every file of the built client, as absolute paths: the only paths the gzip front forwards. */
+function builtPaths(): string[] {
+  const root = "apps/web/dist/client";
+  const files = readdirSync(root, { recursive: true, withFileTypes: true }).filter((entry) =>
+    entry.isFile(),
+  );
+  return [
+    "/",
+    ...files.map(
+      (entry) => "/" + relative(root, join(entry.parentPath, entry.name)).split(sep).join("/"),
+    ),
+  ];
+}
+
 /** Lighthouse's DevTools-throttling Slow 4G preset through the Chrome DevTools Protocol, for the page's whole life. */
 async function throttle(page: Page): Promise<void> {
   const cdp = await page.context().newCDPSession(page);
@@ -224,7 +241,7 @@ test.describe("throttled LCP on Slow 4G (planning#244)", () => {
     // Seven loads of a few seconds each, one after another so they never share the CPU.
     test.setTimeout(150_000);
     if (baseURL === undefined) throw new Error("The lab project has no baseURL");
-    const proxy = await startGzipProxy(baseURL);
+    const proxy = await startGzipProxy(baseURL, builtPaths());
     const loads: ThrottledLoad[] = [];
     try {
       for (let run = 0; run < THROTTLED_RUNS; run += 1) {

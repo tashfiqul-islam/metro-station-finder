@@ -10,9 +10,11 @@ import { portOf } from "./smoke-port.ts";
  * that a text body is gzip-encoded when the browser accepts gzip. Gzip, not Brotli: the edge may send either, and gzip
  * is the larger, so the check errs on the slow side.
  *
- * It forwards only to its one upstream origin: a GET or HEAD whose request target is a path. Anything else (another
- * method, an absolute or protocol-relative target, a target that resolves to another origin) gets a fixed 400 or
- * 405 and is never fetched. A redirect is passed on only when its `Location` stays on the upstream origin.
+ * It forwards only to its one upstream origin, and only the paths it was given (`/` and the built files): a GET or
+ * HEAD whose request target is one of those paths. Anything else (another method, an absolute or protocol-relative
+ * target, a target that resolves to another origin, a path not in the list) gets a fixed 400, 404 or 405 and is never
+ * fetched. The fetched URL is built from the fixed origin and the listed path, never from the request's own text. A
+ * redirect is passed on only when its `Location` stays on the upstream origin.
  */
 export interface GzipProxy {
   readonly origin: string;
@@ -50,7 +52,12 @@ export function sameOriginLocation(location: string, upstream: string): string |
 }
 
 /** Forwards one request to the upstream and answers with its response, gzip-encoded when that applies. */
-async function relay(upstream: string, request: IncomingMessage, response: ServerResponse) {
+async function relay(
+  upstream: string,
+  paths: ReadonlyMap<string, string>,
+  request: IncomingMessage,
+  response: ServerResponse,
+) {
   const method = request.method ?? "";
   if (!METHODS.has(method)) {
     response.writeHead(405, { allow: "GET, HEAD" }).end("method not allowed");
@@ -61,14 +68,17 @@ async function relay(upstream: string, request: IncomingMessage, response: Serve
     response.writeHead(400).end("bad request target");
     return;
   }
+  const path = paths.get(url.pathname);
+  if (path === undefined) {
+    response.writeHead(404).end("not found");
+    return;
+  }
   const headers = new Headers();
   for (const name of ["accept"]) {
     const value = request.headers[name];
     if (typeof value === "string") headers.set(name, value);
   }
-  // Only the validated path and query cross over, after the fixed origin and a constant slash, so no request target
-  // can choose the host (CodeQL js/request-forgery).
-  const answer = await fetch(`${new URL(upstream).origin}/${url.pathname.slice(1)}${url.search}`, {
+  const answer = await fetch(`${new URL(upstream).origin}${path}`, {
     method,
     headers,
     redirect: "manual",
@@ -90,9 +100,14 @@ async function relay(upstream: string, request: IncomingMessage, response: Serve
   response.end(sent);
 }
 
-export async function startGzipProxy(upstream: string): Promise<GzipProxy> {
+/** `paths`: the absolute paths the front may forward, such as `/` and `/assets/index-abc.js`. */
+export async function startGzipProxy(
+  upstream: string,
+  paths: readonly string[],
+): Promise<GzipProxy> {
+  const allowed = new Map(paths.map((path) => [path, path]));
   const server = createServer((request, response) => {
-    relay(upstream, request, response).catch(() => {
+    relay(upstream, allowed, request, response).catch(() => {
       // Fixed text, never the error: the check fails on the missing page, not on this message.
       response.writeHead(502).end("upstream unavailable");
     });
