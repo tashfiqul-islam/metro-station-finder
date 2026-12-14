@@ -5,6 +5,7 @@ import { useContext, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { COLD_GRAPH_MS, preloadLazy } from "../test-support/lazy";
 import { AppRoutes } from "./AppRoutes";
 import { ErrorBoundary } from "./error-boundary";
 import { rootErrorOptions } from "./report-error";
@@ -71,9 +72,14 @@ const goTo = async (path: string): Promise<void> => {
   });
 };
 
-beforeAll(() => {
+// Loads the lazy chunks the tests render, with a hook timeout sized for a cold graph (METRO-125, planning#206).
+beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
+  await preloadLazy(
+    () => import("./shell/map/MapLayer"),
+    () => import("./shell/SectionNav"),
+  );
+}, COLD_GRAPH_MS);
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
   loadFirst.mockClear();

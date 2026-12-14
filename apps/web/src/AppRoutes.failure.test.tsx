@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
+import { COLD_GRAPH_MS, preloadLazy } from "../test-support/lazy";
 import { AppRoutes } from "./AppRoutes";
 import { ErrorBoundary } from "./error-boundary";
 
@@ -9,9 +10,14 @@ vi.mock("./features/nearby/Nearby", () => {
   throw new Error("chunk 404");
 });
 
-beforeAll(() => {
+// Loads the lazy chunks the tests render, with a hook timeout sized for a cold graph (METRO-125, planning#206).
+beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
+  await preloadLazy(
+    () => import("./shell/map/MapLayer"),
+    () => import("./shell/SectionNav"),
+  );
+}, COLD_GRAPH_MS);
 afterEach(cleanup);
 afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");

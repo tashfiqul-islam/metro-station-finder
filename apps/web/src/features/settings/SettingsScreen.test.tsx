@@ -2,6 +2,7 @@ import { datasetProvenance } from "@metro/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { COLD_GRAPH_MS, preloadLazy } from "../../../test-support/lazy";
 import { copy } from "../nearest-station/copy";
 import { formatIsoDate } from "../nearest-station/format";
 import source from "./SettingsScreen.tsx?raw";
@@ -39,9 +40,15 @@ function fullStorage(saved: Record<string, string> = {}) {
   return { setItem, restore: () => getter.mockRestore() };
 }
 
-beforeAll(() => {
+// `load()` resets the module registry but not the transform cache, so the cold first load of the graph happens here,
+// with a hook timeout sized for a cold graph (METRO-125, planning#206), not inside a test with a 5 s limit.
+beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
+  await preloadLazy(
+    () => import("./SettingsScreen"),
+    () => import("../../theme/ThemeToggle"),
+  );
+}, COLD_GRAPH_MS);
 beforeEach(() => {
   localStorage.clear();
   document.documentElement.removeAttribute("data-theme");
