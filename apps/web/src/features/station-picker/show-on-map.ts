@@ -4,7 +4,8 @@ import { useSheet } from "../../shell/AppShell";
 
 /** Moves keyboard focus to the map (its one tab stop), where the current station is highlighted. */
 function focusMap(): void {
-  const map = document.querySelector<SVGElement>(".line-map svg");
+  // The keyboard stop, not the marks svg Google's pane holds once the base map is shown (planning#197).
+  const map = document.querySelector<SVGElement>(".line-map svg.map");
   if (typeof map?.focus === "function") map.focus();
 }
 

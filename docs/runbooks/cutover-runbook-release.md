@@ -5,7 +5,7 @@ Part 2 of the [cutover runbook](cutover-runbook.md). It holds steps 4 to 6 and t
 ## 4. Production, then the release
 
 1. Deploy `MAIN_SHA` to production with the METRO-57 workflow and run its smoke. This must succeed on exactly `MAIN_SHA`, or stop: no tag and no release. The workflow and its owner setup are in the [deploy runbook](deploy-runbook.md) and [ADR-0012](../adr/0012-production-deploy.md): after its setup steps, `gh workflow run production-deploy.yml --repo $R --ref main`.
-2. Check the release scope in the Metro project: every planning issue whose Release field is `v1.0.0` is Done, or will be named under the `Deferred` heading of the notes ([policy](workflow.md#releases)).
+2. Check the release scope in the Metro project: every planning issue whose Release field is `v1.0.0` is Done, or will be named under the `Deferred` heading of the notes ([policy](../agents/workflow.md#releases)).
 3. Tag the exact commit and push the tag. The push runs `production-deploy` on the tag: approve the `production` prompt after checking ref and commit, and wait until the run is green.
 
    ```powershell
@@ -84,7 +84,7 @@ Removing `master` is separately authorized by the owner; nothing before this sec
 
    After this step the rollback to the master arrangement is not supported (see Stage C).
 
-4. Update the docs in one reviewed pull request to `main`. The exact edit that keeps `branches:check` meaningful: in [workflow](workflow.md) replace the whole "Integration exception" section with one paragraph that starts "Owner requires ticket PRs target `main`." (the gate reads the phrase `ticket PRs target` followed by a backticked branch, and `CONTRIBUTING.md` and `tracker.md` keep theirs); change the base branch named in `CONTRIBUTING.md` and `tracker.md` to `main`; reword the integration-branch sentences in [development](../development.md) and [maintenance](maintenance.md) (their transition text is already a pointer to this runbook); remove `feature/metro-rebuild` from the `quality.yml` and `codeql.yml` push triggers and their comments; keep `branches:check` green. Tell collaborators to run `git fetch origin --prune` and `git remote set-head origin -a`.
+4. Update the docs in one reviewed pull request to `main`. The exact edit that keeps `branches:check` meaningful: in [workflow](../agents/workflow.md) replace the whole "Integration exception" section with one paragraph that starts "Owner requires ticket PRs target `main`." (the gate reads the phrase `ticket PRs target` followed by a backticked branch, and `CONTRIBUTING.md` and `tracker.md` keep theirs); change the base branch named in `CONTRIBUTING.md` and `tracker.md` to `main`; reword the integration-branch sentences in [development](../development.md) and [maintenance](../agents/maintenance.md) (their transition text is already a pointer to this runbook); remove `feature/metro-rebuild` from the `quality.yml` and `codeql.yml` push triggers and their comments; keep `branches:check` green. Tell collaborators to run `git fetch origin --prune` and `git remote set-head origin -a`.
 
 ## Rollback by stage
 

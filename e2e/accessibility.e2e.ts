@@ -284,3 +284,37 @@ test.describe("keyboard flow (METRO-41)", () => {
     );
   });
 });
+
+/** A probe page for the keyboard check: a first button, then the control under test. */
+const probePage = (control: string): string =>
+  `<!doctype html><title>probe</title><style>:focus-visible { outline: 3px solid black; } .off { pointer-events: none; }</style><button>first</button>${control}`;
+
+test.describe("pointer-events of a focused control (planning#197)", () => {
+  test("a focused control that takes no pointer events fails the keyboard check", async ({
+    page,
+  }) => {
+    await page.setContent(probePage('<button class="off">second</button>'));
+    await expect(
+      expectTabReachesEveryControl(page, { expected: 2, selector: "button" }),
+    ).rejects.toThrow("control 1 takes pointer events");
+  });
+
+  test("only the line map's keyboard stop is exempt, by its role and class", async ({ page }) => {
+    const MAP =
+      '<svg class="map off" role="application" tabindex="0" width="120" height="80" aria-label="map"><rect width="120" height="80" /></svg>';
+    await page.setContent(probePage(MAP));
+    expect(await expectTabReachesEveryControl(page, { expected: 2, selector: "button, svg" })).toBe(
+      2,
+    );
+    // The same svg without the role, or without the class, is not exempt.
+    for (const other of [
+      MAP.replace(' role="application"', ""),
+      MAP.replace('class="map off"', 'class="off"'),
+    ]) {
+      await page.setContent(probePage(other));
+      await expect(
+        expectTabReachesEveryControl(page, { expected: 2, selector: "button, svg" }),
+      ).rejects.toThrow("control 1 takes pointer events");
+    }
+  });
+});

@@ -1,12 +1,12 @@
 # Maintenance runbook, part 2: tooling and tracker sync
 
-Part 2 of the [maintenance runbook](maintenance-runbook.md). Operator procedures run by the owner or on a trigger. The standing rules are in [maintenance](maintenance.md).
+Part 2 of the [maintenance runbook](maintenance-runbook.md). Operator procedures run by the owner or on a trigger. The standing rules are in [maintenance](../agents/maintenance.md).
 
 ## Wrangler types check on Windows
 
 Wrangler 4.156.1 fixed `wrangler types --check` failing on CRLF checkouts (audit row RT-17). Installed when METRO-49 was decided: wrangler 4.156.0, which predates the fix; the newest published was 4.157.0. Bumping was out of scope there ([ADR-0014](../adr/0014-language-level-and-worker-types.md)).
 
-Tracking: Create a ticket in the [tracker](tracker.md) when Renovate proposes wrangler >= 4.156.1.
+Tracking: Create a ticket in the [tracker](../agents/tracker.md) when Renovate proposes wrangler >= 4.156.1.
 
 Precondition: the checkout must really have CRLF working files, otherwise the re-test proves nothing. `git config core.autocrlf` must print `true`, and `.gitattributes` must not force `eol=lf` for the file. The repository's `.gitattributes` currently has `* text=auto eol=lf`, which does force LF: for the re-test, temporarily use `git -c core.eol=crlf` with an override line `apps/api/worker-configuration.d.ts text eol=crlf` in `.git/info/attributes` (it takes precedence and is not committed). Verify with `git ls-files --eol apps/api/worker-configuration.d.ts`: the working-tree column must read `w/crlf`.
 
@@ -27,7 +27,7 @@ Uncredentialed jobs (Changes, Checks, Security, Build and smoke, Smoke, Quality 
 ## Tracker sync GitHub App (planning#153)
 
 `.github/workflows/tracker-sync.yml` (and `tracker-start.yml` for a new ticket branch) moves the planning ticket a pull request names
-([tracker](tracker.md)). `GITHUB_TOKEN` cannot write to another owner's repository or project, so the job
+([tracker](../agents/tracker.md)). `GITHUB_TOKEN` cannot write to another owner's repository or project, so the job
 mints a short-lived installation token from a GitHub App owned by the org. Owner steps, once (agents never
 change GitHub settings):
 

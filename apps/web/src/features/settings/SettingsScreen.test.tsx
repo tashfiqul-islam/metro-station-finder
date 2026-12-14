@@ -241,7 +241,7 @@ test("planning#193 AC6 the footnote shows the dataset's fare source, then the Ab
       formatIsoDate(datasetProvenance.fares.noticeDate),
       formatIsoDate(datasetProvenance.fares.officialTableRetrieved),
     ),
-    "Station positions and the fare table are bundled with the app. Routes and place search come from Google.",
+    "Station positions and the fare table are bundled with the app. Routes, place search and the base map come from Google.",
   ]);
 });
 

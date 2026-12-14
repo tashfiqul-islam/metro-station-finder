@@ -31,18 +31,7 @@ mise exec -- bun run github:settings -- check tashfiqul-islam/metro-station-find
 
 Use the `gh` login of the repository admin. It is not a CI job and not a required check: the workflow `GITHUB_TOKEN` has no `administration` scope (the `permissions` key lists actions, artifact-metadata, attestations, checks, code-quality, contents, copilot-requests, deployments, discussions, id-token, issues, packages, pages, pull-requests, security-events, statuses and vulnerability-alerts; Web-verified, GitHub workflow syntax reference, read 2026-11-05), and the endpoints above need administrator access (immutable releases, vulnerability alerts, automated security fixes: "admin read access"; Web-verified, GitHub REST docs, read 2026-11-05). No PAT secret is added for this. Unverified: that `GITHUB_TOKEN` would fail on each endpoint; it is not tried because no workflow job calls them.
 
-Live output on 2026-11-05, before the owner steps and before METRO-175 (default setup was expected `configured` then, alerts were `INFO`; all six `FAIL` lines are expected until the owner acts; the two secret scanning lines are paraphrased because the verbatim `key=value` text trips the Gitleaks generic-api-key rule):
-
-```text
-FAIL actions sha pinning: sha_pinning_required=false (expected true; ...)   [shortened]
-FAIL code scanning default setup: state=not-configured, languages=actions,javascript,javascript-typescript,typescript (expected state configured with javascript-typescript, actions)
-FAIL secret scanning: reported as disabled (expected enabled)   [paraphrased]
-FAIL secret scanning push protection: reported as disabled (expected enabled)   [paraphrased]
-FAIL private vulnerability reporting: enabled=false (expected true; ...)   [shortened]
-FAIL immutable releases: enabled=false (expected true; ...)   [shortened]
-INFO dependabot security updates: off, enabled=false, paused=false (reported, not enforced)
-INFO vulnerability alerts: off, gh: Vulnerability alerts are disabled. (HTTP 404) (reported, not enforced)
-```
+Recorded live output: [evidence](../evidence/metro-224.md#github-settings-live-output-2026-11-05).
 
 Reading the immutable-releases endpoint differs on purpose between the two tools. This check treats a 404 as `FAIL` (unreadable): a 404 can mean "not enabled" or "no admin access", and an enforced item must not pass on a guess (GitHub documents 404 as "not enabled", but today's live answer for the disabled state is `200 {"enabled":false}`, so a 404 is unexpected). `cutover:preflight` treats a 404 as "off" (pass) because it only asks whether a throwaway rehearsal tag can be deleted, and "not enabled" is the safe reading for that question.
 
@@ -55,7 +44,7 @@ The vulnerability alerts "enabled" path (HTTP 204, empty body) was not observed 
 3. Advanced Security: keep code scanning "default setup" off (done 2026-12-13, METRO-175). Code scanning is the advanced setup in `.github/workflows/codeql.yml` (`javascript-typescript` and `actions`, no build); it starts once that workflow is on the branch. Do not apply GitHub's suggested template from the web UI: it targets `master` and pins by tag.
 4. Advanced Security: enable private vulnerability reporting (see [SECURITY.md](../../SECURITY.md)).
 5. General, Releases: enable immutable releases, after reading the interaction below.
-6. Enable Dependabot alerts (required by the manifest since METRO-175: `gh api -X PUT repos/tashfiqul-islam/metro-station-finder/vulnerability-alerts`); Dependabot security updates stay optional (the dependency graph must be enabled for [dependency review](quality-gates.md); it is on for this public repository, Repo-verified 2026-11-05 by the independent reviewer: the SBOM endpoint returned 621 packages; the script does not read it).
+6. Enable Dependabot alerts (required by the manifest since METRO-175: `gh api -X PUT repos/tashfiqul-islam/metro-station-finder/vulnerability-alerts`); Dependabot security updates stay optional (the dependency graph must be enabled for [dependency review](../agents/quality-gates.md); it is on for this public repository, Repo-verified 2026-11-05 by the independent reviewer: the SBOM endpoint returned 621 packages; the script does not read it).
 7. Run the check above and confirm no `FAIL`.
 
 ## Immutable releases and the release flow
@@ -66,7 +55,7 @@ Finding, by reading [ADR-0027](../adr/0027-github-native-releases.md) and `produ
 
 - No conflict with the release flow: the owner pushes the tag first (which runs `production-deploy.yml`), then creates a draft with `gh release create --verify-tag` and publishes it, so the tag already exists and is locked only at publication. Notes and title stay editable. No workflow uploads assets, so the locked-assets rule changes nothing today.
 - Conflict 1, rehearsal: the cutover runbook's optional rehearsal with a deletable throwaway tag (`v0.0.0-cutover-test`) is impossible once immutable releases are on. The preflight already reports this (`immutable-releases` is `INFO`, "do not rehearse with a tag"); the rehearsal must be done before enabling the setting or skipped.
-- Conflict 2, retraction: [maintenance](maintenance.md) says to retract by deleting or unpublishing the GitHub release. With immutability on, a published `vX.Y.Z` cannot be retried under the same name after deletion. A bad release needs a new version (a patch tag). Unverified: whether GitHub allows converting a published immutable release back to a draft; do not rely on "unpublish".
+- Conflict 2, retraction: [maintenance](../agents/maintenance.md) says to retract by deleting or unpublishing the GitHub release. With immutability on, a published `vX.Y.Z` cannot be retried under the same name after deletion. A bad release needs a new version (a patch tag). Unverified: whether GitHub allows converting a published immutable release back to a draft; do not rely on "unpublish".
 - A wrong tag or wrong target commit cannot be fixed after publish: check the draft's target before publishing.
 
 The setting is the owner's decision; this document records the effect and does not choose for the owner.

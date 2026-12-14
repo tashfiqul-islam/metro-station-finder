@@ -413,6 +413,37 @@ export function installBudgetViolations(workflows: ParsedWorkflow[]): string[] {
   return found;
 }
 
+/**
+ * planning#222: a cache hit installs cached `.deb` files as local files, without apt's signed-index check, so only apt
+ * and the Playwright download may write what a later run restores. In every job, each `actions/cache/save` step comes
+ * before the first step that runs `bun run bootstrap` (the repository's first script and the full dependency install),
+ * and a job that saves a cache must run bootstrap at all, so the order cannot pass by dropping it.
+ */
+export function cacheSaveOrderViolations(workflow: ParsedWorkflow): string[] {
+  const found: string[] = [];
+  for (const [id, job] of Object.entries(workflow.jobs)) {
+    const steps = stepsOf(job);
+    const saves = steps.flatMap((step, index) =>
+      typeof step["uses"] === "string" && step["uses"].startsWith("actions/cache/save@")
+        ? [index]
+        : [],
+    );
+    if (saves.length === 0) continue;
+    const bootstrap = steps.findIndex(
+      (step) => typeof step["run"] === "string" && step["run"].includes("bun run bootstrap"),
+    );
+    if (bootstrap === -1)
+      found.push(`${workflow.file} job ${id}: saves a cache but never runs bun run bootstrap`);
+    else
+      for (const index of saves)
+        if (index > bootstrap)
+          found.push(
+            `${workflow.file} job ${id} step ${String(steps[index]?.["name"])}: saves a cache after bun run bootstrap`,
+          );
+  }
+  return found;
+}
+
 /** Playwright project names declared in `playwright.config.ts` (`{ name: "chromium", ... }` entries). */
 export function playwrightProjects(configText: string): string[] {
   return [...configText.matchAll(/\{\s*name:\s*"([^"]+)"/gu)].map((match) => match[1] ?? "");

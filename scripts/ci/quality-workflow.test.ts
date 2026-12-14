@@ -1,4 +1,7 @@
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { isRecord } from "../lib/guards";
 import { INSTALL_BUDGET_SECONDS } from "./install-playwright";
@@ -7,6 +10,7 @@ import {
   WEB_OUTPUT,
   browserInstallTimeoutViolations,
   browserTierViolations,
+  cacheSaveOrderViolations,
   credentialedMiseRetryViolations,
   installBudgetSeconds,
   installBudgetViolations,
@@ -57,6 +61,13 @@ function stepsOf(entry: Record<string, unknown>): Record<string, unknown>[] {
   const steps = entry["steps"];
   if (!Array.isArray(steps)) throw new Error("steps is not a list");
   return steps.filter(isRecord);
+}
+
+/** The job's own step list, to reorder or remove steps in a cloned workflow. */
+function rawSteps(entry: Record<string, unknown>): unknown[] {
+  const steps = entry["steps"];
+  if (!Array.isArray(steps)) throw new Error("steps is not a list");
+  return steps;
 }
 
 /** A string field, or "" when absent, so no value is ever stringified as an object. */
@@ -731,4 +742,61 @@ test("METRO-97 the retry rule flags a long attempt, an ungated sleep, a gate on 
     `${where}${THIRD}: its sleep step must run only when steps.mise1.outcome == 'failure'`,
     "quality.yml job preview: mise attempt ids are not unique",
   ]);
+});
+
+test("planning#222 every cache is saved before bun run bootstrap, and moving a save after it fails", () => {
+  expect(cacheSaveOrderViolations(quality)).toEqual([]);
+  for (const id of ["build", "smoke"]) {
+    const copy = cloneQuality();
+    const steps = rawSteps(job(copy, id));
+    const at = steps.findIndex(
+      (step) => isRecord(step) && step["name"] === "Save the system package cache",
+    );
+    const [save] = steps.splice(at, 1);
+    if (save === undefined) throw new Error(`${id} has no save step`);
+    steps.push(save);
+    expect(cacheSaveOrderViolations(copy), id).toEqual([
+      `quality.yml job ${id} step Save the system package cache: saves a cache after bun run bootstrap`,
+    ]);
+    const without = cloneQuality();
+    const kept = rawSteps(job(without, id));
+    kept.splice(
+      kept.findIndex((step) => isRecord(step) && textOf(step["run"]).includes("bun run bootstrap")),
+      1,
+    );
+    expect(cacheSaveOrderViolations(without), id).toEqual([
+      `quality.yml job ${id}: saves a cache but never runs bun run bootstrap`,
+    ]);
+  }
+});
+
+test("planning#222 the Resolve step fails on an empty runner image version and writes the key parts otherwise", () => {
+  const run = textOf(
+    stepNamed(quality, "build", "Resolve Playwright version and runner image")["run"],
+  );
+  const dir = mkdtempSync(join(tmpdir(), "resolve-"));
+  try {
+    const output = join(dir, "output");
+    // GitHub's default shell for run steps on Linux.
+    const shell = (image: string | undefined) =>
+      spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", run], {
+        encoding: "utf8",
+        env: { ...process.env, GITHUB_OUTPUT: output, ImageVersion: image },
+      });
+    for (const image of [undefined, ""]) {
+      writeFileSync(output, "");
+      const result = shell(image);
+      expect(result.status, String(image)).toBe(1);
+      expect(result.stderr).toContain("ImageVersion is empty");
+      expect(readFileSync(output, "utf8")).toBe("");
+    }
+    writeFileSync(output, "");
+    expect(shell("20261129.29").status).toBe(0);
+    const lines = readFileSync(output, "utf8").trim().split("\n");
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatch(/^version=\d+\.\d+\.\d+$/u);
+    expect(lines[1]).toBe("image=20261129.29");
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
 });

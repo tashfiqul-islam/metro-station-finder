@@ -89,6 +89,19 @@ test("METRO-169 the app's routes each have a title; Nearby's is the page's first
   expect(routes[0].accepts("?from=pallabi")).toBe(false);
 });
 
+test("planning#197 only Nearby lets a map interaction load Google; a route that leaves the flag out never does", () => {
+  expect(routes.filter((route) => route.mapLoadsGoogle === true).map(({ path }) => path)).toEqual([
+    "/",
+  ]);
+  const plain = defineRoute({
+    path: "/plain",
+    title: "Plain",
+    params: {},
+    load: () => Promise.resolve({ default: () => null }),
+  });
+  expect(plain).not.toHaveProperty("mapLoadsGoogle");
+});
+
 test("planning#190 Route and fare is the Fare tab and takes only station ids", () => {
   const fare = routes[1];
   expect(fare?.nav?.label).toBe("Fare");

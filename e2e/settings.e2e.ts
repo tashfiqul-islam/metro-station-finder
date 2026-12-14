@@ -136,7 +136,7 @@ test("planning#193 AC6 the footnote shows the fare source from the dataset, then
   const notes = page.locator(".settings .footnote");
   await expect(notes).toHaveText([
     "Fares as of: DTCA notice dated 8 September 2022; last checked 5 November 2026.",
-    "Station positions and the fare table are bundled with the app. Routes and place search come from Google.",
+    "Station positions and the fare table are bundled with the app. Routes, place search and the base map come from Google.",
   ]);
 });
 

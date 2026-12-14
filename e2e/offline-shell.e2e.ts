@@ -96,6 +96,13 @@ async function offlineJourney(page: Page, reportsOffline: boolean): Promise<void
   await page.reload();
   await expect(page.getByRole("application", { name: MAP_NAME, exact: true })).toBeVisible();
   await expect(combo(page)).toBeVisible();
+  // Where only the server is gone (Firefox), the browser still reports a connection, and the field's first focus would
+  // load the Maps script (planning#197): this page must ask no other origin, so the browser goes offline too, after
+  // the reload (Firefox fails navigations offline). The result's mono font is fetched from the cache first.
+  if (!reportsOffline) {
+    await page.evaluate(async () => document.fonts.load('600 1em "JetBrains Mono"'));
+    await page.context().setOffline(true);
+  }
   // Picker, result with fares, and the highlight on the schematic map.
   // A whole station name, so Places is not asked (METRO-163: a partial name would ask Google).
   await combo(page).fill("Karwan Bazar");
@@ -686,6 +693,12 @@ test.describe("update flow", () => {
     await goOffline(context, browserName);
     await page.reload();
     expect(await versionMarker(page)).toBe(V2_MARKER);
+    // Firefox: only the server is gone, so the browser goes offline too before the field is focused (see
+    // `offlineJourney`, planning#197).
+    if (browserName === "firefox") {
+      await page.evaluate(async () => document.fonts.load('600 1em "JetBrains Mono"'));
+      await context.setOffline(true);
+    }
     await combo(page).fill("motijheel");
     await combo(page).press("Enter");
     await expect(page.getByRole("article")).toContainText("Motijheel");
@@ -761,6 +774,7 @@ test.describe("update flow", () => {
 
   test("METRO-106 the kill-switch build removes a live worker and its caches, and the page keeps working", async ({
     page,
+    context,
   }) => {
     await installed(page);
     deploy.current = second(first, { kill: true, version: "dddddddddddd" });
@@ -774,10 +788,15 @@ test.describe("update flow", () => {
         }),
       )
       .toBe("0 registrations, 0 caches");
-    // No reload is forced; the open page still works, and so does a fresh load with no worker.
+    // No reload is forced; the open page still works, and so does a fresh load with no worker. The pick is made
+    // offline: the field's first focus online would load the Maps script (planning#197), and this page must not
+    // ask another origin for anything. With no worker and no cache left, the result's mono font is fetched first.
+    await page.evaluate(async () => document.fonts.load('600 1em "JetBrains Mono"'));
+    await context.setOffline(true);
     await combo(page).fill("motijheel");
     await combo(page).press("Enter");
     await expect(page.getByRole("article")).toContainText("Motijheel");
+    await context.setOffline(false);
     // A reload that interrupts a font download is logged by Firefox as an error: let the fonts finish first.
     await page.evaluate(async () => document.fonts.ready.then(() => true));
     await page.reload();
@@ -786,6 +805,7 @@ test.describe("update flow", () => {
 
   test("METRO-106 Dismiss keeps the page on v1, returns focus to the panel, and leaves the new worker waiting for the next visit", async ({
     page,
+    context,
   }) => {
     const v1 = await installed(page);
     deploy.current = second(first);
@@ -797,10 +817,14 @@ test.describe("update flow", () => {
     expect(await page.evaluate(() => document.activeElement?.className)).toContain("panel__scroll");
     expect(await versionMarker(page)).toBeNull();
     // Still v1 and still working: the picker answers from the page.
-    // A whole station name: a worker-controlled page must not ask Google (METRO-163).
+    // A whole station name, picked offline: a worker-controlled page must not ask Google (METRO-163), and the
+    // field's first focus online would load the Maps script (planning#197). The result's mono font is loaded first.
+    await page.evaluate(async () => document.fonts.load('600 1em "JetBrains Mono"'));
+    await context.setOffline(true);
     await combo(page).fill("Uttara North");
     await combo(page).press("Enter");
     await expect(page.getByRole("article")).toContainText("Uttara");
+    await context.setOffline(false);
     // Dismissing does not apply the update: the new worker still waits, behind the old one, and v1 keeps its cache.
     // That it takes over on the next visit, once no page uses v1, is the browser's own rule (ADR-0024).
     expect(await cacheNames(page)).toContain(v1);

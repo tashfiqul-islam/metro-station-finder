@@ -8,6 +8,8 @@ import "../../styles/components/button-rest.css";
 
 interface Props {
   readonly children: ReactNode;
+  /** Drawn instead of the fixed message (planning#197: a failed base map falls back to the schematic). */
+  readonly fallback?: ReactNode;
   /** Replaces the page reload in tests. */
   readonly reload?: () => void;
 }
@@ -32,6 +34,7 @@ export class MapBoundary extends Component<Props, { readonly failed: boolean }> 
 
   override render(): ReactNode {
     if (!this.state.failed) return this.props.children;
+    if (this.props.fallback !== undefined) return this.props.fallback;
     return (
       <section className="map-failed" role="alert">
         <p>{mapCopy.failed}</p>

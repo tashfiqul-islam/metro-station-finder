@@ -1,7 +1,7 @@
 import { type EnvelopeProblem, envelopeProblem } from "./api-envelope.ts";
 
 /**
- * Synthetic uptime check (METRO-44 part A, docs/agents/uptime-runbook.md). `bun scripts/release/uptime-probe.ts <base-url>`
+ * Synthetic uptime check (METRO-44 part A, docs/runbooks/uptime-runbook.md). `bun scripts/release/uptime-probe.ts <base-url>`
  * does two requests: GET / must be 200 HTML with the static-asset security headers, and GET of an unknown
  * /api path must be the 404 error envelope with an x-request-id and the Worker's security headers.
  *
