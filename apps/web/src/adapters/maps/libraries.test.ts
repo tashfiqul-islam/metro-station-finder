@@ -15,15 +15,13 @@ const loader = vi.hoisted(() => ({
 vi.mock("@googlemaps/js-api-loader", () => loader);
 
 const mapsLibrary = (): Promise<string> => Promise.resolve("maps-library");
-const coreLibrary = (): Promise<string> => Promise.resolve("core-library");
 
-test("planning#197 the loader sets the key and pinned version once and imports the four libraries", async () => {
+test("planning#197 the loader sets the key and pinned version once and imports the three libraries", async () => {
   const setOptions = vi.fn<SetOptions>();
   const places = vi.fn<() => Promise<string>>(() => Promise.resolve("places-library"));
   const routes = vi.fn<() => Promise<string>>(() => Promise.resolve("routes-library"));
   const maps = vi.fn<() => Promise<string>>(mapsLibrary);
-  const core = vi.fn<() => Promise<string>>(coreLibrary);
-  const { load } = createLoader({ setOptions, places, routes, maps, core });
+  const { load } = createLoader({ setOptions, places, routes, maps });
   const first = load("fake-key-for-tests");
   const second = load("another-key");
   expect(second).toBe(first);
@@ -31,7 +29,6 @@ test("planning#197 the loader sets the key and pinned version once and imports t
     places: "places-library",
     routes: "routes-library",
     maps: "maps-library",
-    core: "core-library",
   });
   expect(setOptions).toHaveBeenCalledExactlyOnceWith({
     key: "fake-key-for-tests",
@@ -40,7 +37,6 @@ test("planning#197 the loader sets the key and pinned version once and imports t
   expect(places).toHaveBeenCalledTimes(1);
   expect(routes).toHaveBeenCalledTimes(1);
   expect(maps).toHaveBeenCalledTimes(1);
-  expect(core).toHaveBeenCalledTimes(1);
 });
 
 test("METRO-88 a failed load is kept and not retried", async () => {
@@ -53,7 +49,6 @@ test("METRO-88 a failed load is kept and not retried", async () => {
     places,
     routes,
     maps: mapsLibrary,
-    core: coreLibrary,
   });
   await expect(load("fake-key-for-tests")).rejects.toThrow("script blocked");
   await expect(load("fake-key-for-tests")).rejects.toThrow("script blocked");
@@ -66,13 +61,12 @@ test("planning#197 the real loader is wired to js-api-loader v2 setOptions and i
     places: "library:places",
     routes: "library:routes",
     maps: "library:maps",
-    core: "library:core",
   });
   expect(loader.setOptions).toHaveBeenCalledExactlyOnceWith({
     key: "fake-key-for-tests",
     v: MAPS_VERSION,
   });
-  expect(loader.importLibrary.mock.calls).toEqual([["places"], ["routes"], ["maps"], ["core"]]);
+  expect(loader.importLibrary.mock.calls).toEqual([["places"], ["routes"], ["maps"]]);
 });
 
 test("METRO-114 reset forgets a failure so a later load tries again, with the options set once", async () => {
@@ -82,20 +76,13 @@ test("METRO-114 reset forgets a failure so a later load tries again, with the op
     .mockRejectedValueOnce(new Error("offline key=abc"))
     .mockResolvedValue("places-library");
   const routes = vi.fn<() => Promise<string>>(() => Promise.resolve("routes-library"));
-  const { load, reset } = createLoader({
-    setOptions,
-    places,
-    routes,
-    maps: mapsLibrary,
-    core: coreLibrary,
-  });
+  const { load, reset } = createLoader({ setOptions, places, routes, maps: mapsLibrary });
   await expect(load("fake-key-for-tests")).rejects.toThrow("offline");
   reset();
   expect(await load("fake-key-for-tests")).toEqual({
     places: "places-library",
     routes: "routes-library",
     maps: "maps-library",
-    core: "core-library",
   });
   expect(places).toHaveBeenCalledTimes(2);
   expect(setOptions).toHaveBeenCalledTimes(1);

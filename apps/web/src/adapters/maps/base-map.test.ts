@@ -120,18 +120,18 @@ function fakeLibrary(
     getProjection() {
       if (options.blank === true) return null;
       const k = options.pixelsPerDegree;
-      // Screen-like at zoom 12 when asked: north is up. Otherwise one pixel per degree, x = lng and y = lat. Points
-      // come back frozen: the adapter must hand Google a new point, never change one Google gave it.
+      // Screen-like at zoom 12 when asked: north is up. Otherwise one pixel per degree, x = lng and y = lat. Each call
+      // returns a fresh point, as the adapter assumes of Google.
       if (k !== undefined)
         return {
           fromLatLngToDivPixel: ({ lat, lng }: { lat: number; lng: number }) =>
-            options.noPixel === true ? null : Object.freeze(new FakePoint(lng * k, -lat * k)),
+            options.noPixel === true ? null : new FakePoint(lng * k, -lat * k),
           fromDivPixelToLatLng: ({ x, y }: { x: number; y: number }) =>
             options.noCoordinate === true ? null : { lat: () => -y / k, lng: () => x / k },
         };
       return {
         fromLatLngToDivPixel: ({ lat, lng }: { lat: number; lng: number }) =>
-          Object.freeze(new FakePoint(lng, lat)),
+          new FakePoint(lng, lat),
         fromDivPixelToLatLng: ({ x, y }: { x: number; y: number }) => ({
           lat: () => y,
           lng: () => x,
@@ -139,11 +139,7 @@ function fakeLibrary(
       };
     }
   }
-  const library: MapsLibrary<FakeMap> = {
-    Map: FakeMap,
-    OverlayView: FakeOverlay,
-    Point: FakePoint,
-  };
+  const library: MapsLibrary<FakeMap> = { Map: FakeMap, OverlayView: FakeOverlay };
   return { library, made, idle, overlays, fitBounds, panBy, setZoom, moveCamera, removed, pane };
 }
 

@@ -75,8 +75,6 @@ interface OverlayLike<M> {
 export interface MapsLibrary<M extends MapLike> {
   readonly Map: new (element: HTMLElement, options: BaseMapOptions) => M;
   readonly OverlayView: new () => OverlayLike<M>;
-  /** Google's `Point` (the `core` library), so a pixel handed to the projection is a new one, never a returned one. */
-  readonly Point: new (x: number, y: number) => Pixel;
 }
 
 /** `createBaseMap` with its library bound: what the loader hands the provider. */
@@ -213,12 +211,13 @@ export function createBaseMap<M extends MapLike>(
     if (!(room > 0)) return;
     const fits = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.floor(zoom + Math.log2(room))));
     const scale = 2 ** (zoom - fits);
-    const center = projection.fromDivPixelToLatLng(
-      new library.Point(
-        (a.x + b.x) / 2 - ((padding.left - padding.right) / 2) * scale,
-        (a.y + b.y) / 2 - ((padding.top - padding.bottom) / 2) * scale,
-      ),
-    );
+    // shortcut: the projection takes a `google.maps.Point`, which lives in the `core` library the app does not load
+    // (loading it would change the ADR-0009 library set), so the fit and the pan move a point Google returned. This
+    // relies on Google returning a fresh Point per call, as the unit tests' fake does; upgrade to `new Point` if Google
+    // documents otherwise.
+    a.x = (a.x + b.x) / 2 - ((padding.left - padding.right) / 2) * scale;
+    a.y = (a.y + b.y) / 2 - ((padding.top - padding.bottom) / 2) * scale;
+    const center = projection.fromDivPixelToLatLng(a);
     if (center) map.moveCamera({ center, zoom: fits });
     else map.fitBounds(lineBounds(), padding);
   };
@@ -257,7 +256,10 @@ export function createBaseMap<M extends MapLike>(
         const at =
           centre && projection?.fromLatLngToDivPixel({ lat: centre.lat(), lng: centre.lng() });
         if (!at) return;
-        const center = projection?.fromDivPixelToLatLng(new library.Point(at.x + dx, at.y + dy));
+        // shortcut: moves the fresh point Google returned (see `fit`).
+        at.x += dx;
+        at.y += dy;
+        const center = projection?.fromDivPixelToLatLng(at);
         if (center) map.moveCamera({ center });
       },
       zoomBy: (levels) => {

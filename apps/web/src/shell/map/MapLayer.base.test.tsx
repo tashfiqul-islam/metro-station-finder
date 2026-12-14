@@ -359,7 +359,7 @@ test("planning#197 under StrictMode exactly one Map is made, and the marks go in
   }
   const factory: BaseMapFactory = (element, theme, onReady) =>
     createBaseMap(
-      { Map: FakeMap, OverlayView: FakeOverlay, Point: FakePoint },
+      { Map: FakeMap, OverlayView: FakeOverlay },
       element,
       theme,
       onReady,

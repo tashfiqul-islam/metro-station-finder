@@ -113,7 +113,7 @@ test("planning#197 AC2 the first focus of the search field loads one script and 
   await expect.poll(async () => (await stub.calls()).maps.length).toBe(1);
   const calls = await stub.calls();
   expect(calls.scriptUrls).toHaveLength(1);
-  expect(calls.librariesImported.toSorted()).toEqual(["core", "maps", "places", "routes"]);
+  expect(calls.librariesImported.toSorted()).toEqual(["maps", "places", "routes"]);
   const map = await onlyMap(stub);
   expect(map.options).not.toHaveProperty("mapId");
   expect(map.options["colorScheme"]).toBe("LIGHT");
@@ -287,7 +287,7 @@ test("planning#197 AC6 a Map constructor that throws leaves the schematic, with 
 }) => {
   const stub = await open(page, { mapThrows: true });
   await placeSearch(page).focus();
-  await expect.poll(async () => (await stub.calls()).librariesImported.length).toBe(4);
+  await expect.poll(async () => (await stub.calls()).librariesImported.length).toBe(3);
   await expectSchematic(page);
   await expect(gmap(page)).toHaveCount(0);
   await expect(page.getByText("key=abc")).toHaveCount(0);
