@@ -8,7 +8,7 @@ import { chevronLeft } from "../../icons/shapes/chevron-left";
 import { externalLink } from "../../icons/shapes/external-link";
 import { mapPin } from "../../icons/shapes/map-pin";
 import { navigation } from "../../icons/shapes/navigation";
-import { Link, navigate, useNavigations } from "../../navigation";
+import { Link, canGoBackInApp, navigate } from "../../navigation";
 import { useSheet } from "../../shell/AppShell";
 import { useMapOverlay } from "../../shell/map/overlay";
 import { pickerCopy } from "../station-picker/copy";
@@ -37,18 +37,12 @@ interface StationScreenProps {
 }
 
 /**
- * "Back": the previous page of this visit when the rider came here inside the app, else Nearby. A modified click
- * keeps the browser's own behaviour, a new tab with Nearby.
+ * "Back": the previous entry when the current one was reached inside the app (its in-app depth, kept by `navigate`
+ * in `history.state`), else Nearby in the page, so it never steps out of the app. A modified click keeps the
+ * browser's own behaviour, a new tab with Nearby.
  */
 function Back(): ReactElement {
-  const inApp = useNavigations() > 0;
-  const label = (
-    <>
-      <Icon icon={chevronLeft} size={18} />
-      {stationCopy.back}
-    </>
-  );
-  return inApp ? (
+  return (
     <a
       className="back"
       href="/"
@@ -56,15 +50,13 @@ function Back(): ReactElement {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
           return;
         event.preventDefault();
-        window.history.back();
+        if (canGoBackInApp()) window.history.back();
+        else navigate("/");
       }}
     >
-      {label}
+      <Icon icon={chevronLeft} size={18} />
+      {stationCopy.back}
     </a>
-  ) : (
-    <Link className="back" href="/">
-      {label}
-    </Link>
   );
 }
 

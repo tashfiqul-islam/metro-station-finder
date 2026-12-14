@@ -102,6 +102,21 @@ test("planning#194 AC8 Back returns to the trip it came from; on a first load it
   expect(path(page)).toBe("/");
 });
 
+test("planning#194 Back after a deep link, a navigation and the browser Back stays in the app", async ({
+  page,
+}) => {
+  await open(page);
+  await button(page, "Set as origin").click();
+  await expect(button(page, "From: Farmgate")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 1, name: "Farmgate" })).toBeFocused();
+  await page.getByRole("link", { name: "Back", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
+  ).toBeFocused();
+  expect(path(page)).toBe("/");
+});
+
 test("planning#194 AC5 Show on map from a full sheet drops it to peek and focuses the map", async ({
   page,
 }) => {

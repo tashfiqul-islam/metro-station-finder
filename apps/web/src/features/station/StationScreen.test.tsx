@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { useState } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import { setRoutePaths } from "../../navigation";
+import { navigate, setRoutePaths } from "../../navigation";
 import { AppShell } from "../../shell/AppShell";
 import MapLayer from "../../shell/map/MapLayer";
 import { NO_OVERLAY } from "../../shell/map/overlay";
@@ -286,31 +286,32 @@ test("planning#194 AC6 an id the dataset lacks shows the empty state too", () =>
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Station");
 });
 
-test("planning#194 Back on a first load is a link to Nearby, not a step out of the app", async () => {
-  // A fresh page: the navigation count lives in the module, and other tests in this file navigate.
-  vi.resetModules();
-  const [{ default: FirstLoad }, { AppShell: Shell }, { MapOverlayContext: Overlay }, fresh] =
-    await Promise.all([
-      import("./StationScreen"),
-      import("../../shell/AppShell"),
-      import("../../shell/map/overlay-context"),
-      import("../../navigation"),
-    ]);
-  fresh.setRoutePaths(["/", "/station"]);
+test("planning#194 Back on a first load goes to Nearby in the page, not a step out of the app", () => {
   const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
-  render(
-    <Shell>
-      <Overlay value={() => {}}>
-        <FirstLoad params={{ station: idOf("Farmgate") }} />
-      </Overlay>
-    </Shell>,
-  );
+  show({ station: idOf("Farmgate") });
   const link = screen.getByRole("link", { name: "Back" });
   expect(link.getAttribute("href")).toBe("/");
   fireEvent.click(link);
   expect(back).not.toHaveBeenCalled();
   expect(window.location.pathname).toBe("/");
-  fresh.setRoutePaths([]);
+});
+
+test("planning#194 Back after a deep link, a navigation and the browser's Back goes to Nearby, never out of the app", () => {
+  // The deep-linked entry: made by the browser, so it carries no in-app depth.
+  window.history.replaceState(null, "", "/station?station=farmgate");
+  show({ station: idOf("Farmgate") });
+  act(() => {
+    navigate("/fare?from=farmgate");
+  });
+  // The browser's Back returns to the deep-linked entry and its own (empty) state.
+  act(() => {
+    window.history.replaceState(null, "", "/station?station=farmgate");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+  fireEvent.click(screen.getByRole("link", { name: "Back" }));
+  expect(back).not.toHaveBeenCalled();
+  expect(window.location.pathname + window.location.search).toBe("/");
 });
 
 test("planning#194 Back after an arrival inside the app goes back in history; a modified click is the browser's", () => {

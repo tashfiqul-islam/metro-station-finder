@@ -72,6 +72,22 @@ export function setRoutePaths(paths: readonly string[]): void {
 const SLUG_FRAGMENT = /^#[a-z][a-z0-9-]*$/u;
 
 /**
+ * How many in-app entries lie behind the current one (planning#194). `navigate` stores it in `history.state`: one
+ * more on a new entry, the same on a replaced one. A first load, or an entry another page made, has none: 0.
+ */
+function depth(): number {
+  const state: unknown = window.history.state;
+  if (typeof state !== "object" || state === null || !("depth" in state)) return 0;
+  return typeof state.depth === "number" ? state.depth : 0;
+}
+
+/**
+ * Whether the browser's Back stays in this app: the current entry was reached by `navigate` from another entry of
+ * this page. A deep link, and the deep-linked entry reached again with Back, answer false.
+ */
+export const canGoBackInApp = (): boolean => depth() > 0;
+
+/**
  * Goes to a same-origin path with a new history entry. `replace` corrects the current entry instead: no new entry
  * and no arrival, so focus stays. Checks the path, the query values and the fragment before the URL changes, and
  * throws on another origin, a path that is not a route's, a fragment that is not a lowercase slug, or a query value
@@ -91,9 +107,9 @@ export function navigate(
     throw new RangeError("navigate() takes a fragment that is a lowercase slug");
   if ([...url.searchParams].flat().some(looksLikePosition))
     throw new RangeError("A position never goes into the URL");
-  if (replace) window.history.replaceState(null, "", url);
+  if (replace) window.history.replaceState({ depth: depth() }, "", url);
   else {
-    window.history.pushState(null, "", url);
+    window.history.pushState({ depth: depth() + 1 }, "", url);
     navigations += 1;
   }
   shown = place();
