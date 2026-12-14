@@ -66,7 +66,13 @@ async function relay(upstream: string, request: IncomingMessage, response: Serve
     const value = request.headers[name];
     if (typeof value === "string") headers.set(name, value);
   }
-  const answer = await fetch(url, { method, headers, redirect: "manual" });
+  // Only the validated path and query cross over, after the fixed origin and a constant slash, so no request target
+  // can choose the host (CodeQL js/request-forgery).
+  const answer = await fetch(`${new URL(upstream).origin}/${url.pathname.slice(1)}${url.search}`, {
+    method,
+    headers,
+    redirect: "manual",
+  });
   const raw = Buffer.from(await answer.arrayBuffer());
   const out: Record<string, string> = {};
   for (const [name, value] of answer.headers) if (!DROPPED.has(name)) out[name] = value;
