@@ -1,4 +1,5 @@
-import { cp, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 
 import { cleanGitEnv } from "../lib/git-env";
@@ -10,7 +11,13 @@ import { isRecord } from "../lib/guards";
  *    (enums, runtime namespaces, parameter properties), so source stays runnable without a transform.
  *  - one `tsc -b` over the solution file checks every project, and a type error in any one of them
  *    fails the command and names that project.
- * Fixtures live in a disposable copy under `.local/`, so tracked files are never touched.
+ * Fixtures live in a disposable copy in the OS temp directory, so tracked files are never touched. It is not
+ * under `.local/`: editors scan the workspace and hold handles on new folders, so removing it fails with EBUSY
+ * on Windows (planning#228, planning#231).
+ *
+ * The copy is taken from the working tree as it is when the test runs. `bun run check` runs this file before
+ * `bun run typecheck`, so a real type error in the working tree fails here first; the failure messages carry
+ * tsc's output so that it names the error instead of reading as an unexplained exit code (planning#231).
  */
 
 const root = resolve(import.meta.dir, "..", "..");
@@ -43,8 +50,7 @@ const exists = (path: string) =>
 
 /** Copy the project structure (no dependencies, no VCS) and link the installed dependencies. */
 async function createScratchCopy(): Promise<string> {
-  await mkdir(join(root, ".local"), { recursive: true });
-  const copy = await mkdtemp(join(root, ".local", "tsc-build-"));
+  const copy = await mkdtemp(join(tmpdir(), "tsc-build-"));
   try {
     const skip = new Set(["node_modules", ".git", ".local", ".claude", "docs", "coverage", "dist"]);
     for (const entry of [
@@ -118,7 +124,7 @@ let shared:
   | Promise<{
       copy: string;
       cold: { exitCode: number; output: string };
-      pristine: { exitCode: number };
+      pristine: { exitCode: number; output: string };
       broken: { exitCode: number; output: string };
     }>
   | undefined;
@@ -218,9 +224,9 @@ test("METRO-42 the typecheck script is a single tsc -b over the solution file", 
 test("METRO-42 tsc -b checks all ten referenced projects", async () => {
   // The verbose `tsc -b` ran once on the pristine copy; its output is the evidence here.
   const { cold, pristine } = await sharedRun();
-  expect(cold.exitCode).toBe(0);
+  expect(cold.exitCode, cold.output).toBe(0);
   for (const { config } of PROJECTS) expect(cold.output).toContain(`Building project '${config}'`);
-  expect(pristine.exitCode).toBe(0);
+  expect(pristine.exitCode, pristine.output).toBe(0);
 }, 120000);
 
 for (const { config, fixture } of PROJECTS) {
