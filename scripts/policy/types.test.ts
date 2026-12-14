@@ -1,6 +1,7 @@
-import { mkdtemp, writeFile, rm, symlink } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { writeFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
+
+import { createLinkedProject, removeLinkedProject } from "../lib/linked-project";
 
 const projects = ["packages/core", "apps/web", "apps/api", "scripts", "."];
 const DOM_TEST = "tsconfig.dom-test.json";
@@ -110,25 +111,27 @@ async function projectDirectory(
   project: string,
   files: readonly { name: string; source: string }[],
 ): Promise<string> {
-  // Outside the repository: editors scan the workspace and hold handles on new folders, so removing them
-  // fails with EBUSY on Windows (planning#228). The junction lets type packages resolve as they do in the repository.
-  const root = await mkdtemp(join(tmpdir(), "metro-types-"));
-  await symlink(resolve("node_modules"), join(root, "node_modules"), "junction");
-  for (const file of files) await writeFile(join(root, file.name), file.source);
-  await writeFile(
-    join(root, "tsconfig.json"),
-    JSON.stringify({
-      extends: resolve(
-        project === "."
-          ? "tsconfig.test.json"
-          : project.endsWith(".json")
-            ? project
-            : `${project}/tsconfig.json`,
-      ),
-      include: files.map((file) => `./${file.name}`),
-      exclude: [],
-    }),
-  );
+  const root = await createLinkedProject("metro-types-");
+  try {
+    for (const file of files) await writeFile(join(root, file.name), file.source);
+    await writeFile(
+      join(root, "tsconfig.json"),
+      JSON.stringify({
+        extends: resolve(
+          project === "."
+            ? "tsconfig.test.json"
+            : project.endsWith(".json")
+              ? project
+              : `${project}/tsconfig.json`,
+        ),
+        include: files.map((file) => `./${file.name}`),
+        exclude: [],
+      }),
+    );
+  } catch (error) {
+    await removeLinkedProject(root);
+    throw error;
+  }
   return root;
 }
 
@@ -146,7 +149,7 @@ async function run(
       exitCode: result.exitCode,
     };
   } finally {
-    await rm(safeRoot, { recursive: true });
+    await removeLinkedProject(safeRoot);
   }
   const files = rejects.map(([id, source], index) => ({ id, name: `case-${index}.ts`, source }));
   const root = await projectDirectory(project, files);
@@ -169,7 +172,7 @@ async function run(
     }
     return { safe, rejected };
   } finally {
-    await rm(root, { recursive: true });
+    await removeLinkedProject(root);
   }
 }
 

@@ -1,19 +1,36 @@
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { cleanGitEnv } from "../lib/git-env";
+import { isRecord } from "../lib/guards";
 
-// Outside the repository by default: editors and their extensions scan the workspace and hold
-// handles on new folders, so removing them fails with EBUSY on Windows (planning#228).
-async function fixture(run: (root: string) => Promise<void>, base = tmpdir()) {
-  await mkdir(base, { recursive: true });
-  const root = await mkdtemp(join(base, "metro-gates-"));
+// Outside the repository: editors and their extensions scan the workspace and hold handles on new
+// folders, so removing them fails with EBUSY on Windows (planning#228).
+async function fixture(run: (root: string) => Promise<void>) {
+  const root = await mkdtemp(join(tmpdir(), "metro-gates-"));
   try {
     await run(root);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+}
+
+/**
+ * The `imports` script from package.json with its repository paths made absolute, so it can run with the
+ * fixture as its working directory: dependency-cruiser resolves its argument against the working directory.
+ */
+async function importGate(): Promise<string[]> {
+  const manifest: unknown = JSON.parse(await readFile("package.json", "utf8"));
+  const scripts = isRecord(manifest) ? manifest["scripts"] : undefined;
+  const script = isRecord(scripts) ? scripts["imports"] : undefined;
+  if (typeof script !== "string") throw new Error("package.json scripts.imports is missing");
+  return script.split(" ").map((token, index, tokens) => {
+    if (index === 0 || token.startsWith("-")) return token;
+    // Node takes an `--import` target as a module specifier, so an absolute Windows path must be a URL.
+    return tokens[index - 1] === "--import" ? pathToFileURL(resolve(token)).href : resolve(token);
+  });
 }
 
 for (const kind of ["cycle", "unresolved"]) {
@@ -24,13 +41,12 @@ for (const kind of ["cycle", "unresolved"]) {
         kind === "cycle" ? 'import "./b";' : 'import "./absent";',
       );
       if (kind === "cycle") await writeFile(join(root, "b.ts"), 'import "./a";');
-      const result = Bun.spawnSync(["bun", "run", "imports", root]);
+      const result = Bun.spawnSync([...(await importGate()), "."], { cwd: root });
       expect(result.stdout.toString() + result.stderr.toString()).toContain(
         kind === "cycle" ? "no-cycles" : "no-unresolved",
       );
       expect(result.exitCode).not.toBe(0);
-      // dependency-cruiser resolves its argument against the repository, so this fixture stays inside it.
-    }, resolve(".local")));
+    }));
 }
 
 test("type gate rejects malformed existing domain data", () =>
