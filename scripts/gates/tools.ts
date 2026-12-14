@@ -7,7 +7,7 @@ import { validateConfiguration, validateRuntimes } from "./configuration";
 import { hookWarning } from "./hooks-status";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
-// First, so a default Windows clone gets the fix instead of an unexplained format error (planning#210).
+// First, so a broken CLAUDE.md import gets the fix instead of an unexplained later failure (planning#218).
 const entryProblem = checkAgentEntry(root);
 if (entryProblem !== undefined) throw new Error(entryProblem);
 await validateConfiguration(root);

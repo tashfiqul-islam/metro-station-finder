@@ -5,7 +5,7 @@ import { useState } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { COLD_GRAPH_MS, preloadLazy } from "../test-support/lazy";
-import { AppRoutes } from "./AppRoutes";
+import { AppRoutes, loadRouteTable } from "./AppRoutes";
 import { ErrorBoundary } from "./error-boundary";
 import { navigate } from "./navigation";
 import { defineRoute, stationParam } from "./routes";
@@ -83,6 +83,9 @@ beforeAll(async () => {
   await preloadLazy(
     () => import("./shell/map/MapLayer"),
     () => import("./shell/SectionNav"),
+    // The route table module, which draws the screens (planning#207), loaded before any test resets the modules: a
+    // reset before its first load would give this file's AppRoutes the reset graph's overlay context.
+    async () => loadRouteTable(),
   );
 }, COLD_GRAPH_MS);
 beforeEach(() => {

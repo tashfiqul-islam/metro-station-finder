@@ -1,12 +1,15 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { gzipSync } from "node:zlib";
 
 import {
   FIRST_VISIT_CSS_BUDGET,
   FIRST_VISIT_JS_BUDGET,
+  FIRST_VISIT_PRELOAD_LIMIT,
   HEAD_SCRIPT_MISSING,
+  PRELOAD_MISSING,
   LAZY_MODEL,
-  LAZY_SCREEN_LIMITS,
+  PER_SCREEN_LIMIT,
   MANIFEST_FAILURE,
   MAP_LAYER_LIMIT,
   MANIFEST_STALE,
@@ -23,33 +26,44 @@ import {
   type LazyModel,
 } from "./bundle-budget.ts";
 
+const sunk: string[] = [];
 const asset = (path: string, raw: number, gzip: number): Asset => ({ path, raw, gzip });
-const manifest = (value: unknown) => JSON.stringify(value);
+const TABLE_KEY = "src/routes.tsx";
+/**
+ * Vite's manifest text. Unless the fixture names its own route table, one is added that loads every `src/features/`
+ * key except `unrouted`, as the app's table loads its screens (planning#207): those keys are the screens.
+ */
+const manifest = (value: unknown, unrouted: readonly string[] = []) => {
+  if (typeof value !== "object" || value === null || TABLE_KEY in value)
+    return JSON.stringify(value);
+  const screens = Object.keys(value).filter(
+    (key) => key.startsWith("src/features/") && !unrouted.includes(key),
+  );
+  return JSON.stringify(
+    screens.length === 0
+      ? value
+      : {
+          ...value,
+          [TABLE_KEY]: { file: "assets/routes.js", isDynamicEntry: true, dynamicImports: screens },
+        },
+  );
+};
 const SCREEN = "src/features/nearby/Nearby.tsx";
-const SCREEN_GZIP = LAZY_SCREEN_LIMITS.get(SCREEN)?.gzip ?? 0;
-const SCREEN_RAW = LAZY_SCREEN_LIMITS.get(SCREEN)?.raw ?? 0;
+const SCREEN_GZIP = PER_SCREEN_LIMIT.gzip;
+const SCREEN_RAW = PER_SCREEN_LIMIT.raw;
 const SHELL_GZIP = DEFERRED_SHELL_LIMIT.gzip;
 const SHELL_RAW = DEFERRED_SHELL_LIMIT.raw;
 const ROUTE = "src/features/route/Route.tsx";
-const LAYER = "src/shell/map/MapLayer.tsx";
-/** Nearby and a second screen, to test what two screens share. */
-const TWO_SCREENS: LazyModel = {
-  ...LAZY_MODEL,
-  screens: new Map([
-    ...LAZY_SCREEN_LIMITS,
-    [ROUTE, { name: "route", raw: SCREEN_RAW, gzip: SCREEN_GZIP }],
-  ]),
-};
+/** Nearby and a second screen, to test what two screens share: every `src/features/` dynamic entry is a screen. */
+const TWO_SCREENS: LazyModel = LAZY_MODEL;
 const JS_OVER = `Bundle budget exceeded for the first visit JS: ${FIRST_VISIT_JS_BUDGET.raw} raw / ${FIRST_VISIT_JS_BUDGET.gzip} gzip bytes`;
 const CSS_OVER = `Bundle budget exceeded for the first visit CSS: ${FIRST_VISIT_CSS_BUDGET.raw} raw / ${FIRST_VISIT_CSS_BUDGET.gzip} gzip bytes`;
-const SCREEN_OVER = `Lazy screen limit exceeded for nearby: ${SCREEN_RAW} raw / ${SCREEN_GZIP} gzip bytes`;
-const ROUTE_OVER = `Lazy screen limit exceeded for route: ${SCREEN_RAW} raw / ${SCREEN_GZIP} gzip bytes`;
+const SCREEN_OVER = `Lazy screen limit exceeded for nearby/Nearby: ${SCREEN_RAW} raw / ${SCREEN_GZIP} gzip bytes`;
+const ROUTE_OVER = `Lazy screen limit exceeded for route/Route: ${SCREEN_RAW} raw / ${SCREEN_GZIP} gzip bytes`;
 const SHELL_OVER = `Deferred shell limit exceeded: ${SHELL_RAW} raw / ${SHELL_GZIP} gzip bytes`;
 const TOTAL_OVER = `Total lazy ceiling exceeded: ${TOTAL_LAZY_CEILING.raw} raw / ${TOTAL_LAZY_CEILING.gzip} gzip bytes`;
-const LAYER_OVER = `Map layer limit exceeded: ${MAP_LAYER_LIMIT.raw} raw / ${MAP_LAYER_LIMIT.gzip} gzip bytes`;
-const WORKER_OVER = `Worker limit exceeded: ${WORKER_LIMIT.raw} raw / ${WORKER_LIMIT.gzip} gzip bytes`;
 const unclassified = (...keys: string[]) =>
-  `Unclassified lazy chunk, add it to the per-screen limits or the deferred shell roots (ADR-0029): ${keys.join(", ")}`;
+  `Unclassified lazy chunk, not reached from a screen the route table loads, the route table or a deferred shell root (ADR-0029): ${keys.join(", ")}`;
 
 /**
  * index.html entry with one static chunk and CSS, a lazy screen (Nearby) with its own CSS, a lazy shared
@@ -142,257 +156,23 @@ const sharing = (nearby: Size, route: Size) => [
   asset("assets/both.js", 30_000, 9000),
 ];
 
-/** One lazy chunk under `key` and the entry. */
-const alone = (key: string, file: string, size: readonly [number, number]) => {
-  const one = manifest({
-    "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [key] },
-    [key]: { file, isDynamicEntry: true },
-  });
-  return evaluateBundle([asset("assets/index.js", 100, 50), asset(file, ...size)], one);
-};
+/** The SHARING screens, the map layer and the reveal chunk at chosen sizes (planning#170 AC2). */
+const rawBuild = (reveal: number) => [
+  ...sharing({ raw: 77_100, gzip: 10_000 }, { raw: 77_100, gzip: 10_000 }),
+  asset("assets/layer.js", 100, 1000),
+  asset("assets/reveal.js", reveal, 100),
+];
 
-test("the limits are pinned: first-visit JS 250000 / 80000 and CSS 20000 / 6000, screens nearby 120000 / 30000, fare 56700 / 18800, settings 29100 / 9300 and station 43100 / 16400, deferred shell 32000 / 14000, map layer 28400 / 10600, total lazy 196500 / 65200, worker 6000 / 2800", () => {
-  expect(FIRST_VISIT_JS_BUDGET).toEqual({ raw: 250_000, gzip: 80_000 });
-  expect(FIRST_VISIT_CSS_BUDGET).toEqual({ raw: 20_000, gzip: 6_000 });
-  expect([...LAZY_SCREEN_LIMITS]).toEqual([
-    [SCREEN, { name: "nearby", raw: 120_000, gzip: 30_000 }],
-    ["src/features/fare/FareScreen.tsx", { name: "fare", raw: 56_700, gzip: 18_800 }],
-    ["src/features/settings/SettingsScreen.tsx", { name: "settings", raw: 29_100, gzip: 9_300 }],
-    ["src/features/station/StationScreen.tsx", { name: "station", raw: 43_100, gzip: 16_400 }],
-  ]);
-  expect(DEFERRED_SHELL_LIMIT).toEqual({ raw: 32_000, gzip: 14_000 });
-  expect(MAP_LAYER_LIMIT).toEqual({ raw: 28_400, gzip: 10_600 });
-  expect(TOTAL_LAZY_CEILING).toEqual({ raw: 196_500, gzip: 65_200 });
-  expect(WORKER_LIMIT).toEqual({ raw: 6_000, gzip: 2_800 });
-});
-
-test("collectAssets lists nested JS and CSS largest first and ignores other files", () =>
-  fixture(async (root) => {
-    await writeFile(join(root, "assets", "small.js"), "a");
-    await writeFile(join(root, "assets", "big.css"), "b".repeat(50));
-    await writeFile(join(root, "index.html"), "<p></p>");
-    const assets = await collectAssets(root);
-    expect(assets.map((a) => [a.path, a.raw])).toEqual([
-      ["assets/big.css", 50],
-      ["assets/small.js", 1],
-    ]);
-    expect(assets[0]?.gzip).toBeGreaterThan(0);
-  }));
-
-test("parseManifest accepts the Vite shape and rejects everything else", () => {
-  expect(parseManifest(SPLIT)?.get("index.html")?.isEntry).toBe(true);
-  expect(parseManifest(manifest({ a: { file: "x.js" } }))?.get("a")).toEqual({
-    file: "x.js",
-    imports: [],
-    css: [],
-    isEntry: false,
-  });
-  for (const bad of [
-    null,
-    "not json",
-    "[]",
-    "null",
-    manifest({ a: 1 }),
-    manifest({ a: null }),
-    manifest({ a: {} }),
-    manifest({ a: { file: 3 } }),
-    manifest({ a: { file: "x.js", imports: "b" } }),
-    manifest({ a: { file: "x.js", imports: [1] } }),
-    manifest({ a: { file: "x.js", css: {} } }),
-  ])
-    expect(parseManifest(bad), String(bad)).toBeNull();
-});
-
-test("firstVisitFiles follows transitive imports, counts a shared chunk once and survives a cycle; null without an entry or with a dangling import", () => {
-  const files = firstVisitFiles(
-    parseManifest(
-      manifest({
-        "index.html": { file: "e.js", isEntry: true, imports: ["_a.js", "_b.js"] },
-        "_a.js": { file: "a.js", imports: ["_c.js", "_b.js"] },
-        "_b.js": { file: "b.js", imports: ["_c.js"] },
-        "_c.js": { file: "c.js", imports: ["_a.js", "index.html"] },
-      }),
-    ) ?? new Map(),
-  );
-  expect(files).toEqual(new Set(["a.js", "b.js", "c.js", "e.js"]));
-  for (const value of [
-    {},
-    { "index.html": { file: "e.js" } },
-    { "other.html": { file: "e.js", isEntry: true } },
-    { "index.html": { file: "e.js", isEntry: true, imports: ["_gone.js"] } },
-  ])
-    expect(firstVisitFiles(parseManifest(manifest(value)) ?? new Map())).toBeNull();
-});
-
-test("evaluateBundle marks each file with its class, prints every total and passes", () => {
-  const report = evaluateBundle(build(), SPLIT);
-  expect(report.problems).toEqual([]);
-  expect(report.lines).toEqual([
-    "Production JS/CSS files, largest first (raw / gzip bytes):",
-    "  assets/lazy.js: 2000 raw; 100 gzip; lazy (nearby)",
-    "  assets/index.js: 1000 raw; 400 gzip; first-visit",
-    "  assets/shared.js: 500 raw; 200 gzip; first-visit",
-    "  assets/common.js: 50 raw; 50 gzip; lazy (deferred-shell, nearby)",
-    "  assets/reveal.js: 40 raw; 40 gzip; lazy (deferred-shell)",
-    "  assets/lazy.css: 30 raw; 30 gzip; lazy (nearby)",
-    "  assets/shared.css: 20 raw; 20 gzip; first-visit",
-    "  assets/index.css: 10 raw; 10 gzip; first-visit",
-    "First-visit JS: 1500 bytes raw; 600 bytes gzip (budget 250000 / 80000)",
-    "First-visit CSS: 30 bytes raw; 30 bytes gzip (budget 20000 / 6000)",
-    "Lazy screen nearby: 2080 bytes raw (limit 120000; 1.7 percent used); 180 bytes gzip (limit 30000; 0.6 percent used)",
-    "Lazy screen fare: 0 bytes raw (limit 56700; 0.0 percent used); 0 bytes gzip (limit 18800; 0.0 percent used)",
-    "Lazy screen settings: 0 bytes raw (limit 29100; 0.0 percent used); 0 bytes gzip (limit 9300; 0.0 percent used)",
-    "Lazy screen station: 0 bytes raw (limit 43100; 0.0 percent used); 0 bytes gzip (limit 16400; 0.0 percent used)",
-    "Deferred shell: 90 bytes raw (limit 32000; 0.3 percent used); 90 bytes gzip (limit 14000; 0.6 percent used)",
-    "Map layer: 0 bytes raw (limit 28400; 0.0 percent used); 0 bytes gzip (limit 10600; 0.0 percent used)",
-    "Total lazy: 2120 bytes raw (ceiling 196500; 1.1 percent used); 220 bytes gzip (ceiling 65200; 0.3 percent used)",
-  ]);
-});
-
-test("first-visit JS and CSS: exactly at the limit passes, one byte over raw or gzip fails that budget alone", () => {
-  // index.js + shared.js (500 / 200) are the first-visit JS; index.css + shared.css (20 / 20) the CSS.
-  const js = [FIRST_VISIT_JS_BUDGET.raw - 500, FIRST_VISIT_JS_BUDGET.gzip - 200] as const;
-  const css = [FIRST_VISIT_CSS_BUDGET.raw - 20, FIRST_VISIT_CSS_BUDGET.gzip - 20] as const;
-  expect(evaluateBundle(build({ indexJs: js, indexCss: css }), SPLIT).problems).toEqual([]);
-  for (const [sizes, problem] of [
-    [{ indexJs: [js[0] + 1, js[1]] }, JS_OVER],
-    [{ indexJs: [js[0], js[1] + 1] }, JS_OVER],
-    [{ indexCss: [css[0] + 1, css[1]] }, CSS_OVER],
-    [{ indexCss: [css[0], css[1] + 1] }, CSS_OVER],
-  ] as const)
-    expect(evaluateBundle(build(sizes), SPLIT).problems, JSON.stringify(sizes)).toEqual([problem]);
-});
-
-test("a lazy screen counts its JS, CSS and common chunks: at its limit it passes, one byte over raw or gzip fails it alone", () => {
-  // lazy.css and common.js add 80 raw / 80 gzip to lazy.js.
-  const at = { screenJsRaw: SCREEN_RAW - 80, screenJsGzip: SCREEN_GZIP - 80 };
-  expect(evaluateBundle(build(at), SPLIT).problems).toEqual([]);
-  for (const sizes of [
-    { ...at, screenJsRaw: at.screenJsRaw + 1 },
-    { ...at, screenJsGzip: at.screenJsGzip + 1 },
-    { screenCssGzip: SCREEN_GZIP },
-  ])
-    expect(evaluateBundle(build(sizes), SPLIT).problems, JSON.stringify(sizes)).toEqual([
-      SCREEN_OVER,
-    ]);
-});
-
-test("the deferred shell: at its limit it passes, one byte over raw or gzip fails it alone", () => {
-  // common.js adds 50 raw / 50 gzip to reveal.js.
-  const at = { sharedRaw: SHELL_RAW - 50, sharedGzip: SHELL_GZIP - 50 };
-  expect(evaluateBundle(build(at), SPLIT).problems).toEqual([]);
-  expect(evaluateBundle(build({ ...at, sharedRaw: at.sharedRaw + 1 }), SPLIT).problems).toEqual([
-    SHELL_OVER,
-  ]);
-  expect(evaluateBundle(build({ ...at, sharedGzip: at.sharedGzip + 1 }), SPLIT).problems).toEqual([
-    SHELL_OVER,
-  ]);
-});
-
-test("every deferred shell root (web-vitals in any layout, the worker registration, the vitals sender, top-level shell modules, the maps adapter, reveal) counts against the deferred shell", () => {
-  for (const key of [
-    "../../node_modules/.bun/web-vitals@6.2.3/node_modules/web-vitals/dist/web-vitals.js",
-    "node_modules/web-vitals/dist/web-vitals.js",
-    "/abs/node_modules/web-vitals/dist/web-vitals.js",
-    "src/sw/register.ts",
-    "src/vitals-report.ts",
-    "src/shell/SectionNav.tsx",
-    "src/shell/Controls.tsx",
-    "src/shell/map-layer.ts",
-    "src/adapters/maps/index.ts",
-    "src/theme/reveal.ts",
-  ]) {
-    const report = alone(key, "assets/part.js", [4815, 1642]);
-    expect(report.problems, key).toEqual([]);
-    expect(report.lines, key).toContain(
-      "  assets/part.js: 4815 raw; 1642 gzip; lazy (deferred-shell)",
-    );
-    expect(alone(key, "assets/part.js", [SHELL_RAW + 1, 10]).problems, key).toEqual([SHELL_OVER]);
-  }
-});
-
-const NAV = "src/shell/SectionNav.tsx";
-
-/** The rev-10 section nav loaded after first paint: its chunk and the nav CSS it imports (planning#160). */
-function navBuild(css: Size) {
-  const text = manifest({
-    "index.html": {
-      file: "assets/index.js",
-      isEntry: true,
-      css: ["assets/index.css"],
-      dynamicImports: [NAV],
-    },
-    [NAV]: {
-      file: "assets/SectionNav.js",
-      isDynamicEntry: true,
-      css: ["assets/SectionNav.css"],
-    },
-  });
-  const files = [
-    asset("assets/index.js", 100, 50),
-    asset("assets/index.css", 19_401, 4979),
-    asset("assets/SectionNav.js", 572, 372),
-    asset("assets/SectionNav.css", css.raw, css.gzip),
-  ];
-  return evaluateBundle(files, text);
-}
-/** The map layer and Nearby share the station dataset chunk and one stylesheet, as in the real build. */
-function layerBuild(layer: Size) {
-  const text = manifest({
-    "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [SCREEN, LAYER] },
-    [SCREEN]: {
-      file: "assets/nearby.js",
-      isDynamicEntry: true,
-      imports: ["_dataset.js"],
-      css: ["assets/button.css"],
-    },
-    [LAYER]: {
-      file: "assets/layer.js",
-      isDynamicEntry: true,
-      imports: ["_dataset.js"],
-      css: ["assets/layer.css", "assets/button.css"],
-    },
-    "_dataset.js": { file: "assets/dataset.js" },
-    // Vite lists a stylesheet two roots share under a key of its own, which no chunk imports.
-    "_button.css": { file: "assets/button.css" },
-  });
-  const files = [
-    asset("assets/index.js", 100, 50),
-    asset("assets/nearby.js", 1000, 500),
-    asset("assets/layer.js", layer.raw, layer.gzip),
-    asset("assets/layer.css", 1000, 100),
-    asset("assets/dataset.js", 2000, 1000),
-    asset("assets/button.css", 600, 300),
-  ];
-  return evaluateBundle(files, text);
-}
-
-async function disk(root: string, chunk: string, text?: string) {
-  await mkdir(join(root, ".vite"));
-  await writeFile(
-    join(root, ".vite", "manifest.json"),
-    text ?? manifest({ "index.html": { file: "assets/index.js", isEntry: true } }),
-  );
-  await writeFile(join(root, "assets", "index.js"), chunk);
-}
-
-async function runGate(root: string) {
-  const log = console.log;
-  const error = console.error;
-  const lines: string[] = [];
-  const errors: string[] = [];
-  console.log = (line: string) => void lines.push(line);
-  console.error = (line: string) => void errors.push(line);
-  try {
-    return { code: await bundleMain([root]), lines, errors };
-  } finally {
-    console.log = log;
-    console.error = error;
-  }
-}
+const gzipBuild = (reveal: number) => [
+  ...sharing({ raw: 1000, gzip: 21_000 }, { raw: 1000, gzip: 21_000 }),
+  asset("assets/layer.js", 100, 1000),
+  asset("assets/reveal.js", 100, reveal),
+];
 
 /** planning#170 (ADR-0029): the budget model v2 acceptance fixtures, with the ADR's numbers written out. */
 describe("budget model v2 (planning#170)", () => {
+  const NAV = "src/shell/SectionNav.tsx";
+
   test("AC1: two screens importing the same 30 KB chunk pass when each closure is within its limit", () => {
     const report = evaluateBundle(
       sharing({ raw: 40_000, gzip: 10_000 }, { raw: 40_000, gzip: 10_000 }),
@@ -401,66 +181,58 @@ describe("budget model v2 (planning#170)", () => {
       TWO_SCREENS,
     );
     expect(report.problems).toEqual([]);
-    expect(report.lines).toContain("  assets/both.js: 30000 raw; 9000 gzip; lazy (nearby, route)");
+    expect(report.lines).toContain(
+      "  assets/both.js: 30000 raw; 9000 gzip; lazy (nearby/Nearby, route/Route)",
+    );
     // Each screen counts the shared chunk in its own closure: 40,000 + 30,000.
     expect(report.lines).toContain(
-      "Lazy screen nearby: 70000 bytes raw (limit 120000; 58.3 percent used); 19000 bytes gzip (limit 30000; 63.3 percent used)",
+      "Lazy screen nearby/Nearby: 70000 bytes raw (limit 108900; 64.3 percent used); 19000 bytes gzip (limit 36700; 51.8 percent used)",
     );
     expect(report.lines).toContain(
-      "Lazy screen route: 70000 bytes raw (limit 120000; 58.3 percent used); 19000 bytes gzip (limit 30000; 63.3 percent used)",
+      "Lazy screen route/Route: 70000 bytes raw (limit 108900; 64.3 percent used); 19000 bytes gzip (limit 36700; 51.8 percent used)",
     );
   });
 
-  test("AC1: the shared chunk fails the screen whose closure it pushes over, by name; a heavy shared chunk fails both", () => {
-    // Nearby's closure is 90,001 + 30,000 = 120,001 raw; Route's stays at 1,000 + 30,000; the total is 121,001.
+  test("AC1: the shared chunk fails the screen whose closure it pushes over, by name", () => {
+    // Nearby's closure is 78,901 + 30,000 = 108,901 raw; Route's stays at 1,000 + 30,000; the total is 109,901.
     const report = evaluateBundle(
-      sharing({ raw: 90_001, gzip: 10_000 }, { raw: 1000, gzip: 10_000 }),
+      sharing({ raw: 78_901, gzip: 10_000 }, { raw: 1000, gzip: 10_000 }),
       SHARING,
       null,
       TWO_SCREENS,
     );
-    expect(report.problems).toEqual([SCREEN_OVER]);
-    const heavy = [
-      ...sharing({ raw: 1, gzip: 1 }, { raw: 1, gzip: 1 }).slice(0, 3),
-      asset("assets/both.js", 100, SCREEN_GZIP),
-    ];
-    expect(evaluateBundle(heavy, SHARING, null, TWO_SCREENS).problems).toEqual([
-      SCREEN_OVER,
-      ROUTE_OVER,
+    expect(report.problems).toEqual([
+      "Lazy screen limit exceeded for nearby/Nearby: 108900 raw / 36700 gzip bytes",
     ]);
   });
 
   test("AC2: the total lazy ceiling counts each lazy file once; at the ceiling passes, one byte over fails", () => {
-    // Each screen's closure is its own chunk plus the shared 30,000, under its 120,000; the shared chunk counts once
-    // in the total: nearbyRaw + 90,000 + 30,000 is the ceiling.
-    const routeRaw = 90_000;
-    const nearbyRaw = TOTAL_LAZY_CEILING.raw - routeRaw - 30_000;
-    const at = sharing({ raw: nearbyRaw, gzip: 10_000 }, { raw: routeRaw, gzip: 10_000 });
-    expect(evaluateBundle(at, SHARING, null, TWO_SCREENS).problems).toEqual([]);
-    expect(evaluateBundle(at, SHARING, null, TWO_SCREENS).lines).toContain(
-      `Total lazy: ${TOTAL_LAZY_CEILING.raw} bytes raw (ceiling ${TOTAL_LAZY_CEILING.raw}; 100.0 percent used); 29000 bytes gzip (ceiling ${TOTAL_LAZY_CEILING.gzip}; 44.5 percent used)`,
-    );
-    const overRaw = sharing({ raw: nearbyRaw + 1, gzip: 10_000 }, { raw: routeRaw, gzip: 10_000 });
-    expect(evaluateBundle(overRaw, SHARING, null, TWO_SCREENS).problems).toEqual([TOTAL_OVER]);
-    // Gzip: 21,000 + 21,000 + 9,000 = 51,000 with each screen at its 30,000; the map layer (1,000 of its 10,600)
-    // and the deferred shell's reveal chunk (13,200 of its 14,000) bring the total to the ceiling of 65,200.
     const withShell = manifest({
       "index.html": {
         file: "assets/index.js",
         isEntry: true,
-        dynamicImports: [SCREEN, ROUTE, "src/theme/reveal.ts", LAYER],
+        dynamicImports: [SCREEN, ROUTE, "src/theme/reveal.ts", "src/shell/map/MapLayer.tsx"],
       },
       [SCREEN]: { file: "assets/nearby.js", isDynamicEntry: true, imports: ["_both.js"] },
       [ROUTE]: { file: "assets/route.js", isDynamicEntry: true, imports: ["_both.js"] },
       "_both.js": { file: "assets/both.js" },
       "src/theme/reveal.ts": { file: "assets/reveal.js", isDynamicEntry: true },
-      [LAYER]: { file: "assets/layer.js", isDynamicEntry: true },
+      "src/shell/map/MapLayer.tsx": { file: "assets/layer.js", isDynamicEntry: true },
     });
-    const gzipBuild = (reveal: number) => [
-      ...sharing({ raw: 1000, gzip: 21_000 }, { raw: 1000, gzip: 21_000 }),
-      asset("assets/layer.js", 100, 1000),
-      asset("assets/reveal.js", 100, reveal),
-    ];
+    // Raw: each screen's closure is its own 77,100 plus the shared 30,000, within the per-screen limit; the shared chunk
+    // counts once in the total, so 77,100 + 77,100 + 30,000, the map layer's 100 and the deferred shell's reveal chunk
+    // (12,200 of its 32,000) are the ceiling of 196,500.
+    const rawAt = TOTAL_LAZY_CEILING.raw - 184_300;
+    expect(rawAt).toBe(12_200);
+    expect(evaluateBundle(rawBuild(rawAt), withShell, null, TWO_SCREENS).problems).toEqual([]);
+    expect(lineOf(evaluateBundle(rawBuild(rawAt), withShell).lines, "Total lazy")).toBe(
+      `Total lazy: ${TOTAL_LAZY_CEILING.raw} bytes raw (ceiling ${TOTAL_LAZY_CEILING.raw}; 100.0 percent used); 30100 bytes gzip (ceiling ${TOTAL_LAZY_CEILING.gzip}; 46.2 percent used)`,
+    );
+    expect(evaluateBundle(rawBuild(rawAt + 1), withShell, null, TWO_SCREENS).problems).toEqual([
+      TOTAL_OVER,
+    ]);
+    // Gzip: 21,000 + 21,000 + 9,000 = 51,000 with each screen at 30,000 of its 36,700; the map layer (1,000 of its
+    // 10,600) and the deferred shell's reveal chunk (13,200 of its 14,000) bring the total to the ceiling of 65,200.
     const revealAt = TOTAL_LAZY_CEILING.gzip - 52_000;
     expect(evaluateBundle(gzipBuild(revealAt), withShell, null, TWO_SCREENS).problems).toEqual([]);
     expect(evaluateBundle(gzipBuild(revealAt + 1), withShell, null, TWO_SCREENS).problems).toEqual([
@@ -468,7 +240,27 @@ describe("budget model v2 (planning#170)", () => {
     ]);
   });
 
-  test("AC3: the rev-10 nav CSS is in the deferred shell bucket, not the first-visit CSS; one byte over fails that bucket alone", () => {
+  /** The rev-10 section nav loaded after first paint: its chunk and the nav CSS it imports (planning#160). */
+  const navBuild = (css: Size) => {
+    const text = manifest({
+      "index.html": {
+        file: "assets/index.js",
+        isEntry: true,
+        css: ["assets/index.css"],
+        dynamicImports: [NAV],
+      },
+      [NAV]: { file: "assets/SectionNav.js", isDynamicEntry: true, css: ["assets/SectionNav.css"] },
+    });
+    const files = [
+      asset("assets/index.js", 100, 50),
+      asset("assets/index.css", 19_401, 4979),
+      asset("assets/SectionNav.js", 572, 372),
+      asset("assets/SectionNav.css", css.raw, css.gzip),
+    ];
+    return evaluateBundle(files, text);
+  };
+
+  test("AC3: the rev-10 nav CSS is in the deferred shell bucket, not the first-visit CSS", () => {
     const report = navBuild({ raw: 4243, gzip: 1270 });
     expect(report.problems).toEqual([]);
     expect(report.lines).toContain(
@@ -477,48 +269,87 @@ describe("budget model v2 (planning#170)", () => {
     expect(report.lines).toContain(
       "First-visit CSS: 19401 bytes raw; 4979 bytes gzip (budget 20000 / 6000)",
     );
+    expect(report.lines).toContain(
+      "Deferred shell: 4815 bytes raw (limit 32000; 15.0 percent used); 1642 bytes gzip (limit 14000; 11.7 percent used)",
+    );
+  });
+
+  test("AC3: nav CSS that takes the deferred shell one byte over its limit fails that bucket alone", () => {
     expect(navBuild({ raw: 32_000 - 572, gzip: 1270 }).problems).toEqual([]);
     expect(navBuild({ raw: 32_000 - 571, gzip: 1270 }).problems).toEqual([SHELL_OVER]);
     expect(navBuild({ raw: 4243, gzip: 14_000 - 371 }).problems).toEqual([SHELL_OVER]);
   });
 
-  test("a deferred shell root or the map layer whose static closure reaches a src/features/ chunk fails closed, with no listing", () => {
+  test("a deferred shell root whose static closure reaches a src/features/ chunk fails closed, with no listing", () => {
     // A lazily loaded shell part that statically imports a screen would hide the screen in the deferred shell.
-    for (const root of [NAV, LAYER]) {
-      const leaking = manifest({
-        "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [root] },
-        [root]: { file: "assets/part.js", isDynamicEntry: true, imports: ["_x.js"] },
-        "_x.js": { file: "assets/x.js", imports: [ROUTE] },
-        [ROUTE]: { file: "assets/route.js", isDynamicEntry: true },
-      });
-      const files = [
-        asset("assets/index.js", 100, 50),
-        asset("assets/part.js", 1, 1),
-        asset("assets/x.js", 1, 1),
-        asset("assets/route.js", 1, 1),
-      ];
-      // Even when the feature is a named screen, the shell may not carry it.
-      expect(evaluateBundle(files, leaking, null, TWO_SCREENS), root).toEqual({
-        lines: [],
-        problems: [
-          `A deferred shell root statically imports a screen module under src/features/ (ADR-0029): ${ROUTE}`,
-        ],
-      });
-    }
+    const leaking = manifest({
+      "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [NAV] },
+      [NAV]: { file: "assets/SectionNav.js", isDynamicEntry: true, imports: ["_x.js"] },
+      "_x.js": { file: "assets/x.js", imports: [ROUTE] },
+      [ROUTE]: { file: "assets/route.js", isDynamicEntry: true },
+    });
+    const files = [
+      asset("assets/index.js", 100, 50),
+      asset("assets/SectionNav.js", 1, 1),
+      asset("assets/x.js", 1, 1),
+      asset("assets/route.js", 1, 1),
+    ];
+    const expected = {
+      lines: [],
+      problems: [
+        `A deferred shell root statically imports a screen module under src/features/ (ADR-0029): ${ROUTE}`,
+      ],
+    };
+    expect(evaluateBundle(files, leaking)).toEqual(expected);
+    // Even when the feature is a named screen, the shell may not carry it.
+    expect(evaluateBundle(files, leaking, null, TWO_SCREENS)).toEqual(expected);
   });
 });
 
 /** planning#177 (ADR-0029 amendment 2026-12-13, ADR-0030): the shell's map layer has a bucket of its own. */
 describe("map layer bucket (planning#177)", () => {
+  const LAYER = "src/shell/map/MapLayer.tsx";
+  const LAYER_OVER = `Map layer limit exceeded: ${MAP_LAYER_LIMIT.raw} raw / ${MAP_LAYER_LIMIT.gzip} gzip bytes`;
+  /** The map layer and Nearby share the station dataset chunk and one stylesheet, as in the real build. */
+  const layerBuild = (layer: Size) => {
+    const text = manifest({
+      "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [SCREEN, LAYER] },
+      [SCREEN]: {
+        file: "assets/nearby.js",
+        isDynamicEntry: true,
+        imports: ["_dataset.js"],
+        css: ["assets/button.css"],
+      },
+      [LAYER]: {
+        file: "assets/layer.js",
+        isDynamicEntry: true,
+        imports: ["_dataset.js"],
+        css: ["assets/layer.css", "assets/button.css"],
+      },
+      "_dataset.js": { file: "assets/dataset.js" },
+      // Vite lists a stylesheet two roots share under a key of its own, which no chunk imports.
+      "_button.css": { file: "assets/button.css" },
+    });
+    const files = [
+      asset("assets/index.js", 100, 50),
+      asset("assets/nearby.js", 1000, 500),
+      asset("assets/layer.js", layer.raw, layer.gzip),
+      asset("assets/layer.css", 1000, 100),
+      asset("assets/dataset.js", 2000, 1000),
+      asset("assets/button.css", 600, 300),
+    ];
+    return evaluateBundle(files, text);
+  };
+
   test("the map layer counts its full closure, shared chunks included, and the total counts each file once", () => {
     const report = layerBuild({ raw: 10_000, gzip: 4000 });
     expect(report.problems).toEqual([]);
     expect(report.lines).toContain("  assets/layer.js: 10000 raw; 4000 gzip; lazy (map-layer)");
     expect(report.lines).toContain(
-      "  assets/dataset.js: 2000 raw; 1000 gzip; lazy (map-layer, nearby)",
+      "  assets/dataset.js: 2000 raw; 1000 gzip; lazy (map-layer, nearby/Nearby)",
     );
     expect(report.lines).toContain(
-      "  assets/button.css: 600 raw; 300 gzip; lazy (map-layer, nearby)",
+      "  assets/button.css: 600 raw; 300 gzip; lazy (map-layer, nearby/Nearby)",
     );
     // 10,000 + 1,000 + 2,000 + 600; the layer does not count in the deferred shell.
     expect(report.lines).toContain(
@@ -540,36 +371,513 @@ describe("map layer bucket (planning#177)", () => {
     expect(layerBuild({ ...at, gzip: at.gzip + 1 }).problems).toEqual([LAYER_OVER]);
   });
 
-  test("a CSS-only key whose file no root lists fails closed, as does an unreached JS key naming a counted file", () => {
-    const lonely = manifest({
+  test("a CSS-only key whose file a root lists is classified; one no root lists still fails closed", () => {
+    // Listed: Nearby and the map layer both list `assets/button.css`, so its own `_button.css` key passes.
+    expect(layerBuild({ raw: 1, gzip: 1 }).problems).toEqual([]);
+    // Not listed: nothing counts `assets/lonely.css`, so its key is unclassified.
+    const text = manifest({
       "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [LAYER] },
       [LAYER]: { file: "assets/layer.js", isDynamicEntry: true },
       "_lonely.css": { file: "assets/lonely.css" },
     });
-    const lonelyFiles = [
+    const files = [
       asset("assets/index.js", 100, 50),
       asset("assets/layer.js", 1, 1),
       asset("assets/lonely.css", 1, 1),
     ];
-    expect(evaluateBundle(lonelyFiles, lonely).problems).toEqual([unclassified("_lonely.css")]);
-    const alias = manifest({
+    expect(evaluateBundle(files, text).problems).toEqual([unclassified("_lonely.css")]);
+  });
+
+  test("an unreached key that is not CSS-only fails closed even when a root already counts its file", () => {
+    const text = manifest({
       "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [LAYER] },
       [LAYER]: { file: "assets/layer.js", isDynamicEntry: true, imports: ["_dataset.js"] },
       "_dataset.js": { file: "assets/dataset.js" },
       // A JS key nothing imports, naming a file the map layer already counts.
       "_alias.js": { file: "assets/dataset.js" },
     });
-    const aliasFiles = [
+    const files = [
       asset("assets/index.js", 100, 50),
       asset("assets/layer.js", 1, 1),
       asset("assets/dataset.js", 1, 1),
     ];
-    expect(evaluateBundle(aliasFiles, alias).problems).toEqual([unclassified("_alias.js")]);
+    expect(evaluateBundle(files, text).problems).toEqual([unclassified("_alias.js")]);
+  });
+
+  test("lookalike keys of the map layer root fail closed", () => {
+    for (const key of [
+      "src/shell/map/MapLayer.ts",
+      "src/shell/map/maplayer.tsx",
+      "src/shell/map/MapLayer.tsx.map",
+      "src/shell/map/MapLayer.test.tsx",
+      "x/src/shell/map/MapLayer.tsx",
+    ]) {
+      const text = manifest({
+        "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [key] },
+        [key]: { file: "assets/layer.js", isDynamicEntry: true },
+      });
+      const files = [asset("assets/index.js", 100, 50), asset("assets/layer.js", 1, 1)];
+      expect(evaluateBundle(files, text).problems, key).toEqual([unclassified(key)]);
+    }
+  });
+
+  test("a map layer whose static closure reaches a src/features/ chunk fails closed, as a deferred shell root does", () => {
+    const leaking = manifest({
+      "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [LAYER] },
+      [LAYER]: { file: "assets/layer.js", isDynamicEntry: true, imports: [SCREEN] },
+      [SCREEN]: { file: "assets/nearby.js", isDynamicEntry: true },
+    });
+    const files = [
+      asset("assets/index.js", 100, 50),
+      asset("assets/layer.js", 1, 1),
+      asset("assets/nearby.js", 1, 1),
+    ];
+    expect(evaluateBundle(files, leaking)).toEqual({
+      lines: [],
+      problems: [
+        `A deferred shell root statically imports a screen module under src/features/ (ADR-0029): ${SCREEN}`,
+      ],
+    });
   });
 });
 
+test("the limits are pinned: first-visit JS 250000 / 80000 and CSS 20000 / 6000 (unchanged), each screen 108900 / 36700 and the first-visit preload 6200 / 3000 (planning#207), deferred shell 32000 / 14000, map layer 28400 / 10600, total lazy 196500 / 65200", () => {
+  expect(FIRST_VISIT_JS_BUDGET).toEqual({ raw: 250_000, gzip: 80_000 });
+  expect(FIRST_VISIT_CSS_BUDGET).toEqual({ raw: 20_000, gzip: 6_000 });
+  expect(PER_SCREEN_LIMIT).toEqual({ raw: 108_900, gzip: 36_700 });
+  expect(FIRST_VISIT_PRELOAD_LIMIT).toEqual({ raw: 6_200, gzip: 3_000 });
+  expect(DEFERRED_SHELL_LIMIT).toEqual({ raw: 32_000, gzip: 14_000 });
+  expect(MAP_LAYER_LIMIT).toEqual({ raw: 28_400, gzip: 10_600 });
+  expect(TOTAL_LAZY_CEILING).toEqual({ raw: 196_500, gzip: 65_200 });
+});
+
+test("collectAssets lists nested JS and CSS largest first and ignores other files", () =>
+  fixture(async (root) => {
+    await writeFile(join(root, "assets", "small.js"), "a");
+    await writeFile(join(root, "assets", "big.css"), "b".repeat(50));
+    await writeFile(join(root, "index.html"), "<p></p>");
+    const assets = await collectAssets(root);
+    expect(assets.map((a) => [a.path, a.raw])).toEqual([
+      ["assets/big.css", 50],
+      ["assets/small.js", 1],
+    ]);
+    expect(assets[0]?.gzip).toBeGreaterThan(0);
+  }));
+
+test("parseManifest accepts the Vite shape and rejects everything else", () => {
+  expect(parseManifest(SPLIT)?.get("index.html")?.isEntry).toBe(true);
+  expect(parseManifest(manifest({ a: { file: "x.js" } }))?.get("a")).toEqual({
+    file: "x.js",
+    imports: [],
+    css: [],
+    dynamicImports: [],
+    isEntry: false,
+  });
+  for (const bad of [
+    null,
+    "not json",
+    "[]",
+    "null",
+    manifest({ a: 1 }),
+    manifest({ a: null }),
+    manifest({ a: {} }),
+    manifest({ a: { file: 3 } }),
+    manifest({ a: { file: "x.js", imports: "b" } }),
+    manifest({ a: { file: "x.js", imports: [1] } }),
+    manifest({ a: { file: "x.js", css: {} } }),
+  ])
+    expect(parseManifest(bad), String(bad)).toBeNull();
+});
+
+test("firstVisitFiles is the entry, its static closure and their CSS, each file once", () => {
+  const files = firstVisitFiles(parseManifest(SPLIT) ?? new Map());
+  expect(files).toEqual(
+    new Set(["assets/index.css", "assets/index.js", "assets/shared.css", "assets/shared.js"]),
+  );
+});
+
+test("firstVisitFiles follows transitive imports, counts a shared chunk once and survives a cycle", () => {
+  const files = firstVisitFiles(
+    parseManifest(
+      manifest({
+        "index.html": { file: "e.js", isEntry: true, imports: ["_a.js", "_b.js"] },
+        "_a.js": { file: "a.js", imports: ["_c.js", "_b.js"] },
+        "_b.js": { file: "b.js", imports: ["_c.js"] },
+        "_c.js": { file: "c.js", imports: ["_a.js", "index.html"] },
+      }),
+    ) ?? new Map(),
+  );
+  expect(files).toEqual(new Set(["a.js", "b.js", "c.js", "e.js"]));
+});
+
+test("firstVisitFiles is null without an index.html entry or with an import the manifest lacks", () => {
+  for (const value of [
+    {},
+    { "index.html": { file: "e.js" } },
+    { "other.html": { file: "e.js", isEntry: true } },
+    { "index.html": { file: "e.js", isEntry: true, imports: ["_gone.js"] } },
+  ])
+    expect(firstVisitFiles(parseManifest(manifest(value)) ?? new Map())).toBeNull();
+});
+
+test("evaluateBundle marks each file with its class, prints every total and passes", () => {
+  const report = evaluateBundle(build(), SPLIT);
+  expect(report.problems).toEqual([]);
+  expect(report.lines).toEqual([
+    "Production JS/CSS files, largest first (raw / gzip bytes):",
+    "  assets/lazy.js: 2000 raw; 100 gzip; lazy (nearby/Nearby)",
+    "  assets/index.js: 1000 raw; 400 gzip; first-visit",
+    "  assets/shared.js: 500 raw; 200 gzip; first-visit",
+    "  assets/common.js: 50 raw; 50 gzip; lazy (deferred-shell, nearby/Nearby)",
+    "  assets/reveal.js: 40 raw; 40 gzip; lazy (deferred-shell)",
+    "  assets/lazy.css: 30 raw; 30 gzip; lazy (nearby/Nearby)",
+    "  assets/shared.css: 20 raw; 20 gzip; first-visit",
+    "  assets/index.css: 10 raw; 10 gzip; first-visit",
+    "First-visit JS: 1500 bytes raw; 600 bytes gzip (budget 250000 / 80000)",
+    "First-visit CSS: 30 bytes raw; 30 bytes gzip (budget 20000 / 6000)",
+    "First-visit preload: 0 bytes raw (limit 6200; 0.0 percent used); 0 bytes gzip (limit 3000; 0.0 percent used)",
+    "Lazy screen nearby/Nearby: 2080 bytes raw (limit 108900; 1.9 percent used); 180 bytes gzip (limit 36700; 0.5 percent used)",
+    "Deferred shell: 90 bytes raw (limit 32000; 0.3 percent used); 90 bytes gzip (limit 14000; 0.6 percent used)",
+    "Map layer: 0 bytes raw (limit 28400; 0.0 percent used); 0 bytes gzip (limit 10600; 0.0 percent used)",
+    "Total lazy: 2120 bytes raw (ceiling 196500; 1.1 percent used); 220 bytes gzip (ceiling 65200; 0.3 percent used)",
+  ]);
+});
+
+test("the listing order is deterministic whatever order the files arrive in", () => {
+  const forward = evaluateBundle(build(), SPLIT).lines;
+  const rotated = evaluateBundle([...build().slice(3), ...build().slice(0, 3)], SPLIT).lines;
+  expect(rotated).toEqual(forward);
+  // Equal sizes fall back to the path.
+  const one = manifest({
+    "index.html": { file: "assets/b.js", isEntry: true, dynamicImports: [SCREEN] },
+    [SCREEN]: { file: "assets/a.js", isDynamicEntry: true },
+  });
+  const tie = [asset("assets/b.js", 5, 5), asset("assets/a.js", 5, 5)];
+  expect(evaluateBundle(tie, one).lines.slice(1, 3)).toEqual([
+    "  assets/a.js: 5 raw; 5 gzip; lazy (nearby/Nearby)",
+    "  assets/b.js: 5 raw; 5 gzip; first-visit",
+  ]);
+});
+
+describe("first-visit JS limit", () => {
+  test("over the raw limit fails with the JS message alone", () => {
+    const report = evaluateBundle(build({ indexJs: [FIRST_VISIT_JS_BUDGET.raw, 400] }), SPLIT);
+    expect(report.problems).toEqual([JS_OVER]);
+  });
+
+  test("over the gzip limit fails on its own", () => {
+    const report = evaluateBundle(build({ indexJs: [1000, FIRST_VISIT_JS_BUDGET.gzip] }), SPLIT);
+    expect(report.problems).toEqual([JS_OVER]);
+  });
+
+  test("exactly at both limits passes", () => {
+    // index.js 1000 + shared.js 500 are the other JS bytes: fill the entry up to the limit.
+    const raw = FIRST_VISIT_JS_BUDGET.raw - 500;
+    const gzip = FIRST_VISIT_JS_BUDGET.gzip - 200;
+    expect(evaluateBundle(build({ indexJs: [raw, gzip] }), SPLIT).problems).toEqual([]);
+    expect(evaluateBundle(build({ indexJs: [raw + 1, gzip] }), SPLIT).problems).toEqual([JS_OVER]);
+    expect(evaluateBundle(build({ indexJs: [raw, gzip + 1] }), SPLIT).problems).toEqual([JS_OVER]);
+  });
+
+  test("CSS bytes never count against it, and JS bytes never count against the CSS limit", () => {
+    const cssHeavy = build({ indexCss: [FIRST_VISIT_CSS_BUDGET.raw - 20, 100] });
+    expect(evaluateBundle(cssHeavy, SPLIT).problems).toEqual([]);
+    const jsHeavy = build({ indexJs: [FIRST_VISIT_JS_BUDGET.raw - 500, 400] });
+    expect(evaluateBundle(jsHeavy, SPLIT).problems).toEqual([]);
+  });
+});
+
+describe("first-visit CSS limit", () => {
+  test("over the raw limit fails with the CSS message alone", () => {
+    const report = evaluateBundle(build({ indexCss: [FIRST_VISIT_CSS_BUDGET.raw, 10] }), SPLIT);
+    expect(report.problems).toEqual([CSS_OVER]);
+  });
+
+  test("over the gzip limit fails on its own", () => {
+    const report = evaluateBundle(build({ indexCss: [10, FIRST_VISIT_CSS_BUDGET.gzip] }), SPLIT);
+    expect(report.problems).toEqual([CSS_OVER]);
+  });
+
+  test("exactly at both limits passes, one byte over either fails", () => {
+    // shared.css adds 20 raw / 20 gzip to the first-visit CSS.
+    const raw = FIRST_VISIT_CSS_BUDGET.raw - 20;
+    const gzip = FIRST_VISIT_CSS_BUDGET.gzip - 20;
+    expect(evaluateBundle(build({ indexCss: [raw, gzip] }), SPLIT).problems).toEqual([]);
+    expect(evaluateBundle(build({ indexCss: [raw + 1, gzip] }), SPLIT).problems).toEqual([
+      CSS_OVER,
+    ]);
+    expect(evaluateBundle(build({ indexCss: [raw, gzip + 1] }), SPLIT).problems).toEqual([
+      CSS_OVER,
+    ]);
+  });
+
+  test("the CSS of a lazy chunk is not in the first-visit CSS", () => {
+    const lines = evaluateBundle(build({ screenCssGzip: 5000 }), SPLIT).lines;
+    expect(lines).toContain("  assets/lazy.css: 30 raw; 5000 gzip; lazy (nearby/Nearby)");
+    expect(lineOf(lines, "First-visit CSS")).toContain("30 bytes raw");
+  });
+});
+
+describe("per-screen limit", () => {
+  // lazy.js, lazy.css and the common.js it imports make the screen's closure: 30 + 50 raw and gzip by default.
+  test("a screen over its gzip limit fails with the screen message alone", () => {
+    const report = evaluateBundle(build({ screenJsGzip: SCREEN_GZIP }), SPLIT);
+    expect(report.problems).toEqual([SCREEN_OVER]);
+  });
+
+  test("a screen over its raw limit fails with the screen message, whatever its gzip", () => {
+    const over = build({ screenJsRaw: SCREEN_RAW });
+    expect(evaluateBundle(over, SPLIT).problems).toEqual([SCREEN_OVER]);
+    // Far over, it also takes the total lazy ceiling with it.
+    const big = build({ screenJsRaw: 900_000 });
+    expect(evaluateBundle(big, SPLIT).problems).toEqual([SCREEN_OVER, TOTAL_OVER]);
+  });
+
+  test("the screen's CSS counts toward its gzip and raw limits", () => {
+    const report = evaluateBundle(build({ screenCssGzip: SCREEN_GZIP }), SPLIT);
+    expect(report.problems).toEqual([SCREEN_OVER]);
+    const css = build().map((a) =>
+      a.path === "assets/lazy.css" ? asset(a.path, SCREEN_RAW, 30) : a,
+    );
+    expect(evaluateBundle(css, SPLIT).problems).toEqual([SCREEN_OVER]);
+  });
+
+  test("exactly at either limit passes, one byte over fails", () => {
+    // lazy.css and common.js add 80 raw / 80 gzip to lazy.js.
+    const atGzip = build({ screenJsGzip: SCREEN_GZIP - 80 });
+    expect(evaluateBundle(atGzip, SPLIT).problems).toEqual([]);
+    expect(evaluateBundle(build({ screenJsGzip: SCREEN_GZIP - 79 }), SPLIT).problems).toEqual([
+      SCREEN_OVER,
+    ]);
+    const atRaw = build({ screenJsRaw: SCREEN_RAW - 80 });
+    expect(evaluateBundle(atRaw, SPLIT).problems).toEqual([]);
+    expect(evaluateBundle(build({ screenJsRaw: SCREEN_RAW - 79 }), SPLIT).problems).toEqual([
+      SCREEN_OVER,
+    ]);
+  });
+
+  test("a lazy chunk leaves the first-visit lines unchanged", () => {
+    const small = evaluateBundle(build(), SPLIT).lines;
+    const grown = evaluateBundle(build({ screenJsRaw: SCREEN_RAW - 80 }), SPLIT).lines;
+    expect(lineOf(grown, "First-visit JS")).toBe(lineOf(small, "First-visit JS"));
+    expect(lineOf(grown, "First-visit CSS")).toBe(lineOf(small, "First-visit CSS"));
+  });
+
+  test("a screen and the deferred shell each fail alone; full screens together hit the total lazy ceiling", () => {
+    // The screen exactly full: lazy.css and common.js add 80.
+    const screenFull = build({ screenJsRaw: SCREEN_RAW - 80, screenJsGzip: SCREEN_GZIP - 80 });
+    expect(evaluateBundle(screenFull, SPLIT).problems).toEqual([]);
+    const screenOver = screenFull.map((a) =>
+      a.path === "assets/lazy.js" ? asset(a.path, a.raw, a.gzip + 1) : a,
+    );
+    expect(evaluateBundle(screenOver, SPLIT).problems).toEqual([SCREEN_OVER]);
+    // The deferred shell exactly full: common.js adds 50 raw / 50 gzip to reveal.js.
+    const shellFull = build({ sharedRaw: SHELL_RAW - 50, sharedGzip: SHELL_GZIP - 50 });
+    expect(evaluateBundle(shellFull, SPLIT).problems).toEqual([]);
+    const shellOver = shellFull.map((a) =>
+      a.path === "assets/reveal.js" ? asset(a.path, a.raw + 1, a.gzip) : a,
+    );
+    expect(evaluateBundle(shellOver, SPLIT).problems).toEqual([SHELL_OVER]);
+    // Two screens and the deferred shell full: each passes its own limit, but 77,100 + 77,100 + the shared 30,000
+    // + 32,000 = 216,200 raw is over the ceiling.
+    const full = { raw: SCREEN_RAW - 30_000, gzip: 1000 };
+    const withReveal = manifest({
+      "index.html": {
+        file: "assets/index.js",
+        isEntry: true,
+        dynamicImports: [SCREEN, ROUTE, "src/theme/reveal.ts"],
+      },
+      [SCREEN]: { file: "assets/nearby.js", isDynamicEntry: true, imports: ["_both.js"] },
+      [ROUTE]: { file: "assets/route.js", isDynamicEntry: true, imports: ["_both.js"] },
+      "_both.js": { file: "assets/both.js" },
+      "src/theme/reveal.ts": { file: "assets/reveal.js", isDynamicEntry: true },
+    });
+    const allFull = [...sharing(full, full), asset("assets/reveal.js", SHELL_RAW, 1000)];
+    expect(evaluateBundle(allFull, withReveal, null, TWO_SCREENS).problems).toEqual([TOTAL_OVER]);
+  });
+
+  test("with the real limits, a full screen and a full deferred shell fit the ceiling; a second screen that takes the total one byte over fails it alone", () => {
+    // One screen (108,900 / 36,700) and the deferred shell (32,000 / 14,000) all full are 140,900 / 50,700, inside
+    // 196,500 / 65,200. A second screen of 55,600 raw brings the total exactly to the ceiling; one byte more fails
+    // only the total: every screen is within the one per-screen limit (planning#207).
+    const SECOND = "src/features/settings/SettingsScreen.tsx";
+    const text = manifest({
+      "index.html": {
+        file: "assets/index.js",
+        isEntry: true,
+        dynamicImports: [SCREEN, SECOND, "src/theme/reveal.ts"],
+      },
+      [SCREEN]: { file: "assets/nearby.js", isDynamicEntry: true },
+      [SECOND]: { file: "assets/settings.js", isDynamicEntry: true },
+      "src/theme/reveal.ts": { file: "assets/reveal.js", isDynamicEntry: true },
+    });
+    const second = TOTAL_LAZY_CEILING.raw - SCREEN_RAW - SHELL_RAW;
+    expect(second).toBe(55_600);
+    const files = (raw: number) => [
+      asset("assets/index.js", 100, 50),
+      asset("assets/nearby.js", SCREEN_RAW, SCREEN_GZIP),
+      asset("assets/settings.js", raw, 1000),
+      asset("assets/reveal.js", SHELL_RAW, SHELL_GZIP),
+    ];
+    expect(evaluateBundle(files(second), text).problems).toEqual([]);
+    const report = evaluateBundle(files(second + 1), text);
+    expect(report.problems).toEqual([TOTAL_OVER]);
+    expect(lineOf(report.lines, "Total lazy")).toContain("196501 bytes raw");
+  });
+
+  test("a build with no screen prints no screen line and passes", () => {
+    const only = manifest({ "index.html": { file: "assets/index.js", isEntry: true } });
+    const report = evaluateBundle([asset("assets/index.js", 100, 50)], only);
+    expect(report.problems).toEqual([]);
+    expect(report.lines.filter((line) => line.startsWith("Lazy screen"))).toEqual([]);
+  });
+
+  test("each lazy line prints one decimal of percent used", () => {
+    const lines = evaluateBundle(
+      build({ screenJsRaw: 59_920, screenJsGzip: 14_920, sharedRaw: 15_950, sharedGzip: 6_950 }),
+      SPLIT,
+    ).lines;
+    expect(lines).toContain(
+      "Lazy screen nearby/Nearby: 60000 bytes raw (limit 108900; 55.1 percent used); 15000 bytes gzip (limit 36700; 40.9 percent used)",
+    );
+    expect(lines).toContain(
+      "Deferred shell: 16000 bytes raw (limit 32000; 50.0 percent used); 7000 bytes gzip (limit 14000; 50.0 percent used)",
+    );
+    expect(lines).toContain(
+      "Total lazy: 75950 bytes raw (ceiling 196500; 38.7 percent used); 21950 bytes gzip (ceiling 65200; 33.7 percent used)",
+    );
+  });
+});
+
+const own = (extra: Record<string, readonly [number, number]> = {}): Asset[] => {
+  const sizes: Record<string, readonly [number, number]> = {
+    "assets/index.js": [100, 50],
+    "assets/nearby.js": [100, 50],
+    "assets/nearby.css": [10, 10],
+    "assets/nearby-private.js": [100, 50],
+    "assets/route.js": [100, 50],
+    "assets/route-private.js": [100, 50],
+    "assets/both.js": [100, 50],
+    "assets/both.css": [10, 10],
+    ...extra,
+  };
+  return Object.entries(sizes).map(([path, [raw, gzip]]) => asset(path, raw, gzip));
+};
+
 describe("a screen counts its full static closure; a chunk two roots reach counts in each", () => {
-  test("a deferred shell root's transitive static imports count in the deferred shell", () => {
+  /** Nearby imports a private `_` chunk; Route imports a private one and one both import. */
+  const OWN = manifest({
+    "index.html": {
+      file: "assets/index.js",
+      isEntry: true,
+      dynamicImports: [SCREEN, ROUTE],
+    },
+    [SCREEN]: {
+      file: "assets/nearby.js",
+      imports: ["_nearby-private.js", "_both.js"],
+      css: ["assets/nearby.css"],
+    },
+    [ROUTE]: { file: "assets/route.js", imports: ["_route-private.js", "_both.js"] },
+    "_nearby-private.js": { file: "assets/nearby-private.js" },
+    "_route-private.js": { file: "assets/route-private.js" },
+    "_both.js": { file: "assets/both.js", css: ["assets/both.css"] },
+  });
+
+  test("a heavy private chunk fails ITS screen's limit, not the other screen's", () => {
+    const heavy = own({ "assets/nearby-private.js": [100, SCREEN_GZIP] });
+    expect(evaluateBundle(heavy, OWN, null, TWO_SCREENS).problems).toEqual([SCREEN_OVER]);
+    const heavyRoute = own({ "assets/route-private.js": [SCREEN_RAW, 50] });
+    expect(evaluateBundle(heavyRoute, OWN, null, TWO_SCREENS).problems).toEqual([ROUTE_OVER]);
+  });
+
+  test("each file is listed under every bucket that counts it; a chunk both screens import is in both", () => {
+    const lines = evaluateBundle(own(), OWN, null, TWO_SCREENS).lines;
+    expect(lines).toContain("  assets/nearby-private.js: 100 raw; 50 gzip; lazy (nearby/Nearby)");
+    expect(lines).toContain("  assets/nearby.css: 10 raw; 10 gzip; lazy (nearby/Nearby)");
+    expect(lines).toContain("  assets/route-private.js: 100 raw; 50 gzip; lazy (route/Route)");
+    expect(lines).toContain(
+      "  assets/both.js: 100 raw; 50 gzip; lazy (nearby/Nearby, route/Route)",
+    );
+    expect(lines).toContain(
+      "  assets/both.css: 10 raw; 10 gzip; lazy (nearby/Nearby, route/Route)",
+    );
+    // Nearby: nearby.js, nearby.css, nearby-private.js, both.js, both.css; Route: route.js, route-private.js, both.
+    expect(lineOf(lines, "Lazy screen nearby/Nearby")).toContain("320 bytes raw");
+    expect(lineOf(lines, "Lazy screen route/Route")).toContain("310 bytes raw");
+    // Each file once: 100 * 5 + 10 * 2.
+    expect(lineOf(lines, "Total lazy")).toContain("520 bytes raw");
+  });
+
+  test("a heavy chunk both screens import fails both screens by name, and nothing else", () => {
+    const heavy = own({ "assets/both.js": [100, SCREEN_GZIP] });
+    expect(evaluateBundle(heavy, OWN, null, TWO_SCREENS).problems).toEqual([
+      SCREEN_OVER,
+      ROUTE_OVER,
+    ]);
+  });
+
+  test("a chunk a screen and a deferred shell root both import counts in both", () => {
+    const mixed = manifest({
+      "index.html": {
+        file: "assets/index.js",
+        isEntry: true,
+        dynamicImports: [SCREEN, "src/theme/reveal.ts"],
+      },
+      [SCREEN]: { file: "assets/nearby.js", imports: ["_x.js"] },
+      "src/theme/reveal.ts": { file: "assets/reveal.js", imports: ["_x.js"] },
+      "_x.js": { file: "assets/x.js" },
+    });
+    const files = [
+      asset("assets/index.js", 100, 50),
+      asset("assets/nearby.js", 100, 50),
+      asset("assets/reveal.js", 100, 50),
+      asset("assets/x.js", 100, 50),
+    ];
+    expect(evaluateBundle(files, mixed).lines).toContain(
+      "  assets/x.js: 100 raw; 50 gzip; lazy (deferred-shell, nearby/Nearby)",
+    );
+  });
+
+  test("a file two screens list counts in both, in either manifest order", () => {
+    const twice = manifest({
+      "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [SCREEN, ROUTE] },
+      [SCREEN]: { file: "assets/nearby.js", css: ["assets/both.css"] },
+      [ROUTE]: { file: "assets/route.js", css: ["assets/both.css"] },
+    });
+    const files = [
+      asset("assets/index.js", 100, 50),
+      asset("assets/nearby.js", 100, 50),
+      asset("assets/route.js", 100, 50),
+      // With each screen's 50 gzip of JS, both screens are exactly at their gzip limit.
+      asset("assets/both.css", 10, SCREEN_GZIP - 50),
+    ];
+    const forward = evaluateBundle(files, twice, null, TWO_SCREENS);
+    expect(forward.lines).toContain(
+      `  assets/both.css: 10 raw; ${SCREEN_GZIP - 50} gzip; lazy (nearby/Nearby, route/Route)`,
+    );
+    expect(forward.problems).toEqual([]);
+    const reversed = manifest({
+      "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [ROUTE, SCREEN] },
+      [ROUTE]: { file: "assets/route.js", css: ["assets/both.css"] },
+      [SCREEN]: { file: "assets/nearby.js", css: ["assets/both.css"] },
+    });
+    expect(evaluateBundle(files, reversed, null, TWO_SCREENS).lines).toContain(
+      `  assets/both.css: 10 raw; ${SCREEN_GZIP - 50} gzip; lazy (nearby/Nearby, route/Route)`,
+    );
+    const over = files.map((a) =>
+      a.path === "assets/both.css" ? asset(a.path, 10, SCREEN_GZIP - 49) : a,
+    );
+    expect(evaluateBundle(over, twice, null, TWO_SCREENS).problems).toEqual([
+      SCREEN_OVER,
+      ROUTE_OVER,
+    ]);
+    expect(evaluateBundle(over, reversed, null, TWO_SCREENS).problems).toEqual([
+      SCREEN_OVER,
+      ROUTE_OVER,
+    ]);
+  });
+
+  test("a deferred shell root's static imports count in the deferred shell", () => {
     const chain = manifest({
       "index.html": {
         file: "assets/index.js",
@@ -624,65 +932,142 @@ describe("a screen counts its full static closure; a chunk two roots reach count
     ];
     const report = evaluateBundle(files, lists);
     expect(report.lines).toContain("  assets/index.css: 40 raw; 20 gzip; first-visit");
-    expect(lineOf(report.lines, "Lazy screen nearby")).toContain("1 bytes raw");
+    expect(lineOf(report.lines, "Lazy screen nearby/Nearby")).toContain("1 bytes raw");
     expect(lineOf(report.lines, "First-visit CSS")).toContain("40 bytes raw");
   });
 
-  test("a file a screen and a deferred shell root both list counts in both buckets and once in the total", () => {
-    const twice = manifest({
-      "index.html": {
-        file: "assets/index.js",
-        isEntry: true,
-        dynamicImports: ["src/theme/reveal.ts", SCREEN],
-      },
-      "src/theme/reveal.ts": { file: "assets/reveal.js", css: ["assets/both.css"] },
-      [SCREEN]: { file: "assets/lazy.js", css: ["assets/both.css"] },
-    });
-    const assets = [
-      asset("assets/index.js", 100, 50),
-      asset("assets/reveal.js", 1, 1),
-      asset("assets/lazy.js", 1, 1),
-      asset("assets/both.css", 10, 7),
-    ];
-    const lines = evaluateBundle(assets, twice).lines;
-    expect(lines).toContain("  assets/both.css: 10 raw; 7 gzip; lazy (deferred-shell, nearby)");
-    expect(lineOf(lines, "Lazy screen nearby")).toContain("nearby: 11 bytes raw");
-    expect(lineOf(lines, "Deferred shell")).toContain("shell: 11 bytes raw");
-    expect(lineOf(lines, "Total lazy")).toContain("lazy: 12 bytes raw");
-  });
-
-  test("a dynamic import inside a static chunk is lazy, not first-visit", () => {
-    const nested = manifest({
-      "index.html": { file: "assets/index.js", isEntry: true, imports: ["_shared.js"] },
-      "_shared.js": { file: "assets/shared.js", dynamicImports: [SCREEN] },
-      [SCREEN]: { file: "assets/deep.js", css: ["assets/deep.css"] },
-    });
-    const assets = [
-      asset("assets/index.js", 100, 50),
-      asset("assets/shared.js", 100, 50),
-      asset("assets/deep.js", 50_000, 9000),
-      asset("assets/deep.css", 1000, 100),
-    ];
-    const report = evaluateBundle(assets, nested);
-    expect(report.problems).toEqual([]);
-    expect(report.lines).toContain("  assets/deep.js: 50000 raw; 9000 gzip; lazy (nearby)");
-    expect(report.lines).toContain(
-      "First-visit JS: 200 bytes raw; 100 bytes gzip (budget 250000 / 80000)",
-    );
+  test("a lazy chunk reaching a first-visit chunk does not take it from the first visit", () => {
+    const report = evaluateBundle(build(), SPLIT);
+    expect(report.lines).toContain("  assets/shared.js: 500 raw; 200 gzip; first-visit");
+    expect(lineOf(report.lines, "Lazy screen nearby/Nearby")).toContain("2080 bytes raw");
   });
 });
 
-/** index.html, one lazy chunk under `key`, with its CSS. */
-const withNew = (key: string) =>
-  manifest({
-    "index.html": {
-      file: "assets/index.js",
-      isEntry: true,
-      dynamicImports: [key, "src/theme/reveal.ts"],
-    },
-    [key]: { file: "assets/new.js", isDynamicEntry: true, css: ["assets/new.css"] },
-    "src/theme/reveal.ts": { file: "assets/reveal.js", isDynamicEntry: true },
+const alone = (key: string, file: string, size: readonly [number, number]) => {
+  const one = manifest({
+    "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [key] },
+    [key]: { file, isDynamicEntry: true },
   });
+  return evaluateBundle([asset("assets/index.js", 100, 50), asset(file, ...size)], one);
+};
+
+describe("deferred shell limit", () => {
+  test("over the raw limit fails with the deferred shell message alone", () => {
+    expect(evaluateBundle(build({ sharedRaw: SHELL_RAW }), SPLIT).problems).toEqual([SHELL_OVER]);
+  });
+
+  test("over the gzip limit fails with the deferred shell message alone", () => {
+    const report = evaluateBundle(build({ sharedGzip: SHELL_GZIP }), SPLIT);
+    expect(report.problems).toEqual([SHELL_OVER]);
+  });
+
+  test("exactly at the limit passes, one byte over either fails", () => {
+    // common.js adds 50 raw / 50 gzip to reveal.js.
+    const at = build({ sharedRaw: SHELL_RAW - 50, sharedGzip: SHELL_GZIP - 50 });
+    expect(evaluateBundle(at, SPLIT).problems).toEqual([]);
+    const gz = build({ sharedRaw: SHELL_RAW - 50, sharedGzip: SHELL_GZIP - 49 });
+    expect(evaluateBundle(gz, SPLIT).problems).toEqual([SHELL_OVER]);
+    const rw = build({ sharedRaw: SHELL_RAW - 49, sharedGzip: SHELL_GZIP - 50 });
+    expect(evaluateBundle(rw, SPLIT).problems).toEqual([SHELL_OVER]);
+  });
+
+  test("the web-vitals chunk is deferred shell whatever version or install layout its key names", () => {
+    for (const key of [
+      "../../node_modules/.bun/web-vitals@6.2.3/node_modules/web-vitals/dist/web-vitals.js",
+      "../../node_modules/.bun/web-vitals@7.0.0/node_modules/web-vitals/dist/web-vitals.js",
+      "node_modules/web-vitals/dist/web-vitals.js",
+      "/abs/node_modules/web-vitals/dist/web-vitals.js",
+    ]) {
+      const report = alone(key, "assets/web-vitals.js", [8000, 3000]);
+      expect(report.problems, key).toEqual([]);
+      expect(report.lines, key).toContain(
+        "  assets/web-vitals.js: 8000 raw; 3000 gzip; lazy (deferred-shell)",
+      );
+    }
+  });
+
+  test("the service worker registration chunk is a deferred shell root (METRO-106), counted against its limit and not left unclassified", () => {
+    const report = alone("src/sw/register.ts", "assets/register.js", [2164, 1041]);
+    expect(report.problems).toEqual([]);
+    expect(report.lines).toContain(
+      "  assets/register.js: 2164 raw; 1041 gzip; lazy (deferred-shell)",
+    );
+    expect(alone("src/sw/register.ts", "assets/register.js", [SHELL_RAW + 1, 10]).problems).toEqual(
+      [SHELL_OVER],
+    );
+  });
+
+  test("the vitals sender chunk is a deferred shell root (planning#185), counted against its limit and not left unclassified", () => {
+    const report = alone("src/vitals-report.ts", "assets/vitals-report.js", [652, 412]);
+    expect(report.problems).toEqual([]);
+    expect(report.lines).toContain(
+      "  assets/vitals-report.js: 652 raw; 412 gzip; lazy (deferred-shell)",
+    );
+    expect(
+      alone("src/vitals-report.ts", "assets/vitals-report.js", [SHELL_RAW + 1, 10]).problems,
+    ).toEqual([SHELL_OVER]);
+  });
+
+  test("a top-level module of src/shell/ is a deferred shell root (the rev-10 nav, controls and map layer)", () => {
+    for (const key of [
+      "src/shell/SectionNav.tsx",
+      "src/shell/Controls.tsx",
+      "src/shell/map-layer.ts",
+    ]) {
+      const report = alone(key, "assets/part.js", [4815, 1642]);
+      expect(report.problems, key).toEqual([]);
+      expect(report.lines, key).toContain(
+        "  assets/part.js: 4815 raw; 1642 gzip; lazy (deferred-shell)",
+      );
+      expect(alone(key, "assets/part.js", [SHELL_RAW + 1, 10]).problems, key).toEqual([SHELL_OVER]);
+    }
+  });
+
+  test("the maps adapter and the reveal helper are deferred shell roots, counted against its limit", () => {
+    expect(
+      alone("src/adapters/maps/index.ts", "assets/m.js", [5800, SHELL_GZIP + 1]).problems,
+    ).toEqual([SHELL_OVER]);
+    expect(alone("src/theme/reveal.ts", "assets/r.js", [SHELL_RAW + 1, 10]).problems).toEqual([
+      SHELL_OVER,
+    ]);
+  });
+});
+
+/** index.html, one lazy chunk under `key` that the route table does not load, with its CSS. */
+const withNew = (key: string) =>
+  manifest(
+    {
+      "index.html": {
+        file: "assets/index.js",
+        isEntry: true,
+        dynamicImports: [key, "src/theme/reveal.ts"],
+      },
+      [key]: { file: "assets/new.js", isDynamicEntry: true, css: ["assets/new.css"] },
+      "src/theme/reveal.ts": { file: "assets/reveal.js", isDynamicEntry: true },
+    },
+    [key],
+  );
+
+/** Route and fare's chunk with a private chunk of its own; `routed` says whether the route table loads it. */
+const chain = (routed: boolean) =>
+  manifest(
+    {
+      "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [ROUTE] },
+      [ROUTE]: { file: "assets/route.js", imports: ["_private.js"] },
+      "_private.js": { file: "assets/private.js" },
+    },
+    routed ? [] : [ROUTE],
+  );
+
+/** Route and fare's chunk with only a CSS file; `routed` says whether the route table loads it. */
+const cssOnly = (routed: boolean) =>
+  manifest(
+    {
+      "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [ROUTE] },
+      [ROUTE]: { file: "assets/route.woff2", css: ["assets/route.css"] },
+    },
+    routed ? [] : [ROUTE],
+  );
 
 describe("fail closed on an unclassified chunk", () => {
   const files = [
@@ -692,19 +1077,67 @@ describe("fail closed on an unclassified chunk", () => {
     asset("assets/new.css", 10, 10),
   ];
 
-  test("a lazy screen the limits do not name fails, whatever its size, with no listing", () => {
+  test("a lazy chunk the route table does not load, not even one under src/features/, fails whatever its size, with no listing", () => {
     expect(evaluateBundle(files, withNew(ROUTE))).toEqual({
       lines: [],
       problems: [unclassified(ROUTE)],
     });
   });
 
-  test("a chunk is not deferred shell or map layer just because it is lazy or looks like a root", () => {
+  test("a lazy part of a feature that a screen imports dynamically is no screen: unclassified, it fails", () => {
+    const HEAVY = "src/features/nearby/Heavy.tsx";
+    const part = manifest(
+      {
+        "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [TABLE_KEY] },
+        [SCREEN]: { file: "assets/nearby.js", isDynamicEntry: true, dynamicImports: [HEAVY] },
+        [HEAVY]: { file: "assets/heavy.js", isDynamicEntry: true },
+      },
+      [HEAVY],
+    );
+    const three = [
+      asset("assets/index.js", 100, 50),
+      asset("assets/nearby.js", 1, 1),
+      asset("assets/heavy.js", 1, 1),
+    ];
+    expect(evaluateBundle(three, part).problems).toEqual([unclassified(HEAVY)]);
+  });
+
+  test("a route table lookalike does not make the chunks it loads screens", () => {
+    const lookalike = manifest(
+      {
+        "index.html": {
+          file: "assets/index.js",
+          isEntry: true,
+          dynamicImports: ["x/src/routes.tsx"],
+        },
+        "x/src/routes.tsx": { file: "assets/routes.js", dynamicImports: [ROUTE] },
+        [ROUTE]: { file: "assets/route.js", isDynamicEntry: true },
+      },
+      [ROUTE],
+    );
+    const three = [
+      asset("assets/index.js", 100, 50),
+      asset("assets/routes.js", 1, 1),
+      asset("assets/route.js", 1, 1),
+    ];
+    expect(evaluateBundle(three, lookalike).problems).toEqual([
+      unclassified("x/src/routes.tsx", ROUTE),
+    ]);
+  });
+
+  test("a feature chunk is not deferred shell just because it is lazy or looks like a deferred shell root", () => {
     for (const key of [
       "lazy.js",
       "src/features/nearby/Nearby.test.tsx",
       "src/features/nearby/Nearby.tsx.map",
       "x/src/features/nearby/Nearby.tsx",
+      "src/features/Nearby.tsx",
+      "src/features/nearby/deep/Nearby.tsx",
+      "src/featuresx/nearby/Nearby.tsx",
+      "src/routes.ts",
+      "src/routes.tsx.map",
+      "x/src/routes.tsx",
+      "src/routes.test.tsx",
       "src/theme/reveal.tsx",
       "src/theme/reveal.ts.map",
       "x/src/theme/reveal.ts",
@@ -733,16 +1166,11 @@ describe("fail closed on an unclassified chunk", () => {
       "src/shell/SectionNav.css",
       "src/shellx/SectionNav.tsx",
       "src/shell/.tsx",
-      "src/shell/map/MapLayer.ts",
-      "src/shell/map/maplayer.tsx",
-      "src/shell/map/MapLayer.tsx.map",
-      "src/shell/map/MapLayer.test.tsx",
-      "x/src/shell/map/MapLayer.tsx",
     ])
       expect(evaluateBundle(files, withNew(key)).problems, key).toEqual([unclassified(key)]);
   });
 
-  test("a Rollup common chunk no root reaches is unclassified, and chunks only an unclassified chunk reaches are too", () => {
+  test("a Rollup common chunk no screen or deferred shell root reaches is unclassified", () => {
     const orphan = manifest({
       "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [SCREEN] },
       [SCREEN]: { file: "assets/nearby.js" },
@@ -754,33 +1182,57 @@ describe("fail closed on an unclassified chunk", () => {
       asset("assets/lonely.js", 1, 1),
     ];
     expect(evaluateBundle(three, orphan).problems).toEqual([unclassified("_lonely.js")]);
-    const chain = manifest({
-      "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [ROUTE] },
-      [ROUTE]: { file: "assets/route.js", imports: ["_private.js"] },
-      "_private.js": { file: "assets/private.js" },
-    });
-    const chainFiles = [
+  });
+
+  test("chunks only an unclassified chunk reaches are unclassified too, in manifest order", () => {
+    const three = [
       asset("assets/index.js", 100, 50),
       asset("assets/route.js", 1, 1),
       asset("assets/private.js", 1, 1),
     ];
-    expect(evaluateBundle(chainFiles, chain).problems).toEqual([
+    expect(evaluateBundle(three, chain(false)).problems).toEqual([
       unclassified(ROUTE, "_private.js"),
     ]);
-    // Once the screen is named, its private chunk is its own.
-    expect(evaluateBundle(chainFiles, chain, null, TWO_SCREENS).problems).toEqual([]);
+    // Once the route table loads it, the chunk is a screen, and its private chunk is its own.
+    expect(evaluateBundle(three, chain(true)).problems).toEqual([]);
+  });
+
+  test("every unclassified key is named, in manifest order", () => {
+    const two = manifest(
+      {
+        "index.html": {
+          file: "assets/index.js",
+          isEntry: true,
+          dynamicImports: ["src/features/b/B.tsx", "src/features/a/A.tsx"],
+        },
+        "src/features/b/B.tsx": { file: "assets/b.js", isDynamicEntry: true },
+        "src/features/a/A.tsx": { file: "assets/a.js", isDynamicEntry: true },
+      },
+      ["src/features/b/B.tsx", "src/features/a/A.tsx"],
+    );
+    const three = [
+      asset("assets/index.js", 100, 50),
+      asset("assets/a.js", 1, 1),
+      asset("assets/b.js", 1, 1),
+    ];
+    expect(evaluateBundle(three, two).problems).toEqual([
+      unclassified("src/features/b/B.tsx", "src/features/a/A.tsx"),
+    ]);
   });
 
   test("a classified screen does not hide an unclassified one", () => {
-    const mixed = manifest({
-      "index.html": {
-        file: "assets/index.js",
-        isEntry: true,
-        dynamicImports: [SCREEN, "src/features/line/Line.tsx"],
+    const mixed = manifest(
+      {
+        "index.html": {
+          file: "assets/index.js",
+          isEntry: true,
+          dynamicImports: [SCREEN, "src/features/line/Line.tsx"],
+        },
+        [SCREEN]: { file: "assets/lazy.js", isDynamicEntry: true },
+        "src/features/line/Line.tsx": { file: "assets/line.js", isDynamicEntry: true },
       },
-      [SCREEN]: { file: "assets/lazy.js", isDynamicEntry: true },
-      "src/features/line/Line.tsx": { file: "assets/line.js", isDynamicEntry: true },
-    });
+      ["src/features/line/Line.tsx"],
+    );
     const three = [
       asset("assets/index.js", 100, 50),
       asset("assets/lazy.js", 1, 1),
@@ -791,6 +1243,10 @@ describe("fail closed on an unclassified chunk", () => {
     ]);
   });
 
+  test("a build whose lazy chunks are all classified is not affected", () => {
+    expect(evaluateBundle(build(), SPLIT).problems).toEqual([]);
+  });
+
   test("non-code assets in the manifest (fonts) need no class", () => {
     const withFont = manifest({
       "index.html": { file: "assets/index.js", isEntry: true, assets: ["assets/f.woff2"] },
@@ -798,14 +1254,65 @@ describe("fail closed on an unclassified chunk", () => {
     });
     expect(evaluateBundle([asset("assets/index.js", 100, 50)], withFont).problems).toEqual([]);
   });
+
+  test("a lazy chunk with only a CSS file is classified by its key like any other", () => {
+    const two = [asset("assets/index.js", 100, 50), asset("assets/route.css", 1, 1)];
+    expect(evaluateBundle(two, cssOnly(false)).problems).toEqual([unclassified(ROUTE)]);
+    expect(evaluateBundle(two, cssOnly(true)).problems).toEqual([]);
+  });
 });
 
-test("a missing, unparsable, entry-less or dangling manifest, or a listed file missing on disk, fails closed with the one fixed message", () => {
+test("a dynamic import inside a static chunk is not followed", () => {
+  const nested = manifest({
+    "index.html": { file: "assets/index.js", isEntry: true, imports: ["_shared.js"] },
+    "_shared.js": { file: "assets/shared.js", dynamicImports: [SCREEN] },
+    [SCREEN]: { file: "assets/deep.js", css: ["assets/deep.css"] },
+  });
+  const assets = [
+    asset("assets/index.js", 100, 50),
+    asset("assets/shared.js", 100, 50),
+    asset("assets/deep.js", 50_000, 9000),
+    asset("assets/deep.css", 1000, 100),
+  ];
+  const report = evaluateBundle(assets, nested);
+  expect(report.problems).toEqual([]);
+  expect(report.lines).toContain("  assets/deep.js: 50000 raw; 9000 gzip; lazy (nearby/Nearby)");
+  expect(report.lines).toContain(
+    "First-visit JS: 200 bytes raw; 100 bytes gzip (budget 250000 / 80000)",
+  );
+  expect(report.lines).toContain(
+    "First-visit CSS: 0 bytes raw; 0 bytes gzip (budget 20000 / 6000)",
+  );
+});
+
+test("gzip is computed per file and summed, as the totals do", () =>
+  fixture(async (root) => {
+    const a = "a".repeat(5000);
+    const b = "b".repeat(3000) + "c".repeat(100);
+    await writeFile(join(root, "assets", "index.js"), a);
+    await writeFile(join(root, "assets", "shared.js"), b);
+    await writeFile(join(root, "assets", "index.css"), "x");
+    await writeFile(join(root, "assets", "shared.css"), "y");
+    await writeFile(join(root, "assets", "lazy.js"), "z");
+    await writeFile(join(root, "assets", "lazy.css"), "w");
+    await writeFile(join(root, "assets", "reveal.js"), "r");
+    await writeFile(join(root, "assets", "common.js"), "c");
+    const assets = await collectAssets(root);
+    const lines = evaluateBundle(assets, SPLIT).lines;
+    expect(lineOf(lines, "First-visit JS")).toContain(
+      `${5000 + 3100} bytes raw; ${gzipSync(a).length + gzipSync(b).length} bytes gzip`,
+    );
+    expect(lineOf(lines, "First-visit CSS")).toContain(
+      `2 bytes raw; ${2 * gzipSync("x").length} bytes gzip`,
+    );
+    expect(lineOf(lines, "Lazy screen nearby/Nearby")).toContain(
+      `${3 * gzipSync("z").length} bytes gzip`,
+    );
+  }));
+
+test("a missing, unparsable, entry-less or dangling manifest fails closed with the one fixed message", () => {
   const files = build();
   const dangling = manifest({ "index.html": { file: "assets/gone.js", isEntry: true } });
-  const lacking = manifest({
-    "index.html": { file: "assets/index.js", isEntry: true, imports: ["_x"] },
-  });
   for (const text of [
     null,
     "{garbage",
@@ -813,65 +1320,313 @@ test("a missing, unparsable, entry-less or dangling manifest, or a listed file m
     manifest({}),
     manifest({ x: { file: "a.js" } }),
     dangling,
-    lacking,
   ])
     expect(evaluateBundle(files, text), String(text)).toEqual({
       lines: [],
       problems: [MANIFEST_FAILURE],
     });
-  for (const gone of ["assets/shared.css", "assets/index.js"])
-    expect(
-      evaluateBundle(
-        files.filter((a) => a.path !== gone),
-        SPLIT,
-      ).problems,
-      gone,
-    ).toEqual([MANIFEST_FAILURE]);
+  // A CSS file named by the manifest but not on disk also fails.
+  const noCss = files.filter((a) => a.path !== "assets/shared.css");
+  expect(evaluateBundle(noCss, SPLIT).problems).toEqual([MANIFEST_FAILURE]);
+  // An import key the manifest lacks fails too.
+  const lacking = manifest({
+    "index.html": { file: "assets/index.js", isEntry: true, imports: ["_x"] },
+  });
+  expect(evaluateBundle(files, lacking).problems).toEqual([MANIFEST_FAILURE]);
 });
 
 test("no artifacts fail with the existing message", () => {
   expect(evaluateBundle([], SPLIT).problems).toEqual(["No production JS/CSS artifacts found"]);
+  expect(evaluateBundle([asset("a.js", 0, 20)], SPLIT).problems).toEqual([
+    "No production JS/CSS artifacts found",
+  ]);
 });
 
-test("an emitted JS or CSS file the manifest does not list, worker lookalikes included, fails closed with the stale-manifest message", () => {
-  for (const orphan of [
-    "assets/orphan.js",
-    "assets/orphan.css",
-    "sw2.js",
-    "service-worker.js",
-    "assets/sw.js",
-  ])
-    expect(evaluateBundle([...build(), asset(orphan, 10, 10)], SPLIT), orphan).toEqual({
+test("bundleMain reads the manifest from disk: exit 0 within budget, 1 over (output is parseable)", () =>
+  fixture(async (root) => {
+    await mkdir(join(root, ".vite"));
+    await writeFile(
+      join(root, ".vite", "manifest.json"),
+      manifest({
+        "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [SCREEN] },
+        [SCREEN]: { file: "assets/nearby.js", isDynamicEntry: true },
+      }),
+    );
+    await writeFile(join(root, "assets", "index.js"), "console.log(1);\n");
+    await writeFile(join(root, "assets", "nearby.js"), "console.log(2);\n");
+    const lines: string[] = [];
+    const log = console.log;
+    console.log = (line: string) => void lines.push(line);
+    try {
+      expect(await bundleMain([root])).toBe(0);
+    } finally {
+      console.log = log;
+    }
+    expect(lines.at(-7)).toMatch(
+      /^First-visit JS: \d+ bytes raw; \d+ bytes gzip \(budget \d+ \/ \d+\)$/u,
+    );
+    expect(lines.at(-6)).toMatch(
+      /^First-visit CSS: \d+ bytes raw; \d+ bytes gzip \(budget \d+ \/ \d+\)$/u,
+    );
+    expect(lines.at(-5)).toMatch(
+      /^First-visit preload: \d+ bytes raw \(limit \d+; \d+\.\d percent used\); \d+ bytes gzip \(limit \d+; \d+\.\d percent used\)$/u,
+    );
+    expect(lines.at(-4)).toMatch(
+      /^Lazy screen nearby\/Nearby: \d+ bytes raw \(limit \d+; \d+\.\d percent used\); \d+ bytes gzip \(limit \d+; \d+\.\d percent used\)$/u,
+    );
+    expect(lines.at(-3)).toMatch(
+      /^Deferred shell: \d+ bytes raw \(limit \d+; \d+\.\d percent used\); \d+ bytes gzip \(limit \d+; \d+\.\d percent used\)$/u,
+    );
+    expect(lines.at(-2)).toMatch(
+      /^Map layer: \d+ bytes raw \(limit \d+; \d+\.\d percent used\); \d+ bytes gzip \(limit \d+; \d+\.\d percent used\)$/u,
+    );
+    expect(lines.at(-1)).toMatch(
+      /^Total lazy: \d+ bytes raw \(ceiling \d+; \d+\.\d percent used\); \d+ bytes gzip \(ceiling \d+; \d+\.\d percent used\)$/u,
+    );
+    // Highly compressible, so only raw is exceeded.
+    await writeFile(join(root, "assets", "index.js"), "x".repeat(FIRST_VISIT_JS_BUDGET.raw + 1));
+    const error = console.error;
+    const errors: string[] = [];
+    console.error = (line: string) => void errors.push(line);
+    console.log = (line: string) => void sunk.push(line);
+    try {
+      expect(await bundleMain([root])).toBe(1);
+    } finally {
+      console.log = log;
+      console.error = error;
+    }
+    expect(errors).toEqual([JS_OVER]);
+  }));
+
+test("bundleMain fails closed when the manifest file is missing", () =>
+  fixture(async (root) => {
+    await writeFile(join(root, "assets", "index.js"), "console.log(1);\n");
+    const log = console.log;
+    const error = console.error;
+    const errors: string[] = [];
+    console.log = (line: string) => void sunk.push(line);
+    console.error = (line: string) => void errors.push(line);
+    try {
+      expect(await bundleMain([root])).toBe(1);
+    } finally {
+      console.log = log;
+      console.error = error;
+    }
+    expect(errors).toEqual([MANIFEST_FAILURE]);
+  }));
+
+test("bundleMain fails closed on an unclassified lazy chunk read from disk", () =>
+  fixture(async (root) => {
+    await mkdir(join(root, ".vite"));
+    await writeFile(
+      join(root, ".vite", "manifest.json"),
+      manifest(
+        {
+          "index.html": {
+            file: "assets/index.js",
+            isEntry: true,
+            dynamicImports: ["src/features/station/Station.tsx"],
+          },
+          "src/features/station/Station.tsx": { file: "assets/station.js", isDynamicEntry: true },
+        },
+        ["src/features/station/Station.tsx"],
+      ),
+    );
+    await writeFile(join(root, "assets", "index.js"), "console.log(1);\n");
+    await writeFile(join(root, "assets", "station.js"), "console.log(2);\n");
+    const log = console.log;
+    const error = console.error;
+    const errors: string[] = [];
+    console.log = (line: string) => void sunk.push(line);
+    console.error = (line: string) => void errors.push(line);
+    try {
+      expect(await bundleMain([root])).toBe(1);
+    } finally {
+      console.log = log;
+      console.error = error;
+    }
+    expect(errors).toEqual([unclassified("src/features/station/Station.tsx")]);
+  }));
+
+test("an emitted JS or CSS file the manifest does not list fails closed with the stale-manifest message", () => {
+  const files = build();
+  for (const orphan of ["assets/orphan.js", "assets/orphan.css"])
+    expect(evaluateBundle([...files, asset(orphan, 10, 10)], SPLIT), orphan).toEqual({
       lines: [],
       problems: [MANIFEST_STALE],
     });
 });
 
-describe("the classic head script (METRO-105)", () => {
-  const HTML_WITH_BOOT = '<head><script src="/theme-boot.js"></script></head>';
-
-  test("theme-boot.js counts as first-visit JS, against its limit, and is not an orphan", () => {
-    const nearlyFull = build({ indexJs: [FIRST_VISIT_JS_BUDGET.raw - 900, 400] });
-    const report = evaluateBundle([...nearlyFull, asset("theme-boot.js", 400, 250)], SPLIT);
-    expect(report.problems).toEqual([]);
-    expect(report.lines).toContain("  theme-boot.js: 400 raw; 250 gzip; first-visit");
-    expect(
-      evaluateBundle([...nearlyFull, asset("theme-boot.js", 401, 250)], SPLIT).problems,
-    ).toEqual([JS_OVER]);
-  });
-
-  test("the gate fails closed when index.html loads theme-boot.js and the build lacks it", () => {
-    expect(evaluateBundle(build(), SPLIT, HTML_WITH_BOOT)).toEqual({
-      lines: [],
-      problems: [HEAD_SCRIPT_MISSING],
-    });
-    const withBoot = [...build(), asset("theme-boot.js", 400, 250)];
-    expect(evaluateBundle(withBoot, SPLIT, HTML_WITH_BOOT).problems).toEqual([]);
-  });
+test("a file the manifest names but the disk lacks fails with the missing-file message", () => {
+  // The lazy chunk is only dynamic, so it is not in the first-visit set; the entry is.
+  const noLazy = build().filter((a) => a.path !== "assets/lazy.js");
+  expect(evaluateBundle(noLazy, SPLIT).problems).toEqual([]);
+  const noEntry = build().filter((a) => a.path !== "assets/index.js");
+  expect(evaluateBundle(noEntry, SPLIT).problems).toEqual([MANIFEST_FAILURE]);
 });
 
+test("a diamond: a static chunk with CSS shared by the entry's chain and a lazy importer counts once", () => {
+  const diamond = manifest({
+    "index.html": {
+      file: "assets/index.js",
+      isEntry: true,
+      imports: ["_left.js", "_right.js"],
+      dynamicImports: [SCREEN],
+    },
+    "_left.js": { file: "assets/left.js", imports: ["_shared.js"] },
+    "_right.js": { file: "assets/right.js", imports: ["_shared.js"] },
+    "_shared.js": { file: "assets/shared.js", css: ["assets/shared.css"] },
+    [SCREEN]: {
+      file: "assets/lazy.js",
+      imports: ["_shared.js", "_right.js"],
+      css: ["assets/lazy.css"],
+    },
+  });
+  const assets = [
+    asset("assets/index.js", 100, 10),
+    asset("assets/left.js", 200, 20),
+    asset("assets/right.js", 300, 30),
+    asset("assets/shared.js", 400, 40),
+    asset("assets/shared.css", 50, 5),
+    asset("assets/lazy.js", 60_000, 6000),
+    asset("assets/lazy.css", 7000, 700),
+  ];
+  const report = evaluateBundle(assets, diamond);
+  expect(report.problems).toEqual([]);
+  expect(report.lines).toContain(
+    "First-visit JS: 1000 bytes raw; 100 bytes gzip (budget 250000 / 80000)",
+  );
+  expect(report.lines).toContain(
+    "First-visit CSS: 50 bytes raw; 5 bytes gzip (budget 20000 / 6000)",
+  );
+  expect(report.lines).toContain("  assets/lazy.css: 7000 raw; 700 gzip; lazy (nearby/Nearby)");
+  expect(report.lines).toContain("  assets/shared.css: 50 raw; 5 gzip; first-visit");
+});
+
+test("a file a screen and a deferred shell root both list counts in both buckets and once in the total", () => {
+  const twice = manifest({
+    "index.html": {
+      file: "assets/index.js",
+      isEntry: true,
+      dynamicImports: ["src/theme/reveal.ts", SCREEN],
+    },
+    "src/theme/reveal.ts": { file: "assets/reveal.js", css: ["assets/both.css"] },
+    [SCREEN]: { file: "assets/lazy.js", css: ["assets/both.css"] },
+  });
+  const assets = [
+    asset("assets/index.js", 100, 50),
+    asset("assets/reveal.js", 1, 1),
+    asset("assets/lazy.js", 1, 1),
+    asset("assets/both.css", 10, 7),
+  ];
+  const lines = evaluateBundle(assets, twice).lines;
+  expect(lines).toContain(
+    "  assets/both.css: 10 raw; 7 gzip; lazy (deferred-shell, nearby/Nearby)",
+  );
+  expect(lineOf(lines, "Lazy screen nearby/Nearby")).toContain("nearby/Nearby: 11 bytes raw");
+  expect(lineOf(lines, "Deferred shell")).toContain("shell: 11 bytes raw");
+  expect(lineOf(lines, "Total lazy")).toContain("lazy: 12 bytes raw");
+});
+
+test("METRO-105 a classic head script from public/ counts as first-visit JS and is not an orphan", () => {
+  const withHead = [...build(), asset("theme-boot.js", 400, 250)];
+  const report = evaluateBundle(withHead, SPLIT);
+  expect(report.problems).toEqual([]);
+  expect(report.lines).toContain("  theme-boot.js: 400 raw; 250 gzip; first-visit");
+  expect(report.lines).toContain(
+    `First-visit JS: ${1000 + 500 + 400} bytes raw; ${400 + 200 + 250} bytes gzip (budget 250000 / 80000)`,
+  );
+  expect(report.lines).toContain(
+    `First-visit CSS: ${10 + 20} bytes raw; ${10 + 20} bytes gzip (budget 20000 / 6000)`,
+  );
+  const without = evaluateBundle(build(), SPLIT);
+  expect(without.problems).toEqual([]);
+  expect(without.lines.some((line) => line.includes("theme-boot.js"))).toBe(false);
+});
+
+test("METRO-105 the head script counts against the first-visit JS limit", () => {
+  const nearlyFull = build({ indexJs: [FIRST_VISIT_JS_BUDGET.raw - 800, 400] });
+  expect(evaluateBundle(nearlyFull, SPLIT).problems).toEqual([]);
+  expect(evaluateBundle([...nearlyFull, asset("theme-boot.js", 400, 200)], SPLIT).problems).toEqual(
+    [JS_OVER],
+  );
+});
+
+const HTML_WITH_BOOT = '<head><script src="/theme-boot.js"></script></head>';
+
+test("METRO-105 the gate fails closed when index.html loads theme-boot.js and the build lacks it", () => {
+  expect(evaluateBundle(build(), SPLIT, HTML_WITH_BOOT).problems).toEqual([HEAD_SCRIPT_MISSING]);
+  expect(evaluateBundle(build(), SPLIT, HTML_WITH_BOOT).lines).toEqual([]);
+});
+
+test("METRO-105 a present head script, or one index.html does not load, passes", () => {
+  const withBoot = [...build(), asset("theme-boot.js", 400, 250)];
+  expect(evaluateBundle(withBoot, SPLIT, HTML_WITH_BOOT).problems).toEqual([]);
+  expect(evaluateBundle(build(), SPLIT, "<head></head>").problems).toEqual([]);
+  expect(evaluateBundle(build(), SPLIT, null).problems).toEqual([]);
+});
+
+test("METRO-105 bundleMain reads index.html: a loaded head script missing from the build exits 1", () =>
+  fixture(async (root) => {
+    await mkdir(join(root, ".vite"));
+    await writeFile(
+      join(root, ".vite", "manifest.json"),
+      manifest({ "index.html": { file: "assets/index.js", isEntry: true } }),
+    );
+    await writeFile(join(root, "assets", "index.js"), "console.log(1);\n");
+    await writeFile(join(root, "index.html"), HTML_WITH_BOOT);
+    const errors: string[] = [];
+    const error = console.error;
+    console.error = (line: string) => void errors.push(line);
+    try {
+      expect(await bundleMain([root])).toBe(1);
+    } finally {
+      console.error = error;
+    }
+    expect(errors).toEqual([HEAD_SCRIPT_MISSING]);
+    await writeFile(join(root, "theme-boot.js"), "void 0;\n");
+    const log = console.log;
+    console.log = (line: string) => void sunk.push(line);
+    try {
+      expect(await bundleMain([root])).toBe(0);
+    } finally {
+      console.log = log;
+    }
+  }));
+
+async function disk(root: string, chunk: string, worker: boolean) {
+  await mkdir(join(root, ".vite"));
+  await writeFile(
+    join(root, ".vite", "manifest.json"),
+    manifest({ "index.html": { file: "assets/index.js", isEntry: true } }),
+  );
+  await writeFile(join(root, "assets", "index.js"), chunk);
+  if (worker) await writeFile(join(root, "sw.js"), "self.addEventListener('fetch',()=>{});\n");
+}
+
+async function runGate(root: string) {
+  const log = console.log;
+  const error = console.error;
+  const lines: string[] = [];
+  const errors: string[] = [];
+  console.log = (line: string) => void lines.push(line);
+  console.error = (line: string) => void errors.push(line);
+  try {
+    return { code: await bundleMain([root]), lines, errors };
+  } finally {
+    console.log = log;
+    console.error = error;
+  }
+}
+
 describe("the offline shell worker bucket (METRO-106)", () => {
-  test("sw.js is labelled worker, is never first-visit or lazy, and prints its own line", () => {
+  const WORKER_OVER = `Worker limit exceeded: ${WORKER_LIMIT.raw} raw / ${WORKER_LIMIT.gzip} gzip bytes`;
+
+  test("the worker limit is pinned: 6000 raw / 2800 gzip", () => {
+    expect(WORKER_LIMIT).toEqual({ raw: 6_000, gzip: 2_800 });
+  });
+
+  test("sw.js is not an orphan, is labelled worker, is never first-visit, prints its own line and leaves the other buckets alone", () => {
     const base = evaluateBundle(build(), SPLIT);
     const report = evaluateBundle([...build(), asset("sw.js", 3000, 1200)], SPLIT);
     expect(report.problems).toEqual([]);
@@ -879,90 +1634,73 @@ describe("the offline shell worker bucket (METRO-106)", () => {
     expect(report.lines.at(-1)).toBe(
       "Worker: 3000 bytes raw (limit 6000; 50.0 percent used); 1200 bytes gzip (limit 2800; 42.9 percent used)",
     );
+    // Every other line is the base build's, unchanged: not first-visit, not lazy, not in any lazy bucket.
     expect(
       report.lines.filter((line) => !line.includes("sw.js") && !line.startsWith("Worker")),
     ).toEqual(base.lines);
+    expect(evaluateBundle(build(), SPLIT).lines.some((line) => line.startsWith("Worker"))).toBe(
+      false,
+    );
   });
 
-  test("at the limit passes; over the raw or the gzip limit fails with the worker message alone", () => {
+  test("over the raw or the gzip limit fails with the worker message alone", () => {
+    expect(
+      evaluateBundle([...build(), asset("sw.js", WORKER_LIMIT.raw + 1, 10)], SPLIT).problems,
+    ).toEqual([WORKER_OVER]);
+    expect(
+      evaluateBundle([...build(), asset("sw.js", 10, WORKER_LIMIT.gzip + 1)], SPLIT).problems,
+    ).toEqual([WORKER_OVER]);
     expect(
       evaluateBundle([...build(), asset("sw.js", WORKER_LIMIT.raw, WORKER_LIMIT.gzip)], SPLIT)
         .problems,
     ).toEqual([]);
-    for (const [raw, gzip] of [
-      [WORKER_LIMIT.raw + 1, 10],
-      [10, WORKER_LIMIT.gzip + 1],
-    ] as const)
-      expect(evaluateBundle([...build(), asset("sw.js", raw, gzip)], SPLIT).problems).toEqual([
-        WORKER_OVER,
-      ]);
+  });
+
+  test("a stray worker-like file is still an orphan", () => {
+    for (const name of ["sw2.js", "service-worker.js", "assets/sw.js"]) {
+      expect(evaluateBundle([...build(), asset(name, 10, 10)], SPLIT), name).toEqual({
+        lines: [],
+        problems: [MANIFEST_STALE],
+      });
+    }
   });
 
   test("a registered worker that the build lacks fails closed; a present or an unregistered one passes", () => {
-    expect(evaluateBundle(build(), SPLIT, null, LAZY_MODEL, true)).toEqual({
-      lines: [],
-      problems: [WORKER_MISSING],
-    });
+    const lacking = evaluateBundle(build(), SPLIT, null, LAZY_MODEL, true);
+    expect(lacking).toEqual({ lines: [], problems: [WORKER_MISSING] });
     expect(
       evaluateBundle([...build(), asset("sw.js", 10, 10)], SPLIT, null, LAZY_MODEL, true).problems,
     ).toEqual([]);
     expect(evaluateBundle(build(), SPLIT, null, LAZY_MODEL, false).problems).toEqual([]);
   });
-});
 
-describe("bundleMain reads the build from disk", () => {
-  test("exit 0 within budget, 1 over", () =>
+  test("bundleMain: a built chunk that registers /sw.js with no sw.js on disk exits 1 with the fixed message", () =>
     fixture(async (root) => {
-      await disk(root, "console.log(1);\n");
-      const ok = await runGate(root);
-      expect(ok.code).toBe(0);
-      expect(ok.lines.at(-1)).toMatch(/^Total lazy: \d+ bytes raw/u);
-      // Highly compressible, so only raw is exceeded.
-      await writeFile(join(root, "assets", "index.js"), "x".repeat(FIRST_VISIT_JS_BUDGET.raw + 1));
-      const over = await runGate(root);
-      expect(over.code).toBe(1);
-      expect(over.errors).toEqual([JS_OVER]);
-    }));
-
-  test("a missing manifest file fails closed", () =>
-    fixture(async (root) => {
-      await writeFile(join(root, "assets", "index.js"), "console.log(1);\n");
+      await disk(root, 'navigator.serviceWorker.register(`/sw.js`,{scope:"/"});\n', false);
       const result = await runGate(root);
       expect(result.code).toBe(1);
-      expect(result.errors).toEqual([MANIFEST_FAILURE]);
+      expect(result.errors).toEqual([WORKER_MISSING]);
     }));
 
-  test("METRO-105 a head script index.html loads but the build lacks exits 1; once built it exits 0", () =>
+  test("bundleMain: with sw.js built it exits 0 and prints the worker line", () =>
     fixture(async (root) => {
-      await disk(root, "console.log(1);\n");
-      await writeFile(
-        join(root, "index.html"),
-        '<head><script src="/theme-boot.js"></script></head>',
+      await disk(root, 'navigator.serviceWorker.register("/sw.js",{scope:"/"});\n', true);
+      const result = await runGate(root);
+      expect(result.code).toBe(0);
+      expect(result.lines.at(-1)).toMatch(
+        /^Worker: \d+ bytes raw \(limit 6000; \d+\.\d percent used\); \d+ bytes gzip \(limit 2800; \d+\.\d percent used\)$/u,
       );
-      const missing = await runGate(root);
-      expect(missing.code).toBe(1);
-      expect(missing.errors).toEqual([HEAD_SCRIPT_MISSING]);
-      await writeFile(join(root, "theme-boot.js"), "void 0;\n");
-      expect((await runGate(root)).code).toBe(0);
     }));
 
-  test("METRO-106 a chunk that registers /sw.js with no sw.js on disk exits 1; with sw.js built it exits 0 and prints the worker line", () =>
-    fixture(async (root) => {
-      await disk(root, 'navigator.serviceWorker.register(`/sw.js`,{scope:"/"});\n');
-      const missing = await runGate(root);
-      expect(missing.code).toBe(1);
-      expect(missing.errors).toEqual([WORKER_MISSING]);
-      await writeFile(join(root, "sw.js"), "self.addEventListener('fetch',()=>{});\n");
-      const built = await runGate(root);
-      expect(built.code).toBe(0);
-      expect(built.lines.at(-1)).toMatch(/^Worker: \d+ bytes raw \(limit 6000;/u);
-    }));
-
-  test("METRO-106 the registration module in the manifest means a worker is expected, however the call is written", () =>
+  test("bundleMain: the registration module in the manifest means a worker is expected, however the call is written", () =>
     fixture(async (root) => {
       await disk(
         root,
         "const u = ['/sw', '.js'].join(''); navigator.serviceWorker.register(u);",
+        false,
+      );
+      await writeFile(
+        join(root, ".vite", "manifest.json"),
         manifest({
           "index.html": { file: "assets/index.js", isEntry: true },
           "src/sw/register.ts": { file: "assets/register.js", isDynamicEntry: true },
@@ -973,9 +1711,159 @@ describe("bundleMain reads the build from disk", () => {
       expect(result.errors).toEqual([WORKER_MISSING]);
     }));
 
-  test("METRO-106 a chunk that only mentions /sw.js (text, a different call) does not count as registering", () =>
+  test("bundleMain: a chunk that only mentions /sw.js (text, a different call) does not count as registering, and sw.js itself does not either", () =>
     fixture(async (root) => {
-      await disk(root, 'console.log("fetch /sw.js yourself"); foo.register(1,"/sw.js");\n');
+      await disk(root, 'console.log("fetch /sw.js yourself"); foo.register(1,"/sw.js");\n', false);
+      expect((await runGate(root)).code).toBe(0);
+      await writeFile(join(root, "sw.js"), 'navigator.serviceWorker.register("/sw.js");\n');
       expect((await runGate(root)).code).toBe(0);
     }));
+});
+
+const FARE = "src/features/fare/FareScreen.tsx";
+/** An entry and Route and fare's chunk of the given size. */
+const fareFiles = (raw: number, gzip: number) => [
+  asset("assets/index.js", 100, 50),
+  asset("assets/fare.js", raw, gzip),
+];
+
+test("planning#207 a new screen needs no line of its own: Route and fare is classified with the one per-screen limit, at it passes, one byte over fails by name", () => {
+  const text = manifest({
+    "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [FARE] },
+    [FARE]: { file: "assets/fare.js", isDynamicEntry: true },
+  });
+  const { raw, gzip } = PER_SCREEN_LIMIT;
+  const at = evaluateBundle(fareFiles(raw, gzip), text, null);
+  expect(at.problems).toEqual([]);
+  expect(at.lines).toContain(`  assets/fare.js: ${raw} raw; ${gzip} gzip; lazy (fare/FareScreen)`);
+  const over = `Lazy screen limit exceeded for fare/FareScreen: ${raw} raw / ${gzip} gzip bytes`;
+  expect(evaluateBundle(fareFiles(raw + 1, gzip), text, null).problems).toEqual([over]);
+  expect(evaluateBundle(fareFiles(raw, gzip + 1), text, null).problems).toEqual([over]);
+});
+
+/** The route-table build's files, with the table chunk at `routes` raw bytes. */
+const tableFiles = (routes: number) => [
+  asset("assets/index.js", 100, 50),
+  asset("assets/routes.js", routes, 1000),
+  asset("assets/icon.js", 200, 100),
+  asset("assets/nearby.js", 10_000, 4000),
+  asset("assets/fare.js", 5000, 2000),
+];
+
+describe("the route table (planning#207)", () => {
+  const TABLE = "src/routes.tsx";
+  /** The entry loads the route table; the table loads both screens and statically imports one icon chunk. */
+  const tabled = manifest({
+    "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [TABLE] },
+    [TABLE]: {
+      file: "assets/routes.js",
+      isDynamicEntry: true,
+      imports: ["_icon.js"],
+      dynamicImports: [SCREEN, FARE],
+    },
+    "_icon.js": { file: "assets/icon.js" },
+    [SCREEN]: { file: "assets/nearby.js", isDynamicEntry: true, imports: ["_icon.js"] },
+    [FARE]: { file: "assets/fare.js", isDynamicEntry: true },
+  });
+
+  test("its closure counts in every screen's bucket and once in the total", () => {
+    const report = evaluateBundle(tableFiles(3000), tabled);
+    expect(report.problems).toEqual([]);
+    expect(report.lines).toContain(
+      "  assets/routes.js: 3000 raw; 1000 gzip; lazy (fare/FareScreen, nearby/Nearby)",
+    );
+    expect(report.lines).toContain(
+      "  assets/icon.js: 200 raw; 100 gzip; lazy (fare/FareScreen, nearby/Nearby)",
+    );
+    // Nearby 10,000 + the table 3,000 + its icon 200; Route and fare 5,000 + 3,000 + 200.
+    expect(lineOf(report.lines, "Lazy screen nearby/Nearby")).toContain("13200 bytes raw");
+    expect(lineOf(report.lines, "Lazy screen fare/FareScreen")).toContain("8200 bytes raw");
+    expect(lineOf(report.lines, "Total lazy")).toContain("18200 bytes raw");
+  });
+
+  test("a table that takes a screen over the per-screen limit fails that screen by name", () => {
+    const over = PER_SCREEN_LIMIT.raw - 10_200 + 1;
+    expect(evaluateBundle(tableFiles(over - 1), tabled).problems).toEqual([]);
+    expect(evaluateBundle(tableFiles(over), tabled).problems).toEqual([SCREEN_OVER]);
+  });
+
+  test("a route table no screen loads with fails closed", () => {
+    const lonely = manifest({
+      "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [TABLE] },
+      [TABLE]: { file: "assets/routes.js", isDynamicEntry: true },
+    });
+    const files = [asset("assets/index.js", 100, 50), asset("assets/routes.js", 10, 10)];
+    expect(evaluateBundle(files, lonely).problems).toEqual([unclassified(TABLE)]);
+  });
+});
+
+/** The first-visit preload build's files, with the route table chunk at `routes`. */
+const preloadFiles = (routes: Size) => [
+  asset("assets/index.js", 100, 50),
+  asset("assets/routes.js", routes.raw, routes.gzip),
+  asset("assets/icon.js", 200, 100),
+  asset("assets/nearby.js", 1000, 500),
+];
+
+describe("the first-visit preload (planning#207)", () => {
+  /** The route table build, with an index.html that preloads the table and its icon chunk. */
+  const html =
+    '<script type="module" src="/assets/index.js"></script><link rel="modulepreload" crossorigin href="/assets/routes.js"><link rel="modulepreload" crossorigin href="/assets/icon.js">';
+  const tabled = manifest({
+    "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [TABLE_KEY] },
+    [TABLE_KEY]: {
+      file: "assets/routes.js",
+      isDynamicEntry: true,
+      imports: ["_icon.js"],
+      dynamicImports: [SCREEN],
+    },
+    "_icon.js": { file: "assets/icon.js" },
+    [SCREEN]: { file: "assets/nearby.js", isDynamicEntry: true },
+  });
+  const OVER = `First-visit preload limit exceeded: ${FIRST_VISIT_PRELOAD_LIMIT.raw} raw / ${FIRST_VISIT_PRELOAD_LIMIT.gzip} gzip bytes`;
+
+  test("the files index.html preloads count in their own bucket, not in the first-visit JS", () => {
+    const report = evaluateBundle(preloadFiles({ raw: 3000, gzip: 1000 }), tabled, html);
+    expect(report.problems).toEqual([]);
+    expect(report.lines).toContain(
+      "First-visit preload: 3200 bytes raw (limit 6200; 51.6 percent used); 1100 bytes gzip (limit 3000; 36.7 percent used)",
+    );
+    expect(lineOf(report.lines, "First-visit JS")).toContain("100 bytes raw");
+    // Without the preload links nothing is in the bucket.
+    expect(
+      lineOf(
+        evaluateBundle(preloadFiles({ raw: 3000, gzip: 1000 }), tabled).lines,
+        "First-visit preload",
+      ),
+    ).toContain("0 bytes raw");
+  });
+
+  test("at its limit the preload passes; one byte over, raw or gzip, fails that bucket alone", () => {
+    const at = {
+      raw: FIRST_VISIT_PRELOAD_LIMIT.raw - 200,
+      gzip: FIRST_VISIT_PRELOAD_LIMIT.gzip - 100,
+    };
+    expect(evaluateBundle(preloadFiles(at), tabled, html).problems).toEqual([]);
+    expect(evaluateBundle(preloadFiles({ ...at, raw: at.raw + 1 }), tabled, html).problems).toEqual(
+      [OVER],
+    );
+    expect(
+      evaluateBundle(preloadFiles({ ...at, gzip: at.gzip + 1 }), tabled, html).problems,
+    ).toEqual([OVER]);
+  });
+
+  test("a preloaded file the build lacks fails closed; a preload of a first-visit file is not counted twice", () => {
+    const missing = `${html}<link rel="modulepreload" href="/assets/gone.js">`;
+    expect(evaluateBundle(preloadFiles({ raw: 10, gzip: 10 }), tabled, missing)).toEqual({
+      lines: [],
+      problems: [PRELOAD_MISSING],
+    });
+    const entry = `${html}<link rel="modulepreload" href="/assets/index.js">`;
+    expect(
+      lineOf(
+        evaluateBundle(preloadFiles({ raw: 10, gzip: 10 }), tabled, entry).lines,
+        "First-visit preload",
+      ),
+    ).toContain("210 bytes raw");
+  });
 });

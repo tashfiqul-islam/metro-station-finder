@@ -648,10 +648,49 @@ export const CHECKS_WRITE_ALLOWLIST: readonly string[] = [
   "reviewer-record.yml/finish",
 ];
 
+/** Allowlisted jobs whose run step may hold nothing but `gh api` calls (planning#217); `finish` needs shell logic. */
+export const GH_API_ONLY_JOBS: readonly string[] = ["reviewer-record.yml/start"];
+
 function grantsChecksWrite(permissions: unknown): boolean {
   return (
     permissions === "write-all" || (isRecord(permissions) && permissions["checks"] === "write")
   );
+}
+
+function count(text: string, character: string): number {
+  return text.split(character).length - 1;
+}
+
+/**
+ * What is wrong with one `gh api ...` call: a backslash, backtick, `;`, `$(` or expression anywhere, an odd number of
+ * `"` or `'` (an escaped or multi-line quote), or a shell operator outside quotes (quoted text is data).
+ */
+function ghApiCallProblem(call: string): string | undefined {
+  if (!call.startsWith("gh api ")) return "is not a gh api call";
+  if (/[\\`;]|\$\(|\$\{\{/u.test(call)) return "has a backslash, backtick, ;, $( or an expression";
+  if (count(call, '"') % 2 === 1 || count(call, "'") % 2 === 1) return "has an unbalanced quote";
+  const bare = call.replaceAll(/'[^']*'|"[^"]*"/gu, "");
+  return /[&|<>(){}]/u.test(bare) ? "has a shell operator outside quotes" : undefined;
+}
+
+/**
+ * planning#217: a run step of a `GH_API_ONLY_JOBS` job has only these line shapes, so several `gh api` calls can
+ * share one step and nothing else can run, and everything else fails:
+ * - `gh api ...`, optionally ending in `>> "$GITHUB_OUTPUT"`;
+ * - `IDS="$(gh api ...)"` on its own line (errexit fails the step when the listing fails; inside a `for` word
+ *   list it would be hidden), then `for ID in $IDS; do` and `done`.
+ * Each `gh api` call is checked by `ghApiCallProblem`.
+ */
+export function ghApiOnlyProblems(run: string): string[] {
+  const found: string[] = [];
+  for (const raw of run.split("\n")) {
+    const line = raw.trim();
+    if (line === "" || line === "done" || line === "for ID in $IDS; do") continue;
+    const call = /^IDS="\$\((gh api .*)\)"$/u.exec(line)?.[1];
+    const problem = ghApiCallProblem(call ?? line.replace(/ >> "\$GITHUB_OUTPUT"$/u, ""));
+    if (problem !== undefined) found.push(`${JSON.stringify(line)} ${problem}`);
+  }
+  return found;
 }
 
 /**
@@ -684,6 +723,9 @@ export function checksWriteViolations(
           found.push(
             `${key} step ${String(step["name"])}: must be a run step that calls gh api, with no uses`,
           );
+        else if (GH_API_ONLY_JOBS.includes(key))
+          for (const problem of ghApiOnlyProblems(run))
+            found.push(`${key} step ${String(step["name"])}: ${problem}`);
       }
     }
   }
