@@ -1133,3 +1133,54 @@ export function setupDriftViolations(
   }
   return found;
 }
+
+// `matrix.key == 'value'` or `'value' == matrix.key`; GitHub expression strings are single-quoted.
+const MATRIX_CONDITION =
+  /\bmatrix\.([\w-]+)\s*==\s*'([^']*)'|'([^']*)'\s*==\s*matrix\.([\w-]+)\b/gu;
+
+/** Every value a job's matrix gives each key: its own lists plus its `include` entries. Undefined when dynamic. */
+function matrixValues(job: Record<string, unknown>): Map<string, Set<string>> | undefined {
+  const strategy = job["strategy"];
+  const matrix = isRecord(strategy) ? strategy["matrix"] : {};
+  if (!isRecord(matrix)) return undefined;
+  const values = new Map<string, Set<string>>();
+  const add = (key: string, value: unknown) =>
+    values.set(key, (values.get(key) ?? new Set()).add(String(value)));
+  // shortcut: `exclude` is ignored, so a value every combination excludes still counts; read it if one is used.
+  for (const [key, list] of Object.entries(matrix))
+    if (key !== "include" && key !== "exclude" && Array.isArray(list))
+      for (const value of list as unknown[]) add(key, value);
+  const include = matrix["include"];
+  if (Array.isArray(include))
+    for (const entry of (include as unknown[]).filter(isRecord))
+      for (const [key, value] of Object.entries(entry)) add(key, value);
+  return values;
+}
+
+/**
+ * planning#246: a job or step `if` that compares `matrix.<key>` with a literal must name a value the job's matrix
+ * has. A value no matrix entry has makes the step silently never run (route-cost on `1/4` against a 1/3 matrix).
+ * A dynamic matrix cannot be read here, so a literal condition on one fails too.
+ */
+export function matrixConditionViolations(workflows: ParsedWorkflow[]): string[] {
+  const found: string[] = [];
+  for (const workflow of workflows)
+    for (const [id, job] of Object.entries(workflow.jobs)) {
+      const values = matrixValues(job);
+      const check = (where: string, condition: unknown) => {
+        if (typeof condition !== "string") return;
+        for (const match of condition.matchAll(MATRIX_CONDITION)) {
+          const key = match[1] ?? match[4] ?? "";
+          const value = match[2] ?? match[3] ?? "";
+          if (values?.get(key)?.has(value) !== true)
+            found.push(
+              `${where}: matrix.${key} == '${value}' names a value the job's matrix does not have`,
+            );
+        }
+      };
+      const where = `${workflow.file} job ${id}`;
+      check(where, job["if"]);
+      for (const step of stepsOf(job)) check(`${where} step ${String(step["name"])}`, step["if"]);
+    }
+  return found;
+}
