@@ -76,7 +76,7 @@ const MAP_LAYER_ROOT = /^src\/shell\/map\/MapLayer\.tsx$/u;
  * The command palette (planning#195, ADR-0029 amendment 2026-12-14, ADR-0034): its trigger, loaded after first paint,
  * and the dialog, loaded on its first opening, in a bucket of their own like the map layer, because the deferred shell
  * has no room left; the first visit keeps only the shortcut handler. It counts the full static closure of
- * `PALETTE_ROOTS`, shared chunks included. Measured 24,100 raw / 9,800 gzip on the planning#195 branch (the dialog's
+ * `PALETTE_ROOTS`, shared chunks included. Measured 24,091 raw / 9,797 gzip on the planning#195 branch (the dialog's
  * and the trigger's JS and CSS, the palette copy chunk, the station dataset and the icon chunks it shares); the limit
  * is the next hundred above that, 24,200 / 9,900 (no headroom beyond rounding: the CTO ruling for planning#195).
  */
@@ -107,7 +107,7 @@ const PALETTE_ROOTS: readonly RegExp[] = [
  * Line (planning#192, CTO ruling): total lazy 188,231 / 67,481 at 8133efd; 195,617 / 71,072 with the screen and the
  * shell's arrival-focus fix for overlapping route loads with its bounded stylesheet wait (planning#192 review); the
  * raw fits 196,500, which stays; the gzip ceiling is the measured value rounded up to the next hundred, 71,100.
- * Command palette (planning#195, CTO ruling): total lazy 194,985 / 70,673 at 05edde5; 214,487 / 77,842 with the
+ * Command palette (planning#195, CTO ruling): total lazy 194,985 / 70,673 at 05edde5; 214,478 / 77,833 with the
  * palette's trigger and dialog; the ceiling is the measured value rounded up to the next hundred, 214,500 / 77,900.
  */
 export const TOTAL_LAZY_CEILING = { raw: 214_500, gzip: 77_900 } as const;

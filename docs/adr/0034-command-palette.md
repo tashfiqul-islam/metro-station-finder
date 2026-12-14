@@ -30,16 +30,16 @@ Measured with `bun run build`, then `bun run bundle:check` (before at 05edde5, t
 
 | Bucket              | Before           | After            | Limit                                                                                      |
 | ------------------- | ---------------- | ---------------- | ------------------------------------------------------------------------------------------ |
-| First-visit JS      | 247,154 / 78,524 | 249,237 / 79,341 | 250,000 / 80,000 (unchanged)                                                               |
+| First-visit JS      | 247,154 / 78,524 | 249,237 / 79,340 | 250,000 / 80,000 (unchanged)                                                               |
 | First-visit CSS     | 19,778 / 5,064   | 19,778 / 5,064   | 20,000 / 6,000 (unchanged)                                                                 |
 | First-visit preload | 5,695 / 2,688    | 6,056 / 2,878    | 6,200 / 3,000 (unchanged)                                                                  |
-| Deferred shell      | 36,159 / 15,575  | 36,159 / 15,584  | 36,200 / 15,600 (unchanged)                                                                |
-| Palette             | none             | 24,100 / 9,800   | 24,200 / 9,900 (new: the next hundred above the measured value)                            |
-| Total lazy          | 194,985 / 70,673 | 214,487 / 77,842 | 214,500 / 77,900 (was 196,500 / 71,100; the measured value rounded up to the next hundred) |
+| Deferred shell      | 36,159 / 15,575  | 36,159 / 15,581  | 36,200 / 15,600 (unchanged)                                                                |
+| Palette             | none             | 24,091 / 9,797   | 24,200 / 9,900 (new: the next hundred above the measured value)                            |
+| Total lazy          | 194,985 / 70,673 | 214,478 / 77,833 | 214,500 / 77,900 (was 196,500 / 71,100; the measured value rounded up to the next hundred) |
 
 ## Consequences
 
-- The first visit pays only for the shortcut handler and the open state: 2,083 raw / 817 gzip bytes of first-visit JS, which leaves 763 / 659 under the unchanged limit. The trigger appears a moment after first paint, beside the theme button; the shortcut works from the first render.
+- The first visit pays only for the shortcut handler and the open state: 2,083 raw / 816 gzip bytes of first-visit JS, which leaves 763 / 660 under the unchanged limit. The trigger appears a moment after first paint, beside the theme button; the shortcut works from the first render.
 - On the first opening, keys typed before the palette chunk has arrived are not in its input (Inferred; the chunk is about 8 KB). Later openings are immediate.
 - The new shared chunks moved `search.css` into a stylesheet that loads after Nearby's own, which turned off the search field's focus ring (`e2e/nearest-station.e2e.ts` A6 caught it). Its rule in `place-search.css` now has one more class, so it wins whatever order the chunks' stylesheets load in.
 - The palette chunk and its stylesheet are fetched on the first opening. Opened offline before that, the chunk cannot load: the secondary failure status of `lazy-feature.tsx` announces it, with its Reload button, and the page stays usable. That status is drawn at the end of `body`, outside the dialog, and may be off screen (Inferred); the palette is a shortcut to things the page offers anyway.

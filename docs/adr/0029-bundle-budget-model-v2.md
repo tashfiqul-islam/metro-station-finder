@@ -153,18 +153,18 @@ CTO ruling on planning#195, recorded in [ADR-0034](0034-command-palette.md). Thi
 
 - Why: the command palette's trigger and dialog are shell parts, but the deferred shell had 41 raw / 25 gzip bytes left of 36,200 / 15,600, and its limit is not raised for a new part. A top-level module of `src/shell/` is a deferred shell root, so the palette's lazy modules sit one level down, in `src/shell/palette/`, and form a bucket of their own.
 - Roots: the manifest keys `src/shell/palette/PaletteTrigger.tsx` (loaded after first paint) and `src/shell/palette/CommandPalette.tsx` (loaded on the first opening), exact; a lookalike, the first-visit launcher and the pure model fail closed as unclassified. Bucket name `palette`, line `Palette: ...`, failure `Palette limit exceeded: <raw> raw / <gzip> gzip bytes`. It counts the full static closure of both roots, shared chunks included, and the `src/features/` rule covers it with the deferred shell's fixed message.
-- Limit: measured 24,100 raw / 9,800 gzip; the limit is the next hundred above, 24,200 / 9,900, with no further headroom (CTO ruling: raise only by measured need).
-- Total lazy ceiling: 194,985 / 70,673 at 05edde5, 214,487 / 77,842 with the palette (its own files, the stylesheets and icon chunks it shares, and the re-split shared chunks); the ceiling is that measured value rounded up to the next hundred, 214,500 / 77,900.
+- Limit: measured 24,091 raw / 9,797 gzip; the limit is the next hundred above, 24,200 / 9,900, with no further headroom (CTO ruling: raise only by measured need).
+- Total lazy ceiling: 194,985 / 70,673 at 05edde5, 214,478 / 77,833 with the palette (its own files, the stylesheets and icon chunks it shares, and the re-split shared chunks); the ceiling is that measured value rounded up to the next hundred, 214,500 / 77,900.
 - Before and after (`bun run build`, then `bun run bundle:check`; before at 05edde5, after on the planning#195 branch):
 
 | Bucket              | Before           | After            | Limit                                   |
 | ------------------- | ---------------- | ---------------- | --------------------------------------- |
-| First-visit JS      | 247,154 / 78,524 | 249,237 / 79,341 | 250,000 / 80,000 (unchanged)            |
+| First-visit JS      | 247,154 / 78,524 | 249,237 / 79,340 | 250,000 / 80,000 (unchanged)            |
 | First-visit CSS     | 19,778 / 5,064   | 19,778 / 5,064   | 20,000 / 6,000 (unchanged)              |
 | First-visit preload | 5,695 / 2,688    | 6,056 / 2,878    | 6,200 / 3,000 (unchanged)               |
-| Deferred shell      | 36,159 / 15,575  | 36,159 / 15,584  | 36,200 / 15,600 (unchanged)             |
+| Deferred shell      | 36,159 / 15,575  | 36,159 / 15,581  | 36,200 / 15,600 (unchanged)             |
 | Map layer           | 28,370 / 10,899  | 28,365 / 10,879  | 28,400 / 10,900 (unchanged)             |
-| Palette             | none             | 24,100 / 9,800   | 24,200 / 9,900 (new)                    |
-| Total lazy          | 194,985 / 70,673 | 214,487 / 77,842 | 214,500 / 77,900 (was 196,500 / 71,100) |
+| Palette             | none             | 24,091 / 9,797   | 24,200 / 9,900 (new)                    |
+| Total lazy          | 194,985 / 70,673 | 214,478 / 77,833 | 214,500 / 77,900 (was 196,500 / 71,100) |
 
 - Confirmation: `scripts/gates/bundle-budget.test.ts` ("palette bucket (planning#195)": both roots' closures with shared chunks, outside the deferred shell; at the limit and one byte over in raw and gzip; lookalike keys; the `src/features/` rule; the pinned limits).
