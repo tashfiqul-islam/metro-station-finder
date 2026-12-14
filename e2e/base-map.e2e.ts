@@ -1,7 +1,14 @@
 import type { Page, Request } from "@playwright/test";
 
 import { isRecord } from "../scripts/lib/guards";
-import { animationsSettled, emulateMedia, expect, mediaMatches, test } from "./fixtures";
+import {
+  animationsSettled,
+  emulateMedia,
+  expect,
+  mediaMatches,
+  screenReady,
+  test,
+} from "./fixtures";
 import { installMapsStub, placeOptions, placeQuery, placeSearch } from "./maps-stub";
 import type { MapRecord, MapsStub, StubOptions } from "./maps-stub";
 
@@ -18,6 +25,7 @@ const toggle = (page: Page) => page.getByRole("button", { name: /^Theme: /u });
 async function open(page: Page, options: StubOptions = {}, path = "/"): Promise<MapsStub> {
   const stub = await installMapsStub(page, options);
   await page.goto(path);
+  await screenReady(page);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(mapSvg(page)).toBeVisible();
   return stub;

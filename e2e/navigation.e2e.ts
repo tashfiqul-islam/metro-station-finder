@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, positionInUrl, test } from "./fixtures";
+import { expect, positionInUrl, screenReady, test } from "./fixtures";
 import { installMapsStub, placeQuery, searchForPlace, stubGeolocation } from "./maps-stub";
 
 /**
@@ -16,6 +16,7 @@ const announcement = (page: Page) => page.locator("output.route-status");
 async function openDeepLink(page: Page): Promise<void> {
   await installMapsStub(page);
   await page.goto("/deep/link");
+  await screenReady(page);
   await expect(heading(page)).toBeVisible();
   await page.evaluate(() => Reflect.set(window, "metroKept", true));
 }

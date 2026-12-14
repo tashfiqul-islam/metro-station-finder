@@ -1,5 +1,5 @@
 import { parseErrorEnvelope } from "../packages/contracts/src/index.ts";
-import { expect, test } from "./fixtures";
+import { expect, screenReady, test } from "./fixtures";
 import { installMapsStub } from "./maps-stub";
 
 test.describe("API through the real runtime", () => {
@@ -34,6 +34,7 @@ test.describe("page", () => {
     await installMapsStub(page);
     await page.goto("/");
     await expect(page).toHaveTitle("Nearest Metro station");
+    await screenReady(page);
     await expect(
       page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
     ).toBeVisible();
@@ -45,6 +46,7 @@ test.describe("page", () => {
     await installMapsStub(page);
     const response = await page.goto("/deep/link");
     expect(response?.status()).toBe(200);
+    await screenReady(page);
     await expect(
       page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
     ).toBeVisible();

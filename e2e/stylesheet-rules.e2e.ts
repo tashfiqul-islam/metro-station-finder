@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, test } from "./fixtures";
+import { expect, screenReady, test } from "./fixtures";
 import { installMapsStub } from "./maps-stub";
 import { NEARBY_SCREEN, builtManifest, readStyling, stylesheetProblems } from "./stylesheets";
 
@@ -17,6 +17,7 @@ const tab = (page: Page, name: string) =>
 async function openNearby(page: Page): Promise<void> {
   await installMapsStub(page);
   await page.goto("/");
+  await screenReady(page);
   await expect(
     page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
   ).toBeVisible();

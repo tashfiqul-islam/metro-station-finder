@@ -1,7 +1,7 @@
 import type { Locator, Page, Request } from "@playwright/test";
 
 import { chromiumOptionTree, optionContexts } from "./ax-tree";
-import { axeBuilder, expect, test } from "./fixtures";
+import { axeBuilder, expect, screenReady, test } from "./fixtures";
 import {
   expectNoCoordinateInApi,
   installMapsStub,
@@ -35,6 +35,7 @@ async function open(page: Page, options: StubOptions = {}, theme?: "light" | "da
   }
   const stub = await installMapsStub(page, options);
   await page.goto("/");
+  await screenReady(page);
   await expect(
     page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
   ).toBeVisible();

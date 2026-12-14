@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { axeBuilder, emulateMedia, expect, mediaMatches, test } from "./fixtures";
+import { axeBuilder, emulateMedia, expect, mediaMatches, screenReady, test } from "./fixtures";
 import { linksAreTabbable } from "./keyboard";
 import { installMapsStub } from "./maps-stub";
 
@@ -32,6 +32,7 @@ const path = (page: Page): string => {
 async function open(page: Page): Promise<void> {
   await installMapsStub(page);
   await page.goto("/line");
+  await screenReady(page);
   await expect(heading(page)).toBeVisible();
 }
 

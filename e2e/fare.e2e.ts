@@ -7,6 +7,7 @@ import {
   emulateMedia,
   expect,
   mediaMatches,
+  screenReady,
   test,
 } from "./fixtures";
 import { expectTabReachesEveryControl, linksAreTabbable } from "./keyboard";
@@ -21,6 +22,7 @@ const TRIP = "/fare?from=mirpur-11&to=shahbagh";
 async function open(page: Page, path = "/fare"): Promise<void> {
   await installMapsStub(page);
   await page.goto(path);
+  await screenReady(page);
   await expect(page.getByRole("heading", { level: 1, name: "Route and fare" })).toBeVisible();
   // The map layer is its own lazy chunk; its four tab stops must be there before any control count.
   await expect(

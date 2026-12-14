@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, test } from "./fixtures";
+import { expect, screenReady, test } from "./fixtures";
 import { expectTabReachesEveryControl, linksAreTabbable } from "./keyboard";
 import {
   expectNoCoordinateInApi,
@@ -17,6 +17,7 @@ import { NEARBY_SCREEN, builtManifest, readStyling, stylesheetProblems } from ".
 async function openSlice(page: Page, options: StubOptions = {}) {
   const stub = await installMapsStub(page, options);
   await page.goto("/");
+  await screenReady(page);
   await expect(
     page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
   ).toBeVisible();

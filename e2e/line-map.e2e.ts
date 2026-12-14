@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { axeBuilder, emulateMedia, expect, mediaMatches, test } from "./fixtures";
+import { axeBuilder, emulateMedia, expect, mediaMatches, screenReady, test } from "./fixtures";
 import { linksAreTabbable } from "./keyboard";
 import { installMapsStub } from "./maps-stub";
 
@@ -85,6 +85,7 @@ test.describe("line map", () => {
     await open(page);
     const map = page.getByRole("application", { name: MAP_NAME, exact: true });
     // Both lazy parts are loaded before the network goes away, so no chunk request can fail offline.
+    await screenReady(page);
     await expect(
       page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
     ).toBeVisible();
