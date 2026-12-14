@@ -26,4 +26,4 @@ Read when: writing or changing tests, fixing a bug, reproducing a CI failure or 
 
 ## Read more
 
-- [ADR-0005](../adr/0005-test-strategy.md), [ADR-0016](../adr/0016-test-runner.md).
+- [ADR-0016](../adr/0016-test-runner.md), [ADR-0033](../adr/0033-coverage-domain-full-floor-elsewhere.md).

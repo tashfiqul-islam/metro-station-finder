@@ -4,6 +4,15 @@
 - Date: 2026-11-05
 - Ticket: METRO-57. Decisions were delegated by the owner ("decide and justify"). Related: [ADR-0006](0006-cloudflare-preview.md) (preview), [ADR-0007](0007-release-sync.md) (release sync), [ADR-0008](0008-default-branch-switch.md) and the [cutover runbook](../runbooks/cutover-runbook.md) step 4.1.
 
+## Current decision (2026-12-14)
+
+Recorded by planning#227. This section restates the decision as the dated amendments below and [ADR-0027](0027-github-native-releases.md) leave it, in one place. It changes no decision; the accepted text and every amendment are left as written, and where they differ the later dated note wins.
+
+- Items 1 to 5, 7, 8 and 10 of the Decision stand as written: a tag `vX.Y.Z` on a commit already on `main` (or a `main` branch run) triggers `production-deploy.yml`; the owner approves it in environment `production`; the new version is staged at 0 percent, smoked through a version override, moved to 100 percent, smoked, soaked 120 s and smoked again; any later failure rolls back to the recorded previous version; the workflow stays inert until `PRODUCTION_DEPLOY_ENABLED` is set after the pre-enable check; production API responses carry `x-preview-sha`.
+- Deployment record (item 6): the job-level `environment: production` creates the GitHub deployment of the commit, `success` only if every step passed. There is no `sync` job and no `release-sync.yml`; the owner checks the deployment before publishing the release (ADR-0027).
+- Credentials (item 9): a dedicated production Cloudflare token, account scoped, is an environment secret of `production`, and the account id an environment variable. They are in the environment of the Wrangler steps, one inline `test -n` step and one Node step, "Verify the Cloudflare token is active and not expiring within 14 days" (`scripts/release/cloudflare-token-check.ts`, read-only, prints no token or response text; METRO-174). The public Maps key, secret `VITE_GOOGLE_MAPS_API_KEY` of `production`, is in the environment of the build step only, which runs `bun run build` with `METRO_REQUIRE_MAPS_KEY=1` and no Cloudflare variable (planning#173). No other step that runs Node, Bun or a repository script holds a secret; `scripts/release/production-workflow.test.ts` pins both exceptions. The job restores no cache.
+- Every `release-sync` mention in this record is historical.
+
 ## Context
 
 A stable release counts as shipped only when GitHub has a successful deployment of the tagged commit in the environment `production` ([release policy](../agents/workflow.md#releases)). `scripts/release/release-sync.ts` asks `GET /deployments?sha=<tag commit>&environment=production` and accepts any deployment of that SHA that has ever had a status `success` (Repo-verified, `hasProductionDeployment`). No production Worker, environment or workflow existed.

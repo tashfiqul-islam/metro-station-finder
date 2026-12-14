@@ -4,6 +4,18 @@
 - Date: 2026-11-05
 - Ticket and specification: METRO-31 (Plane); no separate specification, the ticket acceptance is the contract
 
+## Current decision (2026-12-14)
+
+Recorded by planning#227. This section restates the decision as the dated amendments below leave it, in one place. It changes no decision; the accepted text and every amendment are left as written, and where they differ the later dated note wins.
+
+- Static assets: `apps/web/public/_headers` sets, on `/*`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: geolocation=(self)`, `Strict-Transport-Security: max-age=31536000; includeSubDomains` with no `preload` (METRO-174), `Cross-Origin-Opener-Policy: same-origin` (METRO-174) and an enforcing `Content-Security-Policy` (METRO-88). On `/assets/*` it sets `Cache-Control: public, max-age=31536000, immutable`; HTML keeps the default revalidating `Cache-Control`.
+- The CSP allows `'self'` plus only the Google hosts the Maps code uses: `https://maps.googleapis.com` and `https://maps.gstatic.com` for scripts, the Maps, Places and Routes hosts for connections, the two Maps hosts for images, `https://fonts.googleapis.com` for styles and `https://fonts.gstatic.com` for fonts (METRO-88, METRO-96). `style-src` carries `'unsafe-inline'` for the styles Google's map code injects, with no hash or nonce beside it (METRO-162 note, applied by planning#196). Refused: `'unsafe-inline'` on `script-src`, `'unsafe-eval'`, `'unsafe-hashes'`, `blob:`, nonces, hashes, wildcards, workers and frames. The exact lists are in `_headers`, asserted by `apps/web/src/headers.test.ts`. There is no report endpoint.
+- Our own code ships no inline style, inline script or `style` attribute; dynamic values go through CSSOM `setProperty` or data attributes (ADR-0021, `scripts/gates/css-rules.ts`).
+- API: `secureHeaders` from `hono/secure-headers` covers `/api/*` and the Worker's `/assets/*` 404 and 405 with the same non-CSP values, including `strictTransportSecurity: "max-age=31536000; includeSubDomains"` (METRO-174). Hono's other defaults stay on (among them `Cross-Origin-Resource-Policy: same-origin` and `Cross-Origin-Opener-Policy: same-origin`); `Cross-Origin-Embedder-Policy` stays off; JSON gets no CSP.
+- Missing assets: `run_worker_first` is `["/api/*", "/assets/*"]`. An `index.html` answer under `/assets/` becomes a 404 envelope with `Cache-Control: no-store`; another method on `/assets/*` gets a 405 envelope with `Allow: GET, HEAD`.
+- Browser checks: the e2e fixture fails a test on every console error it does not allow, in every browser; there is no WebKit `<select>` allowance (planning#165).
+- A later popup flow (OAuth, payment) needs `same-origin-allow-popups` and a new amendment; HSTS `preload` stays rejected.
+
 ## Context
 
 The SPA is served by Workers Static Assets and `/api/*` by the Hono Worker (ADR-0002 set `run_worker_first: ["/api/*"]`; this ADR amends it to also route `/assets/*` through the Worker, see Decision). Two header mechanisms are needed because they cover different responses.

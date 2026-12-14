@@ -1,8 +1,10 @@
 # ADR-0020: Budget the first visit, cap all files, and load features lazily
 
-- Status: Accepted (the combined first-visit limit and the all-files ceiling are superseded by ADR-0023)
+- Status: Superseded by ADR-0029
 - Date: 2026-11-08
 - Ticket and specification: METRO-104 (Plane); no separate specification, the ticket's owner decision of 2026-11-08 (gate policy, approved with "ok") is the contract.
+
+> Superseded 2026-12-14 by [ADR-0029](0029-bundle-budget-model-v2.md#current-decision-2026-12-14) (planning#227): the current bundle budget and lazy-loading rule, including this record's first-visit set, manifest rules, `lazyFeature` and its amendments below, is stated once there. No decision changed with this note. The status was "Accepted (the combined first-visit limit and the all-files ceiling are superseded by ADR-0023)"; the text below is left as written.
 
 > Partly superseded by [ADR-0023](0023-bundle-budget-model.md) (METRO-116, 2026-11-09): the first-visit limit is split into JS (250,000 / 80,000, unchanged) and CSS, and the all-files ceiling is replaced by per-screen limits and a shared lazy allowance, with unclassified chunks failing. Wherever the text below speaks of the ceiling, read ADR-0023. The first-visit set, the manifest rules and `lazyFeature` stand.
 
