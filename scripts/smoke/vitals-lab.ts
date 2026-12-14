@@ -69,3 +69,70 @@ export function describeVitals(verdict: VitalsVerdict): string {
   const lcp = verdict.lcp === null ? "none" : `${verdict.lcp.toFixed(0)}ms`;
   return `web-vitals-lab LCP=${lcp} (limit ${LCP_LIMIT_MS}ms) CLS=${verdict.cls.toFixed(4)} (limit ${CLS_LIMIT})`;
 }
+
+/**
+ * The throttled LCP check (planning#244, ADR-0036): Lighthouse's mobile "Slow 4G" profile (150 ms RTT, 1,638.4 Kbps
+ * down, 750 Kbps up, 4x CPU slowdown) applied through the Chrome DevTools Protocol, at a 412 px phone viewport, on
+ * cold loads of the built app served gzip-encoded as the production edge serves it. The verdict is the median of
+ * `THROTTLED_RUNS` loads, so one slow load on a busy runner does not decide it.
+ */
+export const SLOW_4G = {
+  latencyMs: 150,
+  downloadKbps: 1638.4,
+  uploadKbps: 750,
+  cpuSlowdown: 4,
+} as const;
+export const THROTTLED_RUNS = 7;
+
+/** Kilobits per second as the bytes per second `Network.emulateNetworkConditions` takes. */
+export const bytesPerSecond = (kbps: number): number => (kbps * 1024) / 8;
+
+/** The middle value; the mean of the two middle values for an even count. */
+export function median(values: readonly number[]): number {
+  if (values.length === 0) throw new Error("median of no values");
+  const sorted = [...values];
+  sorted.sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  const upper = sorted[middle] ?? Number.NaN;
+  return sorted.length % 2 === 1 ? upper : ((sorted[middle - 1] ?? Number.NaN) + upper) / 2;
+}
+
+export interface ThrottledVerdict {
+  /** Null when a load reported no LCP. */
+  readonly median: number | null;
+  readonly samples: readonly (number | null)[];
+  /** Empty when the median is within the limit. */
+  readonly problems: string[];
+}
+
+/** A load without an LCP, or too few loads, fails: a page that reports nothing must not read as a pass. */
+export function evaluateThrottledLcp(samples: readonly (number | null)[]): ThrottledVerdict {
+  const measured = samples.filter((sample): sample is number => sample !== null);
+  if (samples.length < THROTTLED_RUNS)
+    return {
+      median: null,
+      samples,
+      problems: [`throttled LCP: ${samples.length} of ${THROTTLED_RUNS} loads ran`],
+    };
+  if (measured.length < samples.length)
+    return {
+      median: null,
+      samples,
+      problems: ["throttled LCP: a load reported no largest-contentful-paint"],
+    };
+  const middle = median(measured);
+  const problems =
+    middle > LCP_LIMIT_MS
+      ? [`throttled LCP median ${middle.toFixed(0)} ms exceeds ${LCP_LIMIT_MS} ms`]
+      : [];
+  return { median: middle, samples, problems };
+}
+
+/** One stable, greppable line for the CI log. */
+export function describeThrottledLcp(verdict: ThrottledVerdict): string {
+  const middle = verdict.median === null ? "none" : `${verdict.median.toFixed(0)}ms`;
+  const runs = verdict.samples
+    .map((sample) => (sample === null ? "none" : sample.toFixed(0)))
+    .join(",");
+  return `web-vitals-lab slow-4g LCP median=${middle} (limit ${LCP_LIMIT_MS}ms) runs=[${runs}]`;
+}

@@ -1,9 +1,17 @@
 import {
+  THROTTLED_RUNS,
+  bytesPerSecond,
   cumulativeLayoutShift,
+  describeThrottledLcp,
   describeVitals,
+  evaluateThrottledLcp,
   evaluateVitals,
+  median,
   type LayoutShift,
 } from "./vitals-lab.ts";
+
+/** THROTTLED_RUNS loads, each with the same LCP. */
+const runs = (value: number) => Array.from({ length: THROTTLED_RUNS }, () => value);
 
 const shift = (startTime: number, value: number, hadRecentInput = false): LayoutShift => ({
   startTime,
@@ -39,5 +47,38 @@ test("the log line is stable", () => {
   );
   expect(describeVitals(evaluateVitals({ lcp: null, shifts: [] }))).toBe(
     "web-vitals-lab LCP=none (limit 2500ms) CLS=0.0000 (limit 0.1)",
+  );
+});
+
+test("planning#244 the median is the middle value, or the mean of the two middle values", () => {
+  expect(median([3, 1, 2])).toBe(2);
+  expect(median([4, 1, 3, 2])).toBe(2.5);
+  expect(() => median([])).toThrow("median of no values");
+  expect(bytesPerSecond(1638.4)).toBeCloseTo(209_715.2, 6);
+});
+
+test("planning#244 a throttled median at the limit passes; above it, a missing LCP or too few loads fail", () => {
+  expect(evaluateThrottledLcp(runs(2500)).problems).toEqual([]);
+  // One slow load does not decide it; the median does.
+  expect(evaluateThrottledLcp([...runs(1800).slice(1), 9000]).median).toBe(1800);
+  expect(evaluateThrottledLcp(runs(2500.6)).problems).toEqual([
+    "throttled LCP median 2501 ms exceeds 2500 ms",
+  ]);
+  expect(evaluateThrottledLcp([...runs(1800).slice(1), null]).problems).toEqual([
+    "throttled LCP: a load reported no largest-contentful-paint",
+  ]);
+  expect(evaluateThrottledLcp(runs(1800).slice(1)).problems).toEqual([
+    `throttled LCP: ${THROTTLED_RUNS - 1} of ${THROTTLED_RUNS} loads ran`,
+  ]);
+});
+
+test("planning#244 the throttled log line is stable", () => {
+  expect(
+    describeThrottledLcp(evaluateThrottledLcp([1700.4, 1650, 1690, 1600, 1720, 1660, 1640])),
+  ).toBe(
+    "web-vitals-lab slow-4g LCP median=1660ms (limit 2500ms) runs=[1700,1650,1690,1600,1720,1660,1640]",
+  );
+  expect(describeThrottledLcp(evaluateThrottledLcp([null]))).toBe(
+    "web-vitals-lab slow-4g LCP median=none (limit 2500ms) runs=[none]",
   );
 });

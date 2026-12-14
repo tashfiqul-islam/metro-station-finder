@@ -1,13 +1,19 @@
-import type { Page } from "@playwright/test";
+import { devices, type Page } from "@playwright/test";
 
 import { isRecord } from "../scripts/lib/guards";
 import {
+  SLOW_4G,
+  THROTTLED_RUNS,
+  bytesPerSecond,
+  describeThrottledLcp,
   describeVitals,
+  evaluateThrottledLcp,
   evaluateVitals,
   type LayoutShift,
   type VitalsMeasurement,
 } from "../scripts/smoke/vitals-lab";
 import { expect, test } from "./fixtures";
+import { startGzipProxy } from "./gzip-proxy";
 import { installMapsStub, workerMayControl } from "./maps-stub";
 
 /**
@@ -185,5 +191,61 @@ test.describe("lab web vitals (METRO-44 part C)", () => {
     const verdict = report(await measure(page));
     expect(verdict.cls).toBeGreaterThan(0.1);
     expect(verdict.problems.some((problem) => problem.startsWith("CLS "))).toBe(true);
+  });
+});
+
+/** Lighthouse's mobile Slow 4G profile through the Chrome DevTools Protocol, for the page's whole life. */
+async function throttle(page: Page): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Network.enable");
+  await cdp.send("Network.emulateNetworkConditions", {
+    offline: false,
+    latency: SLOW_4G.latencyMs,
+    downloadThroughput: bytesPerSecond(SLOW_4G.downloadKbps),
+    uploadThroughput: bytesPerSecond(SLOW_4G.uploadKbps),
+  });
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: SLOW_4G.cpuSlowdown });
+}
+
+/**
+ * planning#244 (ADR-0036): the Core Web Vitals target on the profile it is meant for. Each load is a cold first visit
+ * on a phone: a new context (empty cache, no service worker), the Pixel 7 viewport (412 px wide), Slow 4G network and
+ * CPU throttling, and the app served gzip-encoded as the edge serves it (`e2e/gzip-proxy.ts`). LCP is collected and
+ * settled exactly as above. The verdict is the median of THROTTLED_RUNS loads (`scripts/smoke/vitals-lab.ts`).
+ */
+test.describe("throttled LCP on Slow 4G (planning#244)", () => {
+  test("planning#244 / the median LCP of cold phone loads on Slow 4G is within 2500 ms", async ({
+    browser,
+    baseURL,
+  }) => {
+    // Seven loads of a few seconds each, one after another so they never share the CPU.
+    test.setTimeout(150_000);
+    if (baseURL === undefined) throw new Error("The lab project has no baseURL");
+    const proxy = await startGzipProxy(baseURL);
+    const samples: (number | null)[] = [];
+    try {
+      for (let run = 0; run < THROTTLED_RUNS; run += 1) {
+        const context = await browser.newContext({
+          ...devices["Pixel 7"],
+          baseURL: proxy.origin,
+          serviceWorkers: "block",
+        });
+        try {
+          const page = await context.newPage();
+          await throttle(page);
+          await load(page);
+          samples.push((await measure(page)).lcp);
+        } finally {
+          await context.close();
+        }
+      }
+    } finally {
+      await proxy.close();
+    }
+    const verdict = evaluateThrottledLcp(samples);
+    const line = describeThrottledLcp(verdict);
+    console.log(line);
+    test.info().annotations.push({ type: "web-vitals-lab", description: line });
+    expect(verdict.problems, line).toEqual([]);
   });
 });
