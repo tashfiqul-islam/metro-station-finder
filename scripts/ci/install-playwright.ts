@@ -158,10 +158,11 @@ export const APT_ARCHIVES = "apt-archives";
 
 /** The `.deb` files in a restored apt archive directory, sorted, as absolute paths apt reads as local files. */
 export function cachedDebs(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true })
+  const debs = readdirSync(dir, { withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name.endsWith(".deb"))
-    .map((entry) => join(dir, entry.name))
-    .toSorted();
+    .map((entry) => join(dir, entry.name));
+  debs.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return debs;
 }
 
 const MICROSOFT_HOST = "packages.microsoft.com";
