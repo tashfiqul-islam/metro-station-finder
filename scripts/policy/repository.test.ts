@@ -40,13 +40,12 @@ test("FND-H4 LICENSE holds the exact MIT text and the manifest declares MIT", as
   expect(isRecord(manifest) ? manifest["license"] : undefined).toBe("MIT");
 });
 
-test("FND-H5 CLAUDE.md is a git symlink to AGENTS.md", () => {
-  // Read from git objects, not the working tree: a checkout without symlink support turns the link
-  // into a text file, and the committed content is what every other checkout gets.
+test("FND-H5 CLAUDE.md is a regular file that imports AGENTS.md (planning#218)", () => {
+  // Read from git objects, not the working tree, so the committed content is what every checkout gets.
   const [entry = ""] = git("ls-files", "-s", "--", "CLAUDE.md").trim().split("\t");
   const [mode = "", object = ""] = entry.split(" ");
-  expect(mode).toBe("120000");
-  expect(git("cat-file", "blob", object)).toBe("AGENTS.md");
+  expect(mode).toBe("100644");
+  expect(git("cat-file", "blob", object)).toBe("@AGENTS.md\n");
 });
 
 test("FND-H1 the real repository Markdown has no broken relative link or anchor", async () => {
