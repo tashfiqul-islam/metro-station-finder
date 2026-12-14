@@ -14,6 +14,11 @@ async function writeBuild(outDir: string, entryBytes: number, extra?: string): P
   await writeFile(join(outDir, "assets", "shared.js"), "y".repeat(10));
   await writeFile(join(outDir, "assets", "index.css"), "z".repeat(5));
   await writeFile(join(outDir, "assets", "lazy.js"), "w".repeat(1000));
+  // The HTML preloads the lazy chunk, and the entry, which is counted once, as first-visit.
+  await writeFile(
+    join(outDir, "index.html"),
+    '<link rel="modulepreload" href="/assets/lazy.js"><link rel="modulepreload" href="/assets/index.js">',
+  );
   await writeFile(
     join(outDir, ".vite", "manifest.json"),
     JSON.stringify({
@@ -70,6 +75,7 @@ test("planning#207 measure sums every first-visit file: the entry, its static im
     await writeBuild(dir, 1000);
     expect(await measure(dir)).toEqual({
       firstVisit: 1000 + 10 + 5,
+      preload: 1000,
       keys: ["index.html", "_shared.js", "src/routes.tsx"],
     });
     const missing = await measure(join(dir, "missing")).catch((error: unknown) => error);

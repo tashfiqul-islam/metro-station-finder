@@ -5,7 +5,9 @@ import { gzipSync } from "node:zlib";
 import {
   FIRST_VISIT_CSS_BUDGET,
   FIRST_VISIT_JS_BUDGET,
+  FIRST_VISIT_PRELOAD_LIMIT,
   HEAD_SCRIPT_MISSING,
+  PRELOAD_MISSING,
   LAZY_MODEL,
   PER_SCREEN_LIMIT,
   MANIFEST_FAILURE,
@@ -439,10 +441,11 @@ describe("map layer bucket (planning#177)", () => {
   });
 });
 
-test("the limits are pinned: first-visit JS 250000 / 80000 and CSS 20000 / 6000 (unchanged), each screen 108900 / 36700 (planning#207), deferred shell 32000 / 14000, map layer 28400 / 10600, total lazy 196500 / 65200", () => {
+test("the limits are pinned: first-visit JS 250000 / 80000 and CSS 20000 / 6000 (unchanged), each screen 108900 / 36700 and the first-visit preload 6200 / 3000 (planning#207), deferred shell 32000 / 14000, map layer 28400 / 10600, total lazy 196500 / 65200", () => {
   expect(FIRST_VISIT_JS_BUDGET).toEqual({ raw: 250_000, gzip: 80_000 });
   expect(FIRST_VISIT_CSS_BUDGET).toEqual({ raw: 20_000, gzip: 6_000 });
   expect(PER_SCREEN_LIMIT).toEqual({ raw: 108_900, gzip: 36_700 });
+  expect(FIRST_VISIT_PRELOAD_LIMIT).toEqual({ raw: 6_200, gzip: 3_000 });
   expect(DEFERRED_SHELL_LIMIT).toEqual({ raw: 32_000, gzip: 14_000 });
   expect(MAP_LAYER_LIMIT).toEqual({ raw: 28_400, gzip: 10_600 });
   expect(TOTAL_LAZY_CEILING).toEqual({ raw: 196_500, gzip: 65_200 });
@@ -532,6 +535,7 @@ test("evaluateBundle marks each file with its class, prints every total and pass
     "  assets/index.css: 10 raw; 10 gzip; first-visit",
     "First-visit JS: 1500 bytes raw; 600 bytes gzip (budget 250000 / 80000)",
     "First-visit CSS: 30 bytes raw; 30 bytes gzip (budget 20000 / 6000)",
+    "First-visit preload: 0 bytes raw (limit 6200; 0.0 percent used); 0 bytes gzip (limit 3000; 0.0 percent used)",
     "Lazy screen nearby/Nearby: 2080 bytes raw (limit 108900; 1.9 percent used); 180 bytes gzip (limit 36700; 0.5 percent used)",
     "Deferred shell: 90 bytes raw (limit 32000; 0.3 percent used); 90 bytes gzip (limit 14000; 0.6 percent used)",
     "Map layer: 0 bytes raw (limit 28400; 0.0 percent used); 0 bytes gzip (limit 10600; 0.0 percent used)",
@@ -1358,11 +1362,14 @@ test("bundleMain reads the manifest from disk: exit 0 within budget, 1 over (out
     } finally {
       console.log = log;
     }
-    expect(lines.at(-6)).toMatch(
+    expect(lines.at(-7)).toMatch(
       /^First-visit JS: \d+ bytes raw; \d+ bytes gzip \(budget \d+ \/ \d+\)$/u,
     );
-    expect(lines.at(-5)).toMatch(
+    expect(lines.at(-6)).toMatch(
       /^First-visit CSS: \d+ bytes raw; \d+ bytes gzip \(budget \d+ \/ \d+\)$/u,
+    );
+    expect(lines.at(-5)).toMatch(
+      /^First-visit preload: \d+ bytes raw \(limit \d+; \d+\.\d percent used\); \d+ bytes gzip \(limit \d+; \d+\.\d percent used\)$/u,
     );
     expect(lines.at(-4)).toMatch(
       /^Lazy screen nearby\/Nearby: \d+ bytes raw \(limit \d+; \d+\.\d percent used\); \d+ bytes gzip \(limit \d+; \d+\.\d percent used\)$/u,
@@ -1787,5 +1794,76 @@ describe("the route table (planning#207)", () => {
     });
     const files = [asset("assets/index.js", 100, 50), asset("assets/routes.js", 10, 10)];
     expect(evaluateBundle(files, lonely).problems).toEqual([unclassified(TABLE)]);
+  });
+});
+
+/** The first-visit preload build's files, with the route table chunk at `routes`. */
+const preloadFiles = (routes: Size) => [
+  asset("assets/index.js", 100, 50),
+  asset("assets/routes.js", routes.raw, routes.gzip),
+  asset("assets/icon.js", 200, 100),
+  asset("assets/nearby.js", 1000, 500),
+];
+
+describe("the first-visit preload (planning#207)", () => {
+  /** The route table build, with an index.html that preloads the table and its icon chunk. */
+  const html =
+    '<script type="module" src="/assets/index.js"></script><link rel="modulepreload" crossorigin href="/assets/routes.js"><link rel="modulepreload" crossorigin href="/assets/icon.js">';
+  const tabled = manifest({
+    "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [TABLE_KEY] },
+    [TABLE_KEY]: {
+      file: "assets/routes.js",
+      isDynamicEntry: true,
+      imports: ["_icon.js"],
+      dynamicImports: [SCREEN],
+    },
+    "_icon.js": { file: "assets/icon.js" },
+    [SCREEN]: { file: "assets/nearby.js", isDynamicEntry: true },
+  });
+  const OVER = `First-visit preload limit exceeded: ${FIRST_VISIT_PRELOAD_LIMIT.raw} raw / ${FIRST_VISIT_PRELOAD_LIMIT.gzip} gzip bytes`;
+
+  test("the files index.html preloads count in their own bucket, not in the first-visit JS", () => {
+    const report = evaluateBundle(preloadFiles({ raw: 3000, gzip: 1000 }), tabled, html);
+    expect(report.problems).toEqual([]);
+    expect(report.lines).toContain(
+      "First-visit preload: 3200 bytes raw (limit 6200; 51.6 percent used); 1100 bytes gzip (limit 3000; 36.7 percent used)",
+    );
+    expect(lineOf(report.lines, "First-visit JS")).toContain("100 bytes raw");
+    // Without the preload links nothing is in the bucket.
+    expect(
+      lineOf(
+        evaluateBundle(preloadFiles({ raw: 3000, gzip: 1000 }), tabled).lines,
+        "First-visit preload",
+      ),
+    ).toContain("0 bytes raw");
+  });
+
+  test("at its limit the preload passes; one byte over, raw or gzip, fails that bucket alone", () => {
+    const at = {
+      raw: FIRST_VISIT_PRELOAD_LIMIT.raw - 200,
+      gzip: FIRST_VISIT_PRELOAD_LIMIT.gzip - 100,
+    };
+    expect(evaluateBundle(preloadFiles(at), tabled, html).problems).toEqual([]);
+    expect(evaluateBundle(preloadFiles({ ...at, raw: at.raw + 1 }), tabled, html).problems).toEqual(
+      [OVER],
+    );
+    expect(
+      evaluateBundle(preloadFiles({ ...at, gzip: at.gzip + 1 }), tabled, html).problems,
+    ).toEqual([OVER]);
+  });
+
+  test("a preloaded file the build lacks fails closed; a preload of a first-visit file is not counted twice", () => {
+    const missing = `${html}<link rel="modulepreload" href="/assets/gone.js">`;
+    expect(evaluateBundle(preloadFiles({ raw: 10, gzip: 10 }), tabled, missing)).toEqual({
+      lines: [],
+      problems: [PRELOAD_MISSING],
+    });
+    const entry = `${html}<link rel="modulepreload" href="/assets/index.js">`;
+    expect(
+      lineOf(
+        evaluateBundle(preloadFiles({ raw: 10, gzip: 10 }), tabled, entry).lines,
+        "First-visit preload",
+      ),
+    ).toContain("210 bytes raw");
   });
 });

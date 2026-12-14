@@ -145,6 +145,8 @@ export function stylesheetProblems(
   const entry = firstVisitFiles(manifest);
   if (entry === null) throw new Error("The manifest has no index.html entry");
   const entryCss = [...entry].filter((file) => file.endsWith(".css")).map((file) => `/${file}`);
+  // The app's entry has its own stylesheet; without one, the HTML and entry rules below would pass vacuously.
+  if (entryCss.length === 0) problems.push("The entry has no stylesheet");
   const html = [...styling.htmlLinked].toSorted();
   if (JSON.stringify(html) !== JSON.stringify(entryCss.toSorted()))
     problems.push(

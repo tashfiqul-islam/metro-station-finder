@@ -16,6 +16,19 @@ export const FIRST_VISIT_JS_BUDGET = { raw: 250_000, gzip: 80_000 } as const;
 export const FIRST_VISIT_CSS_BUDGET = { raw: 20_000, gzip: 6_000 } as const;
 
 /**
+ * The first-visit preload (planning#207): the files `index.html` links as `<link rel="modulepreload">` beyond the
+ * first-visit set, today the route table chunk and its static imports. They download on every first visit, beside the
+ * entry, so they have a bucket of their own instead of hiding among the lazy files; they are not folded into the
+ * first-visit JS limit. Measured 4,712 raw / 2,259 gzip on the planning#207 branch (`routes-*.js` and `station-*.js`);
+ * the limit is that plus 30 percent, rounded up to the next hundred. Each new route grows it (about 150 to 500 raw
+ * bytes: its entry in the table and its screen's preload list).
+ */
+export const FIRST_VISIT_PRELOAD_LIMIT = { raw: 6_200, gzip: 3_000 } as const;
+
+/** One fixed message when `index.html` preloads a file the build lacks. */
+export const PRELOAD_MISSING = "index.html preloads a file that is not in the build";
+
+/**
  * One limit for every lazy screen (planning#207, ADR-0020 amendment). A screen is a chunk the route table
  * (`src/routes.tsx`) lists in its `dynamicImports`: exactly the screens its loaders import. Each screen counts its
  * chunk, its CSS and its full static `imports` closure, chunks it shares with other roots included (ADR-0029), plus
@@ -241,6 +254,19 @@ export function firstVisitFiles(manifest: Manifest): ReadonlySet<string> | null 
   return files;
 }
 
+/**
+ * The files `index.html` links as `<link rel="modulepreload">`, by path relative to the build root. The route table
+ * preload (planning#207, `scripts/build/route-table-preload.ts`) puts its chunks there; Vite's own links for the
+ * entry's static imports are there too when it writes them.
+ */
+export function htmlPreloads(indexHtml: string | null): string[] {
+  const links = indexHtml?.match(/<link\b[^>]*>/gu) ?? [];
+  return links
+    .filter((link) => /\brel="modulepreload"/u.test(link))
+    .map((link) => /\bhref="\/([^"]+)"/u.exec(link)?.[1] ?? "")
+    .filter((file) => file !== "");
+}
+
 export interface BudgetReport {
   readonly lines: string[];
   readonly problems: string[];
@@ -357,6 +383,9 @@ export function evaluateBundle(
   const files = chunks === null ? null : new Set([...chunks, ...heads]);
   if (manifest === null || files === null || [...files].some((file) => !onDisk.has(file)))
     return { lines: [], problems: [MANIFEST_FAILURE] };
+  const preloaded = new Set(htmlPreloads(indexHtml).filter((file) => !files.has(file)));
+  if ([...preloaded].some((file) => !onDisk.has(file)))
+    return { lines: [], problems: [PRELOAD_MISSING] };
   // Every emitted file must be known to the manifest, as a chunk `file` or in a `css` list.
   const listed = new Set<string>([...heads, ...workers]);
   for (const chunk of manifest.values()) {
@@ -399,6 +428,12 @@ export function evaluateBundle(
   if (css.raw > FIRST_VISIT_CSS_BUDGET.raw || css.gzip > FIRST_VISIT_CSS_BUDGET.gzip)
     problems.push(
       `Bundle budget exceeded for the first visit CSS: ${FIRST_VISIT_CSS_BUDGET.raw} raw / ${FIRST_VISIT_CSS_BUDGET.gzip} gzip bytes`,
+    );
+  const preload = total(assets.filter((asset) => preloaded.has(asset.path)));
+  lines.push(bucketLine("First-visit preload", "limit", preload, FIRST_VISIT_PRELOAD_LIMIT));
+  if (preload.raw > FIRST_VISIT_PRELOAD_LIMIT.raw || preload.gzip > FIRST_VISIT_PRELOAD_LIMIT.gzip)
+    problems.push(
+      `First-visit preload limit exceeded: ${FIRST_VISIT_PRELOAD_LIMIT.raw} raw / ${FIRST_VISIT_PRELOAD_LIMIT.gzip} gzip bytes`,
     );
   const usedBy = (name: string) =>
     total(sorted.filter((asset) => buckets.get(asset.path)?.has(name) === true));

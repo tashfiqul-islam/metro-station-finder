@@ -2,13 +2,15 @@ import { mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { firstVisitFiles, parseManifest } from "./bundle-budget.ts";
+import { firstVisitFiles, htmlPreloads, parseManifest } from "./bundle-budget.ts";
 
 /**
- * planning#207 AC2: a route added to the app's route table costs the first visit under 100 raw bytes. `bun run
+ * planning#207 AC2: a route added to the app's route table costs the first-visit files under 100 raw bytes. `bun run
  * route-cost` builds the web client twice from the real Vite config, once as it is and once with a fixture route
  * (a tab with a typed query and its own lazy screen) written into `src/routes.tsx` by a build plugin, and compares
- * every first-visit file (the entry, its static imports and their CSS, from the Vite manifest). The Cloudflare and
+ * every first-visit file (the entry, its static imports and their CSS, from the Vite manifest). It also prints what
+ * the route adds to the first-visit preload (the route table chunk and its imports the HTML preloads): that grows
+ * with each route and is bounded by its own bucket in `bundle-budget.ts`, not by this limit. The Cloudflare and
  * service-worker plugins are left out of both builds: they do not touch the client chunks, and the builds then write
  * only to their own temporary folder. The two builds share one config, so the app's own `bun run build` output is
  * not reused.
@@ -61,6 +63,8 @@ export default {
 export interface Built {
   /** Raw bytes of every first-visit file. */
   readonly firstVisit: number;
+  /** Raw bytes of the other files the HTML preloads. */
+  readonly preload: number;
   /** The manifest keys, to prove which build is which. */
   readonly keys: readonly string[];
 }
@@ -70,12 +74,20 @@ export async function measure(outDir: string): Promise<Built> {
   const manifest = parseManifest(
     await readFile(join(outDir, ".vite", "manifest.json"), "utf8").catch(() => null),
   );
-  const files = manifest === null ? null : firstVisitFiles(manifest);
-  if (manifest === null || files === null) throw new Error(`No first-visit set in ${outDir}`);
-  const sizes = await Promise.all(
-    [...files].map(async (file) => (await stat(join(outDir, file))).size),
-  );
-  return { firstVisit: sizes.reduce((sum, size) => sum + size, 0), keys: [...manifest.keys()] };
+  const first = manifest === null ? null : firstVisitFiles(manifest);
+  if (manifest === null || first === null) throw new Error(`No first-visit set in ${outDir}`);
+  // The files the HTML preloads download on the first visit too (planning#207): the route table and its imports.
+  const html = await readFile(join(outDir, "index.html"), "utf8").catch(() => null);
+  const preloaded = htmlPreloads(html).filter((file) => !first.has(file));
+  const bytes = async (files: Iterable<string>) =>
+    (
+      await Promise.all([...files].map(async (file) => (await stat(join(outDir, file))).size))
+    ).reduce((sum, size) => sum + size, 0);
+  return {
+    firstVisit: await bytes(first),
+    preload: await bytes(preloaded),
+    keys: [...manifest.keys()],
+  };
 }
 
 /** Builds the client into `outDir`, with the fixture route or without it. */
@@ -98,6 +110,9 @@ export async function routeCostMain(build: Builder): Promise<number> {
     const growth = after.firstVisit - before.firstVisit;
     console.log(
       `First visit: ${before.firstVisit} raw bytes as is, ${after.firstVisit} with a fixture route (${growth} bytes; limit under ${MAX_GROWTH})`,
+    );
+    console.log(
+      `First-visit preload: ${before.preload} raw bytes as is, ${after.preload} with a fixture route (${after.preload - before.preload} bytes; bounded by its own bucket)`,
     );
     if (growth < MAX_GROWTH) return 0;
     console.error(

@@ -62,8 +62,11 @@ export function startRouteTable(): void {
 }
 
 /** Drawn only when the route table chunk could not be fetched: the fixed failure region of a lazy feature (ADR-0020). */
-const TableFailed = lazyFeature<Readonly<Record<string, never>>>(async () =>
-  Promise.reject(new Error("route table")),
+const TableFailed = lazyFeature<Readonly<Record<string, never>>>(
+  async () => Promise.reject(new Error("route table")),
+  undefined,
+  // Silent while its rejection settles: the failure region is the one thing announced.
+  <Pending quiet />,
 );
 
 /**
