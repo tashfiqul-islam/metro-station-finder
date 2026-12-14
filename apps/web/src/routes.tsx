@@ -7,6 +7,7 @@ import { settings } from "./icons/shapes/settings";
 import { ticket } from "./icons/shapes/ticket";
 import type { FeatureLoader } from "./lazy-feature";
 import { looksLikePosition } from "./privacy";
+import type { RouteProps } from "./route-screens";
 
 /** Reads one query value: the typed value, or null when the text is not one. */
 type Param<T> = (raw: string) => T | null;
@@ -28,11 +29,6 @@ export const stationParam: Param<StationId> = (raw) => (isKnownStationId(raw) ? 
 export interface ScreenProps<V extends object = Readonly<Record<string, never>>> {
   /** The route's typed query values; none when the URL had none or was refused. */
   readonly params: V;
-}
-
-/** What `AppRoutes` hands a route's loaded component: the route's own query string. */
-export interface RouteProps {
-  readonly search: string;
 }
 
 /**
@@ -148,3 +144,5 @@ export const routes: RouteTable = [
 
 // The entry matches paths before this lazy module has loaded (planning#207), so the matcher lives with navigation.
 export { matchRoute } from "./navigation";
+// How AppRoutes draws a screen loads with the table, not with the entry (planning#207).
+export { Kept, toEntry } from "./route-screens";
