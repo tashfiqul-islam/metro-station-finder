@@ -381,6 +381,21 @@ test("planning#234 an over-limit request is refused before the body is read and 
   expect(keys).toEqual(["/api/vitals", "/api/vitals"]);
 });
 
+test("planning#234 a missing binding fails visibly: 500 internal_error, never an unlimited 204", async () => {
+  const lines: LogLine[] = [];
+  const response = await createApp((line) => lines.push(line)).request(
+    "/api/vitals",
+    {
+      method: "POST",
+      body: JSON.stringify(vital),
+      headers: { "content-type": "application/json" },
+    },
+    {},
+  );
+  expect(await rejected(response)).toEqual({ status: 500, code: "internal_error" });
+  expect(lines.map((line) => line.event)).toEqual(["error", "request"]);
+});
+
 test("planning#234 the real binding from wrangler.jsonc is wired: a beacon through the Worker entry is accepted", async () => {
   const response = await exports.default.fetch("https://metro.test/api/vitals", {
     method: "POST",

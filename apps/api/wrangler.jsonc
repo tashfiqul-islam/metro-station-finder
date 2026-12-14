@@ -20,7 +20,7 @@
     {
       "name": "VITALS_RATE_LIMITER",
       "namespace_id": "2341",
-      "simple": { "limit": 100, "period": 60 },
+      "simple": { "limit": 300, "period": 60 },
     },
   ],
   // `directory` is supplied by @cloudflare/vite-plugin (the client build output).
@@ -48,7 +48,7 @@
         {
           "name": "VITALS_RATE_LIMITER",
           "namespace_id": "2342",
-          "simple": { "limit": 100, "period": 60 },
+          "simple": { "limit": 300, "period": 60 },
         },
       ],
     },
