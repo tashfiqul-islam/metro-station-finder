@@ -128,7 +128,7 @@ test("planning#190 AC8 under reduced motion the swap icon does not animate", asy
   expect(await mediaMatches(page, "(prefers-reduced-motion: reduce)")).toBe(true);
   await swap(page).click();
   await expect(swap(page)).toHaveAttribute("data-flipped", "");
-  // base.css cuts every transition to 0.01 ms under reduced motion.
+  // base.css turns every transition off under reduced motion.
   const turn = await swap(page).evaluate((node) =>
     Number.parseFloat(getComputedStyle(node).transitionDuration),
   );
@@ -369,6 +369,29 @@ test("planning#191 AC7 under reduced motion the fill and the handles do not anim
       .evaluate((node) => Number.parseFloat(getComputedStyle(node).transitionDuration));
     expect(duration).toBeLessThan(0.001);
   }
+});
+
+test("planning#191 AC7 under reduced motion a handle move starts no transition anywhere on the page", async ({
+  page,
+}) => {
+  await emulateMedia(page, { reducedMotion: "reduce" });
+  await open(page, TRIP);
+  await slider(page, "From").focus();
+  // In one turn: the key press, React's commit (a microtask), then the transitions the change started. No rendering
+  // update can run in between, so even a 0.01 ms transition is still there to be seen.
+  const started = await slider(page, "From").evaluate(async (handle) => {
+    handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    for (let turn = 0; turn < 50 && handle.getAttribute("aria-valuenow") !== "6"; turn += 1)
+      await Promise.resolve();
+    return {
+      moved: handle.getAttribute("aria-valuenow"),
+      transitions: document
+        .getAnimations()
+        .filter((animation) => animation instanceof CSSTransition)
+        .map((animation) => animation.transitionProperty),
+    };
+  });
+  expect(started).toEqual({ moved: "6", transitions: [] });
 });
 
 test("planning#191 AC7 under forced colours the handles differ by shape and the bands stay apart", async ({

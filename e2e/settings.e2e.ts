@@ -192,7 +192,7 @@ test("planning#193 AC7 reduced motion: choosing a theme or a pace in Settings st
   await choose(page, "Walking pace", "Slower");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page.locator("html")).not.toHaveClass(/(^|\s)vt-theme(\s|$)/u);
-  // The theme change restarts colour transitions, but base.css cuts every one to 0.01 ms: none is visible motion.
+  // Under reduced motion base.css turns transitions off and cuts animations to 0.01 ms: none is visible motion.
   const longest = await page.evaluate(() =>
     Math.max(
       0,

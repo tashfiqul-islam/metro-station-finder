@@ -294,7 +294,7 @@ test.describe("line map", () => {
       const style = getComputedStyle(node);
       return { transition: style.transitionDuration, animation: style.animationName };
     });
-    // base.css clamps every transition under reduced motion to 0.00001s; the map has none of its own.
+    // base.css turns every transition off under reduced motion; the map has none of its own.
     expect(Number.parseFloat(motion.transition)).toBeLessThanOrEqual(0.001);
     expect(motion.animation).toBe("none");
   });
