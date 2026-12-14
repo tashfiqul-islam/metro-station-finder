@@ -142,6 +142,33 @@ async function dragMap(page: Page): Promise<void> {
   await page.mouse.up();
 }
 
+/**
+ * Every request the page starts for Google: the Maps adapter chunk (`maps-*.js`, the first step of any load) and the
+ * Maps script, in the order the page starts them.
+ */
+function watchMapsLoads(page: Page): string[] {
+  const seen: string[] = [];
+  page.on("request", (request) => {
+    const url = request.url();
+    if (/\/assets\/maps-[\w-]+\.js$/u.test(url) || url.startsWith("https://maps.googleapis.com/"))
+      seen.push(url);
+  });
+  return seen;
+}
+
+/**
+ * A known later event: the page fetches a same-origin file now and the test waits for that request. Every request
+ * the page had already started (a load an earlier interaction began asks for the adapter chunk in the same task)
+ * is recorded before it, so a check made after this sees it.
+ */
+async function afterEarlierRequests(page: Page): Promise<void> {
+  const probe = page.waitForRequest(/\/robots\.txt$/u);
+  await page.evaluate(() => {
+    void fetch("/robots.txt");
+  });
+  await probe;
+}
+
 test("planning#197 AC2 dragging the schematic on Nearby loads the base map", async ({ page }) => {
   const stub = await open(page);
   await dragMap(page);
@@ -271,14 +298,23 @@ test("planning#197 AC7 offline, nothing loads until an interaction, and going on
   page,
   context,
 }) => {
+  const loads = watchMapsLoads(page);
   const stub = await open(page);
   await context.setOffline(true);
   // Offline, an interaction asks nothing (no adapter chunk, no script).
   await dragMap(page);
   await expectSchematic(page);
+  // The page's own "online" handlers have run once a listener added after them has: then the network comes back.
+  const online = page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        window.addEventListener("online", () => resolve(), { once: true }),
+      ),
+  );
   await context.setOffline(false);
-  // Waited for, not timed: the page's network goes idle, so a load the online event had started would be recorded.
-  await page.waitForLoadState("networkidle");
+  await online;
+  await afterEarlierRequests(page);
+  expect(loads).toEqual([]);
   expect((await stub.calls()).scriptUrls).toEqual([]);
   expect(stub.blocked).toEqual([]);
   await expectSchematic(page);
@@ -290,6 +326,7 @@ test("planning#197 AC7 offline, nothing loads until an interaction, and going on
 test("planning#197 AC1 a direct visit to /fare and the Fare screen's own actions ask Google nothing; Nearby still loads the map", async ({
   page,
 }) => {
+  const loads = watchMapsLoads(page);
   const stub = await open(page, {}, "/fare?from=mirpur-11&to=shahbagh");
   await expect(page.getByRole("heading", { level: 1, name: "Route and fare" })).toBeVisible();
   // The Fare screen's own actions: swap, pick a station.
@@ -308,7 +345,10 @@ test("planning#197 AC1 a direct visit to /fare and the Fare screen's own actions
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("+");
   await page.getByRole("button", { name: "Show whole line" }).click();
-  await page.waitForLoadState("networkidle");
+  // The screen's own content shows the last action landed; a request any of them started is recorded by now.
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await afterEarlierRequests(page);
+  expect(loads).toEqual([]);
   expect((await stub.calls()).scriptUrls).toEqual([]);
   expect(stub.blocked).toEqual([]);
   await expectSchematic(page);
@@ -326,6 +366,7 @@ test("planning#197 AC1 a direct visit to /fare and the Fare screen's own actions
 test("planning#197 AC1 a direct visit to Station detail and its own actions ask Google nothing; Nearby still loads the map", async ({
   page,
 }) => {
+  const loads = watchMapsLoads(page);
   const stub = await open(page, {}, "/station?station=farmgate");
   await expect(
     page.getByRole("heading", { level: 1, name: "Farmgate", exact: true }),
@@ -342,7 +383,10 @@ test("planning#197 AC1 a direct visit to Station detail and its own actions ask 
   await mapSvg(page).focus();
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("-");
-  await page.waitForLoadState("networkidle");
+  // The screen's own content shows the last action landed; a request any of them started is recorded by now.
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await afterEarlierRequests(page);
+  expect(loads).toEqual([]);
   expect((await stub.calls()).scriptUrls).toEqual([]);
   expect(stub.blocked).toEqual([]);
   await expectSchematic(page);

@@ -356,3 +356,24 @@ test("planning#197 under StrictMode exactly one Map is made, and the marks go in
   expect(map().classList.contains("map--overlay")).toBe(true);
   expect(pane.querySelectorAll(".map__pin")).toHaveLength(16);
 });
+
+/** How many station names are drawn. */
+const labels = (): number => document.querySelectorAll(".map__label, .map__pill-text").length;
+
+test("planning#197 a Google draw is committed at once: the marks never lag a zoom by a frame", () => {
+  // Far apart, so every label fits once the zoom shows them all.
+  let zoom = 12;
+  const handle = { ...fakeHandle(100_000), zoom: () => zoom };
+  overBase(handle);
+  const before = labels();
+  zoom = 14;
+  // Outside act, as Google calls draw(): the DOM is updated before the call returns.
+  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", false);
+  try {
+    handle.draw();
+    expect(labels()).toBe(16);
+    expect(before).toBeLessThan(16);
+  } finally {
+    Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+  }
+});

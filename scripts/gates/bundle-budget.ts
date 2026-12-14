@@ -45,7 +45,7 @@ export const LAZY_SCREEN_LIMITS: ReadonlyMap<string, ScreenLimit> = new Map([
  * The deferred shell (ADR-0029): shell parts loaded after first paint, counted as the union of the static
  * closures of the deferred shell roots below. Measured 20,061 raw / 8,979 gzip at 287f3a8, plus the rev-10 section
  * nav measured lazy on a trial build (4,815 / 1,642): 24,876 / 10,621. 32,000 / 14,000 left 29 percent raw
- * and 32 percent gzip. planning#197 adds the Google base map to the Maps adapter chunk (`maps-*.js`, 5,241 / 2,545 to
+ * and 32 percent gzip. planning#197 adds the Google base map to the Maps adapter chunk (`maps-*.js`, 5,241 / 2,548 to
  * 9,143 / 4,003; no other shell chunk grows): measured 31,270 / 13,616 on abc92d3 and 35,172 / 15,062 with it, so
  * the limit rises by that need only (3,902 / 1,446, rounded up to the next hundred), to 36,000 / 15,500 (ADR-0020
  * amendment 2026-12-14).

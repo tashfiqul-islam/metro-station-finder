@@ -1,7 +1,7 @@
 import type { Coordinate, StationId } from "@metro/core";
 import { useEffect, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 
 import type { BaseMap } from "../../adapters/maps/context";
 import { Icon } from "../../icons/Icon";
@@ -48,20 +48,22 @@ interface Frame {
   readonly zoom: number;
 }
 
-/** Re-reads the pane, projection and zoom on each Google draw, so the marks follow the camera. */
+/**
+ * Re-reads the pane, projection and zoom on each Google draw, so the marks follow the camera. A draw is committed at
+ * once (`flushSync`), inside Google's own `draw()`, so the marks never lag a zoom or a fit by a frame.
+ */
 function useFrame(base: BaseMap | null): Frame | null {
   const [frame, setFrame] = useState<Frame | null>(null);
   useEffect(() => {
     if (base === null) return () => {};
-    const redraw = (): void => {
-      setFrame({
-        pane: base.pane(),
-        place: (coordinate) => base.place(coordinate),
-        zoom: base.zoom() ?? 0,
-      });
-    };
+    const read = (): Frame => ({
+      pane: base.pane(),
+      place: (coordinate) => base.place(coordinate),
+      zoom: base.zoom() ?? 0,
+    });
+    const redraw = (): void => setFrame(read());
     redraw();
-    return base.subscribe(redraw);
+    return base.subscribe(() => flushSync(redraw));
   }, [base]);
   return base === null ? null : frame;
 }
