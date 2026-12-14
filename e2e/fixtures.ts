@@ -54,8 +54,11 @@ export const AXE_TAGS = [
 
 declare global {
   interface Window {
-    /** When `animationsSettled` first saw each animation that kept the page from settling (planning#235). */
-    e2eSettleSeen?: WeakMap<Animation, number>;
+    /**
+     * For the running `animationsSettled` call (its mark name): when it first saw each animation that kept the page
+     * from settling (planning#235). Cleared once settled; a later call starts afresh.
+     */
+    e2eSettleSeen?: { call: string; seen: WeakMap<Animation, number> } | undefined;
   }
 }
 
@@ -74,9 +77,11 @@ let settleCalls = 0;
  * delivering), so an animation created after the first look is covered; the wait is bounded and never hangs.
  *
  * Diagnostics (METRO-183): every poll leaves a `performance.mark` under a per-call name (cleared once settled or
- * reported). On Playwright's timeout the error keeps the original timeout message first, then a JSON report of how
- * often the poll ran and its longest gap (polls that stop mean the page stopped running its timers, not that an
- * animation is stuck) and every animation still running; the original error is its `cause`. The report is read with
+ * reported) whose detail names the animations that blocked that poll. On Playwright's timeout the error keeps the
+ * original timeout message first, then a JSON report of how often the poll ran and its longest gap (polls that stop
+ * mean the page stopped running its timers, not that an animation is stuck), every animation that blocked a poll and
+ * those that blocked the last one (planning#235: one can end between the last poll and the report), and every
+ * animation still running; the original error is its `cause`. The report is read with
  * its own 2 s bound. Any other error (a closed page, a destroyed context) is rethrown unchanged.
  */
 export async function animationsSettled(page: Page): Promise<void> {
@@ -85,9 +90,10 @@ export async function animationsSettled(page: Page): Promise<void> {
   try {
     await page.waitForFunction(
       (name) => {
-        performance.mark(name);
         const now = performance.now();
-        const seen = (window.e2eSettleSeen ??= new WeakMap());
+        if (window.e2eSettleSeen?.call !== name)
+          window.e2eSettleSeen = { call: name, seen: new WeakMap() };
+        const { seen } = window.e2eSettleSeen;
         const blocking = document.getAnimations().filter((animation) => {
           const timing = animation.effect?.getComputedTiming();
           if (
@@ -98,7 +104,8 @@ export async function animationsSettled(page: Page): Promise<void> {
           const first = seen.get(animation) ?? now;
           seen.set(animation, first);
           // planning#235: its whole duration has passed since this wait first saw it, but no rendering update
-          // advanced it. Finish it, so the page shows the end state that update would have shown.
+          // advanced it. Finish it, so the page shows the end state that update would have shown. A rate of 0 or
+          // below never reaches the end, so it is only waited for.
           if (
             animation.playbackRate > 0 &&
             now - first >= Number(timing?.endTime ?? 0) / animation.playbackRate
@@ -106,8 +113,22 @@ export async function animationsSettled(page: Page): Promise<void> {
             animation.finish();
           return animation.playState === "running" || animation.pending;
         });
+        // Each poll's mark names what blocked it, so a timeout report shows it even if it ended since (planning#235).
+        performance.mark(name, {
+          startTime: now,
+          detail: blocking.map((animation) =>
+            animation instanceof CSSAnimation
+              ? animation.animationName
+              : animation instanceof CSSTransition
+                ? animation.transitionProperty
+                : `${animation.constructor.name}#${animation.id}`,
+          ),
+        });
         const settled = blocking.length === 0;
-        if (settled) performance.clearMarks(name);
+        if (settled) {
+          performance.clearMarks(name);
+          window.e2eSettleSeen = undefined;
+        }
         return settled;
       },
       mark,
@@ -125,7 +146,13 @@ export async function animationsSettled(page: Page): Promise<void> {
 /** What the page shows when `animationsSettled` times out; a page that does not answer within 2 s is reported as such. */
 async function unsettledReport(page: Page, mark: string): Promise<string> {
   const report = page.evaluate((name) => {
-    const polls = performance.getEntriesByName(name, "mark").map((entry) => entry.startTime);
+    const marks = performance.getEntriesByName(name, "mark");
+    const polls = marks.map((entry) => entry.startTime);
+    const blockers = marks.map((entry) =>
+      entry instanceof PerformanceMark && Array.isArray(entry.detail)
+        ? entry.detail.filter((item): item is string => typeof item === "string")
+        : [],
+    );
     performance.clearMarks(name);
     let longestGap = 0;
     let longestGapAt = 0;
@@ -168,6 +195,8 @@ async function unsettledReport(page: Page, mark: string): Promise<string> {
       longestPollGapAtMs: Math.round(longestGapAt),
       sinceFirstPollMs: Math.round(performance.now() - (polls[0] ?? performance.now())),
       visibility: document.visibilityState,
+      blockedBy: [...new Set(blockers.flat())],
+      lastPollBlockedBy: blockers.at(-1) ?? [],
       unsettled,
     });
   }, mark);

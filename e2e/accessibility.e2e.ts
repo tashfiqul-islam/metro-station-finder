@@ -111,6 +111,8 @@ test.describe("animations settle before axe (METRO-125)", () => {
       expect(report).toMatchObject({
         polls: expect.any(Number),
         unsettled: [{ kind: "Animation", name: "slow", playState: "running" }],
+        blockedBy: ["Animation#slow"],
+        lastPollBlockedBy: ["Animation#slow"],
       });
       expect(report).toHaveProperty("unsettled.length", 1);
       const polls =
