@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
+import { allowConsoleError } from "../../../test-support/console-guard";
 import { COLD_GRAPH_MS, preloadLazy } from "../../../test-support/lazy";
 import { lazyCopy } from "../../lazy-feature";
 import { AppShell } from "../AppShell";
@@ -28,7 +29,8 @@ afterAll(() => {
 });
 
 test("planning#195 a palette chunk that cannot load shows the fixed lazy failure, never the error's message", async () => {
-  vi.spyOn(console, "error").mockImplementation(vi.fn());
+  // React reports the rejected lazy import that the boundary caught; Vitest names a throwing mock factory this way.
+  allowConsoleError("error when mocking a module");
   render(
     <AppShell actions={<PaletteLauncher tabs={[]} platform="Win32" />}>
       <h1>Screen</h1>
