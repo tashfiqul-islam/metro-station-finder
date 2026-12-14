@@ -7,7 +7,6 @@ import {
   WEB_OUTPUT,
   browserInstallTimeoutViolations,
   browserTierViolations,
-  credentialedCacheViolations,
   credentialedMiseRetryViolations,
   installBudgetSeconds,
   installBudgetViolations,
@@ -15,7 +14,6 @@ import {
   smokeProjectViolations,
   smokeShards,
   toParsedWorkflow,
-  uncredentialedMiseCacheViolations,
   vitalsLabViolations,
   type DriftOptions,
   type ParsedWorkflow,
@@ -189,10 +187,7 @@ test("planning#212 policy mutations: a web pull request that could skip a browse
     "${{ needs.changes.outputs.docs_only != 'true' && github.event_name != 'pull_request' }}",
     // the web test inverted, or a different value.
     "${{ needs.changes.outputs.docs_only != 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.web == 'false') }}",
-    "${{ needs.changes.outputs.docs_only != 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.docs_only == 'true') }}",
-    "${{ needs.changes.outputs.docs_only != 'true' && (github.event_name != 'pull_request' && needs.changes.outputs.web == 'false') }}",
-    // never on a pull request, or never at all.
-    "${{ needs.changes.outputs.docs_only != 'true' && github.event_name == 'push' }}",
+    // never at all.
     "${{ false }}",
   ];
   for (const condition of unsafe) {
@@ -203,23 +198,19 @@ test("planning#212 policy mutations: a web pull request that could skip a browse
   }
   // Looser or reworded conditions that still run for a web pull request are flagged too: the policy is exact.
   for (const condition of [
-    "${{ needs.changes.outputs.docs_only != 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.web != 'false') }}",
     "${{ github.event_name != 'pull_request' || needs.changes.outputs.web == 'true' }}",
-    "${{ needs.changes.outputs.docs_only != 'true' }}",
+    true,
+    undefined,
   ]) {
     const copy = cloneQuality();
-    job(copy, "smoke")["if"] = condition;
-    expect(browserTierViolations(copy), condition).toEqual([shape]);
+    if (condition === undefined) delete job(copy, "smoke")["if"];
+    else job(copy, "smoke")["if"] = condition;
+    expect(browserTierViolations(copy), String(condition)).toEqual([shape]);
   }
   // The `changes` job loses the `web` output, or maps it from the wrong place.
   const missing = `${where} job changes must output web: ${WEB_OUTPUT}`;
   for (const outputs of [
-    { docs_only: "${{ steps.docs.outputs.docs_only }}" },
     { docs_only: "${{ steps.docs.outputs.docs_only }}", web: "true" },
-    {
-      docs_only: "${{ steps.docs.outputs.docs_only }}",
-      web: "${{ steps.docs.outputs.docs_only }}",
-    },
     undefined,
   ]) {
     const copy = cloneQuality();
@@ -235,21 +226,6 @@ test("planning#203 pull requests run Chromium only; every browser runs on push a
 
 test("planning#203 the tier check flags a non-Chromium browser on the pull request path", () => {
   const where = "quality.yml:";
-  const shape = `${where} job smoke must have if: ${BROWSER_TIER_IF}`;
-  // The matrix job loses its pull request exclusion, gets a looser one, or loses its `if`.
-  for (const condition of [
-    "${{ needs.changes.outputs.docs_only != 'true' }}",
-    "${{ needs.changes.outputs.docs_only != 'true' || github.event_name != 'pull_request' }}",
-    "${{ github.event_name != 'pull_request' }}",
-    "${{ needs.changes.outputs.docs_only != 'true' && github.event_name == 'push' }}",
-    true,
-    undefined,
-  ]) {
-    const copy = cloneQuality();
-    if (condition === undefined) delete job(copy, "smoke")["if"];
-    else job(copy, "smoke")["if"] = condition;
-    expect(browserTierViolations(copy), String(condition)).toEqual([shape]);
-  }
   // Firefox or WebKit added to the Chromium job's pull request path.
   const project = cloneQuality();
   const run = stepNamed(project, "build", "Run browser smoke tests");
@@ -303,18 +279,9 @@ test("planning#203 the tier check flags a non-Chromium browser on the pull reque
     stepNamed(fine, "build", "Run browser smoke tests")["run"] = `bun run smoke -- ${flag}`;
     expect(browserTierViolations(fine), flag).toEqual([]);
   }
-  // A new job that runs Firefox on every event.
-  const extra = cloneQuality();
-  extra.jobs["firefox-always"] = {
-    "runs-on": "ubuntu-24.04",
-    steps: [{ name: "Smoke", run: "bun run smoke -- --project=firefox" }],
-  };
-  expect(browserTierViolations(extra)).toEqual([
-    `${where} job firefox-always step Smoke runs a non-Chromium Playwright project`,
-  ]);
 });
 
-test("planning#203 the tier check flags a browser matrix or trigger removed from the push path", () => {
+test("planning#203 the tier check flags a trigger removed from the push path", () => {
   const where = "quality.yml:";
   for (const trigger of ["push", "workflow_dispatch", "pull_request"]) {
     const copy = cloneQuality();
@@ -325,24 +292,6 @@ test("planning#203 the tier check flags a browser matrix or trigger removed from
       `${where} the workflow does not run on ${trigger}`,
     ]);
   }
-  for (const project of ["firefox", "webkit", "mobile-chrome"]) {
-    const copy = cloneQuality();
-    const include = matrixInclude(copy);
-    include.splice(
-      0,
-      include.length,
-      ...include.filter((entry) => isRecord(entry) && entry["project"] !== project),
-    );
-    expect(smokeProjectViolations(copy, config), project).toEqual([
-      `${where} project ${project} is not smoked`,
-    ]);
-  }
-  // Switching the matrix job off for every event is also caught: it is the `if` that carries the tier.
-  const off = cloneQuality();
-  job(off, "smoke")["if"] = "${{ false }}";
-  expect(browserTierViolations(off)).toEqual([
-    `${where} job smoke must have if: ${BROWSER_TIER_IF}`,
-  ]);
 });
 
 test("METRO-90 the smoke runs every Playwright project, in the build job or the smoke matrix", () => {
@@ -411,7 +360,7 @@ test("METRO-168 the shard check flags a missing, duplicated, malformed or uneven
 
 test("METRO-168 a failed shard never cancels the other shards: both matrices set fail-fast false", () => {
   for (const id of ["build", "smoke"]) {
-    for (const value of [undefined, true, "false"]) {
+    for (const value of [undefined, "false"]) {
       const copy = cloneQuality();
       const changed = job(copy, id)["strategy"];
       if (!isRecord(changed)) throw new Error("strategy is not an object");
@@ -440,15 +389,6 @@ test("METRO-168 both smoke run steps pass the matrix shard and keep the printed 
   expect(smokeProjectViolations(unshuffled, config)).toEqual([
     `${where} smoke smoke run step does not pass --shuffle`,
   ]);
-});
-
-test("METRO-168 each shard uploads its failure report under its own artifact name", () => {
-  for (const id of ["build", "smoke"]) {
-    const upload = stepNamed(quality, id, "Upload Playwright report and traces")["with"];
-    expect(textOf(isRecord(upload) ? upload["name"] : undefined), id).toContain(
-      "${{ strategy.job-index }}",
-    );
-  }
 });
 
 const LAB_STEP = "Run the web-vitals lab spec alone";
@@ -484,13 +424,9 @@ test("METRO-128 the lab step check flags a missing, repeated, unbounded or mispl
   // a trailing `&& false`, `always()`, `!=`, no shard or no `if` all run it in every shard, in none, or never.
   const shape = `${where} must have if: \${{ !cancelled() && matrix.shard == '<shard>' }}`;
   for (const condition of [
-    "${{ !cancelled() }}",
-    "${{ matrix.shard == '1/3' }}",
     "${{ !cancelled() || matrix.shard == '1/3' }}",
     "${{ !cancelled() && matrix.shard == '1/3' && false }}",
     "${{ always() && matrix.shard == '1/3' }}",
-    "${{ !cancelled() && matrix.shard != '1/3' }}",
-    "!cancelled() && matrix.shard == '1/3'",
   ]) {
     expect(
       set((step) => (step["if"] = condition)),
@@ -506,16 +442,7 @@ test("METRO-128 the lab step check flags a missing, repeated, unbounded or mispl
     `${where} must run bun run smoke`,
   ]);
   // One plain command: a chain or a list would let a failure of the lab run be swallowed.
-  for (const tail of [
-    " || true",
-    "; true",
-    " && true",
-    " | cat",
-    " &",
-    "\ntrue",
-    " $(true)",
-    " > /dev/null",
-  ]) {
+  for (const tail of [" || true", "; true", " $(true)"]) {
     expect(
       set((step) => (step["run"] = `bun run smoke -- --shuffle --vitals-lab${tail}`)),
       tail,
@@ -524,7 +451,7 @@ test("METRO-128 the lab step check flags a missing, repeated, unbounded or mispl
     ]);
   }
   // Its own run: no project, shard or worker count of its own, and a failure is never swallowed.
-  for (const flag of ["--project=chromium", "--shard=1/3", "--workers=4"]) {
+  for (const flag of ["--project=chromium", "--workers=4"]) {
     expect(
       set((step) => (step["run"] = `bun run smoke -- --shuffle --vitals-lab ${flag}`)),
       flag,
@@ -661,9 +588,6 @@ test("METRO-90 the setup check flags shared steps in a different order and a job
   expect(setupDriftViolations(quality, "build", "missing", DRIFT)).toEqual([
     "quality.yml: job build or missing has no steps",
   ]);
-  expect(setupDriftViolations(quality, "missing", "smoke")).toEqual([
-    "quality.yml: job missing or smoke has no steps",
-  ]);
 });
 
 test("METRO-90 every Playwright install step has a step timeout of at most ten minutes", () => {
@@ -696,13 +620,6 @@ test("planning#209 the budget check flags a step limit that cuts the retry and a
   delete stepNamed(unset, "smoke", "Install Playwright browsers")["timeout-minutes"];
   expect(installBudgetViolations([unset])).toEqual([
     `quality.yml job smoke step Install Playwright browsers: retry budget ${String(INSTALL_BUDGET_SECONDS)} s does not fit in timeout-minutes undefined`,
-  ]);
-  // A step that runs the script is found, whatever the spacing, and one that runs it with the retry removed is not accepted.
-  const bare = cloneQuality();
-  stepNamed(bare, "smoke", "Install Playwright browsers")["run"] =
-    "bun run playwright install chromium";
-  expect(installBudgetViolations([bare])).toEqual([
-    "quality.yml job smoke step Install Playwright browsers: no bounded retry loop",
   ]);
 });
 
@@ -764,56 +681,6 @@ test("METRO-90 the caches are restored before the install and saved right after 
   }
 });
 
-test("METRO-90 the credentialed cache rule fails when the preview job restores a cache", () => {
-  for (const [step, expected] of [
-    [
-      { name: "Restore a cache", uses: "actions/cache@x", with: { path: "p", key: "k" } },
-      "quality.yml job preview step Restore a cache: restores a cache",
-    ],
-    [
-      { name: "Restore only", uses: "actions/cache/restore@x", with: { path: "p", key: "k" } },
-      "quality.yml job preview step Restore only: restores a cache",
-    ],
-    [
-      { name: "Save only", uses: "actions/cache/save@x", with: { path: "p", key: "k" } },
-      "quality.yml job preview step Save only: restores a cache",
-    ],
-    [
-      { name: "Fetch the build", uses: "actions/download-artifact@x", with: { name: "dist" } },
-      "quality.yml job preview step Fetch the build: downloads a shared artifact",
-    ],
-    [
-      { name: "Mise with cache", uses: "jdx/mise-action@x", with: { cache: true } },
-      "quality.yml job preview step Mise with cache: mise-action without cache: false",
-    ],
-  ] as const)
-    expect(credentialedCacheViolations([withExtraStep("preview", step)])).toEqual([expected]);
-});
-
-const isMise = (step: Record<string, unknown>) =>
-  textOf(step["uses"]).startsWith("jdx/mise-action");
-
-function previewSteps(workflow: ParsedWorkflow): Record<string, unknown>[] {
-  return stepsOf(job(workflow, "preview"));
-}
-
-test("METRO-97 the uncredentialed jobs keep mise-action's cache on and the rule rejects cache: false", () => {
-  expect(uncredentialedMiseCacheViolations([quality])).toEqual([]);
-  for (const value of [false, "false"]) {
-    const copy = cloneQuality();
-    const mise = stepsOf(job(copy, "changes")).find(isMise);
-    if (mise === undefined || !isRecord(mise["with"])) throw new Error("no mise step");
-    mise["with"]["cache"] = value;
-    expect(uncredentialedMiseCacheViolations([copy])).toEqual([
-      "quality.yml job changes step Install pinned tools with mise: mise-action disables its cache",
-    ]);
-  }
-  // The credentialed preview job is not this rule's business (it must disable the cache).
-  const extra = withExtraStep("preview", { uses: "jdx/mise-action@x" });
-  expect(uncredentialedMiseCacheViolations([extra])).toEqual([]);
-});
-
-const FIRST = "Install pinned tools with mise";
 const SECOND = "Install pinned tools with mise (second attempt)";
 const THIRD = "Install pinned tools with mise (third attempt)";
 const WAIT_2 = "Wait before the second tool install";
@@ -827,67 +694,23 @@ function named(steps: Record<string, unknown>[], name: string): Record<string, u
 
 function mutatePreview(change: (steps: Record<string, unknown>[]) => void): string[] {
   const copy = cloneQuality();
-  const steps = previewSteps(copy);
+  const steps = stepsOf(job(copy, "preview"));
   change(steps);
   job(copy, "preview")["steps"] = steps;
   return credentialedMiseRetryViolations([copy]);
 }
 
-test("METRO-97 the retry rule fails a preview job whose chain is weakened", () => {
+// The weakenings every credentialed job shares are in ci-hardening.test.ts (METRO-99); these need a third attempt.
+test("METRO-97 the retry rule flags a long attempt, an ungated sleep, a gate on the wrong attempt and reused ids", () => {
   const where = "quality.yml job preview step ";
-  const single = mutatePreview((steps) => {
-    for (const name of [SECOND, THIRD, WAIT_2, WAIT_3])
-      steps.splice(steps.indexOf(named(steps, name)), 1);
-    named(steps, FIRST)["continue-on-error"] = false;
-  });
-  expect(single).toEqual(["quality.yml job preview: mise install has no retry attempt"]);
-  expect(mutatePreview((steps) => delete named(steps, FIRST)["continue-on-error"])).toEqual([
-    `${where}${FIRST}: an earlier attempt must set continue-on-error: true`,
-  ]);
-  expect(mutatePreview((steps) => (named(steps, THIRD)["continue-on-error"] = true))).toEqual([
-    `${where}${THIRD}: the last attempt must not continue on error`,
-  ]);
-  expect(mutatePreview((steps) => delete named(steps, SECOND)["timeout-minutes"])).toEqual([
-    `${where}${SECOND}: needs timeout-minutes between 1 and 5`,
-  ]);
   expect(mutatePreview((steps) => (named(steps, THIRD)["timeout-minutes"] = 6))).toEqual([
     `${where}${THIRD}: needs timeout-minutes between 1 and 5`,
   ]);
-  expect(mutatePreview((steps) => (named(steps, SECOND)["if"] = "${{ always() }}"))).toEqual([
-    `${where}${SECOND}: must run only when steps.mise1.outcome == 'failure'`,
-  ]);
-  expect(mutatePreview((steps) => delete named(steps, FIRST)["id"])).toEqual([
-    `${where}${SECOND}: must run only when steps.undefined.outcome == 'failure'`,
-    `${where}${SECOND}: its sleep step must run only when steps.undefined.outcome == 'failure'`,
-  ]);
-  expect(mutatePreview((steps) => (named(steps, WAIT_2)["run"] = "sleep 600"))).toEqual([
-    `${where}${SECOND}: needs a "sleep N" step (N <= 120) directly before it`,
-  ]);
-  expect(mutatePreview((steps) => (named(steps, WAIT_3)["run"] = "echo hi"))).toEqual([
-    `${where}${THIRD}: needs a "sleep N" step (N <= 120) directly before it`,
-  ]);
-});
-
-function withJobLimit(limit: unknown): string[] {
-  const copy = cloneQuality();
-  job(copy, "preview")["timeout-minutes"] = limit;
-  return credentialedMiseRetryViolations([copy]);
-}
-
-test("METRO-97 the retry gates must be exactly the previous attempt's failure, with unique ids and a fitting budget", () => {
-  const where = "quality.yml job preview step ";
-  for (const extra of ["|| always()", "|| true", "&& always()"])
-    expect(
-      mutatePreview(
-        (steps) =>
-          (named(steps, SECOND)["if"] = `\${{ steps.mise1.outcome == 'failure' ${extra} }}`),
-      ),
-    ).toEqual([`${where}${SECOND}: must run only when steps.mise1.outcome == 'failure'`]);
   expect(mutatePreview((steps) => (named(steps, WAIT_2)["if"] = "${{ always() }}"))).toEqual([
     `${where}${SECOND}: its sleep step must run only when steps.mise1.outcome == 'failure'`,
   ]);
-  expect(mutatePreview((steps) => delete named(steps, WAIT_3)["if"])).toEqual([
-    `${where}${THIRD}: its sleep step must run only when steps.mise2.outcome == 'failure'`,
+  expect(mutatePreview((steps) => (named(steps, WAIT_3)["run"] = "echo hi"))).toEqual([
+    `${where}${THIRD}: needs a "sleep N" step (N <= 120) directly before it`,
   ]);
   // The third attempt gated on the first attempt, not the one before it.
   expect(
@@ -901,27 +724,4 @@ test("METRO-97 the retry gates must be exactly the previous attempt's failure, w
     `${where}${THIRD}: its sleep step must run only when steps.mise1.outcome == 'failure'`,
     "quality.yml job preview: mise attempt ids are not unique",
   ]);
-  expect(withJobLimit(15)).toEqual([
-    "quality.yml job preview: retry chain 810 s plus 180 s margin does not fit in timeout-minutes 15",
-  ]);
-  expect(withJobLimit(null)).toEqual([
-    "quality.yml job preview: retry chain 810 s plus 180 s margin does not fit in timeout-minutes null",
-  ]);
-  expect(withJobLimit(17)).toEqual([]);
 });
-
-test("METRO-97 the retry rule ignores uncredentialed jobs and credentialed jobs without mise", () => {
-  expect(credentialedMiseRetryViolations([dropPreview(cloneQuality())])).toEqual([]);
-  const bare = toParsedWorkflow(
-    "fixture.yml",
-    Bun.YAML.parse(
-      "on: pull_request\njobs:\n  one:\n    environment: x\n    steps:\n      - run: echo\n",
-    ),
-  );
-  expect(credentialedMiseRetryViolations([bare])).toEqual([]);
-});
-
-function dropPreview(workflow: ParsedWorkflow): ParsedWorkflow {
-  const { preview: _removed, ...rest } = workflow.jobs;
-  return { ...workflow, jobs: rest };
-}

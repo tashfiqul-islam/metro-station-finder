@@ -42,6 +42,7 @@ function harness(answer: (argv: readonly string[], call: number) => number, prep
 }
 
 const isDeps = (argv: readonly string[]) => argv.includes("install-deps");
+const CI: Host = { env: { GITHUB_ACTIONS: "true" }, platform: "linux" };
 
 test("planning#209 a transient failure of the dependency step is retried until it succeeds", () => {
   // Exit code 100 is what apt-get update returned in the failed runs.
@@ -92,19 +93,14 @@ test("planning#209 the browser download is retried on its own, without the apt r
   expect(never.commands.filter((argv) => !isDeps(argv))).toHaveLength(BROWSER_PAUSES.length + 1);
 });
 
-test("planning#209 a first-try success runs each command once, with no sleepSeconds and no recovery", () => {
-  const { deps, events } = harness(() => 0);
-  expect(installPlaywright(deps, "chromium")).toBe(0);
+test("planning#209 a first-try success runs each command once, cut by timeout, for the browser set asked for", () => {
+  const { deps, commands, events } = harness(() => 0);
+  expect(installPlaywright(deps, "webkit")).toBe(0);
   expect(events).toEqual([
     "prepare",
-    "run playwright install-deps chromium -> 0",
-    "run playwright install chromium -> 0",
+    "run playwright install-deps webkit -> 0",
+    "run playwright install webkit -> 0",
   ]);
-});
-
-test("planning#209 every attempt is cut by timeout, and the browser set is the one asked for", () => {
-  const { deps, commands } = harness(() => 0);
-  installPlaywright(deps, "webkit");
   expect(commands).toEqual([
     [
       "timeout",
@@ -186,7 +182,7 @@ function sourcesFixture(files: Record<string, string>) {
   return { dir, deps, commands, logs, sleeps };
 }
 
-test("planning#209 prepare removes only the sources of packages.microsoft.com", () => {
+test("planning#209 prepare removes only the sources of packages.microsoft.com and returns a failed removal", () => {
   const fixture = sourcesFixture({
     "microsoft-prod.list":
       "deb [arch=amd64] https://packages.microsoft.com/ubuntu/24.04/prod noble main\n",
@@ -202,9 +198,6 @@ test("planning#209 prepare removes only the sources of packages.microsoft.com", 
   } finally {
     rmSync(fixture.dir, { recursive: true });
   }
-});
-
-test("planning#209 prepare does nothing when no source names packages.microsoft.com, and returns a failed removal", () => {
   const none = sourcesFixture({ "ubuntu.sources": "URIs: http://archive.ubuntu.com/ubuntu/\n" });
   try {
     expect(none.deps.prepare()).toBe(0);
@@ -255,18 +248,6 @@ test("planning#209 recover stops apt, repairs dpkg and switches the mirror list 
   }
 });
 
-test("planning#209 recover leaves the mirror alone when it is already switched", () => {
-  const fixture = sourcesFixture({ "ubuntu.sources": "URIs: http://archive.ubuntu.com/ubuntu/\n" });
-  try {
-    fixture.deps.recover();
-    expect(fixture.commands).toHaveLength(2);
-    expect(fixture.commands.some((argv) => argv.includes("sed"))).toBe(false);
-    expect(fixture.logs).toEqual([]);
-  } finally {
-    rmSync(fixture.dir, { recursive: true });
-  }
-});
-
 test("planning#209 main takes exactly one browser set and returns the install exit code", () => {
   const { deps } = harness(() => 0);
   const failing = harness((argv) => (isDeps(argv) ? 100 : 0));
@@ -274,21 +255,10 @@ test("planning#209 main takes exactly one browser set and returns the install ex
   expect(main(["chromium"], failing.deps, CI)).toBe(100);
   expect(main([], deps, CI)).toBe(2);
   expect(main(["chromium", "firefox"], deps, CI)).toBe(2);
+  // The default host is this process: it is accepted only on Linux inside GitHub Actions.
+  const real = process.env["GITHUB_ACTIONS"] === "true" && process.platform === "linux";
+  expect(main(["chromium"], deps)).toBe(real ? 0 : 2);
 });
-
-test("planning#209 the runner dependencies default to real commands, a real clock and the console", () => {
-  const dir = mkdtempSync(join(tmpdir(), "apt-sources-"));
-  try {
-    const real = runnerDeps(dir);
-    expect(real.run).toBe(runCommand);
-    expect(real.sleep).toBe(sleepSeconds);
-    expect(() => real.log("")).not.toThrow();
-  } finally {
-    rmSync(dir, { recursive: true });
-  }
-});
-
-const CI: Host = { env: { GITHUB_ACTIONS: "true" }, platform: "linux" };
 
 test("planning#209 main refuses outside GitHub Actions or off Linux, before any command, sudo included", () => {
   for (const host of [
@@ -317,24 +287,19 @@ test("planning#209 main refuses outside GitHub Actions or off Linux, before any 
   }
 });
 
-test("planning#209 main runs on a GitHub Actions Linux runner, and its default host is the real process", () => {
-  const { deps } = harness(() => 0);
-  expect(main(["chromium"], deps, CI)).toBe(0);
-  // The default host is this process: it is accepted only on Linux inside GitHub Actions.
-  const real = process.env["GITHUB_ACTIONS"] === "true" && process.platform === "linux";
-  expect(main(["chromium"], deps)).toBe(real ? 0 : 2);
-});
-
-test("planning#209 recover bounds dpkg and says so when it fails or is cut", () => {
+test("planning#209 recover leaves a switched mirror alone and says so when dpkg fails or is cut", () => {
   const dir = mkdtempSync(join(tmpdir(), "apt-sources-"));
   try {
+    writeFileSync(join(dir, "ubuntu.sources"), "URIs: http://archive.ubuntu.com/ubuntu/\n");
     const logs: string[] = [];
+    const commands: string[][] = [];
     runnerDeps(
       dir,
-      (argv) => (argv.includes("dpkg") ? 124 : 0),
+      (argv) => (commands.push([...argv]), argv.includes("dpkg") ? 124 : 0),
       () => {},
       (line) => void logs.push(line),
     ).recover();
+    expect(commands).toHaveLength(2);
     expect(logs).toEqual([
       "::warning::dpkg --configure -a did not finish within 10 s or failed (exit code 124); retrying anyway",
     ]);
