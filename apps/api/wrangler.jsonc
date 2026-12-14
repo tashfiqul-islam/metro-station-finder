@@ -13,6 +13,16 @@
     "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false },
     "traces": { "enabled": false },
   },
+  // POST /api/vitals ceiling (planning#234, ADR-0019). One fixed key, so the count is per Cloudflare location, not per
+  // client: no IP or position is ever a key. Bindings are not inherited, so preview declares its own namespace and
+  // never shares production's counter.
+  "ratelimits": [
+    {
+      "name": "VITALS_RATE_LIMITER",
+      "namespace_id": "2341",
+      "simple": { "limit": 300, "period": 60 },
+    },
+  ],
   // `directory` is supplied by @cloudflare/vite-plugin (the client build output).
   "assets": {
     "not_found_handling": "single-page-application",
@@ -34,6 +44,13 @@
         "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false },
         "traces": { "enabled": false },
       },
+      "ratelimits": [
+        {
+          "name": "VITALS_RATE_LIMITER",
+          "namespace_id": "2342",
+          "simple": { "limit": 300, "period": 60 },
+        },
+      ],
     },
   },
 }

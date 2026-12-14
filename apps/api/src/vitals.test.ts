@@ -1,4 +1,5 @@
 import { parseErrorEnvelope } from "@metro/contracts";
+import { exports } from "cloudflare:workers";
 import { expect, test } from "vitest";
 
 import { createApp, type LogLine } from "./app";
@@ -12,12 +13,19 @@ const vital = {
   id: "v5-1731000000000-4567890123456",
 };
 
-function recorded() {
+/** A limiter that always allows; the planning#234 cases pass their own. */
+const ALLOW: Pick<RateLimit, "limit"> = { limit: () => Promise.resolve({ success: true }) };
+
+/** The app with a log sink and the rate-limit binding supplied on every request. */
+function recorded(limiter: Pick<RateLimit, "limit"> = ALLOW) {
   const lines: LogLine[] = [];
-  return { app: createApp((line) => lines.push(line)), lines };
+  const inner = createApp((line) => lines.push(line));
+  const env = { VITALS_RATE_LIMITER: limiter };
+  const app = { request: (path: string, init?: RequestInit) => inner.request(path, init, env) };
+  return { app, lines };
 }
 
-function post(app: ReturnType<typeof createApp>, body: BodyInit | null, type?: string) {
+function post(app: ReturnType<typeof recorded>["app"], body: BodyInit | null, type?: string) {
   return app.request("/api/vitals", {
     method: "POST",
     body,
@@ -319,6 +327,82 @@ test("METRO-44 the logged value is rounded to four decimals", async () => {
   expect(lines.map((line) => line.event === "request" && line.vital?.value)).toEqual([
     1234.5679, 0.0016,
   ]);
+});
+
+/** A fake binding that allows `limit` calls and refuses the rest, recording every key it sees. */
+function countingLimiter(limit: number) {
+  const keys: string[] = [];
+  const binding: Pick<RateLimit, "limit"> = {
+    limit: ({ key }) => {
+      keys.push(key);
+      return Promise.resolve({ success: keys.length <= limit });
+    },
+  };
+  return { binding, keys };
+}
+
+test("planning#234 under the limit a beacon is unchanged; over it a 429 with a fixed envelope that echoes nothing", async () => {
+  const { binding, keys } = countingLimiter(2);
+  const { app, lines } = recorded(binding);
+  for (let i = 0; i < 2; i += 1) {
+    const response = await post(app, JSON.stringify(vital), "application/json");
+    expect(response.status).toBe(204);
+    expect(await response.text()).toBe("");
+  }
+  const over = await post(app, JSON.stringify({ ...vital, lat: 23.81 }), "application/json");
+  const text = await over.clone().text();
+  expect(await rejected(over)).toEqual({ status: 429, code: "rate_limited" });
+  expect(JSON.parse(text)).toEqual({
+    error: { code: "rate_limited", message: "Too many requests" },
+  });
+  expect(over.headers.get("x-frame-options")).toBe("DENY");
+  expect(lines.map((line) => line.event === "request" && line.status)).toEqual([204, 204, 429]);
+  expect(Object.keys(lines[2] ?? {})).not.toContain("vital");
+  expect(JSON.stringify(lines)).not.toContain("23.81");
+  // The key is the route only: no IP, header or body value reaches the limiter.
+  expect(new Set(keys)).toEqual(new Set(["/api/vitals"]));
+});
+
+test("planning#234 an over-limit request is refused before the body is read and other routes never consult the limiter", async () => {
+  const { binding, keys } = countingLimiter(0);
+  const { app } = recorded(binding);
+  expect(await rejected(await post(app, "{not json", "application/json"))).toEqual({
+    status: 429,
+    code: "rate_limited",
+  });
+  const encoded = await app.request("/api/%76itals", {
+    method: "POST",
+    body: JSON.stringify(vital),
+    headers: { "content-type": "application/json" },
+  });
+  expect(encoded.status).toBe(429);
+  expect((await app.request("/api/vitals", { method: "GET" })).status).toBe(405);
+  expect((await app.request("/api/other", { method: "POST" })).status).toBe(404);
+  expect(keys).toEqual(["/api/vitals", "/api/vitals"]);
+});
+
+test("planning#234 a missing binding fails visibly: 500 internal_error, never an unlimited 204", async () => {
+  const lines: LogLine[] = [];
+  const response = await createApp((line) => lines.push(line)).request(
+    "/api/vitals",
+    {
+      method: "POST",
+      body: JSON.stringify(vital),
+      headers: { "content-type": "application/json" },
+    },
+    {},
+  );
+  expect(await rejected(response)).toEqual({ status: 500, code: "internal_error" });
+  expect(lines.map((line) => line.event)).toEqual(["error", "request"]);
+});
+
+test("planning#234 the real binding from wrangler.jsonc is wired: a beacon through the Worker entry is accepted", async () => {
+  const response = await exports.default.fetch("https://metro.test/api/vitals", {
+    method: "POST",
+    body: JSON.stringify(vital),
+    headers: { "content-type": "application/json" },
+  });
+  expect(response.status).toBe(204);
 });
 
 test("METRO-44 a lying content-length is refused before the body is read", async () => {
