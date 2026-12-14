@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page, Request } from "@playwright/test";
 
 import { isRecord } from "../scripts/lib/guards";
 import { animationsSettled, emulateMedia, expect, mediaMatches, test } from "./fixtures";
@@ -359,13 +359,18 @@ test("planning#230 a Fare-only visit starts no request towards Google at all, a 
   page,
 }) => {
   const loads = watchMapsLoads(page);
+  const inFlight = new Set<Request>();
+  page.on("request", (request) => inFlight.add(request));
+  page.on("requestfinished", (request) => inFlight.delete(request));
+  page.on("requestfailed", (request) => inFlight.delete(request));
   const stub = await useFare(page);
-  // No control load follows, so every load seen is the Fare screen's own. Leaving the page ends the visit: a load
-  // the screen starts late, after its actions, has started (and been seen) by then. The fixture skips axe on
-  // about:blank; the Fare screen's axe scans are in fare.e2e.ts.
-  await page.goto("about:blank");
+  // No control load follows, so every load seen is the Fare screen's own. Once every request the visit started has
+  // ended, any work the Fare actions set off (a lazy chunk, then what it loads) has made its requests too.
+  await expect.poll(() => inFlight.size).toBe(0);
   expect(loads.map((load) => load.url)).toEqual([]);
+  expect((await stub.calls()).scriptUrls).toEqual([]);
   expect(stub.blocked).toEqual([]);
+  await expectSchematic(page);
 });
 
 test("planning#197 AC1 a direct visit to /fare and the Fare screen's own actions ask Google nothing; Nearby still loads the map", async ({
@@ -487,7 +492,7 @@ for (const width of [390, 1280]) {
   });
 }
 
-test("planning#197 AC8 under reduced motion the map keys move Google's camera at once, never with panBy", async ({
+test("planning#197 AC8 under reduced motion the map keys move Google's camera at once, never with panBy or fitBounds", async ({
   page,
 }) => {
   await emulateMedia(page, { reducedMotion: "reduce" });
@@ -502,7 +507,12 @@ test("planning#197 AC8 under reduced motion the map keys move Google's camera at
   await expect
     .poll(async () => ((await pin.boundingBox())?.x ?? 0) - (before?.x ?? 0))
     .toBeCloseTo(-60, 0);
-  expect((await stub.calls()).camera).toEqual(["moveCamera"]);
+  expect((await stub.calls()).camera).toEqual(["fitBounds", "moveCamera"]);
+  // Show whole line moves it at once too, never with fitBounds (planning#230).
+  await page.keyboard.press("0");
+  await expect
+    .poll(async () => (await stub.calls()).camera)
+    .toEqual(["fitBounds", "moveCamera", "moveCamera"]);
 });
 
 test("planning#197 AC8 with motion allowed the map keys pan with Google's panBy (the control)", async ({
@@ -516,7 +526,10 @@ test("planning#197 AC8 with motion allowed the map keys pan with Google's panBy 
   await expectOverlay(page);
   await mapSvg(page).focus();
   await page.keyboard.press("ArrowRight");
-  await expect.poll(async () => (await stub.calls()).camera).toEqual(["panBy"]);
+  await page.keyboard.press("0");
+  await expect
+    .poll(async () => (await stub.calls()).camera)
+    .toEqual(["fitBounds", "panBy", "fitBounds"]);
 });
 
 test("planning#197 AC8 in forced colours the marks over the base map stay drawn and the map passes axe", async ({

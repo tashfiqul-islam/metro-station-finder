@@ -70,7 +70,10 @@ export interface StubCalls {
   readonly routesAnswered: number;
   /** Every base map made, in order (planning#197). */
   readonly maps: readonly MapRecord[];
-  /** Each camera move the app made: `panBy` (animated by Google) or `moveCamera` (at once), in order. */
+  /**
+   * Each camera move the app made, in order: `panBy` and `fitBounds` (which Google may animate) or `moveCamera` (at
+   * once). A new map's first fit is a `fitBounds`.
+   */
   readonly camera: readonly string[];
 }
 
@@ -178,6 +181,7 @@ const STUB_SCRIPT = `
       for (const overlay of this.overlays) overlay.draw();
     }
     fitBounds() {
+      state.camera.push("fitBounds");
       this.redraw();
     }
     // Both move the pane by the same pixels: panBy as Google's animated pan, moveCamera at once (one projection
@@ -198,9 +202,14 @@ const STUB_SCRIPT = `
       const { lat, lng } = this.center;
       return { lat: () => lat, lng: () => lng };
     }
-    moveCamera({ center }) {
+    // The app hands over the projection's LatLng, as Google's own fromDivPixelToLatLng gives it.
+    moveCamera({ center, zoom }) {
       state.camera.push("moveCamera");
-      this.shift((center.lng - this.center.lng) * 5000, (this.center.lat - center.lat) * 5000);
+      if (center) this.shift((center.lng() - this.center.lng) * 5000, (this.center.lat - center.lat()) * 5000);
+      if (zoom !== undefined) {
+        this.zoom = zoom;
+        this.redraw();
+      }
     }
     getZoom() {
       return this.zoom;
@@ -235,6 +244,10 @@ const STUB_SCRIPT = `
         fromLatLngToDivPixel: ({ lat, lng }) => ({
           x: (lng - 90.33) * 5000 + box.width / 4,
           y: (23.89 - lat) * 5000 + box.height / 8,
+        }),
+        fromDivPixelToLatLng: ({ x, y }) => ({
+          lat: () => 23.89 - (y - box.height / 8) / 5000,
+          lng: () => 90.33 + (x - box.width / 4) / 5000,
         }),
       };
     }

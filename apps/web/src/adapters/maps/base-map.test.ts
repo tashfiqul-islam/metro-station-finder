@@ -1,3 +1,4 @@
+import { baselineDataset } from "@metro/core";
 import { expect, test, vi } from "vitest";
 
 import { createBaseMap } from "./base-map";
@@ -23,14 +24,30 @@ function tokens() {
   return { state, read };
 }
 
+/** A div pixel like Google's `Point`: `equals` on the prototype, so a point compares by its x and y. */
+class FakePoint {
+  x: number;
+  y: number;
+  constructor(x: number, y: number) {
+    this.x = x;
+    this.y = y;
+  }
+  equals(other: FakePoint | null): boolean {
+    return other !== null && other.x === this.x && other.y === this.y;
+  }
+}
+
 /** A fake `maps` library recording every map made, its options, `setOptions` calls and the idle listener. */
-function fakeLibrary(options: { throws?: boolean; blank?: boolean } = {}) {
+function fakeLibrary(
+  options: { throws?: boolean; blank?: boolean; pixelsPerDegree?: number } = {},
+) {
   const made: { options: BaseMapOptions; setOptions: { styles: MapStyleRule[] }[] }[] = [];
   const idle: (() => void)[] = [];
   const fitBounds = vi.fn<(bounds: unknown, padding: unknown) => void>();
   const panBy = vi.fn<(x: number, y: number) => void>();
   const setZoom = vi.fn<(zoom: number) => void>();
-  const moveCamera = vi.fn<(camera: { center: { lat: number; lng: number } }) => void>();
+  const moveCamera =
+    vi.fn<(camera: { center?: { lat: number; lng: number }; zoom?: number }) => void>();
   const removed = vi.fn<() => void>();
   let zoom: number | undefined;
   class FakeMap {
@@ -53,8 +70,18 @@ function fakeLibrary(options: { throws?: boolean; blank?: boolean } = {}) {
     getCenter() {
       return options.blank === true ? undefined : { lat: () => 1, lng: () => 2 };
     }
-    moveCamera(camera: { center: { lat: number; lng: number } }): void {
-      moveCamera(camera);
+    /** Recorded with a plain centre (the adapter hands Google the projection's LatLng). */
+    moveCamera({
+      center,
+      zoom: level,
+    }: {
+      center?: { lat(): number; lng(): number };
+      zoom?: number;
+    }): void {
+      moveCamera({
+        ...(center === undefined ? {} : { center: { lat: center.lat(), lng: center.lng() } }),
+        ...(level === undefined ? {} : { zoom: level }),
+      });
     }
     getZoom(): number | undefined {
       return zoom;
@@ -85,10 +112,23 @@ function fakeLibrary(options: { throws?: boolean; blank?: boolean } = {}) {
     }
     getProjection() {
       if (options.blank === true) return null;
+      const k = options.pixelsPerDegree;
+      // Screen-like at zoom 12 when asked: north is up. Otherwise one pixel per degree, x = lng and y = lat.
+      if (k !== undefined)
+        return {
+          fromLatLngToDivPixel: ({ lat, lng }: { lat: number; lng: number }) =>
+            new FakePoint(lng * k, -lat * k),
+          fromDivPixelToLatLng: ({ x, y }: { x: number; y: number }) => ({
+            lat: () => -y / k,
+            lng: () => x / k,
+          }),
+        };
       return {
-        fromLatLngToDivPixel: ({ lat, lng }: { lat: number; lng: number }) => ({
-          x: lng,
-          y: lat,
+        fromLatLngToDivPixel: ({ lat, lng }: { lat: number; lng: number }) =>
+          new FakePoint(lng, lat),
+        fromDivPixelToLatLng: ({ x, y }: { x: number; y: number }) => ({
+          lat: () => y,
+          lng: () => x,
         }),
       };
     }
@@ -223,6 +263,7 @@ test("planning#197 AC8 the camera keys reach Google: pan by pixels, zoom one lev
   expect(map?.zoom()).toBe(12);
   map?.fit();
   expect(fake.fitBounds).toHaveBeenCalledTimes(2);
+  expect(fake.moveCamera).not.toHaveBeenCalled();
 });
 
 test("planning#197 before Google has a zoom or a projection, nothing is projected and the zoom keys do nothing", () => {
@@ -317,5 +358,74 @@ test("planning#197 under reduced motion and before Google has a centre or projec
   );
   map?.panBy(60, 0);
   expect(fake.panBy).not.toHaveBeenCalled();
+  expect(fake.moveCamera).not.toHaveBeenCalled();
+});
+
+test("planning#230 under reduced motion Show whole line moves the camera at once, to the fit fitBounds would reach", () => {
+  const fake = fakeLibrary({ pixelsPerDegree: 5000 });
+  const frame = element();
+  const host = element();
+  frame.append(host);
+  host.getBoundingClientRect = boxOf(0, 0, 1280, 800);
+  frame.getBoundingClientRect = boxOf(396, 84, 1204, 780);
+  const map = createBaseMap(fake.library, host, "light", vi.fn<() => void>(), tokens().read, still);
+  // The new map's first fit has no earlier view to animate from: fitBounds, which gives zoom 12 here.
+  expect(fake.fitBounds).toHaveBeenCalledTimes(1);
+  map?.fit();
+  expect(fake.fitBounds).toHaveBeenCalledTimes(1);
+  expect(fake.moveCamera).toHaveBeenCalledTimes(1);
+  const camera = fake.moveCamera.mock.calls[0]?.[0];
+  const zoom = camera?.zoom ?? Number.NaN;
+  const centre = camera?.center ?? { lat: Number.NaN, lng: Number.NaN };
+  expect(Number.isInteger(zoom)).toBe(true);
+  expect(zoom).toBeGreaterThan(10);
+  expect(zoom).toBeLessThan(18);
+  // Each station on screen at the new camera: the map's centre is the element's (640, 400); pixels double per level.
+  const onScreen = (level: number) =>
+    baselineDataset.stations.map(({ coordinate }) => ({
+      x: 640 + (coordinate.lng - centre.lng) * 5000 * 2 ** (level - 12),
+      y: 400 - (coordinate.lat - centre.lat) * 5000 * 2 ** (level - 12),
+    }));
+  const inFrame = (level: number) =>
+    onScreen(level).every(
+      ({ x, y }) => x >= 396 - 1e-6 && x <= 1204 + 1e-6 && y >= 84 - 1e-6 && y <= 780 + 1e-6,
+    );
+  expect(inFrame(zoom)).toBe(true);
+  // The largest whole zoom that fits, as fitBounds picks.
+  expect(inFrame(zoom + 1)).toBe(false);
+  // The line is centred in the frame.
+  const xs = onScreen(zoom).map((point) => point.x);
+  const ys = onScreen(zoom).map((point) => point.y);
+  expect((Math.min(...xs) + Math.max(...xs)) / 2).toBeCloseTo((396 + 1204) / 2, 6);
+  expect((Math.min(...ys) + Math.max(...ys)) / 2).toBeCloseTo((84 + 780) / 2, 6);
+});
+
+test("planning#230 under reduced motion a fit with no frame left does nothing, as fitBounds on a map with no size", () => {
+  const fake = fakeLibrary({ pixelsPerDegree: 5000 });
+  const map = createBaseMap(
+    fake.library,
+    element(),
+    "light",
+    vi.fn<() => void>(),
+    tokens().read,
+    still,
+  );
+  map?.fit();
+  expect(fake.fitBounds).toHaveBeenCalledTimes(1);
+  expect(fake.moveCamera).not.toHaveBeenCalled();
+});
+
+test("planning#230 under reduced motion and before Google has a projection, a fit falls back to fitBounds", () => {
+  const fake = fakeLibrary({ blank: true });
+  const map = createBaseMap(
+    fake.library,
+    element(),
+    "light",
+    vi.fn<() => void>(),
+    tokens().read,
+    still,
+  );
+  map?.fit();
+  expect(fake.fitBounds).toHaveBeenCalledTimes(2);
   expect(fake.moveCamera).not.toHaveBeenCalled();
 });
