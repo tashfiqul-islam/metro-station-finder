@@ -47,8 +47,9 @@
   pointer-events: none;
 }
 /* Hidden (so out of the tab order too) until the svg is the overlay, which needs Google's idle and the marks placed in
-   its pane: the one switch, so the base map never shows, or takes focus, under the schematic (planning#238). */
-.line-map:not(:has(> .map--overlay)) > .gmap {
+   its pane. LineMap sets .line-map--overlay in the same render as .map--overlay: the one switch, so the base map never
+   shows, or takes focus, under the schematic (planning#238). A class, not :has(): Firefox 114 is in ADR-0031's floor. */
+.line-map:not(.line-map--overlay) > .gmap {
   visibility: hidden;
 }
 .map--overlay {

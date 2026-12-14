@@ -292,7 +292,10 @@ export function LineMap({
   );
 
   return (
-    <section className="line-map" aria-label={mapCopy.region}>
+    <section
+      className={over === null ? "line-map" : "line-map line-map--overlay"}
+      aria-label={mapCopy.region}
+    >
       {children}
       <svg
         className={over === null ? "map" : "map map--overlay"}
