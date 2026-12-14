@@ -52,7 +52,26 @@ test("planning#197 AC2 ready offers the base map, made with the element, theme a
   const element = document.createElement("div");
   const ready = vi.fn<() => void>();
   expect(factory?.(element, "dark", ready)).toBe(handle);
-  expect(makeMap).toHaveBeenCalledExactlyOnceWith(element, "dark", ready, read);
+  expect(makeMap).toHaveBeenCalledExactlyOnceWith(
+    element,
+    "dark",
+    ready,
+    read,
+    expect.any(Function),
+  );
+  stop();
+});
+
+test("planning#241 a base map that shows no tiles makes Maps unavailable, once, with no base map", async () => {
+  const makeMap = vi.fn<MakeBaseMap>(() => handle);
+  const { reports, stop } = await started(makeMap);
+  reports.at(-1)?.baseMap?.(document.createElement("div"), "light", vi.fn<() => void>());
+  const fail = makeMap.mock.calls[0]?.[4];
+  expect(fail).toBeTypeOf("function");
+  fail?.();
+  fail?.();
+  expect(statuses(reports)).toEqual(["ready", "unavailable"]);
+  expect(reports.at(-1)?.baseMap).toBeUndefined();
   stop();
 });
 

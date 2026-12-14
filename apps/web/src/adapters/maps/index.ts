@@ -73,7 +73,7 @@ export function startMaps(
       ? undefined
       : (element, theme, onReady) => {
           if (refused) return null;
-          const made = makeMap(element, theme, onReady, read);
+          const made = makeMap(element, theme, onReady, read, refuse);
           if (made === null) refuse();
           return made;
         };

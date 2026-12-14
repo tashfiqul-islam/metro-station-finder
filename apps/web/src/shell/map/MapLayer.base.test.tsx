@@ -360,14 +360,19 @@ test("planning#197 under StrictMode exactly one Map is made, and the marks go in
       };
     }
   }
-  const factory: BaseMapFactory = (element, theme, onReady) =>
-    createBaseMap(
+  const fail = vi.fn<() => void>();
+  const factory: BaseMapFactory = (element, theme, onReady) => {
+    // Laid out, as the shell's `.gmap` is: a map with no size is never ready (planning#241).
+    element.getBoundingClientRect = () => DOMRect.fromRect({ width: 800, height: 600 });
+    return createBaseMap(
       { Map: FakeMap, OverlayView: FakeOverlay },
       element,
       theme,
       onReady,
       () => "#000000",
+      fail,
     );
+  };
   render(
     <StrictMode>
       {withMaps(state({ baseMap: factory }), <MapLayer overlay={NO_OVERLAY} />)}
@@ -379,6 +384,7 @@ test("planning#197 under StrictMode exactly one Map is made, and the marks go in
     await Promise.resolve();
   });
   expect(made).toBe(1);
+  expect(fail).not.toHaveBeenCalled();
   expect(map().classList.contains("map--overlay")).toBe(true);
   expect(pane.querySelectorAll(".map__pin")).toHaveLength(16);
 });

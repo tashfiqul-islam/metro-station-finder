@@ -78,7 +78,7 @@ export interface BaseMap {
 
 /**
  * Draws the base map into `element` (the shell's `.gmap`) in `theme`; `onReady` runs once, after Google first reports
- * idle. Returns null when the map could not be made: the provider is then unavailable and the schematic is drawn.
+ * its visible tiles loaded (`tilesloaded`) into an element with a size. Returns null when the map could not be made: the provider is then unavailable and the schematic is drawn.
  * Throws `MissingMapToken` when a map token is not defined (a visible failure, never a guessed colour).
  */
 export type BaseMapFactory = (

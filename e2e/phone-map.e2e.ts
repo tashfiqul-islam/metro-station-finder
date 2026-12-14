@@ -340,7 +340,7 @@ for (const size of [
       // Our own marks svg in Google's pane is still counted (planning#197).
       expect(
         await page
-          .locator(".app__map [style]:not(.gmap *), .map__marks[style], .map__marks [style]")
+          .locator(".app__map [style]:not(.gmap, .gmap *), .map__marks[style], .map__marks [style]")
           .count(),
       ).toBe(0);
       const results = await axeBuilder(page).analyze();

@@ -12,9 +12,9 @@ import { shownTheme, useMapTheme } from "./use-map-theme";
 /**
  * The line map over the Google base map, when there is one (planning#197). Once the provider offers the base map
  * (the `maps` library is ready) it is made once in `.gmap`, in the shown theme; the schematic stays drawn until
- * Google first reports idle, and then the svg becomes the transparent overlay of our marks. A theme change restyles
- * the same map (`setTheme`), never a new one. When Maps becomes unavailable (a refused key, a map that could not be
- * made) the factory goes away, the map is let go and the schematic is drawn again. A missing map token throws here;
+ * Google first reports its tiles loaded, and then the svg becomes the transparent overlay of our marks. A theme change
+ * restyles the same map (`setTheme`), never a new one. When Maps becomes unavailable (a refused key, a map that could
+ * not be made or shows no tiles) the factory goes away, the map is let go and the schematic is drawn again. A missing map token throws here;
  * its boundary drops the error and draws the schematic alone.
  */
 function MapView(props: LineMapProps): ReactElement {

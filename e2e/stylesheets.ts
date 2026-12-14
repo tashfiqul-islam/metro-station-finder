@@ -78,7 +78,7 @@ export async function readStyling(page: Page): Promise<Styling> {
     // Google's map element (`.gmap`) writes inline styles through the CSSOM, as the stub does; ours never do
     // (planning#197). Our own marks svg sits inside it, in Google's pane, and is still counted.
     styleAttributes: document.querySelectorAll(
-      "[style]:not(.gmap *), .map__marks[style], .map__marks [style]",
+      "[style]:not(.gmap, .gmap *), .map__marks[style], .map__marks [style]",
     ).length,
   }));
   const origin = new URL(page.url()).origin;

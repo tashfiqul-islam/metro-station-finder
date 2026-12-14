@@ -83,7 +83,15 @@ export type MakeBaseMap = (
   theme: MapTheme,
   onReady: () => void,
   read: ReadToken,
+  fail: () => void,
 ) => BaseMap | null;
+
+/**
+ * How long Google may take, from the map being made, to report its first visible tiles before the map counts as
+ * failed (planning#241). The schematic stays drawn the whole time, so a long wait costs only a later notice, while a
+ * short one would turn Maps off on a slow but working connection. The same budget as the script's `LOAD_WATCHDOG_MS`.
+ */
+export const TILES_WATCHDOG_MS = 20_000;
 
 /** The handoff's zoom range for the city. */
 const MIN_ZOOM = 10;
@@ -129,6 +137,11 @@ const made = new WeakMap<HTMLElement, (theme: MapTheme, onReady: () => void) => 
  * (`colorScheme` and `backgroundColor` are initial-only), and never makes another map, because each new map is a
  * billable map load. No click handler and no marker library (ADR-0009 amendment 4).
  *
+ * Ready is Google's first `tilesloaded` ("when the visible tiles have finished loading", Maps JavaScript reference
+ * "Map", Context7, read 2026-12-15), not `idle`, which the owner's run saw reported over an empty map (planning#241).
+ * A map whose element measures nothing at that point, or that reports no tiles within `TILES_WATCHDOG_MS`, calls
+ * `fail` (the provider's refuse path): the schematic is then drawn, never an empty map area.
+ *
  * The styles are read before the map is made, so a missing token throws here (`MissingMapToken`) and the map layer's
  * boundary shows it. A constructor that throws gives null, and the caller reports Maps unavailable. A second call for
  * the same element re-attaches the map it already has.
@@ -139,6 +152,7 @@ export function createBaseMap<M extends MapLike>(
   theme: MapTheme,
   onReady: () => void,
   read: ReadToken,
+  fail: () => void,
   reduced: () => boolean = reducedMotion,
 ): BaseMap | null {
   const known = made.get(element);
@@ -162,7 +176,7 @@ export function createBaseMap<M extends MapLike>(
     return null;
   }
   let shown = theme;
-  let idled = false;
+  let painted = false;
   let pane: Element | null = null;
   const waiting = new Set<() => void>();
   const listeners = new Set<() => void>();
@@ -178,9 +192,17 @@ export function createBaseMap<M extends MapLike>(
     }
   }
   const marks = new Marks();
-  map.addListener("idle", () => {
-    if (idled) return;
-    idled = true;
+  const watchdog = setTimeout(fail, TILES_WATCHDOG_MS);
+  map.addListener("tilesloaded", () => {
+    if (painted) return;
+    clearTimeout(watchdog);
+    const box = element.getBoundingClientRect();
+    // No size: nothing Google drew can be seen, whatever it reports (planning#241).
+    if (box.width === 0 || box.height === 0) {
+      fail();
+      return;
+    }
+    painted = true;
     for (const ready of waiting) ready();
     waiting.clear();
   });
@@ -230,7 +252,7 @@ export function createBaseMap<M extends MapLike>(
   const attach = (next: MapTheme, ready: () => void): BaseMap => {
     marks.setMap(map);
     setTheme(next);
-    if (idled) queueMicrotask(ready);
+    if (painted) queueMicrotask(ready);
     else waiting.add(ready);
     let attached = true;
     return {

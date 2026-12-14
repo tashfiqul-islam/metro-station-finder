@@ -20,7 +20,10 @@
    is its camera padding (base-map.ts). It stays hidden until the svg becomes the overlay (below), so the schematic
    is replaced only by a painted map with our marks on it. */
 .gmap {
-  position: fixed;
+  /* Important: Google writes an inline position on the map's element, which put it back in the flow with no height,
+     so nothing showed (planning#241: the owner's probe measured .gmap at 1422 by 0 after a search). An important
+     declaration in a stylesheet wins over a normal inline one. */
+  position: fixed !important;
   top: 0;
   right: 0;
   bottom: calc(var(--sheet-rest) + var(--sheet-reserve) + env(safe-area-inset-bottom));

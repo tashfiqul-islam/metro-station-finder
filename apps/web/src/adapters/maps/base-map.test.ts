@@ -1,7 +1,7 @@
 import { baselineDataset } from "@metro/core";
 import { expect, test, vi } from "vitest";
 
-import { createBaseMap } from "./base-map";
+import { TILES_WATCHDOG_MS, createBaseMap } from "./base-map";
 import type { BaseMapOptions, MapsLibrary } from "./base-map";
 import { MAP_STYLE_RULES, MissingMapToken } from "./map-style";
 import type { MapStyleRule } from "./map-style";
@@ -37,7 +37,7 @@ class FakePoint {
   }
 }
 
-/** A fake `maps` library recording every map made, its options, `setOptions` calls and the idle listener. */
+/** A fake `maps` library recording every map made, its options, `setOptions` calls and its event listeners. */
 function fakeLibrary(
   options: {
     throws?: boolean;
@@ -50,6 +50,7 @@ function fakeLibrary(
 ) {
   const made: { options: BaseMapOptions; setOptions: { styles: MapStyleRule[] }[] }[] = [];
   const idle: (() => void)[] = [];
+  const tiles: (() => void)[] = [];
   const fitBounds = vi.fn<(bounds: unknown, padding: unknown) => void>();
   const panBy = vi.fn<(x: number, y: number) => void>();
   const setZoom = vi.fn<(zoom: number) => void>();
@@ -98,6 +99,7 @@ function fakeLibrary(
     }
     addListener(event: string, handler: () => void) {
       if (event === "idle") idle.push(handler);
+      if (event === "tilesloaded") tiles.push(handler);
       return { remove: removed };
     }
   }
@@ -140,10 +142,32 @@ function fakeLibrary(
     }
   }
   const library: MapsLibrary<FakeMap> = { Map: FakeMap, OverlayView: FakeOverlay };
-  return { library, made, idle, overlays, fitBounds, panBy, setZoom, moveCamera, removed, pane };
+  return {
+    library,
+    made,
+    idle,
+    tiles,
+    overlays,
+    fitBounds,
+    panBy,
+    setZoom,
+    moveCamera,
+    removed,
+    pane,
+  };
 }
 
 const element = (): HTMLElement => document.createElement("div");
+
+/** An element laid out with a size, as the shell's `.gmap` is once its styles apply. */
+const sized = (): HTMLElement => {
+  const host = element();
+  host.getBoundingClientRect = () => DOMRect.fromRect({ width: 800, height: 600 });
+  return host;
+};
+
+/** The provider's refuse path, for tests that do not look at it. */
+const noFail = vi.fn<() => void>();
 
 /** Reduced motion asked for. */
 const still = (): boolean => true;
@@ -156,7 +180,7 @@ const withoutLandBuilt = (name: string): string =>
 test("planning#197 AC2 the map is the Map class with the shown theme's styles and scheme, raster and no map ID", () => {
   const { read } = tokens();
   const fake = fakeLibrary();
-  const map = createBaseMap(fake.library, element(), "light", vi.fn<() => void>(), read);
+  const map = createBaseMap(fake.library, element(), "light", vi.fn<() => void>(), read, noFail);
   expect(map).not.toBeNull();
   expect(fake.made).toHaveLength(1);
   const options = fake.made[0]?.options;
@@ -182,27 +206,72 @@ test("planning#197 AC2 the dark map is made with the dark scheme and the dark to
   const { state, read } = tokens();
   state.dark = true;
   const fake = fakeLibrary();
-  createBaseMap(fake.library, element(), "dark", vi.fn<() => void>(), read);
+  createBaseMap(fake.library, element(), "dark", vi.fn<() => void>(), read, noFail);
   expect(fake.made[0]?.options.colorScheme).toBe("DARK");
   expect(fake.made[0]?.options.styles[0]?.stylers).toEqual([
     { color: colourOf("--color-map-bg", true) },
   ]);
 });
 
-test("planning#197 AC2 ready is reported once, only after Google's first idle", () => {
+test("planning#241 ready is reported once, only after Google's first tilesloaded, never on idle alone", () => {
   const fake = fakeLibrary();
   const ready = vi.fn<() => void>();
-  createBaseMap(fake.library, element(), "light", ready, tokens().read);
+  const fail = vi.fn<() => void>();
+  createBaseMap(fake.library, sized(), "light", ready, tokens().read, fail);
+  // Google is idle, but no tile has loaded (an ad blocker, a network failure): not ready.
+  for (const handler of fake.idle) handler();
   expect(ready).not.toHaveBeenCalled();
-  for (const handler of fake.idle) handler();
-  for (const handler of fake.idle) handler();
+  for (const handler of fake.tiles) handler();
+  for (const handler of fake.tiles) handler();
   expect(ready).toHaveBeenCalledTimes(1);
+  expect(fail).not.toHaveBeenCalled();
+});
+
+test("planning#241 a map whose element has no size when its tiles load is never ready and fails", () => {
+  for (const [width, height] of [
+    [1422, 0],
+    [0, 600],
+  ] as const) {
+    const fake = fakeLibrary();
+    const ready = vi.fn<() => void>();
+    const fail = vi.fn<() => void>();
+    const host = element();
+    host.getBoundingClientRect = () => DOMRect.fromRect({ width, height });
+    createBaseMap(fake.library, host, "light", ready, tokens().read, fail);
+    for (const handler of fake.tiles) handler();
+    expect(ready).not.toHaveBeenCalled();
+    expect(fail).toHaveBeenCalledTimes(1);
+  }
+});
+
+test("planning#241 a map with no tiles within the watchdog fails once; tiles in time stop the watchdog", () => {
+  vi.useFakeTimers();
+  try {
+    const fake = fakeLibrary();
+    const ready = vi.fn<() => void>();
+    const fail = vi.fn<() => void>();
+    createBaseMap(fake.library, sized(), "light", ready, tokens().read, fail);
+    for (const handler of fake.idle) handler();
+    vi.advanceTimersByTime(TILES_WATCHDOG_MS - 1);
+    expect(fail).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(fail).toHaveBeenCalledTimes(1);
+    expect(ready).not.toHaveBeenCalled();
+    const loaded = fakeLibrary();
+    const failLoaded = vi.fn<() => void>();
+    createBaseMap(loaded.library, sized(), "light", vi.fn<() => void>(), tokens().read, failLoaded);
+    for (const handler of loaded.tiles) handler();
+    vi.advanceTimersByTime(TILES_WATCHDOG_MS * 2);
+    expect(failLoaded).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("planning#197 AC4 a theme switch calls setOptions once with exactly the re-read styles and makes no new map", () => {
   const { state, read } = tokens();
   const fake = fakeLibrary();
-  const map = createBaseMap(fake.library, element(), "light", vi.fn<() => void>(), read);
+  const map = createBaseMap(fake.library, element(), "light", vi.fn<() => void>(), read, noFail);
   state.dark = true;
   map?.setTheme("dark");
   map?.setTheme("dark");
@@ -221,7 +290,7 @@ test("planning#197 AC4 a theme switch calls setOptions once with exactly the re-
 test("planning#197 a missing token throws before any map is made (a visible failure, never a default colour)", () => {
   const fake = fakeLibrary();
   expect(() =>
-    createBaseMap(fake.library, element(), "light", vi.fn<() => void>(), withoutLandBuilt),
+    createBaseMap(fake.library, element(), "light", vi.fn<() => void>(), withoutLandBuilt, noFail),
   ).toThrow(MissingMapToken);
   expect(fake.made).toHaveLength(0);
 });
@@ -229,14 +298,21 @@ test("planning#197 a missing token throws before any map is made (a visible fail
 test("planning#197 AC6 a Map constructor that throws gives null and drops the cause", () => {
   const fake = fakeLibrary({ throws: true });
   expect(
-    createBaseMap(fake.library, element(), "light", vi.fn<() => void>(), tokens().read),
+    createBaseMap(fake.library, element(), "light", vi.fn<() => void>(), tokens().read, noFail),
   ).toBeNull();
 });
 
 test("planning#197 the marks layer gives its pane, reports each draw, places in pane pixels and is detached on destroy", () => {
   const fake = fakeLibrary();
   const host = element();
-  const map = createBaseMap(fake.library, host, "light", vi.fn<() => void>(), tokens().read);
+  const map = createBaseMap(
+    fake.library,
+    host,
+    "light",
+    vi.fn<() => void>(),
+    tokens().read,
+    noFail,
+  );
   const overlay = fake.overlays[0];
   expect(overlay?.map).not.toBeNull();
   const listener = vi.fn<() => void>();
@@ -260,6 +336,7 @@ test("planning#197 AC8 the camera keys reach Google: pan by pixels, zoom one lev
     "light",
     vi.fn<() => void>(),
     tokens().read,
+    noFail,
     moving,
   );
   map?.panBy(60, 0);
@@ -274,7 +351,14 @@ test("planning#197 AC8 the camera keys reach Google: pan by pixels, zoom one lev
 
 test("planning#197 before Google has a zoom or a projection, nothing is projected and the zoom keys do nothing", () => {
   const fake = fakeLibrary({ blank: true });
-  const map = createBaseMap(fake.library, element(), "light", vi.fn<() => void>(), tokens().read);
+  const map = createBaseMap(
+    fake.library,
+    element(),
+    "light",
+    vi.fn<() => void>(),
+    tokens().read,
+    noFail,
+  );
   expect(map?.zoom()).toBeNull();
   expect(map?.place({ lat: 1, lng: 2 })).toBeNull();
   expect(map?.pane()).toBeNull();
@@ -284,7 +368,14 @@ test("planning#197 before Google has a zoom or a projection, nothing is projecte
 
 test("planning#197 the zoom keys stay within the handoff's 10 to 18", () => {
   const fake = fakeLibrary();
-  const map = createBaseMap(fake.library, element(), "light", vi.fn<() => void>(), tokens().read);
+  const map = createBaseMap(
+    fake.library,
+    element(),
+    "light",
+    vi.fn<() => void>(),
+    tokens().read,
+    noFail,
+  );
   map?.zoomBy(10);
   expect(fake.setZoom).toHaveBeenLastCalledWith(18);
   map?.zoomBy(-10);
@@ -301,34 +392,34 @@ test("planning#197 the camera padding is the frame (the map element's parent) in
   frame.append(host);
   host.getBoundingClientRect = boxOf(0, 0, 1280, 800);
   frame.getBoundingClientRect = boxOf(396, 84, 1204, 780);
-  createBaseMap(fake.library, host, "light", vi.fn<() => void>(), tokens().read);
+  createBaseMap(fake.library, host, "light", vi.fn<() => void>(), tokens().read, noFail);
   expect(fake.fitBounds.mock.calls[0]?.[1]).toEqual({ top: 84, right: 76, bottom: 20, left: 396 });
 });
 
 test("planning#197 a second call for the same element re-attaches its map: one Map, ready again, the new theme applied", async () => {
   const { state, read } = tokens();
   const fake = fakeLibrary();
-  const host = element();
-  const first = createBaseMap(fake.library, host, "light", vi.fn<() => void>(), read);
-  for (const handler of fake.idle) handler();
+  const host = sized();
+  const first = createBaseMap(fake.library, host, "light", vi.fn<() => void>(), read, noFail);
+  for (const handler of fake.tiles) handler();
   first?.destroy();
   state.dark = true;
   const ready = vi.fn<() => void>();
-  const second = createBaseMap(fake.library, host, "dark", ready, read);
+  const second = createBaseMap(fake.library, host, "dark", ready, read, noFail);
   expect(fake.made).toHaveLength(1);
   expect(fake.overlays[0]?.map).not.toBeNull();
   expect(fake.made[0]?.setOptions).toHaveLength(1);
-  // Google was already idle: ready is told at once, after the call returns.
+  // Google had already loaded its tiles: ready is told at once, after the call returns.
   expect(ready).not.toHaveBeenCalled();
   await Promise.resolve();
   expect(ready).toHaveBeenCalledTimes(1);
   second?.destroy();
-  // A handle let go before Google was idle is never told.
+  // A handle let go before Google loaded its tiles is never told.
   const late = vi.fn<() => void>();
-  const other = element();
-  const third = createBaseMap(fake.library, other, "light", late, read);
+  const other = sized();
+  const third = createBaseMap(fake.library, other, "light", late, read, noFail);
   third?.destroy();
-  for (const handler of fake.idle) handler();
+  for (const handler of fake.tiles) handler();
   expect(late).not.toHaveBeenCalled();
   expect(fake.made).toHaveLength(2);
 });
@@ -341,6 +432,7 @@ test("planning#197 under reduced motion a pan moves the camera at once, the same
     "light",
     vi.fn<() => void>(),
     tokens().read,
+    noFail,
     still,
   );
   // The fake projection is one pixel per degree (x = lng, y = lat), and the centre is (1, 2).
@@ -360,6 +452,7 @@ test("planning#197 under reduced motion and before Google has a centre or projec
     "light",
     vi.fn<() => void>(),
     tokens().read,
+    noFail,
     still,
   );
   map?.panBy(60, 0);
@@ -374,7 +467,15 @@ test("planning#230 under reduced motion Show whole line moves the camera at once
   frame.append(host);
   host.getBoundingClientRect = boxOf(0, 0, 1280, 800);
   frame.getBoundingClientRect = boxOf(396, 84, 1204, 780);
-  const map = createBaseMap(fake.library, host, "light", vi.fn<() => void>(), tokens().read, still);
+  const map = createBaseMap(
+    fake.library,
+    host,
+    "light",
+    vi.fn<() => void>(),
+    tokens().read,
+    noFail,
+    still,
+  );
   // The new map's first fit has no earlier view to animate from: fitBounds, which gives zoom 12 here.
   expect(fake.fitBounds).toHaveBeenCalledTimes(1);
   map?.fit();
@@ -414,6 +515,7 @@ test("planning#230 under reduced motion a fit with no frame left does nothing, a
     "light",
     vi.fn<() => void>(),
     tokens().read,
+    noFail,
     still,
   );
   map?.fit();
@@ -429,6 +531,7 @@ test("planning#230 under reduced motion and before Google has a projection, a fi
     "light",
     vi.fn<() => void>(),
     tokens().read,
+    noFail,
     still,
   );
   map?.fit();
@@ -447,6 +550,7 @@ test("planning#230 under reduced motion, when the projection gives no pixel or n
       "light",
       vi.fn<() => void>(),
       tokens().read,
+      noFail,
       still,
     );
     map?.fit();
@@ -471,6 +575,7 @@ test("planning#230 under reduced motion the fit's zoom stays within the handoff'
       "light",
       vi.fn<() => void>(),
       tokens().read,
+      noFail,
       still,
     );
     map?.fit();
