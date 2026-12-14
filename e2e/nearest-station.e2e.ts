@@ -253,6 +253,10 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
     page,
   }) => {
     await openSlice(page);
+    // The map layer is its own lazy chunk and can arrive after the screen (planning#244): walk once its stop is there.
+    await expect(
+      page.getByRole("application", { name: "Schematic map of MRT Line 6", exact: true }),
+    ).toBeVisible();
     // The location button, the search field and its locate button (METRO-163), after the shell's controls:
     // the Home link, the theme button, plus the three sheet-handle controls where the sheet is drawn.
     // The line map adds four tab stops (METRO-111): the map and its three zoom buttons, after the panel's content.

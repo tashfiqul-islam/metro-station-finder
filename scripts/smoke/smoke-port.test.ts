@@ -130,8 +130,13 @@ test("METRO-128 METRO-130 an interrupted main run is forwarded the signal, stops
       const env = { ...process.env, SMOKE_PORT: "4999", METRO_SMOKE_LOG: log };
       const before = process.listenerCount(signal);
       const run = smokeMain(["--log-hang"], env, cli, process.execPath);
-      // The main child has started once it has written its line (its listener is then registered too).
-      while (!(await Bun.file(log).exists()) || process.listenerCount(signal) === before) {
+      // The main child has started once it has written its whole line (its listener is then registered too). The file
+      // exists before the line is in it (appendFileSync creates it first), so wait for the line, not the file.
+      while (
+        !(await Bun.file(log).exists()) ||
+        !(await Bun.file(log).text()).endsWith("\n") ||
+        process.listenerCount(signal) === before
+      ) {
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
       process.emit(signal);
