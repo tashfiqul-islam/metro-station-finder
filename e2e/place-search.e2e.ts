@@ -104,7 +104,7 @@ async function warmUp(page: Page, stub: MapsStub): Promise<void> {
   await placeSearch(page).fill(placeQuery("uttara"));
   await expect
     .poll(async () => (await stub.calls()).librariesImported.toSorted())
-    .toEqual(["maps", "places", "routes"]);
+    .toEqual(["core", "maps", "places", "routes"]);
   await page.clock.runFor(DEBOUNCE_MS);
   await expect.poll(async () => (await calls(stub)).length).toBe(1);
   await expect(placeOptions(page).first()).toBeVisible();
@@ -589,7 +589,7 @@ test.describe("places and routes together (METRO-163)", () => {
     stub.releaseScript();
     await expect
       .poll(async () => (await stub.calls()).librariesImported.toSorted())
-      .toEqual(["maps", "places", "routes"]);
+      .toEqual(["core", "maps", "places", "routes"]);
     await afterRender(page);
     expect((await stub.calls()).routes).toEqual([]);
     await expect(page.locator(".result")).toHaveCount(0);

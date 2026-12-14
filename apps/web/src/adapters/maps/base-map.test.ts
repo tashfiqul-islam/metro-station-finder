@@ -39,7 +39,14 @@ class FakePoint {
 
 /** A fake `maps` library recording every map made, its options, `setOptions` calls and the idle listener. */
 function fakeLibrary(
-  options: { throws?: boolean; blank?: boolean; pixelsPerDegree?: number } = {},
+  options: {
+    throws?: boolean;
+    blank?: boolean;
+    pixelsPerDegree?: number;
+    /** The projection gives no pixel, or no coordinate back. */
+    noPixel?: boolean;
+    noCoordinate?: boolean;
+  } = {},
 ) {
   const made: { options: BaseMapOptions; setOptions: { styles: MapStyleRule[] }[] }[] = [];
   const idle: (() => void)[] = [];
@@ -113,19 +120,18 @@ function fakeLibrary(
     getProjection() {
       if (options.blank === true) return null;
       const k = options.pixelsPerDegree;
-      // Screen-like at zoom 12 when asked: north is up. Otherwise one pixel per degree, x = lng and y = lat.
+      // Screen-like at zoom 12 when asked: north is up. Otherwise one pixel per degree, x = lng and y = lat. Points
+      // come back frozen: the adapter must hand Google a new point, never change one Google gave it.
       if (k !== undefined)
         return {
           fromLatLngToDivPixel: ({ lat, lng }: { lat: number; lng: number }) =>
-            new FakePoint(lng * k, -lat * k),
-          fromDivPixelToLatLng: ({ x, y }: { x: number; y: number }) => ({
-            lat: () => -y / k,
-            lng: () => x / k,
-          }),
+            options.noPixel === true ? null : Object.freeze(new FakePoint(lng * k, -lat * k)),
+          fromDivPixelToLatLng: ({ x, y }: { x: number; y: number }) =>
+            options.noCoordinate === true ? null : { lat: () => -y / k, lng: () => x / k },
         };
       return {
         fromLatLngToDivPixel: ({ lat, lng }: { lat: number; lng: number }) =>
-          new FakePoint(lng, lat),
+          Object.freeze(new FakePoint(lng, lat)),
         fromDivPixelToLatLng: ({ x, y }: { x: number; y: number }) => ({
           lat: () => y,
           lng: () => x,
@@ -133,7 +139,11 @@ function fakeLibrary(
       };
     }
   }
-  const library: MapsLibrary<FakeMap> = { Map: FakeMap, OverlayView: FakeOverlay };
+  const library: MapsLibrary<FakeMap> = {
+    Map: FakeMap,
+    OverlayView: FakeOverlay,
+    Point: FakePoint,
+  };
   return { library, made, idle, overlays, fitBounds, panBy, setZoom, moveCamera, removed, pane };
 }
 
@@ -428,4 +438,46 @@ test("planning#230 under reduced motion and before Google has a projection, a fi
   map?.fit();
   expect(fake.fitBounds).toHaveBeenCalledTimes(2);
   expect(fake.moveCamera).not.toHaveBeenCalled();
+});
+
+test("planning#230 under reduced motion, when the projection gives no pixel or no coordinate, a fit falls back to fitBounds", () => {
+  for (const missing of [{ noPixel: true }, { noCoordinate: true }]) {
+    const fake = fakeLibrary({ pixelsPerDegree: 5000, ...missing });
+    const host = element();
+    host.getBoundingClientRect = boxOf(0, 0, 1280, 800);
+    const map = createBaseMap(
+      fake.library,
+      host,
+      "light",
+      vi.fn<() => void>(),
+      tokens().read,
+      still,
+    );
+    map?.fit();
+    // Show whole line never does nothing: it fits as without reduced motion.
+    expect(fake.fitBounds, JSON.stringify(missing)).toHaveBeenCalledTimes(2);
+    expect(fake.moveCamera, JSON.stringify(missing)).not.toHaveBeenCalled();
+  }
+});
+
+test("planning#230 under reduced motion the fit's zoom stays within the handoff's 10 to 18", () => {
+  // At 1 px a degree the line is a dot (it would fit far past 18); at 10,000,000 it is far wider than the map.
+  for (const [pixelsPerDegree, zoom] of [
+    [1, 18],
+    [10_000_000, 10],
+  ] as const) {
+    const fake = fakeLibrary({ pixelsPerDegree });
+    const host = element();
+    host.getBoundingClientRect = boxOf(0, 0, 1280, 800);
+    const map = createBaseMap(
+      fake.library,
+      host,
+      "light",
+      vi.fn<() => void>(),
+      tokens().read,
+      still,
+    );
+    map?.fit();
+    expect(fake.moveCamera.mock.calls[0]?.[0].zoom).toBe(zoom);
+  }
 });

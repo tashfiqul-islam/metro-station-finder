@@ -15,11 +15,17 @@ export async function loadMaps(apiKey: string): Promise<{
   readonly routes: RouteService;
   readonly makeMap: MakeBaseMap;
 }> {
-  const { places, routes, maps } = await loadLibraries(apiKey);
+  const { places, routes, maps, core } = await loadLibraries(apiKey);
   return {
     places: createPlaceSearch(places),
     routes: createRouteService(routes.Route),
     makeMap: (element, theme, onReady, read) =>
-      createBaseMap<google.maps.Map>(maps, element, theme, onReady, read),
+      createBaseMap<google.maps.Map>(
+        { Map: maps.Map, OverlayView: maps.OverlayView, Point: core.Point },
+        element,
+        theme,
+        onReady,
+        read,
+      ),
   };
 }

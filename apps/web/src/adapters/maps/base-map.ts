@@ -75,6 +75,8 @@ interface OverlayLike<M> {
 export interface MapsLibrary<M extends MapLike> {
   readonly Map: new (element: HTMLElement, options: BaseMapOptions) => M;
   readonly OverlayView: new () => OverlayLike<M>;
+  /** Google's `Point` (the `core` library), so a pixel handed to the projection is a new one, never a returned one. */
+  readonly Point: new (x: number, y: number) => Pixel;
 }
 
 /** `createBaseMap` with its library bound: what the loader hands the provider. */
@@ -191,17 +193,17 @@ export function createBaseMap<M extends MapLike>(
   const fit = (): void => {
     const padding = framePadding(element);
     // The projection exists once the marks are on the map (`pane`). The new map's first fit comes before that, and has
-    // no earlier view to animate from, so it is always `fitBounds`.
+    // no earlier view to animate from. Whenever the camera cannot be worked out, the fit is `fitBounds`, as without
+    // reduced motion, so Show whole line never does nothing.
     const projection = pane && reduced() ? marks.getProjection() : null;
     const zoom = map.getZoom();
-    if (!projection || zoom === undefined) {
+    const { north, south, east, west } = lineBounds();
+    const a = projection?.fromLatLngToDivPixel({ lat: north, lng: west });
+    const b = projection?.fromLatLngToDivPixel({ lat: south, lng: east });
+    if (!projection || zoom === undefined || !a || !b) {
       map.fitBounds(lineBounds(), padding);
       return;
     }
-    const { north, south, east, west } = lineBounds();
-    const a = projection.fromLatLngToDivPixel({ lat: north, lng: west });
-    const b = projection.fromLatLngToDivPixel({ lat: south, lng: east });
-    if (!a || !b) return;
     const box = element.getBoundingClientRect();
     const room = Math.min(
       (box.width - padding.left - padding.right) / (b.x - a.x),
@@ -211,10 +213,14 @@ export function createBaseMap<M extends MapLike>(
     if (!(room > 0)) return;
     const fits = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.floor(zoom + Math.log2(room))));
     const scale = 2 ** (zoom - fits);
-    a.x = (a.x + b.x) / 2 - ((padding.left - padding.right) / 2) * scale;
-    a.y = (a.y + b.y) / 2 - ((padding.top - padding.bottom) / 2) * scale;
-    const center = projection.fromDivPixelToLatLng(a);
-    if (center !== null) map.moveCamera({ center, zoom: fits });
+    const center = projection.fromDivPixelToLatLng(
+      new library.Point(
+        (a.x + b.x) / 2 - ((padding.left - padding.right) / 2) * scale,
+        (a.y + b.y) / 2 - ((padding.top - padding.bottom) / 2) * scale,
+      ),
+    );
+    if (center) map.moveCamera({ center, zoom: fits });
+    else map.fitBounds(lineBounds(), padding);
   };
   const setTheme = (next: MapTheme): void => {
     if (next === shown) return;
@@ -251,10 +257,7 @@ export function createBaseMap<M extends MapLike>(
         const at =
           centre && projection?.fromLatLngToDivPixel({ lat: centre.lat(), lng: centre.lng() });
         if (!at) return;
-        // Google hands back a new point each call, so it is moved in place.
-        at.x += dx;
-        at.y += dy;
-        const center = projection?.fromDivPixelToLatLng(at);
+        const center = projection?.fromDivPixelToLatLng(new library.Point(at.x + dx, at.y + dy));
         if (center) map.moveCamera({ center });
       },
       zoomBy: (levels) => {

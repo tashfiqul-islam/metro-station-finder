@@ -36,6 +36,7 @@ const fakeLibraries = {
     }),
     OverlayView: vi.fn<() => object>(),
   },
+  core: { Point: vi.fn<(x: number, y: number) => object>() },
 };
 
 beforeEach(() => {

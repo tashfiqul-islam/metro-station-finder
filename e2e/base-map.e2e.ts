@@ -113,7 +113,7 @@ test("planning#197 AC2 the first focus of the search field loads one script and 
   await expect.poll(async () => (await stub.calls()).maps.length).toBe(1);
   const calls = await stub.calls();
   expect(calls.scriptUrls).toHaveLength(1);
-  expect(calls.librariesImported.toSorted()).toEqual(["maps", "places", "routes"]);
+  expect(calls.librariesImported.toSorted()).toEqual(["core", "maps", "places", "routes"]);
   const map = await onlyMap(stub);
   expect(map.options).not.toHaveProperty("mapId");
   expect(map.options["colorScheme"]).toBe("LIGHT");
@@ -287,7 +287,7 @@ test("planning#197 AC6 a Map constructor that throws leaves the schematic, with 
 }) => {
   const stub = await open(page, { mapThrows: true });
   await placeSearch(page).focus();
-  await expect.poll(async () => (await stub.calls()).librariesImported.length).toBe(3);
+  await expect.poll(async () => (await stub.calls()).librariesImported.length).toBe(4);
   await expectSchematic(page);
   await expect(gmap(page)).toHaveCount(0);
   await expect(page.getByText("key=abc")).toHaveCount(0);
@@ -358,16 +358,41 @@ async function useFare(page: Page): Promise<MapsStub> {
 test("planning#230 a Fare-only visit starts no request towards Google at all, a late one included", async ({
   page,
 }) => {
+  // Recorded from the page's start: the Maps adapter chunk and the Maps script, and any request to a Google host.
   const loads = watchMapsLoads(page);
+  const google: string[] = [];
+  let started = 0;
   const inFlight = new Set<Request>();
-  page.on("request", (request) => inFlight.add(request));
+  page.on("request", (request) => {
+    started += 1;
+    inFlight.add(request);
+    if (/(^|\.)(google|googleapis|gstatic)\.com$/u.test(new URL(request.url()).hostname))
+      google.push(new URL(request.url()).host);
+  });
   page.on("requestfinished", (request) => inFlight.delete(request));
   page.on("requestfailed", (request) => inFlight.delete(request));
   const stub = await useFare(page);
-  // No control load follows, so every load seen is the Fare screen's own. Once every request the visit started has
-  // ended, any work the Fare actions set off (a lazy chunk, then what it loads) has made its requests too.
-  await expect.poll(() => inFlight.size).toBe(0);
+  // The Fare screen is ready: its result is rendered, the picker closed.
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Stations on this trip" }),
+  ).toBeVisible();
+  // Then a quiet window: three checks 250 ms apart (about 500 ms) with nothing in flight and no new request. Work the
+  // Fare actions set off that requests anything before or during the window is seen; a load scheduled to start later
+  // than the window is not. No Nearby control follows, so every load seen is the Fare screen's own.
+  let seen = started;
+  let quiet = 0;
+  await expect
+    .poll(
+      () => {
+        quiet = inFlight.size === 0 && started === seen ? quiet + 1 : 0;
+        seen = started;
+        return quiet;
+      },
+      { intervals: [250], timeout: 10_000 },
+    )
+    .toBeGreaterThanOrEqual(3);
   expect(loads.map((load) => load.url)).toEqual([]);
+  expect(google).toEqual([]);
   expect((await stub.calls()).scriptUrls).toEqual([]);
   expect(stub.blocked).toEqual([]);
   await expectSchematic(page);

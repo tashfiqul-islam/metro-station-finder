@@ -253,7 +253,14 @@ const STUB_SCRIPT = `
     }
   }
   const libraries = {
-    core: {},
+    core: {
+      Point: class {
+        constructor(x, y) {
+          this.x = x;
+          this.y = y;
+        }
+      },
+    },
     maps: { Map: FakeMap, OverlayView: FakeOverlayView },
     places: {
       AutocompleteSessionToken: FakeToken,
