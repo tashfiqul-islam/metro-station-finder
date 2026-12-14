@@ -105,18 +105,40 @@ test("planning#212 a pull request that touches the web app, e2e, packages or web
     "packages/core/README.md",
     "package.json",
     "bun.lock",
+    "tsconfig.base.json",
   ]) {
     expect(web([path]), path).toBe(true);
     expect(web(["README.md", "scripts/ci/ci-results.ts", path]), path).toBe(true);
   }
 });
-test("planning#212 docs, scripts, workflows, the API and tool config are not web changes", () => {
+test("planning#212 an API-only pull request runs every browser: smoke serves the built app through the API Worker", () => {
+  for (const path of ["apps/api/src/app.ts", "apps/api/wrangler.jsonc", "apps/api/package.json"])
+    expect(web([path]), path).toBe(true);
+});
+test("planning#212 the smoke job's own code is a web change: the install script, smoke runner scripts and quality.yml", () => {
+  for (const path of [
+    "scripts/ci/install-playwright.ts",
+    "scripts/smoke/smoke-port.ts",
+    "scripts/smoke/vitals-lab.ts",
+    ".github/workflows/quality.yml",
+  ])
+    expect(web([path]), path).toBe(true);
+  // Their neighbours are not: other CI scripts, tests of the install script, other workflows.
+  for (const path of [
+    "scripts/ci/ci-results.ts",
+    "scripts/ci/install-playwright.test.ts",
+    "scripts/smoke-notes.md",
+    ".github/workflows/quality.yml.bak",
+    ".github/workflows/codeql.yml",
+  ])
+    expect(web([path]), path).toBe(false);
+});
+test("planning#212 docs, other scripts and tool config are not web changes", () => {
   for (const path of [
     "README.md",
     "docs/agents/testing.md",
     "scripts/ci/ci-results.ts",
-    ".github/workflows/quality.yml",
-    "apps/api/src/app.ts",
+    "scripts/policy/layering.ts",
     "hk.pkl",
     "mise.toml",
     "LICENSE",

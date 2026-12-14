@@ -35,9 +35,27 @@ export function docsOnlyFor(
   }
 }
 
-/** planning#212: paths the browser matrices test: the web app, e2e, the Playwright config, packages it consumes, dependencies. */
-const WEB_PATH =
-  /^(?:apps\/web(?:\/|$)|e2e\/|packages\/|playwright\.config\.ts$|package\.json$|bun\.lock$)/u;
+/**
+ * planning#212: paths the browser matrices test or run through: the web app, the API Worker that serves the built
+ * app (headers, routes), e2e, the Playwright config, packages, dependencies, the TypeScript base config, and the
+ * smoke job's own code (the browser install script, the smoke runner scripts and the workflow).
+ */
+const WEB_PATH = new RegExp(
+  `^(?:${[
+    String.raw`apps/web(?:/|$)`,
+    "apps/api/",
+    "e2e/",
+    "packages/",
+    String.raw`playwright\.config\.ts$`,
+    String.raw`package\.json$`,
+    String.raw`bun\.lock$`,
+    String.raw`tsconfig\.base\.json$`,
+    String.raw`scripts/ci/install-playwright\.ts$`,
+    "scripts/smoke/",
+    String.raw`\.github/workflows/quality\.yml$`,
+  ].join("|")})`,
+  "u",
+);
 
 /**
  * planning#212: `false` only when it is provably safe to run Chromium alone: a `pull_request` event with a
