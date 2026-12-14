@@ -5,11 +5,15 @@ import { isRecord } from "../lib/guards";
 import { checkAgentEntry } from "./agent-entry";
 import { validateConfiguration, validateRuntimes } from "./configuration";
 import { hookWarning } from "./hooks-status";
+import { miseConfigProblem } from "./mise-config";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 // First, so a broken CLAUDE.md import gets the fix instead of an unexplained later failure (planning#218).
 const entryProblem = checkAgentEntry(root);
 if (entryProblem !== undefined) throw new Error(entryProblem);
+// Before the runtime checks, so a personal mise config gets the fix instead of a wrong-version error (planning#223).
+const miseProblem = miseConfigProblem(root, process.env);
+if (miseProblem !== undefined) throw new Error(miseProblem);
 await validateConfiguration(root);
 
 const manifest: unknown = JSON.parse(
