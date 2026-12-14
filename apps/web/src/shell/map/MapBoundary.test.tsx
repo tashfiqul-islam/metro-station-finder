@@ -1,6 +1,9 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
+import { allowConsoleError } from "../../../test-support/console-guard";
+import { COLD_GRAPH_MS } from "../../../test-support/lazy";
+import { settleShell } from "../../../test-support/shell";
 import { ErrorBoundary } from "../../error-boundary";
 import Nearby from "../../features/nearby/Nearby";
 import { AppShell } from "../AppShell";
@@ -17,9 +20,10 @@ vi.mock("./LineMap", () => ({
   },
 }));
 
-beforeAll(() => {
+beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
+  await settleShell();
+}, COLD_GRAPH_MS);
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -45,7 +49,7 @@ function Harness() {
 }
 
 test("METRO-112 a render error in the line map is contained in the map frame: a fixed message and Reload, the page keeps working, no error text", () => {
-  vi.spyOn(console, "error").mockImplementation(vi.fn());
+  allowConsoleError("Error: map render failed");
   render(<Harness />);
   const alert = document.querySelector<HTMLElement>(".map-failed");
   if (alert === null) throw new Error("no map failure region");
@@ -67,7 +71,7 @@ test("METRO-112 a render error in the line map is contained in the map frame: a 
 });
 
 test("METRO-112 the map failure region reloads the page through its button", () => {
-  vi.spyOn(console, "error").mockImplementation(vi.fn());
+  allowConsoleError("Error: boom");
   const reload = vi.fn<() => void>();
   render(
     <MapBoundary reload={reload}>
@@ -79,7 +83,7 @@ test("METRO-112 the map failure region reloads the page through its button", () 
 });
 
 test("METRO-112 the default reload is window.location.reload", () => {
-  vi.spyOn(console, "error").mockImplementation(vi.fn());
+  allowConsoleError("Error: boom");
   const reload = vi.fn<() => void>();
   vi.stubGlobal("location", { reload });
   try {

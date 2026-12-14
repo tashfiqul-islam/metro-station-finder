@@ -3,6 +3,8 @@ import type { Station } from "@metro/core";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { COLD_GRAPH_MS } from "../../../test-support/lazy";
+import { settleShell } from "../../../test-support/shell";
 import { AppShell } from "../../shell/AppShell";
 import { PickedStation } from "./PickedStation";
 
@@ -13,9 +15,10 @@ const named = (name: string): Station => {
   return found;
 };
 
-beforeAll(() => {
+beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
+  await settleShell();
+}, COLD_GRAPH_MS);
 beforeEach(() => {
   vi.stubGlobal("innerHeight", 844);
 });

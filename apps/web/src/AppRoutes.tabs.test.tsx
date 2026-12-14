@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import type { ReactElement } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 
-import { COLD_GRAPH_MS, preloadLazy } from "../test-support/lazy";
+import { COLD_GRAPH_MS, preloadLazy, settleImports } from "../test-support/lazy";
 import { AppRoutes } from "./AppRoutes";
 import { line } from "./icons/shapes/line";
 import { locate } from "./icons/shapes/locate";
@@ -67,7 +67,10 @@ beforeAll(async () => {
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
 });
-afterEach(cleanup);
+afterEach(async () => {
+  await settleImports();
+  cleanup();
+});
 afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });

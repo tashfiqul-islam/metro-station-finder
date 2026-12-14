@@ -1,3 +1,4 @@
+import { waitFor } from "@testing-library/react";
 import { act } from "react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
@@ -38,7 +39,7 @@ test("METRO-58 main.tsx wraps the app in StrictMode and mounts the nearest-stati
   expect(renderSpy).toHaveBeenCalledTimes(2);
   renderSpy.mockRestore();
   // The slice is a lazy chunk (ADR-0021): it appears inside the shell once its chunk has loaded.
-  await vi.waitFor(() => {
+  await waitFor(() => {
     expect(root.querySelector("main h1")?.textContent).toBe("Nearest Metro station");
   });
 });

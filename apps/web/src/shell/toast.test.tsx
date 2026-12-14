@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { useEffect } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { stubMatchMedia } from "../../test-support/match-media";
 import { AppShell } from "./AppShell";
 import { ToastLive, ToastRegion, useToast } from "./toast";
 import type { ToastApi } from "./toast";
@@ -21,7 +22,7 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  stubMatchMedia(() => false);
 });
 afterEach(() => {
   cleanup();
@@ -306,9 +307,7 @@ test("METRO-158 AC4 an error toast is announced once, through the always-present
 });
 
 test("METRO-158 AC5 under reduced motion a toast leaves at once, on expiry and on Dismiss", () => {
-  vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: query === "(prefers-reduced-motion: reduce)",
-  }));
+  stubMatchMedia((query) => query === "(prefers-reduced-motion: reduce)");
   const { api } = mount();
   act(() => api().show({ text: "Saved" }));
   wait(4000);
@@ -319,9 +318,7 @@ test("METRO-158 AC5 under reduced motion a toast leaves at once, on expiry and o
 });
 
 test("METRO-158 without reduced motion the leaving state is shown first (the 180 ms fade)", () => {
-  vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: query !== "(prefers-reduced-motion: reduce)",
-  }));
+  stubMatchMedia((query) => query !== "(prefers-reduced-motion: reduce)");
   const { api } = mount();
   act(() => api().show({ text: "Saved" }));
   fireEvent.click(dismissButton());
@@ -365,9 +362,7 @@ function Stray(): null {
 }
 
 test("METRO-158 useToast outside the shell fails visibly", () => {
-  const spy = vi.spyOn(console, "error").mockImplementation(() => {});
   expect(() => render(<Stray />)).toThrow("useToast needs AppShell");
-  spy.mockRestore();
 });
 
 test("METRO-158 a keyboard Dismiss or Undo at a peeking sheet hands focus to the grip and does not open the sheet", () => {

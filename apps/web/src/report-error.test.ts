@@ -1,5 +1,6 @@
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 
+import { allowConsoleError } from "../test-support/console-guard";
 import { describeError, reportError } from "./report-error";
 
 test("METRO-58 describeError keeps only a built-in error name", () => {
@@ -19,22 +20,13 @@ test("METRO-58 describeError never echoes a custom name, a message or a non-erro
 });
 
 test("METRO-58 reportError labels a recoverable error as such and still logs only the class", () => {
-  const spy = vi.spyOn(console, "error").mockImplementation(() => {});
-  try {
-    reportError(new Error("https://example.test/?lat=23.81"), "Recoverable error");
-    expect(spy.mock.calls).toEqual([["Recoverable error: Error"]]);
-  } finally {
-    spy.mockRestore();
-  }
+  const calls = allowConsoleError("Recoverable error: ");
+  reportError(new Error("https://example.test/?lat=23.81"), "Recoverable error");
+  expect(calls).toEqual([["Recoverable error: Error"]]);
 });
 
 test("METRO-58 reportError logs the safe class and nothing else", () => {
-  const spy = vi.spyOn(console, "error").mockImplementation(() => {});
-  try {
-    reportError(new Error("https://example.test/?lat=23.81&lng=90.41"));
-    expect(spy).toHaveBeenCalledTimes(1);
-    expect(spy.mock.calls[0]).toEqual(["Render error: Error"]);
-  } finally {
-    spy.mockRestore();
-  }
+  const calls = allowConsoleError("Render error: ");
+  reportError(new Error("https://example.test/?lat=23.81&lng=90.41"));
+  expect(calls).toEqual([["Render error: Error"]]);
 });
