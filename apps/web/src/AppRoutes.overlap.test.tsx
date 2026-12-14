@@ -2,7 +2,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import { COLD_GRAPH_MS, preloadLazy } from "../test-support/lazy";
+import { COLD_GRAPH_MS, preloadLazy, settleImports } from "../test-support/lazy";
 import { AppRoutes, loadRouteTable } from "./AppRoutes";
 import { navigate } from "./navigation";
 import { defineRoute } from "./routes";
@@ -59,10 +59,11 @@ beforeAll(async () => {
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
 });
-afterEach(() => {
+afterEach(async () => {
+  vi.useRealTimers();
+  await settleImports();
   cleanup();
   vi.restoreAllMocks();
-  vi.useRealTimers();
   for (const link of document.head.querySelectorAll("link[data-test-sheet]")) link.remove();
 });
 afterAll(() => {

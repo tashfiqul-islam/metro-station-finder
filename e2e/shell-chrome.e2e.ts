@@ -45,6 +45,9 @@ const home = (page: Page) =>
   page.getByRole("banner").getByRole("link", { name: "Metro Station Finder, home" });
 const controls = (page: Page) => page.getByRole("group", { name: "App controls" });
 const theme = (page: Page) => controls(page).getByRole("button", { name: /^Theme: /u });
+/** The palette trigger drawn at this width (planning#195): a lazy chunk, so tests wait for it. */
+const search = (page: Page) =>
+  controls(page).getByRole("button", { name: "Search stations and actions" });
 
 test.describe("below 768 px", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
@@ -63,8 +66,11 @@ test.describe("below 768 px", () => {
     expect(cluster.y).toBe(10);
     expect(cluster.x + cluster.width).toBe(390 - 12);
     expect(await theme(page).boundingBox()).toMatchObject({ width: 44, height: 44 });
-    // The palette trigger is absent until the palette ticket: the cluster holds one control.
-    await expect(controls(page).getByRole("button")).toHaveCount(1);
+    // planning#195: the palette trigger is the search icon button before the theme button, also 44 px.
+    await expect(search(page)).toBeVisible();
+    await expect(controls(page).getByRole("button")).toHaveCount(2);
+    expect(await search(page).boundingBox()).toMatchObject({ width: 44, height: 44 });
+    expect((await box(page, ".ctl-cluster")).height).toBe(52);
     // planning#193: the tabs (Nearby, Route and fare since planning#190, Line since planning#192, Settings) make the
     // section nav; the shell is no longer plain.
     await expect(page.getByRole("navigation", { name: "Sections" }).getByRole("link")).toHaveText([
@@ -187,13 +193,16 @@ test.describe("from 768 px", () => {
     const panel = await box(page, ".panel");
     expect(Math.round(placed.x + placed.width)).toBe(Math.round(panel.x + panel.width - 14));
     expect(Math.round(placed.y + placed.height / 2)).toBe(Math.round(brand.y + brand.height / 2));
-    // Focus order: Home, then the theme button; the chip between them is skipped. A browser that does not Tab to
+    // Focus order: Home, the palette trigger (planning#195), then the theme button; the chip is skipped. A browser that does not Tab to
     // links (WebKit on macOS and Windows: Safari's "Press Tab to highlight each item" is off) starts at the theme
     // button, so the Home stop is asserted only where links are tabbable, as in the other specs.
+    await expect(search(page)).toBeVisible();
     if (await linksAreTabbable(page)) {
       await page.keyboard.press("Tab");
       await expect(home(page)).toBeFocused();
     }
+    await page.keyboard.press("Tab");
+    await expect(search(page)).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(theme(page)).toBeFocused();
     // One announcement: the chip is in no live region; the offline notice fills its polite region once.

@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
-import { COLD_GRAPH_MS, preloadLazy } from "../test-support/lazy";
+import { COLD_GRAPH_MS, preloadLazy, settleImports } from "../test-support/lazy";
 import { AppRoutes, loadRouteTable } from "./AppRoutes";
 
 // The Nearby chunk never arrives, so the screen's own pending state stays on the page.
@@ -16,7 +16,10 @@ beforeAll(async () => {
     () => import("./shell/SectionNav"),
   );
 }, COLD_GRAPH_MS);
-afterEach(cleanup);
+afterEach(async () => {
+  await settleImports();
+  cleanup();
+});
 afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });

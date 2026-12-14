@@ -2,6 +2,8 @@ import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { useEffect } from "react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
+import { allowConsoleError } from "../../test-support/console-guard";
+import { stubMatchMedia } from "../../test-support/match-media";
 import { AppShell } from "./AppShell";
 import { useToast } from "./toast";
 import type { ToastApi } from "./toast";
@@ -23,7 +25,7 @@ afterAll(() => {
 });
 
 test("planning#185 a toast whose chunk fails is still spoken, and the region shows the fixed failure, unspoken, taking no focus", async () => {
-  vi.spyOn(console, "error").mockImplementation(vi.fn());
+  allowConsoleError("error when mocking a module");
   const held: { current: ToastApi | null } = { current: null };
   function Probe() {
     const api = useToast();
@@ -71,8 +73,8 @@ const spoken = (root: HTMLElement): string[] =>
     .filter((text) => text !== "");
 
 test("planning#185 after a failed chunk each toast announces only its own text, and each clears on its own time", async () => {
-  vi.spyOn(console, "error").mockImplementation(vi.fn());
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  allowConsoleError("error when mocking a module");
+  stubMatchMedia(() => false);
   vi.useFakeTimers();
   const held: { current: ToastApi | null } = { current: null };
   function Probe(): null {

@@ -73,6 +73,22 @@ export const MAP_LAYER_LIMIT = { raw: 28_400, gzip: 10_900 } as const;
 const MAP_LAYER_ROOT = /^src\/shell\/map\/MapLayer\.tsx$/u;
 
 /**
+ * The command palette (planning#195, ADR-0029 amendment 2026-12-14, ADR-0034): its trigger, loaded after first paint,
+ * and the dialog, loaded on its first opening, in a bucket of their own like the map layer, because the deferred shell
+ * has no room left; the first visit keeps only the shortcut handler. It counts the full static closure of
+ * `PALETTE_ROOTS`, shared chunks included. Measured 24,272 raw / 9,825 gzip on the planning#195 branch after its review (the
+ * dialog's and the trigger's JS and CSS, the palette copy chunk, the station dataset and the chunks it shares); the
+ * limit is the next hundred above that, 24,300 / 9,900 (no headroom beyond rounding: the CTO ruling for planning#195).
+ */
+export const PALETTE_LIMIT = { raw: 24_300, gzip: 9_900 } as const;
+
+/** The palette's lazy roots, by exact manifest key. A lookalike key matches nothing and fails closed. */
+const PALETTE_ROOTS: readonly RegExp[] = [
+  /^src\/shell\/palette\/CommandPalette\.tsx$/u,
+  /^src\/shell\/palette\/PaletteTrigger\.tsx$/u,
+];
+
+/**
  * One ceiling on every lazy file, each counted once however many buckets count it (ADR-0029); the worker has
  * its own bucket and is not in it. Measured 108,045 raw / 33,028 gzip at 287f3a8, plus the lazy nav: 112,860 /
  * 34,670. 147,000 / 45,000 leaves 30 percent of each. A new screen raises it by that screen's measured need in
@@ -94,8 +110,10 @@ const MAP_LAYER_ROOT = /^src\/shell\/map\/MapLayer\.tsx$/u;
  * Scrubber and fare map (planning#191, CTO ruling): total lazy 195,617 / 71,072 at fa3b4c4; 213,569 / 76,563 with
  * them and their review fixes; both are over, so both ceilings are the measured values rounded up to the next
  * hundred, 213,600 / 76,600.
+ * Command palette (planning#195, CTO ruling): total lazy 212,305 / 76,181 at 58bb540; 232,497 / 83,525 with the
+ * palette's trigger and dialog; the ceiling is the measured value rounded up to the next hundred, 232,500 / 83,600 (after the planning#195 review fixes).
  */
-export const TOTAL_LAZY_CEILING = { raw: 213_600, gzip: 76_600 } as const;
+export const TOTAL_LAZY_CEILING = { raw: 232_500, gzip: 83_600 } as const;
 
 /**
  * Lazy roots that are not screens, by manifest key: the reveal helper, the Maps adapter chunk (its loader and
@@ -120,11 +138,13 @@ export interface LazyModel {
   readonly routeTableRoot: RegExp;
   readonly shellRoots: readonly RegExp[];
   readonly mapLayerRoot: RegExp;
+  readonly paletteRoots: readonly RegExp[];
 }
 export const LAZY_MODEL: LazyModel = {
   routeTableRoot: ROUTE_TABLE_ROOT,
   shellRoots: DEFERRED_SHELL_ROOTS,
   mapLayerRoot: MAP_LAYER_ROOT,
+  paletteRoots: PALETTE_ROOTS,
 };
 
 /** Fixed prefix; the keys of the unclassified chunks follow, in manifest order. */
@@ -292,6 +312,7 @@ export interface BudgetReport {
 
 const SHELL = "deferred-shell";
 const MAP_LAYER = "map-layer";
+const PALETTE = "palette";
 const isCode = (file: string) => /\.(js|css)$/u.test(file);
 
 const total = (assets: readonly Asset[]) => ({
@@ -308,7 +329,7 @@ const screenName = (key: string) => key.replace(/^src\/features\//u, "").replace
  * chunk two roots import counts in both (ADR-0029). A screen also counts the route table's closure (planning#207). Chunks no root reaches are returned as keys, unless the key
  * is CSS-only and its stylesheet is already counted in a bucket (the key Vite emits for a stylesheet two roots
  * list). So are
- * `src/features/` keys a shell root (deferred shell or map layer) reaches: a screen hidden in the shell.
+ * `src/features/` keys a shell root (deferred shell, map layer or palette) reaches: a screen hidden in the shell.
  * `dynamicImports` are never followed: a dynamic entry is a root or it is unclassified.
  */
 function classifyLazy(manifest: Manifest, first: ReadonlySet<string>, model: LazyModel) {
@@ -326,7 +347,9 @@ function classifyLazy(manifest: Manifest, first: ReadonlySet<string>, model: Laz
         ? SHELL
         : model.mapLayerRoot.test(root)
           ? MAP_LAYER
-          : null;
+          : model.paletteRoots.some((rule) => rule.test(root))
+            ? PALETTE
+            : null;
     if (bucket === null) continue;
     const starts = screen ? [root, ...table] : [root];
     const seen = new Set<string>(starts);
@@ -335,7 +358,7 @@ function classifyLazy(manifest: Manifest, first: ReadonlySet<string>, model: Laz
       const chunk = manifest.get(key);
       if (chunk === undefined) continue;
       reached.add(key);
-      if (bucket === SHELL || bucket === MAP_LAYER) shellReached.add(key);
+      if (bucket === SHELL || bucket === MAP_LAYER || bucket === PALETTE) shellReached.add(key);
       for (const file of [chunk.file, ...chunk.css]) {
         if (!isCode(file) || first.has(file)) continue;
         buckets.set(file, (buckets.get(file) ?? new Set<string>()).add(bucket));
@@ -474,6 +497,12 @@ export function evaluateBundle(
   if (layer.raw > MAP_LAYER_LIMIT.raw || layer.gzip > MAP_LAYER_LIMIT.gzip)
     problems.push(
       `Map layer limit exceeded: ${MAP_LAYER_LIMIT.raw} raw / ${MAP_LAYER_LIMIT.gzip} gzip bytes`,
+    );
+  const palette = usedBy(PALETTE);
+  lines.push(bucketLine("Palette", "limit", palette, PALETTE_LIMIT));
+  if (palette.raw > PALETTE_LIMIT.raw || palette.gzip > PALETTE_LIMIT.gzip)
+    problems.push(
+      `Palette limit exceeded: ${PALETTE_LIMIT.raw} raw / ${PALETTE_LIMIT.gzip} gzip bytes`,
     );
   const lazy = total(sorted.filter((asset) => buckets.has(asset.path)));
   lines.push(bucketLine("Total lazy", "ceiling", lazy, TOTAL_LAZY_CEILING));

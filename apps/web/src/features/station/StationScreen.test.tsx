@@ -4,6 +4,8 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { useState } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { COLD_GRAPH_MS } from "../../../test-support/lazy";
+import { settleShell } from "../../../test-support/shell";
 import { navigate, setRoutePaths } from "../../navigation";
 import { AppShell } from "../../shell/AppShell";
 import MapLayer from "../../shell/map/MapLayer";
@@ -12,9 +14,10 @@ import type { MapOverlay } from "../../shell/map/overlay";
 import { MapOverlayContext } from "../../shell/map/overlay-context";
 import StationScreen from "./StationScreen";
 
-beforeAll(() => {
+beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
+  await settleShell();
+}, COLD_GRAPH_MS);
 beforeEach(() => {
   setRoutePaths(["/", "/fare", "/station"]);
   window.history.replaceState(null, "", "/station");

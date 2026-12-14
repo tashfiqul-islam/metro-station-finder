@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { StrictMode, useEffect } from "react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
+import { assertNoUnexpectedConsoleError } from "../../../test-support/console-guard";
 import { useMaps } from "./context";
 import type { PlaceSearchService, RouteService } from "./context";
 import { LOAD_WATCHDOG_MS } from "./index";
@@ -164,13 +165,11 @@ test("METRO-114 asking loads once (however often it is asked), shows loading, th
 
 test("METRO-88 a failed load is the unavailable state and logs nothing", async () => {
   const load = vi.fn<Load>(() => Promise.reject(new Error("script blocked key=abc")));
-  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
   mount({ apiKey: "fake-key-for-tests", load });
   ask();
   expect(await screen.findByText("unavailable/no-routes/no-places")).toBeTruthy();
   expect(document.body.textContent).not.toContain("key=abc");
-  expect(errors).not.toHaveBeenCalled();
-  errors.mockRestore();
+  expect(assertNoUnexpectedConsoleError).not.toThrow();
 });
 
 test("METRO-114 a load that never answers is given up on after the watchdog, and a late answer is ignored", async () => {
@@ -264,14 +263,12 @@ test("METRO-88 unmounting before the load settles updates nothing", async () => 
   ask();
   await chunkLoaded();
   second.unmount();
-  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
   await act(async () => {
     slow.resolve(loaded);
     failing.reject(new Error("late"));
     await Promise.resolve();
   });
-  expect(errors).not.toHaveBeenCalled();
-  errors.mockRestore();
+  expect(assertNoUnexpectedConsoleError).not.toThrow();
 });
 
 test("METRO-88 StrictMode re-runs the effect and still ends ready", async () => {
@@ -366,7 +363,6 @@ test("METRO-177 a provider gone before the adapter chunk arrives starts no loade
 });
 
 test("METRO-177 a loader that throws synchronously reads as unavailable and logs nothing", async () => {
-  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
   const load = vi.fn<Load>(() => {
     throw new Error("sync failure key=abc");
   });
@@ -374,6 +370,5 @@ test("METRO-177 a loader that throws synchronously reads as unavailable and logs
   ask();
   expect(await screen.findByText("unavailable/no-routes/no-places")).toBeTruthy();
   expect(document.body.textContent).not.toContain("key=abc");
-  expect(errors).not.toHaveBeenCalled();
-  errors.mockRestore();
+  expect(assertNoUnexpectedConsoleError).not.toThrow();
 });

@@ -1,3 +1,5 @@
+import { stopText } from "../../stations/stop";
+
 /** All user-visible copy of Route and fare (English only; handoff revision 10). Fixed text: never an error message. */
 export const fareCopy = {
   eyebrow: "Plan a trip",
@@ -15,7 +17,7 @@ export const fareCopy = {
   pickerPlaceholder: "Search a station",
   listLabel: "Stations",
   noMatch: "No station matches that name.",
-  stop: (position: number, total: number): string => `Stop ${position} of ${total}`,
+  stop: stopText,
   single: "Single journey",
   stops: (count: number): string => (count === 1 ? "1 stop" : `${count} stops`),
   towards: (terminus: string): string => `Towards ${terminus}`,

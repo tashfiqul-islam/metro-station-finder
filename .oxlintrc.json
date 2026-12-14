@@ -89,6 +89,14 @@
       }
     },
     {
+      "files": ["apps/web/test-support/console-guard.ts"],
+      "rules": {
+        // planning#237: the web test guard wraps `console.error` to fail a test that logs one undeclared; it never
+        // writes to the console itself, it passes each call on unchanged.
+        "eslint/no-console": "off"
+      }
+    },
+    {
       // METRO-176: package and app production code never imports a test runner (dependency-cruiser does not see it). This
       // override comes before the test override below, which replaces it for `*.test.ts`, so tests may import vitest.
       "files": ["packages/**/src/**", "apps/**/src/**"],

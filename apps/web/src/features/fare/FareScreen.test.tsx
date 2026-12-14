@@ -3,6 +3,8 @@ import type { StationDataset, StationId } from "@metro/core";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { stubMatchMedia } from "../../../test-support/match-media";
+import { settleShell } from "../../../test-support/shell";
 import { setRoutePaths } from "../../navigation";
 import { AppShell } from "../../shell/AppShell";
 import { NO_OVERLAY } from "../../shell/map/overlay";
@@ -17,11 +19,12 @@ beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   // The toast view is a lazy shell part: loaded here so a test waits only for what it checks.
   await import("../../shell/toast-view");
+  await settleShell();
 }, COLD_GRAPH_MS);
 beforeEach(() => {
   setRoutePaths(["/", "/fare"]);
   window.history.replaceState(null, "", "/fare");
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  stubMatchMedia(() => false);
 });
 afterEach(() => {
   cleanup();

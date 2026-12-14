@@ -1,6 +1,7 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { stubMatchMedia } from "../../test-support/match-media";
 import type { TransitionHost } from "./reveal";
 import { THEME_KEY, applyPreference, savePreference } from "./theme";
 import { ThemeToggle } from "./ThemeToggle";
@@ -33,7 +34,7 @@ beforeAll(() => {
 beforeEach(() => {
   localStorage.clear();
   document.documentElement.removeAttribute("data-theme");
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  stubMatchMedia(() => false);
 });
 afterEach(() => {
   cleanup();
@@ -89,7 +90,7 @@ test("METRO-105 where View Transitions exist the change runs inside one, loaded 
   try {
     render(<ThemeToggle />);
     fireEvent.click(screen.getByRole("button", { name: "Theme: System. Switch to Light" }));
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(screen.getByRole("button", { name: "Theme: Light. Switch to Dark" })).toBeTruthy();
     });
     expect(startViewTransition).toHaveBeenCalledTimes(1);
@@ -103,7 +104,7 @@ test("METRO-105 where View Transitions exist the change runs inside one, loaded 
 });
 
 test("METRO-105 under reduced motion the change is immediate even where View Transitions exist", async () => {
-  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  stubMatchMedia(() => true);
   const startViewTransition = vi.fn<StartViewTransition>();
   Object.defineProperty(document, "startViewTransition", {
     configurable: true,
@@ -151,7 +152,7 @@ test("METRO-105 two quick presses while a reveal is running still cycle twice", 
       button.click();
       button.click();
     });
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(screen.getByRole("button", { name: "Theme: Dark. Switch to System" })).toBeTruthy();
     });
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
@@ -321,7 +322,7 @@ test("planning#193 a reveal applying an earlier press does not pull later presse
       button.click();
       button.click();
     });
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(updates).toHaveLength(2);
     });
     // The first reveal applies Light while Dark is still pending: a third press must still go Dark to System.
@@ -331,7 +332,7 @@ test("planning#193 a reveal applying an earlier press does not pull later presse
     await act(async () => {
       button.click();
     });
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(updates).toHaveLength(3);
     });
     await act(async () => {
@@ -368,7 +369,7 @@ test("planning#193 a Settings choice made while a header reveal is pending wins:
   try {
     render(<ThemeToggle />);
     await press("Theme: System. Switch to Light");
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(updates).toHaveLength(1);
     });
     await chooseHere("dark");

@@ -28,7 +28,7 @@ test("METRO-126 a new service object for the same result attaches to the one req
   );
   await waitFor(() => expect(result.current).toEqual({ phase: "success", route: answer }));
   // The provider publishes a different service object (same result key): the effect runs again.
-  act(() => rerender({ maps: state({ walk }) }));
+  await act(async () => rerender({ maps: state({ walk }) }));
   expect(walk).toHaveBeenCalledTimes(1);
   expect(result.current).toEqual({ phase: "success", route: answer });
 });

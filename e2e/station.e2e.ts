@@ -178,9 +178,11 @@ test("planning#194 the screen asks no Google host and no /api, and the URL holds
 async function shellStops(page: Page): Promise<number> {
   const tabs = page.getByRole("navigation", { name: "Sections" }).getByRole("link");
   await expect(tabs.first()).toBeVisible();
+  // planning#195: the palette trigger, a lazy chunk, is one more stop in the controls cluster.
+  await expect(page.getByRole("button", { name: "Search stations and actions" })).toBeVisible();
   const links = (await linksAreTabbable(page)) ? 1 + (await tabs.count()) : 0;
   const narrow = (await page.evaluate(() => window.innerWidth)) < 768;
-  return links + 1 + (narrow ? 3 : 0) + 4;
+  return links + 2 + (narrow ? 3 : 0) + 4;
 }
 
 for (const width of [390, 1280]) {

@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
+import { assertNoUnexpectedConsoleError } from "../../../test-support/console-guard";
 import { useMaps } from "./context";
 import { MapsProvider } from "./provider";
 
@@ -27,7 +28,6 @@ function Probe() {
 }
 
 test("METRO-177 an adapter chunk that cannot be fetched reads as unavailable, with no cause shown or logged", async () => {
-  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
   render(
     <MapsProvider apiKey="fake-key-for-tests">
       <Probe />
@@ -37,12 +37,10 @@ test("METRO-177 an adapter chunk that cannot be fetched reads as unavailable, wi
   expect(screen.getByRole("button", { name: "loading" })).toBeTruthy();
   expect(await screen.findByRole("button", { name: "unavailable" })).toBeTruthy();
   expect(document.body.textContent).not.toContain("404");
-  expect(errors).not.toHaveBeenCalled();
-  errors.mockRestore();
+  expect(assertNoUnexpectedConsoleError).not.toThrow();
 });
 
 test("METRO-177 a provider gone before the chunk answers updates nothing", async () => {
-  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
   const view = render(
     <MapsProvider apiKey="fake-key-for-tests">
       <Probe />
@@ -53,6 +51,5 @@ test("METRO-177 a provider gone before the chunk answers updates nothing", async
   await act(async () => {
     await Promise.resolve();
   });
-  expect(errors).not.toHaveBeenCalled();
-  errors.mockRestore();
+  expect(assertNoUnexpectedConsoleError).not.toThrow();
 });
