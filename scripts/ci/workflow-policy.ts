@@ -47,7 +47,7 @@ function holdsCredential(value: unknown): boolean {
   if (value === undefined) return false;
   return (
     CREDENTIAL_NAME.test(JSON.stringify(value)) ||
-    expressionsOf(value).some((inner) => /\bsecrets\b/u.test(inner))
+    expressionsOf(value).some((inner) => /\bsecrets\b/iu.test(inner))
   );
 }
 
@@ -740,33 +740,87 @@ export const JOB_ENVIRONMENTS: Readonly<Record<string, string>> = {
   "quality.yml/preview": "preview",
 };
 
-// `secrets.NAME`, `secrets['NAME']`, `github.token` and `github['token']`.
-const NAMED_READ =
-  /\bsecrets(?:\.(\w+)|\[\s*'(\w+)'\s*\])|\bgithub(?:\.token\b|\[\s*'token'\s*\])/gu;
+/**
+ * Exact prose that names the word "secrets" or "github" without reading it, removed from a step's text before the
+ * scan, keyed by step name, each with its reason (planning#214).
+ */
+export const SECRET_PROSE: Readonly<
+  Record<string, { readonly text: readonly string[]; readonly reason: string }>
+> = {
+  "Require the Cloudflare secrets": {
+    text: ["Require the Cloudflare secrets", "preview.ts secrets"],
+    reason: "the step name and the `secrets` subcommand of preview.ts, not the secrets context",
+  },
+  "Require the Cloudflare credentials": {
+    text: ["the GitHub environment production"],
+    reason: "the error message names the GitHub environment, not the github context",
+  },
+  "Scan full Git history for secrets": {
+    text: ["Scan full Git history for secrets"],
+    reason: "the step name of the history secret scan",
+  },
+};
 
-/** The secrets a value reads (`secrets.NAME`, `github.token`), plus "secrets" for any other read of the context. */
-function secretReads(value: unknown): string[] {
-  const reads: string[] = [];
-  for (const inner of expressionsOf(value)) {
-    for (const match of inner.matchAll(NAMED_READ))
-      reads.push(match[1] ?? match[2] ?? "github.token");
-    if (/\bsecrets\b/u.test(inner.replaceAll(NAMED_READ, ""))) reads.push("secrets");
-  }
+const SECRETS_WORD = /\bsecrets\b/iu;
+// `github` not followed by `.` and a property other than `token`, or by `/` or `-` (action names such as
+// github/codeql-action and create-github-app-token; neither character can follow `github` in an expression).
+const GITHUB_READ = /\bgithub\b(?!\s*(?:\.\s*(?!token\b)[a-z_]|[/-]))/iu;
+const NAMED_SECRET = /\bsecrets\s*(?:\.\s*(\w+)|\[\s*['"](\w+)['"]\s*\])/giu;
+
+/**
+ * What a text reads, failing closed: each named secret (upper case), "secrets" for any other mention of the word,
+ * and "github.token" for any `github` that is not a plain property such as `github.sha`. No expression is parsed.
+ */
+function textReads(text: string): Set<string> {
+  const reads = new Set<string>();
+  for (const match of text.matchAll(NAMED_SECRET))
+    reads.add((match[1] ?? match[2] ?? "").toUpperCase());
+  if (SECRETS_WORD.test(text.replaceAll(NAMED_SECRET, ""))) reads.add("secrets");
+  if (GITHUB_READ.test(text)) reads.add("github.token");
   return reads;
 }
 
-// A secret read inside a local composite action is never listed: the calling step passes it in `with` instead.
-const compositeSecretRule: StepRule = (step, _uses, here, found) => {
-  if (here.includes(" (action ") && secretReads(step).length > 0)
-    found.push(`${here}: a local action reads a secret`);
-};
+function stepText(step: Record<string, unknown>): string {
+  let text = JSON.stringify(step);
+  for (const prose of SECRET_PROSE[String(step["name"])]?.text ?? [])
+    text = text.replaceAll(prose, "");
+  return text;
+}
+
+/** Flags any read inside a local composite action, its input defaults and the actions it calls, once each. */
+function compositeReads(
+  uses: string,
+  where: string,
+  readAction: ReadAction,
+  seen: Set<string>,
+  found: string[],
+): void {
+  if (/\.ya?ml$/u.test(uses) || seen.has(uses)) return;
+  seen.add(uses);
+  const action = readAction(uses);
+  if (!isRecord(action) || !isRecord(action["runs"])) {
+    found.push(`${where}: local action ${uses} cannot be read`);
+    return;
+  }
+  const here = `${where} (action ${uses})`;
+  if (textReads(JSON.stringify(action["inputs"] ?? null)).size > 0)
+    found.push(`${here}: an input default reads a secret`);
+  for (const step of stepsOf(action["runs"])) {
+    if (textReads(stepText(step)).size > 0)
+      found.push(`${here} step ${String(step["name"])}: a local action reads a secret`);
+    const local = localUses(step["uses"]);
+    if (local !== undefined)
+      compositeReads(local, `${here} step ${String(step["name"])}`, readAction, seen, found);
+  }
+}
 
 /**
- * planning#214: a secret or `github.token` is read only in the `env` or `with` of a step listed in `steps`, and only
- * the names listed for it; never at workflow or job level, in `run` or `if`, through `secrets:` on a job or a dynamic
- * read such as `toJSON(secrets)`, or inside a local composite action. Each job's GitHub environment is exactly the
- * one in `environments`, or none. A reading step must have a unique name, and an entry of `steps` for a workflow
- * passed in that matches no reading step is stale.
+ * planning#214, fail closed: any mention of `secrets` (any case) or a `github` read other than a plain property is a
+ * read. Reads may happen only in a step listed in `steps`, only of the names listed for it, and only in its `env` or
+ * `with`; a listed name the step no longer reads is stale. Workflow level, job level (and `secrets:` on a job) and
+ * local composite actions (their steps and input defaults, nested, cycles once) read nothing. Each job's GitHub
+ * environment is exactly the one in `environments`, or none. A reading step has a unique name, and an entry of
+ * `steps` for a workflow passed in that matches no reading step is stale.
  */
 export function secretViolations(
   workflows: ParsedWorkflow[],
@@ -778,12 +832,12 @@ export function secretViolations(
   const readers = new Set<string>();
   for (const workflow of workflows) {
     const { jobs: _jobs, ...top } = workflow.doc;
-    if (secretReads(top).length > 0)
+    if (textReads(JSON.stringify(top)).size > 0)
       found.push(`${workflow.file}: reads a secret at workflow level`);
     for (const [id, job] of Object.entries(workflow.jobs)) {
       const key = `${workflow.file}/${id}`;
       const { steps: _steps, ...rest } = job;
-      if (job["secrets"] !== undefined || secretReads(rest).length > 0)
+      if (job["secrets"] !== undefined || textReads(JSON.stringify(rest)).size > 0)
         found.push(`${key}: reads a secret at job level`);
       const raw = job["environment"];
       const environment = isRecord(raw) ? raw["name"] : raw;
@@ -794,21 +848,25 @@ export function secretViolations(
       for (const step of stepsOf(job)) {
         const name = step["name"];
         const here = `${key}/${String(name)}`;
-        const { env, with: inputs, ...other } = step;
-        if (secretReads(other).length > 0)
+        const { env: _env, with: _with, ...other } = step;
+        if (textReads(stepText(other)).size > 0)
           found.push(`${here}: reads a secret outside env or with`);
-        const reads = new Set(secretReads([env, inputs]));
+        const local = localUses(step["uses"]);
+        if (local !== undefined)
+          compositeReads(local, `${key} step ${String(name)}`, readAction, new Set(), found);
+        const reads = textReads(stepText(step));
         if (reads.size === 0) continue;
         if (typeof name !== "string" || name === "")
           found.push(`${key}: a step that reads a secret has no name`);
         else if (readers.has(here))
           found.push(`${here}: two steps that read a secret share this name`);
         readers.add(here);
+        const allowed = steps[here] ?? [];
         for (const read of reads)
-          if (!(steps[here] ?? []).includes(read)) found.push(`${here}: may not read ${read}`);
+          if (!allowed.includes(read)) found.push(`${here}: may not read ${read}`);
+        for (const listed of allowed)
+          if (!reads.has(listed)) found.push(`${here}: no longer reads ${listed}`);
       }
-      const local = stepsOf(job).filter((step) => localUses(step["uses"]) !== undefined);
-      scanSteps(local, key, readAction, new Set(), found, compositeSecretRule);
     }
   }
   const files = new Set(workflows.map((workflow) => workflow.file));

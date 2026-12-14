@@ -72,6 +72,16 @@ test("planning#214 neither the dependency review nor the audit step may continue
   }
 });
 
+test("planning#214 neither the dependency review job nor the audit job may continue on error", () => {
+  for (const file of ["dependency-review.yml", "dependency-audit.yml"]) {
+    const doc = parse(file);
+    const jobs = isRecord(doc) && isRecord(doc["jobs"]) ? Object.values(doc["jobs"]) : [];
+    expect(jobs.length, file).toBeGreaterThan(0);
+    for (const job of jobs)
+      expect(isRecord(job) ? job["continue-on-error"] : true, file).toBeUndefined();
+  }
+});
+
 test("METRO-175 CodeQL analyzes the TypeScript and the workflows", () => {
   const doc = parse("codeql.yml");
   const job = isRecord(doc) && isRecord(doc["jobs"]) ? doc["jobs"]["analyze"] : undefined;

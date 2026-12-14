@@ -673,7 +673,10 @@ test("planning#214 a secret in an unlisted step, run, if, job or workflow env, o
   ).toEqual(["quality.yml/build/Build the application: may not read CLOUDFLARE_API_TOKEN"]);
   expect(
     secretMutated("quality.yml", (workflow) => (build(workflow)["run"] = `echo ${token}`)),
-  ).toEqual(["quality.yml/build/Build the application: reads a secret outside env or with"]);
+  ).toEqual([
+    "quality.yml/build/Build the application: reads a secret outside env or with",
+    "quality.yml/build/Build the application: may not read CLOUDFLARE_API_TOKEN",
+  ]);
   expect(
     secretMutated(
       "quality.yml",
@@ -742,6 +745,70 @@ test("planning#214 format(), bracket access and a composite action cannot hide a
   ]);
   expect(secretViolations([fixture(job)], () => null, {}, {})).toEqual([
     "fixture.yml/one step Setup: local action ./.github/actions/setup cannot be read",
+  ]);
+});
+
+test("planning#214 the scan fails closed: case, whole-context reads and string literals cannot hide a read", () => {
+  for (const [value, read] of [
+    ["${{ SECRETS.X }}", "X"],
+    ["${{ toJSON(SECRETS) }}", "secrets"],
+    ["${{ GITHUB.TOKEN }}", "github.token"],
+    ["${{ toJSON(github) }}", "github.token"],
+    ["${{ github }}", "github.token"],
+    ["${{ format('}}', secrets.X) }}", "X"],
+    ['${{ secrets["X"] }}', "secrets"],
+  ] as const)
+    expect(
+      secretMutated("quality.yml", (workflow) => (build(workflow)["env"] = { VALUE: value })),
+      value,
+    ).toEqual([`quality.yml/build/Build the application: may not read ${read}`]);
+  // Plain github properties are not reads.
+  expect(
+    secretMutated(
+      "quality.yml",
+      (workflow) =>
+        (build(workflow)["env"] = { SHA: "${{ github.sha }}", REF: "${{ github.event.ref }}" }),
+    ),
+  ).toEqual([]);
+});
+
+test("planning#214 a listed step that stops reading one of its names is stale", () => {
+  expect(
+    secretViolations(
+      [
+        fixture(
+          "    steps:\n      - name: Read\n        run: echo\n        env:\n          A: ${{ secrets.A }}\n",
+        ),
+      ],
+      readAction,
+      { "fixture.yml/one/Read": ["A", "B"] },
+      {},
+    ),
+  ).toEqual(["fixture.yml/one/Read: no longer reads B"]);
+});
+
+/** Two local actions that call each other; the second reads `github.token` in a step and secrets in an input default. */
+function cyclicAction(path: string): unknown {
+  if (path === "./a")
+    return { runs: { using: "composite", steps: [{ name: "Call b", uses: "./b" }] } };
+  return {
+    inputs: { token: { default: "${{ secrets.X }}" } },
+    runs: {
+      using: "composite",
+      steps: [
+        { name: "Use", run: "x", env: { T: "${{ github.token }}" } },
+        { name: "Call a", uses: "./a" },
+      ],
+    },
+  };
+}
+
+test("planning#214 nested composite actions are scanned, input defaults included, and a cycle ends", () => {
+  const job = "    steps:\n      - name: Setup\n        uses: ./a\n";
+  const b = "fixture.yml/one step Setup (action ./a) step Call b (action ./b)";
+  expect(secretViolations([fixture(job)], cyclicAction, {}, {})).toEqual([
+    `${b}: an input default reads a secret`,
+    `${b} step Use: a local action reads a secret`,
   ]);
 });
 
