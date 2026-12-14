@@ -129,16 +129,33 @@ const SCREEN_KEY = "src/features/nearby/Nearby.tsx";
  * A Vite manifest naming `entry` as the index.html entry and every `lazy` entry (manifest key to file) as a
  * dynamic import. METRO-116: a lazy chunk needs a class, so the keys are real ones.
  */
-async function writeManifest(root: string, entry: string, lazy: Record<string, string> = {}) {
+/**
+ * A manifest with an entry and lazy chunks. As in the app, a route table loads every `src/features/` chunk except
+ * `unrouted`: those are the screens (planning#207).
+ */
+async function writeManifest(
+  root: string,
+  entry: string,
+  lazy: Record<string, string> = {},
+  unrouted: readonly string[] = [],
+) {
   await mkdir(join(root, ".vite"), { recursive: true });
   const chunks = Object.fromEntries(
     Object.entries(lazy).map(([key, file]) => [key, { file, isDynamicEntry: true }]),
   );
+  const screens = Object.keys(lazy).filter(
+    (key) => key.startsWith("src/features/") && !unrouted.includes(key),
+  );
+  const table =
+    screens.length === 0
+      ? {}
+      : { "src/routes.tsx": { file: "routes.js", isDynamicEntry: true, dynamicImports: screens } };
   await writeFile(
     join(root, ".vite", "manifest.json"),
     JSON.stringify({
       "index.html": { file: entry, isEntry: true, dynamicImports: Object.keys(lazy) },
       ...chunks,
+      ...table,
     }),
   );
 }
@@ -180,10 +197,10 @@ test("bundle gate accepts artifacts within budget and prints every total", () =>
 test("bundle gate: a lazy screen exactly at its raw limit leaves the first visit unchanged and passes", () =>
   fixture(async (root) => {
     await writeFile(join(root, "entry.js"), "x".repeat(1000));
-    await writeFile(join(root, "lazy.js"), "y".repeat(107_100));
+    await writeFile(join(root, "lazy.js"), "y".repeat(108_900));
     await writeManifest(root, "entry.js", { [SCREEN_KEY]: "lazy.js" });
     const result = runBundle(root);
-    expect(result.stdout.toString()).toContain("lazy.js: 107100 raw;");
+    expect(result.stdout.toString()).toContain("lazy.js: 108900 raw;");
     expect(result.stdout.toString()).toContain("; lazy (nearby/Nearby)");
     expect(result.stdout.toString()).toContain("First-visit JS: 1000 bytes raw;");
     expect(result.stderr.toString()).toBe("");
@@ -193,7 +210,7 @@ test("bundle gate: a lazy screen exactly at its raw limit leaves the first visit
 test("bundle gate: a lazy screen one byte over its raw limit fails on the screen limit, though it gzips small", () =>
   fixture(async (root) => {
     await writeFile(join(root, "entry.js"), "x".repeat(1000));
-    await writeFile(join(root, "lazy.js"), "y".repeat(107_101));
+    await writeFile(join(root, "lazy.js"), "y".repeat(108_901));
     await writeManifest(root, "entry.js", { [SCREEN_KEY]: "lazy.js" });
     const result = runBundle(root);
     expect(result.stderr.toString()).toContain("Lazy screen limit exceeded for nearby");
@@ -204,8 +221,8 @@ test("bundle gate: a lazy screen one byte over its raw limit fails on the screen
 test("bundle gate: a lazy screen over its gzip limit fails on the screen limit alone", () =>
   fixture(async (root) => {
     await writeFile(join(root, "entry.js"), "x".repeat(1000));
-    // Incompressible bytes: the screen's gzip exceeds the 35,900 per-screen limit (planning#207).
-    await writeFile(join(root, "lazy.js"), randomBytes(36_500));
+    // Incompressible bytes: the screen's gzip exceeds the 36,700 per-screen limit (planning#207).
+    await writeFile(join(root, "lazy.js"), randomBytes(37_500));
     await writeManifest(root, "entry.js", { [SCREEN_KEY]: "lazy.js" });
     const result = runBundle(root);
     expect(result.stderr.toString()).toContain("Lazy screen limit exceeded for nearby");
@@ -266,11 +283,12 @@ test("bundle gate fails closed on a lazy chunk with no class, however small", ()
   fixture(async (root) => {
     await writeFile(join(root, "entry.js"), "x".repeat(1000));
     await writeFile(join(root, "route.js"), "y");
-    // Not under src/features/ (every module there is a screen, planning#207), the route table or a shell root.
-    await writeManifest(root, "entry.js", { "src/other/Route.tsx": "route.js" });
+    // A feature chunk the route table does not load is no screen (planning#207).
+    const key = "src/features/route/Route.tsx";
+    await writeManifest(root, "entry.js", { [key]: "route.js" }, [key]);
     const result = runBundle(root);
     expect(result.stderr.toString()).toContain("Unclassified lazy chunk");
-    expect(result.stderr.toString()).toContain("src/other/Route.tsx");
+    expect(result.stderr.toString()).toContain(key);
     expect(result.exitCode).not.toBe(0);
   }));
 

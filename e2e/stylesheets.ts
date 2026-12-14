@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import type { Page } from "@playwright/test";
 
-import { LAZY_MODEL, firstVisitFiles, parseManifest } from "../scripts/gates/bundle-budget";
+import { firstVisitFiles, parseManifest } from "../scripts/gates/bundle-budget";
 import type { Manifest } from "../scripts/gates/bundle-budget";
 
 /**
@@ -11,10 +11,12 @@ import type { Manifest } from "../scripts/gates/bundle-budget";
  * screen had to edit. Read from the build the smoke run serves and from its Vite manifest:
  *
  * - every stylesheet is first-party, a linked file under `/assets/` (inline styles are the CSP tests' to check, with
- *   `styleElements` and `styleAttributes`);
+ *   `styleElements` and `styleAttributes`), and every linked one has loaded: it is in `document.styleSheets`;
  * - no stylesheet is loaded twice;
- * - the stylesheets the HTML itself links are exactly the entry's first-visit CSS;
- * - each shown screen's own stylesheets are loaded, and no stylesheet that only screens not shown need is.
+ * - the stylesheets the HTML itself links are exactly the entry's first-visit CSS, and they have loaded;
+ * - each shown screen's own stylesheets have loaded, and no stylesheet that only screens not shown need has.
+ *
+ * A screen is a chunk the route table (`src/routes.tsx`) loads, as in the bundle gate.
  */
 export interface Styling {
   /** Pathnames of the `<link rel="stylesheet">` elements, in DOM order. */
@@ -27,8 +29,28 @@ export interface Styling {
   readonly htmlLinked: readonly string[];
 }
 
-/** The page's stylesheets as `stylesheetProblems` reads them. */
+/**
+ * The page's stylesheets as `stylesheetProblems` reads them, once each linked stylesheet has loaded or failed. A lazy
+ * chunk's `<link>` is in the DOM before its sheet loads (planning#183); one that failed earlier fires nothing more, so
+ * the wait ends after 2 s at most and the rules then report it.
+ */
 export async function readStyling(page: Page): Promise<Styling> {
+  await page.evaluate(async () =>
+    Promise.race([
+      Promise.all(
+        [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')]
+          .filter((link) => link.sheet === null)
+          .map(
+            async (link) =>
+              new Promise((resolve) => {
+                link.addEventListener("load", resolve, { once: true });
+                link.addEventListener("error", resolve, { once: true });
+              }),
+          ),
+      ),
+      new Promise((resolve) => setTimeout(resolve, 2000)),
+    ]),
+  );
   const html = await (await page.request.get("/")).text();
   const htmlLinked = [...html.matchAll(/<link\b[^>]*\brel="stylesheet"[^>]*>/gu)].map((match) => {
     const href = /\bhref="([^"]+)"/u.exec(match[0])?.[1] ?? "";
@@ -116,10 +138,17 @@ export function stylesheetProblems(
       `The HTML links ${html.join(", ") || "nothing"}, not the entry's CSS ${entryCss.toSorted().join(", ")}`,
     );
 
-  const screens = [...manifest.keys()].filter((key) => LAZY_MODEL.screenRoot.test(key));
+  // Loaded means in `document.styleSheets`: a `<link>` whose file failed has no sheet there.
+  const loaded = new Set(styling.sheets);
+  const unloaded = [...new Set(styling.linked)].filter((file) => !loaded.has(file));
+  if (unloaded.length > 0) problems.push(`Linked but not loaded: ${unloaded.join(", ")}`);
+  const entryMissing = entryCss.filter((file) => !loaded.has(file));
+  if (entryMissing.length > 0)
+    problems.push(`The entry's stylesheet is not loaded: ${entryMissing.join(", ")}`);
+
+  const screens = manifest.get("src/routes.tsx")?.dynamicImports ?? [];
   const unknown = shown.filter((key) => !screens.includes(key));
   if (unknown.length > 0) throw new Error(`Not a screen of this build: ${unknown.join(", ")}`);
-  const loaded = new Set(styling.linked);
   const missing = [...cssOf(manifest, shown)].filter((file) => !loaded.has(file));
   if (missing.length > 0)
     problems.push(`A shown screen's stylesheet is not loaded: ${missing.join(", ")}`);

@@ -27,6 +27,7 @@
     "check:fast": "bun run scripts/gates/tools.ts && bun run format:check && bun run lint && bun run coordinates:check",
     "scan:secrets": "node scripts/gates/secrets.ts",
     "bundle:check": "node scripts/gates/bundle.ts",
+    "route-cost": "node scripts/gates/route-cost-run.ts",
     "scan:dependencies": "bun audit",
     "imports": "node --import ./scripts/gates/dependency-parser.ts node_modules/dependency-cruiser/bin/dependency-cruiser.mjs --config .dependency-cruiser.mts",
     "check": "bun run check:fast && bun run scripts/gates/boundaries.ts && bun run imports:check && bun run unused && bun run unused:production && bun run links:check && bun run branches:check && bun run types:check && bun run lint:workflows && bun run renovate:check && bun test --parallel=4 && bun run test:vitest && bun run coverage:scope && bun run typecheck",
