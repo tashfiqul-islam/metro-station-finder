@@ -32,13 +32,21 @@ function docsOnly(changes: unknown): boolean {
   return isRecord(outputs) && outputs["docs_only"] === "true";
 }
 
+/** True only when the `changes` job succeeded and reported exactly `web=false` (planning#212). */
+function webUnchanged(changes: unknown): boolean {
+  if (!succeeded(changes) || !isRecord(changes)) return false;
+  const outputs = changes["outputs"];
+  return isRecord(outputs) && outputs["web"] === "false";
+}
+
 /**
  * Every job in `needs` must succeed, and the known required jobs must be present.
  * Checking all entries means a job added to the workflow `needs` list cannot fail silently;
  * the required list is a floor that stops a gate being dropped from `needs`.
  *
  * Exceptions: (METRO-62) `build` may be skipped when `changes` succeeded and reported `docs_only` as exactly "true";
- * (planning#203) `smoke` may be skipped when `event` is exactly "pull_request" (a docs-only change is a pull request).
+ * (planning#203, planning#212) `smoke` may be skipped when `event` is exactly "pull_request" and `changes` succeeded
+ * and reported `web` as exactly "false", so a pull request that touches the web app can never skip the browser matrix.
  * Any other skip is a failure, so a mis-wired condition cannot pass. A `workflow_dispatch` on a ref outside
  * `DISPATCH_REFS` fails whatever the jobs did.
  */
@@ -50,7 +58,11 @@ export function requiredJobsSucceeded(needs: unknown, event?: string, ref?: stri
       succeeded(entry) ||
       (job === "build" && resultOf(entry) === "skipped" && docsOnly(needs["changes"])) ||
       // planning#203: only a pull request skips the non-Chromium matrix; on push and dispatch it must succeed.
-      (job === "smoke" && resultOf(entry) === "skipped" && event === "pull_request"),
+      // planning#212: and only when `changes` said the web app was untouched (web is exactly "false").
+      (job === "smoke" &&
+        resultOf(entry) === "skipped" &&
+        event === "pull_request" &&
+        webUnchanged(needs["changes"])),
   );
 }
 

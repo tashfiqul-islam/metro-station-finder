@@ -538,9 +538,16 @@ export function vitalsLabViolations(workflow: ParsedWorkflow, configText: string
   return found;
 }
 
-/** planning#203: the `smoke` matrix (Firefox, WebKit, mobile-chrome) is off on pull requests and on for every other event. */
+/**
+ * planning#203, planning#212: the `smoke` matrix (Firefox, WebKit, mobile-chrome) is on for every event but a pull
+ * request, and on a pull request exactly when `changes` reports `web` as "true" (the web app, e2e, packages or the
+ * web dependencies changed). A web pull request therefore cannot skip it.
+ */
 export const BROWSER_TIER_IF =
-  "${{ needs.changes.outputs.docs_only != 'true' && github.event_name != 'pull_request' }}";
+  "${{ needs.changes.outputs.docs_only != 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.web == 'true') }}";
+
+/** The `changes` job output `web` that `BROWSER_TIER_IF` reads. */
+export const WEB_OUTPUT = "${{ steps.docs.outputs.web }}";
 
 function stringValues(value: unknown): string[] {
   return isRecord(value)
@@ -550,10 +557,11 @@ function stringValues(value: unknown): string[] {
 
 /**
  * planning#203: a pull request runs Chromium only (the `build` job); the other browsers run in the `smoke` matrix on
- * push and `workflow_dispatch`. The matrix job has exactly `BROWSER_TIER_IF`, the workflow still has all three
+ * push and `workflow_dispatch`. planning#212: and on a pull request whose `changes` job reports `web` as "true". The
+ * matrix job has exactly `BROWSER_TIER_IF`, the `changes` job outputs `web`, the workflow still has all three
  * triggers, and no other job runs a non-Chromium Playwright project or installs another browser. `Quality gates`
- * (`ci-results.ts`) fails a skipped `smoke` on any event but `pull_request`; the projects and shards stay checked by
- * `smokeProjectViolations`.
+ * (`ci-results.ts`) fails a skipped `smoke` on any event but `pull_request` and on a pull request unless `web` is
+ * "false"; the projects and shards stay checked by `smokeProjectViolations`.
  */
 export function browserTierViolations(workflow: ParsedWorkflow): string[] {
   const found: string[] = [];
@@ -563,6 +571,9 @@ export function browserTierViolations(workflow: ParsedWorkflow): string[] {
       found.push(`${workflow.file}: the workflow does not run on ${trigger}`);
   if (workflow.jobs["smoke"]?.["if"] !== BROWSER_TIER_IF)
     found.push(`${workflow.file}: job smoke must have if: ${BROWSER_TIER_IF}`);
+  const outputs = workflow.jobs["changes"]?.["outputs"];
+  if (!isRecord(outputs) || outputs["web"] !== WEB_OUTPUT)
+    found.push(`${workflow.file}: job changes must output web: ${WEB_OUTPUT}`);
   for (const [id, job] of Object.entries(workflow.jobs)) {
     if (id === "smoke") continue;
     for (const step of stepsOf(job)) {
