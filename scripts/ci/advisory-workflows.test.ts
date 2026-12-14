@@ -53,6 +53,17 @@ test("METRO-48, METRO-175, METRO-33 each workflow runs on exactly its triggers",
     schedule: [{ cron: "29 4 * * 2" }],
   });
   expect(on("dependency-review.yml")).toEqual({ pull_request: BRANCHES });
+  // planning#223: integration pushes only, so pull request time is unchanged.
+  expect(on("windows.yml")).toEqual({ push: { branches: ["feature/metro-rebuild"] } });
+});
+
+test("planning#223 the Windows job runs check:fast on windows-2025 and stays out of Quality gates", () => {
+  const doc = parse("windows.yml");
+  const jobs = isRecord(doc) && isRecord(doc["jobs"]) ? Object.values(doc["jobs"]) : [];
+  expect(jobs).toHaveLength(1);
+  expect(isRecord(jobs[0]) ? jobs[0]["runs-on"] : undefined).toBe("windows-2025");
+  expect(steps("windows.yml").map((step) => step["run"])).toContain("bun run check:fast");
+  expect(readFileSync(".github/workflows/quality.yml", "utf8")).not.toContain("windows");
 });
 
 test("METRO-48 dependency review fails a pull request that adds a high or critical vulnerability", () => {
