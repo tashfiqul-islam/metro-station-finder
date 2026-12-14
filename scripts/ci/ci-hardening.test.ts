@@ -363,7 +363,8 @@ test("planning#205 every checkout in every workflow sets persist-credentials: fa
       stepList(workflow, id).filter((step) => String(step["uses"]).startsWith("actions/checkout@")),
     ),
   );
-  expect(checkouts.length).toBeGreaterThanOrEqual(16);
+  // planning#222: 15 since the `security` job merged into `checks` (one checkout fewer).
+  expect(checkouts.length).toBeGreaterThanOrEqual(15);
 });
 
 test("planning#205 only the boolean false passes: a string or an expression fails", () => {
