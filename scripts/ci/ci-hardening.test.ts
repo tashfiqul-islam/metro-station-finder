@@ -903,3 +903,41 @@ ${SHARD_MATRIX}${PLAIN_JOB}`),
   const dynamic = "    strategy:\n      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}\n";
   expect(matrixConditionViolations([shardStep("matrix.shard == '1/3'", dynamic)])).toHaveLength(1);
 });
+
+test("planning#246 != and unquoted literals are checked against the matrix too", () => {
+  expect(matrixConditionViolations([shardStep("matrix.shard != '1/4'")])).toEqual([
+    "fixture.yml job one step Once: matrix.shard != '1/4' names a value the job's matrix does not have",
+  ]);
+  expect(matrixConditionViolations([shardStep("matrix.shard != '2/3'")])).toEqual([]);
+  const numbers = "    strategy:\n      matrix:\n        node: [22, 24]\n        lint: [true]\n";
+  expect(matrixConditionViolations([shardStep("matrix.node == 24", numbers)])).toEqual([]);
+  expect(matrixConditionViolations([shardStep("matrix.node == 20", numbers)])).toEqual([
+    "fixture.yml job one step Once: matrix.node == 20 names a value the job's matrix does not have",
+  ]);
+  expect(matrixConditionViolations([shardStep("20 != matrix.node", numbers)])).toHaveLength(1);
+  expect(matrixConditionViolations([shardStep("matrix.lint == true", numbers)])).toEqual([]);
+  expect(matrixConditionViolations([shardStep("matrix.lint == false", numbers)])).toHaveLength(1);
+});
+
+test("planning#246 a matrix reference the parser cannot read fails closed", () => {
+  const unparsed = ["fixture.yml job one step Once: unparsed matrix condition"];
+  for (const condition of [
+    "matrix['shard'] == '1/4'",
+    "contains(matrix.shard, '1/4')",
+    "matrix.shard == matrix.other",
+    "startsWith(matrix.shard, '1')",
+  ])
+    expect(matrixConditionViolations([shardStep(condition)]), condition).toEqual(unparsed);
+});
+
+test("planning#246 names and values compare case-insensitively, as GitHub does", () => {
+  expect(matrixConditionViolations([shardStep("Matrix.Shard == '1/3'")])).toEqual([]);
+  const os = "    strategy:\n      matrix:\n        OS: [Linux]\n";
+  expect(matrixConditionViolations([shardStep("matrix.os == 'LINUX'", os)])).toEqual([]);
+  expect(matrixConditionViolations([shardStep("MATRIX.os == 'windows'", os)])).toHaveLength(1);
+});
+
+test("planning#246 a doubled quote in a string literal is one quote", () => {
+  const quoted = `    strategy:\n      matrix:\n        label: ["it's"]\n`;
+  expect(matrixConditionViolations([shardStep("matrix.label == 'it''s'", quoted)])).toEqual([]);
+});
