@@ -48,7 +48,8 @@ test("METRO-36 it has its own per-pull-request concurrency group, not the Qualit
   const { doc } = parsed();
   expect(doc["concurrency"]).toEqual({
     group: "reviewer-record-${{ github.event.pull_request.number }}",
-    "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
+    // planning#217: a cancelled run could leave its check run in progress, so runs queue instead.
+    "cancel-in-progress": false,
   });
 });
 
@@ -59,10 +60,25 @@ test("planning#211 start has one gh api step that creates the check run in_progr
   expect(step["id"]).toBe("create");
   expect(step["uses"]).toBeUndefined();
   const run = String(step["run"]);
+  // planning#217: the superseded runs are completed before the new one is created.
+  const lines = run.split("\n").map((line) => line.trim());
+  const list = lines.findIndex((line) => line.startsWith("for ID in $(gh api --paginate"));
+  const create = lines.findIndex((line) => line.startsWith("gh api --method POST"));
+  expect(list).toBe(0);
+  expect(create).toBeGreaterThan(list);
+  expect(lines[list]).toContain("check_name=Reviewer%20record");
+  expect(lines[list]).toContain(
+    'select(.status == "in_progress" and .app.slug == "github-actions") | .id',
+  );
+  expect(lines[list + 1]).toContain('gh api --method PATCH "repos/$REPOSITORY/check-runs/$ID"');
+  expect(lines[list + 1]).toContain("-f status=completed -f conclusion=cancelled");
+  expect(lines[list + 1]).toContain("Superseded by a newer Reviewer record run");
   expect(run).toContain('gh api --method POST "repos/$REPOSITORY/check-runs"');
   expect(run).toContain('-f name="Reviewer record"');
   expect(run).toContain("-f status=in_progress");
-  expect(run).not.toMatch(/conclusion|skipped|neutral/u);
+  // The new run itself is never created with a conclusion; only the superseded runs are completed.
+  expect(lines[create]).not.toMatch(/conclusion|skipped|neutral/u);
+  expect(run).not.toMatch(/skipped|neutral/u);
   expect(record(step["env"], "env")).toEqual({
     GH_TOKEN: "${{ github.token }}",
     REPOSITORY: "${{ github.repository }}",

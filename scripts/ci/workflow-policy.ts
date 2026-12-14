@@ -648,10 +648,40 @@ export const CHECKS_WRITE_ALLOWLIST: readonly string[] = [
   "reviewer-record.yml/finish",
 ];
 
+/** Allowlisted jobs whose run step may hold nothing but `gh api` calls (planning#217); `finish` needs shell logic. */
+export const GH_API_ONLY_JOBS: readonly string[] = ["reviewer-record.yml/start"];
+
 function grantsChecksWrite(permissions: unknown): boolean {
   return (
     permissions === "write-all" || (isRecord(permissions) && permissions["checks"] === "write")
   );
+}
+
+/** What is wrong with one `gh api ...` command line: metacharacters outside quotes, or substitution anywhere. */
+function ghApiLineProblem(line: string, allowOutput: boolean): string | undefined {
+  if (!line.startsWith("gh api ")) return "is not a gh api call";
+  if (/[`;]|\$\(|\$\{\{/u.test(line)) return "has a substitution, a ; or an expression";
+  const body = allowOutput ? line.replace(/ >> "\$GITHUB_OUTPUT"$/u, "") : line;
+  // Quoted text is data; everything left must be plain words, so no pipe, &&, ||, redirect or subshell.
+  const bare = body.replaceAll(/'[^']*'|"[^"]*"/gu, "");
+  return /[&|<>(){}\\]/u.test(bare) ? "has a shell operator outside quotes" : undefined;
+}
+
+/**
+ * planning#217: a run step of a `GH_API_ONLY_JOBS` job has only these line shapes, so several `gh api` calls can
+ * share one step and nothing else can run: `gh api ...` (optionally `>> "$GITHUB_OUTPUT"`),
+ * `for NAME in $(gh api ...); do` and `done`. Each `gh api` call is checked by `ghApiLineProblem`.
+ */
+export function ghApiOnlyProblems(run: string): string[] {
+  const found: string[] = [];
+  for (const raw of run.split("\n")) {
+    const line = raw.trim();
+    const loop = /^for [A-Z_]+ in \$\((gh api .*)\); do$/u.exec(line);
+    if (line === "" || line === "done") continue;
+    const problem = ghApiLineProblem(loop?.[1] ?? line, loop === null);
+    if (problem !== undefined) found.push(`${JSON.stringify(line)} ${problem}`);
+  }
+  return found;
 }
 
 /**
@@ -684,6 +714,9 @@ export function checksWriteViolations(
           found.push(
             `${key} step ${String(step["name"])}: must be a run step that calls gh api, with no uses`,
           );
+        else if (GH_API_ONLY_JOBS.includes(key))
+          for (const problem of ghApiOnlyProblems(run))
+            found.push(`${key} step ${String(step["name"])}: ${problem}`);
       }
     }
   }
