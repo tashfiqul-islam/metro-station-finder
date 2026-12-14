@@ -116,3 +116,7 @@ CTO ruling of 2026-12-13 on planning#185, a gate-policy change. The deferred she
 ## Amendment 2026-12-14 (planning#197)
 
 The deferred shell limit is 35,800 / 15,400 (was 32,000 / 14,000): the Google base map in the Maps adapter chunk, set to the measured value rounded up to the next hundred. The map-layer gzip limit is 10,900 (raw stays 28,400) and the total lazy gzip ceiling 67,400 (raw stays 196,500). Numbers and measurement in the ADR-0020 amendment of the same date; the model is unchanged.
+
+## Amendment 2026-12-14 (planning#230)
+
+The deferred shell limit is 36,200 / 15,600 (was 35,800 / 15,400) and the total lazy gzip ceiling 67,500 (was 67,400; raw stays 196,500). Reason: Google's Map reference says `fitBounds` "may cause a smooth animation", so under reduced motion Show whole line now moves the camera at once with `moveCamera`. The fix adds +444 raw / +185 gzip to the Maps adapter chunk: the deferred shell measures 36,158 / 15,580 (35,714 / 15,395 before) and total lazy 188,230 / 67,484. A rebuild of the final head gave 15,579 and 67,494 gzip: chunk hashes change what compresses, so the gzip figures move by a few bytes. CTO ruling on planning#230: reduced motion is accessibility and is never cut; each bucket the fix pushes over is raised to its measured value rounded up to the next hundred. The model is unchanged.
