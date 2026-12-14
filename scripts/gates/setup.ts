@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 /**
@@ -31,10 +31,10 @@ export interface Deps {
   readonly error: (line: string) => void;
 }
 
-/** An empty file in the ignored `.local/`, created once; mise reads it instead of the global config. */
+/** An empty file in the ignored `.local/`, created or emptied when needed; mise reads it instead of the global config. */
 export function emptyMiseConfig(cwd: string): string {
   const path = join(cwd, ".local", "mise-global-empty.toml");
-  if (!existsSync(path)) {
+  if (!existsSync(path) || statSync(path).size > 0) {
     mkdirSync(join(cwd, ".local"), { recursive: true });
     writeFileSync(path, "");
   }

@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -68,8 +69,17 @@ test("planning#210 reads a regular file, a missing entry and a real symlink", as
 
 test("planning#210 reads core.symlinks from Git, and nothing outside a repository", async () => {
   await withDirectory(async (root) => {
-    expect(readCoreSymlinks(root, { ...env(), GIT_CEILING_DIRECTORIES: tmpdir() })).toBeUndefined();
+    const ceiling = realpathSync(tmpdir());
+    expect(readCoreSymlinks(root, { ...env(), GIT_CEILING_DIRECTORIES: ceiling })).toBeUndefined();
     git(root, "init", "-b", "main");
+    for (const off of ["no", "off", "0", "false"]) {
+      git(root, "config", "core.symlinks", off);
+      expect(readCoreSymlinks(root, env())).toBe("false");
+    }
+    for (const on of ["yes", "on", "1", "true"]) {
+      git(root, "config", "core.symlinks", on);
+      expect(readCoreSymlinks(root, env())).toBe("true");
+    }
     git(root, "config", "core.symlinks", "false");
     expect(readCoreSymlinks(root, env())).toBe("false");
     await writeFile(join(root, "AGENTS.md"), "x");

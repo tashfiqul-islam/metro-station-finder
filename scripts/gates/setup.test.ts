@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -93,6 +93,10 @@ test("planning#210 the empty mise config is created once inside .local and left 
     const first = (await stat(path)).mtimeMs;
     expect(emptyMiseConfig(root)).toBe(path);
     expect((await stat(path)).mtimeMs).toBe(first);
+    // A file someone filled with global-looking config is emptied, so it cannot pin tools again.
+    await writeFile(path, 'tools = { go = "latest" }\n');
+    expect(emptyMiseConfig(root)).toBe(path);
+    expect(await readFile(path, "utf8")).toBe("");
   } finally {
     await rm(root, { recursive: true, force: true });
   }
