@@ -30,7 +30,7 @@
     "route-cost": "node scripts/gates/route-cost-run.ts",
     "scan:dependencies": "bun audit",
     "imports": "node --import ./scripts/gates/dependency-parser.ts node_modules/dependency-cruiser/bin/dependency-cruiser.mjs --config .dependency-cruiser.mts",
-    "check": "bun run check:fast && bun run scripts/gates/boundaries.ts && bun run imports:check && bun run unused && bun run unused:production && bun run links:check && bun run branches:check && bun run types:check && bun run lint:workflows && bun run renovate:check && bun test --parallel=4 && bun run test:vitest && bun run coverage:scope && bun run typecheck",
+    "check": "bun run check:fast && bun run imports:check && bun run unused && bun run unused:production && bun run links:check && bun run branches:check && bun run types:check && bun run lint:workflows && bun run renovate:check && bun test --parallel=4 && bun run test:vitest && bun run typecheck",
     "unused": "knip",
     "unused:production": "knip --production --include files,dependencies,unlisted,binaries",
     "links:check": "node scripts/gates/links.ts",
@@ -41,8 +41,7 @@
     "lint:workflows": "node scripts/ci/workflows.ts .github/workflows",
     "renovate:check": "renovate-config-validator --strict .github/renovate.json5",
     "scan:history": "node scripts/gates/secrets.ts --history",
-    "types:check": "bun run --cwd apps/api types:check",
-    "coverage:scope": "node scripts/gates/coverage-scope.ts"
+    "types:check": "bun run --cwd apps/api types:check"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

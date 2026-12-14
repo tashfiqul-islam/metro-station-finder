@@ -14,18 +14,19 @@ export default {
     },
     {
       name: "core-imports-only-core",
-      comment: "Core is dependency-free: it may import only other core modules.",
+      comment:
+        "Core is dependency-free: it may import only other core source modules (packages/core/src), no package, no runtime builtin (node:*, bun:*) and no file outside src. Its tests may add the test runner, which lint bans from production code (METRO-176).",
       severity: "error",
       from: { path: "^packages/core/" },
-      to: { pathNot: "^packages/core/", dependencyTypesNot: ["core"] },
+      to: { pathNot: "^packages/core/src/|(^|/)node_modules/vitest/" },
     },
     {
       name: "contracts-imports-only-core-and-schema-library",
-      comment: "Contracts may import core and the Standard Schema library (valibot) only.",
+      comment: "Contracts may import core and the Standard Schema library (valibot) only; its tests may add the test runner, which lint bans from production code (METRO-176).",
       severity: "error",
       from: { path: "^packages/contracts/" },
       to: {
-        pathNot: "^packages/(contracts|core)/|(^|/)node_modules/valibot/",
+        pathNot: "^packages/(contracts|core)/|(^|/)node_modules/(valibot|vitest)/",
         dependencyTypesNot: ["core"],
       },
     },
@@ -77,7 +78,9 @@ export default {
     // would bypass every rule. It also makes `type-only` a dependency type rules can match.
     tsPreCompilationDeps: true,
     doNotFollow: { path: "node_modules" },
-    // node_modules stays in the graph (not followed) so layering rules can see third-party imports.
-    exclude: { path: "(^|/)dist/" },
+    // node_modules stays in the graph (not followed) so layering rules can see third-party imports. Only the
+    // workspace's own build output is excluded: a pattern matching any `dist/` also dropped every package whose
+    // entry lives in its dist folder, so core importing `vite` or a feature importing a Maps library passed.
+    exclude: { path: "^(apps|packages)/[^/]+/dist/" },
   },
 };

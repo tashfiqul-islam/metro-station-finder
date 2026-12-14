@@ -124,6 +124,9 @@
       // them replaces it.
       "files": ["packages/core/src/**"],
       "rules": {
+        // A computed module reference (`import(name)`, `require(name)`) hides an edge from dependency-cruiser, which
+        // enforces core-imports-only-core; only literal specifiers are allowed in core (planning#221).
+        "import/no-dynamic-require": ["error", { "esmodule": true }],
         "eslint/no-restricted-globals": [
           "error",
           { "name": "window", "message": "Core is pure: no browser global (ADR-0018)." },

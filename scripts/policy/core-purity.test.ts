@@ -1,8 +1,9 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 import { isRecord } from "../lib/guards";
+import { createLinkedProject, removeLinkedProject } from "../lib/linked-project";
 
 // METRO-215: packages/core stays pure TypeScript a native app can reuse. A planted browser global or DOM type in core
 // must fail the typecheck (neither core's source project nor the package test project has the DOM lib) and the lint
@@ -38,8 +39,7 @@ for (const [project, file] of [
   ["tsconfig.package-test.json", "violation.test.ts"],
 ] as const) {
   test(`METRO-215 ${project} rejects every planted DOM global and type`, async () => {
-    await mkdir(resolve(".local"), { recursive: true });
-    const root = await mkdtemp(resolve(".local/core-purity-"));
+    const root = await createLinkedProject("metro-core-purity-");
     try {
       await writeFile(join(root, file), DOM_VIOLATION);
       await writeFile(
@@ -55,7 +55,7 @@ for (const [project, file] of [
       for (const name of [...GLOBALS.filter((n) => n !== "globalThis"), "HTMLElement"])
         expect(output, name).toMatch(new RegExp(`TS\\d+: .*'${name}'`, "u"));
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await removeLinkedProject(root);
     }
   });
 }
@@ -119,3 +119,86 @@ test("METRO-215 control: pure core source passes lint", async () => {
   expect(result.output).not.toContain("no-restricted-globals");
   expect(result.exitCode).toBe(0);
 }, 30000);
+
+// planning#221 (moved from scripts/gates/boundaries.ts): dependency-cruiser (core-imports-only-core) rejects core's
+// literal imports. A computed specifier hides the edge from it, so lint rejects one: oxlint `import/no-dynamic-require`
+// with `esmodule: true` "also check[s] import() expressions for dynamic module specifiers"
+// (https://oxc.rs/docs/guide/usage/linter/rules/import/no-dynamic-require, Context7 /websites/oxc_rs_guide_usage).
+for (const source of [
+  'const name = "hono";\nexport const load = () => import(name);\n',
+  'declare const require: (id: string) => unknown;\nconst name = "hono";\nexport const mod = require(name);\n',
+]) {
+  test(`planning#221 lint rejects a computed module reference in core: ${source.split("\n").at(-2) ?? ""}`, async () => {
+    const result = await lintFixture(source, "packages/core/src/computed.ts");
+    expect(result.output).toContain("no-dynamic-require");
+    expect(result.exitCode).not.toBe(0);
+  }, 30000);
+}
+
+test("planning#221 control: a literal dynamic import in core passes lint", async () => {
+  const result = await lintFixture(
+    'export const load = () => import("./x.ts");\n',
+    "packages/core/src/literal.ts",
+  );
+  expect(result.output).not.toContain("no-dynamic-require");
+  expect(result.exitCode).toBe(0);
+}, 30000);
+
+// Two facts about core that are not imports: its manifest declares no dependency and its source holds no symlink.
+const SECTIONS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
+
+/** Problems in the core package at `root` (a directory holding package.json and src/). */
+async function coreProblems(root: string): Promise<string[]> {
+  const manifest: unknown = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
+  if (!isRecord(manifest)) return ["package.json: expected an object"];
+  const problems = SECTIONS.filter((section) => manifest[section] !== undefined).map(
+    (section) => `declares ${section}`,
+  );
+  for (const entry of await readdir(join(root, "src"), { recursive: true, withFileTypes: true }))
+    if (entry.isSymbolicLink()) problems.push(`symlink ${join(entry.parentPath, entry.name)}`);
+  return problems;
+}
+
+test("planning#221 the real core declares no dependency and holds no symlink", async () => {
+  expect(await coreProblems(resolve("packages/core"))).toEqual([]);
+});
+
+/**
+ * A temporary copy of the real core package, so a planted violation never touches the repository. It lives
+ * in the OS temp directory: editors scan the workspace and hold handles on new folders (planning#228).
+ */
+async function withCoreCopy(run: (root: string) => Promise<void>): Promise<void> {
+  const root = await mkdtemp(join(tmpdir(), "metro-core-copy-"));
+  try {
+    await cp(resolve("packages/core"), root, { recursive: true });
+    await run(root);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+for (const section of SECTIONS) {
+  test(`planning#221 a planted ${section} entry in core's manifest is reported`, async () => {
+    await withCoreCopy(async (root) => {
+      const manifest: unknown = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
+      if (!isRecord(manifest)) throw new Error("package.json: expected an object");
+      await writeFile(
+        join(root, "package.json"),
+        JSON.stringify({ ...manifest, [section]: { hono: "4.13.14" } }),
+      );
+      expect(await coreProblems(root)).toEqual([`declares ${section}`]);
+    });
+  });
+}
+
+test("planning#221 a planted symlink in core source is reported", async () => {
+  await withCoreCopy(async (root) => {
+    const outside = await mkdtemp(join(tmpdir(), "metro-core-outside-"));
+    try {
+      await symlink(outside, join(root, "src", "geo", "link"), "junction");
+      expect(await coreProblems(root)).toEqual([`symlink ${join(root, "src", "geo", "link")}`]);
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
+  });
+});

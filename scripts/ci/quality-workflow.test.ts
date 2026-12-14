@@ -770,33 +770,36 @@ test("planning#222 every cache is saved before bun run bootstrap, and moving a s
   }
 });
 
-test("planning#222 the Resolve step fails on an empty runner image version and writes the key parts otherwise", () => {
-  const run = textOf(
-    stepNamed(quality, "build", "Resolve Playwright version and runner image")["run"],
-  );
-  const dir = mkdtempSync(join(tmpdir(), "resolve-"));
-  try {
-    const output = join(dir, "output");
-    // GitHub's default shell for run steps on Linux.
-    const shell = (image: string | undefined) =>
-      spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", run], {
-        encoding: "utf8",
-        env: { ...process.env, GITHUB_OUTPUT: output, ImageVersion: image },
-      });
-    for (const image of [undefined, ""]) {
+// The step runs only on GitHub's Linux runners; on Windows `bash` is WSL's, which gets neither this env nor node (planning#223).
+// A plain `if`, not `test.skipIf`: the jest lint rules do not see a test inside `skipIf(...)(...)`.
+if (process.platform === "linux")
+  test("planning#222 the Resolve step fails on an empty runner image version and writes the key parts otherwise", () => {
+    const run = textOf(
+      stepNamed(quality, "build", "Resolve Playwright version and runner image")["run"],
+    );
+    const dir = mkdtempSync(join(tmpdir(), "resolve-"));
+    try {
+      const output = join(dir, "output");
+      // GitHub's default shell for run steps on Linux.
+      const shell = (image: string | undefined) =>
+        spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", run], {
+          encoding: "utf8",
+          env: { ...process.env, GITHUB_OUTPUT: output, ImageVersion: image },
+        });
+      for (const image of [undefined, ""]) {
+        writeFileSync(output, "");
+        const result = shell(image);
+        expect(result.status, String(image)).toBe(1);
+        expect(result.stderr).toContain("ImageVersion is empty");
+        expect(readFileSync(output, "utf8")).toBe("");
+      }
       writeFileSync(output, "");
-      const result = shell(image);
-      expect(result.status, String(image)).toBe(1);
-      expect(result.stderr).toContain("ImageVersion is empty");
-      expect(readFileSync(output, "utf8")).toBe("");
+      expect(shell("20261129.29").status).toBe(0);
+      const lines = readFileSync(output, "utf8").trim().split("\n");
+      expect(lines).toHaveLength(2);
+      expect(lines[0]).toMatch(/^version=\d+\.\d+\.\d+$/u);
+      expect(lines[1]).toBe("image=20261129.29");
+    } finally {
+      rmSync(dir, { recursive: true });
     }
-    writeFileSync(output, "");
-    expect(shell("20261129.29").status).toBe(0);
-    const lines = readFileSync(output, "utf8").trim().split("\n");
-    expect(lines).toHaveLength(2);
-    expect(lines[0]).toMatch(/^version=\d+\.\d+\.\d+$/u);
-    expect(lines[1]).toBe("image=20261129.29");
-  } finally {
-    rmSync(dir, { recursive: true });
-  }
-});
+  });

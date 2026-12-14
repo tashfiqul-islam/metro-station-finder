@@ -36,7 +36,11 @@ for (const name of ["core", "contracts"]) {
 
 test("METRO-176 the root Vitest config measures package sources and skips their tests", () => {
   expect(coverage?.provider).toBe("istanbul");
-  expect(coverage?.include).toContain("packages/*/src/**/*.ts");
+  expect(coverage?.include).toEqual([
+    "apps/api/src/**/*.{ts,tsx}",
+    "apps/web/src/**/*.{ts,tsx}",
+    "packages/*/src/**/*.{ts,tsx}",
+  ]);
   expect(coverage?.exclude).toContain("{apps,packages}/*/src/**/*.test.{ts,tsx}");
 });
 
@@ -83,22 +87,28 @@ const fiveFunctions = {
 /**
  * Runs Vitest in a throwaway project in the OS temp directory that takes its test options from the real core project
  * and its coverage options (provider, reporters, exclude, thresholds) from the real root config. Only `root`
- * and the file lists are replaced, so changing either real config changes what this fixture proves.
+ * and the file lists are replaced, so changing either real config changes what this fixture proves. With `orphan`,
+ * a second source that no test loads is written beside the subject and the real `coverage.include` is kept.
  */
-async function runFixture(folder: string, fixture: { source: string; test: string }) {
+async function runFixture(
+  folder: string,
+  fixture: { source: string; test: string },
+  orphan?: string,
+) {
   // The junction lets `vitest/config` and the coverage provider resolve (planning#228).
   const root = await createLinkedProject("metro-vitest-coverage-");
   try {
     await mkdir(join(root, folder), { recursive: true });
     await writeFile(join(root, folder, "subject.ts"), fixture.source);
     await writeFile(join(root, folder, "subject.test.ts"), fixture.test);
+    if (orphan !== undefined) await writeFile(join(root, folder, "orphan.ts"), orphan);
     const fixtureRoot = root.replaceAll("\\", "/");
     await writeFile(
       join(root, "vitest.config.ts"),
       `import { defineConfig } from "vitest/config";\n\nimport real from "${ROOT_CONFIG}";\n\n` +
         `const core = real.test.projects.find((project) => project.test?.name === "core");\n\n` +
         `export default defineConfig({\n  test: {\n    ...core.test,\n    root: "${fixtureRoot}",\n    include: ["**/subject.test.ts"],\n` +
-        `    coverage: { ...real.test.coverage, include: ["**/subject.ts"], reportsDirectory: "${fixtureRoot}/coverage" },\n  },\n});\n`,
+        `    coverage: { ...real.test.coverage, ${orphan === undefined ? 'include: ["**/subject.ts"], ' : ""}reportsDirectory: "${fixtureRoot}/coverage" },\n  },\n});\n`,
     );
     const result = Bun.spawnSync(["node", VITEST, "run", "--coverage"], {
       cwd: root,
@@ -143,4 +153,18 @@ test("ADR-0033 a web file below the 80 percent function floor fails", async () =
     /Coverage for functions \(60%\) does not meet .*threshold \(80%\)/u,
   );
   expect(result.output).toMatch(/1 passed/u);
+}, 120000);
+
+// planning#221: replaces scripts/gates/coverage-scope.ts. `coverage.include` makes Vitest report a matching file that
+// no test loads (at 0 percent), so the per-file floor fails it instead of the file going unmeasured.
+test("planning#221 a web source file that no test loads fails the per-file floor", async () => {
+  const result = await runFixture(
+    "apps/web/src",
+    branchy(true),
+    "export function lonely(): number {\n  return 1;\n}\n",
+  );
+  expect(result.exitCode).not.toBe(0);
+  expect(result.output).toMatch(
+    /Coverage for functions \(0%\) does not meet .*threshold \(80%\) for \S*orphan\.ts/u,
+  );
 }, 120000);
