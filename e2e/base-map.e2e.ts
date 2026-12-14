@@ -300,6 +300,15 @@ test("planning#197 AC7 offline, nothing loads until an interaction, and going on
 }) => {
   const loads = watchMapsLoads(page);
   const stub = await open(page);
+  // The page's after-load work (web vitals, worker registration) fetches three chunks once it is idle, about 1 s
+  // after load in WebKit. Cutting the network while they are in flight fails them, and WebKit logs each failure
+  // (planning#245), so the network goes only once they are in. A resource entry exists once its response has ended.
+  await page.waitForFunction(() => {
+    const names = performance.getEntriesByType("resource").map((entry) => entry.name);
+    return ["/assets/register-", "/assets/web-vitals-", "/assets/vitals-report-"].every((part) =>
+      names.some((name) => name.includes(part)),
+    );
+  });
   await context.setOffline(true);
   // Offline, an interaction asks nothing (no adapter chunk, no script).
   await dragMap(page);
