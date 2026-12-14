@@ -1,5 +1,6 @@
 import { expect, test, vi } from "vitest";
 
+import { assertNoUnexpectedConsoleError } from "../../test-support/console-guard";
 import type { Schedule } from "../vitals";
 import { startServiceWorker } from "./start";
 import type { LoadRegistration } from "./start";
@@ -31,7 +32,6 @@ test("METRO-106 the registration chunk loads only when the scheduler runs the ta
 });
 
 test("METRO-106 a chunk that cannot load, or a registration that fails, is dropped without a log", async () => {
-  const log = vi.spyOn(console, "error").mockImplementation(() => {});
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   const tasks: (() => void)[] = [];
   const schedule = (run: () => void): void => {
@@ -45,9 +45,8 @@ test("METRO-106 a chunk that cannot load, or a registration that fails, is dropp
   await new Promise((resolve) => {
     setTimeout(resolve, 20);
   });
-  expect(log).not.toHaveBeenCalled();
+  expect(assertNoUnexpectedConsoleError).not.toThrow();
   expect(warn).not.toHaveBeenCalled();
-  log.mockRestore();
   warn.mockRestore();
 });
 

@@ -4,6 +4,7 @@ import { StrictMode } from "react";
 import type { ReactNode } from "react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
+import { allowConsoleError } from "../../../test-support/console-guard";
 import { createBaseMap } from "../../adapters/maps/base-map";
 import { MapsContext } from "../../adapters/maps/context";
 import type { BaseMap, BaseMapFactory, MapsState, PanePoint } from "../../adapters/maps/context";
@@ -156,12 +157,11 @@ const missingToken: BaseMapFactory = () => {
 };
 
 test("planning#197 a missing map token draws the schematic alone, with no message from the error", () => {
-  vi.spyOn(console, "error").mockImplementation(() => {});
+  allowConsoleError("MissingMapToken: --color-map-land-built");
   render(withMaps(state({ baseMap: missingToken }), <MapLayer overlay={NO_OVERLAY} />));
   expect(document.querySelector(".map__bg")).not.toBeNull();
   expect(document.querySelector(".gmap")).toBeNull();
   expect(document.body.textContent).not.toContain("--color-map");
-  vi.restoreAllMocks();
 });
 
 test("planning#197 AC2 a map interaction asks for Google only on a route that opts in", () => {
@@ -281,6 +281,7 @@ test("planning#197 AC4 under System the OS preference picks the theme the map is
       return handle;
     });
     render(withMaps(state({ baseMap: factory }), <MapLayer overlay={NO_OVERLAY} />));
+    expect(ready).not.toBeNull();
     act(() => ready?.());
     expect(factory.mock.calls[0]?.[1]).toBe("dark");
     dark = false;

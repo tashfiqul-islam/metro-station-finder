@@ -1,7 +1,8 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
-import { COLD_GRAPH_MS, preloadLazy } from "../test-support/lazy";
+import { allowConsoleError } from "../test-support/console-guard";
+import { COLD_GRAPH_MS, preloadLazy, settleImports } from "../test-support/lazy";
 import { AppRoutes } from "./AppRoutes";
 import { ErrorBoundary } from "./error-boundary";
 
@@ -18,13 +19,16 @@ beforeAll(async () => {
     () => import("./shell/SectionNav"),
   );
 }, COLD_GRAPH_MS);
-afterEach(cleanup);
+afterEach(async () => {
+  await settleImports();
+  cleanup();
+});
 afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 test("METRO-112 when the Nearby chunk cannot load, the contained reload region shows and the shell's map still does", async () => {
-  vi.spyOn(console, "error").mockImplementation(vi.fn());
+  allowConsoleError("error when mocking a module");
   render(
     <ErrorBoundary>
       <AppRoutes />

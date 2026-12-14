@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 
+import { settleImports } from "../test-support/lazy";
 import { AppRoutes } from "./AppRoutes";
 
 /**
@@ -21,7 +22,10 @@ beforeAll(async () => {
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
 });
-afterEach(cleanup);
+afterEach(async () => {
+  await settleImports();
+  cleanup();
+});
 afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });

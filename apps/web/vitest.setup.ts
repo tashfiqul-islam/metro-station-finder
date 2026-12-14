@@ -1,15 +1,27 @@
 import { act, configure, getConfig } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach } from "vitest";
 
-import { assertNoUnexpectedConsoleError, guardConsoleError } from "./test-support/console-guard";
+import {
+  assertNoLateConsoleError,
+  guardConsoleError,
+  setLateAside,
+  settleAndAssert,
+} from "./test-support/console-guard";
 
+// planning#237: every web test fails on an undeclared console.error. Registered first, so with the default
+// `sequence.hooks: "stack"` the checks run after the test file's own afterEach and afterAll (its unmounts).
 let restoreConsole: () => void;
 beforeAll(() => {
   restoreConsole = guardConsoleError();
 });
-afterEach(assertNoUnexpectedConsoleError);
+beforeEach(setLateAside);
+afterEach(settleAndAssert);
 afterAll(() => {
-  restoreConsole();
+  try {
+    assertNoLateConsoleError();
+  } finally {
+    restoreConsole();
+  }
 });
 
 type Wrapper = (callback: () => Promise<unknown>) => Promise<unknown>;

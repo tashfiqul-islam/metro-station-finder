@@ -5,7 +5,8 @@ import { useContext, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import { COLD_GRAPH_MS, preloadLazy } from "../test-support/lazy";
+import { allowConsoleError } from "../test-support/console-guard";
+import { COLD_GRAPH_MS, preloadLazy, settleImports } from "../test-support/lazy";
 import { AppRoutes } from "./AppRoutes";
 import { ErrorBoundary } from "./error-boundary";
 import { rootErrorOptions } from "./report-error";
@@ -85,7 +86,10 @@ beforeEach(() => {
   loadFirst.mockClear();
   loadSecond.mockClear();
 });
-afterEach(cleanup);
+afterEach(async () => {
+  await settleImports();
+  cleanup();
+});
 afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
@@ -137,18 +141,17 @@ test("METRO-177 a screen's overlay is drawn on its own route only; the map itsel
 });
 
 test("METRO-177 a screen outside AppRoutes that sets an overlay fails visibly", () => {
-  const errorSpy = vi.spyOn(console, "error").mockImplementation(vi.fn());
+  allowConsoleError("Error: useMapOverlay needs AppRoutes");
   render(
     <ErrorBoundary>
       <First />
     </ErrorBoundary>,
   );
   expect(screen.getByRole("alert").textContent).toContain("Something went wrong");
-  errorSpy.mockRestore();
 });
 
 test("METRO-159 AC3 a route whose loader rejects shows the failure with focus on its container", async () => {
-  const errorSpy = vi.spyOn(console, "error").mockImplementation(vi.fn());
+  allowConsoleError("TypeError: offline");
   const failing: RouteTable = [
     ...one,
     defineRoute({
@@ -170,11 +173,10 @@ test("METRO-159 AC3 a route whose loader rejects shows the failure with focus on
   expect(document.activeElement).toBe(region);
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.getByRole("button", { name: "Reload the page" })).toBeTruthy();
-  errorSpy.mockRestore();
 });
 
 test("METRO-159 AC4 a screen's own render error reaches the root error boundary exactly once", async () => {
-  const errorSpy = vi.spyOn(console, "error").mockImplementation(vi.fn());
+  const errors = allowConsoleError("Render error: ");
   const broken: RouteTable = [
     defineRoute({
       path: "/",
@@ -193,15 +195,17 @@ test("METRO-159 AC4 a screen's own render error reaches the root error boundary 
       </ErrorBoundary>,
     );
   });
-  await settle();
+  // Every import the render started (the screen and the shell's lazy parts) settles inside act (planning#237).
+  await act(async () => {
+    await vi.dynamicImportSettled();
+  });
   expect(host.querySelector('[role="alert"]')?.textContent).toContain("Something went wrong");
   expect(host.textContent).not.toContain("could not be loaded");
-  expect(errorSpy.mock.calls).toEqual([["Render error: TypeError"]]);
+  expect(errors).toEqual([["Render error: TypeError"]]);
   await act(async () => {
     root.unmount();
   });
   host.remove();
-  errorSpy.mockRestore();
 });
 
 /** A screen whose handler calls the overlay setter it currently holds, as a late callback would while hidden. */

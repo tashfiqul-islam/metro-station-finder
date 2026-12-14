@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import { COLD_GRAPH_MS, preloadLazy } from "../test-support/lazy";
+import { COLD_GRAPH_MS, preloadLazy, settleImports } from "../test-support/lazy";
 import { stubMatchMedia } from "../test-support/match-media";
 import { AppRoutes } from "./AppRoutes";
 import { locate } from "./icons/shapes/locate";
@@ -25,7 +25,8 @@ beforeEach(() => {
   document.documentElement.removeAttribute("data-theme");
   stubMatchMedia(() => false);
 });
-afterEach(() => {
+afterEach(async () => {
+  await settleImports();
   cleanup();
   vi.unstubAllGlobals();
   localStorage.clear();

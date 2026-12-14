@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 
 import { COLD_GRAPH_MS, preloadLazy } from "../../test-support/lazy";
 import { stubMatchMedia } from "../../test-support/match-media";
+import { settleShell } from "../../test-support/shell";
 import { locate } from "../icons/shapes/locate";
 import { search } from "../icons/shapes/search";
 import { AppShell, useSheet } from "./AppShell";
@@ -12,11 +13,7 @@ import { SectionNav } from "./SectionNav";
 beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   await preloadLazy(() => import("./OfflineChip"));
-  // React's lazy hand-off still resolves once after the first render: settle it inside act here, so a synchronous
-  // test that renders the shell first does not see it land outside act (planning#237).
-  render(<AppShell>x</AppShell>);
-  await chipLoaded();
-  cleanup();
+  await settleShell();
 }, COLD_GRAPH_MS);
 beforeEach(() => {
   vi.stubGlobal("innerHeight", 844);
@@ -285,9 +282,7 @@ test("METRO-105 a slice can set the snap through useSheet and outside the shell 
   fireEvent.click(screen.getByRole("button", { name: "now half" }));
   expect(app(container).getAttribute("data-snap")).toBe("full");
   cleanup();
-  const spy = vi.spyOn(console, "error").mockImplementation(() => {});
   expect(() => render(<Typing />)).toThrow("useSheet needs AppShell");
-  spy.mockRestore();
 });
 
 test("METRO-105 the toast region is present and empty, and no element has a style attribute at rest", () => {

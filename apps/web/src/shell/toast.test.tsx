@@ -362,9 +362,7 @@ function Stray(): null {
 }
 
 test("METRO-158 useToast outside the shell fails visibly", () => {
-  const spy = vi.spyOn(console, "error").mockImplementation(() => {});
   expect(() => render(<Stray />)).toThrow("useToast needs AppShell");
-  spy.mockRestore();
 });
 
 test("METRO-158 a keyboard Dismiss or Undo at a peeking sheet hands focus to the grip and does not open the sheet", () => {

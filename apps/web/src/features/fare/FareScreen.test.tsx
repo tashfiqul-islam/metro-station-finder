@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { stubMatchMedia } from "../../../test-support/match-media";
+import { settleShell } from "../../../test-support/shell";
 import { setRoutePaths } from "../../navigation";
 import { AppShell } from "../../shell/AppShell";
 import { NO_OVERLAY } from "../../shell/map/overlay";
@@ -18,6 +19,7 @@ beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   // The toast view is a lazy shell part: loaded here so a test waits only for what it checks.
   await import("../../shell/toast-view");
+  await settleShell();
 }, COLD_GRAPH_MS);
 beforeEach(() => {
   setRoutePaths(["/", "/fare"]);
