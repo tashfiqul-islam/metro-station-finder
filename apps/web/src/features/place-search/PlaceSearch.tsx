@@ -466,15 +466,25 @@ export function PlaceSearch({
         onMouseDown={(event) => event.preventDefault()}
       >
         {expanded && stationRows.length > 0 ? (
-          <fieldset className="listbox__set" aria-labelledby={stationsLabelId}>
+          <div
+            className="listbox__set"
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a fieldset breaks option ownership: Chromium exposes its options as generic (planning#242)
+            role="group"
+            aria-labelledby={stationsLabelId}
+          >
             <p className="listbox__group" id={stationsLabelId}>
               {searchCopy.stationsGroup}
             </p>
             {stationRows.map((row) => renderRow(row))}
-          </fieldset>
+          </div>
         ) : null}
         {expanded && (placeRows.length > 0 || noticeInList) ? (
-          <fieldset className="listbox__set" aria-labelledby={placesLabelId}>
+          <div
+            className="listbox__set"
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a fieldset breaks option ownership: Chromium exposes its options as generic (planning#242)
+            role="group"
+            aria-labelledby={placesLabelId}
+          >
             <p className="listbox__group" id={placesLabelId}>
               {searchCopy.placesGroup}
             </p>
@@ -495,7 +505,7 @@ export function PlaceSearch({
                 </p>
               </>
             )}
-          </fieldset>
+          </div>
         ) : null}
       </div>
       <div className={noMatch ? "empty" : "search__feedback"}>

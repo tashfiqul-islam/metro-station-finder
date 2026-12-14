@@ -17,9 +17,6 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
 }
 /* The status is always in the tree (a live region must exist before its text changes) but takes no room. */
 .search__feedback {
