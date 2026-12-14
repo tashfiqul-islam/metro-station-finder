@@ -164,6 +164,28 @@ test("METRO-169 AC2 after a navigation the title is the route's, focus is on its
   expect(status()).toBe("Home title");
 });
 
+test("planning#195 a navigation's focus target in the arriving screen takes focus instead of its h1, once", async () => {
+  render(<AppRoutes routes={table} />);
+  await screen.findByRole("heading", { name: "Home screen" });
+  await go("/trip");
+  await screen.findByRole("heading", { name: "Trip screen" });
+  await act(async () => {
+    navigate("/", { focus: "input" });
+  });
+  expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Note" }));
+  // A target the screen lacks falls back to the h1.
+  await act(async () => {
+    navigate("/trip", { focus: "input" });
+  });
+  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Trip screen" }));
+  // Back never reuses the target of the navigation before it: Home's input is not focused.
+  await act(async () => {
+    window.history.replaceState(null, "", "/");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Home screen" }));
+});
+
 test("METRO-169 AC3 a visited screen keeps its state and its map overlay comes back when it is shown again", async () => {
   render(<AppRoutes routes={table} />);
   const input = await screen.findByRole<HTMLInputElement>("textbox", { name: "Note" });

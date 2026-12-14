@@ -372,6 +372,23 @@ const rejected: [string, Build, string][] = [
     one(`apps/${app}/src`, importSource("value", "@metro/contracts/src/internal.ts", "i")),
     "no-unresolved",
   ]),
+  // planning#195 (ADR-0029): a shell module never imports a screen module, in any form.
+  ...allForms.map((form): [string, Build, string] => [
+    `planning#195 a shell module ${form} of a feature module`,
+    (at) => {
+      const name = at("x").split("/").pop() ?? "";
+      return {
+        [at("apps/web/src/features/nearby")]:
+          'import "react";\nexport const n = 1;\nexport type N = number;\n',
+        [at("apps/web/src/shell/palette")]: importSource(
+          form,
+          `../../features/nearby/${name}`,
+          "n",
+        ),
+      };
+    },
+    "shell-never-imports-features",
+  ]),
   // METRO-44 part B (ADR-0019): the browser bundle may know contracts only as types, so valibot stays out.
   ...runtime.map((form): [string, Build, string] => [
     `METRO-44 web ${form} of contracts (types only)`,
@@ -405,6 +422,20 @@ const allowed: [string, Build][] = [
       one("apps/web/src", importSource(form, specifier, "core")),
     ]),
   ),
+  [
+    "planning#195 a shell test file rendering a feature module",
+    (at) => {
+      const name = at("x").split("/").pop() ?? "";
+      return {
+        [at("apps/web/src/features/nearby")]: 'import "react";\nexport const n = 1;\n',
+        [at("apps/web/src/shell").replace(/\.ts$/u, ".test.ts")]: importSource(
+          "value",
+          `../features/nearby/${name}`,
+          "n",
+        ),
+      };
+    },
+  ],
   [
     "METRO-88 the maps adapter importing the Maps library",
     one("apps/web/src/adapters/maps", importSource("value", "@vis.gl/react-google-maps", "maps")),
