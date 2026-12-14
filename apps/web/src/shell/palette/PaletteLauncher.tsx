@@ -3,6 +3,8 @@ import type { ReactElement } from "react";
 import { createPortal } from "react-dom";
 
 import { lazyFeature } from "../../lazy-feature";
+
+import "../../styles/components/palette-launcher.css";
 import type { PaletteTab } from "./CommandPalette";
 
 /** Draws nothing: what the trigger becomes when its chunk cannot be loaded. The shortcut still opens the palette. */
