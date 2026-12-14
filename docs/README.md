@@ -47,6 +47,7 @@ First cell is a path: a trailing `/` covers a directory, otherwise it is one fil
 | `docs/specifications/`                           | contract  | one settled specification per ticket slice                                     |
 | `docs/evidence/`                                 | evidence  | ticket evidence and dated audits; see Naming                                   |
 | `docs/product/`                                  | reference | legacy parity, glossary and the brand and install assets note                  |
+| `docs/archive-2026-12.txt`                       | data      | paths archived to tag `docs-archive-2026-12`, checked by the permalink test    |
 | `docs/development.md`                            | reference | local workspace facts                                                          |
 | `docs/design/handoff/`                           | reference | owner design handoff, reference only, never shipped or imported                |
 | `docs/templates/`                                | template  | specification and ticket forms                                                 |
@@ -86,7 +87,7 @@ Every guide under `docs/agents/` uses one shape: `# <Area>`, a `Read when:` line
 
 ## Archive
 
-Dated evidence that no ADR, guide, gate or test cites, the `metro-86-moved-*` detail files and the dated plans (`docs/superpowers/plans/`) were removed from the head and stay readable at the signed tag `docs-archive-2026-12`. Remaining links to them are permalinks of the form `https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/<path>`. Evidence that an ADR, `AGENTS.md`, source code or a workflow comment cites by path stays under `docs/evidence/`.
+Dated evidence that no ADR, guide, gate or test cites, the `metro-86-moved-*` detail files and the dated plans (`docs/superpowers/plans/`) were removed from the head and stay readable at the signed tag `docs-archive-2026-12`. Remaining links to them are permalinks of the form `https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/<path>`; the list of archived paths is `docs/archive-2026-12.txt`. Evidence that an ADR, `AGENTS.md`, source code or a workflow comment cites by path stays under `docs/evidence/`.
 
 ## Adding a document
 
