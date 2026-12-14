@@ -302,11 +302,15 @@ test("planning#191 AC3 a drag released between two ticks snaps to the nearest st
   await open(page, TRIP);
   const to = slider(page, "To");
   await expect(to).toHaveAttribute("aria-valuenow", "13");
+  // Press on the To handle itself: `hover` scrolls it in and waits until it stands still, so a late layout change
+  // (a font swap, a scrollbar) cannot move the track between measuring a point and pressing on it.
+  await area(page).scrollIntoViewIfNeeded();
+  await to.hover();
+  await page.mouse.down();
+  await expect(area(page)).toHaveAttribute("data-dragging", "");
   const start = await tickAt(page, 13);
   const eight = await tickAt(page, 8);
   const nine = await tickAt(page, 9);
-  await page.mouse.move(start.x, start.y);
-  await page.mouse.down();
   // Past the start of the line first: the handle never leaves stop 1.
   await page.mouse.move(start.x - 2000, start.y, { steps: 4 });
   await expect(to).toHaveAttribute("aria-valuenow", "1");
