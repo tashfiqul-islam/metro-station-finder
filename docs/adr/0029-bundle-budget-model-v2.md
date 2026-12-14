@@ -31,7 +31,7 @@ We will replace the per-screen ownership rule and the shared lazy allowance of A
 - The worker (`sw.js`) keeps its own bucket and is not in the total lazy ceiling; it is not app code a page loads.
 - Fail closed is unchanged: a non-first-visit chunk with JS or CSS that no screen and no deferred shell root reaches fails with one fixed message naming the keys (`Unclassified lazy chunk, add it to the per-screen limits or the deferred shell roots (ADR-0029): ...`). Failure messages name the bucket: `Lazy screen limit exceeded for <name>`, `Deferred shell limit exceeded`, `Total lazy ceiling exceeded`.
 - The file listing labels each lazy file with every bucket that counts it, sorted (`lazy (deferred-shell, nearby)`). `bundle:check` prints one line per bucket with raw and gzip use as percent with one decimal.
-- A new screen adds its own line to `LAZY_SCREEN_LIMITS` and raises `TOTAL_LAZY_CEILING` by that screen's measured need plus stated headroom, in the PR that adds it, with the owner's approval. A new shell part under `src/shell/` needs no gate edit while the deferred shell and the ceiling have room.
+- Superseded by the [ADR-0020 amendment of planning#207](0020-first-visit-budget-and-lazy-features.md#amendment-2026-12-14-planning207): every screen meets one per-screen limit and adds no line. Before that: a new screen added its own line to `LAZY_SCREEN_LIMITS` and raises `TOTAL_LAZY_CEILING` by that screen's measured need plus stated headroom, in the PR that adds it, with the owner's approval. A new shell part under `src/shell/` needs no gate edit while the deferred shell and the ceiling have room.
 
 Measured at 287f3a8 (`bun run build`, then the gate's own sizes; gzip is Node `gzipSync` per file, summed):
 

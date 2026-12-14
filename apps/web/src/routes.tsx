@@ -6,7 +6,6 @@ import { locate } from "./icons/shapes/locate";
 import { settings } from "./icons/shapes/settings";
 import { ticket } from "./icons/shapes/ticket";
 import type { FeatureLoader } from "./lazy-feature";
-import { routePath } from "./navigation";
 import { looksLikePosition } from "./privacy";
 
 /** Reads one query value: the typed value, or null when the text is not one. */
@@ -147,11 +146,5 @@ export const routes: RouteTable = [
   }),
 ];
 
-/** The route that owns `pathname` (a trailing slash does not matter), or the first route when none does. */
-export function matchRoute<T extends { readonly path: string }>(
-  table: readonly [T, ...T[]],
-  pathname: string,
-): T {
-  const clean = routePath(pathname);
-  return table.find((entry) => entry.path === clean) ?? table[0];
-}
+// The entry matches paths before this lazy module has loaded (planning#207), so the matcher lives with navigation.
+export { matchRoute } from "./navigation";

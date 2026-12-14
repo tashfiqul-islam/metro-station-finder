@@ -3,8 +3,14 @@ import type { ComponentType, Dispatch, ReactNode, SetStateAction } from "react";
 
 import { MapsProvider } from "./adapters/maps/provider";
 import { Pending, lazyFeature } from "./lazy-feature";
-import { navigate, setRoutePaths, useNavigations, usePathname, useSearch } from "./navigation";
-import { matchRoute, routes as appRoutes } from "./routes";
+import {
+  matchRoute,
+  navigate,
+  setRoutePaths,
+  useNavigations,
+  usePathname,
+  useSearch,
+} from "./navigation";
 import type { AppRoute, RouteProps, RouteTable } from "./routes";
 import { AppShell } from "./shell/AppShell";
 import { MapOverlayContext } from "./shell/map/overlay-context";
@@ -12,7 +18,7 @@ import type { MapOverlay } from "./shell/map/overlay-context";
 import { mounted } from "./shell/mounted";
 
 interface AppRoutesProps {
-  /** The route table; the app's own by default. A test passes its own. */
+  /** The route table; the app's own by default, loaded lazily. A test passes its own. */
   readonly routes?: RouteTable;
 }
 
@@ -71,6 +77,32 @@ const toEntry = (route: AppRoute): Entry => ({
   ),
 });
 
+interface TableGateProps {
+  readonly onTable: (routes: RouteTable) => void;
+}
+
+/**
+ * The app's own route table is a lazy chunk (planning#207): its titles, tabs, icons and screen loaders, with Vite's
+ * preload list for each screen, stay out of the entry, so a new screen does not grow the first visit. The gate
+ * fetches it on the first render and shows the route's pending state meanwhile, then hands the table over; when its
+ * chunk cannot be fetched it shows the fixed failure region, as a screen does (ADR-0020).
+ */
+const TableGate = lazyFeature<TableGateProps>(
+  async () => {
+    const { routes } = await import("./routes");
+    return {
+      default: function TableLoaded({ onTable }: TableGateProps): ReactNode {
+        useEffect(() => {
+          onTable(routes);
+        }, [onTable]);
+        return <RoutePending />;
+      },
+    };
+  },
+  undefined,
+  <RoutePending />,
+);
+
 /**
  * The shell's one map layer (planning#177, ADR-0030): its own lazy chunk, loaded once, silent while it loads (the
  * screen announces the page's one status), with the fixed failure region when its chunk cannot be fetched.
@@ -118,22 +150,26 @@ function Kept({ entry: { path, Screen }, search, shown, setOverlays }: KeptProps
  * the route, and a polite status announces it after each navigation. Every route gets its own lazy boundary from
  * its loader, so a failure or a render error is handled as in `lazy-feature.tsx`. One Maps provider sits above
  * every screen and one map layer fills the shell's map slot, mounted once and kept across routes; it draws the
- * overlay of the shown route only (planning#177, ADR-0030).
+ * overlay of the shown route only (planning#177, ADR-0030). Until the app's own table has loaded (planning#207) the
+ * shell is drawn with the route's pending state, and with room for the section nav: that table has several tabs.
  */
-export function AppRoutes({ routes = appRoutes }: AppRoutesProps) {
+export function AppRoutes({ routes: given }: AppRoutesProps) {
+  const [loaded, setLoaded] = useState<RouteTable | null>(null);
+  const routes = given ?? loaded;
   const tabs = useMemo(
-    () => routes.flatMap(({ path, nav }) => (nav === undefined ? [] : [{ path, nav }])),
+    () => (routes ?? []).flatMap(({ path, nav }) => (nav === undefined ? [] : [{ path, nav }])),
     [routes],
   );
-  const entries = useMemo((): readonly [Entry, ...Entry[]] => {
+  const entries = useMemo((): readonly [Entry, ...Entry[]] | null => {
+    if (routes === null) return null;
     const [head, ...tail] = routes;
     return [toEntry(head), ...tail.map(toEntry)];
   }, [routes]);
   const pathname = usePathname();
   const search = useSearch();
   const navigations = useNavigations();
-  const route = matchRoute(entries, pathname);
-  const accepted = route.accepts(search);
+  const route = entries === null ? null : matchRoute(entries, pathname);
+  const accepted = route?.accepts(search) ?? true;
   const own = accepted ? search : "";
 
   /** The visited routes, by path, with the query string each was last shown with. */
@@ -142,20 +178,23 @@ export function AppRoutes({ routes = appRoutes }: AppRoutesProps) {
   const [overlays, setOverlays] = useState<Overlays>({});
 
   // Adjusting state during render, as React documents for this.
-  if (visited.get(route.path) !== own) setVisited(new Map(visited).set(route.path, own));
+  if (route !== null && visited.get(route.path) !== own)
+    setVisited(new Map(visited).set(route.path, own));
 
   // Before any effect or click can navigate: `navigate` goes only to this table's paths.
   useLayoutEffect(() => {
-    setRoutePaths(routes.map(({ path }) => path));
+    setRoutePaths(routes?.map(({ path }) => path) ?? []);
     return () => setRoutePaths([]);
   }, [routes]);
+  const title = route?.title;
   useEffect(() => {
-    document.title = route.title;
-  }, [route.title]);
+    if (title !== undefined) document.title = title;
+  }, [title]);
   // A refused query never stays in the address bar or in history; the URL becomes the route's own path.
+  const shownPath = route?.path;
   useEffect(() => {
-    if (!accepted) navigate(route.path, { replace: true });
-  }, [accepted, route.path]);
+    if (!accepted && shownPath !== undefined) navigate(shownPath, { replace: true });
+  }, [accepted, shownPath]);
 
   return (
     <MapsProvider>
@@ -164,24 +203,24 @@ export function AppRoutes({ routes = appRoutes }: AppRoutesProps) {
         shell's geometry follows whether a nav is wanted, not whether its chunk has loaded, so the sheet never
         jumps. */}
       <AppShell
-        map={<MapLayer overlay={overlays[route.path]} />}
+        map={<MapLayer overlay={shownPath === undefined ? undefined : overlays[shownPath]} />}
         nav={
-          tabs.length < 2 ? undefined : (
+          // `null` keeps the nav's room while the app's own table loads; `undefined` draws no nav.
+          routes === null ? null : tabs.length < 2 ? undefined : (
             <SectionNav
               items={tabs.map(({ path, nav }) => ({
                 href: path,
                 label: nav.label,
                 icon: nav.icon,
-                current: path === route.path,
+                current: path === shownPath,
               }))}
             />
           )
         }
       >
-        <output className="visually-hidden route-status">
-          {navigations === 0 ? "" : route.title}
-        </output>
-        {entries.map((entry) => {
+        <output className="visually-hidden route-status">{navigations === 0 ? "" : title}</output>
+        {entries === null ? <TableGate onTable={setLoaded} /> : null}
+        {entries?.map((entry) => {
           const kept = visited.get(entry.path);
           // A route not visited yet renders nothing, so its chunk is not fetched.
           return kept === undefined ? null : (
@@ -189,7 +228,7 @@ export function AppRoutes({ routes = appRoutes }: AppRoutesProps) {
               key={entry.path}
               entry={entry}
               search={kept}
-              shown={entry.path === route.path}
+              shown={entry.path === shownPath}
               setOverlays={setOverlays}
             />
           );
