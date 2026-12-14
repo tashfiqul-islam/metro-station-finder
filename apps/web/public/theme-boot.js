@@ -1,4 +1,3 @@
-// Pre-paint theme (ADR-0021): THEME_KEY, then the legacy key.
 (() => {
   const h = document.documentElement;
   let v = "";

@@ -88,10 +88,11 @@ export const THROTTLED_RUNS = 7;
 
 /**
  * A regression tripwire, not the target: the 2,500 ms target is not met on this preset yet (planning#244 stays open).
- * Measured median 4,704 ms (7 loads, 4,684 to 4,728) plus 10 percent, rounded up to the next 10 ms. Lower it as LCP improves;
- * raise it only through an ADR (ADR-0035).
+ * The highest of three hosted CI medians after the planning#244 chunk groups (3,184, 3,256 and 3,216 ms; ADR-0036
+ * amendment), 3,256 ms, plus 10 percent, rounded up to the next 10 ms. It was 5,180 ms (4,704 ms plus 10 percent) before the home screen's
+ * chunks were merged. Lower it as LCP improves; raise it only through an ADR (ADR-0035).
  */
-export const THROTTLED_TRIPWIRE_MS = 5180;
+export const THROTTLED_TRIPWIRE_MS = 3590;
 
 /** Kilobits per second as the bytes per second `Network.emulateNetworkConditions` takes. */
 export const bytesPerSecond = (kbps: number): number => (kbps * 1024) / 8;

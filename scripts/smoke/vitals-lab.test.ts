@@ -66,24 +66,26 @@ test("planning#244 a throttled median at the tripwire passes; above it, a shifti
   const at = runs(THROTTLED_TRIPWIRE_MS);
   expect(evaluateThrottledLcp(at).problems).toEqual([]);
   // One slow load does not decide it; the median does.
-  expect(evaluateThrottledLcp([...runs(4700).slice(1), load(9000)]).median).toBe(4700);
+  expect(evaluateThrottledLcp([...runs(3300).slice(1), load(9000)]).median).toBe(3300);
   expect(evaluateThrottledLcp(runs(THROTTLED_TRIPWIRE_MS + 0.6)).problems).toEqual([
     `throttled LCP median ${THROTTLED_TRIPWIRE_MS + 1} ms exceeds the ${THROTTLED_TRIPWIRE_MS} ms tripwire`,
   ]);
-  expect(evaluateThrottledLcp([...runs(4700).slice(1), load(4700, 0.12)]).problems).toEqual([
+  expect(evaluateThrottledLcp([...runs(3300).slice(1), load(3300, 0.12)]).problems).toEqual([
     "throttled CLS 0.1200 exceeds 0.1",
   ]);
-  expect(evaluateThrottledLcp([...runs(4700).slice(1), load(4700, 0.1)]).problems).toEqual([]);
-  expect(evaluateThrottledLcp([...runs(4700).slice(1), load(null)]).problems).toEqual([
+  expect(evaluateThrottledLcp([...runs(3300).slice(1), load(3300, 0.1)]).problems).toEqual([]);
+  expect(evaluateThrottledLcp([...runs(3300).slice(1), load(null)]).problems).toEqual([
     "throttled LCP: a load reported no largest-contentful-paint",
   ]);
-  expect(evaluateThrottledLcp(runs(4700).slice(1)).problems).toEqual([
+  expect(evaluateThrottledLcp(runs(3300).slice(1)).problems).toEqual([
     `throttled LCP: ${THROTTLED_RUNS - 1} of ${THROTTLED_RUNS} loads ran`,
   ]);
 });
 
-test("planning#244 the tripwire is the measured 4,704 ms median plus 10 percent, and the preset is Lighthouse's DevTools Slow 4G", () => {
-  expect(THROTTLED_TRIPWIRE_MS).toBe(Math.ceil((4704 * 1.1) / 10) * 10);
+test("planning#244 the tripwire is the highest hosted CI median, 3,256 ms, plus 10 percent, and the preset is Lighthouse's DevTools Slow 4G", () => {
+  expect(THROTTLED_TRIPWIRE_MS).toBe(Math.ceil((3256 * 1.1) / 10) * 10);
+  // A return to the ungrouped first path (4,704 ms median at ADR-0036's head) must fail it.
+  expect(evaluateThrottledLcp(runs(4704)).problems).not.toEqual([]);
   expect(SLOW_4G).toEqual({
     latencyMs: 562.5,
     downloadKbps: 1474.56,
