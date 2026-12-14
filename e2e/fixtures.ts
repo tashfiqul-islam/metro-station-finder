@@ -52,173 +52,209 @@ export const AXE_TAGS = [
   "best-practice",
 ] as const;
 
-declare global {
-  interface Window {
-    /**
-     * For the running `animationsSettled` call (its mark name): when it first saw each animation that kept the page
-     * from settling (planning#235). Cleared once settled; a later call starts afresh.
-     */
-    e2eSettleSeen?: { call: string; seen: WeakMap<Animation, number> } | undefined;
-  }
-}
-
 /** Numbers each settle wait, so its performance marks have a name of their own. */
 let settleCalls = 0;
+
+/** What one settle poll saw: the animations that blocked it and the document timeline's time (planning#235). */
+interface PollDetail {
+  readonly blockedBy: readonly string[];
+  readonly timeline: number | null;
+}
 
 /**
  * Waits until no finite animation on the page is running or pending (the notice rises over 280 ms; METRO-125).
  * Axe reads the colours the page shows at that instant: mid-fade a notice's text is a pale blend and fails
- * contrast, which under load happened in about one run in five. An animation's time moves only in a rendering
- * update, so while hosted WebKit renders nothing a 280 ms fade stays running (and pending) for seconds
- * (planning#235). Once its whole duration has passed on the wall clock since the wait first saw it, the wait calls
- * `finish()`, which shows its end state without a frame. A paused animation is not waited for (it would
- * never finish) and an infinite one (the loading shimmer) is not a state the page settles into.
- * The condition is polled every 50 ms on a timer (planning#204: not on animation frames, which hosted WebKit can stop
- * delivering), so an animation created after the first look is covered; the wait is bounded and never hangs.
+ * contrast, which under load happened in about one run in five. A paused animation is not waited for (it would
+ * never finish) and an infinite one (the loading shimmer) is not a state the page settles into. The condition is
+ * polled every 50 ms on a timer (planning#204: not on animation frames, which hosted WebKit can stop delivering),
+ * so an animation created after the first look is covered; the wait is bounded and never hangs. The wait never
+ * changes the page.
+ *
+ * Stall (planning#235): an animation's time moves only in a rendering update, and hosted WebKit can make none for
+ * seconds while timers still run, so a 280 ms fade stays running. If the 5 s wait times out and the document
+ * timeline stood still at every poll (no rendering update in the whole window), the wait runs once more, bounded at
+ * 5 s, until a rendering update has arrived and the condition holds. This follows the test runner's stall, not the
+ * app: a page that renders and still runs an animation fails at 5 s as before.
  *
  * Diagnostics (METRO-183): every poll leaves a `performance.mark` under a per-call name (cleared once settled or
- * reported) whose detail names the animations that blocked that poll. On Playwright's timeout the error keeps the
- * original timeout message first, then a JSON report of how often the poll ran and its longest gap (polls that stop
- * mean the page stopped running its timers, not that an animation is stuck), every animation that blocked a poll and
- * those that blocked the last one (planning#235: one can end between the last poll and the report), and every
- * animation still running; the original error is its `cause`. The report is read with
- * its own 2 s bound. Any other error (a closed page, a destroyed context) is rethrown unchanged.
+ * reported) whose detail names the animations that blocked that poll and the timeline's time. On Playwright's
+ * timeout the error keeps the original timeout message first, then a JSON report: whether a stall was detected, how
+ * often the poll ran and its longest gap (polls that stop mean the page stopped running its timers, not that an
+ * animation is stuck), every animation that blocked a poll and those that blocked the last one (one can end between
+ * the last poll and the report), and every animation still running; the original error is its `cause`. Each read of
+ * the marks has its own 2 s bound. Any other error (a closed page, a destroyed context) is rethrown unchanged.
  */
 export async function animationsSettled(page: Page): Promise<void> {
   settleCalls += 1;
   const mark = `e2e-settle-${String(settleCalls)}`;
+  let stalledAt: number | null = null;
   try {
-    await page.waitForFunction(
-      (name) => {
-        const now = performance.now();
-        if (window.e2eSettleSeen?.call !== name)
-          window.e2eSettleSeen = { call: name, seen: new WeakMap() };
-        const { seen } = window.e2eSettleSeen;
-        const blocking = document.getAnimations().filter((animation) => {
-          const timing = animation.effect?.getComputedTiming();
-          if (
-            timing?.iterations === Infinity ||
-            (animation.playState !== "running" && !animation.pending)
-          )
-            return false;
-          const first = seen.get(animation) ?? now;
-          seen.set(animation, first);
-          // planning#235: its whole duration has passed since this wait first saw it, but no rendering update
-          // advanced it. Finish it, so the page shows the end state that update would have shown. A rate of 0 or
-          // below never reaches the end, so it is only waited for.
-          if (
-            animation.playbackRate > 0 &&
-            now - first >= Number(timing?.endTime ?? 0) / animation.playbackRate
-          )
-            animation.finish();
-          return animation.playState === "running" || animation.pending;
-        });
-        // Each poll's mark names what blocked it, so a timeout report shows it even if it ended since (planning#235).
-        performance.mark(name, {
-          startTime: now,
-          detail: blocking.map((animation) =>
-            animation instanceof CSSAnimation
-              ? animation.animationName
-              : animation instanceof CSSTransition
-                ? animation.transitionProperty
-                : `${animation.constructor.name}#${animation.id}`,
-          ),
-        });
-        const settled = blocking.length === 0;
-        if (settled) {
-          performance.clearMarks(name);
-          window.e2eSettleSeen = undefined;
-        }
-        return settled;
-      },
-      mark,
-      // A timer, not animation frames: hosted WebKit can deliver no frame for over 5 s (planning#204).
-      { timeout: 5000, polling: 50 },
-    );
+    try {
+      await settlePolls(page, mark, null);
+    } catch (error) {
+      if (!(error instanceof errors.TimeoutError)) throw error;
+      stalledAt = await stalledTimeline(page, mark);
+      if (stalledAt === null) throw error;
+      // The runner stalled, not the app: wait once more for a rendering update and the settled page.
+      await settlePolls(page, mark, stalledAt);
+    }
   } catch (error) {
     if (!(error instanceof errors.TimeoutError)) throw error;
-    throw new Error(`${error.message}\nanimationsSettled: ${await unsettledReport(page, mark)}`, {
-      cause: error,
-    });
+    const report = await unsettledReport(page, mark, stalledAt !== null);
+    throw new Error(`${error.message}\nanimationsSettled: ${report}`, { cause: error });
   }
 }
 
-/** What the page shows when `animationsSettled` times out; a page that does not answer within 2 s is reported as such. */
-async function unsettledReport(page: Page, mark: string): Promise<string> {
-  const report = page.evaluate((name) => {
-    const marks = performance.getEntriesByName(name, "mark");
-    const polls = marks.map((entry) => entry.startTime);
-    const blockers = marks.map((entry) =>
-      entry instanceof PerformanceMark && Array.isArray(entry.detail)
-        ? entry.detail.filter((item): item is string => typeof item === "string")
-        : [],
-    );
-    performance.clearMarks(name);
-    let longestGap = 0;
-    let longestGapAt = 0;
-    for (const [index, time] of polls.entries()) {
-      const gap = time - (polls[index - 1] ?? time);
-      if (gap > longestGap)
-        [longestGap, longestGapAt] = [gap, (polls[index - 1] ?? 0) - (polls[0] ?? 0)];
-    }
-    const unsettled = document
-      .getAnimations()
-      .filter((animation) => animation.playState === "running" || animation.pending)
-      .map((animation) => {
-        const effect = animation.effect instanceof KeyframeEffect ? animation.effect : null;
-        const target = effect?.target;
-        const timing = effect?.getComputedTiming();
-        const currentTime = animation.currentTime;
-        return {
-          kind: animation.constructor.name,
-          name:
-            animation instanceof CSSAnimation
-              ? animation.animationName
-              : animation instanceof CSSTransition
-                ? animation.transitionProperty
-                : animation.id,
-          target: target
-            ? `${target.tagName.toLowerCase()}.${[...target.classList].join(".")}`
-            : null,
-          pseudo: effect?.pseudoElement ?? null,
-          playState: animation.playState,
-          pending: animation.pending,
-          iterations: String(timing?.iterations),
-          currentTime: typeof currentTime === "number" ? Math.round(currentTime) : null,
-          endTime: typeof timing?.endTime === "number" ? Math.round(timing.endTime) : null,
-        };
-      });
-    return JSON.stringify({
-      polls: polls.length,
-      pollSpanMs: Math.round((polls.at(-1) ?? 0) - (polls[0] ?? 0)),
-      longestPollGapMs: Math.round(longestGap),
-      longestPollGapAtMs: Math.round(longestGapAt),
-      sinceFirstPollMs: Math.round(performance.now() - (polls[0] ?? performance.now())),
-      visibility: document.visibilityState,
-      blockedBy: [...new Set(blockers.flat())],
-      lastPollBlockedBy: blockers.at(-1) ?? [],
-      unsettled,
-    });
-  }, mark);
+/**
+ * Polls the settle condition for at most 5 s. With `stalledAt`, the condition also needs the timeline to have moved
+ * past that time, so a rendering update has arrived since the stall.
+ */
+async function settlePolls(page: Page, mark: string, stalledAt: number | null): Promise<void> {
+  await page.waitForFunction(
+    ({ name, after }) => {
+      const now = performance.now();
+      const timeline = document.timeline.currentTime;
+      const blockedBy = document
+        .getAnimations()
+        .filter(
+          (animation) =>
+            animation.effect?.getComputedTiming().iterations !== Infinity &&
+            (animation.playState === "running" || animation.pending),
+        )
+        .map((animation) =>
+          animation instanceof CSSAnimation
+            ? animation.animationName
+            : animation instanceof CSSTransition
+              ? animation.transitionProperty
+              : `${animation.constructor.name}#${animation.id}`,
+        );
+      const detail: PollDetail = {
+        blockedBy,
+        timeline: timeline === null ? null : Number(timeline),
+      };
+      performance.mark(name, { startTime: now, detail });
+      const settled =
+        blockedBy.length === 0 && (after === null || (detail.timeline ?? after) > after);
+      if (settled) performance.clearMarks(name);
+      return settled;
+    },
+    { name: mark, after: stalledAt },
+    // A timer, not animation frames: hosted WebKit can deliver no frame for over 5 s (planning#204).
+    { timeout: 5000, polling: 50 },
+  );
+}
+
+/** Answers `page.evaluate` within 2 s, or gives `silent`; a closed or navigated page gives `gone`. */
+async function within2s<T>(read: Promise<T>, silent: T, gone: T): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const silent = new Promise<string>((resolve) => {
+  const quiet = new Promise<T>((resolve) => {
     timer = setTimeout(() => {
-      resolve("the page did not answer within 2 s");
+      resolve(silent);
     }, 2000);
   });
   try {
-    return await Promise.race([
-      report.catch(() => "the page could not be read (closed or navigated)"),
-      silent,
-    ]);
+    return await Promise.race([read.catch(() => gone), quiet]);
   } finally {
     clearTimeout(timer);
   }
 }
 
+/** The timeline's time if it stood still at every poll so far (a stall), else null. */
+async function stalledTimeline(page: Page, mark: string): Promise<number | null> {
+  const read = page.evaluate((name) => {
+    const times = performance.getEntriesByName(name, "mark").map((entry) => {
+      const detail: unknown = entry instanceof PerformanceMark ? entry.detail : null;
+      return typeof detail === "object" &&
+        detail !== null &&
+        "timeline" in detail &&
+        typeof detail.timeline === "number"
+        ? detail.timeline
+        : null;
+    });
+    const first = times[0];
+    return times.length > 1 && typeof first === "number" && times.every((time) => time === first)
+      ? first
+      : null;
+  }, mark);
+  return within2s(read, null, null);
+}
+
+/** What the page shows when `animationsSettled` times out; a page that does not answer within 2 s is reported as such. */
+async function unsettledReport(page: Page, mark: string, stallDetected: boolean): Promise<string> {
+  const report = page.evaluate(
+    ({ name, stall }) => {
+      const marks = performance.getEntriesByName(name, "mark");
+      const polls = marks.map((entry) => entry.startTime);
+      const blockers = marks.map((entry) => {
+        const detail: unknown = entry instanceof PerformanceMark ? entry.detail : null;
+        const list: unknown =
+          typeof detail === "object" && detail !== null && "blockedBy" in detail
+            ? detail.blockedBy
+            : null;
+        return Array.isArray(list)
+          ? list.filter((item): item is string => typeof item === "string")
+          : [];
+      });
+      performance.clearMarks(name);
+      let longestGap = 0;
+      let longestGapAt = 0;
+      for (const [index, time] of polls.entries()) {
+        const gap = time - (polls[index - 1] ?? time);
+        if (gap > longestGap)
+          [longestGap, longestGapAt] = [gap, (polls[index - 1] ?? 0) - (polls[0] ?? 0)];
+      }
+      const unsettled = document
+        .getAnimations()
+        .filter((animation) => animation.playState === "running" || animation.pending)
+        .map((animation) => {
+          const effect = animation.effect instanceof KeyframeEffect ? animation.effect : null;
+          const target = effect?.target;
+          const timing = effect?.getComputedTiming();
+          const currentTime = animation.currentTime;
+          return {
+            kind: animation.constructor.name,
+            name:
+              animation instanceof CSSAnimation
+                ? animation.animationName
+                : animation instanceof CSSTransition
+                  ? animation.transitionProperty
+                  : animation.id,
+            target: target
+              ? `${target.tagName.toLowerCase()}.${[...target.classList].join(".")}`
+              : null,
+            pseudo: effect?.pseudoElement ?? null,
+            playState: animation.playState,
+            pending: animation.pending,
+            iterations: String(timing?.iterations),
+            currentTime: typeof currentTime === "number" ? Math.round(currentTime) : null,
+            endTime: typeof timing?.endTime === "number" ? Math.round(timing.endTime) : null,
+          };
+        });
+      return JSON.stringify({
+        stall,
+        polls: polls.length,
+        pollSpanMs: Math.round((polls.at(-1) ?? 0) - (polls[0] ?? 0)),
+        longestPollGapMs: Math.round(longestGap),
+        longestPollGapAtMs: Math.round(longestGapAt),
+        sinceFirstPollMs: Math.round(performance.now() - (polls[0] ?? performance.now())),
+        visibility: document.visibilityState,
+        blockedBy: [...new Set(blockers.flat())],
+        lastPollBlockedBy: blockers.at(-1) ?? [],
+        unsettled,
+      });
+    },
+    { name: mark, stall: stallDetected },
+  );
+  return within2s(
+    report,
+    "the page did not answer within 2 s",
+    "the page could not be read (closed or navigated)",
+  );
+}
+
 /**
- * Axe runs through this one builder, in the guard and in every test. Its `analyze` first settles the page's
- * finite animations, so no call site reads a half-faded colour; the configuration is unchanged.
+ * Axe runs through this one builder, in the guard and in every test. Its `analyze` first waits for the page's
+ * finite animations to settle, so no call site reads a half-faded colour; the configuration is unchanged.
  */
 export function axeBuilder(page: Page): AxeBuilder {
   const builder = new AxeBuilder({ page }).withTags([...AXE_TAGS]);

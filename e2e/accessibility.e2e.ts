@@ -1,3 +1,5 @@
+import { setTimeout as delay } from "node:timers/promises";
+
 import { errors, type Page } from "@playwright/test";
 
 import { animationsSettled, axeBuilder, expect, test } from "./fixtures";
@@ -55,6 +57,16 @@ const fade = (page: Page, options: KeyframeAnimationOptions, pause = false): Pro
     },
     { timing: options, paused: pause },
   );
+/** Stops the document timeline (Chromium only) and starts a 300 ms fade that therefore never advances. */
+const stallTimeline = async (page: Page) => {
+  await page.setContent(FADING);
+  const session = await page.context().newCDPSession(page);
+  await session.send("Animation.enable");
+  await session.send("Animation.setPlaybackRate", { playbackRate: 0 });
+  await fade(page, { duration: 300, fill: "forwards" });
+  expect(await fadeState(page)).toBe("running");
+  return session;
+};
 const fadeState = (page: Page): Promise<string> =>
   page.evaluate(() => document.getAnimations()[0]?.playState ?? "none");
 
@@ -96,6 +108,7 @@ test.describe("animations settle before axe (METRO-125)", () => {
         .getElementById("p")
         ?.animate({ opacity: [0.05, 1] }, { duration: 60_000, id: "slow" });
     });
+    const started = Date.now();
     const failure = await animationsSettled(page).then(
       () => null,
       (error: unknown) => error,
@@ -111,9 +124,12 @@ test.describe("animations settle before axe (METRO-125)", () => {
       expect(report).toMatchObject({
         polls: expect.any(Number),
         unsettled: [{ kind: "Animation", name: "slow", playState: "running" }],
+        stall: false,
         blockedBy: ["Animation#slow"],
         lastPollBlockedBy: ["Animation#slow"],
       });
+      // No stall, so no extension: it failed after the 5 s window and the report's own 2 s bound at most.
+      expect(Date.now() - started).toBeLessThan(8000);
       expect(report).toHaveProperty("unsettled.length", 1);
       const polls =
         typeof report === "object" && report !== null && "polls" in report ? report.polls : 0;
@@ -200,27 +216,43 @@ test.describe("animations settle before axe (METRO-125)", () => {
 
   // planning#235: an animation's time moves only in a rendering update, which hosted WebKit can withhold for
   // seconds. Chromium's DevTools protocol can stop the document timeline, which is what the page then sees.
-  test("planning#235 a finite animation the timeline does not advance is finished once its time has passed", async ({
-    page,
-    browserName,
-  }) => {
-    test.skip(
-      browserName !== "chromium",
-      "Only Chromium can stop the document timeline (DevTools protocol)",
-    );
-    await page.setContent(FADING);
-    const session = await page.context().newCDPSession(page);
-    await session.send("Animation.enable");
-    await session.send("Animation.setPlaybackRate", { playbackRate: 0 });
-    await fade(page, { duration: 300, fill: "forwards" });
-    expect(await fadeState(page)).toBe("running");
-    await animationsSettled(page);
-    expect(await fadeState(page)).toBe("finished");
-    expect(
-      await page.evaluate(
-        () => getComputedStyle(document.getElementById("p") ?? document.body).opacity,
-      ),
-    ).toBe("1");
+  test.describe("with a stalled timeline (planning#235)", () => {
+    test.beforeEach(({ browserName }) => {
+      test.skip(
+        browserName !== "chromium",
+        "Only Chromium can stop the document timeline (DevTools protocol)",
+      );
+    });
+
+    test("planning#235 a stall that ends inside the extension settles", async ({ page }) => {
+      const session = await stallTimeline(page);
+      const settling = animationsSettled(page);
+      // The stall ends after the first 5 s window, inside the extension: the runner's stall is a span of time.
+      await delay(6000);
+      await session.send("Animation.setPlaybackRate", { playbackRate: 1 });
+      await settling;
+      expect(await fadeState(page)).toBe("finished");
+    });
+
+    test("planning#235 a stall that never ends fails and says so", async ({ page }) => {
+      const session = await stallTimeline(page);
+      const started = Date.now();
+      const failure = await animationsSettled(page).then(
+        () => null,
+        (error: unknown) => error,
+      );
+      try {
+        const message = failure instanceof Error ? failure.message : "";
+        expect(message).toMatch(/^page\.waitForFunction: Timeout 5000ms exceeded\./u);
+        // Both windows ran: the first 5 s and the 5 s extension.
+        expect(Date.now() - started).toBeGreaterThanOrEqual(10_000);
+        const report: unknown = JSON.parse(message.slice(message.indexOf("{")));
+        expect(report).toMatchObject({ stall: true, lastPollBlockedBy: ["Animation#"] });
+      } finally {
+        // The guard runs axe after the test: let the timeline run so its own wait settles.
+        await session.send("Animation.setPlaybackRate", { playbackRate: 1 });
+      }
+    });
   });
 });
 
