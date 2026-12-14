@@ -4,9 +4,11 @@ import { dirname, join, resolve } from "node:path";
 
 import { isRecord } from "../lib/guards";
 
-// METRO-215: packages/core stays pure TypeScript a native app can reuse. A planted browser global in core source must
-// fail the typecheck (core's lib has no DOM) and the lint (no-restricted-globals scoped to packages/core/src).
+// METRO-215: packages/core stays pure TypeScript a native app can reuse. A planted browser global or DOM type in core
+// must fail the typecheck (neither core's source project nor the package test project has the DOM lib) and the lint
+// (no-restricted-globals scoped to packages/core/src, tests included).
 
+/** Banned by name in lint. `globalThis` is declared by every lib, so only lint can reject it (it reaches `window`). */
 const GLOBALS = [
   "window",
   "document",
@@ -15,39 +17,48 @@ const GLOBALS = [
   "sessionStorage",
   "fetch",
   "location",
+  "self",
+  "globalThis",
 ] as const;
 
 /** One planted use per banned global; each is a value read, so it needs the global to exist. */
-const VIOLATION = `${GLOBALS.map((name) => `export const use_${name} = typeof ${name};`).join("\n")}\n`;
+const VIOLATION = `${GLOBALS.map((name) => `export const use_${name} = typeof ${name};`).join("\n")}\nexport const element = globalThis.window;\n`;
+
+/** DOM names only: a type from the DOM lib, and each global the DOM lib declares. */
+const DOM_VIOLATION = `${GLOBALS.filter((name) => name !== "globalThis")
+  .map((name) => `export const use_${name} = typeof ${name};`)
+  .join("\n")}\nexport type Node = HTMLElement;\n`;
 
 const TSC_TIMEOUT_MS = 60_000;
 jest.setTimeout(TSC_TIMEOUT_MS);
 
-test("METRO-215 core's typecheck rejects every planted browser global", async () => {
-  await mkdir(resolve(".local"), { recursive: true });
-  const root = await mkdtemp(resolve(".local/core-purity-"));
-  try {
-    await writeFile(join(root, "violation.ts"), VIOLATION);
-    await writeFile(
-      join(root, "tsconfig.json"),
-      JSON.stringify({
-        extends: resolve("packages/core/tsconfig.json"),
-        include: ["./violation.ts"],
-        exclude: [],
-      }),
-    );
-    const result = Bun.spawnSync(
-      ["bun", "run", "tsc", "-p", join(root, "tsconfig.json"), "--pretty", "false"],
-      { stdout: "pipe", stderr: "pipe", timeout: TSC_TIMEOUT_MS - 5000, killSignal: "SIGKILL" },
-    );
-    const output = result.stdout.toString() + result.stderr.toString();
-    expect(result.exitCode).not.toBe(0);
-    for (const name of GLOBALS)
-      expect(output, name).toMatch(new RegExp(`TS\\d+: .*'${name}'`, "u"));
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
+// Both projects a core file is checked in: the source project, and the package test project that checks core tests.
+for (const [project, file] of [
+  ["packages/core/tsconfig.json", "violation.ts"],
+  ["tsconfig.package-test.json", "violation.test.ts"],
+] as const) {
+  test(`METRO-215 ${project} rejects every planted DOM global and type`, async () => {
+    await mkdir(resolve(".local"), { recursive: true });
+    const root = await mkdtemp(resolve(".local/core-purity-"));
+    try {
+      await writeFile(join(root, file), DOM_VIOLATION);
+      await writeFile(
+        join(root, "tsconfig.json"),
+        JSON.stringify({ extends: resolve(project), include: [`./${file}`], exclude: [] }),
+      );
+      const result = Bun.spawnSync(
+        ["bun", "run", "tsc", "-p", join(root, "tsconfig.json"), "--pretty", "false"],
+        { stdout: "pipe", stderr: "pipe", timeout: TSC_TIMEOUT_MS - 5000, killSignal: "SIGKILL" },
+      );
+      const output = result.stdout.toString() + result.stderr.toString();
+      expect(result.exitCode).not.toBe(0);
+      for (const name of [...GLOBALS.filter((n) => n !== "globalThis"), "HTMLElement"])
+        expect(output, name).toMatch(new RegExp(`TS\\d+: .*'${name}'`, "u"));
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+}
 
 /** The repository's oxlint config, copied beside a fixture at `file` so its path-scoped overrides apply. */
 async function lintFixture(
