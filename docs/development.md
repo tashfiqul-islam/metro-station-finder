@@ -4,7 +4,7 @@
 
 ## Bootstrap and commands
 
-Prerequisites: mise, PowerShell 7 for preparation checks, and an OS supported by the pinned Node/Bun and Wrangler local runtime. Windows execution was checked, and a clean run of install, bootstrap, hooks, `check`, `build` and `smoke` passed on Ubuntu 26.04 LTS under WSL2 (see [Ubuntu onboarding evidence](evidence/ubuntu-onboarding-2026-11.md)). That scope is exact: bare-metal Linux, other Ubuntu releases, ARM and macOS were not exercised. CI runs on Linux. No Cloudflare login, account, database, container or secrets are needed locally.
+Prerequisites: mise, PowerShell 7 for preparation checks, and an OS supported by the pinned Node/Bun and Wrangler local runtime. On Windows 11 Pro (10.0.26300) with Bun 1.4.5 and Node 26.15.0, `bun run check` passed in 3 consecutive full runs on 2026-12-14 (planning#198); `build` and `smoke` were not re-run for that check. An earlier audit saw seven script tests fail with `EBUSY` while other agents were running tests on the same machine; that did not reproduce, so a Windows temp-folder removal can still fail under heavy load (the one known case, `scripts/policy/tsc-build.test.ts`, retries `EBUSY`). A clean run of install, bootstrap, hooks, `check`, `build` and `smoke` passed on Ubuntu 26.04 LTS under WSL2 (see [Ubuntu onboarding evidence](evidence/ubuntu-onboarding-2026-11.md)). That scope is exact: bare-metal Linux, other Ubuntu releases, ARM and macOS were not exercised. CI runs on Linux. No Cloudflare login, account, database, container or secrets are needed locally.
 
 Review `mise.toml`, then trust it through your mise installation if prompted. Use explicit tool versions so unrelated globally configured tools are not installed:
 
