@@ -1,3 +1,5 @@
+import { stopText } from "../../stations/stop";
+
 /** All user-visible copy of the one search field (English only). Fixed text: never an error message. */
 export const searchCopy = {
   // The visible label is visually hidden and the placeholder says the same words, so the accessible name and the
@@ -11,7 +13,7 @@ export const searchCopy = {
   placesGroup: "Places",
   // Google's attribution row under the Places group (ADR-0009 amendment 6). A name, so never translated.
   attribution: "Google Maps",
-  stop: (position: number, total: number): string => `Stop ${position} of ${total}`,
+  stop: stopText,
   noMatch: "No station matches that name.",
   noMatchHint: "Check the spelling, or browse the stations.",
   browse: (count: number): string => `Browse all ${count} stations`,
