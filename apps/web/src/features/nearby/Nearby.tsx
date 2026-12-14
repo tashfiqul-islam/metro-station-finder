@@ -1,5 +1,5 @@
 import type { Station } from "@metro/core";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { ReactElement } from "react";
 
 import { useSheet } from "../../shell/AppShell";
@@ -7,6 +7,7 @@ import { useMapOverlay } from "../../shell/map/overlay";
 import { NearestStation } from "../nearest-station/NearestStation";
 import type { LocationOutcome } from "../nearest-station/NearestStation";
 import { PickedStation } from "../station-picker/PickedStation";
+import { useShowOnMap } from "../station-picker/show-on-map";
 
 import "./nearby-screen.css";
 
@@ -19,12 +20,6 @@ type Current =
   | { readonly kind: "pick"; readonly station: Station }
   | { readonly kind: "location"; readonly outcome: LocationOutcome };
 
-/** Moves keyboard focus to the map (its one tab stop), where the current station is highlighted. */
-function focusMap(): void {
-  const map = document.querySelector<SVGElement>(".line-map svg");
-  if (typeof map?.focus === "function") map.focus();
-}
-
 /**
  * The Nearby screen (METRO-112, METRO-113, METRO-163): one lazy boundary loads the page and the search field
  * together (ADR-0022), so the entry carries one loader instead of one per part. The shell's map shows the current
@@ -32,22 +27,12 @@ function focusMap(): void {
  * location, then the one current result.
  */
 export default function Nearby(): ReactElement {
-  const { snap, setSnap } = useSheet();
+  const { setSnap } = useSheet();
   const [current, setCurrent] = useState<Current | null>(null);
   const [picks, setPicks] = useState(0);
   /** How the last station pick was made: a click on an option keeps the field's ring off the result heading. */
   const [source, setSource] = useState<"keyboard" | "pointer">("keyboard");
-  /** "Show on map" presses, and how many of them have moved focus: focus waits for the sheet to leave full. */
-  const [shows, setShows] = useState(0);
-  const shown = useRef(0);
-
-  // A full sheet hides the map (shell.css), and a hidden element cannot take focus. "Show on map" drops the sheet
-  // to peek in the same event, so focus moves once that snap has committed, not in the click handler.
-  useEffect(() => {
-    if (shows === shown.current || snap === "full") return;
-    shown.current = shows;
-    focusMap();
-  }, [shows, snap]);
+  const showOnMap = useShowOnMap();
 
   const highlightedId =
     current?.kind === "pick" ? current.station.id : (current?.outcome.stationId ?? null);
@@ -92,7 +77,7 @@ export default function Nearby(): ReactElement {
           station={current?.kind === "pick" ? current.station : null}
           picks={picks}
           source={source}
-          onShowOnMap={() => setShows((count) => count + 1)}
+          onShowOnMap={showOnMap}
         />
       }
     />

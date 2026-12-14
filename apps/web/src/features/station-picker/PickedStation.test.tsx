@@ -119,11 +119,13 @@ test("METRO-112 the terminus stations show their own range", () => {
   );
 });
 
-test("METRO-112 Show on map drops the sheet to peek and tells the screen", () => {
+test("METRO-112 Show on map tells the screen, which owns the sheet snap (planning#194: `useShowOnMap`)", () => {
   const { onShowOnMap } = setup({ station: named("Farmgate"), picks: 1 });
+  const before = grip().getAttribute("aria-label");
   fireEvent.click(screen.getByRole("button", { name: "Show on map" }));
   expect(onShowOnMap).toHaveBeenCalledTimes(1);
-  expect(grip().getAttribute("aria-label")).toContain("Now peek height");
+  // The drop to peek is the screen's (Nearby.test.tsx, StationScreen.test.tsx); the result itself leaves it.
+  expect(grip().getAttribute("aria-label")).toBe(before);
 });
 
 test("METRO-112 picking the same station again moves focus back to the heading", () => {
