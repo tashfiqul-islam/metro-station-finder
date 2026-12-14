@@ -38,20 +38,25 @@ async function cruiseTree(
         "junction",
       );
     }
-    // Stand-in third-party packages so resolution succeeds and only layering rules can fire.
+    // Stand-in third-party packages so resolution succeeds and only layering rules can fire. Each entry sits in
+    // dist/, as most real packages' do, so a config that excludes every dist/ folder fails these cases (planning#221).
     for (const name of [
       "hono",
       "react",
       "valibot",
+      "vitest",
       "@vis.gl/react-google-maps",
       "@googlemaps/js-api-loader",
     ]) {
-      await mkdir(join(root, "node_modules", name), { recursive: true });
+      await mkdir(join(root, "node_modules", name, "dist"), { recursive: true });
       await writeFile(
         join(root, "node_modules", name, "package.json"),
-        `{"name":"${name}","main":"index.js"}`,
+        `{"name":"${name}","main":"dist/index.js"}`,
       );
-      await writeFile(join(root, "node_modules", name, "index.js"), "module.exports = {};\n");
+      await writeFile(
+        join(root, "node_modules", name, "dist", "index.js"),
+        "module.exports = {};\n",
+      );
     }
     const results = { err: { code: 0, output: "" }, json: { code: 0, output: "" } };
     for (const outputType of outputTypes) {
@@ -96,6 +101,7 @@ const cruise = async (files: Record<string, string>) => (await cruiseTree(files,
 const sharedTargets: Record<string, string> = {
   "packages/core/src/index.ts": "export const core = 1;\nexport type Core = number;\n",
   "packages/core/src/stations/station.ts": "export const s = 1;\nexport type S = number;\n",
+  "packages/core/tools/helper.ts": "export const h = 1;\n",
   "packages/contracts/src/index.ts": "export const c = 1;\nexport type C = number;\n",
   "packages/contracts/src/internal.ts": "export const i = 1;\nexport type I = number;\n",
   "apps/api/src/app.ts": "export const app = 1;\n",
@@ -283,6 +289,26 @@ const rejected: [string, Build, string][] = [
     one("packages/core/src", 'import "valibot";\nexport const core = 1;\n'),
     "core-imports-only-core",
   ],
+  // planning#221: the forms scripts/gates/boundaries.ts used to catch. A computed specifier is lint's job
+  // (import/no-dynamic-require in .oxlintrc.json), and the manifest and symlink checks live in core-purity.test.ts.
+  ...[
+    'import { readFileSync } from "node:fs";\nexport const r = readFileSync;\n',
+    'import fs = require("node:fs");\nexport const r = fs;\n',
+    'export const load = () => import("bun:sqlite");\n',
+    'export type FC = typeof import("react");\n',
+    'import "hono";\nexport const core = 1;\n',
+    'export { a } from "../../../apps/api/src/index.ts";\n',
+    'export { h } from "../tools/helper.ts";\n',
+  ].map((source): [string, Build, string] => [
+    `planning#221 core source: ${source.split("\n")[0] ?? ""}`,
+    one("packages/core/src", source),
+    "core-imports-only-core",
+  ]),
+  [
+    "planning#221 a core test importing a package other than the test runner",
+    (at) => ({ [at("packages/core/src").replace(/\.ts$/u, ".test.ts")]: 'import "hono";\n' }),
+    "core-imports-only-core",
+  ],
   ...["hono", "react"].map((dependency): [string, Build, string] => [
     `FND-R6 contracts importing ${dependency}`,
     one("packages/contracts/src", `import "${dependency}";\nexport const c = 1;\n`),
@@ -410,6 +436,13 @@ const allowed: [string, Build][] = [
       ),
     }),
   ]),
+  [
+    "planning#221 a core test importing the test runner",
+    (at) => ({
+      [at("packages/core/src").replace(/\.ts$/u, ".test.ts")]:
+        'import { test } from "vitest";\nexport const t = test;\n',
+    }),
+  ],
   [
     "METRO-54 contracts modules importing each other internally",
     one("packages/contracts/src", 'import { i } from "./internal.ts";\nexport const c = i;\n'),
