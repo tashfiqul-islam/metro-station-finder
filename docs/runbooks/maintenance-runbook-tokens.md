@@ -1,6 +1,6 @@
 # Maintenance runbook, part 1: tokens
 
-Part 1 of the [maintenance runbook](maintenance-runbook.md). Operator procedures run by the owner or on a trigger. The standing rules are in [maintenance](maintenance.md).
+Part 1 of the [maintenance runbook](maintenance-runbook.md). Operator procedures run by the owner or on a trigger. The standing rules are in [maintenance](../agents/maintenance.md).
 
 ## Cloudflare token rotation and expiry alarm (METRO-33)
 

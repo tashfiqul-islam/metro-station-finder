@@ -14,7 +14,7 @@ Read when: building or changing components in `apps/web/src`, interaction, focus
 - Parts: `AppShell` (no header bar; header: brand (the one Home link), offline chip, "App controls"; one `main`; a route's `nav` makes a tab; `SectionNav` (`aria-current` links, never tabs) shows from two tabs, else no tab-bar room; 44 px handle; drag stops at peek; focus in a peeking sheet opens half; slices snap via `useSheet()`: typing full, a result half, "show on map" peek). Draw icons with `Icon` and one `icons/shapes/` module each. `useToast()` (`shell/toast.tsx`) shows one toast, Undo optional. Show a fare with `Price` (hides the taka sign, speaks "taka"). Fonts are Latin only; preload only what first paint uses. Put every new animation under the `base.css` reduced-motion rule.
 - Map: `shell/map` is the one map layer (ADR-0030), after the panel in DOM: the schematic SVG, or our marks over the Google base map (ADR-0009). It is one `role="application"` tab stop with its own keys and three 44 px buttons.
 - Error handling: `main.tsx` renders `StrictMode > ErrorBoundary > AppRoutes` with `rootErrorOptions`. `ErrorBoundary` is a small class. It catches render, lifecycle and constructor errors only, so event handlers, async callbacks and effects set their own error state. The fallback is a `main` with a `role="alert"` section named by its `h1`, a hint and a native "Try again" button. The section takes focus on mount (`tabIndex={-1}`, 3px outline from `base.css`). All fallback copy lives in `errorCopy`.
-- Never render or log `error.message` or a stack: they can carry coordinates or URLs. `report-error.ts` logs only `<label>: <name>` (a built-in error name, else `Error` or `NonError`); the root callbacks use it. A failed request shows fixed copy keyed by error class (`copy.ts` in the feature), never the error ([security](security.md)). To debug, widen the reporter locally and never commit that.
+- Error reporting (hard rule on `error.message`): `report-error.ts` logs only `<label>: <name>` (a built-in error name, else `Error` or `NonError`); the root callbacks use it. A failed request shows fixed copy keyed by error class (`copy.ts` in the feature), never the error ([security](security.md)). To debug, widen the reporter locally and never commit that.
 - Read [testing](testing.md) for behavior, [security](security.md) for location and permissions, [API](api.md) for provider interaction.
 
 ## Enforced by
@@ -25,5 +25,4 @@ Read when: building or changing components in `apps/web/src`, interaction, focus
 
 ## Read more
 
-- [Moved UI detail](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-86-moved-ui.md): measurements, trade-offs, unverified items.
-- [Design handoff reference](../design/handoff/README.md), [METRO-105](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-105.md).
+- [Design handoff reference](../design/handoff/README.md).

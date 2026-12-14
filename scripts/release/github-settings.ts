@@ -3,7 +3,7 @@ import { ghFailure, runGh, type GhRunner } from "./production.ts";
 
 /**
  * Read-only comparison of the live GitHub security settings with a committed manifest (METRO-48,
- * docs/agents/github-settings.md). Only `gh api <path>` GET calls are made: the arguments are fixed, there is
+ * docs/runbooks/github-settings.md). Only `gh api <path>` GET calls are made: the arguments are fixed, there is
  * no `-X`, no `--method` and no field flag. Rulesets and the default branch are covered elsewhere
  * (`cutover:preflight`, `production.ts check-settings`) and are deliberately not repeated here.
  *

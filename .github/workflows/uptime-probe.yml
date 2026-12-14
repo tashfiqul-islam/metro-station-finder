@@ -11,7 +11,7 @@ on:
   # Until then GitHub also refuses a dispatch (the file must be on the default branch); run
   # `bun scripts/release/uptime-probe.ts <origin>` by hand. After it: Actions, Uptime probe, Run workflow.
   # Every 30 minutes (48 runs a day, about 1,440 a month of well under a minute each). The cadence is
-  # chosen against the SLO in docs/agents/uptime-runbook.md: it bounds how late an outage is seen.
+  # chosen against the SLO in docs/runbooks/uptime-runbook.md: it bounds how late an outage is seen.
   schedule:
     - cron: "7,37 * * * *"
 permissions: {}
@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     # No secret, no environment: the target is a public URL taken from a repository variable.
-    # A failed run is announced by GitHub's workflow-failure notifications (docs/agents/uptime-runbook.md).
+    # A failed run is announced by GitHub's workflow-failure notifications (docs/runbooks/uptime-runbook.md).
     permissions:
       contents: read
     steps:
