@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { baseBranchMain, checkBaseBranches, runBaseBranchCheck } from "./base-branch.ts";
+import { baseBranchMain, checkBaseBranches } from "./base-branch.ts";
 
 const roots: string[] = [];
 
@@ -35,10 +35,10 @@ afterEach(async () => {
 });
 
 test("METRO-34 passes when CONTRIBUTING, workflow and tracker name the same base branch", async () => {
-  const root = await fixture(
-    docs("feature/metro-rebuild", "feature/metro-rebuild", "feature/metro-rebuild"),
-  );
-  expect(await checkBaseBranches(root)).toEqual([]);
+  for (const branch of ["feature/metro-rebuild", "main"]) {
+    const root = await fixture(docs(branch, branch, branch));
+    expect(await checkBaseBranches(root), branch).toEqual([]);
+  }
 });
 
 test("METRO-34 fails and names every file when the documents name different base branches", async () => {
@@ -51,11 +51,6 @@ test("METRO-34 fails and names every file when the documents name different base
   expect(text).toContain("docs/agents/workflow.md");
   expect(text).toContain("docs/agents/tracker.md");
   expect(text).toContain("feature/metro-rebuild");
-});
-
-test("METRO-34 passes when all three move together to main", async () => {
-  const root = await fixture(docs("main", "main", "main"));
-  expect(await checkBaseBranches(root)).toEqual([]);
 });
 
 test("METRO-34 fails visibly when a document no longer states its base branch", async () => {
@@ -88,52 +83,23 @@ test("METRO-34 the real repository documents agree today", async () => {
   expect(await checkBaseBranches(join(import.meta.dir, "..", ".."))).toEqual([]);
 });
 
-test("METRO-34 the command sets a failing exit code and prints the problem when documents differ", async () => {
-  const root = await fixture(docs("main", "feature/metro-rebuild", "main"));
-  const errors: string[] = [];
-  const originalError = console.error;
-  const previous = process.exitCode;
-  console.error = (message: string) => void errors.push(message);
-  try {
-    await runBaseBranchCheck(root);
-    expect(process.exitCode).toBe(1);
-  } finally {
-    console.error = originalError;
-    process.exitCode = previous ?? 0;
-  }
-  expect(errors.join("\n")).toContain("base branches differ");
-});
-
-test("METRO-34 the command keeps a zero exit code and reports success when documents agree", async () => {
-  const root = await fixture(docs("main", "main", "main"));
+test("METRO-34 the process entry sets a failing exit code and prints the problem when documents differ, and reports success when they agree", async () => {
   const lines: string[] = [];
-  const originalLog = console.log;
+  const { error, log } = console;
   const previous = process.exitCode;
   process.exitCode = 0;
+  console.error = (message: string) => void lines.push(message);
   console.log = (message: string) => void lines.push(message);
   try {
-    await runBaseBranchCheck(root);
+    await baseBranchMain([await fixture(docs("main", "main", "main"))]);
     expect(process.exitCode).toBe(0);
+    await baseBranchMain([await fixture(docs("main", "main", "feature/metro-rebuild"))]);
+    expect(process.exitCode).toBe(1);
   } finally {
-    console.log = originalLog;
+    console.error = error;
+    console.log = log;
     process.exitCode = previous ?? 0;
   }
   expect(lines.join("\n")).toContain("Base branch ok");
-});
-
-test("METRO-92 the process entry checks the repository given as its first argument", async () => {
-  const root = await fixture(docs("main", "main", "feature/metro-rebuild"));
-  const errors: string[] = [];
-  const originalError = console.error;
-  const previous = process.exitCode;
-  process.exitCode = 0;
-  console.error = (message: string) => void errors.push(message);
-  try {
-    await baseBranchMain([root]);
-    expect(process.exitCode).toBe(1);
-  } finally {
-    console.error = originalError;
-    process.exitCode = previous ?? 0;
-  }
-  expect(errors.join("\n")).toContain("base branches differ");
+  expect(lines.join("\n")).toContain("base branches differ");
 });

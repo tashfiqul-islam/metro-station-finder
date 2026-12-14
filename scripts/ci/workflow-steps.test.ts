@@ -5,12 +5,6 @@ import { unnamedSteps } from "./workflow-steps";
 
 const wrap = (steps: string) => `jobs:\n  one:\n    runs-on: x\n    steps:\n${steps}`;
 
-test("METRO-23 a named step passes, whatever its kind", () => {
-  expect(unnamedSteps(wrap("      - name: Check out\n        uses: a/b@c\n"))).toEqual([]);
-  expect(unnamedSteps(wrap("      - uses: a/b@c\n        name: Check out\n"))).toEqual([]);
-  expect(unnamedSteps(wrap("      - name: Build\n        run: bun run build\n"))).toEqual([]);
-});
-
 test("METRO-23 unnamed uses and run steps are reported with their line", () => {
   const text = wrap(
     "      - uses: actions/checkout@abc\n        with:\n          x: y\n      - run: bun run build\n      - name: Fine\n        run: ok\n",

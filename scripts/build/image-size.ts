@@ -1,10 +1,10 @@
 /**
  * Reads the pixel size an image file declares in its own header (METRO-107). Only the formats the brand
- * assets use: PNG, ICO and WebP (lossy, lossless and extended). No decoding and no dependency; a header that
- * is truncated or not one of these formats gives null, so a caller fails closed.
+ * assets use: PNG and ICO. No decoding and no dependency; a header that is truncated or not one of these
+ * formats gives null, so a caller fails closed.
  */
 export interface ImageSize {
-  readonly format: "png" | "ico" | "webp";
+  readonly format: "png" | "ico";
   /** One size per image in the file (an ICO holds several; the others hold one). */
   readonly sizes: readonly { readonly width: number; readonly height: number }[];
 }
@@ -41,44 +41,7 @@ function ico(bytes: Uint8Array): ImageSize | null {
   return { format: "ico", sizes };
 }
 
-function webp(bytes: Uint8Array): ImageSize | null {
-  if (bytes.length < 25 || ascii(bytes, 0, 4) !== "RIFF" || ascii(bytes, 8, 4) !== "WEBP") {
-    return null;
-  }
-  const data = view(bytes);
-  const chunk = ascii(bytes, 12, 4);
-  // VP8 and VP8X read up to byte 29; VP8L up to byte 24.
-  if (chunk !== "VP8L" && bytes.length < 30) return null;
-  if (chunk === "VP8 ") {
-    // Frame header: 3 tag bytes, the start code 9d 01 2a, then two 14-bit sizes.
-    if (bytes[23] !== 0x9d || bytes[24] !== 0x01 || bytes[25] !== 0x2a) return null;
-    return {
-      format: "webp",
-      sizes: [
-        { width: data.getUint16(26, true) & 0x3fff, height: data.getUint16(28, true) & 0x3fff },
-      ],
-    };
-  }
-  if (chunk === "VP8L") {
-    if (bytes[20] !== 0x2f) return null;
-    const bits = data.getUint32(21, true);
-    return {
-      format: "webp",
-      sizes: [{ width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 }],
-    };
-  }
-  if (chunk === "VP8X") {
-    const size = (offset: number): number =>
-      data.getUint8(offset) +
-      (data.getUint8(offset + 1) << 8) +
-      (data.getUint8(offset + 2) << 16) +
-      1;
-    return { format: "webp", sizes: [{ width: size(24), height: size(27) }] };
-  }
-  return null;
-}
-
-/** The declared size of a PNG, ICO or WebP file, or null when the header is not one of those. */
+/** The declared size of a PNG or ICO file, or null when the header is not one of those. */
 export function imageSize(bytes: Uint8Array): ImageSize | null {
-  return png(bytes) ?? ico(bytes) ?? webp(bytes);
+  return png(bytes) ?? ico(bytes);
 }

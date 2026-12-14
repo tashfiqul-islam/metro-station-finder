@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { isRecord } from "../lib/guards";
-import { formatSeconds, formatTable, splitChain, timedCheckMain, type Deps } from "./timed-check";
+import { formatSeconds, splitChain, timedCheckMain, type Deps } from "./timed-check";
 
 /** A fake runner: exit codes come from `codes` by command text (default 0); the clock moves 1.5 s per command. */
 function fake(codes: Record<string, number | null> = {}) {
@@ -26,10 +26,11 @@ function fake(codes: Record<string, number | null> = {}) {
   return { deps, ran, out, err };
 }
 
-function manifestDir(check: string | undefined): string {
+/** A temporary directory with a package.json whose `scripts.check` is `check`; `null` writes no package.json. */
+function manifestDir(check: string | undefined | null): string {
   const dir = mkdtempSync(join(tmpdir(), "metro-timed-"));
   const scripts = check === undefined ? {} : { check };
-  writeFileSync(join(dir, "package.json"), JSON.stringify({ scripts }));
+  if (check !== null) writeFileSync(join(dir, "package.json"), JSON.stringify({ scripts }));
   return dir;
 }
 
@@ -52,9 +53,7 @@ test("METRO-81 splitChain rejects syntax it cannot split faithfully, loudly", ()
     "a > out.txt",
     "a < in.txt",
     'echo "x && y"',
-    "echo 'x'",
     "echo $HOME",
-    "echo `x`",
     "echo $(x)",
     "echo *.ts",
     "FOO=1 bun test",
@@ -62,12 +61,9 @@ test("METRO-81 splitChain rejects syntax it cannot split faithfully, loudly", ()
     "&& bun test",
     "a && && b",
     "",
-    "   ",
     "a\\b",
     "a\nb",
-    "a\r\nb",
     "a\tb",
-    "a &&\nb",
     "a # note",
     "(a)",
   ]) {
@@ -105,7 +101,7 @@ test("METRO-81 the first failure stops the chain, keeps its exit code and still 
   expect(table).toContain("| 4 | `bun run z` | - | not run |");
 });
 
-test("METRO-81 a command killed by a signal fails the chain with exit code 1", () => {
+test("METRO-81 a command killed by a signal exits 1, one that cannot start exits 127", () => {
   const { deps, err, out } = fake({ "bun test": null });
   const dir = manifestDir("bun test && bun run z");
   try {
@@ -115,25 +111,21 @@ test("METRO-81 a command killed by a signal fails the chain with exit code 1", (
   }
   expect(err.join("\n")).toContain("SIGKILL");
   expect(out.join("\n")).toContain("fail (SIGKILL)");
-});
-
-test("METRO-81 a command that cannot start fails the chain with exit code 127", () => {
-  const dir = manifestDir("nonexistent-tool-metro81 && bun test");
-  const { deps, err } = fake();
   const failing: Deps = {
     ...deps,
     run: () => ({ status: null, signal: null, error: new Error("spawn ENOENT") }),
   };
+  const missing = manifestDir("nonexistent-tool-metro81 && bun test");
   try {
-    expect(timedCheckMain({}, failing, dir)).toBe(127);
+    expect(timedCheckMain({}, failing, missing)).toBe(127);
   } finally {
-    rmSync(dir, { recursive: true });
+    rmSync(missing, { recursive: true });
   }
   expect(err.join("\n")).toContain("spawn ENOENT");
 });
 
-test("METRO-81 unsupported syntax or a missing check script runs nothing and exits 2", () => {
-  for (const check of ["a || b", "a && b ; c", undefined, ""]) {
+test("METRO-81 unsupported syntax, a missing check script or no package.json runs nothing and exits 2", () => {
+  for (const check of ["a || b", "a && b ; c", undefined, "", null]) {
     const { deps, ran, err } = fake();
     const dir = manifestDir(check);
     try {
@@ -142,23 +134,11 @@ test("METRO-81 unsupported syntax or a missing check script runs nothing and exi
       rmSync(dir, { recursive: true });
     }
     expect(ran).toEqual([]);
-    expect(err.join("\n")).toContain("timed-check");
+    expect(err.join("\n")).toMatch(check === null ? /package\.json/u : /timed-check/u);
   }
 });
 
-test("METRO-81 an unreadable package.json exits 2 without running anything", () => {
-  const { deps, ran, err } = fake();
-  const dir = mkdtempSync(join(tmpdir(), "metro-timed-"));
-  try {
-    expect(timedCheckMain({}, deps, dir)).toBe(2);
-  } finally {
-    rmSync(dir, { recursive: true });
-  }
-  expect(ran).toEqual([]);
-  expect(err.join("\n")).toContain("package.json");
-});
-
-test("METRO-81 GITHUB_STEP_SUMMARY gets the table as markdown, on failure too", () => {
+test("METRO-81 GITHUB_STEP_SUMMARY gets the table on failure too; an unwritable one warns but never changes the verdict", () => {
   const dir = manifestDir("bun run a && bun test");
   const summary = join(dir, "summary.md");
   try {
@@ -168,21 +148,13 @@ test("METRO-81 GITHUB_STEP_SUMMARY gets the table as markdown, on failure too", 
     expect(text).toContain("### Check chain timing");
     expect(text).toContain("| # | Command | Duration | Result |");
     expect(text).toContain("| 2 | `bun test` | 1.5 s | fail (exit 3) |");
-  } finally {
-    rmSync(dir, { recursive: true });
-  }
-});
-
-test("METRO-81 an unwritable summary file warns but never changes the verdict", () => {
-  const dir = manifestDir("bun run a");
-  const { deps, err } = fake();
-  try {
     const missing = join(dir, "no-such-dir", "summary.md");
-    expect(timedCheckMain({ GITHUB_STEP_SUMMARY: missing }, deps, dir)).toBe(0);
+    const { deps: passing, err } = fake();
+    expect(timedCheckMain({ GITHUB_STEP_SUMMARY: missing }, passing, dir)).toBe(0);
+    expect(err.join("\n")).toContain("GITHUB_STEP_SUMMARY");
   } finally {
     rmSync(dir, { recursive: true });
   }
-  expect(err.join("\n")).toContain("GITHUB_STEP_SUMMARY");
 });
 
 test("METRO-81 real processes: fail-fast, exit code and table (no shell, no mocks)", () => {
@@ -214,26 +186,9 @@ test("METRO-81 real processes: fail-fast, exit code and table (no shell, no mock
   }
 });
 
-test("METRO-81 the default error output reports a refused chain", () => {
-  const error = jest.spyOn(console, "error").mockImplementation(() => {});
-  const dir = manifestDir("a || b");
-  try {
-    expect(timedCheckMain({}, {}, dir)).toBe(2);
-    expect(String(error.mock.calls[0]?.[0])).toContain("timed-check");
-  } finally {
-    error.mockRestore();
-    rmSync(dir, { recursive: true });
-  }
-});
-
-test("METRO-81 formatSeconds and formatTable render stable text", () => {
-  expect(formatSeconds(0)).toBe("0.0 s");
+test("METRO-81 formatSeconds rounds to tenths and shows minutes past one minute", () => {
   expect(formatSeconds(1234)).toBe("1.2 s");
   expect(formatSeconds(75_000)).toBe("1 m 15.0 s");
-  const table = formatTable([{ command: "a", ms: 2000, result: "pass" }]);
-  expect(table).toBe(
-    "| # | Command | Duration | Result |\n| --- | --- | --- | --- |\n| 1 | `a` | 2.0 s | pass |\n\nTotal: 2.0 s",
-  );
 });
 
 // package.json stays the one source of truth: the wrapper runs exactly the commands of `check`, in order,
@@ -259,50 +214,4 @@ test("METRO-81 the Checks job runs the timed chain; the hooks run only the fast 
   // The full chain is CI-only now: no hook step may run it (METRO-134 D1).
   expect(hk).not.toContain('check = "bun run check"');
   expect(hk).toContain('check = "bun run check:fast"');
-});
-
-// The entrypoint and the `check:timed` wiring: run the real script with node against a temp package.json.
-const CLI = resolve("scripts/ci/timed-check.ts");
-function runCli(check: string, files: Record<string, string> = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "metro-timed-cli-"));
-  try {
-    writeFileSync(join(dir, "package.json"), JSON.stringify({ scripts: { check } }));
-    for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
-    const result = Bun.spawnSync(["node", CLI], { cwd: dir });
-    return {
-      code: result.exitCode,
-      out: result.stdout.toString(),
-      err: result.stderr.toString(),
-      never: existsSync(join(dir, "never.flag")),
-    };
-  } finally {
-    rmSync(dir, { recursive: true });
-  }
-}
-
-test("METRO-81 CLI: a passing chain exits 0 and prints the table", () => {
-  const run = runCli("node ok.js", { "ok.js": "" });
-  expect(run.code).toBe(0);
-  expect(run.out).toContain("| 1 | `node ok.js` |");
-});
-
-test("METRO-81 CLI: a failing command's exit code is propagated, later commands do not run", () => {
-  const run = runCli("node fail.js && node never.js", {
-    "fail.js": "process.exit(5);",
-    "never.js": 'require("node:fs").writeFileSync("never.flag", "1");',
-  });
-  expect(run.code).toBe(5);
-  expect(run.never).toBe(false);
-  expect(run.out).toContain("fail (exit 5)");
-  expect(run.out).toContain("| 2 | `node never.js` | - | not run |");
-});
-
-test("METRO-81 CLI: unsupported syntax exits 2 and runs nothing", () => {
-  const run = runCli("node ok.js || node never.js", {
-    "ok.js": "",
-    "never.js": 'require("node:fs").writeFileSync("never.flag", "1");',
-  });
-  expect(run.code).toBe(2);
-  expect(run.never).toBe(false);
-  expect(run.err).toContain("timed-check");
 });

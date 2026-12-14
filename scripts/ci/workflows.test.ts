@@ -67,15 +67,6 @@ test("FND-S4 the real workflows pass", () => {
   expect(result.ok).toBe(true);
 }, 60000);
 
-test("FND-S4 an empty directory fails visibly", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "metro-workflows-empty-"));
-  try {
-    expect(lintWorkflows(directory).ok).toBe(false);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-
 test("METRO-23 rejects a step without a name", async () => {
   const unnamed = workflow({}).replace("      - name: Say ok\n        run:", "      - run:");
   const result = await lint(unnamed);

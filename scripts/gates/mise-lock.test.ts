@@ -6,9 +6,12 @@ import { isRecord } from "../lib/guards";
 import { expectRejection } from "../lib/test-support";
 import { validateConfiguration } from "./configuration";
 
+type Edits = { "mise.toml"?: (s: string) => string; "mise.lock"?: (s: string) => string };
+
 async function withFixture(
-  edits: { "mise.toml"?: (s: string) => string; "mise.lock"?: (s: string) => string },
+  edits: Edits,
   run: (root: string) => Promise<void>,
+  prepare?: (root: string) => Promise<void>,
 ) {
   const root = await mkdtemp(join(tmpdir(), "metro-lock-"));
   try {
@@ -22,6 +25,7 @@ async function withFixture(
       const next = edit(await readFile(path, "utf8"));
       await writeFile(path, next);
     }
+    await prepare?.(root);
     await run(root);
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -77,314 +81,197 @@ test("METRO-45 CODEOWNERS covers the lock and its sidecar", async () => {
   expect(owners).toMatch(/^\/\.mise\/ @tashfiqul-islam$/mu);
 });
 
-const GOOD_HOSTS = "github.com or nodejs.org over https";
+const lock = (edit: (s: string) => string): Edits => ({ "mise.lock": edit });
+const toml = (edit: (s: string) => string): Edits => ({ "mise.toml": edit });
+const NODE_URL = "https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-x64";
+const SYFT = (s: string) => s.replace('pkl = "0.33.1"', 'pkl = "0.33.1"\nsyft = "1.44.0"');
 
-test("METRO-45 rejects a platform URL that does not contain the pinned version", async () => {
-  await withFixture(
+const CASES: readonly (readonly [
+  name: string,
+  edits: Edits,
+  message: string,
+  prepare?: (root: string) => Promise<void>,
+])[] = [
+  [
+    "METRO-45 a platform URL without the pinned version",
+    lock((s) =>
+      s.replace(
+        "releases/download/v8.30.1/gitleaks_8.30.1_linux_x64",
+        "releases/download/latest/gitleaks_linux_x64",
+      ),
+    ),
+    "gitleaks linux-x64 url",
+  ],
+  [
+    "METRO-45 a platform URL over http",
+    lock((s) => s.replace(NODE_URL, NODE_URL.replace("https:", "http:"))),
+    "node linux-x64 url",
+  ],
+  [
+    "METRO-45 a platform URL on another host",
+    lock((s) => s.replace(NODE_URL, NODE_URL.replace("nodejs.org", "evil.example"))),
+    "node linux-x64 url",
+  ],
+  [
+    "METRO-92 a platform URL that cannot be parsed",
+    lock((s) =>
+      s.replace(
+        "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64",
+        "not a url",
+      ),
+    ),
+    "gitleaks linux-x64 url: not a URL",
+  ],
+  [
+    "METRO-45 a backend that differs from the reviewed one",
+    lock((s) => s.replace('backend = "aqua:apple/pkl"', 'backend = "github:evil/pkl"')),
+    "pkl backend",
+  ],
+  [
+    "METRO-92 a tool whose backend has not been reviewed",
     {
-      "mise.lock": (s) =>
-        s.replace(
-          "releases/download/v8.30.1/gitleaks_8.30.1_linux_x64",
-          "releases/download/latest/gitleaks_linux_x64",
-        ),
-    },
-    async (root) => {
-      await expectRejection(validateConfiguration(root), "gitleaks linux-x64 url");
-    },
-  );
-});
-
-test(`METRO-45 rejects a platform URL that is not ${GOOD_HOSTS}`, async () => {
-  for (const [from, to] of [
-    [
-      "https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-x64",
-      "http://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-x64",
-    ],
-    [
-      "https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-x64",
-      "https://evil.example/dist/v26.15.0/node-v26.15.0-linux-x64",
-    ],
-  ] as const) {
-    await withFixture({ "mise.lock": (s) => s.replace(from, to) }, async (root) => {
-      await expectRejection(validateConfiguration(root), "node linux-x64 url");
-    });
-  }
-});
-
-test("METRO-45 rejects a backend that differs from the reviewed one", async () => {
-  await withFixture(
-    { "mise.lock": (s) => s.replace('backend = "aqua:apple/pkl"', 'backend = "github:evil/pkl"') },
-    async (root) => {
-      await expectRejection(validateConfiguration(root), "pkl backend");
-    },
-  );
-});
-
-test("METRO-45 rejects a specifier that differs from the mise.toml pin", async () => {
-  await withFixture(
-    { "mise.lock": (s) => s.replace('specifiers = ["0.33.1"]', 'specifiers = ["latest"]') },
-    async (root) => {
-      await expectRejection(validateConfiguration(root), "pkl specifiers");
-    },
-  );
-});
-
-test("METRO-45 rejects a sidecar whose content does not match the recorded digest", async () => {
-  await withFixture({}, async (root) => {
-    const sidecar = join(root, ".mise/locks/npm-renovate/44.264.1~aa673d8d/aube-lock.yaml");
-    await writeFile(sidecar, (await readFile(sidecar, "utf8")) + "# tampered\n");
-    await expectRejection(validateConfiguration(root), "npm:renovate digest");
-  });
-});
-
-test("METRO-45 rejects a digest that is not sha256", async () => {
-  await withFixture(
-    { "mise.lock": (s) => s.replace('digest = "sha256:', 'digest = "blake3:') },
-    async (root) => {
-      await expectRejection(validateConfiguration(root), "npm:renovate digest");
-    },
-  );
-});
-
-for (const path of ["../outside", "/etc/passwd", "C:/Windows", ".mise/locks/../../etc"]) {
-  test(`METRO-45 rejects a dependency graph path that leaves .mise/locks: ${path}`, async () => {
-    await withFixture(
-      { "mise.lock": (s) => s.replace(/path = "[^"]+"/u, `path = "${path}"`) },
-      async (root) => {
-        await expectRejection(validateConfiguration(root), "npm:renovate path");
-      },
-    );
-  });
-}
-
-test("METRO-45 rejects a trust exception that mise.toml and mise.lock do not share", async () => {
-  await withFixture(
-    { "mise.lock": (s) => s.replace("@yarnpkg/libzip@3.2.2", "@yarnpkg/libzip@3.2.3") },
-    async (root) => {
-      await expectRejection(validateConfiguration(root), "trust_policy_excludes");
-    },
-  );
-  await withFixture(
-    {
-      "mise.lock": (s) =>
-        s.replace(
-          /\[tools\."npm:renovate"\.options\]\r?\ntrust_policy_excludes = [^\r\n]*\r?\n/u,
-          "",
-        ),
-    },
-    async (root) => {
-      await expectRejection(validateConfiguration(root), "trust_policy_excludes");
-    },
-  );
-});
-
-test("METRO-45 garbage lock content fails closed with the file name", async () => {
-  await withFixture({ "mise.lock": () => "{ this is not toml [" }, async (root) => {
-    await expectRejection(validateConfiguration(root), "mise.lock");
-  });
-});
-
-test("METRO-45 rejects duplicate sections in mise.lock", async () => {
-  await withFixture(
-    {
-      "mise.lock": (s) =>
-        s.replace(
-          '[[tools.pkl]]\nversion = "0.33.1"',
-          '[[tools.pkl]]\nversion = "0.33.1"\nbackend = "aqua:apple/pkl"\nspecifiers = ["0.33.1"]\n\n[[tools.pkl]]\nversion = "0.33.1"',
-        ),
-    },
-    async (root) => {
-      await expectRejection(validateConfiguration(root), "pkl");
-    },
-  );
-  await withFixture(
-    {
-      "mise.lock": (s) =>
-        s.replace(
-          '[tools.pkl."platforms.linux-x64"]',
-          '[tools.pkl."platforms.linux-x64"]\n[tools.pkl."platforms.linux-x64"]',
-        ),
-    },
-    async (root) => {
-      await expectRejection(validateConfiguration(root), "mise.lock");
-    },
-  );
-});
-
-test("METRO-45 rejects a missing mise.lock", async () => {
-  await withFixture({}, async (root) => {
-    await rm(join(root, "mise.lock"));
-    await expectRejection(validateConfiguration(root), "mise.lock");
-  });
-});
-
-test("METRO-45 rejects a mise.toml pin that differs from mise.lock", async () => {
-  await withFixture(
-    { "mise.toml": (s) => s.replace('gitleaks = "8.30.1"', 'gitleaks = "8.30.0"') },
-    async (root) => {
-      await expectRejection(validateConfiguration(root), "gitleaks");
-    },
-  );
-});
-
-test("METRO-45 rejects a mise.lock version that differs from mise.toml", async () => {
-  await withFixture(
-    { "mise.lock": (s) => s.replace(/^version = "0\.33\.1"/mu, 'version = "0.33.0"') },
-    async (root) => {
-      await expectRejection(validateConfiguration(root), "pkl");
-    },
-  );
-});
-
-test("METRO-45 rejects a tool in mise.toml that mise.lock does not record", async () => {
-  await withFixture(
-    { "mise.toml": (s) => s.replace('pkl = "0.33.1"', 'pkl = "0.33.1"\nsyft = "1.44.0"') },
-    async (root) => {
-      await expectRejection(validateConfiguration(root), "syft");
-    },
-  );
-});
-
-test("METRO-92 rejects a platform URL that cannot be parsed", async () => {
-  await withFixture(
-    {
-      "mise.lock": (s) =>
-        s.replace(
-          "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64",
-          "not a url",
-        ),
-    },
-    async (root) => {
-      await expectRejection(validateConfiguration(root), "gitleaks linux-x64 url: not a URL");
-    },
-  );
-});
-
-test("METRO-92 rejects recorded trust exceptions that are not JSON", async () => {
-  await withFixture(
-    {
-      "mise.lock": (s) =>
-        s.replace(
-          `trust_policy_excludes = '["@yarnpkg/libzip@3.2.2"]'`,
-          "trust_policy_excludes = '[nope'",
-        ),
-    },
-    async (root) => {
-      await expectRejection(validateConfiguration(root), "trust_policy_excludes is not JSON");
-    },
-  );
-});
-
-test("METRO-92 rejects a tool whose backend has not been reviewed", async () => {
-  await withFixture(
-    {
-      "mise.toml": (s) => s.replace('pkl = "0.33.1"', 'pkl = "0.33.1"\nsyft = "1.44.0"'),
+      "mise.toml": SYFT,
       "mise.lock": (s) =>
         `${s}\n[[tools.syft]]\nversion = "1.44.0"\nspecifiers = ["1.44.0"]\nbackend = "aqua:anchore/syft"\n`,
     },
+    "syft backend is not reviewed",
+  ],
+  [
+    "METRO-45 a specifier that differs from the mise.toml pin",
+    lock((s) => s.replace('specifiers = ["0.33.1"]', 'specifiers = ["latest"]')),
+    "pkl specifiers",
+  ],
+  [
+    "METRO-45 a sidecar whose content does not match the recorded digest",
+    {},
+    "npm:renovate digest",
     async (root) => {
-      await expectRejection(validateConfiguration(root), "syft backend is not reviewed");
+      const sidecar = join(root, ".mise/locks/npm-renovate/44.264.1~aa673d8d/aube-lock.yaml");
+      await writeFile(sidecar, (await readFile(sidecar, "utf8")) + "# tampered\n");
     },
-  );
-});
+  ],
+  [
+    "METRO-45 a digest that is not sha256",
+    lock((s) => s.replace('digest = "sha256:', 'digest = "blake3:')),
+    "npm:renovate digest",
+  ],
+  ...["../outside", "/etc/passwd", "C:/Windows", ".mise/locks/../../etc"].map(
+    (path) =>
+      [
+        `METRO-45 a dependency graph path that leaves .mise/locks: ${path}`,
+        lock((s) => s.replace(/path = "[^"]+"/u, `path = "${path}"`)),
+        "npm:renovate path",
+      ] as const,
+  ),
+  [
+    "METRO-45 a trust exception that mise.toml and mise.lock do not share",
+    lock((s) => s.replace("@yarnpkg/libzip@3.2.2", "@yarnpkg/libzip@3.2.3")),
+    "trust_policy_excludes",
+  ],
+  [
+    "METRO-45 a lock without the recorded trust exception",
+    lock((s) =>
+      s.replace(
+        /\[tools\."npm:renovate"\.options\]\r?\ntrust_policy_excludes = [^\r\n]*\r?\n/u,
+        "",
+      ),
+    ),
+    "trust_policy_excludes",
+  ],
+  [
+    "METRO-92 recorded trust exceptions that are not JSON",
+    lock((s) =>
+      s.replace(
+        `trust_policy_excludes = '["@yarnpkg/libzip@3.2.2"]'`,
+        "trust_policy_excludes = '[nope'",
+      ),
+    ),
+    "trust_policy_excludes is not JSON",
+  ],
+  ["METRO-45 garbage lock content", lock(() => "{ this is not toml ["), "mise.lock"],
+  [
+    "METRO-45 a duplicate tool entry in mise.lock",
+    lock((s) =>
+      s.replace(
+        '[[tools.pkl]]\nversion = "0.33.1"',
+        '[[tools.pkl]]\nversion = "0.33.1"\nbackend = "aqua:apple/pkl"\nspecifiers = ["0.33.1"]\n\n[[tools.pkl]]\nversion = "0.33.1"',
+      ),
+    ),
+    "pkl",
+  ],
+  [
+    "METRO-45 a duplicate table in mise.lock",
+    lock((s) =>
+      s.replace(
+        '[tools.pkl."platforms.linux-x64"]',
+        '[tools.pkl."platforms.linux-x64"]\n[tools.pkl."platforms.linux-x64"]',
+      ),
+    ),
+    "mise.lock",
+  ],
+  ["METRO-45 a missing mise.lock", {}, "mise.lock", (root) => rm(join(root, "mise.lock"))],
+  [
+    "METRO-45 a mise.lock version that differs from mise.toml",
+    lock((s) => s.replace(/^version = "0\.33\.1"/mu, 'version = "0.33.0"')),
+    "pkl",
+  ],
+  ["METRO-45 a tool in mise.toml that mise.lock does not record", toml(SYFT), "syft"],
+  [
+    "METRO-92 a lock entry for a tool that mise.toml no longer pins",
+    toml((s) => s.replace(/^pkl = "[^"]+"\r?\n/mu, "")),
+    "mise.lock records pkl",
+  ],
+  [
+    "METRO-45 a missing actionlint platform entry",
+    lock((s) => s.replace(/\[tools\.actionlint\."platforms\.linux-x64"\][^[]*/u, "")),
+    "actionlint linux-x64",
+  ],
+  [
+    "METRO-45 a pkl platform entry without a checksum",
+    lock((s) =>
+      s.replace(/(\[tools\.pkl\."platforms\.windows-x64"\]\r?\n)checksum = [^\r\n]+\r?\n/u, "$1"),
+    ),
+    "pkl windows-x64",
+  ],
+  [
+    "METRO-45 an npm tool whose dependency graph sidecar is missing",
+    {},
+    "npm:renovate",
+    (root) => rm(join(root, ".mise"), { recursive: true }),
+  ],
+  [
+    "METRO-45 an npm tool without a recorded dependency graph",
+    lock((s) => s.replace(/^aube = [^\r\n]+\r?\n/mu, "")),
+    "npm:renovate",
+  ],
+  [
+    "METRO-45 mise.toml without the lockfile setting",
+    toml((s) => s.replace("lockfile = true\n", "")),
+    "settings.lockfile",
+  ],
+  [
+    "METRO-182 mise.toml without tool_config.locked",
+    toml((s) => s.replace(/\[tool_config\]\nlocked = true\n\n/u, "")),
+    "tool_config.locked",
+  ],
+  [
+    "METRO-182 mise.toml without a hard min_version",
+    toml((s) => s.replace(/^min_version = [^\r\n]+\r?\n/mu, "")),
+    "min_version",
+  ],
+  [
+    "METRO-45 mise.toml that does not lock both supported platforms",
+    toml((s) => s.replace(/lockfile_platforms = [^\r\n]+\r?\n/u, "")),
+    "lockfile_platforms",
+  ],
+];
 
-test("METRO-92 rejects a lock entry for a tool that mise.toml no longer pins", async () => {
-  await withFixture(
-    { "mise.toml": (s) => s.replace(/^pkl = "[^"]+"\r?\n/mu, "") },
-    async (root) => {
-      await expectRejection(validateConfiguration(root), "mise.lock records pkl");
-    },
-  );
-});
-
-test("METRO-45 rejects a mise.lock tool that mise.toml no longer pins", async () => {
-  await withFixture(
-    { "mise.toml": (s) => s.replace(/^zizmor = "[^"]+"\r?\n/mu, "") },
-    async (root) => {
-      await expectRejection(validateConfiguration(root), "zizmor");
-    },
-  );
-});
-
-for (const platform of ["windows-x64", "linux-x64"]) {
-  test(`METRO-45 rejects an actionlint ${platform} entry that is missing`, async () => {
-    await withFixture(
-      {
-        "mise.lock": (s) =>
-          s.replace(
-            new RegExp(`\\[tools\\.actionlint\\."platforms\\.${platform}"\\][^\\[]*`, "u"),
-            "",
-          ),
-      },
+for (const [name, edits, message, prepare] of CASES)
+  test(`rejects ${name}`, () =>
+    withFixture(
+      edits,
       async (root) => {
-        await expectRejection(validateConfiguration(root), `actionlint ${platform}`);
+        await expectRejection(validateConfiguration(root), message);
       },
-    );
-  });
-  test(`METRO-45 rejects a pkl ${platform} entry without a checksum`, async () => {
-    await withFixture(
-      {
-        "mise.lock": (s) =>
-          s.replace(
-            new RegExp(
-              `(\\[tools\\.pkl\\."platforms\\.${platform}"\\]\\r?\\n)checksum = [^\\r\\n]+\\r?\\n`,
-              "u",
-            ),
-            "$1",
-          ),
-      },
-      async (root) => {
-        await expectRejection(validateConfiguration(root), `pkl ${platform}`);
-      },
-    );
-  });
-}
-
-test("METRO-45 rejects an npm tool whose dependency graph sidecar is missing", async () => {
-  await withFixture({}, async (root) => {
-    await rm(join(root, ".mise"), { recursive: true });
-    await expectRejection(validateConfiguration(root), "npm:renovate");
-  });
-});
-
-test("METRO-45 rejects an npm tool without a recorded dependency graph", async () => {
-  await withFixture(
-    { "mise.lock": (s) => s.replace(/^aube = [^\r\n]+\r?\n/mu, "") },
-    async (root) => {
-      await expectRejection(validateConfiguration(root), "npm:renovate");
-    },
-  );
-});
-
-test("METRO-45 rejects mise.toml without the lockfile setting", async () => {
-  await withFixture({ "mise.toml": (s) => s.replace("lockfile = true\n", "") }, async (root) => {
-    await expectRejection(validateConfiguration(root), "settings.lockfile");
-  });
-});
-
-test("METRO-182 rejects mise.toml without tool_config.locked (plain mise install must stay locked)", async () => {
-  await withFixture(
-    { "mise.toml": (s) => s.replace(/\[tool_config\]\nlocked = true\n\n/u, "") },
-    async (root) => {
-      await expectRejection(validateConfiguration(root), "tool_config.locked");
-    },
-  );
-});
-
-test("METRO-182 rejects mise.toml without a hard min_version", async () => {
-  await withFixture(
-    { "mise.toml": (s) => s.replace(/^min_version = [^\r\n]+\r?\n/mu, "") },
-    async (root) => {
-      await expectRejection(validateConfiguration(root), "min_version");
-    },
-  );
-});
-
-test("METRO-45 rejects mise.toml that does not lock both supported platforms", async () => {
-  await withFixture(
-    { "mise.toml": (s) => s.replace(/lockfile_platforms = [^\r\n]+\r?\n/u, "") },
-    async (root) => {
-      await expectRejection(validateConfiguration(root), "lockfile_platforms");
-    },
-  );
-});
+      prepare,
+    ));

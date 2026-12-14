@@ -113,16 +113,6 @@ export async function spawnSmoke(
   });
 }
 
-/** `spawnSmoke`'s exit code alone. */
-export async function runSmoke(
-  args: readonly string[],
-  env: Env,
-  cli: string,
-  runner = "node",
-): Promise<number> {
-  return (await spawnSmoke(args, env, cli, runner)).code;
-}
-
 /** The flag that asks for the lab web-vitals run alone (the CI step); it is not passed on to Playwright. */
 export const LAB_FLAG = "--vitals-lab";
 

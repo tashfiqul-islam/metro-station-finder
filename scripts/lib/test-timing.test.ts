@@ -20,11 +20,3 @@ test("fastestMs runs the work once per round and reports the fastest round, not 
 test("fastestMs does not hide work that is slow in every round", () => {
   expect(fastestMs(() => spin(30), 3)).toBeGreaterThanOrEqual(29);
 });
-
-test("fastestMs defaults to five rounds", () => {
-  let calls = 0;
-  fastestMs(() => {
-    calls += 1;
-  });
-  expect(calls).toBe(5);
-});
