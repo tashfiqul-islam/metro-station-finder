@@ -38,6 +38,73 @@ async function bundleWorker(config: WorkerConfig): Promise<string> {
   return chunk.code;
 }
 
+/** A module path under the repository, either slash, as Rolldown passes module ids. */
+const modules = (paths: readonly string[]) =>
+  new RegExp(`[\\\\/](?:${paths.map((path) => path.replaceAll("/", "[\\\\/]")).join("|")})$`, "u");
+
+/**
+ * planning#244: the home screen's shared modules, merged into three chunks instead of about twenty. Over HTTP/1.1
+ * every first-visit request waits for one of six connections, and each pays the full round trip on a slow phone
+ * network, so twenty small files cost several rounds more than three. `home-shared` holds what only screens share with
+ * Nearby. `home-small` (small modules) and `home-rest` (two small stylesheets) hold what the palette, the map layer or
+ * the deferred shell share too, so those after-paint chunks gain only a few hundred bytes each. The station data stays
+ * in its own chunk: the map layer and the palette load it. A module left off these lists falls back to Rolldown's
+ * default split, which costs requests, never correctness. Any group also moves React's JSX runtime and `privacy.ts` out
+ * of the entry into two small first-visit chunks (Rolldown 1.4.0; `chunkOptimization` does not change it).
+ */
+const FIRST_SCREEN_GROUPS = [
+  {
+    name: "home-small",
+    priority: 2,
+    includeDependenciesRecursively: false,
+    test: modules([
+      "src/icons/shapes/alert.ts",
+      "src/icons/shapes/search.ts",
+      "src/icons/shapes/x.ts",
+      "src/icons/shapes/map-pin.ts",
+      "src/stations/stop.ts",
+      "src/stations/match.ts",
+      "src/ui/reveal-option.ts",
+      "src/styles/components/empty-rest.css",
+      "src/geo/distance.ts",
+    ]),
+  },
+  {
+    name: "home-rest",
+    priority: 2,
+    includeDependenciesRecursively: false,
+    test: modules(["src/styles/components/button-rest.css", "src/styles/fonts-mono.css"]),
+  },
+  {
+    name: "home-shared",
+    priority: 1,
+    includeDependenciesRecursively: false,
+    test: modules([
+      "src/icons/shapes/chevron-right.ts",
+      "src/icons/shapes/external-link.ts",
+      "src/icons/shapes/navigation.ts",
+      "src/shell/map/overlay.ts",
+      "src/ui/Price.tsx",
+      "src/features/nearest-station/copy.ts",
+      "src/features/nearest-station/format.ts",
+      "src/fares/fare.ts",
+      "src/fares/quote-fare.ts",
+      "src/features/station-picker/station-facts.ts",
+      "src/features/station-picker/copy.ts",
+      "src/features/station-picker/show-on-map.ts",
+      "src/geo/pace.ts",
+      "src/preferences/pace.ts",
+      "src/styles/components/roundel.css",
+      "src/styles/components/fields.css",
+      "src/styles/components/result.css",
+      "src/styles/components/search.css",
+      "src/styles/components/notice.css",
+      "src/styles/components/ticket.css",
+      "src/styles/components/typography.css",
+    ]),
+  },
+];
+
 // planning#171: a component or hook the React Compiler skips fails `vite build` (panicThreshold stays 'none').
 const compilerGate = reactCompilerGate();
 
@@ -67,7 +134,12 @@ export default defineConfig({
   // lazy chunk's imports one round trip later; behaviour is unchanged.
   environments: {
     client: {
-      build: { target: BROWSER_TARGETS, manifest: true, modulePreload: { polyfill: false } },
+      build: {
+        target: BROWSER_TARGETS,
+        manifest: true,
+        modulePreload: { polyfill: false },
+        rolldownOptions: { output: { codeSplitting: { groups: FIRST_SCREEN_GROUPS } } },
+      },
     },
   },
   server: { host: "127.0.0.1", port: 5173, strictPort: true },
