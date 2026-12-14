@@ -20,7 +20,8 @@ async function open(page: Page, saved?: "light" | "dark"): Promise<MapsStub> {
   if (saved !== undefined) {
     await page.addInitScript((value) => localStorage.setItem("msf:v1:theme", value), saved);
   }
-  const stub = await installMapsStub(page, { emptySuggestions: true });
+  // The field's focus loads the stub (planning#197); its map never reports idle, so the schematic under test stays.
+  const stub = await installMapsStub(page, { emptySuggestions: true, holdIdle: true });
   await page.goto("/");
   await expect(page.getByRole("application", { name: MAP_NAME, exact: true })).toBeVisible();
   await expect(combo(page)).toBeVisible();
@@ -403,7 +404,8 @@ test.describe("station picker", () => {
     await open(page);
     await pick(page, "Karwan Bazar");
     expect(await page.locator(".pick [style], .pick[style]").count()).toBe(0);
-    expect(await page.locator("[style]").count()).toBe(0);
+    // Google's map element (`.gmap`) writes inline styles through the CSSOM, as the stub does; ours never do.
+    expect(await page.locator("[style]:not(.gmap *)").count()).toBe(0);
   });
 
   test("METRO-112 picking works with the context offline and makes no request of any kind", async ({

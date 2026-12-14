@@ -336,7 +336,8 @@ for (const size of [
       await emulateMedia(page, { colorScheme: scheme });
       await open(page, size);
       await pick(page, "Karwan Bazar");
-      expect(await page.locator(".app__map [style]").count()).toBe(0);
+      // Google's map element (`.gmap`) writes inline styles through the CSSOM, as the stub does; ours never do.
+      expect(await page.locator(".app__map [style]:not(.gmap *)").count()).toBe(0);
       const results = await axeBuilder(page).analyze();
       expect(results.violations.map((violation) => violation.id)).toEqual([]);
     });

@@ -91,7 +91,8 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
         (sheet) => sheet.href !== null && new URL(sheet.href).origin !== location.origin,
       ).length,
       styleElements: document.querySelectorAll("style").length,
-      styleAttributes: document.querySelectorAll("[style]").length,
+      // Google's map element (`.gmap`) writes inline styles through the CSSOM, as the stub does; ours never do.
+      styleAttributes: document.querySelectorAll("[style]:not(.gmap *)").length,
     }));
     // Only same-origin stylesheets, as linked files (exactly seven: the entry's, the Nearby screen chunk's (the page and the picker, METRO-112), the map layer's and the button stylesheet those two share, planning#177, the offline chip's, loaded with the deferred shell, planning#160, and since planning#193 the section nav's `SectionNav-*.css`, now drawn with two tabs, and `typography-*.css`, the typography and fields stylesheets Nearby shares with Settings; since planning#190 eight, with `ticket-*.css`, the component stylesheets Nearby shares with Route and fare), allowed by
     // `style-src 'self'`; nothing inline (METRO-58, METRO-105).
