@@ -1,25 +1,8 @@
-import { realpathSync } from "node:fs";
 import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { cleanGitEnv } from "../lib/git-env";
-import {
-  AGENT_ENTRY_FIX,
-  agentEntryProblem,
-  checkAgentEntry,
-  readAgentEntry,
-  readCoreSymlinks,
-} from "./agent-entry";
-
-// Empty global and system config keep a developer's own core.symlinks from leaking in.
-const nothing = process.platform === "win32" ? "NUL" : "/dev/null";
-const env = () => ({ ...cleanGitEnv(), GIT_CONFIG_GLOBAL: nothing, GIT_CONFIG_SYSTEM: nothing });
-
-function git(cwd: string, ...args: string[]) {
-  const result = Bun.spawnSync(["git", ...args], { cwd, env: env() });
-  if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr.toString()}`);
-}
+import { AGENT_ENTRY_FIX, agentEntryProblem, checkAgentEntry, readAgentEntry } from "./agent-entry";
 
 async function withDirectory(run: (root: string) => Promise<void>) {
   const root = await mkdtemp(join(tmpdir(), "metro-agent-entry-"));
@@ -30,62 +13,34 @@ async function withDirectory(run: (root: string) => Promise<void>) {
   }
 }
 
-test("planning#210 the fix names core.symlinks and the checkout that restores the link", () => {
-  expect(AGENT_ENTRY_FIX).toContain("CLAUDE.md is not a symlink to AGENTS.md.");
-  expect(AGENT_ENTRY_FIX).toContain("`git config core.symlinks true`");
-  expect(AGENT_ENTRY_FIX).toContain("`git checkout -- CLAUDE.md`");
+test("planning#218 the fix names the import line CLAUDE.md must hold", () => {
+  expect(AGENT_ENTRY_FIX).toContain("CLAUDE.md must be a regular file");
+  expect(AGENT_ENTRY_FIX).toContain("`@AGENTS.md`");
 });
 
-test("planning#210 a link to AGENTS.md passes; a file, another target or a missing entry fails", () => {
-  expect(agentEntryProblem({ kind: "symlink", target: "AGENTS.md" })).toBeUndefined();
-  expect(agentEntryProblem({ kind: "symlink", target: ".\\AGENTS.md" }, "true")).toBeUndefined();
-  expect(agentEntryProblem({ kind: "file" })).toBe(AGENT_ENTRY_FIX);
+test("planning#218 only a regular file holding the import line passes", () => {
+  expect(agentEntryProblem({ kind: "file", content: "@AGENTS.md\n" })).toBeUndefined();
+  expect(agentEntryProblem({ kind: "file", content: "@AGENTS.md\r\n" })).toBeUndefined();
+  expect(agentEntryProblem({ kind: "file", content: "@AGENTS.md" })).toBeUndefined();
+  for (const content of ["", "AGENTS.md", "@AGENTS.md\n\n", "@AGENTS.md\nmore\n", "@README.md\n"])
+    expect(agentEntryProblem({ kind: "file", content })).toBe(AGENT_ENTRY_FIX);
+  expect(agentEntryProblem({ kind: "symlink" })).toBe(AGENT_ENTRY_FIX);
   expect(agentEntryProblem({ kind: "missing" })).toBe(AGENT_ENTRY_FIX);
-  expect(agentEntryProblem({ kind: "symlink", target: "README.md" })).toBe(AGENT_ENTRY_FIX);
 });
 
-test("planning#210 core.symlinks=false fails even when the link is intact", () => {
-  expect(agentEntryProblem({ kind: "symlink", target: "AGENTS.md" }, "false")).toBe(
-    AGENT_ENTRY_FIX,
-  );
-  expect(agentEntryProblem({ kind: "symlink", target: "AGENTS.md" }, "FALSE")).toBe(
-    AGENT_ENTRY_FIX,
-  );
-});
-
-test("planning#210 reads a regular file, a missing entry and a real symlink", async () => {
+test("planning#218 reads a missing entry, a regular file and a real symlink from disk", async () => {
   await withDirectory(async (root) => {
     expect(readAgentEntry(root)).toEqual({ kind: "missing" });
+    expect(checkAgentEntry(root)).toBe(AGENT_ENTRY_FIX);
     await writeFile(join(root, "AGENTS.md"), "x");
-    await writeFile(join(root, "CLAUDE.md"), "AGENTS.md");
-    expect(readAgentEntry(root)).toEqual({ kind: "file" });
-    expect(checkAgentEntry(root, env())).toBe(AGENT_ENTRY_FIX);
+    await writeFile(join(root, "CLAUDE.md"), "@AGENTS.md\n");
+    expect(readAgentEntry(root)).toEqual({ kind: "file", content: "@AGENTS.md\n" });
+    expect(checkAgentEntry(root)).toBeUndefined();
+    await writeFile(join(root, "CLAUDE.md"), "# other\n");
+    expect(checkAgentEntry(root)).toBe(AGENT_ENTRY_FIX);
     await rm(join(root, "CLAUDE.md"));
     await symlink("AGENTS.md", join(root, "CLAUDE.md"));
-    expect(readAgentEntry(root)).toEqual({ kind: "symlink", target: "AGENTS.md" });
-    expect(checkAgentEntry(root, env())).toBeUndefined();
-  });
-});
-
-test("planning#210 reads core.symlinks from Git, and nothing outside a repository", async () => {
-  await withDirectory(async (root) => {
-    const ceiling = realpathSync(tmpdir());
-    expect(readCoreSymlinks(root, { ...env(), GIT_CEILING_DIRECTORIES: ceiling })).toBeUndefined();
-    git(root, "init", "-b", "main");
-    for (const off of ["no", "off", "0", "false"]) {
-      git(root, "config", "core.symlinks", off);
-      expect(readCoreSymlinks(root, env())).toBe("false");
-    }
-    for (const on of ["yes", "on", "1", "true"]) {
-      git(root, "config", "core.symlinks", on);
-      expect(readCoreSymlinks(root, env())).toBe("true");
-    }
-    git(root, "config", "core.symlinks", "false");
-    expect(readCoreSymlinks(root, env())).toBe("false");
-    await writeFile(join(root, "AGENTS.md"), "x");
-    await symlink("AGENTS.md", join(root, "CLAUDE.md"));
-    expect(checkAgentEntry(root, env())).toBe(AGENT_ENTRY_FIX);
-    git(root, "config", "core.symlinks", "true");
-    expect(checkAgentEntry(root, env())).toBeUndefined();
+    expect(readAgentEntry(root)).toEqual({ kind: "symlink" });
+    expect(checkAgentEntry(root)).toBe(AGENT_ENTRY_FIX);
   });
 });

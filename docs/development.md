@@ -43,9 +43,9 @@ $env:PLAYWRIGHT_BROWSERS_PATH = Join-Path (Get-Location) '.local/browsers'
 
 **Devcontainer decision (METRO-55):** none is provided. mise reproduces the pinned toolchain on Windows and Ubuntu, and a container would be a second toolchain definition with no consumer. The revisit triggers (a contributor who cannot use mise, Codespaces, CI parity problems) are in the [Ubuntu onboarding evidence](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/ubuntu-onboarding-2026-11.md#devcontainer-decision).
 
-## Symlinked agent entry point
+## Agent entry point
 
-`CLAUDE.md` is a git symlink to `AGENTS.md` (one file, no import line to drift). On Windows, enable Developer Mode (or run git with symlink rights) and set `git config core.symlinks true` before cloning or re-checkout, or the link is materialised as a text file containing `AGENTS.md` and agents will not see the instructions. CI and Linux checkouts are unaffected. `scripts/gates/tools.ts` (the first step of `bootstrap`, `check:fast`, `build` and `dev`) detects this: when `CLAUDE.md` is not a link to `AGENTS.md`, or `core.symlinks` is `false`, it fails first with the fix (`git config core.symlinks true`, then `git checkout -- CLAUDE.md`). `scripts/policy/repository.test.ts` (FND-H5) reads the committed link from git, so it passes either way.
+`CLAUDE.md` is a regular file whose only content is the import line `@AGENTS.md`, so Claude Code loads `AGENTS.md` and a clone on any OS, including Windows without symlink support, gets the instructions. Relative imports resolve from the importing file's directory (Claude Code docs, [Import additional files](https://code.claude.com/docs/en/memory#import-additional-files)). `scripts/gates/tools.ts` (the first step of `bootstrap`, `check:fast`, `build` and `dev`) fails first with one fixed message when `CLAUDE.md` is a symlink, is missing or holds anything else. `scripts/policy/repository.test.ts` (FND-H5) reads the committed file from git and requires mode 100644 with exactly that line.
 
 ## TypeScript projects and the editor
 
