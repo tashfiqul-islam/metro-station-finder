@@ -57,11 +57,11 @@ test("METRO-48, METRO-175, METRO-33 each workflow runs on exactly its triggers",
   expect(on("windows.yml")).toEqual({ push: { branches: ["feature/metro-rebuild"] } });
 });
 
-test("planning#223 the Windows job runs check:fast on windows-latest and stays out of Quality gates", () => {
+test("planning#223 the Windows job runs check:fast on windows-2025 and stays out of Quality gates", () => {
   const doc = parse("windows.yml");
   const jobs = isRecord(doc) && isRecord(doc["jobs"]) ? Object.values(doc["jobs"]) : [];
   expect(jobs).toHaveLength(1);
-  expect(isRecord(jobs[0]) ? jobs[0]["runs-on"] : undefined).toBe("windows-latest");
+  expect(isRecord(jobs[0]) ? jobs[0]["runs-on"] : undefined).toBe("windows-2025");
   expect(steps("windows.yml").map((step) => step["run"])).toContain("bun run check:fast");
   expect(readFileSync(".github/workflows/quality.yml", "utf8")).not.toContain("windows");
 });

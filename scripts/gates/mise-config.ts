@@ -5,7 +5,7 @@ import { isRecord } from "../lib/guards";
 
 /** The one fixed fix for a mise config outside the repository that adds or forces tools (planning#223). */
 export const MISE_GLOBAL_FIX =
-  "Point MISE_GLOBAL_CONFIG_FILE at an empty file so mise ignores your personal config here: `bun run setup` does it with .local/mise-global-empty.toml; by hand, create that empty file and set MISE_GLOBAL_CONFIG_FILE to its absolute path before running mise or bun.";
+  "Point MISE_GLOBAL_CONFIG_FILE at an empty file so mise ignores your personal config here: `bun run setup` does it with .local/mise-global-empty.toml; by hand, create that empty file and set MISE_GLOBAL_CONFIG_FILE to its absolute path before running mise or bun. That variable replaces only the global config: remove or rename any other listed file, such as a parent directory's mise.toml or ~/.config/mise/config.toml for a checkout under your home directory.";
 
 /** One loaded config file as `mise config ls --json` reports it. */
 export interface MiseConfigFile {
