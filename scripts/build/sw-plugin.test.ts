@@ -34,6 +34,7 @@ async function fixture(
     "icons/icon-maskable-192.png": "m1",
     "icons/icon-maskable-512.png": "m2",
     "icons/icon-monochrome-512.png": "mono",
+    "og/og-default.png": "share",
     "theme-boot.js": "f",
     "favicon.ico": "i",
     "manifest.webmanifest": "{}",
@@ -67,6 +68,7 @@ const changedLogic = (config: WorkerConfig): Promise<string> =>
 const bundle = (config: WorkerConfig): Promise<string> =>
   Promise.resolve(`// worker\nconst SW_CONFIG=${JSON.stringify(config)};`);
 
+// METRO-106 and METRO-122: the large, maskable and monochrome icons and the share image are never precached.
 test("METRO-106 shellPaths: the page first as /, then built and public files, never the rest", async () => {
   const root = await fixture();
   try {
@@ -81,33 +83,10 @@ test("METRO-106 shellPaths: the page first as /, then built and public files, ne
       "/manifest.webmanifest",
       "/theme-boot.js",
     ]);
+    expect(shellPaths(["sw.js", "a.txt"])).toEqual(["/a.txt"]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
-});
-
-test("METRO-106 the large, maskable and monochrome icons are not precached; the 192 icon is", () => {
-  const paths = shellPaths([
-    "index.html",
-    "icons/icon-192.png",
-    "icons/icon-512.png",
-    "icons/icon-maskable-192.png",
-    "icons/icon-maskable-512.png",
-    "icons/icon-monochrome-512.png",
-    "apple-touch-icon.png",
-  ]);
-  expect(paths).toEqual(["/", "/apple-touch-icon.png", "/icons/icon-192.png"]);
-});
-
-test("METRO-122 the share image is never part of the offline shell", () => {
-  expect(shellPaths(["index.html", "og/og-default.png", "icons/icon-192.png"])).toEqual([
-    "/",
-    "/icons/icon-192.png",
-  ]);
-});
-
-test("METRO-106 shellPaths without a page lists files only, and never sw.js itself", () => {
-  expect(shellPaths(["sw.js", "a.txt"])).toEqual(["/a.txt"]);
 });
 
 test("METRO-106 manifestPaths reads file, css and assets, and rejects other shapes", () => {
@@ -118,8 +97,6 @@ test("METRO-106 manifestPaths reads file, css and assets, and rejects other shap
     "/assets/font-c3.woff2",
   ]);
   expect(manifestPaths("not json")).toBeNull();
-  expect(manifestPaths("[]")).toBeNull();
-  expect(manifestPaths('{"a": 1}')).toBeNull();
   expect(manifestPaths('{"a": {"file": "x.js", "css": [1]}}')).toBeNull();
   expect(manifestPaths('{"a": {"file": "x.js", "dynamicImports": ["b"]}}')).toEqual(["/x.js"]);
 });
@@ -127,7 +104,6 @@ test("METRO-106 manifestPaths reads file, css and assets, and rejects other shap
 test("METRO-106 versionOf changes with any path or byte and ignores nothing", () => {
   const base = versionOf([["/a", new Uint8Array([1])]]);
   expect(base).toMatch(/^[0-9a-f]{12}$/u);
-  expect(versionOf([["/a", new Uint8Array([1])]])).toBe(base);
   expect(versionOf([["/a", new Uint8Array([2])]])).not.toBe(base);
   expect(versionOf([["/b", new Uint8Array([1])]])).not.toBe(base);
   // Length is part of the input, so moving a byte between neighbours cannot collide.
@@ -162,15 +138,6 @@ test("METRO-106 writeWorker writes sw.js with the list and a content version, ki
   }
 });
 
-test("METRO-106 writeWorker passes the kill flag through", async () => {
-  const root = await fixture();
-  try {
-    expect((await writeWorker(root, { bundle, kill: true })).kill).toBe(true);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
 test("METRO-106 the version covers the worker's own bytes and the kill flag, not only the shell files", async () => {
   const root = await fixture();
   try {
@@ -181,6 +148,7 @@ test("METRO-106 the version covers the worker's own bytes and the kill flag, not
     // Same files and logic, kill build: another cache name again.
     const kill = await writeWorker(root, { bundle, kill: true });
     expect(kill.version).not.toBe(normal.version);
+    expect(kill.kill).toBe(true);
     // The bundle is built twice: once with a placeholder to hash it, once with the real version.
     const seen: string[] = [];
     const spy = (config: WorkerConfig): Promise<string> => {

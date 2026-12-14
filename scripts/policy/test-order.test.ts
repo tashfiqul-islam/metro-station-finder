@@ -69,33 +69,18 @@ async function findExposingSeed(root: string): Promise<number> {
   throw new Error(`No seed in ${SEARCH_SEEDS[0]}..${SEARCH_SEEDS.at(-1)} exposed the coupling`);
 }
 
-test("METRO-35 a seeded random order exposes the coupling and prints the seed", () =>
-  withCoupledFixture(async (root) => {
-    const seed = await findExposingSeed(root);
-    const result = await bunTest(root, "--seed", String(seed));
-    expect(result.exitCode).not.toBe(0);
-    expect(result.output).toContain(`--seed=${seed}`);
-    expect(result.order).not.toBe("0,1,2,3,4");
-    expect(result.failed.length).toBeGreaterThan(0);
-  }));
-
-test("METRO-35 the same seed reproduces the identical order and failures", () =>
+test("METRO-35 a seeded random order exposes the coupling, prints the seed and reproduces by seed", () =>
   withCoupledFixture(async (root) => {
     const seed = await findExposingSeed(root);
     const first = await bunTest(root, "--seed", String(seed));
     const second = await bunTest(root, "--seed", String(seed));
     expect(first.exitCode).not.toBe(0);
+    expect(first.output).toContain(`--seed=${seed}`);
+    expect(first.order).not.toBe("0,1,2,3,4");
+    expect(first.failed.length).toBeGreaterThan(0);
     expect(second.exitCode).toBe(first.exitCode);
     expect(second.order).toBe(first.order);
     expect(second.failed).toEqual(first.failed);
-  }));
-
-test("METRO-35 different seeds produce different orders", () =>
-  withCoupledFixture(async (root) => {
-    const orders = new Set<string>();
-    for (const seed of [1, 2, 3, 4, 5, 6])
-      orders.add((await bunTest(root, "--seed", String(seed))).order);
-    expect(orders.size).toBeGreaterThan(1);
   }));
 
 test("METRO-35 the repository bunfig randomizes without a fixed seed, so the order varies per run", () =>

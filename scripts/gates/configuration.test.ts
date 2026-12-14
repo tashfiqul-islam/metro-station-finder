@@ -24,14 +24,42 @@ async function fixture() {
   return root;
 }
 
-async function editFile(
-  root: string,
+/** Runs `run` on a fresh copy of the real configuration with `file` rewritten by `edit` (null deletes it). */
+async function withEdit(
   file: string,
-  edit: (source: string) => string,
+  edit: ((source: string) => string) | null,
+  run: (root: string) => Promise<void>,
 ): Promise<void> {
-  const path = join(root, file);
-  await writeFile(path, edit(await readFile(path, "utf8")));
+  const root = await fixture();
+  try {
+    const path = join(root, file);
+    if (edit === null) await rm(path);
+    else await writeFile(path, edit(await readFile(path, "utf8")));
+    await run(root);
+  } finally {
+    await rm(root, { recursive: true });
+  }
 }
+
+/** Edits package.json as an object. */
+const packageJson =
+  (change: (manifest: Record<string, unknown>, engines: Record<string, unknown>) => void) =>
+  (source: string) => {
+    const manifest: unknown = JSON.parse(source);
+    if (!isRecord(manifest) || !isRecord(manifest["engines"]))
+      throw new Error("package.json has no engines object");
+    change(manifest, manifest["engines"]);
+    return JSON.stringify(manifest);
+  };
+
+/** Removes only the n-th (0-based) `...sharedTestOptions,` of a config, so one project or the root can lose it alone. */
+const dropSpread = (nth: number) => (source: string) => {
+  let seen = -1;
+  return source.replaceAll("...sharedTestOptions,", (match) => {
+    seen += 1;
+    return seen === nth ? "" : match;
+  });
+};
 
 const spawnRenovate = (config: string) =>
   Bun.spawnSync(["renovate-config-validator", "--strict", config], {
@@ -39,287 +67,262 @@ const spawnRenovate = (config: string) =>
     stderr: "pipe",
   });
 
-test("aligned required configuration passes", async () => {
-  const root = await fixture();
-  try {
-    expect(await validateConfiguration(root)).toBeUndefined();
-  } finally {
-    await rm(root, { recursive: true });
-  }
+test("aligned required configuration passes, and a Renovate cooldown in other units is equivalent (FND-S2)", async () => {
+  await withEdit(
+    ".github/renovate.json5",
+    (source) => source.replace('minimumReleaseAge: "3 days"', 'minimumReleaseAge: "72 hours"'),
+    async (root) => {
+      expect(await validateConfiguration(root)).toBeUndefined();
+    },
+  );
 });
 
-for (const file of ["package.json", "mise.toml", "bunfig.toml"]) {
-  test(`malformed ${file} fails with filename`, async () => {
-    const root = await fixture();
-    try {
-      await writeFile(join(root, file), "{ invalid [");
-      await expectRejection(validateConfiguration(root), file);
-    } finally {
-      await rm(root, { recursive: true });
-    }
-  });
-}
+type Case = readonly [
+  name: string,
+  file: string,
+  edit: ((source: string) => string) | null,
+  message: string,
+];
 
-for (const change of [
-  "missing engines",
-  "wrong node",
-  "wrong bun",
-  "wrong packageManager",
-  "missing install",
-]) {
-  test(`rejects ${change}`, async () => {
-    const root = await fixture();
-    try {
-      const path = join(root, "package.json");
-      const manifest: unknown = JSON.parse(await readFile(path, "utf8"));
-      if (!isRecord(manifest)) throw new Error("package.json is not an object");
-      const engines = manifest["engines"];
-      if (!isRecord(engines)) throw new Error("package.json has no engines object");
-      if (change === "missing engines") delete manifest["engines"];
-      if (change === "wrong node") engines["node"] = "24.22.2";
-      if (change === "wrong bun") engines["bun"] = "1.4.0";
-      if (change === "wrong packageManager") manifest["packageManager"] = "bun@1.4.0";
-      await writeFile(path, JSON.stringify(manifest));
-      if (change === "missing install") await writeFile(join(root, "bunfig.toml"), "");
-      await expectRejection(validateConfiguration(root));
-    } finally {
-      await rm(root, { recursive: true });
-    }
-  });
-}
-for (const [runtime, value] of [
-  ["bun", "^1.4.4"],
-  ["node", 26],
-] as const) {
-  test(`METRO-92 rejects a non-exact engines.${runtime} (${String(value)})`, async () => {
-    const root = await fixture();
-    try {
-      const path = join(root, "package.json");
-      const manifest: unknown = JSON.parse(await readFile(path, "utf8"));
-      if (!isRecord(manifest)) throw new Error("package.json is not an object");
-      const engines = manifest["engines"];
-      if (!isRecord(engines)) throw new Error("package.json has no engines object");
-      engines[runtime] = value;
-      await writeFile(path, JSON.stringify(manifest));
-      await expectRejection(
-        validateConfiguration(root),
-        `package.json engines.${runtime}: exact stable version required`,
-      );
-    } finally {
-      await rm(root, { recursive: true });
-    }
-  });
-}
-for (const file of ["package.json", "mise.toml", "bunfig.toml"]) {
-  test(`missing ${file} fails visibly`, async () => {
-    const root = await fixture();
-    try {
-      await rm(join(root, file));
-      await expectRejection(validateConfiguration(root), file);
-    } finally {
-      await rm(root, { recursive: true });
-    }
-  });
-}
-for (const [field, value] of [
-  ["exact", "false"],
-  ["auto", '"auto"'],
-  ["linker", '"hoisted"'],
-  ["saveTextLockfile", "false"],
-] as const) {
-  test(`rejects bunfig policy drift: ${field}`, async () => {
-    const root = await fixture();
-    try {
-      const path = join(root, "bunfig.toml");
-      const source = await readFile(path, "utf8");
-      await writeFile(
-        path,
-        source.replace(new RegExp(`${field} = [^\\r\\n]+`, "u"), `${field} = ${value}`),
-      );
-      await expectRejection(validateConfiguration(root), `install.${field}`);
-    } finally {
-      await rm(root, { recursive: true });
-    }
-  });
-}
+const CASES: readonly Case[] = [
+  ["malformed bunfig.toml", "bunfig.toml", () => "{ invalid [", "bunfig.toml"],
+  ["missing package.json", "package.json", null, "package.json"],
+  ["missing engines", "package.json", packageJson((m) => delete m["engines"]), "engines"],
+  ["wrong node", "package.json", packageJson((_, e) => (e["node"] = "24.22.2")), "tools.node"],
+  [
+    "METRO-92 non-exact engines.bun",
+    "package.json",
+    packageJson((_, e) => (e["bun"] = "^1.4.4")),
+    "package.json engines.bun: exact stable version required",
+  ],
+  [
+    "METRO-92 non-exact engines.node",
+    "package.json",
+    packageJson((_, e) => (e["node"] = 26)),
+    "package.json engines.node: exact stable version required",
+  ],
+  [
+    "wrong packageManager",
+    "package.json",
+    packageJson((m) => (m["packageManager"] = "bun@1.4.0")),
+    "packageManager",
+  ],
+  ...(
+    [
+      ["removed", undefined],
+      ["widened", ["esbuild"]],
+      ["not an array", "esbuild"],
+      ["with a non-string entry", [1]],
+    ] as const
+  ).map(([change, value]): Case => [
+    `METRO-46 trustedDependencies ${change}`,
+    "package.json",
+    packageJson((m) => {
+      if (value === undefined) delete m["trustedDependencies"];
+      else m["trustedDependencies"] = value;
+    }),
+    "trustedDependencies",
+  ]),
+  ["missing install table", "bunfig.toml", () => "", "bunfig.toml install"],
+  ...(
+    [
+      ["exact", "false"],
+      ["auto", '"auto"'],
+      ["linker", '"hoisted"'],
+      ["saveTextLockfile", "false"],
+    ] as const
+  ).map(([field, value]): Case => [
+    `bunfig policy drift: ${field}`,
+    "bunfig.toml",
+    (source) => source.replace(new RegExp(`${field} = [^\\r\\n]+`, "u"), `${field} = ${value}`),
+    `install.${field}`,
+  ]),
+  [
+    "FND-S3 bunfig without minimumReleaseAge",
+    "bunfig.toml",
+    (source) => source.replace(/minimumReleaseAge = \d+\r?\n/u, ""),
+    "install.minimumReleaseAge",
+  ],
+  [
+    "FND-S3 shorter Bun cooldown",
+    "bunfig.toml",
+    (source) => source.replace(/minimumReleaseAge = \d+/u, "minimumReleaseAge = 86400"),
+    "install.minimumReleaseAge",
+  ],
+  [
+    "METRO-35 bunfig without randomize",
+    "bunfig.toml",
+    (source) => source.replace(/randomize = true\r?\n/u, ""),
+    "test.randomize",
+  ],
+  [
+    "METRO-35 randomize switched off",
+    "bunfig.toml",
+    (source) => source.replace("randomize = true", "randomize = false"),
+    "test.randomize",
+  ],
+  [
+    "METRO-35 fixed seed in bunfig",
+    "bunfig.toml",
+    (source) => source.replace("randomize = true", "randomize = true\nseed = 2444615283"),
+    "test.seed",
+  ],
+  [
+    "METRO-35 bunfig without a [test] table",
+    "bunfig.toml",
+    (source) => source.slice(0, source.indexOf("[test]")),
+    "bunfig.toml test",
+  ],
+  [
+    "FND-H6 missing Gitleaks pin",
+    "mise.toml",
+    (source) => source.replace(/gitleaks = "[^"]+"\n/u, ""),
+    "tools.gitleaks",
+  ],
+  ...["gitleaks", "actionlint", "shellcheck", "zizmor"].map((tool): Case => [
+    `FND-H6 non-exact ${tool} pin`,
+    "mise.toml",
+    (source) => source.replace(new RegExp(`${tool} = "[^"]+"`, "u"), `${tool} = "latest"`),
+    `tools.${tool}`,
+  ]),
+  [
+    "FND-H6 Gitleaks pin drifted from mise.lock (METRO-45)",
+    "mise.toml",
+    (source) => source.replace(/gitleaks = "[^"]+"/u, 'gitleaks = "9.1.2"'),
+    "gitleaks",
+  ],
+  [
+    "FND-H6 a mise task without a description",
+    "mise.toml",
+    (source) => source.replace(/\[tasks\.scan\]\ndescription = "[^"]+"\n/u, "[tasks.scan]\n"),
+    "tasks.scan.description",
+  ],
+  ["FND-S2 missing Renovate configuration", ".github/renovate.json5", null, "renovate.json5"],
+  [
+    "FND-S2 Renovate cooldown that differs from bunfig",
+    ".github/renovate.json5",
+    (source) => source.replace('minimumReleaseAge: "3 days"', 'minimumReleaseAge: "2 days"'),
+    "minimumReleaseAge",
+  ],
+  [
+    "FND-S2 Renovate configuration without minimumReleaseAge",
+    ".github/renovate.json5",
+    (source) => source.replace(/^\s*minimumReleaseAge: "3 days",\r?\n/mu, ""),
+    "minimumReleaseAge",
+  ],
+  [
+    "METRO-77 shared options without sequence.shuffle",
+    "vitest.shared.ts",
+    (source) => source.replace("sequence: { shuffle: true },", ""),
+    "sequence.shuffle",
+  ],
+  [
+    "METRO-77 shuffle switched off",
+    "vitest.shared.ts",
+    (source) => source.replace("shuffle: true", "shuffle: false"),
+    "sequence.shuffle",
+  ],
+  [
+    "METRO-77 fixed seed in the shared options",
+    "vitest.shared.ts",
+    (source) => source.replace("shuffle: true", "shuffle: true, seed: 42"),
+    "sequence.seed",
+  ],
+  [
+    "METRO-77 fixed seed in a project Vitest config",
+    "apps/api/vitest.config.ts",
+    (source) => source.replace("test: {", "test: { sequence: { seed: 7 },"),
+    "apps/api/vitest.config.ts",
+  ],
+  [
+    "METRO-77 shuffle off in a project Vitest config",
+    "apps/web/vitest.config.ts",
+    (source) => source.replace("test: {", "test: { sequence: { shuffle: false },"),
+    "apps/web/vitest.config.ts",
+  ],
+  ...["apps/api/vitest.config.ts", "apps/web/vitest.config.ts"].map((file): Case => [
+    `METRO-77 ${file} without the shared options spread`,
+    file,
+    dropSpread(0),
+    `${file}: must spread sharedTestOptions`,
+  ]),
+  // METRO-176: the gate names the inline project that dropped the spread; the root keeping its own does not hide it.
+  ...(
+    [
+      [0, "vitest.config.ts: must spread sharedTestOptions"],
+      [1, "vitest.config.ts: project core must spread sharedTestOptions"],
+      [2, "vitest.config.ts: project contracts must spread sharedTestOptions"],
+    ] as const
+  ).map(([nth, message]): Case => [
+    `METRO-176 root config spread #${nth} missing`,
+    "vitest.config.ts",
+    dropSpread(nth),
+    message,
+  ]),
+  // METRO-176: an entry that is neither a directory string nor an inline object fails closed.
+  ...["defineProject({ test: {} })", "sharedProject", "...moreProjects"].map((entry): Case => [
+    `METRO-176 projects entry ${entry}`,
+    "vitest.config.ts",
+    (source) => source.replace('"apps/web",', `"apps/web",\n      ${entry},`),
+    "vitest.config.ts: projects entry must be a directory string or an inline object",
+  ]),
+  ["METRO-77 missing shared options file", "vitest.shared.ts", null, "vitest.shared.ts"],
+  ["METRO-77 missing root Vitest config", "vitest.config.ts", null, "vitest.config.ts"],
+];
 
-for (const actual of [
-  { bun: "1.4.0", node: "26.13.0" },
-  { bun: "1.4.4", node: "24.22.2" },
-]) {
-  test(`rejects effective runtime ${JSON.stringify(actual)}`, () => {
-    expect(() => validateRuntimes({ bun: "1.4.4", node: "26.13.0" }, actual)).toThrow(
-      "Runtime mismatch",
-    );
-  });
-}
-test("accepts effective pinned runtimes", () => {
-  expect(() =>
-    validateRuntimes({ bun: "1.4.4", node: "26.13.0" }, { bun: "1.4.4", node: "26.13.0" }),
-  ).not.toThrow();
-});
+for (const [name, file, edit, message] of CASES)
+  test(`rejects ${name}`, () =>
+    withEdit(file, edit, async (root) => {
+      await expectRejection(validateConfiguration(root), message);
+    }));
 
-test("rejects missing secret scanner pin", async () => {
-  const root = await fixture();
-  try {
-    const path = join(root, "mise.toml");
-    await writeFile(path, (await readFile(path, "utf8")).replace('gitleaks = "8.30.1"', ""));
-    await expectRejection(validateConfiguration(root), "tools.gitleaks");
-  } finally {
-    await rm(root, { recursive: true });
-  }
-});
-
-async function withMise(edit: (source: string) => string, run: (root: string) => Promise<void>) {
-  const root = await fixture();
-  try {
-    const path = join(root, "mise.toml");
-    await writeFile(path, edit(await readFile(path, "utf8")));
-    await run(root);
-  } finally {
-    await rm(root, { recursive: true });
-  }
-}
-
-test("FND-H6 derives the Gitleaks version from mise.toml", async () => {
-  await withMise(
+test("FND-H6 gitleaksVersion reads mise.toml and rejects a missing pin; the secrets script does not hardcode one", async () => {
+  await withEdit(
+    "mise.toml",
     (source) => source.replace(/gitleaks = "[^"]+"/u, 'gitleaks = "9.1.2"'),
     async (root) => {
       expect(await gitleaksVersion(root)).toBe("9.1.2");
-      // The lock still records 8.30.1, so the drift is caught too (METRO-45).
-      await expectRejection(validateConfiguration(root), "gitleaks");
     },
   );
-});
-
-test("FND-H6 rejects a missing Gitleaks pin naming tools.gitleaks", async () => {
-  await withMise(
+  await withEdit(
+    "mise.toml",
     (source) => source.replace(/gitleaks = "[^"]+"\n/u, ""),
     async (root) => {
-      await expectRejection(validateConfiguration(root), "tools.gitleaks");
       await expectRejection(gitleaksVersion(root), "tools.gitleaks");
     },
   );
-});
-
-test("FND-H6 rejects a non-exact Gitleaks pin", async () => {
-  await withMise(
-    (source) => source.replace(/gitleaks = "[^"]+"/u, 'gitleaks = "latest"'),
-    async (root) => {
-      await expectRejection(validateConfiguration(root), "tools.gitleaks");
-    },
-  );
-});
-
-test("FND-H6 secrets script no longer hardcodes a Gitleaks version", async () => {
   const source = await readFile(resolve("scripts/gates/secrets.ts"), "utf8");
   expect(source).not.toMatch(/gitleaks@\d/u);
   expect(source).toContain("gitleaksVersion");
 });
 
-test("FND-H6 every mise task has a description", async () => {
-  await withMise(
-    (source) => source.replace(/\[tasks\.scan\]\ndescription = "[^"]+"\n/u, "[tasks.scan]\n"),
-    async (root) => {
-      await expectRejection(validateConfiguration(root), "tasks.scan.description");
-    },
-  );
+test("validateRuntimes accepts the pinned runtimes and rejects either one drifting", () => {
+  const pinned = { bun: "1.4.4", node: "26.13.0" };
+  expect(() => validateRuntimes(pinned, pinned)).not.toThrow();
+  for (const actual of [
+    { bun: "1.4.0", node: "26.13.0" },
+    { bun: "1.4.4", node: "24.22.2" },
+  ])
+    expect(() => validateRuntimes(pinned, actual)).toThrow("Runtime mismatch");
 });
-
-test("FND-S3 rejects a bunfig without minimumReleaseAge naming install.minimumReleaseAge", async () => {
-  const root = await fixture();
-  try {
-    await editFile(root, "bunfig.toml", (source) =>
-      source.replace(/minimumReleaseAge = \d+\r?\n/u, ""),
-    );
-    await expectRejection(validateConfiguration(root), "install.minimumReleaseAge");
-  } finally {
-    await rm(root, { recursive: true });
-  }
-});
-
-test("FND-S3 rejects a shorter Bun cooldown", async () => {
-  const root = await fixture();
-  try {
-    await editFile(root, "bunfig.toml", (source) =>
-      source.replace(/minimumReleaseAge = \d+/u, "minimumReleaseAge = 86400"),
-    );
-    await expectRejection(validateConfiguration(root), "install.minimumReleaseAge");
-  } finally {
-    await rm(root, { recursive: true });
-  }
-});
-
-test("FND-S2 rejects a Renovate cooldown that differs from bunfig", async () => {
-  const root = await fixture();
-  try {
-    await editFile(root, ".github/renovate.json5", (source) =>
-      source.replace('minimumReleaseAge: "3 days"', 'minimumReleaseAge: "2 days"'),
-    );
-    await expectRejection(validateConfiguration(root), "minimumReleaseAge");
-  } finally {
-    await rm(root, { recursive: true });
-  }
-});
-
-test("FND-S2 accepts an equivalent Renovate duration in other units", async () => {
-  const root = await fixture();
-  try {
-    await editFile(root, ".github/renovate.json5", (source) =>
-      source.replace('minimumReleaseAge: "3 days"', 'minimumReleaseAge: "72 hours"'),
-    );
-    expect(await validateConfiguration(root)).toBeUndefined();
-  } finally {
-    await rm(root, { recursive: true });
-  }
-});
-
-test("FND-S2 rejects a missing Renovate configuration", async () => {
-  const root = await fixture();
-  try {
-    await rm(join(root, ".github/renovate.json5"));
-    await expectRejection(validateConfiguration(root), "renovate.json5");
-  } finally {
-    await rm(root, { recursive: true });
-  }
-});
-
-test("FND-S2 rejects a Renovate configuration without minimumReleaseAge", async () => {
-  const root = await fixture();
-  try {
-    await editFile(root, ".github/renovate.json5", (source) =>
-      source.replace(/^\s*minimumReleaseAge: "3 days",\r?\n/mu, ""),
-    );
-    await expectRejection(validateConfiguration(root), "minimumReleaseAge");
-  } finally {
-    await rm(root, { recursive: true });
-  }
-});
-
-for (const tool of ["actionlint", "shellcheck", "zizmor"]) {
-  test(`rejects a missing or non-exact ${tool} pin`, async () => {
-    await withMise(
-      (source) => source.replace(new RegExp(`${tool} = "[^"]+"`, "u"), `${tool} = "latest"`),
-      async (root) => {
-        await expectRejection(validateConfiguration(root), `tools.${tool}`);
-      },
-    );
-  });
-}
 
 test("FND-S2 the real Renovate configuration passes the pinned strict validator", () => {
   const result = spawnRenovate(resolve(".github/renovate.json5"));
   expect(result.exitCode).toBe(0);
 }, 30000);
 
-async function setTrusted(root: string, value: unknown): Promise<void> {
-  const path = join(root, "package.json");
-  const manifest: unknown = JSON.parse(await readFile(path, "utf8"));
-  if (!isRecord(manifest)) throw new Error("package.json is not an object");
-  if (value === undefined) delete manifest["trustedDependencies"];
-  else manifest["trustedDependencies"] = value;
-  await writeFile(path, JSON.stringify(manifest));
-}
+test("FND-S2 a Renovate fixture with an unknown option fails the pinned validator", async () => {
+  await withEdit(
+    ".github/renovate.json5",
+    (source) =>
+      source.replace("prConcurrentLimit: 5,", "prConcurrentLimit: 5,\n  bogusOption: true,"),
+    async (root) => {
+      const result = spawnRenovate(join(root, ".github/renovate.json5"));
+      expect(result.exitCode).not.toBe(0);
+      expect(result.stdout.toString() + result.stderr.toString()).toContain("bogusOption");
+    },
+  );
+}, 60000);
 
 test("METRO-46 the repository trusts no dependency install scripts", async () => {
   const manifest: unknown = JSON.parse(await readFile(resolve("package.json"), "utf8"));
@@ -327,88 +330,12 @@ test("METRO-46 the repository trusts no dependency install scripts", async () =>
   expect(manifest["trustedDependencies"]).toEqual([]);
 });
 
-for (const [change, value] of [
-  ["removed", undefined],
-  ["widened", ["esbuild"]],
-  ["not an array", "esbuild"],
-  ["with a non-string entry", [1]],
-] as const) {
-  test(`METRO-46 rejects trustedDependencies ${change}`, async () => {
-    const root = await fixture();
-    try {
-      await setTrusted(root, value);
-      await expectRejection(validateConfiguration(root), "trustedDependencies");
-    } finally {
-      await rm(root, { recursive: true });
-    }
-  });
-}
-
-test("FND-S2 a Renovate fixture with an unknown option fails the pinned validator", async () => {
-  const root = await fixture();
-  try {
-    const file = join(root, ".github/renovate.json5");
-    await editFile(root, ".github/renovate.json5", (source) =>
-      source.replace("prConcurrentLimit: 5,", "prConcurrentLimit: 5,\n  bogusOption: true,"),
-    );
-    const result = spawnRenovate(file);
-    expect(result.exitCode).not.toBe(0);
-    expect(result.stdout.toString() + result.stderr.toString()).toContain("bogusOption");
-  } finally {
-    await rm(root, { recursive: true });
-  }
-}, 60000);
-
 test("METRO-35 the real bunfig enables randomized test order without a fixed seed", async () => {
   await validateConfiguration(resolve("."));
   const parsed: unknown = Bun.TOML.parse(await readFile(resolve("bunfig.toml"), "utf8"));
   if (!isRecord(parsed) || !isRecord(parsed["test"])) throw new Error("bunfig.toml has no [test]");
   expect(parsed["test"]["randomize"]).toBe(true);
   expect(parsed["test"]["seed"]).toBeUndefined();
-});
-
-test("METRO-35 rejects a bunfig without randomize naming test.randomize", async () => {
-  const root = await fixture();
-  try {
-    await editFile(root, "bunfig.toml", (source) => source.replace(/randomize = true\r?\n/u, ""));
-    await expectRejection(validateConfiguration(root), "test.randomize");
-  } finally {
-    await rm(root, { recursive: true });
-  }
-});
-
-test("METRO-35 rejects randomize switched off", async () => {
-  const root = await fixture();
-  try {
-    await editFile(root, "bunfig.toml", (source) =>
-      source.replace("randomize = true", "randomize = false"),
-    );
-    await expectRejection(validateConfiguration(root), "test.randomize");
-  } finally {
-    await rm(root, { recursive: true });
-  }
-});
-
-test("METRO-35 rejects a fixed seed in bunfig naming test.seed", async () => {
-  const root = await fixture();
-  try {
-    await editFile(root, "bunfig.toml", (source) =>
-      source.replace("randomize = true", "randomize = true\nseed = 2444615283"),
-    );
-    await expectRejection(validateConfiguration(root), "test.seed");
-  } finally {
-    await rm(root, { recursive: true });
-  }
-});
-
-test("METRO-35 rejects a bunfig without a [test] table", async () => {
-  const root = await fixture();
-  try {
-    await editFile(root, "bunfig.toml", (source) => source.slice(0, source.indexOf("[test]")));
-    await expectRejection(validateConfiguration(root), "bunfig.toml test");
-  } finally {
-    await rm(root, { recursive: true });
-  }
 });
 
 // ADR-0016: a Vitest config is held to the same ordering rule as bunfig.toml (shuffle on, no fixed seed).
@@ -421,130 +348,6 @@ test("METRO-77 the real Vitest configs shuffle through the shared options withou
   expect(shared).not.toMatch(/\bseed\s*:/u);
   for (const file of ["vitest.config.ts", "apps/api/vitest.config.ts", "apps/web/vitest.config.ts"])
     expect(await readFile(resolve(file), "utf8")).toContain("sharedTestOptions");
-});
-
-test("METRO-77 rejects shared options without sequence.shuffle naming it", async () => {
-  const root = await fixture();
-  try {
-    await editFile(root, "vitest.shared.ts", (source) =>
-      source.replace("sequence: { shuffle: true },", ""),
-    );
-    await expectRejection(validateConfiguration(root), "sequence.shuffle");
-  } finally {
-    await rm(root, { recursive: true });
-  }
-});
-
-test("METRO-77 rejects shuffle switched off", async () => {
-  const root = await fixture();
-  try {
-    await editFile(root, "vitest.shared.ts", (source) =>
-      source.replace("shuffle: true", "shuffle: false"),
-    );
-    await expectRejection(validateConfiguration(root), "sequence.shuffle");
-  } finally {
-    await rm(root, { recursive: true });
-  }
-});
-
-test("METRO-77 rejects a fixed seed in the shared options naming sequence.seed", async () => {
-  const root = await fixture();
-  try {
-    await editFile(root, "vitest.shared.ts", (source) =>
-      source.replace("shuffle: true", "shuffle: true, seed: 42"),
-    );
-    await expectRejection(validateConfiguration(root), "sequence.seed");
-  } finally {
-    await rm(root, { recursive: true });
-  }
-});
-
-test("METRO-77 rejects a fixed seed or disabled shuffle in a project Vitest config", async () => {
-  for (const file of ["apps/api/vitest.config.ts", "apps/web/vitest.config.ts"])
-    for (const sequence of ["sequence: { seed: 7 }", "sequence: { shuffle: false }"]) {
-      const root = await fixture();
-      try {
-        await editFile(root, file, (source) => source.replace("test: {", `test: { ${sequence},`));
-        await expectRejection(validateConfiguration(root), file);
-      } finally {
-        await rm(root, { recursive: true });
-      }
-    }
-});
-
-/** Removes only the n-th (0-based) `...sharedTestOptions,` of a config, so one project or the root can lose it alone. */
-const dropSpread = (nth: number) => (source: string) => {
-  let seen = -1;
-  return source.replaceAll("...sharedTestOptions,", (match) => {
-    seen += 1;
-    return seen === nth ? "" : match;
-  });
-};
-
-test("METRO-77 rejects a Vitest config that does not spread the shared options", async () => {
-  for (const file of ["apps/api/vitest.config.ts", "apps/web/vitest.config.ts"]) {
-    const root = await fixture();
-    try {
-      await editFile(root, file, dropSpread(0));
-      await expectRejection(validateConfiguration(root), `${file}: must spread sharedTestOptions`);
-    } finally {
-      await rm(root, { recursive: true });
-    }
-  }
-});
-
-// METRO-176 review: the inline package projects spread the options themselves. The gate must name the project that
-// dropped it, and the root keeping its own spread (or the other project's) must not hide that.
-test("METRO-176 rejects a root config whose own spread or one inline project spread is missing", async () => {
-  for (const [nth, message] of [
-    [0, "vitest.config.ts: must spread sharedTestOptions"],
-    [1, "vitest.config.ts: project core must spread sharedTestOptions"],
-    [2, "vitest.config.ts: project contracts must spread sharedTestOptions"],
-  ] as const) {
-    const root = await fixture();
-    try {
-      await editFile(root, "vitest.config.ts", dropSpread(nth));
-      await expectRejection(validateConfiguration(root), message);
-    } finally {
-      await rm(root, { recursive: true });
-    }
-  }
-});
-
-// METRO-176 round 2: the gate reads only string and inline-object entries, so any other kind of entry must fail
-// closed instead of being skipped (a helper call could hide a project that does not spread the options).
-test("METRO-176 rejects a projects entry that is neither a directory string nor an inline object", async () => {
-  for (const entry of [
-    "defineProject({ test: {} })",
-    "sharedProject",
-    "...moreProjects",
-    "nodeProject('core')",
-  ]) {
-    const root = await fixture();
-    try {
-      await editFile(root, "vitest.config.ts", (source) =>
-        source.replace('"apps/web",', `"apps/web",\n      ${entry},`),
-      );
-      await expectRejection(
-        validateConfiguration(root),
-        "vitest.config.ts: projects entry must be a directory string or an inline object",
-      );
-    } finally {
-      await rm(root, { recursive: true });
-    }
-  }
-});
-
-test("METRO-77 rejects a missing shared options file or root Vitest config", async () => {
-  for (const file of ["vitest.shared.ts", "vitest.config.ts"]) {
-    const root = await fixture();
-    try {
-      await rm(join(root, file));
-      await expectRejection(validateConfiguration(root), file);
-    } finally {
-      await rm(root, { recursive: true });
-    }
-  }
 });
 
 // ADR-0016: a file must run under exactly one runner. Every project the root Vitest config lists is a

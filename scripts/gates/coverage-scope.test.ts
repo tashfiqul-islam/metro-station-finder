@@ -1,13 +1,12 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 
 import { expectRejection } from "../lib/test-support";
 import {
   coverageScopeMain,
   EXEMPT_PRODUCT_SOURCES,
   isProductSource,
-  runCoverageScope,
   trackedFiles,
   unmeasuredProductSources,
 } from "./coverage-scope";
@@ -36,17 +35,16 @@ test("FND-T1 product source means non-test TypeScript under apps/*/src and packa
     expect(isProductSource(file)).toBe(false);
 });
 
-test("FND-T1 a product source file that no test loads is reported", () => {
+test("FND-T1 a product source file that no test loads is reported; backslash or absolute lcov paths still match", () => {
   const files = ["apps/api/src/app.ts", "apps/api/src/forgotten.ts"];
-  expect(unmeasuredProductSources(lcov("apps/api/src/app.ts"), files, [])).toEqual([
-    "apps/api/src/forgotten.ts",
-  ]);
-});
-
-test("FND-T1 lcov paths with backslashes or absolute prefixes still match", () => {
-  const files = ["apps/api/src/app.ts"];
-  expect(unmeasuredProductSources(lcov("apps\\api\\src\\app.ts"), files, [])).toEqual([]);
-  expect(unmeasuredProductSources(lcov("D:\\repo\\apps\\api\\src\\app.ts"), files, [])).toEqual([]);
+  for (const entry of [
+    "apps/api/src/app.ts",
+    "apps/api\\src\\app.ts",
+    "D:\\repo\\apps\\api\\src\\app.ts",
+  ])
+    expect(unmeasuredProductSources(lcov(entry), files, []), entry).toEqual([
+      "apps/api/src/forgotten.ts",
+    ]);
 });
 
 test("FND-T1 documented exemptions are the only files allowed to stay unmeasured", () => {
@@ -74,43 +72,29 @@ test("METRO-176 the exempt core barrel holds only re-export lines", async () => 
   for (const line of lines) expect(line).toMatch(/^export (?:type )?\{[^}]+\} from "[^"]+";$/u);
 });
 
-test("FND-T1 runCoverageScope fails visibly for a missing lcov file and an unmeasured file", async () => {
+test("FND-T1 the CLI fails visibly for a missing lcov file and an unmeasured file, and passes once Vitest measures it", async () => {
   const error = jest.spyOn(console, "error").mockImplementation(() => {});
   const log = jest.spyOn(console, "log").mockImplementation(() => {});
   const root = await mkdtemp(join(tmpdir(), "metro-scope-"));
+  const files = ["apps/api/src/app.ts", "packages/core/src/a.ts"];
   try {
-    await expectRejection(
-      runCoverageScope(root, ["apps/api/src/app.ts"]),
-      "coverage/vitest/lcov.info",
-    );
+    await expectRejection(coverageScopeMain(root, files), "coverage/vitest/lcov.info");
     await mkdir(join(root, "coverage", "vitest"), { recursive: true });
     // Bun only runs scripts/ now, so its report does not count: a product file listed there alone is unmeasured.
     await writeFile(join(root, "coverage", "lcov.info"), lcov("packages/core/src/a.ts"));
     await writeFile(join(root, "coverage", "vitest", "lcov.info"), lcov("apps/api/src/app.ts"));
-    await runCoverageScope(root, ["apps/api/src/app.ts"]);
-    expect(process.exitCode ?? 0).toBe(0);
-    await runCoverageScope(root, ["apps/api/src/app.ts", "packages/core/src/a.ts"]);
+    await coverageScopeMain(root, files);
     expect(process.exitCode).toBe(1);
     expect(String(error.mock.calls[0]?.[0])).toContain("packages/core/src/a.ts");
     process.exitCode = 0;
-    await writeFile(
-      join(root, "coverage", "vitest", "lcov.info"),
-      lcov("apps/api/src/app.ts", "packages/core/src/a.ts"),
-    );
-    await runCoverageScope(root, ["apps/api/src/app.ts", "packages/core/src/a.ts"]);
+    await writeFile(join(root, "coverage", "vitest", "lcov.info"), lcov(...files));
+    await coverageScopeMain(root, files);
     expect(process.exitCode ?? 0).toBe(0);
     expect(log).toHaveBeenCalledWith(expect.stringContaining("Coverage scope ok"));
-    await runCoverageScope(root, [
-      "apps/api/src/app.ts",
-      "packages/core/src/a.ts",
-      "apps/api/src/forgotten.ts",
-    ]);
-    expect(process.exitCode).toBe(1);
-    expect(String(error.mock.calls[1]?.[0])).toContain("apps/api/src/forgotten.ts");
   } finally {
     error.mockRestore();
     log.mockRestore();
-    await rm(dirname(join(root, "coverage")), { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
   }
 });
 
@@ -118,24 +102,4 @@ test("FND-T1 trackedFiles lists the files Git tracks", () => {
   const files = trackedFiles(process.cwd());
   expect(files).toContain("package.json");
   expect(files).toContain("scripts/gates/coverage-scope.ts");
-});
-
-test("METRO-92 coverageScopeMain checks the given root and file list", async () => {
-  const error = jest.spyOn(console, "error").mockImplementation(() => {});
-  const log = jest.spyOn(console, "log").mockImplementation(() => {});
-  const root = await mkdtemp(join(tmpdir(), "metro-scope-main-"));
-  try {
-    await mkdir(join(root, "coverage", "vitest"), { recursive: true });
-    await writeFile(join(root, "coverage", "vitest", "lcov.info"), lcov("packages/core/src/a.ts"));
-    await coverageScopeMain(root, ["packages/core/src/a.ts"]);
-    expect(process.exitCode ?? 0).toBe(0);
-    expect(log).toHaveBeenCalledWith(expect.stringContaining("Coverage scope ok"));
-    await coverageScopeMain(root, ["packages/core/src/a.ts", "packages/core/src/b.ts"]);
-    expect(process.exitCode).toBe(1);
-    expect(String(error.mock.calls[0]?.[0])).toContain("packages/core/src/b.ts");
-  } finally {
-    error.mockRestore();
-    log.mockRestore();
-    await rm(root, { recursive: true, force: true });
-  }
 });

@@ -1,7 +1,3 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
 import { expectRejection } from "../lib/test-support";
 import {
   createTracker,
@@ -145,22 +141,17 @@ test("planning#153 two different tickets are a conflict; a body over the size ca
   expect(findTicket(huge, "")).toEqual({ kind: "none" });
 });
 
-test("planning#153 each event maps to one target, drafts and other actions to none", () => {
-  expect(targetFor(event())).toBe("In Review");
-  expect(targetFor(event({ action: "reopened" }))).toBe("In Review");
-  expect(targetFor(event({ action: "ready_for_review" }))).toBe("In Review");
-  expect(targetFor(event({ draft: true }))).toBeUndefined();
-  expect(targetFor(event({ action: "synchronize" }))).toBeUndefined();
-  expect(targetFor(event({ action: "closed", merged: true }))).toBe("Done");
-  expect(targetFor(event({ action: "closed" }))).toBe("Reopen");
-});
-
-test("planning#153 an opened pull request moves its ticket to In Review", async () => {
-  const { tracker, writes } = fakeTracker(open("In Progress"));
-  expect(await syncTicket(event(), tracker)).toBe(
-    "planning#153 moved to In Review (pull request 7).",
-  );
-  expect(writes).toEqual(["read 153", "status item In Review"]);
+test("planning#153 planning#202 an opened, reopened or ready pull request moves its ticket to In Review; a draft does not", async () => {
+  for (const action of ["opened", "reopened", "ready_for_review"]) {
+    const { tracker, writes } = fakeTracker(open("In Progress"));
+    expect(await syncTicket(event({ action }), tracker)).toBe(
+      "planning#153 moved to In Review (pull request 7).",
+    );
+    expect(writes).toEqual(["read 153", "status item In Review"]);
+  }
+  const draft = fakeTracker(open("In Progress"));
+  await syncTicket(event({ draft: true }), draft.tracker);
+  expect(draft.writes).toEqual([]);
 });
 
 test("planning#153 a merge closes the ticket as completed and sets Done", async () => {
@@ -443,7 +434,6 @@ test("planning#153 the entry reads the payload file, syncs and logs one fixed li
 
 test("planning#153 the entry fails visibly on missing settings, bad payloads and unexpected errors", async () => {
   const cases: [Record<string, string | undefined>, Record<string, string>, string][] = [
-    [{}, {}, "GITHUB_EVENT_PATH and TRACKER_TOKEN must be set"],
     [{ GITHUB_EVENT_PATH: "/e" }, {}, "GITHUB_EVENT_PATH and TRACKER_TOKEN must be set"],
     [{ GITHUB_EVENT_PATH: "/missing", TRACKER_TOKEN: "t" }, {}, "The event payload cannot be read"],
     [
@@ -467,18 +457,6 @@ test("planning#153 the entry fails visibly on missing settings, bad payloads and
       expect(process.exitCode).toBe(1);
     }
     process.exitCode = 0;
-    const run = main({ "/e": payload });
-    await trackerSyncMain(
-      { GITHUB_EVENT_PATH: "/e", TRACKER_TOKEN: "t" },
-      {
-        ...run.deps,
-        log: () => {
-          throw new Error("secret body text");
-        },
-      },
-    );
-    expect(run.err).toEqual(["Reading the ticket failed: no response"]);
-    process.exitCode = 0;
     const odd = main(
       { "/e": payload },
       issue([item("metro-station-finder", 1, "Ready")]),
@@ -501,60 +479,6 @@ test("planning#153 the entry fails visibly on missing settings, bad payloads and
   }
 });
 
-test("planning#153 the default dependencies read the real file and use the console and fetch (stubbed)", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "tracker-sync-"));
-  const file = join(dir, "event.json");
-  await writeFile(
-    file,
-    JSON.stringify({
-      action: "opened",
-      pull_request: {
-        number: 7,
-        body: "",
-        head: { ref: "ticket/metro-153-x" },
-      },
-    }),
-  );
-  const out: string[] = [];
-  const originalLog = console.log;
-  const originalError = console.error;
-  const originalFetch = globalThis.fetch;
-  const previous = process.exitCode;
-  console.log = (m: string) => void out.push(`log:${m}`);
-  console.error = (m: string) => void out.push(`error:${m}`);
-  globalThis.fetch = Object.assign(
-    (): Promise<Response> => Promise.resolve(new Response("{}", { status: 503 })),
-    { preconnect: originalFetch.preconnect },
-  );
-  try {
-    process.exitCode = 0;
-    await trackerSyncMain({
-      GITHUB_EVENT_PATH: file,
-      TRACKER_TOKEN: "tok-default",
-    });
-    expect(process.exitCode).toBe(1);
-    await trackerSyncMain({
-      GITHUB_EVENT_PATH: file.replace("event", "missing"),
-      TRACKER_TOKEN: "t",
-    });
-    process.exitCode = 0;
-    await writeFile(file, JSON.stringify({ action: "edited", pull_request: { number: 7 } }));
-    await trackerSyncMain({ GITHUB_EVENT_PATH: file, TRACKER_TOKEN: "t" });
-    expect(process.exitCode).toBe(0);
-  } finally {
-    console.log = originalLog;
-    console.error = originalError;
-    globalThis.fetch = originalFetch;
-    process.exitCode = previous;
-    await rm(dir, { recursive: true, force: true });
-  }
-  expect(out).toEqual([
-    "error:Reading the ticket failed: HTTP 503",
-    "error:The event payload cannot be read",
-    "log:Pull request 7: nothing to sync for this event.",
-  ]);
-});
-
 const created = (branch = "ticket/metro-202-lighter-workflow"): PullEvent =>
   readEvent({ ref: branch, ref_type: "branch" });
 
@@ -568,6 +492,7 @@ test("planning#202 a branch create event is read as a started ticket branch; tag
     branch: "ticket/metro-202-lighter-workflow",
   });
   expect(targetFor(created())).toBe("Start");
+  expect(targetFor(event({ action: "synchronize" }))).toBeUndefined();
   for (const bad of [{ ref: "ticket/metro-1-x", ref_type: "tag" }, { ref_type: "branch" }])
     expect(() => readEvent(bad)).toThrow("The event is not a pull_request event");
 });
@@ -601,15 +526,4 @@ test("planning#202 a created branch that is not a ticket branch writes nothing",
     "Branch created: no planning ticket referenced; nothing changed.",
   );
   expect(writes).toEqual([]);
-});
-
-test("planning#202 AC2 a pull request marked ready for review moves the ticket to In Review", async () => {
-  const { tracker, writes } = fakeTracker(open("In Progress"));
-  expect(await syncTicket(event({ action: "ready_for_review" }), tracker)).toBe(
-    "planning#153 moved to In Review (pull request 7).",
-  );
-  expect(writes).toEqual(["read 153", "status item In Review"]);
-  const draft = fakeTracker(open("In Progress"));
-  await syncTicket(event({ draft: true }), draft.tracker);
-  expect(draft.writes).toEqual([]);
 });

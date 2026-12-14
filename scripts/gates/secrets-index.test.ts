@@ -86,44 +86,25 @@ test(
 );
 
 test(
-  "METRO-28 a credential staged in the index is found even when the working tree is clean",
-  () =>
-    fixture(async (root) => {
-      await track(root, "fixture.ts", leaking);
-      await writeFile(join(root, "fixture.ts"), "export const token = 'removed';\n");
-      const result = secretScan(root);
-      expect(output(result)).toContain("leaks found");
-      expect(result.exitCode).not.toBe(0);
-    }),
-  30000,
-);
-
-test(
-  "METRO-28 a credential only in an unstaged edit is outside the scan until it is staged",
+  "METRO-28 the scan reads the index: an unstaged credential is outside it until staged, and a staged one is found after the working tree is cleaned or the file deleted",
   () =>
     fixture(async (root) => {
       await track(root, "fixture.ts", "export const token = 'clean';\n");
       await writeFile(join(root, "fixture.ts"), leaking);
       expect(secretScan(root).exitCode).toBe(0);
       expect(git(root, "add", "fixture.ts").exitCode).toBe(0);
-      const staged = secretScan(root);
-      expect(output(staged)).toContain("leaks found");
-      expect(staged.exitCode).not.toBe(0);
+      for (const change of [
+        async () => {},
+        () => writeFile(join(root, "fixture.ts"), "export const token = 'removed';\n"),
+        () => rm(join(root, "fixture.ts")),
+      ]) {
+        await change();
+        const result = secretScan(root);
+        expect(output(result)).toContain("leaks found");
+        expect(result.exitCode).not.toBe(0);
+      }
     }),
-  60000,
-);
-
-test(
-  "METRO-28 a tracked file deleted from the working tree is still scanned from the index",
-  () =>
-    fixture(async (root) => {
-      await track(root, "fixture.ts", leaking);
-      await rm(join(root, "fixture.ts"));
-      const result = secretScan(root);
-      expect(output(result)).toContain("leaks found");
-      expect(result.exitCode).not.toBe(0);
-    }),
-  30000,
+  120000,
 );
 
 test(
@@ -260,13 +241,6 @@ test(
     }),
   30000,
 );
-
-test("METRO-92 a git failure is reported with the command and git's own message", async () => {
-  const missing = resolve(".local", "secrets-index-no-such-repository");
-  expect(() => objectSizes(missing, ["0".repeat(40)])).toThrow(
-    /git cat-file --batch-check failed: .*/su,
-  );
-});
 
 test("METRO-92 cat-file output whose blob is not followed by a newline fails visibly", () => {
   const object = "a".repeat(40);

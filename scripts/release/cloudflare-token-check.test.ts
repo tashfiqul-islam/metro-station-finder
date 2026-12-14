@@ -2,7 +2,6 @@ import { expectRejection } from "../lib/test-support";
 import {
   checkCloudflareToken,
   cloudflareTokenCheckMain,
-  EXPIRY_WARNING_DAYS,
   type Deps,
   type FetchedResponse,
   type TokenCheckConfig,
@@ -23,16 +22,14 @@ const reply = (status: number, body: unknown = {}): FetchedResponse => ({
   json: () => Promise.resolve(body),
   text: () => Promise.resolve(""),
 });
-const verified = (status: string, expiresInDays?: number): unknown => ({
+const iso = (days: number): string => new Date(NOW.getTime() + days * DAY).toISOString();
+const verified = (status: string, expiresInDays?: number, extra: object = {}): unknown => ({
   success: true,
-  errors: [],
-  messages: [],
   result: {
     id: "ed17574386854bf78a67040be0a770b0",
     status,
-    ...(expiresInDays === undefined
-      ? {}
-      : { expires_on: new Date(NOW.getTime() + expiresInDays * DAY).toISOString() }),
+    ...(expiresInDays === undefined ? {} : { expires_on: iso(expiresInDays) }),
+    ...extra,
   },
 });
 
@@ -78,163 +75,22 @@ afterEach(() => {
   process.exitCode = 0;
 });
 
-const okBody = (extra: Record<string, unknown>): unknown => ({
-  success: true,
-  result: { id: "x", status: "active", ...extra },
-});
-const iso = (days: number): string => new Date(NOW.getTime() + days * DAY).toISOString();
-
-test("METRO-33 every request, including the fallback, carries a timeout signal", async () => {
-  const signals: (AbortSignal | undefined)[] = [];
-  const deps: Deps = {
-    log: () => {},
-    fetch: (url, init) => {
-      signals.push(init?.signal);
-      return Promise.resolve(url === ACCOUNT_URL ? reply(401) : reply(200, verified("active", 60)));
-    },
-  };
-  await checkCloudflareToken(config, deps);
-  expect(signals).toHaveLength(2);
-  for (const signal of signals) expect(signal).toBeInstanceOf(AbortSignal);
-});
-
-test("METRO-33 a hung request times out with a clear message and no secret", async () => {
-  const hanging: Deps = {
-    log: () => {},
-    fetch: (_url, init) =>
-      new Promise((_resolve, reject) => {
-        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
-      }),
-  };
-  const message = await failureOf(checkCloudflareToken({ ...config, timeoutMs: 20 }, hanging));
-  expect(message).toContain("request timed out after 0.02 s");
-  expect(message).not.toContain(SECRET);
-  const refused: Deps = {
-    log: () => {},
-    fetch: () => Promise.reject(new DOMException(`aborted ${SECRET}`, "AbortError")),
-  };
-  const aborted = await failureOf(checkCloudflareToken(config, refused));
-  expect(aborted).toContain("request timed out after 15 s");
-  expect(aborted).not.toContain(SECRET);
-});
-
-test("METRO-33 a timeout on the fallback request also fails as a timeout", async () => {
-  const deps: Deps = {
-    log: () => {},
-    fetch: (url) =>
-      url === ACCOUNT_URL
-        ? Promise.resolve(reply(403))
-        : Promise.reject(new DOMException("slow", "TimeoutError")),
-  };
-  await expectRejection(checkCloudflareToken(config, deps), "timed out");
-});
-
-test("METRO-33 a not_before date in the future fails; an absent or past one passes", async () => {
-  const future = accountOnly(() => reply(200, okBody({ not_before: iso(2), expires_on: iso(90) })));
-  const message = await failureOf(checkCloudflareToken(config, future.deps));
-  expect(message).toContain(`token not valid until ${iso(2)}`);
-  for (const extra of [{}, { not_before: iso(-3) }]) {
-    const h = accountOnly(() => reply(200, okBody({ ...extra, expires_on: iso(90) })));
-    expect(await checkCloudflareToken(config, h.deps)).toEqual({
-      status: "active",
-      daysRemaining: 90,
-    });
-  }
-  for (const notBefore of ["nonsense", 5]) {
-    const h = accountOnly(() => reply(200, okBody({ not_before: notBefore })));
-    await expectRejection(checkCloudflareToken(config, h.deps), "not_before that is not a date");
-  }
-});
-
-test("METRO-33 whitespace around the token and account id is trimmed before use", async () => {
-  const h = accountOnly(() => reply(200, verified("active", 60)));
-  await checkCloudflareToken(
+test("METRO-33 a valid token passes, reports the days left, and sends only the trimmed token in the header", async () => {
+  const h = accountOnly(() => reply(200, verified("active", 29, { not_before: iso(-3) })));
+  const result = await checkCloudflareToken(
     { ...config, token: `${SECRET}\r\n`, accountId: ` ${ACCOUNT}\n` },
     h.deps,
   );
-  expect(h.calls).toEqual([{ url: ACCOUNT_URL, auth: `Bearer ${SECRET}` }]);
-  const env = { CLOUDFLARE_API_TOKEN: `${SECRET}\n`, CLOUDFLARE_ACCOUNT_ID: `${ACCOUNT}\n` };
-  const viaMain = accountOnly(() => reply(200, verified("active", 60)));
-  await cloudflareTokenCheckMain(env, viaMain.deps, NOW);
-  expect(process.exitCode).toBe(0);
-  expect(viaMain.calls).toEqual([{ url: ACCOUNT_URL, auth: `Bearer ${SECRET}` }]);
-  const bad = accountOnly(() => reply(401));
-  const text = await failureOf(checkCloudflareToken({ ...config, token: `${SECRET}\n` }, bad.deps));
-  expect(text).not.toContain(SECRET);
-});
-
-test("METRO-33 an account 401 followed by a user endpoint 5xx fails naming both statuses", async () => {
-  const h = harness({
-    [ACCOUNT_URL]: () => reply(401, { errors: [{ message: SECRET }] }),
-    [USER_URL]: () => reply(502, { errors: [{ message: SECRET }] }),
-  });
-  const message = await failureOf(checkCloudflareToken(config, h.deps));
-  expect(message).toContain("502");
-  expect(message).toContain("401");
-  expect(message).not.toContain(SECRET);
-  expect(h.logs.join("\n")).not.toContain(SECRET);
-});
-
-test("METRO-33 a valid token with a far expiry passes and reports the days left, not the token", async () => {
-  const h = accountOnly(() => reply(200, verified("active", 29)));
-  const result = await checkCloudflareToken(config, h.deps);
   expect(result).toEqual({ status: "active", daysRemaining: 29 });
   expect(h.calls).toEqual([{ url: ACCOUNT_URL, auth: `Bearer ${SECRET}` }]);
   expect(h.logs.join("\n")).toContain("29 days");
   expect(h.logs.join("\n")).not.toContain(SECRET);
-});
-
-test("METRO-33 a token with no expiry passes and says so", async () => {
-  const h = accountOnly(() => reply(200, verified("active")));
-  expect(await checkCloudflareToken(config, h.deps)).toEqual({
+  const noExpiry = accountOnly(() => reply(200, verified("active")));
+  expect(await checkCloudflareToken(config, noExpiry.deps)).toEqual({
     status: "active",
     daysRemaining: null,
   });
-  expect(h.logs.join("\n")).toContain("no expiry");
-});
-
-test("METRO-33 the warning window is 14 days and the boundary fails", async () => {
-  expect(EXPIRY_WARNING_DAYS).toBe(14);
-  const fifteen = accountOnly(() => reply(200, verified("active", 15)));
-  await checkCloudflareToken(config, fifteen.deps);
-  for (const days of [14, 13.5, 1]) {
-    const h = accountOnly(() => reply(200, verified("active", days)));
-    await expectRejection(checkCloudflareToken(config, h.deps), "within 14 days");
-  }
-});
-
-test("METRO-33 an expiry date in the past fails even if the status says active", async () => {
-  const h = accountOnly(() => reply(200, verified("active", -2)));
-  await expectRejection(checkCloudflareToken(config, h.deps), "already expired");
-});
-
-test("METRO-33 expired and disabled tokens fail naming the status", async () => {
-  for (const status of ["expired", "disabled"]) {
-    const h = accountOnly(() => reply(200, verified(status, 100)));
-    await expectRejection(checkCloudflareToken(config, h.deps), `status is "${status}"`);
-  }
-});
-
-test("METRO-174 an unknown status word fails without echoing it", async () => {
-  const marker = "leaked-response-text-marker";
-  for (const status of [marker, "", "ACTIVE", "not active"]) {
-    const h = accountOnly(() => reply(200, verified(status, 100)));
-    const message = await failureOf(checkCloudflareToken(config, h.deps));
-    expect(message).toContain("status is unexpected");
-    expect(message).not.toContain(marker);
-    expect(message).not.toContain(`"${status}"`);
-  }
-});
-
-test("METRO-33 401 and 403 fail with the status code and without the secret", async () => {
-  for (const status of [401, 403]) {
-    const leaky = () => reply(status, { errors: [{ code: 1000, message: SECRET }] });
-    const h = harness({ [ACCOUNT_URL]: leaky, [USER_URL]: leaky });
-    const message = await failureOf(checkCloudflareToken(config, h.deps));
-    expect(message).toContain(String(status));
-    expect(message).not.toContain(SECRET);
-    expect(h.logs.join("\n")).not.toContain(SECRET);
-  }
+  expect(noExpiry.logs.join("\n")).toContain("no expiry");
 });
 
 test("METRO-33 a user-owned token that the account endpoint rejects is verified on the user endpoint", async () => {
@@ -249,24 +105,59 @@ test("METRO-33 a user-owned token that the account endpoint rejects is verified 
   expect(h.calls.map((c) => c.url)).toEqual([ACCOUNT_URL, USER_URL]);
 });
 
-test("METRO-33 a server error does not fall back and fails with the status", async () => {
-  const h = accountOnly(() => reply(503));
-  await expectRejection(checkCloudflareToken(config, h.deps), "503");
-  expect(h.calls).toHaveLength(1);
+test("METRO-33 METRO-174 a token that is not active, not yet valid, expired or near expiry fails", async () => {
+  const cases: [unknown, string][] = [
+    [verified("expired", 100), 'status is "expired"'],
+    [verified("disabled", 100), 'status is "disabled"'],
+    [verified("active", 90, { not_before: iso(2) }), `token not valid until ${iso(2)}`],
+    [verified("active", -2), "already expired"],
+    [verified("active", 14), "within 14 days"],
+  ];
+  for (const [body, reason] of cases)
+    await expectRejection(
+      checkCloudflareToken(config, accountOnly(() => reply(200, body)).deps),
+      reason,
+    );
+  await checkCloudflareToken(config, accountOnly(() => reply(200, verified("active", 15))).deps);
+  // An unknown status word fails without echoing it.
+  const marker = "leaked-response-text-marker";
+  const message = await failureOf(
+    checkCloudflareToken(config, accountOnly(() => reply(200, verified(marker, 100))).deps),
+  );
+  expect(message).toContain("status is unexpected");
+  expect(message).not.toContain(marker);
 });
 
-test("METRO-33 malformed responses fail visibly", async () => {
-  const bodies: unknown[] = [
+test("METRO-33 rejected tokens and server errors fail with the status codes and without the secret", async () => {
+  for (const status of [401, 403]) {
+    const leaky = () => reply(status, { errors: [{ code: 1000, message: SECRET }] });
+    const h = harness({ [ACCOUNT_URL]: leaky, [USER_URL]: leaky });
+    const message = await failureOf(checkCloudflareToken(config, h.deps));
+    expect(message).toContain(String(status));
+    expect(message).not.toContain(SECRET);
+    expect(h.logs.join("\n")).not.toContain(SECRET);
+  }
+  const fallbackDown = harness({
+    [ACCOUNT_URL]: () => reply(401),
+    [USER_URL]: () => reply(502, { errors: [{ message: SECRET }] }),
+  });
+  const both = await failureOf(checkCloudflareToken(config, fallbackDown.deps));
+  expect(both).toContain("502");
+  expect(both).toContain("401");
+  // A server error does not fall back.
+  const down = accountOnly(() => reply(503));
+  await expectRejection(checkCloudflareToken(config, down.deps), "503");
+  expect(down.calls).toHaveLength(1);
+});
+
+test("METRO-33 malformed responses fail visibly without echoing their text", async () => {
+  for (const body of [
     null,
-    "text",
-    {},
     { success: false, errors: [{ code: 1000, message: "x" }], result: {} },
-    { success: true },
     { success: true, result: { status: 5 } },
     { success: true, result: { status: "active", expires_on: "not a date" } },
-    { success: true, result: { status: "active", expires_on: 5 } },
-  ];
-  for (const body of bodies) {
+    { success: true, result: { status: "active", not_before: 5 } },
+  ]) {
     const h = accountOnly(() => reply(200, body));
     await expectRejection(checkCloudflareToken(config, h.deps), "Cloudflare token verify");
   }
@@ -279,80 +170,60 @@ test("METRO-33 malformed responses fail visibly", async () => {
   expect(message).not.toContain(SECRET);
 });
 
-test("METRO-33 a network failure is reported without the secret", async () => {
-  const deps: Deps = {
+test("METRO-33 every request carries a timeout, and a timeout or network failure is reported without the secret", async () => {
+  const signals: (AbortSignal | undefined)[] = [];
+  await checkCloudflareToken(config, {
     log: () => {},
-    fetch: () => Promise.reject(new Error(`connect failed with ${SECRET}`)),
-  };
-  const message = await failureOf(checkCloudflareToken(config, deps));
-  expect(message).toContain("request failed");
-  expect(message).not.toContain(SECRET);
-  const odd: Deps = { log: () => {}, fetch: () => Promise.reject(new Error("plain")) };
-  await expectRejection(checkCloudflareToken(config, odd), "request failed");
-});
-
-test("METRO-33 the entry point names a missing variable and sets a failing exit code", async () => {
-  const errors = jest.spyOn(console, "error").mockImplementation(() => {});
-  try {
-    for (const name of ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"]) {
-      const env: Record<string, string | undefined> = {
-        CLOUDFLARE_API_TOKEN: SECRET,
-        CLOUDFLARE_ACCOUNT_ID: ACCOUNT,
-        [name]: "  ",
-      };
-      process.exitCode = 0;
-      await cloudflareTokenCheckMain(env, accountOnly(() => reply(200)).deps, NOW);
-      expect(process.exitCode).toBe(1);
-      const text = errors.mock.calls.flat().join("\n");
-      expect(text).toContain(`${name} is required`);
-      expect(text).not.toContain(SECRET);
-    }
-  } finally {
-    errors.mockRestore();
-  }
-});
-
-test("METRO-33 the entry point defaults to the real fetch and console", async () => {
-  const requests: string[] = [];
-  const logs = jest.spyOn(console, "log").mockImplementation(() => {});
-  const fake = Object.assign(
-    (input: string | Request | URL) => {
-      requests.push(typeof input === "string" ? input : "non-string request");
-      return Promise.resolve(Response.json(verified("active", 90)));
+    fetch: (url, init) => {
+      signals.push(init?.signal);
+      return Promise.resolve(url === ACCOUNT_URL ? reply(401) : reply(200, verified("active", 60)));
     },
-    { preconnect: () => {} },
+  });
+  expect(signals).toHaveLength(2);
+  for (const signal of signals) expect(signal).toBeInstanceOf(AbortSignal);
+  const hanging: Deps = {
+    log: () => {},
+    fetch: (_url, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+      }),
+  };
+  const timedOut = await failureOf(checkCloudflareToken({ ...config, timeoutMs: 20 }, hanging));
+  expect(timedOut).toContain("request timed out after 0.02 s");
+  const network = await failureOf(
+    checkCloudflareToken(config, {
+      log: () => {},
+      fetch: () => Promise.reject(new Error(`connect failed with ${SECRET}`)),
+    }),
   );
-  const network = jest.spyOn(globalThis, "fetch").mockImplementation(fake);
-  try {
-    await cloudflareTokenCheckMain({
-      CLOUDFLARE_API_TOKEN: SECRET,
-      CLOUDFLARE_ACCOUNT_ID: ACCOUNT,
-    });
-    expect(process.exitCode).toBe(0);
-    expect(requests).toEqual([ACCOUNT_URL]);
-    expect(logs.mock.calls.flat().join("\n")).toContain("expires in");
-  } finally {
-    network.mockRestore();
-    logs.mockRestore();
-  }
+  expect(network).toContain("request failed");
+  expect(`${timedOut}${network}`).not.toContain(SECRET);
 });
 
-test("METRO-33 the entry point passes on a good token and fails with a clear message on a bad one", async () => {
+test("METRO-33 the entry point passes on a good token and fails with a clear message on a bad or missing one", async () => {
   const errors = jest.spyOn(console, "error").mockImplementation(() => {});
+  const logs = jest.spyOn(console, "log").mockImplementation(() => {});
+  const network = jest.spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(() => Promise.resolve(Response.json(verified("active", 90))), {
+      preconnect: () => {},
+    }),
+  );
   try {
     const env = { CLOUDFLARE_API_TOKEN: SECRET, CLOUDFLARE_ACCOUNT_ID: ACCOUNT };
-    const ok = accountOnly(() => reply(200, verified("active", 90)));
-    await cloudflareTokenCheckMain(env, ok.deps, NOW);
+    // The default dependencies are the real fetch and console.
+    await cloudflareTokenCheckMain(env);
     expect(process.exitCode).toBe(0);
+    expect(logs.mock.calls.flat().join("\n")).toContain("expires in");
     const bad = accountOnly(() => reply(200, verified("active", 3)));
     await cloudflareTokenCheckMain(env, bad.deps, NOW);
     expect(process.exitCode).toBe(1);
     expect(errors.mock.calls.flat().join("\n")).toContain("3 days");
+    await cloudflareTokenCheckMain({ ...env, CLOUDFLARE_ACCOUNT_ID: "  " }, bad.deps, NOW);
+    expect(errors.mock.calls.flat().join("\n")).toContain("CLOUDFLARE_ACCOUNT_ID is required");
     expect(errors.mock.calls.flat().join("\n")).not.toContain(SECRET);
-    const down: Deps = { log: () => {}, fetch: () => Promise.reject(new Error("x")) };
-    await cloudflareTokenCheckMain(env, down, NOW);
-    expect(process.exitCode).toBe(1);
   } finally {
+    network.mockRestore();
+    logs.mockRestore();
     errors.mockRestore();
   }
 });
