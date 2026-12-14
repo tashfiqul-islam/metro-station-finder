@@ -390,9 +390,7 @@ test("planning#205 a named allowlist entry exempts one job and nothing else", ()
     }),
   ).toEqual([]);
   expect(
-    checkoutCredentialViolations([parsed], readAction, {
-      "fixture.yml/other": "pushes",
-    }),
+    checkoutCredentialViolations([parsed], readAction, { "fixture.yml/other": "pushes" }),
   ).toHaveLength(1);
   expect(CHECKOUT_CREDENTIAL_ALLOWLIST).toEqual({});
 });
@@ -482,20 +480,14 @@ test("planning#211 checks: write anywhere else fails the policy", () => {
   ).toEqual(["reviewer-record.yml: the workflow level grants checks: write"]);
   expect(
     reviewerMutated((workflow) => {
-      workflow.jobs["evaluate"] = {
-        ...workflow.jobs["evaluate"],
-        permissions: "write-all",
-      };
+      workflow.jobs["evaluate"] = { ...workflow.jobs["evaluate"], permissions: "write-all" };
     }),
   ).toHaveLength(1);
   const other = structuredClone(real);
   const quality = other.find((workflow) => workflow.file === "quality.yml");
   const first = Object.keys(quality?.jobs ?? {})[0] ?? "";
   if (quality === undefined) throw new Error("No quality.yml");
-  quality.jobs[first] = {
-    ...quality.jobs[first],
-    permissions: { checks: "write" },
-  };
+  quality.jobs[first] = { ...quality.jobs[first], permissions: { checks: "write" } };
   expect(checksWriteViolations(other).map((line) => line.split(":")[0])).toEqual([
     `quality.yml/${first}`,
   ]);
@@ -511,10 +503,7 @@ test("planning#211 checks: write anywhere else fails the policy", () => {
 test("planning#211 a uses step, a checkout, a non-gh step or a reusable workflow in start or finish fails the policy", () => {
   for (const id of ["start", "finish"]) {
     for (const step of [
-      {
-        name: "Action",
-        uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-      },
+      { name: "Action", uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1" },
       { name: "Script", run: "echo hello" },
       { name: "Both", uses: "someone/else@v1", run: "gh api x" },
     ]) {
@@ -685,10 +674,7 @@ test("planning#214 a secret in an unlisted step, run, if, job or workflow env, o
   expect(
     secretMutated("quality.yml", (workflow) => {
       const step = pick(stepList(workflow, "preview"), "Build the preview environment");
-      step["env"] = {
-        ...(isRecord(step["env"]) ? step["env"] : {}),
-        TOKEN: token,
-      };
+      step["env"] = { ...(isRecord(step["env"]) ? step["env"] : {}), TOKEN: token };
     }),
   ).toEqual([
     "quality.yml/preview/Build the preview environment: may not read CLOUDFLARE_API_TOKEN",
@@ -769,10 +755,7 @@ test("planning#214 the scan fails closed: case, whole-context reads and string l
     secretMutated(
       "quality.yml",
       (workflow) =>
-        (build(workflow)["env"] = {
-          SHA: "${{ github.sha }}",
-          REF: "${{ github.event.ref }}",
-        }),
+        (build(workflow)["env"] = { SHA: "${{ github.sha }}", REF: "${{ github.event.ref }}" }),
     ),
   ).toEqual([]);
 });
@@ -795,9 +778,7 @@ test("planning#214 a listed step that stops reading one of its names is stale", 
 /** Two local actions that call each other; the second reads `github.token` in a step and secrets in an input default. */
 function cyclicAction(path: string): unknown {
   if (path === "./a")
-    return {
-      runs: { using: "composite", steps: [{ name: "Call b", uses: "./b" }] },
-    };
+    return { runs: { using: "composite", steps: [{ name: "Call b", uses: "./b" }] } };
   return {
     inputs: { token: { default: "${{ secrets.X }}" } },
     runs: {
@@ -876,11 +857,7 @@ test("planning#214 workflow permissions are {} and only listed jobs hold a write
   expect(
     permissionMutated("codeql.yml", (workflow) => {
       const job = workflow.jobs["analyze"] ?? {};
-      job["permissions"] = {
-        contents: "read",
-        "security-events": "write",
-        actions: "write",
-      };
+      job["permissions"] = { contents: "read", "security-events": "write", actions: "write" };
     }),
   ).toEqual(["codeql.yml/analyze: actions: write is not allowed"]);
   expect(

@@ -17,12 +17,7 @@ function parsedJob(id: string) {
   const job = record(jobs[id], `jobs.${id}`);
   const steps = job["steps"];
   if (!Array.isArray(steps)) throw new Error("steps is not a list");
-  return {
-    doc,
-    jobs,
-    job,
-    steps: (steps as unknown[]).map((s, i) => record(s, `step ${i}`)),
-  };
+  return { doc, jobs, job, steps: (steps as unknown[]).map((s, i) => record(s, `step ${i}`)) };
 }
 
 /** The evaluate job: the one that checks out code and runs third-party actions. */
@@ -146,19 +141,11 @@ test("planning#217 start lists, completes each in-progress run, then creates the
     calls: ["list", "patch 11", "patch 22", "post"],
     written: "id=33\n",
   });
-  expect(runStart("none")).toEqual({
-    exitCode: 0,
-    calls: ["list", "post"],
-    written: "id=33\n",
-  });
+  expect(runStart("none")).toEqual({ exitCode: 0, calls: ["list", "post"], written: "id=33\n" });
 });
 
 test("planning#217 start fails before it changes anything when the listing fails", () => {
-  expect(runStart("fails")).toEqual({
-    exitCode: 1,
-    calls: ["list"],
-    written: "",
-  });
+  expect(runStart("fails")).toEqual({ exitCode: 1, calls: ["list"], written: "" });
 });
 
 test("planning#211 evaluate outputs the decision and the summary from the evaluator step", () => {

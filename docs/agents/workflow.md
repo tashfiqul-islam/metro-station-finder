@@ -14,7 +14,7 @@ Read when: preparing or implementing a ticket, opening or reviewing a PR, commit
 - Backlog captures scope. Ready records readiness. Explicit authorization starts work. In Progress is implementation. In Review carries the PR and evidence. Done needs fresh acceptance evidence, resolved review, green CI and an authorized, verified merge; the merge target is `main` unless the integration rule below applies. Cancelled gives a reason and a replacement.
 - One fresh-session outcome per ticket and PR, in an isolated worktree. Keep explicit exclusions; no unrelated cleanup. Record base, head, commands, results, unrun checks, dispositions and gaps.
 - Owner rule: ticket PRs target `feature/metro-rebuild`. Merge only under explicit ticket authorization. For authorized rebuild tickets, Done follows a verified merge there. Flag a premature automatic Done. The default base stays until v1.0.0 is ready. It changes only at [runbook](../runbooks/cutover-runbook.md) step 6.4, with CONTRIBUTING.md and tracker.md. Done is not released: a release needs a tag, its SHA and deployment smoke evidence.
-- Never merge the base into an open PR speculatively. Update only when GitHub reports it behind and you are about to merge, preferably with server-side "Update branch".
+- Never merge the base into an open PR speculatively. Update only when GitHub reports it behind and you are about to merge, ideally with "Update branch".
 - The PR body is the record. Write a `docs/evidence/` file only for investigations, measurements or decisions that later docs cite.
 
 ### Independent review
@@ -22,7 +22,7 @@ Read when: preparing or implementing a ticket, opening or reviewing a PR, commit
 - Review tier comes from changed paths, never labels or body. A: markdown under `docs/` or at the root; `Reviewer` says `none (docs only)`. B: A paths, `e2e/`, `apps/web/test-support/`, `apps/` or `packages/` `*.test.ts(x)`, and `bun.lock` with `package.json` changing only versions, to plain semver. CLAUDE.md, AGENTS.md or any other path makes the PR C. B and C get an independent review; all need green `Quality gates`. The owner's merge is the owner review.
 - The reviewer works in a fresh, different session with read-only tools and follows the [checklist](review-checklist.md), which sets its inputs.
 - Reports are leads. Verify each finding, then record one disposition: fixed (commit), disproved (evidence), accepted (reason, who) or deferred (ticket). Fix or disprove Critical findings. Important ones may be accepted or deferred with a reason. Merge only with dispositions recorded and hosted checks green. After each merge, read the integration push run of `Quality gates`: a PR with no web path runs Chromium only.
-- `Reviewer` names the agent or person and links a comment or review on this PR holding `Reviewed-head: <40-char SHA>` and, for C, a `Dispositions` section with real content; for B, a `Verdict: approve` line. The coordinator posts it with `bun run review:post`; never hand-edit the section. Until the record exists, open the PR with a `## Reviewer pending` section: the check ends as action required, blocking the merge. A placeholder, stale head, malformed record or second Reviewer section fails. A fork PR cannot create the check (read-only token), so the owner reviews it by hand.
+- `Reviewer` names the agent or person and links a comment or review on this PR holding `Reviewed-head: <40-char SHA>` and, for C, a `Dispositions` section with real content; for B, a `Verdict: approve` line. The coordinator posts it with `bun run review:post`; never hand-edit the section. Edit a PR body only with `bun run pr:body <pr> <file>`, which keeps the record. Until the record exists, open the PR with a `## Reviewer pending` section: the check ends as action required, blocking the merge. A placeholder, stale head, malformed record or second Reviewer section fails. A fork PR cannot create the check (read-only token), so the owner reviews it by hand.
 
 ### Attribution
 
@@ -39,7 +39,7 @@ Read when: preparing or implementing a ticket, opening or reviewing a PR, commit
 
 ## Enforced by
 
-- `scripts/ci/reviewer-record.ts`: picks the tier, marks `Reviewer record` action required until a record exists and fails an invalid one. If the check is stuck in progress, read the `Finish the Reviewer record` job.
+- `scripts/ci/reviewer-record.ts`: picks the tier, marks `Reviewer record` action required until a record exists and fails an invalid one.
 - `scripts/ci/commit-message.ts`: rejects non-Conventional subjects and an AI-agent `Signed-off-by`. Extend its identity list only with a test.
 - `scripts/gates/base-branch.ts` (`branches:check`): fails when CONTRIBUTING.md, this file and tracker.md name different bases.
 - `validateTag` (`scripts/release/cutover-preflight.ts`): fails a tag that breaks the grammar.
