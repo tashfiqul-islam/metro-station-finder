@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { isRecord } from "../scripts/lib/guards";
-import { emulateMedia, expect, mediaMatches, test } from "./fixtures";
+import { animationsSettled, emulateMedia, expect, mediaMatches, test } from "./fixtures";
 import { installMapsStub, placeSearch } from "./maps-stub";
 import type { MapRecord, MapsStub, StubOptions } from "./maps-stub";
 
@@ -132,14 +132,19 @@ test("planning#197 AC2 the first focus of the search field loads one script and 
   expect((await stub.calls()).maps).toHaveLength(1);
 });
 
-test("planning#197 AC2 dragging the schematic on Nearby loads the base map", async ({ page }) => {
-  const stub = await open(page);
+/** Drags the schematic by 30 px, as a user does: a press, a move, a release. */
+async function dragMap(page: Page): Promise<void> {
   const box = await mapSvg(page).boundingBox();
   if (box === null) throw new Error("the map has no box");
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2 + 30, box.y + box.height / 2);
+  await page.mouse.move(box.x + box.width / 2 + 30, box.y + box.height / 3);
   await page.mouse.up();
+}
+
+test("planning#197 AC2 dragging the schematic on Nearby loads the base map", async ({ page }) => {
+  const stub = await open(page);
+  await dragMap(page);
   await expectOverlay(page);
   expect((await stub.calls()).scriptUrls).toHaveLength(1);
 });
@@ -268,13 +273,105 @@ test("planning#197 AC7 offline, nothing loads until an interaction, and going on
 }) => {
   const stub = await open(page);
   await context.setOffline(true);
+  // Offline, an interaction asks nothing (no adapter chunk, no script).
+  await dragMap(page);
   await expectSchematic(page);
   await context.setOffline(false);
-  // A round trip through the page: any load the online event started would have asked for the script by now.
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+  // Waited for, not timed: the page's network goes idle, so a load the online event had started would be recorded.
+  await page.waitForLoadState("networkidle");
   expect((await stub.calls()).scriptUrls).toEqual([]);
+  expect(stub.blocked).toEqual([]);
   await expectSchematic(page);
+  // Control: an interaction online now loads it.
+  await dragMap(page);
+  await expectOverlay(page);
 });
+
+test("planning#197 AC1 a direct visit to /fare and the Fare screen's own actions ask Google nothing; Nearby still loads the map", async ({
+  page,
+}) => {
+  const stub = await open(page, {}, "/fare?from=mirpur-11&to=shahbagh");
+  await expect(page.getByRole("heading", { level: 1, name: "Route and fare" })).toBeVisible();
+  // The Fare screen's own actions: swap, pick a station.
+  await page.getByRole("button", { name: "Swap stations" }).click();
+  await page.getByRole("button", { name: "From: Shahbag", exact: true }).click();
+  await page.keyboard.type("far");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "From: Farmgate", exact: true })).toBeVisible();
+  // The map on Fare: a drag, the wheel, its keys and buttons. Fare does not opt in, so none of them loads Google.
+  await dragMap(page);
+  const box = await mapSvg(page).boundingBox();
+  if (box === null) throw new Error("the map has no box");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
+  await page.mouse.wheel(0, -200);
+  await mapSvg(page).focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("+");
+  await page.getByRole("button", { name: "Show whole line" }).click();
+  await page.waitForLoadState("networkidle");
+  expect((await stub.calls()).scriptUrls).toEqual([]);
+  expect(stub.blocked).toEqual([]);
+  await expectSchematic(page);
+  await expect(gmap(page)).toHaveCount(0);
+  // Control: on Nearby the same drag loads the base map, once.
+  await page.getByRole("link", { name: "Nearby" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
+  ).toBeVisible();
+  await dragMap(page);
+  await expectOverlay(page);
+  expect((await stub.calls()).scriptUrls).toHaveLength(1);
+});
+
+test("planning#197 the marks sit in Google's overlay pane and move with it during a drag, before any redraw", async ({
+  page,
+}) => {
+  await open(page);
+  await dragMap(page);
+  await expectOverlay(page);
+  const pins = page.locator(".gmap svg.map__marks circle.map__pin");
+  await expect(pins).toHaveCount(16);
+  const before = await pins.first().boundingBox();
+  // ArrowRight pans Google's camera by 60 px; the stub moves the pane as Google does in a drag, with no draw().
+  await mapSvg(page).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect
+    .poll(async () => ((await pins.first().boundingBox())?.x ?? 0) - (before?.x ?? 0))
+    .toBeCloseTo(-60, 0);
+});
+
+for (const width of [390, 1280]) {
+  test(`planning#197 Google's logo and terms are not covered by our panels at ${String(width)} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await open(page);
+    await dragMap(page);
+    await expectOverlay(page);
+    const uncovered = async (): Promise<void> => {
+      for (const mark of await page.locator(".stub-attribution").all()) {
+        const box = await mark.boundingBox();
+        if (box === null) throw new Error("an attribution mark has no box");
+        const hit = await page.evaluate(
+          ({ x, y }) => document.elementFromPoint(x, y)?.className ?? "",
+          { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+        );
+        expect(hit, (await mark.textContent()) ?? "attribution").toContain("stub-attribution");
+      }
+    };
+    await uncovered();
+    if (width === 390) {
+      // At the sheet's other resting height too: the map's bottom follows the snapped sheet.
+      // The snap buttons are keyboard controls behind the grip: pressed with the keyboard, as their users do.
+      await page.getByRole("button", { name: "Make panel smaller" }).focus();
+      await page.keyboard.press("Enter");
+      await expect(page.locator(".app")).toHaveAttribute("data-snap", "peek");
+      // The sheet slides down; the check reads its resting place.
+      await animationsSettled(page);
+      await uncovered();
+    }
+  });
+}
 
 for (const width of [390, 1280]) {
   for (const theme of ["light", "dark"] as const) {

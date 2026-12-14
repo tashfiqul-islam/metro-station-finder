@@ -61,6 +61,7 @@ function fakeLibrary(options: { throws?: boolean; blank?: boolean } = {}) {
     }
   }
   const overlays: { map: FakeMap | null; draw?: () => void }[] = [];
+  const pane = document.createElement("div");
   class FakeOverlay {
     map: FakeMap | null = null;
     constructor() {
@@ -72,10 +73,13 @@ function fakeLibrary(options: { throws?: boolean; blank?: boolean } = {}) {
       const hook: unknown = Reflect.get(this, map === null ? "onRemove" : "onAdd");
       if (typeof hook === "function") Reflect.apply(hook, this, []);
     }
+    getPanes() {
+      return options.blank === true || this.map === null ? null : { overlayLayer: pane };
+    }
     getProjection() {
       if (options.blank === true) return null;
       return {
-        fromLatLngToContainerPixel: ({ lat, lng }: { lat: number; lng: number }) => ({
+        fromLatLngToDivPixel: ({ lat, lng }: { lat: number; lng: number }) => ({
           x: lng,
           y: lat,
         }),
@@ -83,7 +87,7 @@ function fakeLibrary(options: { throws?: boolean; blank?: boolean } = {}) {
     }
   }
   const library: MapsLibrary<FakeMap> = { Map: FakeMap, OverlayView: FakeOverlay };
-  return { library, made, idle, overlays, fitBounds, panBy, setZoom, removed };
+  return { library, made, idle, overlays, fitBounds, panBy, setZoom, removed, pane };
 }
 
 const element = (): HTMLElement => document.createElement("div");
@@ -133,8 +137,8 @@ test("planning#197 AC2 ready is reported once, only after Google's first idle", 
   createBaseMap(fake.library, element(), "light", ready, tokens().read);
   expect(ready).not.toHaveBeenCalled();
   for (const handler of fake.idle) handler();
+  for (const handler of fake.idle) handler();
   expect(ready).toHaveBeenCalledTimes(1);
-  expect(fake.removed).toHaveBeenCalledWith();
 });
 
 test("planning#197 AC4 a theme switch calls setOptions once with exactly the re-read styles and makes no new map", () => {
@@ -171,7 +175,7 @@ test("planning#197 AC6 a Map constructor that throws gives null and drops the ca
   ).toBeNull();
 });
 
-test("planning#197 the marks layer reports each draw, projects in viewport pixels and is detached on destroy", () => {
+test("planning#197 the marks layer gives its pane, reports each draw, places in pane pixels and is detached on destroy", () => {
   const fake = fakeLibrary();
   const host = element();
   const map = createBaseMap(fake.library, host, "light", vi.fn<() => void>(), tokens().read);
@@ -181,10 +185,13 @@ test("planning#197 the marks layer reports each draw, projects in viewport pixel
   const stop = map?.subscribe(listener);
   overlay?.draw?.();
   expect(listener).toHaveBeenCalledTimes(1);
-  expect(map?.project({ lat: 1.5, lng: 2.5 })).toEqual({ x: 2.5, y: 1.5 });
+  expect(map?.place({ lat: 1.5, lng: 2.5 })).toEqual({ x: 2.5, y: 1.5 });
+  expect(map?.pane()).toBe(fake.pane);
   stop?.();
   map?.destroy();
+  map?.destroy();
   expect(overlay?.map).toBeNull();
+  expect(map?.pane()).toBeNull();
 });
 
 test("planning#197 AC8 the camera keys reach Google: pan by pixels, zoom one level within 10 to 18, fit the line", () => {
@@ -203,7 +210,8 @@ test("planning#197 before Google has a zoom or a projection, nothing is projecte
   const fake = fakeLibrary({ blank: true });
   const map = createBaseMap(fake.library, element(), "light", vi.fn<() => void>(), tokens().read);
   expect(map?.zoom()).toBeNull();
-  expect(map?.project({ lat: 1, lng: 2 })).toBeNull();
+  expect(map?.place({ lat: 1, lng: 2 })).toBeNull();
+  expect(map?.pane()).toBeNull();
   map?.zoomBy(1);
   expect(fake.setZoom).not.toHaveBeenCalled();
 });
@@ -229,4 +237,32 @@ test("planning#197 the camera padding is the frame (the map element's parent) in
   frame.getBoundingClientRect = boxOf(396, 84, 1204, 780);
   createBaseMap(fake.library, host, "light", vi.fn<() => void>(), tokens().read);
   expect(fake.fitBounds.mock.calls[0]?.[1]).toEqual({ top: 84, right: 76, bottom: 20, left: 396 });
+});
+
+test("planning#197 a second call for the same element re-attaches its map: one Map, ready again, the new theme applied", async () => {
+  const { state, read } = tokens();
+  const fake = fakeLibrary();
+  const host = element();
+  const first = createBaseMap(fake.library, host, "light", vi.fn<() => void>(), read);
+  for (const handler of fake.idle) handler();
+  first?.destroy();
+  state.dark = true;
+  const ready = vi.fn<() => void>();
+  const second = createBaseMap(fake.library, host, "dark", ready, read);
+  expect(fake.made).toHaveLength(1);
+  expect(fake.overlays[0]?.map).not.toBeNull();
+  expect(fake.made[0]?.setOptions).toHaveLength(1);
+  // Google was already idle: ready is told at once, after the call returns.
+  expect(ready).not.toHaveBeenCalled();
+  await Promise.resolve();
+  expect(ready).toHaveBeenCalledTimes(1);
+  second?.destroy();
+  // A handle let go before Google was idle is never told.
+  const late = vi.fn<() => void>();
+  const other = element();
+  const third = createBaseMap(fake.library, other, "light", late, read);
+  third?.destroy();
+  for (const handler of fake.idle) handler();
+  expect(late).not.toHaveBeenCalled();
+  expect(fake.made).toHaveLength(2);
 });

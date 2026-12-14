@@ -4,12 +4,7 @@ import { MAPS_VERSION } from "./config";
 
 /** The parts of `@googlemaps/js-api-loader` v2 that are used, so a test can supply a fake. */
 interface LoaderDeps<Places, Routes, Maps> {
-  readonly setOptions: (options: {
-    key: string;
-    v: string;
-    language: string;
-    region: string;
-  }) => void;
+  readonly setOptions: (options: { key: string; v: string }) => void;
   readonly places: () => Promise<Places>;
   readonly routes: () => Promise<Routes>;
   readonly maps: () => Promise<Maps>;
@@ -32,8 +27,8 @@ export interface Loader<Places, Routes, Maps> {
 }
 
 /**
- * Loads the Maps JavaScript API once, when the first caller asks (METRO-114: never at page load). The first call sets the options (key, pinned version,
- * English labels and the Bangladesh region, as the handoff asks) and imports the `places`, `routes` and `maps` libraries
+ * Loads the Maps JavaScript API once, when the first caller asks (METRO-114: never at page load). The first call sets the options (key and pinned
+ * version) and imports the `places`, `routes` and `maps` libraries
  * together (planning#197: `maps` for the base map), so one script request serves all three; every later call, a
  * StrictMode re-run or a remount returns the same promise. A failure is kept, not retried: a page reload is
  * the retry, because each attempt is another request to Google.
@@ -48,7 +43,7 @@ export function createLoader<Places, Routes, Maps>(
       loading ??= (async () => {
         if (!optionsSet) {
           optionsSet = true;
-          deps.setOptions({ key: apiKey, v: MAPS_VERSION, language: "en", region: "BD" });
+          deps.setOptions({ key: apiKey, v: MAPS_VERSION });
         }
         const [places, routes, maps] = await Promise.all([
           deps.places(),

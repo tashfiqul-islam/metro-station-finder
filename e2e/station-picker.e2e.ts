@@ -30,7 +30,9 @@ async function open(page: Page, saved?: "light" | "dark"): Promise<MapsStub> {
 /**
  * A whole station name asks Places nothing (METRO-163): no Autocomplete request and no place details, read from what
  * the stub recorded, so the guarantee does not depend on the stub answering anything. The field's first focus loads
- * the Maps script once (planning#197, ADR-0009 amendment 3), and nothing more is asked of Google.
+ * the Maps script once: ADR-0009 amendment 3 names that focus an interaction, which supersedes METRO-163's "a whole
+ * station name asks Google nothing" for the script load (CTO ruling on planning#197, 2026-12-14). Nothing more is
+ * asked of Google.
  */
 async function expectNoGoogleAsked(stub: MapsStub): Promise<void> {
   // The focus asks through a lazy chunk, so the script request is waited for, never assumed.

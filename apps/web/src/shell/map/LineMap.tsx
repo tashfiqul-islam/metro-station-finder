@@ -1,13 +1,13 @@
 import type { Coordinate, StationId } from "@metro/core";
 import { useEffect, useState } from "react";
-import type { ReactElement, RefObject } from "react";
+import type { ReactElement, ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import type { BaseMap } from "../../adapters/maps/context";
 import { Icon } from "../../icons/Icon";
 import { maximize } from "../../icons/shapes/maximize";
 import { minus } from "../../icons/shapes/minus";
 import { plus } from "../../icons/shapes/plus";
-import { mounted } from "../mounted";
 import { mapCopy } from "./copy";
 import { layoutLabels } from "./labels";
 import { lineStops, project, round1 } from "./projection";
@@ -30,6 +30,8 @@ export interface LineMapProps {
   readonly base?: BaseMap | null;
   /** The first interaction with the schematic may load the base map (ADR-0009 amendment 3). */
   readonly onInteract?: () => void;
+  /** The Google map's element, inside the map's region so Google's own text (logo, terms) is in a landmark. */
+  readonly children?: ReactNode;
 }
 
 const NONE: readonly StationId[] = [];
@@ -39,30 +41,28 @@ const LAST = STOPS[STOPS.length - 1];
 /** Google zoom from which every station name is drawn: one level past the fit of the whole line. */
 const BASE_LABELS_ZOOM = 13;
 
-/** The overlay at one Google draw: a coordinate in the svg's own pixels (null without a projection), and the zoom. */
+/** The marks pane at one Google draw: a coordinate in the pane's pixels (null without a projection), the zoom. */
 interface Frame {
+  readonly pane: Element | null;
   readonly place: (coordinate: Coordinate) => Point | null;
   readonly zoom: number;
 }
 
-/** Re-reads the overlay's frame on each Google draw, so the marks follow the camera. */
-function useFrame(base: BaseMap | null, svg: RefObject<SVGSVGElement | null>): Frame | null {
+/** Re-reads the pane, projection and zoom on each Google draw, so the marks follow the camera. */
+function useFrame(base: BaseMap | null): Frame | null {
   const [frame, setFrame] = useState<Frame | null>(null);
   useEffect(() => {
     if (base === null) return () => {};
     const redraw = (): void => {
-      const { left, top } = mounted(svg).getBoundingClientRect();
       setFrame({
-        place: (coordinate) => {
-          const at = base.project(coordinate);
-          return at === null ? null : { x: at.x - left, y: at.y - top };
-        },
+        pane: base.pane(),
+        place: (coordinate) => base.place(coordinate),
         zoom: base.zoom() ?? 0,
       });
     };
     redraw();
     return base.subscribe(redraw);
-  }, [base, svg]);
+  }, [base]);
   return base === null ? null : frame;
 }
 
@@ -107,9 +107,10 @@ function tripStops(stops: readonly LineStop[], trip: LineMapProps["trip"]): read
  * The svg is `role="application"` (named by its title, described by its desc) because it is a keyboard
  * stop that pans and zooms (`use-map-view.ts`, `view.ts`); the station list beside it is the text equivalent.
  *
- * Over the Google base map (planning#197, ADR-0030) the same svg is a transparent overlay (`map--overlay`, no
- * background or dot grid) whose view box is its own pixels: every mark is placed through `base.project` (the
- * `OverlayView` projection) and redrawn on each Google draw. The keyboard model is unchanged.
+ * Over the Google base map (planning#197, ADR-0030) the marks (no background or dot grid) are drawn in a second,
+ * presentation-only svg inside Google's overlay pane, each placed with `base.place` (`fromLatLngToDivPixel`) and
+ * placed again on each Google draw; the pane moves with the map during a drag. This svg stays the transparent
+ * keyboard stop (`map--overlay`): the keyboard model is unchanged.
  */
 export function LineMap({
   highlighted = NONE,
@@ -118,20 +119,20 @@ export function LineMap({
   trip,
   base = null,
   onInteract,
+  children,
 }: LineMapProps): ReactElement {
   if (FIRST === undefined || LAST === undefined) throw new Error("The station dataset is empty");
   const {
     view,
     unit: schematicUnit,
-    size,
     svg,
     handlers,
     zoomIn,
     zoomOut,
     fit,
   } = useMapView(base, onInteract);
-  const frame = useFrame(base, svg);
-  const over = frame === null ? null : overStops(frame);
+  const frame = useFrame(base);
+  const over = frame === null || frame.pane === null ? null : overStops(frame);
   const stops = over === null ? STOPS : over;
   const place = (coordinate: Coordinate): Point =>
     (over === null || frame === null ? null : frame.place(coordinate)) ?? project(coordinate);
@@ -159,12 +160,142 @@ export function LineMap({
         : null,
   });
 
+  const marks = (
+    <>
+      <defs>
+        <linearGradient
+          id="map-line"
+          gradientUnits="userSpaceOnUse"
+          x1={round1(head.x)}
+          y1={round1(head.y)}
+          x2={round1(tail.x)}
+          y2={round1(tail.y)}
+        >
+          <stop offset="0" className="map__stop-a" />
+          <stop offset="1" className="map__stop-b" />
+        </linearGradient>
+        <pattern id="map-dots" width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle className="map__dot" cx="9" cy="9" r="0.9" />
+        </pattern>
+      </defs>
+      {over === null ? (
+        <>
+          <rect className="map__bg" x="-3000" y="-3000" width="6710" height="7055" />
+          <rect x="-600" y="-600" width="1910" height="2255" fill="url(#map-dots)" />
+        </>
+      ) : null}
+      <polyline
+        className="map__shadow"
+        points={all}
+        fill="none"
+        strokeWidth="18"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <polyline
+        className="map__casing"
+        points={all}
+        fill="none"
+        strokeWidth="12"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <polyline
+        className={stretch.length > 0 ? "map__line map__line--dim" : "map__line"}
+        points={all}
+        fill="none"
+        strokeWidth="7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {stretch.length > 0 ? (
+        <polyline
+          className="map__line"
+          points={points(stretch)}
+          fill="none"
+          strokeWidth="8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      ) : null}
+      {path === null ? null : (
+        <polyline
+          className="map__walk"
+          points={points(path)}
+          fill="none"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
+      {user === null ? null : (
+        <g transform={placeAt(user, unit)}>
+          <circle className="map__me-pulse" r="9" />
+          <circle className="map__me" r="8" strokeWidth="3" />
+        </g>
+      )}
+      {stops.map((stop) => (
+        <g key={stop.id} transform={placeAt(stop, unit)}>
+          {marked.has(stop.id) ? (
+            <>
+              <circle className="map__pin-halo" r="15" />
+              <circle className="map__pin map__pin--hl" r="7.5" strokeWidth="3" />
+            </>
+          ) : (
+            <circle className="map__pin" r="5" strokeWidth="2.5" />
+          )}
+        </g>
+      ))}
+      {stops.map((stop) => {
+        const label = labels.get(stop.id);
+        if (label === undefined) return null;
+        return (
+          <g key={stop.id} transform={placeAt(stop, unit)}>
+            {label.kind === "pill" ? (
+              <>
+                <rect
+                  className={marked.has(stop.id) ? "map__pill" : "map__pill map__pill--term"}
+                  x={label.x}
+                  y={label.y}
+                  width={label.width}
+                  height={label.height}
+                  rx="12"
+                />
+                <text
+                  className="map__pill-text"
+                  x={label.textX}
+                  y={label.textY}
+                  textAnchor="middle"
+                  fontSize="12.5"
+                >
+                  {stop.name}
+                </text>
+              </>
+            ) : (
+              <text
+                className="map__label"
+                x={label.textX}
+                y={label.textY}
+                textAnchor={label.anchor}
+                fontSize="11.5"
+                strokeWidth="3.5"
+              >
+                {stop.name}
+              </text>
+            )}
+          </g>
+        );
+      })}
+    </>
+  );
+
   return (
     <section className="line-map" aria-label={mapCopy.region}>
+      {children}
       <svg
         className={over === null ? "map" : "map map--overlay"}
         ref={svg}
-        viewBox={over === null ? viewBoxOf(view) : `0 0 ${size.width} ${size.height}`}
+        viewBox={viewBoxOf(view)}
         preserveAspectRatio="xMidYMid meet"
         role="application"
         aria-labelledby="map-title"
@@ -176,131 +307,18 @@ export function LineMap({
       >
         <title id="map-title">{mapCopy.title}</title>
         <desc id="map-desc">{description}</desc>
-        <defs>
-          <linearGradient
-            id="map-line"
-            gradientUnits="userSpaceOnUse"
-            x1={round1(head.x)}
-            y1={round1(head.y)}
-            x2={round1(tail.x)}
-            y2={round1(tail.y)}
-          >
-            <stop offset="0" className="map__stop-a" />
-            <stop offset="1" className="map__stop-b" />
-          </linearGradient>
-          <pattern id="map-dots" width="18" height="18" patternUnits="userSpaceOnUse">
-            <circle className="map__dot" cx="9" cy="9" r="0.9" />
-          </pattern>
-        </defs>
-        {over === null ? (
-          <>
-            <rect className="map__bg" x="-3000" y="-3000" width="6710" height="7055" />
-            <rect x="-600" y="-600" width="1910" height="2255" fill="url(#map-dots)" />
-          </>
-        ) : null}
-        <polyline
-          className="map__shadow"
-          points={all}
-          fill="none"
-          strokeWidth="18"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <polyline
-          className="map__casing"
-          points={all}
-          fill="none"
-          strokeWidth="12"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <polyline
-          className={stretch.length > 0 ? "map__line map__line--dim" : "map__line"}
-          points={all}
-          fill="none"
-          strokeWidth="7"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        {stretch.length > 0 ? (
-          <polyline
-            className="map__line"
-            points={points(stretch)}
-            fill="none"
-            strokeWidth="8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        ) : null}
-        {path === null ? null : (
-          <polyline
-            className="map__walk"
-            points={points(path)}
-            fill="none"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        )}
-        {user === null ? null : (
-          <g transform={placeAt(user, unit)}>
-            <circle className="map__me-pulse" r="9" />
-            <circle className="map__me" r="8" strokeWidth="3" />
-          </g>
-        )}
-        {stops.map((stop) => (
-          <g key={stop.id} transform={placeAt(stop, unit)}>
-            {marked.has(stop.id) ? (
-              <>
-                <circle className="map__pin-halo" r="15" />
-                <circle className="map__pin map__pin--hl" r="7.5" strokeWidth="3" />
-              </>
-            ) : (
-              <circle className="map__pin" r="5" strokeWidth="2.5" />
-            )}
-          </g>
-        ))}
-        {stops.map((stop) => {
-          const label = labels.get(stop.id);
-          if (label === undefined) return null;
-          return (
-            <g key={stop.id} transform={placeAt(stop, unit)}>
-              {label.kind === "pill" ? (
-                <>
-                  <rect
-                    className={marked.has(stop.id) ? "map__pill" : "map__pill map__pill--term"}
-                    x={label.x}
-                    y={label.y}
-                    width={label.width}
-                    height={label.height}
-                    rx="12"
-                  />
-                  <text
-                    className="map__pill-text"
-                    x={label.textX}
-                    y={label.textY}
-                    textAnchor="middle"
-                    fontSize="12.5"
-                  >
-                    {stop.name}
-                  </text>
-                </>
-              ) : (
-                <text
-                  className="map__label"
-                  x={label.textX}
-                  y={label.textY}
-                  textAnchor={label.anchor}
-                  fontSize="11.5"
-                  strokeWidth="3.5"
-                >
-                  {stop.name}
-                </text>
-              )}
-            </g>
-          );
-        })}{" "}
+        {over === null ? marks : null}
       </svg>
+      {over === null || frame === null || frame.pane === null
+        ? null
+        : createPortal(
+            // The marks inside Google's overlay pane: they move with the map during a drag. The svg above stays the
+            // keyboard stop and names the map; this one is presentation only (the station list is the text).
+            <svg className="map__marks" aria-hidden="true" focusable="false">
+              {marks}
+            </svg>,
+            frame.pane,
+          )}
       <fieldset className="map-controls" aria-label={mapCopy.controls}>
         <button
           type="button"

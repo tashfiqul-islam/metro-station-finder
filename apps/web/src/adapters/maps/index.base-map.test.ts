@@ -15,7 +15,8 @@ const services = {
 };
 
 const handle: BaseMap = {
-  project: () => null,
+  pane: () => null,
+  place: () => null,
   zoom: () => null,
   subscribe: () => () => {},
   setTheme: vi.fn<BaseMap["setTheme"]>(),

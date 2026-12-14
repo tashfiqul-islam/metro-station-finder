@@ -41,19 +41,22 @@ export interface RouteService {
 /** The theme the base map is drawn in. */
 export type MapTheme = "light" | "dark";
 
-/** A point in CSS pixels from the top left of the viewport. */
-export interface ViewportPoint {
+/** A point in CSS pixels inside the marks pane (`OverlayView` div pixels). */
+export interface PanePoint {
   readonly x: number;
   readonly y: number;
 }
 
 /**
  * The Google base map as the shell sees it (planning#197, ADR-0030): plain TypeScript, nothing Google-shaped. The
- * shell draws its own SVG marks over it with `project`, redrawn on each `subscribe` call (the `OverlayView` draw).
+ * shell draws its own SVG marks inside the map's overlay pane, placed with `place` and redrawn on each `subscribe`
+ * call (the `OverlayView` draw); the pane moves with the map while it is dragged, so the marks follow at once.
  */
 export interface BaseMap {
-  /** Where a coordinate is on screen now; null until Google has a projection. */
-  readonly project: (coordinate: Coordinate) => ViewportPoint | null;
+  /** The pane the marks are drawn in; null until Google has added the overlay (or after `destroy`). */
+  readonly pane: () => Element | null;
+  /** Where a coordinate is in the pane now (`fromLatLngToDivPixel`); null until Google has a projection. */
+  readonly place: (coordinate: Coordinate) => PanePoint | null;
   /** Google's zoom level; null until the map has one. */
   readonly zoom: () => number | null;
   /** Calls `listener` after each change of the view; returns the unsubscribe. */

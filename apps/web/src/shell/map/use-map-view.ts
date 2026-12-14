@@ -47,6 +47,11 @@ function baseKey(base: BaseMap, key: string): boolean {
  */
 export function useMapView(base: BaseMap | null = null, onInteract?: () => void) {
   const [view, setView] = useState<View>(FIT);
+  /** The latest `onInteract`, read by the wheel listener, which is registered once per base map. */
+  const interacted = useRef(onInteract);
+  useEffect(() => {
+    interacted.current = onInteract;
+  });
   const svg = useRef<SVGSVGElement>(null);
   const pointers = useRef(new Map<number, Touch>());
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -83,9 +88,10 @@ export function useMapView(base: BaseMap | null = null, onInteract?: () => void)
     const onWheel = (event: WheelEvent): void => {
       // Ctrl or Meta with the wheel is the browser's own page zoom (and a trackpad pinch): leave it alone, so
       // WCAG 1.4.4 Resize Text keeps working over the map.
-      if (event.ctrlKey || event.metaKey) return;
+      // Over the base map the wheel is Google's: it is let through, never zooms the schematic.
+      if (base !== null || event.ctrlKey || event.metaKey) return;
       event.preventDefault();
-      onInteract?.();
+      interacted.current?.();
       const rect = element.getBoundingClientRect();
       const pixels = wheelPixels(event.deltaY, event.deltaMode, rect.height);
       setView((current) =>
@@ -99,7 +105,7 @@ export function useMapView(base: BaseMap | null = null, onInteract?: () => void)
     // Not a React prop: React registers wheel listeners as passive, and a passive listener cannot stop the page.
     element.addEventListener("wheel", onWheel, { passive: false });
     return () => element.removeEventListener("wheel", onWheel);
-  }, [onInteract]);
+  }, [base]);
 
   function down(event: PointerEvent<SVGSVGElement>): void {
     // Primary button only; Ctrl with a mouse button is a context click on a Mac, not a drag.

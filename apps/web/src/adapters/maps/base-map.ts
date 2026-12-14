@@ -1,7 +1,7 @@
 import { baselineDataset } from "@metro/core";
 import type { Coordinate } from "@metro/core";
 
-import type { BaseMap, MapTheme, ViewportPoint } from "./context";
+import type { BaseMap, MapTheme, PanePoint } from "./context";
 import { mapToken, resolveMapStyle } from "./map-style";
 import type { MapStyleRule, ReadToken } from "./map-style";
 
@@ -49,8 +49,9 @@ interface MapLike {
 /** The parts of `google.maps.OverlayView` the adapter uses, for maps of type `M`. */
 interface OverlayLike<M> {
   setMap(map: M | null): void;
+  getPanes(): { overlayLayer: Element } | null | undefined;
   getProjection(): {
-    fromLatLngToContainerPixel(latLng: Coordinate): { x: number; y: number } | null;
+    fromLatLngToDivPixel(latLng: Coordinate): { x: number; y: number } | null;
   } | null;
 }
 
@@ -99,14 +100,22 @@ function framePadding(element: HTMLElement): Padding {
 }
 
 /**
+ * The map already made in an element, re-attached on a second call: React's StrictMode runs an effect twice in
+ * development, and each new `Map` is a billable map load, so one element never gets a second map.
+ */
+const made = new WeakMap<HTMLElement, (theme: MapTheme, onReady: () => void) => BaseMap>();
+
+/**
  * Makes the one Google base map (planning#197): the `Map` class, which draws raster tiles, with no map ID, so the
- * styler arrays apply. Our marks stay our own SVG, positioned through an `OverlayView` projection; this layer draws
- * nothing itself, it only tells the shell to redraw on each `draw()`. A theme switch calls `setOptions({ styles })`
- * and nothing else (`colorScheme` and `backgroundColor` are initial-only), and never makes another map, because each
- * new map is a billable map load. No click handler and no marker library (ADR-0009 amendment 4).
+ * styler arrays apply. Our marks stay our own SVG, drawn by the shell inside this overlay's pane (`overlayLayer`)
+ * and placed with `fromLatLngToDivPixel`, as the handoff asks: the pane moves with the map during a drag, and each
+ * `draw()` tells the shell to place them again. A theme switch calls `setOptions({ styles })` and nothing else
+ * (`colorScheme` and `backgroundColor` are initial-only), and never makes another map, because each new map is a
+ * billable map load. No click handler and no marker library (ADR-0009 amendment 4).
  *
  * The styles are read before the map is made, so a missing token throws here (`MissingMapToken`) and the map layer's
- * boundary shows it. A constructor that throws gives null, and the caller reports Maps unavailable.
+ * boundary shows it. A constructor that throws gives null, and the caller reports Maps unavailable. A second call for
+ * the same element re-attaches the map it already has.
  */
 export function createBaseMap<M extends MapLike>(
   library: MapsLibrary<M>,
@@ -115,6 +124,8 @@ export function createBaseMap<M extends MapLike>(
   onReady: () => void,
   read: ReadToken,
 ): BaseMap | null {
+  const known = made.get(element);
+  if (known !== undefined) return known(theme, onReady);
   const options: BaseMapOptions = {
     styles: resolveMapStyle(read),
     colorScheme: theme === "dark" ? "DARK" : "LIGHT",
@@ -134,50 +145,67 @@ export function createBaseMap<M extends MapLike>(
     return null;
   }
   let shown = theme;
+  let idled = false;
+  let pane: Element | null = null;
+  const waiting = new Set<() => void>();
   const listeners = new Set<() => void>();
   class Marks extends library.OverlayView {
-    onAdd(): void {}
+    onAdd(): void {
+      pane = this.getPanes()?.overlayLayer ?? null;
+    }
     draw(): void {
       for (const listener of listeners) listener();
     }
-    onRemove(): void {}
+    onRemove(): void {
+      pane = null;
+    }
   }
   const marks = new Marks();
-  marks.setMap(map);
-  const idle = map.addListener("idle", () => {
-    idle.remove();
-    onReady();
+  map.addListener("idle", () => {
+    if (idled) return;
+    idled = true;
+    for (const ready of waiting) ready();
+    waiting.clear();
   });
   const fit = (): void => map.fitBounds(lineBounds(), framePadding(element));
-  fit();
-  return {
-    project: (coordinate): ViewportPoint | null => {
-      const pixel = marks.getProjection()?.fromLatLngToContainerPixel(coordinate) ?? null;
-      if (pixel === null) return null;
-      const box = element.getBoundingClientRect();
-      return { x: box.left + pixel.x, y: box.top + pixel.y };
-    },
-    zoom: () => map.getZoom() ?? null,
-    subscribe: (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    setTheme: (next) => {
-      if (next === shown) return;
-      // The tokens already show `next` (the theme attribute or the OS preference changed first).
-      map.setOptions({ styles: resolveMapStyle(read) });
-      shown = next;
-    },
-    panBy: (dx, dy) => map.panBy(dx, dy),
-    zoomBy: (levels) => {
-      const zoom = map.getZoom();
-      if (zoom !== undefined) map.setZoom(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom + levels)));
-    },
-    fit,
-    destroy: () => {
-      idle.remove();
-      listeners.clear();
-      marks.setMap(null);
-    },
+  const setTheme = (next: MapTheme): void => {
+    if (next === shown) return;
+    // The tokens already show `next` (the theme attribute or the OS preference changed first).
+    map.setOptions({ styles: resolveMapStyle(read) });
+    shown = next;
   };
+  const attach = (next: MapTheme, ready: () => void): BaseMap => {
+    marks.setMap(map);
+    setTheme(next);
+    if (idled) queueMicrotask(ready);
+    else waiting.add(ready);
+    let attached = true;
+    return {
+      pane: () => pane,
+      place: (coordinate): PanePoint | null =>
+        marks.getProjection()?.fromLatLngToDivPixel(coordinate) ?? null,
+      zoom: () => map.getZoom() ?? null,
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      setTheme,
+      panBy: (dx, dy) => map.panBy(dx, dy),
+      zoomBy: (levels) => {
+        const zoom = map.getZoom();
+        if (zoom !== undefined) map.setZoom(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom + levels)));
+      },
+      fit,
+      destroy: () => {
+        if (!attached) return;
+        attached = false;
+        waiting.delete(ready);
+        listeners.clear();
+        marks.setMap(null);
+      },
+    };
+  };
+  made.set(element, attach);
+  fit();
+  return attach(theme, onReady);
 }

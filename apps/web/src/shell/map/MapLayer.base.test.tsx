@@ -1,15 +1,12 @@
 import type { Coordinate } from "@metro/core";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { StrictMode } from "react";
 import type { ReactNode } from "react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
+import { createBaseMap } from "../../adapters/maps/base-map";
 import { MapsContext } from "../../adapters/maps/context";
-import type {
-  BaseMap,
-  BaseMapFactory,
-  MapsState,
-  ViewportPoint,
-} from "../../adapters/maps/context";
+import type { BaseMap, BaseMapFactory, MapsState, PanePoint } from "../../adapters/maps/context";
 import { MissingMapToken } from "../../adapters/maps/map-style";
 import { applyPreference } from "../../theme/theme";
 import MapLayer from "./MapLayer";
@@ -21,6 +18,7 @@ beforeAll(() => {
 });
 afterEach(() => {
   cleanup();
+  for (const pane of document.querySelectorAll(".fake-pane")) pane.remove();
   document.documentElement.removeAttribute("data-theme");
 });
 afterAll(() => {
@@ -29,9 +27,14 @@ afterAll(() => {
 
 function fakeHandle(scale = 100) {
   const listeners = new Set<() => void>();
+  // Google's overlay pane: the marks are drawn into it.
+  const pane = document.createElement("div");
+  pane.className = "fake-pane";
+  document.body.append(pane);
   return {
+    pane: (): Element | null => pane,
     // A linear projection: one degree is `scale` pixels.
-    project: ({ lat, lng }: Coordinate): ViewportPoint | null => ({
+    place: ({ lat, lng }: Coordinate): PanePoint | null => ({
       x: lng * scale,
       y: -lat * scale,
     }),
@@ -205,17 +208,17 @@ test("planning#197 every station name is drawn from one Google level past the fi
 });
 
 test("planning#197 a mark Google cannot place leaves the schematic, and a position it cannot place is drawn schematic", () => {
-  const blind = { ...fakeHandle(), project: () => null, zoom: () => null };
+  const blind = { ...fakeHandle(), place: () => null, zoom: () => null };
   const view = overBase(blind);
   expect(map().classList.contains("map--overlay")).toBe(false);
   view.unmount();
   // Stations placed, the (synthetic) position not: it falls back to the schematic projection.
   const partial = fakeHandle();
-  const placeOnlyNorth: BaseMap["project"] = (c) => (c.lat < 0 ? null : partial.project(c));
+  const placeOnlyNorth: BaseMap["place"] = (c) => (c.lat < 0 ? null : partial.place(c));
   let ready: (() => void) | null = null;
   const factory: BaseMapFactory = (_element, _theme, onReady) => {
     ready = onReady;
-    return { ...partial, project: placeOnlyNorth };
+    return { ...partial, place: placeOnlyNorth };
   };
   render(
     withMaps(
@@ -290,4 +293,66 @@ test("planning#197 AC7 offline, a map interaction asks for nothing", () => {
   } finally {
     offline.mockRestore();
   }
+});
+
+test("planning#197 under StrictMode exactly one Map is made, and the marks go into Google's pane", async () => {
+  let made = 0;
+  const pane = document.createElement("div");
+  pane.className = "fake-pane";
+  document.body.append(pane);
+  const idle: (() => void)[] = [];
+  class FakeMap {
+    constructor() {
+      made += 1;
+    }
+    setOptions(): void {}
+    fitBounds(): void {}
+    panBy(): void {}
+    getZoom(): number {
+      return 12;
+    }
+    setZoom(): void {}
+    addListener(_event: string, handler: () => void) {
+      idle.push(handler);
+      return { remove: () => {} };
+    }
+  }
+  class FakeOverlay {
+    map: FakeMap | null = null;
+    /** Like Google: adding to a map calls `onAdd`, then `draw`. */
+    setMap(target: FakeMap | null): void {
+      this.map = target;
+      for (const name of target === null ? ["onRemove"] : ["onAdd", "draw"]) {
+        const hook: unknown = Reflect.get(this, name);
+        if (typeof hook === "function") Reflect.apply(hook, this, []);
+      }
+    }
+    getPanes() {
+      return this.map === null ? null : { overlayLayer: pane };
+    }
+    getProjection() {
+      return { fromLatLngToDivPixel: ({ lat, lng }: Coordinate) => ({ x: lng, y: -lat }) };
+    }
+  }
+  const factory: BaseMapFactory = (element, theme, onReady) =>
+    createBaseMap(
+      { Map: FakeMap, OverlayView: FakeOverlay },
+      element,
+      theme,
+      onReady,
+      () => "#000000",
+    );
+  render(
+    <StrictMode>
+      {withMaps(state({ baseMap: factory }), <MapLayer overlay={NO_OVERLAY} />)}
+    </StrictMode>,
+  );
+  expect(made).toBe(1);
+  await act(async () => {
+    for (const handler of idle) handler();
+    await Promise.resolve();
+  });
+  expect(made).toBe(1);
+  expect(map().classList.contains("map--overlay")).toBe(true);
+  expect(pane.querySelectorAll(".map__pin")).toHaveLength(16);
 });

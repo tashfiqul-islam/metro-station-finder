@@ -148,8 +148,9 @@ test.describe("volume rules (METRO-163)", () => {
     expect((await calls(stub))[1]?.input).toBe("Sample");
   });
 
-  // planning#197 (ADR-0009 amendment 3): the first focus of the field loads the Maps script; Places is still asked
-  // nothing until a text wants places.
+  // planning#197: ADR-0009 amendment 3 names the first focus of the field an interaction, so it loads the Maps script;
+  // that supersedes METRO-163's "nothing loads until a text asks for places" for the script (CTO ruling, 2026-12-14).
+  // Places is still asked nothing until a text wants places.
   test("METRO-163 AC1 nothing from Google loads before the field is focused, and Places is asked nothing until a text wants places", async ({
     page,
   }) => {

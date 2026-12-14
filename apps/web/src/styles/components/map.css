@@ -14,13 +14,33 @@
 /* Production: Google Maps is the base (.gmap), styled by the map style, and this SVG is a transparent overlay of our own
    marks (.map--overlay) positioned through the OverlayView projection. Only stations take pointer events there.
    Fallback (Google failed or offline): the same SVG draws the whole schematic and handles its own pan and zoom. */
-/* The base map fills the whole map slot (the viewport: .app is fixed at inset 0), not just the frame it sits in,
-   so Google's tiles reach behind the panels; the frame is its camera padding (base-map.ts). It stays hidden until
+/* The base map fills the map slot (the viewport: .app is fixed at inset 0) except where Google's logo and terms links
+   would sit under our panels: on phones it ends above the sheet at its snapped height (--sheet-rest: peek or half,
+   never a mid-drag height), from 768px it starts right of the sidebar (handoff: attribution stays visible). The frame is its camera padding (base-map.ts). It stays hidden until
    Google first reports idle, so the schematic is replaced only by a painted map. */
 .gmap {
   position: fixed;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: calc(var(--sheet-rest) + var(--sheet-reserve) + env(safe-area-inset-bottom));
+  left: 0;
   background: var(--color-map-bg);
+}
+@media (min-width: 768px) {
+  .gmap {
+    bottom: 0;
+    left: calc(var(--side-w) + var(--space-3));
+  }
+}
+/* Our marks inside Google's overlay pane, placed in the pane's pixels; they take no pointer events. */
+.map__marks {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
 }
 .gmap:not([data-ready]) {
   visibility: hidden;

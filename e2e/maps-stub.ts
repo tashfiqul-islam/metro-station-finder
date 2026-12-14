@@ -124,7 +124,9 @@ const STUB_SCRIPT = `
     },
   });
   // planning#197: the raster Map class and OverlayView. The map records its options and setOptions calls, reports
-  // idle once (at once, or when the test lets it go), and a linear projection places the marks.
+  // idle once (at once, or when the test lets it go), and draws, as Google does, an overlay pane that panBy translates
+  // without a redraw (a drag) and Google's attribution (logo bottom left, terms bottom right) at its bottom corners.
+  // A linear projection gives div pixels in the pane.
   class FakeMap {
     constructor(element, options) {
       if (state.options.mapThrows) throw new Error("secret key=abc");
@@ -132,8 +134,33 @@ const STUB_SCRIPT = `
       this.zoom = 12;
       this.handlers = [];
       this.overlays = [];
+      this.offset = { x: 0, y: 0 };
       this.record = { options: JSON.parse(JSON.stringify(options)), setOptions: [] };
       state.maps.push(this.record);
+      const frame = document.createElement("div");
+      frame.className = "stub-gm-style";
+      // CSSOM writes, as Google's own script makes them (the CSP allows no inline style attribute or element).
+      const place = (node, rules) => {
+        for (const [name, value] of Object.entries(rules)) node.style.setProperty(name, value);
+      };
+      place(frame, { position: "absolute", inset: "0", overflow: "hidden" });
+      this.pane = document.createElement("div");
+      this.pane.className = "stub-pane";
+      place(this.pane, { position: "absolute", left: "0", top: "0" });
+      frame.append(this.pane);
+      for (const [name, text, side] of [
+        ["stub-attribution stub-logo", "Google", "left"],
+        ["stub-attribution stub-terms", "Terms", "right"],
+      ]) {
+        // Text, not links: Google's own logo and terms links add tab stops on the live map, which only the owner's
+        // smoke:live run can count.
+        const mark = document.createElement("span");
+        mark.className = name;
+        mark.textContent = text;
+        place(mark, { position: "absolute", bottom: "0", [side]: "0", padding: "4px", background: "#fff", color: "#000" });
+        frame.append(mark);
+      }
+      element.append(frame);
       const idle = () => {
         for (const [event, handler] of [...this.handlers]) if (event === "idle") handler();
       };
@@ -149,8 +176,12 @@ const STUB_SCRIPT = `
     fitBounds() {
       this.redraw();
     }
-    panBy() {
-      this.redraw();
+    panBy(x, y) {
+      this.offset = { x: this.offset.x + x, y: this.offset.y + y };
+      this.pane.style.setProperty(
+        "transform",
+        "translate(" + -this.offset.x + "px, " + -this.offset.y + "px)",
+      );
     }
     getZoom() {
       return this.zoom;
@@ -168,15 +199,21 @@ const STUB_SCRIPT = `
   class FakeOverlayView {
     setMap(map) {
       this.map = map;
-      if (map === null) return;
+      if (map === null) {
+        this.onRemove();
+        return;
+      }
       this.onAdd();
       map.overlays.push(this);
       setTimeout(() => this.draw(), 0);
     }
+    getPanes() {
+      return this.map ? { overlayLayer: this.map.pane } : null;
+    }
     getProjection() {
       const box = this.map.element.getBoundingClientRect();
       return {
-        fromLatLngToContainerPixel: ({ lat, lng }) => ({
+        fromLatLngToDivPixel: ({ lat, lng }) => ({
           x: (lng - 90.33) * 5000 + box.width / 4,
           y: (23.89 - lat) * 5000 + box.height / 8,
         }),

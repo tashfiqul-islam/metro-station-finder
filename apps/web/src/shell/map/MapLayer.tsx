@@ -40,12 +40,11 @@ function MapView(props: LineMapProps): ReactElement {
     base?.setTheme(theme);
   }, [base, theme]);
   return (
-    <>
+    <LineMap {...props} base={base}>
       {factory === undefined ? null : (
         <div className="gmap" ref={host} data-ready={base === null ? undefined : ""} />
       )}
-      <LineMap {...props} base={base} />
-    </>
+    </LineMap>
   );
 }
 
