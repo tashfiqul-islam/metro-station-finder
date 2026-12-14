@@ -17,9 +17,9 @@ Recorded by planning#227. This is the one current statement of the bundle budget
 | First-visit preload | every file `index.html` links as `modulepreload` beyond the first-visit set: the route table chunk and its static imports (planning#207)                                                                          | 6,200   | 3,000  |
 | Each screen         | a chunk `src/routes.tsx` lists in its `dynamicImports`: its full static closure with CSS, plus the route table's closure; one limit for every screen (planning#207)                                               | 108,900 | 36,700 |
 | Deferred shell      | the union of the closures of `src/theme/reveal.ts`, `src/adapters/maps/index.ts` (the Maps adapter), `src/sw/register.ts`, the web-vitals chunk, `src/vitals-report.ts` and the top-level modules of `src/shell/` | 35,800  | 15,400 |
-| Map layer           | the closure of `src/shell/map/MapLayer.tsx` (planning#177)                                                                                                                                                        | 28,400  | 10,900 |
+| Map layer           | the closure of `src/shell/map/MapLayer.tsx` (planning#177)                                                                                                                                                        | 28,500  | 11,000 |
 | Palette             | the union of the closures of `src/shell/palette/PaletteTrigger.tsx` and `src/shell/palette/CommandPalette.tsx` (planning#195)                                                                                     | 24,300  | 9,900  |
-| Total lazy ceiling  | every lazy JS and CSS file once                                                                                                                                                                                   | 232,500 | 83,600 |
+| Total lazy ceiling  | every lazy JS and CSS file once                                                                                                                                                                                   | 232,600 | 83,600 |
 | Worker              | `sw.js`, outside the manifest and outside the total ceiling                                                                                                                                                       | 6,000   | 2,800  |
 
 - A chunk that several roots reach counts in each of their buckets and once in the total ceiling. A deferred shell, map layer or palette closure that reaches a `src/features/` key fails with one fixed message.
@@ -168,3 +168,9 @@ CTO ruling on planning#195, recorded in [ADR-0034](0034-command-palette.md). Thi
 | Total lazy          | 212,305 / 76,181 | 232,497 / 83,525 | 232,500 / 83,600 (was 213,600 / 76,600) |
 
 - Confirmation: `scripts/gates/bundle-budget.test.ts` ("palette bucket (planning#195)": both roots' closures with shared chunks, outside the deferred shell; at the limit and one byte over in raw and gzip; lookalike keys; the `src/features/` rule; the pinned limits).
+
+## Amendment 2026-12-15 (planning#238)
+
+The map layer limit is 28,500 / 11,000 (was 28,400 / 10,900) and the total lazy raw ceiling 232,600 (was 232,500; gzip stays 83,600). Reason: WCAG 2.4.11 Focus Not Obscured. The Google base map (`.gmap`) showed, and its tab stops could take focus, under the schematic line map between Google's first idle and the marks reaching its overlay pane, and it covered the focused map in Chromium. `LineMap` now sets `.line-map--overlay` in the same render as `.map--overlay`, and `.gmap` stays hidden until it is there. Measured with `bun run build`, then `bun run bundle:check`: map layer 28,445 / 10,906, +80 / +27 on 28,365 / 10,879 at 9984ee9; total lazy 232,577 / 83,545, +80 / +20 on 232,497 / 83,525. The fix is already minimal: the diagnostic that names a covering element lives in the e2e helper, not the app, and a `position: relative` tried first was removed as redundant. Each bucket still over is raised to its measured value rounded up to the next hundred. The model is unchanged.
+
+- Confirmation: `scripts/gates/bundle-budget.test.ts` (the pinned limits and the ceiling arithmetic).

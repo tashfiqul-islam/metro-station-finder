@@ -341,11 +341,12 @@ test.describe("keyboard flow (METRO-41)", () => {
     await page.setContent(
       CONTROLS_OK.replace(
         "</main>",
-        "</main><div style='position:fixed;inset:0 0 0 0;background:#fff;pointer-events:auto'></div>",
+        "</main><div class='cover' style='position:fixed;inset:0 0 0 0;background:#fff;pointer-events:auto'></div>",
       ),
     );
+    // planning#238: the message names the control and what covers it, so a CI failure carries its cause.
     await expect(expectTabReachesEveryControl(page, { expected: 3 })).rejects.toThrow(
-      /not covered/u,
+      /control 0 \(button\) is not covered \(first covering element: div\.cover\)/u,
     );
   });
 
