@@ -31,8 +31,23 @@ export async function removeLinkedProject(
   root: string,
   target = resolve("node_modules"),
 ): Promise<void> {
-  const link = join(root, "node_modules");
-  if (existsSync(link)) await unlink(link);
+  await removeLinkedTree(root, { node_modules: target });
+}
+
+/**
+ * The same for a tree with several links: `links` maps each link path, relative to `root`, to its target.
+ * Every link is unlinked before the recursive removal, and every target must still exist afterwards.
+ */
+export async function removeLinkedTree(
+  root: string,
+  links: Readonly<Record<string, string>>,
+): Promise<void> {
+  for (const link of Object.keys(links)) {
+    const path = join(root, link);
+    if (existsSync(path)) await unlink(path);
+  }
   await rm(root, { recursive: true });
-  if (!existsSync(target)) throw new Error(`Removing ${root} removed the linked ${target}`);
+  for (const target of Object.values(links)) {
+    if (!existsSync(target)) throw new Error(`Removing ${root} removed the linked ${target}`);
+  }
 }

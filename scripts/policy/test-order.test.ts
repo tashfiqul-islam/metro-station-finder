@@ -1,7 +1,9 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { cleanGitEnv } from "../lib/git-env";
+import { createLinkedProject, removeLinkedProject } from "../lib/linked-project";
 
 // METRO-35: tests run in a seeded random order so order dependence cannot hide, and any failure is
 // reproducible with `--seed`. These tests prove the order is really shuffled and the CI wiring prints the seed.
@@ -23,8 +25,8 @@ for (const expected of [0, 1, 2, 3, 4]) {
 const SEARCH_SEEDS = Array.from({ length: 50 }, (_, index) => index + 1);
 
 async function withCoupledFixture(run: (root: string) => void | Promise<void>) {
-  await mkdir(".local", { recursive: true });
-  const root = await mkdtemp(resolve(".local/order-"));
+  // The OS temp directory, not `.local/`: editors scanning the workspace make removal fail with EBUSY (planning#228).
+  const root = await mkdtemp(join(tmpdir(), "order-"));
   try {
     await writeFile(join(root, "coupled.test.ts"), COUPLED_FIXTURE);
     await run(root);
@@ -111,7 +113,7 @@ test("METRO-35 CI runs the browser smoke in shuffled order", async () => {
 // ADR-0016: Vitest runs beside Bun. Its order is shuffled by `sequence.shuffle`, prints a seed and is
 // reproduced with `--sequence.seed`. scripts/gates/configuration.ts fails when the Vitest config lacks the
 // shuffle or sets a fixed seed; these tests prove what that setting buys, using the repository's own
-// `sequence` option in a throwaway project under `.local/`.
+// `sequence` option in a throwaway linked project in the OS temp directory (`createLinkedProject`).
 const VITEST = resolve("node_modules/vitest/vitest.mjs");
 
 const VITEST_COUPLED_FIXTURE = COUPLED_FIXTURE.replace(
@@ -128,8 +130,7 @@ async function repositorySequenceOption(): Promise<string> {
 }
 
 async function withVitestFixture(sequence: string, run: (root: string) => void | Promise<void>) {
-  await mkdir(".local", { recursive: true });
-  const root = await mkdtemp(resolve(".local/vitest-order-"));
+  const root = await createLinkedProject("vitest-order-");
   try {
     await writeFile(join(root, "coupled.test.ts"), VITEST_COUPLED_FIXTURE);
     await writeFile(
@@ -138,7 +139,7 @@ async function withVitestFixture(sequence: string, run: (root: string) => void |
     );
     await run(root);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await removeLinkedProject(root);
   }
 }
 
@@ -212,6 +213,10 @@ test("ADR-0016 the repository's sequence option picks a new seed per run", async
 // a fixture root and include only) against the order-coupled fixture, so dropping `sharedTestOptions` from
 // the web config, or any option that stops the in-file shuffle, makes the fixture run in source order.
 test("METRO-79 the real web project config shuffles tests inside a file and reproduces by seed", async () => {
+  // Stays in the repository: the real web config loads apps/web/vitest.setup.ts through Vite's module runner,
+  // which fails to load it from a fixture root in the OS temp directory ("Cannot find module '/@fs/...'").
+  // Known risk: under `.local/` this fixture can still fail with EBUSY on removal while an editor indexes the
+  // workspace (planning#228, planning#231).
   await mkdir(".local", { recursive: true });
   const root = await mkdtemp(resolve(".local/vitest-web-order-"));
   try {
