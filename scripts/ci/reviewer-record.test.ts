@@ -1013,6 +1013,40 @@ test("planning#226 every Dispositions line must be real text: none, -, TBC, n/a 
     ).toBe(true);
 });
 
+const decideSection = (section: string) =>
+  decide(body(valid), code, rawRecord(`## Dispositions\n\n${section}\n\nReviewed-head: ${HEAD}`));
+
+test("planning#226 a Dispositions line fails only when the whole line is a placeholder; prose passes", async () => {
+  for (const prose of [
+    "- Minor: post-review added a placeholder Dispositions section; fixed in abc1234.",
+    "- Important: pending review of the fixture; accepted by the owner.",
+    "None of the findings apply to this head; disproved with the test output.",
+    "- Minor: the TBD note in the guide is fixed in abc1234.",
+    "Pending review of X.",
+    "Fixed: the n/a branch now fails closed.",
+  ]) {
+    const { result } = await decideSection(prose);
+    expect(result.ok, prose).toBe(true);
+  }
+  for (const placeholder of [
+    "TBD",
+    "- none.",
+    "pending",
+    "**TODO**",
+    "placeholder",
+    "None yet.",
+    "to be done",
+    "to be filled",
+    "- Minor: fixed in abc1234.\n- Critical: pending",
+    "Pending: record one disposition per finding.",
+    "- Important (scope): TBD.",
+  ]) {
+    const { result } = await decideSection(placeholder);
+    expect(result.ok, placeholder).toBe(false);
+    expect(result.reason, placeholder).toContain("placeholder");
+  }
+});
+
 test("planning#226 a Dispositions section quoted in a code fence or a blockquote does not count", async () => {
   for (const quoted of [
     "```\n## Dispositions\n\n- fixed\n```\n\n",

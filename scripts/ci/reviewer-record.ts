@@ -397,12 +397,23 @@ export function verdictFailure(text: string): string {
     : 'has a "Verdict:" line that is not exactly "Verdict: approve".';
 }
 
-/** A disposition line with no content: `none`, `-`, `TBC`, `n/a` (after `plainLine`, trailing `.` ignored). */
-const EMPTY_DISPOSITION = /^(?:none|-+|tbc|n\/a)\.?$/iu;
+const PLACEHOLDER_WORDS = String.raw`pending|todo|tbd|tbc|n/a|none(?: yet)?|-+|placeholder|to be (?:done|added|filled)`;
+/** A disposition line that is only a placeholder; prose that merely contains one of the words is real text. */
+const PLACEHOLDER_LINE = new RegExp(`^(?:${PLACEHOLDER_WORDS})$`, "iu");
+/** A line led by a placeholder label, such as `Pending: record one disposition per finding`. */
+const PLACEHOLDER_LABEL = new RegExp(`^(?:${PLACEHOLDER_WORDS})[ \\t]*:`, "iu");
+/** A finding's severity label in front of its disposition, as in `Important: TBD`. */
+const SEVERITY_LABEL = /^(?:critical|important|major|minor|blocker|nit)\b[^:]{0,60}:[ \t]*/iu;
+
+/** Whether a dispositions line (already passed through `plainLine` and trimmed) is only a placeholder. */
+function isPlaceholderLine(line: string): boolean {
+  const text = line.replace(/\.$/u, "");
+  return PLACEHOLDER_LINE.test(text.replace(SEVERITY_LABEL, "")) || PLACEHOLDER_LABEL.test(text);
+}
 
 /**
  * The Tier C dispositions: "" when the first non-empty Dispositions section has at least one line of real text
- * and no placeholder line, else a failure reason. Headings, blank lines and the record's own `Reviewed-head:`
+ * and no line that is only a placeholder (prose containing the words passes), else a failure reason. Headings, blank lines and the record's own `Reviewed-head:`
  * line are not dispositions. A heading inside a code fence or a blockquote is not a heading, so a report that
  * quotes a Dispositions section does not count; an unquoted one in the report does (the record is one text).
  */
@@ -413,7 +424,7 @@ export function dispositionsFailure(text: string): string {
     .map((line) => plainLine(line).trim())
     .filter((line) => line !== "");
   if (lines.length === 0) return "needs a Dispositions section with at least one line of text.";
-  return lines.some((line) => EMPTY_DISPOSITION.test(line) || PLACEHOLDER.test(line))
+  return lines.some(isPlaceholderLine)
     ? "has a placeholder in its Dispositions section; record one disposition per finding."
     : "";
 }
