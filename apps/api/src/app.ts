@@ -111,6 +111,14 @@ export function createApp(log: Logger = consoleLogger, register: (app: ApiApp) =
     });
   });
 
+  // planning#234: a ceiling before the body is read. The key is the route itself, never an IP or a
+  // position, so the limiter holds no client identifier (ADR-0019, ADR-0009); the cost is that the
+  // count is shared by every client at one Cloudflare location.
+  app.post("/api/vitals", async (context, next) => {
+    const { success } = await context.env.VITALS_RATE_LIMITER.limit({ key: "/api/vitals" });
+    if (success) return next();
+    return context.json(envelope("rate_limited", "Too many requests"), 429);
+  });
   app.route("/", vitalsRoutes);
   register(app);
   // Worker-first for /assets/* (see wrangler.jsonc). With run_worker_first patterns Cloudflare answers a

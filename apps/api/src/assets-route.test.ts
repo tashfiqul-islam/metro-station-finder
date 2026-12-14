@@ -13,6 +13,11 @@ function envWith(respond: (request: Request) => Response): Env {
         throw new Error("connect is not used by the assets route");
       },
     },
+    VITALS_RATE_LIMITER: {
+      limit: () => {
+        throw new Error("the rate limiter is not used by the assets route");
+      },
+    },
   };
 }
 
