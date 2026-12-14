@@ -20,7 +20,7 @@ Read when: finishing or reviewing work, changing a check, hook, workflow or requ
 
 - `scripts/ci/ci-results.ts` and `changes-workflow.test.ts`: fail the aggregate on a missing, cancelled or wrongly skipped job. `scripts/ci/changed-files.ts` decides `docs_only` (fails to `false`) and `web` (fails to `true`); extend either list only via a reviewed, tested change.
 - `scripts/policy/hooks.test.ts`, `scripts/gates/hooks-status.ts`, `scripts/ci/timed-check.test.ts`: fail on hook, restoration or `check:timed` drift. `scripts/ci/workflows.ts` (`lint:workflows`) and `ci-hardening.test.ts`: fail on unpinned or over-privileged workflows; fix the workflow.
-- `scripts/ci/{dependency-review,codeql,dependency-audit}-workflow.test.ts`: fail if an advisory workflow gains secrets, caches or a `quality.yml` job.
+- `scripts/ci/advisory-workflows.test.ts`: fails if an advisory workflow stops scanning or failing as stated above.
 - `scripts/gates/fixture-coordinates.ts` (`check:fast`): fails a Dhaka lat/lng pair in tests, e2e files or fixtures unless it is a station point or on its `SYNTHETIC` list.
 - `scripts/ci/data-source.ts` (`Evaluate the Reviewer record` job): fails a PR changing `dataset.ts` with no `Source: <http(s) URL>` body line.
 

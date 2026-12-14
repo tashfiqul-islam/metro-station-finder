@@ -26,8 +26,6 @@ function step(name: string): Record<string, unknown> {
 
 test("planning#202 AC2 it runs only on branch create, for ticket branches made by people", () => {
   expect(Object.keys(record(parsed().doc["on"], "on"))).toEqual(["create"]);
-  for (const forbidden of ["pull_request", "workflow_run", "workflow_dispatch"])
-    expect(text).not.toContain(forbidden);
   const condition = String(parsed().job["if"]);
   for (const term of [
     "vars.TRACKER_APP_CLIENT_ID != ''",

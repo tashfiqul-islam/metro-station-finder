@@ -682,6 +682,141 @@ export function checksWriteViolations(
   return found;
 }
 
+/**
+ * Steps that may read a secret or `github.token`, keyed `file/job/step name`, with the names each may read
+ * (planning#214). Adding a step here is a reviewed change; a reader not listed fails `secretViolations`.
+ */
+export const SECRET_STEPS: Readonly<Record<string, readonly string[]>> = {
+  "cloudflare-token-check.yml/check/Verify the token is active and not expiring within 14 days": [
+    "CLOUDFLARE_API_TOKEN",
+  ],
+  "preview-cleanup.yml/cleanup/Require the Cloudflare secrets": ["CLOUDFLARE_API_TOKEN"],
+  "preview-cleanup.yml/cleanup/Delete the preview Worker": ["CLOUDFLARE_API_TOKEN"],
+  "production-deploy.yml/deploy/Require the Cloudflare credentials": ["CLOUDFLARE_API_TOKEN"],
+  "production-deploy.yml/deploy/Verify the Cloudflare token is active and not expiring within 14 days":
+    ["CLOUDFLARE_API_TOKEN"],
+  "production-deploy.yml/deploy/Build with the default configuration (no CLOUDFLARE_ENV)": [
+    "VITE_GOOGLE_MAPS_API_KEY",
+  ],
+  "production-deploy.yml/deploy/Read the deployment that serves production now": [
+    "CLOUDFLARE_API_TOKEN",
+  ],
+  "production-deploy.yml/deploy/Upload the new version without deploying it": [
+    "CLOUDFLARE_API_TOKEN",
+  ],
+  "production-deploy.yml/deploy/Stage the new version at 0 percent": ["CLOUDFLARE_API_TOKEN"],
+  "production-deploy.yml/deploy/Roll the new version out to 100 percent": ["CLOUDFLARE_API_TOKEN"],
+  "production-deploy.yml/deploy/Roll back to the previous version": ["CLOUDFLARE_API_TOKEN"],
+  "quality.yml/preview/Require the Cloudflare secrets": ["CLOUDFLARE_API_TOKEN"],
+  "quality.yml/preview/Stop when the pull request is no longer open": ["github.token"],
+  "quality.yml/preview/Build the preview environment": ["GOOGLE_MAPS_API_KEY"],
+  "quality.yml/preview/Deploy the preview Worker": ["CLOUDFLARE_API_TOKEN"],
+  "quality.yml/preview/Count deployments": ["CLOUDFLARE_API_TOKEN"],
+  "quality.yml/preview/Exercise rollback on the preview Worker": ["CLOUDFLARE_API_TOKEN"],
+  "quality.yml/preview/Redeploy the checked commit after the rollback exercise": [
+    "CLOUDFLARE_API_TOKEN",
+  ],
+  "reviewer-record.yml/start/Create the Reviewer record check run, in progress": ["github.token"],
+  "reviewer-record.yml/evaluate/Require a recorded independent reviewer": ["github.token"],
+  "reviewer-record.yml/finish/Complete the Reviewer record check run from the evaluator's decision":
+    ["github.token"],
+  "tracker-start.yml/start/Mint a planning token from the tracker App": ["TRACKER_APP_PRIVATE_KEY"],
+  "tracker-sync.yml/sync/Mint a planning token from the tracker App": ["TRACKER_APP_PRIVATE_KEY"],
+};
+
+/** The GitHub environment each job may use, keyed `file/job`; every other job uses none (planning#214). */
+export const JOB_ENVIRONMENTS: Readonly<Record<string, string>> = {
+  "cloudflare-token-check.yml/check": "preview",
+  "preview-cleanup.yml/cleanup": "preview",
+  "production-deploy.yml/deploy": "production",
+  "quality.yml/preview": "preview",
+};
+
+/** The secrets a value reads (`secrets.NAME`, `github.token`), plus "secrets" for any other read of the context. */
+function secretReads(value: unknown): string[] {
+  const reads: string[] = [];
+  for (const [, inner = ""] of JSON.stringify(value ?? null).matchAll(/\$\{\{([^}]*)\}\}/gu)) {
+    for (const match of inner.matchAll(/\bsecrets\.(\w+)|\bgithub\.token\b/gu))
+      reads.push(match[1] ?? "github.token");
+    if (/\bsecrets\b/u.test(inner.replaceAll(/\bsecrets\.\w+/gu, ""))) reads.push("secrets");
+  }
+  return reads;
+}
+
+/**
+ * planning#214: a secret or `github.token` is read only in the `env` or `with` of a step listed in `steps`, and only
+ * the names listed for it; never at workflow or job level, in `run` or `if`, through `secrets:` on a job or a dynamic
+ * read such as `toJSON(secrets)`. Each job's GitHub environment is exactly the one in `environments`, or none.
+ */
+export function secretViolations(
+  workflows: ParsedWorkflow[],
+  steps: Readonly<Record<string, readonly string[]>> = SECRET_STEPS,
+  environments: Readonly<Record<string, string>> = JOB_ENVIRONMENTS,
+): string[] {
+  const found: string[] = [];
+  for (const workflow of workflows) {
+    const { jobs: _jobs, ...top } = workflow.doc;
+    if (secretReads(top).length > 0)
+      found.push(`${workflow.file}: reads a secret at workflow level`);
+    for (const [id, job] of Object.entries(workflow.jobs)) {
+      const key = `${workflow.file}/${id}`;
+      const { steps: _steps, ...rest } = job;
+      if (job["secrets"] !== undefined || secretReads(rest).length > 0)
+        found.push(`${key}: reads a secret at job level`);
+      const raw = job["environment"];
+      const environment = isRecord(raw) ? raw["name"] : raw;
+      if (environment !== environments[key])
+        found.push(
+          `${key}: environment ${String(environment)} is not ${String(environments[key])}`,
+        );
+      for (const step of stepsOf(job)) {
+        const here = `${key}/${String(step["name"])}`;
+        const { env, with: inputs, ...other } = step;
+        if (secretReads(other).length > 0)
+          found.push(`${here}: reads a secret outside env or with`);
+        for (const name of new Set(secretReads([env, inputs])))
+          if (!(steps[here] ?? []).includes(name)) found.push(`${here}: may not read ${name}`);
+      }
+    }
+  }
+  return found;
+}
+
+/** Write scopes a job may hold, keyed `file/job` (planning#214); every other scope is `read` or `none`. */
+export const WRITE_PERMISSIONS: Readonly<Record<string, readonly string[]>> = {
+  "codeql.yml/analyze": ["security-events"],
+  "reviewer-record.yml/finish": ["checks"],
+  "reviewer-record.yml/start": ["checks"],
+};
+
+/**
+ * planning#214: the workflow-level `permissions` is exactly `{}`, every job sets its own as a mapping (never
+ * `write-all` or `read-all`), and a `write` scope is allowed only where `writes` lists it.
+ */
+export function permissionViolations(
+  workflows: ParsedWorkflow[],
+  writes: Readonly<Record<string, readonly string[]>> = WRITE_PERMISSIONS,
+): string[] {
+  const found: string[] = [];
+  for (const workflow of workflows) {
+    const top = workflow.doc["permissions"];
+    if (!isRecord(top) || Object.keys(top).length > 0)
+      found.push(`${workflow.file}: workflow permissions must be {}`);
+    for (const [id, job] of Object.entries(workflow.jobs)) {
+      const key = `${workflow.file}/${id}`;
+      const permissions = job["permissions"];
+      if (!isRecord(permissions)) {
+        found.push(`${key}: permissions must be a mapping`);
+        continue;
+      }
+      for (const [scope, level] of Object.entries(permissions))
+        if (level !== "read" && level !== "none" && !(writes[key] ?? []).includes(scope))
+          found.push(`${key}: ${scope}: ${String(level)} is not allowed`);
+    }
+  }
+  return found;
+}
+
 function isDisabled(condition: unknown): boolean {
   if (condition === false) return true;
   if (typeof condition !== "string") return false;

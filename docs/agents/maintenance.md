@@ -22,7 +22,7 @@ Read when: changing tools, dependencies, pins, hooks, CI credentials, deploys, r
 ## Enforced by
 
 - `scripts/gates/{configuration,mise-lock}.ts` (in `check` and bootstrap): fail when the lock and `mise.toml` disagree, `minimumReleaseAge` values differ or `trustedDependencies` drifts. Fix the pin, not the check.
-- `scripts/ci/ci-hardening.test.ts`: fails a credentialed-cache, bot-check or `cancel-in-progress` violation. `scripts/policy/lint-config.test.ts`: fails when `bun-types` and `@types/bun` differ.
+- `scripts/ci/ci-hardening.test.ts`: fails a credentialed-cache, bot-check or `cancel-in-progress` violation, a secret read outside a listed step, an unlisted environment or an unlisted write permission. `scripts/policy/lint-config.test.ts`: fails when `bun-types` and `@types/bun` differ.
 - `scripts/release/cloudflare-token-check.ts`: fails on an inactive or soon-expiring token.
 
 ## Read more
