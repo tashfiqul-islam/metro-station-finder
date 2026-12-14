@@ -109,7 +109,7 @@ Consequences:
 
 ## Amendment 2026-12-14 (planning#197)
 
-- Rule (CTO ruling on planning#197, 2026-12-14): each raised limit is the measured value with the Google base map, rounded up to the next hundred; where the measured value fits the old limit, the old limit stays. Measured on 481403e (`scripts/gates/bundle-budget.ts`):
+- Rule (CTO ruling on planning#197, 2026-12-14): each raised limit is the measured value with the Google base map, rounded up to the next hundred; where the measured value fits the old limit, the old limit stays. Measured with the change, built over base 481403e (`scripts/gates/bundle-budget.ts`):
   - Deferred shell (ADR-0029): 35,714 / 15,396 gives 35,800 / 15,400 (was 32,000 / 14,000).
   - Map layer: 28,370 raw fits 28,400, which stays; 10,899 gzip gives 10,900 (was 10,600).
   - Total lazy: 187,786 raw fits 196,500, which stays; 67,302 gzip gives 67,400 (was 65,200).

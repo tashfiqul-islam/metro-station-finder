@@ -27,6 +27,18 @@ interface Padding {
   left: number;
 }
 
+interface LatLngLike {
+  lat(): number;
+  lng(): number;
+}
+
+/** A div pixel as Google's projection gives and takes it (`google.maps.Point`). */
+interface Pixel {
+  x: number;
+  y: number;
+  equals(other: Pixel | null): boolean;
+}
+
 interface Listener {
   remove: () => void;
 }
@@ -42,8 +54,8 @@ interface MapLike {
     padding: Padding,
   ): void;
   panBy(x: number, y: number): void;
-  getCenter(): { lat(): number; lng(): number } | undefined;
-  moveCamera(options: { center: Coordinate }): void;
+  getCenter(): LatLngLike | undefined;
+  moveCamera(options: { center?: Coordinate | LatLngLike; zoom?: number }): void;
   getZoom(): number | undefined;
   setZoom(zoom: number): void;
   addListener(event: string, handler: () => void): Listener;
@@ -54,7 +66,8 @@ interface OverlayLike<M> {
   setMap(map: M | null): void;
   getPanes(): { overlayLayer: Element } | null | undefined;
   getProjection(): {
-    fromLatLngToDivPixel(latLng: Coordinate): { x: number; y: number } | null;
+    fromLatLngToDivPixel(latLng: Coordinate): Pixel | null;
+    fromDivPixelToLatLng(pixel: Pixel): LatLngLike | null;
   } | null;
 }
 
@@ -171,7 +184,43 @@ export function createBaseMap<M extends MapLike>(
     for (const ready of waiting) ready();
     waiting.clear();
   });
-  const fit = (): void => map.fitBounds(lineBounds(), framePadding(element));
+  // `fitBounds` "may cause a smooth animation" (Maps JavaScript reference "Map", read 2026-12-14, planning#230).
+  // Under reduced motion the camera moves at once (`moveCamera`) to the fit worked out on the projection: the largest
+  // whole zoom at which the line fits the frame, the line centred in it. Div pixels scale by 2 per zoom level.
+  // `setZoom`'s entry says nothing on animation, so the zoom keys keep it.
+  const fit = (): void => {
+    const padding = framePadding(element);
+    // The projection exists once the marks are on the map (`pane`). The new map's first fit comes before that, and has
+    // no earlier view to animate from. Whenever the camera cannot be worked out, the fit is `fitBounds`, as without
+    // reduced motion, so Show whole line never does nothing.
+    const projection = pane && reduced() ? marks.getProjection() : null;
+    const zoom = map.getZoom();
+    const { north, south, east, west } = lineBounds();
+    const a = projection?.fromLatLngToDivPixel({ lat: north, lng: west });
+    const b = projection?.fromLatLngToDivPixel({ lat: south, lng: east });
+    if (!projection || zoom === undefined || !a || !b) {
+      map.fitBounds(lineBounds(), padding);
+      return;
+    }
+    const box = element.getBoundingClientRect();
+    const room = Math.min(
+      (box.width - padding.left - padding.right) / (b.x - a.x),
+      (box.height - padding.top - padding.bottom) / (b.y - a.y),
+    );
+    // No frame left: nothing, as `fitBounds` on a map with no size.
+    if (!(room > 0)) return;
+    const fits = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.floor(zoom + Math.log2(room))));
+    const scale = 2 ** (zoom - fits);
+    // shortcut: the projection takes a `google.maps.Point`, which lives in the `core` library the app does not load
+    // (loading it would change the ADR-0009 library set), so the fit and the pan move a point Google returned. This
+    // relies on Google returning a fresh Point per call, as the unit tests' fake does; upgrade to `new Point` if Google
+    // documents otherwise.
+    a.x = (a.x + b.x) / 2 - ((padding.left - padding.right) / 2) * scale;
+    a.y = (a.y + b.y) / 2 - ((padding.top - padding.bottom) / 2) * scale;
+    const center = projection.fromDivPixelToLatLng(a);
+    if (center) map.moveCamera({ center, zoom: fits });
+    else map.fitBounds(lineBounds(), padding);
+  };
   const setTheme = (next: MapTheme): void => {
     if (next === shown) return;
     // The tokens already show `next` (the theme attribute or the OS preference changed first).
@@ -197,27 +246,21 @@ export function createBaseMap<M extends MapLike>(
       panBy: (dx, dy) => {
         // Google animates a pan shorter than the map (`panBy`, Context7-verified, Maps JavaScript reference "Map").
         // Under reduced motion the camera moves at once (`moveCamera`, "without animation"), to the centre the same
-        // pixels away, measured on the projection.
+        // pixels away on the projection.
         if (!reduced()) {
           map.panBy(dx, dy);
           return;
         }
         const centre = map.getCenter();
         const projection = marks.getProjection();
-        if (centre === undefined || projection === null) return;
-        const here = { lat: centre.lat(), lng: centre.lng() };
-        const at = projection.fromLatLngToDivPixel(here);
-        const step = projection.fromLatLngToDivPixel({
-          lat: here.lat + 0.01,
-          lng: here.lng + 0.01,
-        });
-        if (at === null || step === null || step.x === at.x || step.y === at.y) return;
-        map.moveCamera({
-          center: {
-            lat: here.lat + (dy * 0.01) / (step.y - at.y),
-            lng: here.lng + (dx * 0.01) / (step.x - at.x),
-          },
-        });
+        const at =
+          centre && projection?.fromLatLngToDivPixel({ lat: centre.lat(), lng: centre.lng() });
+        if (!at) return;
+        // shortcut: moves the fresh point Google returned (see `fit`).
+        at.x += dx;
+        at.y += dy;
+        const center = projection?.fromDivPixelToLatLng(at);
+        if (center) map.moveCamera({ center });
       },
       zoomBy: (levels) => {
         const zoom = map.getZoom();

@@ -74,6 +74,19 @@ const map = (): SVGSVGElement => {
   return element;
 };
 
+/** A div pixel like Google's `Point`: `equals` on the prototype, so a point compares by its x and y. */
+class FakePoint {
+  x: number;
+  y: number;
+  constructor(x: number, y: number) {
+    this.x = x;
+    this.y = y;
+  }
+  equals(other: FakePoint | null): boolean {
+    return other !== null && other.x === this.x && other.y === this.y;
+  }
+}
+
 test("planning#197 AC2 the schematic stays until Google reports idle, then the svg is the overlay over .gmap", () => {
   const handle = fakeHandle();
   let ready: (() => void) | null = null;
@@ -335,7 +348,13 @@ test("planning#197 under StrictMode exactly one Map is made, and the marks go in
       return this.map === null ? null : { overlayLayer: pane };
     }
     getProjection() {
-      return { fromLatLngToDivPixel: ({ lat, lng }: Coordinate) => ({ x: lng, y: -lat }) };
+      return {
+        fromLatLngToDivPixel: ({ lat, lng }: Coordinate) => new FakePoint(lng, -lat),
+        fromDivPixelToLatLng: ({ x, y }: { x: number; y: number }) => ({
+          lat: () => -y,
+          lng: () => x,
+        }),
+      };
     }
   }
   const factory: BaseMapFactory = (element, theme, onReady) =>

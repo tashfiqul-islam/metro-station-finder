@@ -51,9 +51,12 @@ const ROUTE_TABLE_ROOT = /^src\/routes\.tsx$/u;
  * nav measured lazy on a trial build (4,815 / 1,642): 24,876 / 10,621. 32,000 / 14,000 left 29 percent raw
  * and 32 percent gzip. planning#197 adds the Google base map to the Maps adapter chunk (`maps-*.js`, 5,241 / 2,548 to
  * 9,488 / 4,161, all of the shell's growth): measured 35,714 / 15,396 with it on 481403e, so the limit is that
- * measured value rounded up to the next hundred, 35,800 / 15,400 (ADR-0020 amendment 2026-12-14).
+ * measured value rounded up to the next hundred, 35,800 / 15,400 (ADR-0020 amendment 2026-12-14). planning#230 moves
+ * the camera at once for Show whole line under reduced motion (`fitBounds` may animate): 36,159 / 15,577 measured,
+ * +445 / +181 on the 35,714 / 15,396 above, so the limit is 36,200 / 15,600, rounded up to the next hundred by the CTO
+ * ruling on planning#230 (reduced motion is accessibility, never cut; ADR-0029 amendment 2026-12-14, planning#230).
  */
-export const DEFERRED_SHELL_LIMIT = { raw: 35_800, gzip: 15_400 } as const;
+export const DEFERRED_SHELL_LIMIT = { raw: 36_200, gzip: 15_600 } as const;
 
 /**
  * The map layer (planning#177, ADR-0029 amendment 2026-12-13, ADR-0030): the shell's one map, loaded lazily once and
@@ -82,8 +85,11 @@ const MAP_LAYER_ROOT = /^src\/shell\/map\/MapLayer\.tsx$/u;
  * ceiling rises by that 15,056 / 6,958, rounded up to the next hundred.
  * The Google base map (planning#197): total lazy 187,786 / 67,302 with it on 481403e; the raw fits 196,500, which
  * stays; the gzip ceiling is the measured value rounded up to the next hundred, 67,400.
+ * Reduced-motion fit (planning#230, same CTO ruling): total lazy 188,231 / 67,481 measured with it, +445 / +179 on
+ * the 187,786 / 67,302 above; the raw fits 196,500, which stays; the gzip ceiling is 67,500, rounded up to the next
+ * hundred.
  */
-export const TOTAL_LAZY_CEILING = { raw: 196_500, gzip: 67_400 } as const;
+export const TOTAL_LAZY_CEILING = { raw: 196_500, gzip: 67_500 } as const;
 
 /**
  * Lazy roots that are not screens, by manifest key: the reveal helper, the Maps adapter chunk (its loader and
