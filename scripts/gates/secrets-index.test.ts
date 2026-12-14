@@ -1,4 +1,5 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { cleanGitEnv } from "../lib/git-env";
@@ -13,15 +14,15 @@ import {
 
 /**
  * METRO-28: the secret scan reads what the index holds (what the next commit would contain), never
- * the working tree. Every fixture is a disposable repository under `.local`, created with
+ * the working tree. Every fixture is a disposable repository in the OS temp directory, created with
  * `cleanGitEnv` and removed in `finally`.
  */
 
 const FAKE_TOKEN = ["gh", "p_", "Ab3dEf6hIj9kLm2nOp5qRs8tUv1wXy4zAB7c"].join("");
 
 async function fixture(run: (root: string) => Promise<void>) {
-  await mkdir(".local", { recursive: true });
-  const root = await mkdtemp(resolve(".local/secrets-index-"));
+  // Outside the repository: editors and their extensions scan the workspace (planning#228).
+  const root = await mkdtemp(join(tmpdir(), "metro-secrets-index-"));
   try {
     expect(Bun.spawnSync(["git", "init", root], { env: cleanGitEnv() }).exitCode).toBe(0);
     await run(root);

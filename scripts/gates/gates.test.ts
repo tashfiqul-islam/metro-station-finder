@@ -1,11 +1,14 @@
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 
 import { cleanGitEnv } from "../lib/git-env";
 
-async function fixture(run: (root: string) => Promise<void>) {
-  await mkdir(".local", { recursive: true });
-  const root = await mkdtemp(resolve(".local/gates-"));
+// Outside the repository by default: editors and their extensions scan the workspace and hold
+// handles on new folders, so removing them fails with EBUSY on Windows (planning#228).
+async function fixture(run: (root: string) => Promise<void>, base = tmpdir()) {
+  await mkdir(base, { recursive: true });
+  const root = await mkdtemp(join(base, "metro-gates-"));
   try {
     await run(root);
   } finally {
@@ -26,7 +29,8 @@ for (const kind of ["cycle", "unresolved"]) {
         kind === "cycle" ? "no-cycles" : "no-unresolved",
       );
       expect(result.exitCode).not.toBe(0);
-    }));
+      // dependency-cruiser resolves its argument against the repository, so this fixture stays inside it.
+    }, resolve(".local")));
 }
 
 test("type gate rejects malformed existing domain data", () =>
