@@ -1133,3 +1133,67 @@ export function setupDriftViolations(
   }
   return found;
 }
+
+// `matrix.key == literal`, `!=` too, either order. A literal is a single-quoted string (`''` escapes a quote), a
+// number, true, false or null. GitHub compares names and strings case-insensitively, hence the "i" flag.
+const MATRIX_KEY = String.raw`matrix\.([\w-]+)`;
+const MATRIX_OP = String.raw`\s*(==|!=)\s*`;
+const MATRIX_LITERAL = String.raw`(?:'((?:[^']|'')*)'|(-?\d[\w.]*|true|false|null)\b)`;
+const MATRIX_CONDITION = new RegExp(
+  String.raw`\b${MATRIX_KEY}${MATRIX_OP}${MATRIX_LITERAL}|${MATRIX_LITERAL}${MATRIX_OP}${MATRIX_KEY}\b`,
+  "giu",
+);
+// Any matrix reference left once those comparisons are removed: bracket access, contains(), a matrix operand.
+const MATRIX_REFERENCE = /\bmatrix\s*[.[]/iu;
+
+/** Every value a job's matrix gives each key: its own lists plus its `include` entries. Undefined when dynamic. */
+function matrixValues(job: Record<string, unknown>): Map<string, Set<string>> | undefined {
+  const strategy = job["strategy"];
+  const matrix = isRecord(strategy) ? strategy["matrix"] : {};
+  if (!isRecord(matrix)) return undefined;
+  const values = new Map<string, Set<string>>();
+  const add = (raw: string, value: unknown) => {
+    const key = raw.toLowerCase();
+    values.set(key, (values.get(key) ?? new Set()).add(String(value).toLowerCase()));
+  };
+  // shortcut: `exclude` is ignored, so a value every combination excludes still counts; read it if one is used.
+  for (const [key, list] of Object.entries(matrix))
+    if (key !== "include" && key !== "exclude" && Array.isArray(list))
+      for (const value of list as unknown[]) add(key, value);
+  const include = matrix["include"];
+  if (Array.isArray(include))
+    for (const entry of (include as unknown[]).filter(isRecord))
+      for (const [key, value] of Object.entries(entry)) add(key, value);
+  return values;
+}
+
+/**
+ * planning#246: a job or step `if` that compares `matrix.<key>` with a literal must name a value the job's matrix
+ * has. A value no matrix entry has makes the step silently never run (route-cost on `1/4` against a 1/3 matrix).
+ * A dynamic matrix cannot be read here, so a literal condition on one fails too. Fails closed: any other matrix
+ * reference in an `if` (bracket access, a function call, a matrix operand) is an "unparsed matrix condition".
+ */
+export function matrixConditionViolations(workflows: ParsedWorkflow[]): string[] {
+  const found: string[] = [];
+  for (const workflow of workflows)
+    for (const [id, job] of Object.entries(workflow.jobs)) {
+      const values = matrixValues(job);
+      const check = (where: string, condition: unknown) => {
+        if (typeof condition !== "string") return;
+        for (const match of condition.matchAll(MATRIX_CONDITION)) {
+          const key = (match[1] ?? match[8] ?? "").toLowerCase();
+          const value = (match[3] ?? match[4] ?? match[5] ?? match[6] ?? "")
+            .replaceAll("''", "'")
+            .toLowerCase();
+          if (values?.get(key)?.has(value) !== true)
+            found.push(`${where}: ${match[0]} names a value the job's matrix does not have`);
+        }
+        if (MATRIX_REFERENCE.test(condition.replaceAll(MATRIX_CONDITION, " ")))
+          found.push(`${where}: unparsed matrix condition`);
+      };
+      const where = `${workflow.file} job ${id}`;
+      check(where, job["if"]);
+      for (const step of stepsOf(job)) check(`${where} step ${String(step["name"])}`, step["if"]);
+    }
+  return found;
+}

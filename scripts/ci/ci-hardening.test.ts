@@ -13,6 +13,7 @@ import {
   credentialedCacheViolations,
   credentialedMiseRetryViolations,
   isCredentialed,
+  matrixConditionViolations,
   permissionViolations,
   PULL_REQUEST_EVENT_TERM,
   SAME_REPOSITORY_TERM,
@@ -842,4 +843,101 @@ test("METRO-97 every uncredentialed job in every workflow keeps mise-action's ca
     mise["with"] = { ...(isRecord(mise["with"]) ? mise["with"] : {}), cache };
     expect(uncredentialedMiseCacheViolations([copy]), String(cache)).toHaveLength(1);
   }
+});
+
+const SHARD_MATRIX = `    strategy:
+      matrix:
+        shard: ["1/3", "2/3", "3/3"]
+`;
+
+/** A one-step job on the three-shard matrix whose step `if` is `condition`. */
+function shardStep(condition: string, head = SHARD_MATRIX) {
+  return fixture(`${head}    steps:
+      - name: Once
+        if: \${{ ${condition} }}
+        run: echo ok
+`);
+}
+
+test("planning#246 every matrix condition in every workflow names a value its job's matrix has", () => {
+  expect(matrixConditionViolations(real)).toEqual([]);
+});
+
+test("planning#246 a step condition on a shard the matrix lacks fails; one it has passes", () => {
+  expect(matrixConditionViolations([shardStep("matrix.shard == '1/4'")])).toEqual([
+    "fixture.yml job one step Once: matrix.shard == '1/4' names a value the job's matrix does not have",
+  ]);
+  expect(matrixConditionViolations([shardStep("matrix.shard == '1/3'")])).toEqual([]);
+  expect(matrixConditionViolations([shardStep("!cancelled() && matrix.shard == '3/3'")])).toEqual(
+    [],
+  );
+});
+
+test("planning#246 the reversed order, a job if, an include key, a number and a missing or dynamic matrix are covered", () => {
+  expect(matrixConditionViolations([shardStep("'1/4' == matrix.shard")])).toHaveLength(1);
+  expect(matrixConditionViolations([shardStep("matrix.os == 'linux'")])).toEqual([
+    "fixture.yml job one step Once: matrix.os == 'linux' names a value the job's matrix does not have",
+  ]);
+  expect(
+    matrixConditionViolations([
+      fixture(`    if: \${{ matrix.shard == '4/4' }}
+${SHARD_MATRIX}${PLAIN_JOB}`),
+    ]),
+  ).toEqual([
+    "fixture.yml job one: matrix.shard == '4/4' names a value the job's matrix does not have",
+  ]);
+  const include = `    strategy:
+      matrix:
+        include:
+          - project: firefox
+            shard: 1/2
+          - project: webkit
+            shard: 2/2
+`;
+  expect(matrixConditionViolations([shardStep("matrix.project == 'webkit'", include)])).toEqual([]);
+  expect(matrixConditionViolations([shardStep("matrix.shard == '1/3'", include)])).toHaveLength(1);
+  const numbers = "    strategy:\n      matrix:\n        node: [22, 24]\n";
+  expect(matrixConditionViolations([shardStep("matrix.node == '24'", numbers)])).toEqual([]);
+  expect(matrixConditionViolations([shardStep("matrix.node == '20'", numbers)])).toHaveLength(1);
+  expect(matrixConditionViolations([shardStep("matrix.shard == '1/3'", "")])).toHaveLength(1);
+  const dynamic = "    strategy:\n      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}\n";
+  expect(matrixConditionViolations([shardStep("matrix.shard == '1/3'", dynamic)])).toHaveLength(1);
+});
+
+test("planning#246 != and unquoted literals are checked against the matrix too", () => {
+  expect(matrixConditionViolations([shardStep("matrix.shard != '1/4'")])).toEqual([
+    "fixture.yml job one step Once: matrix.shard != '1/4' names a value the job's matrix does not have",
+  ]);
+  expect(matrixConditionViolations([shardStep("matrix.shard != '2/3'")])).toEqual([]);
+  const numbers = "    strategy:\n      matrix:\n        node: [22, 24]\n        lint: [true]\n";
+  expect(matrixConditionViolations([shardStep("matrix.node == 24", numbers)])).toEqual([]);
+  expect(matrixConditionViolations([shardStep("matrix.node == 20", numbers)])).toEqual([
+    "fixture.yml job one step Once: matrix.node == 20 names a value the job's matrix does not have",
+  ]);
+  expect(matrixConditionViolations([shardStep("20 != matrix.node", numbers)])).toHaveLength(1);
+  expect(matrixConditionViolations([shardStep("matrix.lint == true", numbers)])).toEqual([]);
+  expect(matrixConditionViolations([shardStep("matrix.lint == false", numbers)])).toHaveLength(1);
+});
+
+test("planning#246 a matrix reference the parser cannot read fails closed", () => {
+  const unparsed = ["fixture.yml job one step Once: unparsed matrix condition"];
+  for (const condition of [
+    "matrix['shard'] == '1/4'",
+    "contains(matrix.shard, '1/4')",
+    "matrix.shard == matrix.other",
+    "startsWith(matrix.shard, '1')",
+  ])
+    expect(matrixConditionViolations([shardStep(condition)]), condition).toEqual(unparsed);
+});
+
+test("planning#246 names and values compare case-insensitively, as GitHub does", () => {
+  expect(matrixConditionViolations([shardStep("Matrix.Shard == '1/3'")])).toEqual([]);
+  const os = "    strategy:\n      matrix:\n        OS: [Linux]\n";
+  expect(matrixConditionViolations([shardStep("matrix.os == 'LINUX'", os)])).toEqual([]);
+  expect(matrixConditionViolations([shardStep("MATRIX.os == 'windows'", os)])).toHaveLength(1);
+});
+
+test("planning#246 a doubled quote in a string literal is one quote", () => {
+  const quoted = `    strategy:\n      matrix:\n        label: ["it's"]\n`;
+  expect(matrixConditionViolations([shardStep("matrix.label == 'it''s'", quoted)])).toEqual([]);
 });
