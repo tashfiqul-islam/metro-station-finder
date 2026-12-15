@@ -79,6 +79,7 @@ CI runs all of these and more; its `Quality gates` check is the one that counts.
 Before you change an area, read its guide. [AGENTS.md](AGENTS.md) lists which guide each kind of change needs. The
 ones most changes touch:
 
+- [ARCHITECTURE.md](ARCHITECTURE.md): the map of the code, where things are and how they connect.
 - [Architecture](docs/agents/architecture.md): which package may import which.
 - [Golden path](docs/agents/golden-path.md): the reference slice to copy for a new feature.
 - [Testing](docs/agents/testing.md), [UI](docs/agents/ui.md), [API](docs/agents/api.md).
