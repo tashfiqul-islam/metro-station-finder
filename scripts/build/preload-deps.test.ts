@@ -25,9 +25,15 @@ const SCREEN_DEPS = [
   "assets/own.js",
 ];
 
+/**
+ * Records a copy of the bundle, then empties the copy: Rolldown's bundle view is not to be read after its hook
+ * returns, so `resolveDependencies` must answer from what the hook kept.
+ */
 const recorded = () => {
   const deps = preloadDeps();
-  deps.plugin.generateBundle.handler(null, BUNDLE);
+  const view: Record<string, (typeof BUNDLE)[keyof typeof BUNDLE]> = { ...BUNDLE };
+  deps.plugin.generateBundle.handler(null, view);
+  for (const file of Object.keys(view)) Reflect.deleteProperty(view, file);
   return deps;
 };
 
@@ -70,7 +76,7 @@ test("planning#265 with no bundle recorded, or a host the bundle lacks, the buil
       hostId: "assets/gone.js",
       hostType: "js",
     }),
-  ).toThrow("The bundle has no chunk assets/gone.js");
+  ).toThrow("preload-deps: the bundle has no chunk assets/gone.js");
 });
 
 test("planning#265 the plugin runs in the client build only, before Vite's own generateBundle", () => {

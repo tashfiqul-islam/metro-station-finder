@@ -16,13 +16,14 @@ interface Context {
 }
 
 /**
- * The plugin that records the client bundle, and the `resolveDependencies` that reads it. Vite calls
- * `resolveDependencies` from its own `generateBundle`; this plugin's runs first (`order: "pre"`) and keeps the same
- * bundle object. A call with no bundle recorded, or for a host the bundle lacks, throws, so a change in Vite's order
- * fails the build instead of shipping unfiltered lists.
+ * The plugin that records each chunk's static closure, and the `resolveDependencies` that reads it. Vite calls
+ * `resolveDependencies` from its own `generateBundle`; this plugin's runs first (`order: "pre"`). Rolldown hands each
+ * plugin's `generateBundle` its own bundle view, whose chunk fields are read from the native binding, so the closures
+ * are computed inside this hook and only plain file names are kept. A call with no closures recorded, or for a host
+ * that has none, throws, so a change in Vite's order fails the build instead of shipping unfiltered lists.
  */
 export function preloadDeps() {
-  let bundle: Readonly<Record<string, Output>> | null = null;
+  let closures: ReadonlyMap<string, ReadonlySet<string>> | null = null;
   const plugin = {
     name: "metro-preload-deps",
     apply: "build" as const,
@@ -30,15 +31,20 @@ export function preloadDeps() {
     generateBundle: {
       order: "pre" as const,
       handler(_options: unknown, output: Readonly<Record<string, Output>>) {
-        bundle = output;
+        closures = new Map(
+          Object.entries(output)
+            .filter(([, item]) => item.type === "chunk")
+            .map(([file]) => [file, closure(output, file)] as const),
+        );
       },
     },
   };
   const resolveDependencies = (_file: string, deps: string[], { hostId, hostType }: Context) => {
     // The HTML entry's own preloads: nothing has run yet, so each one is needed.
     if (hostType === "html") return deps;
-    if (bundle === null) throw new Error("preload-deps: no client bundle recorded");
-    const loaded = closure(bundle, hostId);
+    if (closures === null) throw new Error("preload-deps: no client bundle recorded");
+    const loaded = closures.get(hostId);
+    if (loaded === undefined) throw new Error(`preload-deps: the bundle has no chunk ${hostId}`);
     return deps.filter((dep) => !loaded.has(dep));
   };
   return { plugin, resolveDependencies };
