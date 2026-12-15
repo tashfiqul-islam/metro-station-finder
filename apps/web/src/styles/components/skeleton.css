@@ -12,12 +12,7 @@
     0 0 0 1px var(--color-hair),
     var(--shadow-1);
 }
-.skeleton__row {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: var(--space-3);
-}
+
 .skeleton__bar {
   display: block;
   height: 14px;
@@ -31,27 +26,12 @@
   background-size: 200% 100%;
   animation: shimmer 1.4s linear infinite;
 }
-.skeleton__bar--title {
-  height: 30px;
-  width: 68%;
-}
-.skeleton__bar--metric {
-  height: 60px;
-  width: 120px;
-  border-radius: var(--radius-field);
-}
+
 .skeleton__bar--short {
   width: 72px;
   height: 18px;
 }
-.skeleton__bar--strip {
-  height: 46px;
-  border-radius: var(--radius-row);
-}
-.skeleton__bar--action {
-  height: 48px;
-  border-radius: var(--radius-pill);
-}
+
 @keyframes shimmer {
   to {
     background-position: -200% 0;

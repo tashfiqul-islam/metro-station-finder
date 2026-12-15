@@ -19,6 +19,7 @@ import { LocationNotice } from "./LocationNotice";
 import { LocationResult } from "./LocationResult";
 import { SearchingMark } from "./SearchingMark";
 
+import "../../styles/tokens-parts.css";
 import "../../styles/fonts-mono.css";
 import "../../styles/components/typography.css";
 import "../../styles/components/button.css";
