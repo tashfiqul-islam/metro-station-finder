@@ -212,6 +212,19 @@ test("METRO-42 the typecheck script is a single tsc -b over the solution file", 
   expect(scripts["typecheck"]).toBe("tsc -b");
 }, 30000);
 
+// planning#269: no test runs the validator any more, so `check` must keep running it in strict mode.
+test("FND-S2 check runs the strict Renovate validator", async () => {
+  const manifest = await readConfig(join(root, "package.json"));
+  const scripts = manifest["scripts"];
+  if (!isRecord(scripts)) throw new Error("package.json has no scripts");
+  expect(scripts["renovate:check"]).toBe(
+    "renovate-config-validator --strict .github/renovate.json5",
+  );
+  const check = scripts["check"];
+  if (typeof check !== "string") throw new Error("package.json has no check script");
+  expect(check.split(" && ")).toContain("bun run renovate:check");
+}, 30000);
+
 test("METRO-42 tsc -b checks all ten referenced projects", async () => {
   // The verbose `tsc -b` ran once on the pristine copy; its output is the evidence here.
   const { cold, pristine } = await sharedRun();

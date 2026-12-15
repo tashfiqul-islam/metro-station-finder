@@ -4,6 +4,7 @@ import type { ReactElement, ReactNode } from "react";
 import { Icon } from "../../icons/Icon";
 import type { IconShapes } from "../../icons/Icon";
 
+import "../../styles/tokens-parts.css";
 import "../../styles/components/notice.css";
 
 interface LocationNoticeProps {
