@@ -68,32 +68,6 @@ test("METRO-169 AC3 text typed in Nearby is kept when the user switches route an
   expect(screen.getByRole("combobox")).toBe(field);
 });
 
-test("planning#259 a navigation to a screen whose chunk is in draws it without React's 300 ms reveal hold", async () => {
-  render(<AppRoutes routes={table} />);
-  await screen.findByRole("heading", { level: 1, name: "Nearest Metro station" });
-  // When the screen's heading reaches the page, timed by the DOM change itself rather than by a findBy poll.
-  let drawn = Number.NaN;
-  const observer = new MutationObserver(() => {
-    if (Number.isNaN(drawn) && screen.queryByRole("heading", { name: "Other screen" }) !== null)
-      drawn = performance.now();
-  });
-  observer.observe(document.body, { childList: true, subtree: true });
-  const start = performance.now();
-  try {
-    // Synchronous act: the navigation renders now, and the chunk settles after it, as in the browser.
-    act(() => {
-      window.history.pushState(null, "", "/other");
-      window.dispatchEvent(new PopStateEvent("popstate"));
-    });
-    await screen.findByRole("heading", { level: 1, name: "Other screen" });
-  } finally {
-    observer.disconnect();
-  }
-  // A lazy boundary that showed its fallback is revealed no sooner than 300 ms after it (React's FALLBACK_THROTTLE_MS,
-  // less its 10 ms slack): a screen drawn sooner was never held behind one.
-  expect(drawn - start).toBeLessThan(290);
-});
-
 test("METRO-177 AC1 the map is mounted once: the same map stays through two route switches", async () => {
   render(<AppRoutes routes={table} />);
   await screen.findByRole("heading", { level: 1, name: "Nearest Metro station" });

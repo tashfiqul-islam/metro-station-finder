@@ -132,10 +132,18 @@ Candidates:
 
 Decision:
 
-- `AppRoutes` keeps each shown route's settled import by path (`screens`) and passes it to `Kept`, which draws it without its lazy boundary, as for the first screen (planning#244). Until the shown route's import settles, `AppRoutes` draws the fixed pending box outside Suspense, silent after a navigation (the route status announces it) and speaking on a first load, as the boundary's own fallback did. The first screen's import still runs in the route table's chain, so a first screen that is already in lands in the table's commit.
+- `settledCache` (`lazy-feature.tsx`) imports a feature once per loader and keeps the result: the component, or null when the import failed. `AppRoutes` holds one per page (component state, so each mount and each test starts empty) and starts the first route's import in the route table's chain, so a first screen that is already in settles before the table's commit (planning#244).
+- `Kept` (`route-screens.tsx`) starts its route's import and draws the screen once it has settled, without its lazy boundary, in the commit that follows the import. Until then it shows the route's fixed pending state outside any Suspense boundary: speaking on a first load, silent after a navigation (the route status announces it), as the boundary's own fallback did. A screen never changes form once settled, so it keeps its state.
 - A failed import is still drawn through the screen's lazy boundary, so the fixed failure region, its focus and Reload button are unchanged. That boundary suspends once, so a failure region still appears 300 ms after its pending box. Accepted: it is the rare path.
 - The ADR-0020 pending-box contract and the e2e `screenReady` signal (the word "Loading" in `main`, detached once the screen shows) are unchanged.
 
-Measured after the change, same probe and machine: "Loading" showed for a median of 53 ms (Settings) and 150 ms (Fare), each sample within 25 ms of its chunk's arrival (`responseEnd`); the Fare samples follow the chunk's own variance on a loaded machine. Lab LCP (`bun run smoke -- --vitals-lab`, chromium, one run each): Slow 4G median 3,392 ms before and 3,384 ms after (tripwire 3,590 ms, unchanged); unthrottled 260 ms before and 312 ms after, single samples within run-to-run noise; CLS at most 0.001 in both.
+Budget (`bun run build`, then `bun run bundle:check`; no limit changed). The first version kept the state and the drawing in `AppRoutes` and failed the first-visit gzip limit, so the code moved: the cache to the entry's `lazy-feature.tsx`, the drawing into `Kept` in the preloaded route table chunk.
 
-Confirmation: `apps/web/src/AppRoutes.kept.test.tsx` ("planning#259 ...") navigates to a screen whose chunk is in and expects it drawn within 290 ms of the navigation, the throttle's floor. It measured 309 ms before the change and fails there.
+| Bucket              | Base 39bee5c     | This change      | Limit            |
+| ------------------- | ---------------- | ---------------- | ---------------- |
+| First-visit JS      | 249,520 / 79,946 | 249,584 / 79,971 | 250,000 / 80,000 |
+| First-visit preload | 5,952 / 2,730    | 6,173 / 2,834    | 6,200 / 3,000    |
+
+Measured after the change, same probe (chromium; run beside the other e2e specs): "Loading" showed for a median of 76 ms (Settings) and 106 ms (Fare), each sample within 7 ms of its chunk's arrival (`responseEnd`); the medians follow the chunk's own timing on a loaded machine. Lab LCP (`bun run smoke -- --vitals-lab`, chromium, one run each): Slow 4G median 3,392 ms before and 3,376 ms after (tripwire 3,590 ms, unchanged); unthrottled 260 ms before and 272 ms after, single samples within run-to-run noise; CLS at most 0.001 in both.
+
+Confirmation: `apps/web/src/AppRoutes.reveal.test.tsx`. It navigates to a screen whose chunk is in and expects the screen on the page after 20 turns of the event loop (`setImmediate`) that run no timer, with no pending box left. No clock: React reveals a held boundary from a timer, which no turn runs. On base 39bee5c it fails (the heading is absent); with this change it passes. A second test navigates to a screen whose import fails and expects the failure region, focused, with its Reload button.
