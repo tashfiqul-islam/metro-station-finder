@@ -55,7 +55,7 @@ describe("the Vite config registers the plugin (METRO-122)", () => {
     expect(config).toContain(
       'import { siteOriginPlugin } from "../../scripts/build/site-origin.ts";',
     );
-    const list = /plugins: \[\s*(?:\/\/[^\n]*\s*)*siteOriginPlugin\(\),\s*react\(\)/u;
+    const list = /plugins: \[\s*(?:\/\/[^\n]*\n\s*)*siteOriginPlugin\(\),\s*react\(\)/u;
     expect(config).toMatch(list);
     expect(config.match(/siteOriginPlugin\(\)/gu)).toHaveLength(1);
   });

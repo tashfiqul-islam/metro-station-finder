@@ -97,7 +97,7 @@ function tsc(root: string) {
 function diagnostics(result: { stdout: Uint8Array; stderr: Uint8Array }): string[] {
   const lines: string[] = [];
   for (const line of (result.stdout.toString() + result.stderr.toString()).split("\n")) {
-    const text = line.replace("\r", "");
+    const text = line.replaceAll("\r", "");
     // `bun run` appends its own wrapper line when tsc fails (Linux); it is not a diagnostic.
     if (text === "" || text.startsWith('error: "tsc" exited with code')) continue;
     const last = lines.length - 1;
