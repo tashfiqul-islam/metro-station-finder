@@ -13,19 +13,24 @@ env:
   MISE_LOCKED: "1"
 concurrency:
   group: reviewer-record-${{ github.event.pull_request.number }}
-  # planning#217: never cancel, so every run posts its own result; runs take about 30 s, so they queue. A run that
-  # is cancelled anyway leaves the status pending, which keeps the merge blocked until the next run.
+  # planning#217: never cancel; runs take about 30 s, so they queue. A run cancelled after `start` still runs `finish`
+  # (`always()`), which posts `failure`. A run cancelled while queued (a newer run replaced it) posts nothing, and the
+  # previous status stands until the next run's `start` sets it pending.
   cancel-in-progress: false
 # planning#256: the required check "Reviewer record" is a commit status, set pending by `start` and to the result by
-# `finish`. It used to be a check run created with GITHUB_TOKEN, which GitHub adds to any GitHub Actions check suite
-# on the commit (often the branch-create suite of tracker-start.yml) and which then does not count toward a required
-# check ("Troubleshooting required status checks" in the GitHub docs). A commit status belongs to no suite, and the
-# latest status for the context wins. Only `start` and `finish` hold `statuses: write`; each has one `run` step of
-# `gh api` calls and no checkout or third-party action. `evaluate` runs repository code and third-party actions with
-# read-only permissions. A skipped or neutral job would count as success for a required check, so no job is named
-# like the check.
+# `finish`. It used to be a check run created with GITHUB_TOKEN. GitHub adds such a run to any GitHub Actions check
+# suite on the commit, and a required check then ignores it (GitHub docs, accessed 2026-12-15:
+# https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
+# Repo-verified on 12 heads: it landed in the oldest Actions suite, which on a new ticket branch is the `create` suite
+# of tracker-start.yml (Unverified as a GitHub rule). A commit status belongs to no suite, and the latest status for
+# the context wins. GitHub keeps at most 1000 statuses per commit and context; each run posts two.
+# Only `start` and `finish` hold `statuses: write`, and neither checks out code or runs a third-party action.
+# `evaluate` runs repository code and third-party actions with read-only permissions. A skipped or neutral job would
+# count as success for a required check, so no job is named like the check.
 # planning#248: `finish` posts a result on every path. A pending record posts `pending`, which blocks the merge
-# without showing the pull request as failed.
+# without showing the pull request as failed. `finish` posts only while its own run owns the status: the newest
+# status (the statuses list is newest first) has this run's URL as `target_url`, which `start` set. So a re-run of an
+# older run's `finish` never overwrites a newer run's result. Every attempt of one run has the same run id and URL.
 jobs:
   start:
     name: Start the Reviewer record
@@ -113,4 +118,9 @@ jobs:
           if [ "$EVALUATE_RESULT" = success ] && [ "$DECISION" = pass ]; then STATE=success
           elif [ "$EVALUATE_RESULT" = success ] && [ "$DECISION" = pending ]; then STATE=pending
           elif [ "$DECISION" != fail ]; then SUMMARY="The evaluator did not finish; read the Evaluate job."; fi
-          gh api --method POST "repos/$REPOSITORY/statuses/$HEAD_SHA" -f state="$STATE" -f context="Reviewer record" -f "description=$SUMMARY" -f "target_url=$RUN_URL"
+          OWNER_URL="$(gh api "repos/$REPOSITORY/commits/$HEAD_SHA/statuses?per_page=100" --jq '[.[] | select(.context == "Reviewer record")][0].target_url')"
+          if [ "$OWNER_URL" = "$RUN_URL" ]; then
+            gh api --method POST "repos/$REPOSITORY/statuses/$HEAD_SHA" -f state="$STATE" -f context="Reviewer record" -f "description=$SUMMARY" -f "target_url=$RUN_URL"
+          else
+            echo "A newer Reviewer record run owns the status; this run posts nothing."
+          fi

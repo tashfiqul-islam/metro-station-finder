@@ -770,9 +770,21 @@ export function checksWriteViolations(
 }
 
 /**
- * planning#256: no workflow creates or updates a check run through the REST API. A check run created with
- * GITHUB_TOKEN joins any GitHub Actions check suite on the commit, not its own workflow run's, and a required check
- * then ignores it (GitHub docs, "Troubleshooting required status checks"). Report a result as a job or a commit status.
+ * The HTTP method of one `gh api` call: the `--method`/`-X` value in any case, else POST when it sends request fields
+ * (`-f`, `-F`, `--field`, `--raw-field`, `--input`), else GET (gh's documented default).
+ */
+function ghApiMethod(call: string): string {
+  const explicit = /(?:--method[=\s]+|-X\s*)([a-z]+)/iu.exec(call)?.[1];
+  if (explicit !== undefined) return explicit.toUpperCase();
+  return /(?:^|\s)(?:-f|-F|--field|--raw-field|--input)(?:[\s=]|$)/u.test(call) ? "POST" : "GET";
+}
+
+/**
+ * planning#256: no workflow step writes to a check run with `gh api`. A check run created with GITHUB_TOKEN joins any
+ * GitHub Actions check suite on the commit, not its own workflow run's, and a required check then ignores it (GitHub
+ * docs, "Troubleshooting required status checks"). It catches `gh api` calls on `check-runs` with any method but
+ * GET; other clients (curl, a script, an action) are out of its reach, so `permissionViolations`, which allows
+ * `checks: write` to no job, stays the main guard.
  */
 export function apiCheckRunViolations(workflows: ParsedWorkflow[]): string[] {
   const found: string[] = [];
@@ -780,11 +792,12 @@ export function apiCheckRunViolations(workflows: ParsedWorkflow[]): string[] {
     for (const [id, job] of Object.entries(workflow.jobs))
       for (const step of stepsOf(job)) {
         const run = step["run"];
-        if (
-          typeof run === "string" &&
-          /check-runs/u.test(run) &&
-          /--method\s+(POST|PATCH)|-X\s*(POST|PATCH)/u.test(run)
-        )
+        if (typeof run !== "string") continue;
+        const calls = run
+          .replaceAll(/\\\r?\n/gu, " ")
+          .split("\n")
+          .filter((line) => /\bgh api\b/u.test(line) && line.includes("check-runs"));
+        if (calls.some((call) => ghApiMethod(call) !== "GET"))
           found.push(
             `${workflow.file}/${id} step ${String(step["name"])}: must not create or update a check run through the API`,
           );
@@ -796,12 +809,18 @@ const PENDING_STATUS =
   'gh api --method POST "repos/$REPOSITORY/statuses/$HEAD_SHA" -f state=pending';
 const POST_STATUS = 'gh api --method POST "repos/$REPOSITORY/statuses/$HEAD_SHA"';
 const PR_HEAD = "${{ github.event.pull_request.head.sha }}";
+const RUN_URL =
+  "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}";
+const TARGET_URL = '-f "target_url=$RUN_URL"';
+const READ_OWNER = 'gh api "repos/$REPOSITORY/commits/$HEAD_SHA/statuses';
+const OWNER_GUARD = 'if [ "$OWNER_URL" = "$RUN_URL" ]; then';
 
 /**
  * planning#248, planning#256: a job that sets a commit status pending must have a job that sets that same commit's
- * status on every path. The finisher needs the setter, runs `always()` once the setter succeeded, has one step that
- * takes the commit only from the pull request head, as the setter does, and POSTs the status, and has no `exit`
- * that could skip the POST.
+ * status on every path. The setter and the finisher take the commit only from the pull request head and stamp the
+ * status with this run's URL. The finisher needs the setter, runs `always()` once the setter succeeded, has one step
+ * that reads the newest status and POSTs only while its `target_url` is this run's URL (a re-run of an older run must
+ * not overwrite a newer result), and has no `exit` that could skip the POST.
  */
 export function statusFinishViolations(workflows: ParsedWorkflow[]): string[] {
   const found: string[] = [];
@@ -814,6 +833,12 @@ export function statusFinishViolations(workflows: ParsedWorkflow[]): string[] {
       const key = `${workflow.file}/${id}`;
       if (!isRecord(setter["env"]) || setter["env"]["HEAD_SHA"] !== PR_HEAD)
         found.push(`${key}: must take HEAD_SHA from ${PR_HEAD}`);
+      if (
+        !isRecord(setter["env"]) ||
+        setter["env"]["RUN_URL"] !== RUN_URL ||
+        !String(setter["run"]).includes(TARGET_URL)
+      )
+        found.push(`${key}: must set target_url to RUN_URL, ${RUN_URL}`);
       const finishers = Object.entries(workflow.jobs).filter(([, other]) =>
         [other["needs"]].flat().includes(id),
       );
@@ -824,10 +849,14 @@ export function statusFinishViolations(workflows: ParsedWorkflow[]): string[] {
         const env = isRecord(step?.["env"]) ? step["env"] : {};
         if (finisher["if"] !== `\${{ always() && needs.${id}.result == 'success' }}`)
           return `${workflow.file}/${finishId}: must run if: \${{ always() && needs.${id}.result == 'success' }}`;
-        if (steps.length !== 1 || env["HEAD_SHA"] !== PR_HEAD)
-          return `${workflow.file}/${finishId}: must have one step with HEAD_SHA from ${PR_HEAD}`;
-        if (!run.includes(POST_STATUS) || run.includes(PENDING_STATUS))
-          return `${workflow.file}/${finishId}: must POST statuses/$HEAD_SHA with the decided state`;
+        if (steps.length !== 1 || env["HEAD_SHA"] !== PR_HEAD || env["RUN_URL"] !== RUN_URL)
+          return `${workflow.file}/${finishId}: must have one step with HEAD_SHA from ${PR_HEAD} and RUN_URL from ${RUN_URL}`;
+        if (!run.includes(POST_STATUS) || run.includes(PENDING_STATUS) || !run.includes(TARGET_URL))
+          return `${workflow.file}/${finishId}: must POST statuses/$HEAD_SHA with the decided state and target_url`;
+        const read = run.indexOf(READ_OWNER);
+        const guard = run.indexOf(OWNER_GUARD);
+        if (read === -1 || guard < read || run.indexOf(POST_STATUS) < guard)
+          return `${workflow.file}/${finishId}: must read the newest status and POST only inside ${OWNER_GUARD}`;
         if (/\bexit\b/u.test(run))
           return `${workflow.file}/${finishId}: must not exit before it sets the status`;
         return ""; // A finisher that sets the status on every path.

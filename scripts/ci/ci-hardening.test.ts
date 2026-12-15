@@ -574,7 +574,7 @@ test("planning#248 the job that sets a status pending has a finisher that sets t
       };
     }),
   ).toEqual([
-    "reviewer-record.yml/finish: must have one step with HEAD_SHA from ${{ github.event.pull_request.head.sha }}",
+    "reviewer-record.yml/finish: must have one step with HEAD_SHA from ${{ github.event.pull_request.head.sha }} and RUN_URL from ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
   ]);
   expect(
     finishMutated((_, step) => {
@@ -582,7 +582,7 @@ test("planning#248 the job that sets a status pending has a finisher that sets t
     }),
   ).toEqual([
     // A finisher that posts pending is itself a pending setter with no finisher.
-    "reviewer-record.yml/finish: must POST statuses/$HEAD_SHA with the decided state",
+    "reviewer-record.yml/finish: must POST statuses/$HEAD_SHA with the decided state and target_url",
     "reviewer-record.yml/finish: no job sets the status it sets pending",
   ]);
   expect(
@@ -592,12 +592,58 @@ test("planning#248 the job that sets a status pending has a finisher that sets t
   ).toEqual(["reviewer-record.yml/start: no job sets the status it sets pending"]);
 });
 
+test("planning#256 the finisher posts only while its own run owns the status, and start stamps the run URL", () => {
+  const guard = 'if [ "$OWNER_URL" = "$RUN_URL" ]; then';
+  const unguarded =
+    "reviewer-record.yml/finish: must read the newest status and POST only inside " + guard;
+  // I1: without the owner check a re-run of an older run's finish overwrites a newer result.
+  expect(
+    finishMutated((_, step) => {
+      step["run"] = String(step["run"]).replace(guard, "if true; then");
+    }),
+  ).toEqual([unguarded]);
+  expect(
+    finishMutated((_, step) => {
+      step["run"] = String(step["run"]).replace(
+        "commits/$HEAD_SHA/statuses",
+        "commits/$HEAD_SHA/x",
+      );
+    }),
+  ).toEqual([unguarded]);
+  expect(
+    finishMutated((_, step) => {
+      step["run"] = String(step["run"]).replace(' -f "target_url=$RUN_URL"', "");
+    }),
+  ).toEqual([
+    "reviewer-record.yml/finish: must POST statuses/$HEAD_SHA with the decided state and target_url",
+  ]);
+  const copy = structuredClone(real);
+  const steps = copy.find((workflow) => workflow.file === "reviewer-record.yml")?.jobs["start"]?.[
+    "steps"
+  ];
+  if (!Array.isArray(steps) || !isRecord(steps[0])) throw new Error("start has no step");
+  steps[0]["run"] = String(steps[0]["run"]).replace(' -f "target_url=$RUN_URL"', "");
+  expect(statusFinishViolations(copy)).toEqual([
+    "reviewer-record.yml/start: must set target_url to RUN_URL, ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+  ]);
+});
+
 test("planning#256 no workflow creates or updates a check run through the API", () => {
   expect(apiCheckRunViolations(real)).toEqual([]);
   for (const run of [
     'gh api --method POST "repos/$REPOSITORY/check-runs" -f name=x',
     'gh api --method PATCH "repos/$REPOSITORY/check-runs/$ID" -f status=completed',
     "gh api -X POST repos/o/r/check-runs -f name=x",
+    "gh api -Xpatch repos/o/r/check-runs/1",
+    "gh api --method=post repos/o/r/check-runs",
+    "gh api --method Put repos/o/r/check-runs/1",
+    // gh sends POST when a call adds request fields and names no method.
+    "gh api repos/o/r/check-runs -f name=x",
+    "gh api repos/o/r/check-runs -F head_sha=abc",
+    "gh api repos/o/r/check-runs --field name=x",
+    "gh api repos/o/r/check-runs --raw-field=name=x",
+    "gh api repos/o/r/check-runs --input body.json",
+    "echo start\ngh api repos/o/r/check-runs \\\n  -f name=x",
   ]) {
     const copy = structuredClone(real);
     const target = copy.find((workflow) => workflow.file === "reviewer-record.yml");
@@ -614,8 +660,14 @@ test("planning#256 no workflow creates or updates a check run through the API", 
     "steps"
   ];
   if (!Array.isArray(steps) || !isRecord(steps[0])) throw new Error("start has no step");
-  steps[0]["run"] = 'gh api "repos/$REPOSITORY/commits/$HEAD_SHA/check-runs"';
-  expect(apiCheckRunViolations(reader)).toEqual([]);
+  for (const run of [
+    'gh api "repos/$REPOSITORY/commits/$HEAD_SHA/check-runs"',
+    "gh api --method GET repos/o/r/check-runs -f check_name=x",
+    "gh api --paginate repos/o/r/commits/abc/check-runs --jq '.check_runs[].id'",
+  ]) {
+    steps[0]["run"] = run;
+    expect(apiCheckRunViolations(reader)).toEqual([]);
+  }
 });
 
 /** Policy violations after replacing the run text of the start job's only step. */

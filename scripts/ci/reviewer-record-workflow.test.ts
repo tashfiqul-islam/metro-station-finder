@@ -92,24 +92,28 @@ test("planning#211 evaluate outputs the decision and the summary from the evalua
   expect(record(check?.["env"], "env")["CHECK_RUN_ID"]).toBeUndefined();
 });
 
-type FinishCase = readonly [decision: string, result: string, summary?: string];
+type FinishCase = readonly [decision: string, result: string, owner?: string];
+
+const RUN_URL = "https://example.test/run/1";
 
 /**
  * Runs finish's script once per case in one shell (each spawn is slow on Windows), with `gh` stubbed as a shell
- * function. Returns, per case, the arguments it was called with, one per line, without the -f flags.
+ * function: a read returns the `target_url` of the newest status (`owner`, this run's by default), and a POST prints
+ * its arguments. Returns, per case, what the script printed, one argument per line, without the -f flags.
  */
 function runFinish(cases: readonly FinishCase[]): string[] {
   const script = String(parsedJob("finish").steps[0]?.["run"]);
   const runs = cases.map(
-    ([decision, result, summary = "fixed reason"]) =>
-      `DECISION='${decision}' EVALUATE_RESULT='${result}' SUMMARY='${summary}'\n${script}\necho ---`,
+    ([decision, result, owner = RUN_URL]) =>
+      `DECISION='${decision}' EVALUATE_RESULT='${result}' SUMMARY='fixed reason' OWNER_URL='${owner}'\n${script}\necho ---`,
   );
-  const run = Bun.spawnSync(["sh", "-c", [`gh() { printf '%s\\n' "$@"; }`, ...runs].join("\n")], {
+  const stub = `gh() { case "$2" in --method) printf '%s\\n' "$@" ;; *) echo "$OWNER_URL" ;; esac; }`;
+  const run = Bun.spawnSync(["sh", "-c", [stub, ...runs].join("\n")], {
     env: {
       ...process.env,
       REPOSITORY: "o/r",
       HEAD_SHA: "abc",
-      RUN_URL: "https://example.test/run/1",
+      RUN_URL,
     },
   });
   expect(run.exitCode).toBe(0);
@@ -156,13 +160,22 @@ test("planning#256 finish sets the status of the pull request head from the deci
       "state=success",
       "context=Reviewer record",
       "description=fixed reason",
-      "target_url=https://example.test/run/1",
+      `target_url=${RUN_URL}`,
       "",
     ].join("\n"),
   );
   expect(fail).toContain("state=failure\ncontext=Reviewer record\ndescription=fixed reason\n");
   // planning#248: a pending record posts pending, which blocks the merge without showing the pull request as failed.
   expect(pending).toContain("state=pending\ncontext=Reviewer record\ndescription=fixed reason\n");
+});
+
+test("planning#256 finish posts nothing when a newer run owns the status", () => {
+  const [newer, none] = runFinish([
+    ["pass", "success", "https://example.test/run/2"],
+    ["pass", "success", "null"],
+  ]);
+  expect(newer).toBe("A newer Reviewer record run owns the status; this run posts nothing.\n");
+  expect(none).toBe(newer);
 });
 
 test("planning#256 a broken, cancelled or silent evaluator sets the status failed, never pending or passed", () => {
@@ -181,40 +194,66 @@ test("planning#256 a broken, cancelled or silent evaluator sets the status faile
 });
 
 /**
- * Plays whole runs in order against one fake commit, each timeline in the same shell, and returns the state of the
- * latest status for the context after each timeline. The fake keeps it in LATEST: finish's own STATE must not
- * clobber it.
+ * Plays jobs in the given order against one fake commit, each timeline in the same shell, and returns the state of
+ * the latest status after each timeline. A step is `start <run>` or `finish <run> <decision>`; each run has its own
+ * RUN_URL, as each workflow run has its own id. The fake keeps the latest state and `target_url` in LATEST and
+ * OWNER_URL (finish's own STATE must not clobber them) and answers a read with OWNER_URL.
  */
-function playRuns(timelines: readonly (readonly ("pass" | "fail" | "pending")[])[]): string[] {
-  const fake =
-    'gh() { for arg in "$@"; do case "$arg" in state=*) LATEST="${arg#state=}" ;; esac; done; }';
+function playRuns(timelines: readonly (readonly string[])[]): string[] {
+  const fake = [
+    "gh() {",
+    '  case "$2" in',
+    '    --method) for arg in "$@"; do case "$arg" in state=*) LATEST="${arg#state=}" ;; target_url=*) OWNER_URL="${arg#target_url=}" ;; esac; done ;;',
+    '    *) echo "$OWNER_URL" ;;',
+    "  esac",
+    "}",
+  ].join("\n");
   const start = String(parsedJob("start").steps[0]?.["run"]);
   const finish = String(parsedJob("finish").steps[0]?.["run"]);
-  const script = timelines.map((runs) =>
+  const script = timelines.map((steps) =>
     [
-      "LATEST=none",
-      ...runs.map(
-        (decision) =>
-          `${start}\nDECISION=${decision} EVALUATE_RESULT=${decision === "fail" ? "failure" : "success"} SUMMARY=r\n${finish}`,
-      ),
+      "LATEST=none OWNER_URL=none",
+      ...steps.map((step) => {
+        const [job, run = "", decision = "pass"] = step.split(" ");
+        const url = `RUN_URL=https://example.test/run/${run}`;
+        return job === "start"
+          ? `${url}\n${start}`
+          : `${url} DECISION=${decision} EVALUATE_RESULT=${decision === "fail" ? "failure" : "success"} SUMMARY=r\n${finish}`;
+      }),
       'echo "$LATEST"',
     ].join("\n"),
   );
   const result = Bun.spawnSync(["sh", "-e", "-c", [fake, ...script].join("\n")], {
-    env: { ...process.env, REPOSITORY: "o/r", HEAD_SHA: "abc", RUN_URL: "u" },
+    env: { ...process.env, REPOSITORY: "o/r", HEAD_SHA: "abc" },
   });
   expect(result.exitCode).toBe(0);
-  return result.stdout.toString().trim().split("\n");
+  return result.stdout
+    .toString()
+    .split("\n")
+    .filter((line) => !line.startsWith("A newer"))
+    .filter((line) => line !== "");
 }
 
 test("planning#248 the PR #249 timeline: pending, pass, pending leaves the status pending", () => {
   expect(
     playRuns([
-      ["pending", "pass", "pending"],
-      ["pending", "pass"],
-      ["pass", "fail"],
+      ["start 1", "finish 1 pending", "start 2", "finish 2 pass", "start 3", "finish 3 pending"],
+      ["start 1", "finish 1 pending", "start 2", "finish 2 pass"],
+      ["start 1", "finish 1 pass", "start 2", "finish 2 fail"],
     ]),
   ).toEqual(["pending", "success", "failure"]);
+});
+
+test("planning#256 a re-run of an older run's finish never overwrites a newer run's status", () => {
+  // Run 1's finish fails, the body is edited, run 2 posts its result, then someone re-runs run 1's failed jobs.
+  expect(
+    playRuns([
+      ["start 1", "start 2", "finish 2 pending", "finish 1 pass"],
+      ["start 1", "start 2", "finish 2 fail", "finish 1 pass"],
+      // A re-run of the newest run's own finish still posts (the run id, and so RUN_URL, is stable across attempts).
+      ["start 1", "finish 1 pending", "start 2", "finish 2 pending", "finish 2 pass"],
+    ]),
+  ).toEqual(["pending", "failure", "success"]);
 });
 
 test("METRO-36 the untrusted body reaches the script only through an environment variable", () => {
