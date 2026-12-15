@@ -1,6 +1,6 @@
 # Default-branch cutover runbook, part 1: prepare, freeze, switch (master to main, v1.0.0)
 
-Status: plan. Nothing here has been run. The decision, preconditions and sources are in [ADR-0008](../adr/0008-default-branch-switch.md); naming and notes rules are in the [version and tag policy](../agents/workflow.md#releases). Every command below is text for the repository owner to run after saying go; an agent runs only the read-only preflight. Commands are PowerShell or Git Bash; `$R` is the repository.
+Status: steps 0 to 3, without 3.5 and 3.6, were run for the switch on 2026-12-15 (see the [cutover runbook](cutover-runbook.md) index); 3.5 and 3.6 wait for the v1.0.0 release. The decision, preconditions and sources are in [ADR-0008](../adr/0008-default-branch-switch.md); naming and notes rules are in the [version and tag policy](../agents/workflow.md#releases). Every command below is text for the repository owner to run after saying go; an agent runs only the read-only preflight. Commands are PowerShell or Git Bash; `$R` is the repository.
 
 ```powershell
 $R = "tashfiqul-islam/metro-station-finder"

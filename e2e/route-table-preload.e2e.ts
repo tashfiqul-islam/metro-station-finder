@@ -8,7 +8,7 @@ const SCREEN_SLACK_MS = 250;
 /**
  * How long after the screen's chunk and the entry are in its h1 may appear. A boundary on the table adds about 560 ms
  * (planning#207) and fails this. A returning 300 ms hold on the first screen is caught deterministically by
- * `apps/web/src/AppRoutes.firstscreen.test.tsx` and by the throttled tripwire (planning#244): 200 ms here failed 10 of 10
+ * `apps/web/src/AppRoutes.firstscreen.test.tsx` (planning#244), not by a time limit here: 200 ms here failed 10 of 10
  * loads on four local workers and 1 of 5 on one, because the entry's run and render alone take up to about 430 ms.
  */
 const H1_SLACK_MS = 450;
