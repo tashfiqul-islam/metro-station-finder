@@ -1,25 +1,25 @@
 <!--
   Style notes (planning#283). Section headings are plain text, not image bands, so GitHub's outline menu lists
   every section. The badges and the nav row are Markdown inside a centred <div>, so the links gate checks them;
-  the gate reads Markdown links only, so the HTML src and srcset paths below were checked by hand. The hero is the brand lockup from apps/web/brand/, used
-  as it is. The How it works diagram and the divider are hand-written SVGs in docs/assets/readme/, drawn with
-  the brand tokens of apps/web/src/styles/tokens.css; edit them by hand, there is no generator. Each <picture>
+  the gate reads Markdown links only, so the HTML src and srcset paths below were checked by hand. The hero banner is the owner's artwork in apps/web/brand/
+  (readme-banner-light.svg and readme-banner-dark.svg, planning#288), used as it is; its alt text repeats the
+  SVG title, and the text it shows (name, tagline, offline line) is not repeated below it. The How it works
+  diagram and the divider are hand-written SVGs in docs/assets/readme/, drawn with the brand tokens of
+  apps/web/src/styles/tokens.css; edit them by hand, there is no generator. Each <picture>
   follows the reader's colour scheme, and its <img> is the light file and carries the alt text. Decorative
   images have alt="". Badges are live and there are at most three. One alert only.
 -->
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="apps/web/brand/lockup-horizontal-dark.svg">
-    <img alt="Metro Station Finder" src="apps/web/brand/lockup-horizontal.svg" width="343" height="48">
+    <source media="(prefers-color-scheme: dark)" srcset="apps/web/brand/readme-banner-dark.svg">
+    <img alt="Metro Station Finder: find your nearest Dhaka MRT Line 6 station. Stations and fares work offline." src="apps/web/brand/readme-banner-light.svg">
   </picture>
 </p>
 
-<p align="center"><b>Find the nearest Dhaka MRT Line 6 station and what the ride costs.</b></p>
-
 <p align="center">
   A web app for the 16 stations of Line 6: the station closest to you, the walk there,<br>
-  the fare between any two stations, and the line itself. Stations and fares work offline.
+  the fare between any two stations, and the line itself.
 </p>
 
 <div align="center">
