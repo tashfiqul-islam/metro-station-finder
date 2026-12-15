@@ -116,7 +116,7 @@ export interface ThrottledVerdict {
 /**
  * The median must stay within the Core Web Vitals "good" LCP, `LCP_LIMIT_MS` (ADR-0037). It was a regression tripwire
  * above the target (3,590 ms, ADR-0036) until the prerendered `/` brought the hosted median to 1,956 ms (1,928 to
- * 1,976; Quality gates run 49608520577, planning#244). Raising the bar on this check needs an ADR (ADR-0035).
+ * 1,976; Quality gates run 49608520577, planning#244). Loosening this limit (a higher `LCP_LIMIT_MS`) needs an ADR (ADR-0035).
  * A load without an LCP, or too few loads, fails: a page that reports nothing must not read as a pass. Any load whose
  * CLS exceeds 0.1 fails too: the first screen must not shift as it replaces the pending box.
  */

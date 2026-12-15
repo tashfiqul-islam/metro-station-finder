@@ -1,14 +1,13 @@
 name: Quality
 on:
   pull_request:
-    branches: [feature/metro-rebuild, main]
+    branches: [main]
   push:
-    # Keep feature/metro-rebuild until cutover runbook step 6.3 retires the branch: its head needs a
-    # Quality gates run for cutover:preflight to read (ADR-0008 item 8). Remove it then, not before.
-    branches: [feature/metro-rebuild, main]
-  # planning#203: pull requests run the Chromium shards only; push and a manual run also run Firefox, WebKit and the
+    # planning#282: main is the only integration branch since the default-branch switch (cutover runbook step 6.4).
+    branches: [main]
+  # planning#203: pull requests run the Chromium shards only; a manual run also runs Firefox, WebKit and the
   # mobile viewport (job `smoke`), as does a pull request that touches the web app (planning#212). planning#260, planning#282: a push to
-  # main is path-filtered like a pull request; a push to feature/metro-rebuild runs everything. `Quality gates` fails a manual run on any ref but the two integration branches
+  # main is path-filtered like a pull request. `Quality gates` fails a manual run on any ref but main
   # (scripts/ci/ci-results.ts), so a dispatch cannot put a green gate on a pull request commit.
   workflow_dispatch:
 permissions: {}
@@ -38,7 +37,7 @@ jobs:
       # planning#212: "false" only for a pull request that touches none of apps/web, e2e, packages, the Playwright
       # config or the root dependency files; dispatch and any doubt give "true" (scripts/ci/changed-files.ts).
       # planning#260, planning#282: a push to main is classified the same way, from the head of the last successful
-      # push run to `after` (not from `before`, so a red web push stays unverified); a push to feature/metro-rebuild is not.
+      # push run to `after` (not from `before`, so a red web push stays unverified).
       web: ${{ steps.docs.outputs.web }}
     steps:
       - name: Check out the repository
@@ -234,7 +233,7 @@ jobs:
     # planning#203, planning#212: a pull request runs only the Chromium job above, unless it touches the web app, e2e
     # or web dependencies (`web` is "true"): then this matrix runs too. planning#260, planning#282: a push to main
     # follows the same rule. `Quality gates` accepts a skip on those two only when `web` is exactly "false"
-    # (scripts/ci/ci-results.ts); on a push to feature/metro-rebuild and on workflow_dispatch a skipped or failed job fails it.
+    # (scripts/ci/ci-results.ts); on workflow_dispatch a skipped or failed job fails it.
     if: ${{ needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.web == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15

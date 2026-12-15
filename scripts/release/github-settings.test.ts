@@ -11,8 +11,7 @@ const REPO = "o/r";
 const PATHS = {
   actions: "repos/o/r/actions/permissions",
   codeScanning: "repos/o/r/code-scanning/default-setup",
-  analyses:
-    "repos/o/r/code-scanning/analyses?tool_name=CodeQL&ref=refs/heads/feature/metro-rebuild&per_page=1",
+  analyses: "repos/o/r/code-scanning/analyses?tool_name=CodeQL&ref=refs/heads/main&per_page=1",
   repository: "repos/o/r",
   reporting: "repos/o/r/private-vulnerability-reporting",
   immutable: "repos/o/r/immutable-releases",
@@ -27,7 +26,7 @@ const ahead = (minutes: number): string =>
   new Date(NOW.getTime() + minutes * 60 * 1000).toISOString();
 /** The newest CodeQL analysis on the ref, as `per_page=1` returns it (an array of one). */
 const analysis = (createdAt: string): unknown[] => [
-  { ref: "refs/heads/feature/metro-rebuild", tool: { name: "CodeQL" }, created_at: createdAt },
+  { ref: "refs/heads/main", tool: { name: "CodeQL" }, created_at: createdAt },
 ];
 
 /** The repository answer with a chosen default branch and secret scanning statuses. */
@@ -48,7 +47,7 @@ const goodAnswers = (): Record<string, unknown> => ({
     query_suite: "default",
   },
   [PATHS.analyses]: analysis(daysAgo(1)),
-  [PATHS.repository]: repository("master"),
+  [PATHS.repository]: repository("main"),
   [PATHS.reporting]: { enabled: true },
   [PATHS.immutable]: { enabled: true, enforced_by_owner: false },
   [PATHS.alerts]: "", // 204: no body
@@ -125,11 +124,11 @@ test("METRO-48 METRO-175 drift in each enforced item fails that item only", () =
     // Advanced setup in codeql.yml owns scanning: default setup must stay off.
     ["code scanning default setup", PATHS.codeScanning, { state: "configured" }],
     ["vulnerability alerts", PATHS.alerts, ghFailure(404, "Vulnerability alerts are disabled.")],
-    ["secret scanning", PATHS.repository, repository("master", "disabled")],
+    ["secret scanning", PATHS.repository, repository("main", "disabled")],
     [
       "secret scanning push protection",
       PATHS.repository,
-      repository("master", "enabled", "disabled"),
+      repository("main", "enabled", "disabled"),
     ],
     ["private vulnerability reporting", PATHS.reporting, { enabled: false }],
     ["immutable releases", PATHS.immutable, { enabled: false, enforced_by_owner: false }],
@@ -174,7 +173,7 @@ test("METRO-48 an unreadable or unusable answer is a FAIL quoting gh's status li
     [
       "secret scanning push protection",
       PATHS.repository,
-      { private: false, default_branch: "master" },
+      { private: false, default_branch: "main" },
       "not reported",
     ],
   ];
@@ -187,22 +186,21 @@ test("METRO-48 an unreadable or unusable answer is a FAIL quoting gh's status li
   }
 });
 
-test("METRO-184 a fresh CodeQL analysis on the branch passes; the branch follows default_branch", () => {
+test("METRO-184 a fresh CodeQL analysis on the branch passes; the branch is exactly default_branch", () => {
   const fresh = checked({ [PATHS.analyses]: analysis(daysAgo(7.9)) });
   expect(lineFor(fresh.lines, "code scanning analysis")).toStartWith("PASS ");
-  expect(lineFor(fresh.lines, "code scanning analysis")).toContain(
-    "refs/heads/feature/metro-rebuild ",
-  );
-  const mainPath =
-    "repos/o/r/code-scanning/analyses?tool_name=CodeQL&ref=refs/heads/main&per_page=1";
-  // Only the main path answers: a check that still read the integration branch would hit the fake's 404.
-  const main = checked({
-    [PATHS.repository]: repository("main"),
+  expect(lineFor(fresh.lines, "code scanning analysis")).toContain("refs/heads/main ");
+  const otherPath =
+    "repos/o/r/code-scanning/analyses?tool_name=CodeQL&ref=refs/heads/master&per_page=1";
+  // planning#282: no fallback. Only the master path answers, so a check that mapped master to another
+  // branch would hit the fake's 404.
+  const other = checked({
+    [PATHS.repository]: repository("master"),
     [PATHS.analyses]: undefined,
-    [mainPath]: analysis(daysAgo(1)),
+    [otherPath]: analysis(daysAgo(1)),
   });
-  expect(lineFor(main.lines, "code scanning analysis")).toStartWith("PASS ");
-  expect(lineFor(main.lines, "code scanning analysis")).toContain("refs/heads/main ");
+  expect(lineFor(other.lines, "code scanning analysis")).toStartWith("PASS ");
+  expect(lineFor(other.lines, "code scanning analysis")).toContain("refs/heads/master ");
 });
 
 test("METRO-184 a missing, stale, future or malformed CodeQL analysis fails: default setup off alone proves nothing", () => {

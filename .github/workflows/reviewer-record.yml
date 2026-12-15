@@ -5,7 +5,7 @@ name: Reviewer record
 # a corrected body is re-checked with the new text.
 on:
   pull_request:
-    branches: [feature/metro-rebuild, main]
+    branches: [main]
     types: [opened, edited, synchronize, reopened]
 permissions: {}
 env:

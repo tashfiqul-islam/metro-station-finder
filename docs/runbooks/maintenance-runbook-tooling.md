@@ -47,7 +47,7 @@ moves with the repository at the transfer: after it, the App can be installed on
 
 ## Monthly dependency bump (planning#171)
 
-Renovate reads its configuration only from the default branch, so it does not open pull requests against `feature/metro-rebuild` until the cutover ([ADR-0008](../adr/0008-default-branch-switch.md)). Until then an agent bumps the pins by hand once a month, in one ticket and one pull request per run.
+Renovate reads its configuration only from the default branch, `main` since the switch ([ADR-0008](../adr/0008-default-branch-switch.md)), and opens its pull requests against `main`. Whether the Renovate app is installed is Unverified ([cutover runbook](cutover-runbook-switch.md) step 3.3). Run this manual bump only while Renovate opens no pull requests: an agent bumps the pins by hand once a month, in one ticket and one pull request per run.
 
 1. List candidates. For every direct dependency in each `package.json` (and the root `overrides`) and every tool in `mise.toml`, find the newest stable release in the same major that is at least three days old: `npm view <package> time --json` (or the tool's GitHub releases). Never a `-beta`, `-rc`, `canary` or `experimental` tag. Majors go to their own ticket.
 2. Read the release notes for every version crossed (official changelog or release page; Context7 where it has the package) and note breaking or behavioural changes for the pull request.

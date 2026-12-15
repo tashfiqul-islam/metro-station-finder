@@ -35,7 +35,8 @@ function on(file: string): unknown {
   return isRecord(doc) ? doc["on"] : undefined;
 }
 
-const BRANCHES = { branches: ["feature/metro-rebuild", "main"] };
+// planning#282: main is the only integration branch since the default-branch switch.
+const BRANCHES = { branches: ["main"] };
 
 test("METRO-48, METRO-175, METRO-33 each workflow runs on exactly its triggers", () => {
   // A pull request trigger on the token check would hand the preview token to pull request code.
@@ -53,7 +54,7 @@ test("METRO-48, METRO-175, METRO-33 each workflow runs on exactly its triggers",
     schedule: [{ cron: "29 4 * * 2" }],
   });
   expect(on("dependency-review.yml")).toEqual({ pull_request: BRANCHES });
-  // planning#223: integration pushes only, so pull request time is unchanged. planning#282: main included.
+  // planning#223: integration pushes only, so pull request time is unchanged. planning#282: main only.
   expect(on("windows.yml")).toEqual({ push: BRANCHES });
 });
 

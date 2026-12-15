@@ -111,7 +111,7 @@ test("planning#260 an integration-branch push may skip smoke and build exactly l
     expect(requiredJobsSucceeded({ ...passing, smoke: { result } }, "push", INTEGRATION)).toBe(
       false,
     );
-  // Any other ref, feature/metro-rebuild included, and a dispatch on the integration ref must run the matrix.
+  // Any other ref, the retired integration branch included, and a dispatch on the integration ref must run the matrix.
   for (const ref of [
     "refs/heads/feature/metro-rebuild",
     "refs/heads/main-2",
@@ -160,10 +160,11 @@ test("planning#212 a pull request smoke skip needs changes to have succeeded wit
     ).toBe(false);
 });
 
-test("planning#203 a workflow_dispatch passes only on an integration branch; otherwise the ref only gates a push smoke skip", () => {
-  for (const ref of ["refs/heads/feature/metro-rebuild", "refs/heads/main"])
-    expect(requiredJobsSucceeded(passing, "workflow_dispatch", ref), ref).toBe(true);
+test("planning#203 a workflow_dispatch passes only on the integration branch; otherwise the ref only gates a push smoke skip", () => {
+  expect(requiredJobsSucceeded(passing, "workflow_dispatch", "refs/heads/main")).toBe(true);
   for (const ref of [
+    // planning#282: the retired integration branch is refused like any other.
+    "refs/heads/feature/metro-rebuild",
     "refs/heads/ticket/metro-203-ci-browser-tiers",
     "refs/heads/feature/metro-rebuild-2",
     "refs/heads/xmain",

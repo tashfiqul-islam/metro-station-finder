@@ -62,7 +62,7 @@ test("planning#244 the median is the middle value, or the mean of the two middle
   expect(bytesPerSecond(1638.4)).toBeCloseTo(209_715.2, 6);
 });
 
-test("planning#244 a throttled median at the tripwire passes; above it, a shifting load, a missing LCP or too few loads fail", () => {
+test("planning#244 a throttled median at the target passes; above it, a shifting load, a missing LCP or too few loads fail", () => {
   const at = runs(LCP_LIMIT_MS);
   expect(evaluateThrottledLcp(at).problems).toEqual([]);
   // One slow load does not decide it; the median does.
@@ -82,7 +82,7 @@ test("planning#244 a throttled median at the tripwire passes; above it, a shifti
   ]);
 });
 
-test("planning#244 the tripwire is the 2,500 ms target itself (ADR-0037), and the preset is Lighthouse's DevTools Slow 4G", () => {
+test("planning#244 the target is the 2,500 ms good LCP (ADR-0037), and the preset is Lighthouse's DevTools Slow 4G", () => {
   expect(LCP_LIMIT_MS).toBe(2500);
   // The hosted median after prerendering (1,956 ms, ADR-0037) passes; the base before it (3,256 ms) must fail.
   expect(evaluateThrottledLcp(runs(1956)).problems).toEqual([]);

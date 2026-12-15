@@ -18,7 +18,7 @@ export interface SettingsManifest {
    * `GET /repos/{r}/code-scanning/default-setup` `state`. Advanced setup (`.github/workflows/codeql.yml`, METRO-175)
    * owns code scanning, so default setup must stay off: both at once is a conflict. `analysis` is the proof that it
    * works (METRO-184): the newest `tool` analysis (`GET /repos/{r}/code-scanning/analyses`) on the default branch must be
-   * at most `maxAgeDays` old. While the default branch is still the legacy `master` the integration branch is read.
+   * at most `maxAgeDays` old.
    */
   codeScanning: {
     state: "not-configured";
@@ -142,10 +142,6 @@ function checkCodeScanning(
   );
 }
 
-/** CodeQL follows `default_branch`; while it is still `master` (until the default-branch switch, cutover runbook section 3) the integration branch is checked instead. */
-const LEGACY_DEFAULT_BRANCH = "master";
-const INTEGRATION_BRANCH = "feature/metro-rebuild";
-
 /** A `created_at` this far ahead of the local clock is clock skew; beyond it the answer cannot be trusted. */
 const MAX_CLOCK_SKEW_DAYS = 5 / (24 * 60);
 
@@ -175,8 +171,8 @@ function checkCodeScanningAnalysis(
     );
     return;
   }
-  const branch = defaultBranch === LEGACY_DEFAULT_BRANCH ? INTEGRATION_BRANCH : defaultBranch;
-  const ref = `refs/heads/${branch}`;
+  // CodeQL follows `default_branch`, `main` since the planning#282 switch.
+  const ref = `refs/heads/${defaultBranch}`;
   const path = `${base}/code-scanning/analyses?tool_name=${tool}&ref=${ref}&per_page=1`;
   const result = read(gh, path);
   if (!result.ok) {

@@ -1,11 +1,11 @@
 name: Dependency review
 # METRO-48. Not part of the Quality gates aggregate, but the job `Dependency review` is a required check on
-# feature/metro-rebuild and main (planning#263, docs/agents/quality-gates.md); keep its name. It holds no secret,
+# main (planning#263, docs/agents/quality-gates.md); keep its name. It holds no secret,
 # restores no cache and needs no checkout: the action compares the base and head dependency graphs through the
 # dependency review API.
 on:
   pull_request:
-    branches: [feature/metro-rebuild, main]
+    branches: [main]
 permissions: {}
 concurrency:
   group: dependency-review-${{ github.ref }}
