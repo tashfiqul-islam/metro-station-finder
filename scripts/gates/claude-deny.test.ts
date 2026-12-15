@@ -7,6 +7,7 @@ import {
   ENV_READERS,
   READ_DENY_RULES,
   REQUIRED_DENY_RULES,
+  REVIEWED_HOOKS,
   denyRuleProblems,
 } from "./claude-deny";
 
@@ -15,8 +16,11 @@ const settings: unknown = JSON.parse(
 );
 
 function withDeny(deny: string[]) {
-  return { permissions: { deny } };
+  return { permissions: { deny }, hooks: REVIEWED_HOOKS };
 }
+
+const HOOKS_PROBLEM =
+  ".claude/settings.json: hooks must equal REVIEWED_HOOKS in scripts/gates/claude-deny.ts";
 
 test("planning#225 the checked-in settings hold every required deny rule and no allow rule", () => {
   expect(denyRuleProblems(settings)).toEqual([]);
@@ -164,20 +168,68 @@ for (const key of ["allow", "ask", "defaultMode"])
       deny: [...REQUIRED_DENY_RULES],
       [key]: key === "defaultMode" ? "default" : [],
     };
-    expect(denyRuleProblems({ permissions })).toEqual([
+    expect(denyRuleProblems({ permissions, hooks: REVIEWED_HOOKS })).toEqual([
       `.claude/settings.json: permissions may hold only "deny", found "${key}"`,
     ]);
   });
 
-for (const key of ["hooks", "env"])
-  test(`planning#225 a top-level "${key}" beside permissions fails`, () => {
+for (const key of ["env", "sandbox"])
+  test(`planning#225 a top-level "${key}" beside permissions and hooks fails`, () => {
     expect(denyRuleProblems({ ...withDeny([...REQUIRED_DENY_RULES]), [key]: {} })).toEqual([
-      `.claude/settings.json: the top level may hold only "permissions", found "${key}"`,
+      `.claude/settings.json: the top level may hold only "permissions", "hooks", found "${key}"`,
     ]);
   });
 
+test("planning#266 the checked-in hooks are exactly the reviewed Stop hook and bypass guard", () => {
+  expect(isRecord(settings) ? settings["hooks"] : undefined).toEqual({
+    PreToolUse: [
+      {
+        matcher: "Bash|PowerShell",
+        hooks: [
+          {
+            type: "command",
+            command: "node",
+            args: ["${CLAUDE_PROJECT_DIR}/scripts/agent-hooks/bypass-guard.ts"],
+            onFailure: "block",
+          },
+        ],
+      },
+    ],
+    Stop: [
+      {
+        hooks: [
+          {
+            type: "command",
+            command: "node",
+            args: ["${CLAUDE_PROJECT_DIR}/scripts/agent-hooks/stop-check-fast.ts"],
+          },
+        ],
+      },
+    ],
+  });
+});
+
+test("planning#266 a missing, extra or changed hook fails the gate", () => {
+  const deny = [...REQUIRED_DENY_RULES];
+  const extra = { ...REVIEWED_HOOKS, PostToolUse: REVIEWED_HOOKS.Stop };
+  const { Stop: _stop, ...noStop } = REVIEWED_HOOKS;
+  const failOpen = {
+    ...REVIEWED_HOOKS,
+    PreToolUse: [
+      {
+        ...REVIEWED_HOOKS.PreToolUse[0],
+        hooks: [{ ...REVIEWED_HOOKS.PreToolUse[0].hooks[0], onFailure: "continue" }],
+      },
+    ],
+  };
+  for (const hooks of [undefined, {}, extra, noStop, failOpen])
+    expect(denyRuleProblems({ permissions: { deny }, hooks })).toEqual([HOOKS_PROBLEM]);
+});
+
 test("planning#225 a missing deny list, missing permissions or a non-object file fail", () => {
-  expect(denyRuleProblems({ permissions: {} })).toHaveLength(REQUIRED_DENY_RULES.length);
+  expect(denyRuleProblems({ permissions: {}, hooks: REVIEWED_HOOKS })).toHaveLength(
+    REQUIRED_DENY_RULES.length,
+  );
   for (const broken of [{}, { permissions: [] }])
     expect(denyRuleProblems(broken)).toEqual([".claude/settings.json: permissions object missing"]);
   for (const broken of [undefined, [], "x"])

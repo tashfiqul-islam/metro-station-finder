@@ -184,5 +184,31 @@
       "PowerShell(gh api */protection*--method*POST*)",
       "PowerShell(gh repo edit*)"
     ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/scripts/agent-hooks/bypass-guard.ts"],
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/scripts/agent-hooks/stop-check-fast.ts"]
+          }
+        ]
+      }
+    ]
   }
 }
