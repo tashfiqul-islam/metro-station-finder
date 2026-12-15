@@ -78,8 +78,14 @@ export interface Poll {
  * - an animation was pending at every poll (planning#247). A pending animation starts in the next rendering update,
  *   but WebKit's timeline keeps moving without one: both hosted failures had every new animation pending at time 0
  *   for the whole 5 s while the timeline moved, so the first sign alone missed the stall.
- * A page that keeps rendering moves the timeline between 50 ms polls and starts a new animation within a frame, so it
- * shows neither. Gives the last poll's timeline time (the extension waits for a rendering update past it), else null.
+ * A page that keeps rendering moves the timeline between 50 ms polls and starts each new animation within a frame, so
+ * it shows the first sign never and the second only if it creates a new animation before nearly every poll. The second
+ * sign counts pending animations, not which ones: a page that restarts a transition every frame also has one pending
+ * at every poll, and reads as a stall. Gives the last poll's timeline time (the extension waits for a rendering update
+ * past it), else null.
+ *
+ * shortcut: a per-frame restart storm reads as a stall and gets one extension (5 s more) before it fails with
+ * `stall: true`; tracking each animation's identity across polls is the upgrade if that ever costs real time.
  */
 export function stallTime(polls: readonly Poll[]): number | null {
   let previous: Poll | undefined;
@@ -108,10 +114,12 @@ export function stallTime(polls: readonly Poll[]): number | null {
  *
  * Stall (planning#235): an animation's time moves only in a rendering update, and hosted WebKit can make none for
  * seconds while timers still run, so a 280 ms fade stays running and a new transition stays pending. If the 5 s wait
- * times out and polls spanning at least 1 s saw no rendering update (`stallTime`: a timeline that stood still, or an
- * animation pending throughout, planning#247), the wait runs once more, bounded at 5 s, until a rendering update has
+ * times out and polls spanning at least 1 s saw no rendering update (`stallTime`: a timeline that stood still, or some
+ * animation pending at every poll, planning#247), the wait runs once more, bounded at 5 s, until a rendering update has
  * arrived and the condition holds. A timeline that becomes inactive meanwhile fails it at once. This follows the test
- * runner's stall, not the app: a page that renders and still runs an animation fails at 5 s as before.
+ * runner's stall, not the app: a page that renders and still runs an animation fails at 5 s as before. The exception
+ * is a page that restarts a transition every frame: it also has an animation pending at every poll, so it gets the
+ * extension and fails at 10 s with `stall: true` (the `shortcut:` on `stallTime`).
  *
  * Diagnostics (METRO-183): every poll leaves a `performance.mark` under a per-call name (cleared once settled or
  * reported) whose detail names the animations that blocked that poll and the timeline's time. On Playwright's
@@ -212,11 +220,15 @@ async function within2s<T>(read: Promise<T>, silent: T, gone: T): Promise<T> {
   }
 }
 
-/** Reads the polls of one settle wait and gives the stall time `stallTime` finds in them, else null. */
+/**
+ * Reads the polls of one settle wait and gives the stall time `stallTime` finds in them, else null. Every mark is
+ * written by `settlePolls` with a numeric `pending`; one without it means the marks are not ours, so this throws (a
+ * guessed count would hide a stall, or invent one).
+ */
 async function stalledTimeline(page: Page, mark: string): Promise<number | null> {
   const read = page.evaluate(
     (name) =>
-      performance.getEntriesByName(name, "mark").map((entry): Poll => {
+      performance.getEntriesByName(name, "mark").map((entry) => {
         const detail: unknown = entry instanceof PerformanceMark ? entry.detail : null;
         const field = (key: string): number | null =>
           typeof detail === "object" &&
@@ -225,11 +237,16 @@ async function stalledTimeline(page: Page, mark: string): Promise<number | null>
           typeof Reflect.get(detail, key) === "number"
             ? Number(Reflect.get(detail, key))
             : null;
-        return { at: entry.startTime, timeline: field("timeline"), pending: field("pending") ?? 0 };
+        return { at: entry.startTime, timeline: field("timeline"), pending: field("pending") };
       }),
     mark,
   );
-  return stallTime(await within2s(read, [], []));
+  const polls = (await within2s(read, [], [])).map(({ at, timeline, pending }): Poll => {
+    if (pending === null)
+      throw new Error(`animationsSettled: a settle mark of ${mark} has no numeric pending count`);
+    return { at, timeline, pending };
+  });
+  return stallTime(polls);
 }
 
 /** What the page shows when `animationsSettled` times out; a page that does not answer within 2 s is reported as such. */
