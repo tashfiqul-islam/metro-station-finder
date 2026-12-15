@@ -7,6 +7,7 @@ import { locate } from "./icons/shapes/locate";
 import { settings } from "./icons/shapes/settings";
 import { ticket } from "./icons/shapes/ticket";
 import type { FeatureLoader } from "./lazy-feature";
+import { startLazyHooks } from "./lazy-hooks";
 import { looksLikePosition } from "./privacy";
 import { sheetsApplied } from "./route-screens";
 import type { RouteProps } from "./route-screens";
@@ -112,6 +113,8 @@ export function defineRoute<S extends ParamSpec>({
     },
   };
 }
+
+startLazyHooks(); // planning#268: with the route table, before the deferred shell parts load
 
 /**
  * Nearby is the app at every unknown path (a deep link gets the SPA shell and this screen). One lazy boundary loads
