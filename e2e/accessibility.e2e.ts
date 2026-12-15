@@ -2,7 +2,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { errors, type CDPSession, type Page } from "@playwright/test";
 
-import { animationsSettled, axeBuilder, expect, test } from "./fixtures";
+import { animationsSettled, axeBuilder, expect, stallTime, test } from "./fixtures";
 import { expectTabReachesEveryControl, linksAreTabbable } from "./keyboard";
 
 /** Two 16 px buttons touching: fails WCAG 2.2 SC 2.5.8 Target Size (Minimum), axe rule `target-size`. */
@@ -74,6 +74,16 @@ const stallTimeline = async (page: Page) => {
   expect(await fadeState(page)).toBe("running");
   return session;
 };
+/** 97 settle polls about 50 ms apart, as the hosted reports show, with the given pending count and timeline time. */
+const settlePolls = (
+  pending: (index: number) => number,
+  timeline: (index: number) => number | null = (index) => index * 50,
+) =>
+  Array.from({ length: 97 }, (_, index) => ({
+    at: 1000 + index * 52,
+    timeline: timeline(index),
+    pending: pending(index),
+  }));
 const fadeState = (page: Page): Promise<string> =>
   page.evaluate(() => document.getAnimations()[0]?.playState ?? "none");
 
@@ -173,8 +183,8 @@ test.describe("animations settle before axe (METRO-125)", () => {
         polls: expect.any(Number),
         unsettled: [{ kind: "Animation", name: "slow", playState: "running" }],
         stall: false,
-        blockedBy: ["Animation#slow"],
-        lastPollBlockedBy: ["Animation#slow"],
+        blockedBy: ["Animation#slow on p"],
+        lastPollBlockedBy: ["Animation#slow on p"],
       });
       // No stall, so no extension: it failed after the 5 s window and the report's own 2 s bound at most.
       expect(Date.now() - started).toBeLessThan(8000);
@@ -320,11 +330,48 @@ test.describe("animations settle before axe (METRO-125)", () => {
         // Both windows ran: the first 5 s and the 5 s extension.
         expect(Date.now() - started).toBeGreaterThanOrEqual(10_000);
         const report: unknown = JSON.parse(message.slice(message.indexOf("{")));
-        expect(report).toMatchObject({ stall: true, lastPollBlockedBy: ["Animation#"] });
+        expect(report).toMatchObject({ stall: true, lastPollBlockedBy: ["Animation# on p"] });
       } finally {
         // The guard runs axe after the test: let the timeline run so its own wait settles.
         await setTimelineRate(session, 1);
       }
+    });
+  });
+
+  // planning#247: hosted WebKit made no rendering update for 5 s while its timeline kept moving, so every new
+  // transition stayed pending at time 0 (runs 49386316215 and 49512339053). No browser API holds an animation pending
+  // on demand, so the check is fed the poll shapes those runs reported: 97 polls, 50 ms apart.
+  test.describe("stall check (planning#247)", () => {
+    test("planning#247 an animation pending at every poll is a stall though the timeline moves", () => {
+      expect(stallTime(settlePolls(() => 4))).toBe(96 * 50);
+    });
+
+    test("planning#247 a timeline that stands still for 1 s is a stall (planning#235)", () => {
+      expect(
+        stallTime(
+          settlePolls(
+            () => 0,
+            (index) => (index < 40 ? index * 50 : 2000),
+          ),
+        ),
+      ).toBe(2000);
+    });
+
+    test("planning#247 a page that renders is no stall: pending animations start within a poll", () => {
+      expect(stallTime(settlePolls((index) => (index % 2 === 0 ? 1 : 0)))).toBeNull();
+      // Pending for 19 polls (936 ms), then started: under the 1 s run.
+      expect(stallTime(settlePolls((index) => (index < 19 ? 1 : 0)))).toBeNull();
+    });
+
+    test("planning#247 an inactive timeline is no stall", () => {
+      expect(
+        stallTime(
+          settlePolls(
+            () => 4,
+            () => null,
+          ),
+        ),
+      ).toBeNull();
     });
   });
 });

@@ -20,6 +20,16 @@ const OPTIONS: PreflightOptions = {
   tag: "v1.0.0",
 };
 
+/** The live list on rulesets 26426527 and 26467450, read back 2026-12-15 (planning#263). */
+const REQUIRED = [
+  { context: "Quality gates", integration_id: 15368 },
+  { context: "Reviewer record", integration_id: 15368 },
+  { context: "Dependency review", integration_id: 15368 },
+  { context: "Analyze (javascript-typescript)", integration_id: 15368 },
+  { context: "Analyze (actions)", integration_id: 15368 },
+  { context: "CodeQL", integration_id: 57789 },
+];
+
 const GOOD_RULESET = {
   id: 7,
   name: "Rebuild quality gates (main)",
@@ -36,7 +46,7 @@ const GOOD_RULESET = {
     {
       type: "required_status_checks",
       parameters: {
-        required_status_checks: [{ context: "Quality gates" }, { context: "Reviewer record" }],
+        required_status_checks: REQUIRED,
       },
     },
   ],
@@ -51,7 +61,7 @@ const FEATURE_RULESET = {
     {
       type: "required_status_checks",
       parameters: {
-        required_status_checks: [{ context: "Quality gates" }, { context: "Reviewer record" }],
+        required_status_checks: REQUIRED,
       },
     },
   ],
@@ -63,16 +73,13 @@ const NOT_FOUND = new Error("gh: Not Found (HTTP 404)");
 
 function withChecks(
   ruleset: typeof GOOD_RULESET | typeof FEATURE_RULESET,
-  contexts: string[],
-): typeof ruleset {
+  checks: { context: string; integration_id?: number }[],
+): Record<string, unknown> {
   return {
     ...ruleset,
     rules: ruleset.rules.map((rule) =>
       rule.type === "required_status_checks"
-        ? {
-            type: rule.type,
-            parameters: { required_status_checks: contexts.map((context) => ({ context })) },
-          }
+        ? { type: rule.type, parameters: { required_status_checks: checks } }
         : rule,
     ),
   };
@@ -247,7 +254,7 @@ test("METRO-34 preflight fails when the main ruleset is not active or lacks a re
     { ...GOOD_RULESET, enforcement: "evaluate" },
     { ...GOOD_RULESET, rules: GOOD_RULESET.rules.filter((r) => r.type !== "required_signatures") },
     { ...GOOD_RULESET, rules: GOOD_RULESET.rules.filter((r) => r.type !== "deletion") },
-    withChecks(GOOD_RULESET, ["Other"]),
+    withChecks(GOOD_RULESET, [{ context: "Other" }]),
     { ...GOOD_RULESET, conditions: { ref_name: { include: ["refs/heads/other"], exclude: [] } } },
   ]) {
     const finding = await findingWith({ [`api repos/${REPO}/rulesets/7`]: mutate }, "main-ruleset");
@@ -255,17 +262,42 @@ test("METRO-34 preflight fails when the main ruleset is not active or lacks a re
   }
 });
 
-test("METRO-34 preflight fails when Reviewer record is not required on main or on the integration branch", async () => {
+test("planning#273 preflight fails when any required check is missing from either ruleset or comes from another app", async () => {
+  expect(find(await runPreflight(fakeGh().gh, OPTIONS), "required-checks").status).toBe("pass");
   for (const [id, ruleset, branch] of [
-    [7, withChecks(GOOD_RULESET, ["Quality gates"]), "refs/heads/main"],
-    [8, withChecks(FEATURE_RULESET, ["Quality gates"]), "refs/heads/feature/metro-rebuild"],
+    [7, GOOD_RULESET, "refs/heads/main"],
+    [8, FEATURE_RULESET, "refs/heads/feature/metro-rebuild"],
   ] as const) {
-    const finding = await findingWith(
-      { [`api repos/${REPO}/rulesets/${String(id)}`]: ruleset },
-      "reviewer-record-required",
-    );
-    expect(finding.status).toBe("fail");
-    expect(finding.detail).toContain(branch);
+    for (const [index, check] of REQUIRED.entries()) {
+      const others = REQUIRED.filter((_, other) => other !== index);
+      for (const checks of [others, [...others, { context: check.context }]]) {
+        const finding = await findingWith(
+          { [`api repos/${REPO}/rulesets/${String(id)}`]: withChecks(ruleset, checks) },
+          "required-checks",
+        );
+        expect(finding.status).toBe("fail");
+        expect(finding.detail).toBe(
+          `${branch} does not require "${check.context}" from app ${String(check.integration_id)}`,
+        );
+      }
+    }
+  }
+});
+
+test("planning#273 preflight counts only an active ruleset as requiring a check", async () => {
+  for (const [id, ruleset, branch] of [
+    [7, GOOD_RULESET, "refs/heads/main"],
+    [8, FEATURE_RULESET, "refs/heads/feature/metro-rebuild"],
+  ] as const) {
+    for (const enforcement of ["disabled", "evaluate"]) {
+      const finding = await findingWith(
+        { [`api repos/${REPO}/rulesets/${String(id)}`]: { ...ruleset, enforcement } },
+        "required-checks",
+      );
+      expect(finding.status).toBe("fail");
+      expect(finding.detail).toContain(`${branch} does not require "Quality gates" from app 15368`);
+      expect(finding.detail).toContain(`${branch} does not require "CodeQL" from app 57789`);
+    }
   }
 });
 

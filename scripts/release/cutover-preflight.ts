@@ -177,6 +177,43 @@ function contextsOf(ruleset: Ruleset): string[] {
     });
 }
 
+const ACTIONS = 15368;
+const ADVANCED_SECURITY = 57789;
+
+/**
+ * planning#273: the status checks both rulesets (feature/metro-rebuild and main) require, with the app that must
+ * report each one (docs/agents/quality-gates.md). scripts/ci/required-checks.test.ts pins the Actions contexts to
+ * the workflow job names that produce them.
+ */
+export const REQUIRED_CHECKS: readonly { context: string; integrationId: number }[] = [
+  { context: "Quality gates", integrationId: ACTIONS },
+  { context: "Reviewer record", integrationId: ACTIONS },
+  { context: "Dependency review", integrationId: ACTIONS },
+  { context: "Analyze (javascript-typescript)", integrationId: ACTIONS },
+  { context: "Analyze (actions)", integrationId: ACTIONS },
+  { context: "CodeQL", integrationId: ADVANCED_SECURITY },
+];
+
+/** True when `ruleset` is enforced (not disabled or evaluate-only) and requires `wanted` from its app. */
+function requires(ruleset: Ruleset, wanted: (typeof REQUIRED_CHECKS)[number]): boolean {
+  if (ruleset.enforcement !== "active") return false;
+  return ruleset.rules
+    .filter((rule) => rule["type"] === "required_status_checks")
+    .some((rule) => {
+      const parameters = rule["parameters"];
+      const checks = isRecord(parameters) ? parameters["required_status_checks"] : undefined;
+      return (
+        Array.isArray(checks) &&
+        (checks as unknown[]).some(
+          (entry) =>
+            isRecord(entry) &&
+            entry["context"] === wanted.context &&
+            entry["integration_id"] === wanted.integrationId,
+        )
+      );
+    });
+}
+
 /** The rules the plan needs on main before it becomes the default. */
 const REQUIRED_RULES = ["deletion", "non_fast_forward", "required_signatures", "pull_request"];
 
@@ -404,17 +441,23 @@ export async function runPreflight(gh: Gh, options: PreflightOptions): Promise<F
   });
 
   await add(
-    "reviewer-record-required",
-    'The "Reviewer record" check is required on main and the integration branch',
+    "required-checks",
+    "Every required check is required on main and the integration branch",
     async () => {
       const problems: string[] = [];
       for (const ref of ["refs/heads/main", `refs/heads/${integration}`]) {
         const matching = await rulesetsFor(ref);
-        if (!matching.some((ruleset) => contextsOf(ruleset).includes("Reviewer record")))
-          problems.push(`${ref} does not require "Reviewer record"`);
+        for (const wanted of REQUIRED_CHECKS)
+          if (!matching.some((ruleset) => requires(ruleset, wanted)))
+            problems.push(
+              `${ref} does not require "${wanted.context}" from app ${String(wanted.integrationId)}`,
+            );
       }
       return problems.length === 0
-        ? { status: "pass", detail: '"Reviewer record" is a required context on both branches' }
+        ? {
+            status: "pass",
+            detail: `${REQUIRED_CHECKS.map((wanted) => `"${wanted.context}"`).join(", ")} are required on both branches`,
+          }
         : { status: "fail", detail: problems.join("; ") };
     },
   );
