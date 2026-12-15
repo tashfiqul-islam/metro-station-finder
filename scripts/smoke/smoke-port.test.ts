@@ -203,17 +203,14 @@ test("METRO-128 METRO-130 no main-run project can run the lab spec, the lab proj
 
 test("planning#278 a port taken before the preview server binds cannot fail the run: the server binds another and Playwright reads it", async () => {
   // Run 49522476549: the runner picked a free port, released it and passed it on; something took it before
-  // `vite preview` (strictPort) bound it, and the run failed. Here the port the preview server tries first is taken.
-  const options = previewPort({});
+  // `vite preview` (strictPort) bound it, and the run failed. Here the test holds a port of its own and the preview
+  // server starts from it with the smoke options (previewPort without SMOKE_PORT), so the port is taken for certain.
   const blocker = createServer();
   await new Promise<void>((resolve, reject) => {
-    blocker.once("error", (error: NodeJS.ErrnoException) => {
-      // Another process holding it (a parallel smoke run) is the same precondition: the port is taken.
-      if (error.code === "EADDRINUSE") resolve();
-      else reject(error);
-    });
-    blocker.listen(options.port, "127.0.0.1", resolve);
+    blocker.once("error", reject);
+    blocker.listen(0, "127.0.0.1", resolve);
   });
+  const options = { ...previewPort({}), port: portOf(blocker.address()) };
   const dir = await mkdtemp(join(tmpdir(), "metro-smoke-port-"));
   const lines: string[] = [];
   const logger = createLogger("info");

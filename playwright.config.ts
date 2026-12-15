@@ -52,6 +52,8 @@ export default defineConfig({
     ],
   ],
   outputDir: labRun ? "test-results/lab" : "test-results",
+  // planning#278: prints the port the preview server bound, once per run (the webServer starts before it).
+  globalSetup: "./scripts/smoke/print-smoke-port.ts",
   // Service workers are blocked unless a spec opts in with `test.use({ serviceWorkers: "allow" })` (METRO-106,
   // `e2e/offline-shell.e2e.ts` and the lab web-vitals spec): a registered worker after idle would add requests
   // to journeys that assert exact request lists, and would carry state between tests of one context.
