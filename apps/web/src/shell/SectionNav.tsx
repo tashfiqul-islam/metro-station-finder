@@ -4,6 +4,7 @@ import { Icon } from "../icons/Icon";
 import type { IconShapes } from "../icons/Icon";
 import { Link } from "../navigation";
 
+import "../styles/tokens-parts.css";
 import "../styles/components/nav.css";
 
 /** The nav's name (English only), with the nav: it loads lazily with the deferred shell (ADR-0029). */

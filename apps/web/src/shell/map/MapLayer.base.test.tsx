@@ -440,7 +440,7 @@ test("planning#197 under StrictMode exactly one Map is made, and the marks go in
     }
   }
   const fail = vi.fn<() => void>();
-  const factory: BaseMapFactory = (element, theme, onReady) =>
+  const factory: BaseMapFactory = (element, theme, onReady, _onFail, line) =>
     createBaseMap(
       { Map: FakeMap, OverlayView: FakeOverlay },
       element,
@@ -448,6 +448,7 @@ test("planning#197 under StrictMode exactly one Map is made, and the marks go in
       onReady,
       () => "#000000",
       fail,
+      line,
     );
   render(
     <StrictMode>
