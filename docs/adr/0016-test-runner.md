@@ -2,7 +2,7 @@
 
 - Status: Accepted (owner accepted on 2026-11-06 the go for the API and web projects; scripts and packages are decided later by the stated criterion)
 - Date: 2026-11-06
-- Ticket and specification: METRO-74; measurements in [the Vitest spike](../evidence/vitest-spike-2026-11.md)
+- Ticket and specification: METRO-74; measurements in [the Vitest spike](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/vitest-spike-2026-11.md)
 
 ## Current decision (2026-12-14)
 
@@ -27,7 +27,7 @@ Unit, component and in-process API tests run on `bun test` ([ADR-0005](0005-test
 
 Cloudflare documents Vitest through `@cloudflare/vitest-plugin` for running Worker tests inside the Workers runtime (Web-verified: <https://developers.cloudflare.com/workers/testing/vitest-integration/>). The plugin requires Vitest 4.1 or later, and it replaced `@cloudflare/vitest-pool-workers` on 2026-08-19 (Web-verified: <https://developers.cloudflare.com/changelog/post/2026-08-19-vitest-plugin/>). The owner asked whether to move.
 
-A spike on this repository (Windows 11, Bun 1.4.4, Node 26.13.0, Vite 8.3.5) ported one web, one workerd and two scripts tests and measured the rest. Every number and its label is in the [evidence file](../evidence/vitest-spike-2026-11.md). The findings that matter:
+A spike on this repository (Windows 11, Bun 1.4.4, Node 26.13.0, Vite 8.3.5) ported one web, one workerd and two scripts tests and measured the rest. Every number and its label is in the [evidence file](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/vitest-spike-2026-11.md). The findings that matter:
 
 - **Branches and the per-file gate.** Branches are measured per file, and `thresholds: { perFile: true, lines: 90, functions: 90, branches: 90 }` expressed our gate and failed naming each file (Repo-verified). `App.tsx` is 100 percent lines and functions but 90 percent branches, the gap Bun hides.
 - **Workerd.** The API test ran inside workerd on Windows with no workaround; `navigator.userAgent` was `Cloudflare-Workers` (Repo-verified).

@@ -144,7 +144,7 @@ jobs:
           echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
       - name: Keep downloaded system packages in a cacheable directory
         # Playwright's --with-deps runs apt-get as root; its ~100 MB download from the Ubuntu mirror stalled or crawled
-        # in seven hosted installs (docs/evidence/metro-90.md). planning#222: apt checks the packages against the signed
+        # in seven hosted installs (https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-90.md). planning#222: apt checks the packages against the signed
         # index only on a miss; a hit installs the cached .deb files as local files, without that check.
         run: |
           mkdir -p "$HOME/apt-archives/partial"
@@ -275,7 +275,7 @@ jobs:
           echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
       - name: Keep downloaded system packages in a cacheable directory
         # Playwright's --with-deps runs apt-get as root; its ~100 MB download from the Ubuntu mirror stalled or crawled
-        # in seven hosted installs (docs/evidence/metro-90.md). planning#222: apt checks the packages against the signed
+        # in seven hosted installs (https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-90.md). planning#222: apt checks the packages against the signed
         # index only on a miss; a hit installs the cached .deb files as local files, without that check.
         run: |
           mkdir -p "$HOME/apt-archives/partial"
