@@ -378,6 +378,9 @@ test.describe("use my location (METRO-113)", () => {
     const isAdapterChunk = (url: string): boolean =>
       url.startsWith(`${baseURL ?? ""}/assets/maps-`) && url.endsWith(".js");
     await script;
+    // A script request is not yet a route request: the libraries import and the route is asked after the script runs.
+    // Waiting here lets the request checks below cover the whole flow, from the fix to the route.
+    await stub.routed();
     await expect
       .poll(
         () =>
@@ -409,8 +412,6 @@ test.describe("use my location (METRO-113)", () => {
           r.url.startsWith("https://maps.googleapis.com/"),
       ),
     ).toBe(true);
-    // A script request is not yet a route request: the libraries import and the route is asked after the script runs.
-    await stub.routed();
     const calls = await stub.calls();
     expect(calls.fetchFields).toEqual([]);
     expect(calls.routes).toHaveLength(1);
