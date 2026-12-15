@@ -1,5 +1,4 @@
 import { spawn } from "node:child_process";
-import { createServer } from "node:net";
 import type { AddressInfo } from "node:net";
 import { constants } from "node:os";
 
@@ -31,29 +30,24 @@ export function portOf(address: string | AddressInfo | null): number {
   return address.port;
 }
 
-/** Asks the OS for a free loopback port. Another process may take it before the caller binds it. */
-export async function freePort(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", resolve);
-  });
-  try {
-    return portOf(server.address());
-  } finally {
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-  }
+/**
+ * planning#278: the preview server's port options. An explicit SMOKE_PORT is used exactly (strictPort: a clash fails
+ * loudly, and the live check's key lists only that origin). Without one, `vite preview` binds the first free port
+ * from 4173 itself, moving on when a bind fails, and Playwright reads the bound port from SMOKE_READY. No port is
+ * picked ahead of the bind, so a port taken in between cannot fail the run (it did in run 49522476549).
+ */
+export function previewPort(env: Env): { port: number; strictPort: boolean } {
+  const raw = env["SMOKE_PORT"];
+  return raw === undefined || raw === ""
+    ? { port: DEFAULT_SMOKE_PORT, strictPort: false }
+    : { port: parsePort(raw), strictPort: true };
 }
 
 /**
- * Resolves the run's port once: an explicit SMOKE_PORT wins, otherwise a free one is picked. The caller puts
- * the result in the children's environment, so they all see the same value. The window between picking and
- * binding is small, and the preview server uses strictPort: a clash fails the run loudly, never silently.
+ * Vite's "Local:" line, which it prints once the preview server listens. Playwright's `webServer.wait` strips colour
+ * codes, waits for this and stores the named group as `process.env.SMOKE_PORT`, which its workers inherit.
  */
-export async function resolveSmokePort(env: Env): Promise<number> {
-  const raw = env["SMOKE_PORT"];
-  return raw === undefined || raw === "" ? freePort() : parsePort(raw);
-}
+export const SMOKE_READY = /Local:\s+http:\/\/127\.0\.0\.1:(?<smoke_port>\d+)\//u;
 
 /** How a smoke child ended: its exit code, and whether a signal (forwarded to it or its own) ended it. */
 export interface SmokeOutcome {
@@ -62,22 +56,21 @@ export interface SmokeOutcome {
 }
 
 /**
- * Runs `<runner> <cli> test ...args` with the resolved port in its environment; resolves with how it ended.
+ * Runs `<runner> <cli> test ...args`; resolves with how it ended. An explicit SMOKE_PORT reaches the child through
+ * its environment; otherwise the preview server picks its own port (planning#278, see previewPort).
  * SIGINT and SIGTERM are forwarded to the child, and the parent waits for it, so a killed parent does not
  * leave Playwright and its preview server running on the port. A run that ended from a signal is `interrupted`
  * and its code is the conventional 128 plus the signal number (METRO-128: the caller then stops).
  */
-export async function spawnSmoke(
+export function spawnSmoke(
   args: readonly string[],
   env: Env,
   cli: string,
   runner = "node",
 ): Promise<SmokeOutcome> {
-  const port = await resolveSmokePort(env);
-  process.stderr.write(`smoke port ${port}\n`);
   return new Promise<SmokeOutcome>((resolve, reject) => {
     const child = spawn(runner, [cli, "test", ...args], {
-      env: { ...env, SMOKE_PORT: String(port) },
+      env,
       stdio: "inherit",
     });
     let forwarded: NodeJS.Signals | undefined;
@@ -162,6 +155,8 @@ export async function smokeMain(
   runner = "node",
 ): Promise<number> {
   try {
+    // A bad SMOKE_PORT fails here with the fixed message, before Playwright starts.
+    smokePort(env);
     // Every run happens, so a failed main run still leaves the lab verdict; the first failure is the exit code.
     let code = 0;
     for (const run of planSmokeRuns(args)) {

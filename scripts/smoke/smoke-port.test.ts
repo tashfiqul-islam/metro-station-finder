@@ -1,9 +1,21 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { stripVTControlCharacters } from "node:util";
+
+import { createLogger, preview } from "vite";
 
 import { isRecord } from "../lib/guards";
-import { parsePort, planSmokeRuns, resolveSmokePort, smokeMain, smokePort } from "./smoke-port";
+import {
+  parsePort,
+  planSmokeRuns,
+  portOf,
+  previewPort,
+  SMOKE_READY,
+  smokeMain,
+  smokePort,
+} from "./smoke-port";
 
 function quietStderr() {
   return jest.spyOn(process.stderr, "write").mockImplementation(() => true);
@@ -30,7 +42,7 @@ if (mode === "--log-hang") {
   return cli;
 }
 
-test("METRO-130 the smoke port is 1024 to 65535, SMOKE_PORT wins, else 4173 or a free port", async () => {
+test("METRO-130 the smoke port is 1024 to 65535, SMOKE_PORT wins, else 4173", () => {
   expect(parsePort("1024")).toBe(1024);
   expect(parsePort("65535")).toBe(65_535);
   for (const bad of ["1023", "65536", "4173.5", "abc", "", "1e3", " 4173"]) {
@@ -38,18 +50,15 @@ test("METRO-130 the smoke port is 1024 to 65535, SMOKE_PORT wins, else 4173 or a
   }
   expect(smokePort({ SMOKE_PORT: "" })).toBe(4173);
   expect(smokePort({ SMOKE_PORT: "5000" })).toBe(5000);
-  expect(await resolveSmokePort({ SMOKE_PORT: "4999" })).toBe(4999);
-  expect(await resolveSmokePort({})).toBeGreaterThanOrEqual(1024);
 });
 
-test("METRO-130 smokeMain hands the child the resolved port and turns a failure into a fixed stderr line", async () => {
+test("METRO-130 smokeMain hands the child an explicit port and turns a failure into a fixed stderr line", async () => {
   const dir = await mkdtemp(join(tmpdir(), "metro-smoke-port-"));
   const err = quietStderr();
   try {
     const cli = await fakeCli(dir);
     const env = { ...process.env, SMOKE_PORT: "4999" };
     expect(await smokeMain(["--x"], env, cli, process.execPath)).toBe(0);
-    expect(err).toHaveBeenCalledWith("smoke port 4999\n");
     expect(await smokeMain(["--x"], { ...env, SMOKE_PORT: undefined }, cli, process.execPath)).toBe(
       3,
     );
@@ -189,5 +198,68 @@ test("METRO-128 METRO-130 no main-run project can run the lab spec, the lab proj
     const labProjects = (await configFor(ci, "1")).projects;
     expect(labProjects).toHaveLength(1);
     expect(labProjects[0]).toMatchObject({ name: "vitals-lab", testMatch: lab, workers: 1 });
+  }
+});
+
+test("planning#278 a port taken before the preview server binds cannot fail the run: the server binds another and Playwright reads it", async () => {
+  // Run 49522476549: the runner picked a free port, released it and passed it on; something took it before
+  // `vite preview` (strictPort) bound it, and the run failed. Here the port the preview server tries first is taken.
+  const options = previewPort({});
+  const blocker = createServer();
+  await new Promise<void>((resolve, reject) => {
+    blocker.once("error", (error: NodeJS.ErrnoException) => {
+      // Another process holding it (a parallel smoke run) is the same precondition: the port is taken.
+      if (error.code === "EADDRINUSE") resolve();
+      else reject(error);
+    });
+    blocker.listen(options.port, "127.0.0.1", resolve);
+  });
+  const dir = await mkdtemp(join(tmpdir(), "metro-smoke-port-"));
+  const lines: string[] = [];
+  const logger = createLogger("info");
+  logger.info = (message) => {
+    lines.push(message);
+  };
+  try {
+    await mkdir(join(dir, "dist"));
+    await writeFile(join(dir, "dist", "index.html"), "<!doctype html><title>t</title>");
+    const server = await preview({
+      configFile: false,
+      root: dir,
+      customLogger: logger,
+      preview: { host: "127.0.0.1", ...options },
+    });
+    try {
+      server.printUrls();
+      const bound = portOf(server.httpServer.address());
+      expect(bound).not.toBe(options.port);
+      // Playwright strips colour codes, matches SMOKE_READY and exports the named group as SMOKE_PORT.
+      const ready = SMOKE_READY.exec(stripVTControlCharacters(lines.join("\n")));
+      expect(Number(ready?.groups?.["smoke_port"])).toBe(bound);
+    } finally {
+      await server.close();
+    }
+  } finally {
+    blocker.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("planning#278 an explicit SMOKE_PORT is used exactly; without one Playwright waits for the bound port", async () => {
+  expect(previewPort({ SMOKE_PORT: "4999" })).toEqual({ port: 4999, strictPort: true });
+  expect(previewPort({})).toEqual({ port: 4173, strictPort: false });
+  const fixed = await configFor("false", "0");
+  expect(fixed.text).toContain('"url":"http://127.0.0.1:4999"');
+  const saved = process.env["SMOKE_PORT"];
+  delete process.env["SMOKE_PORT"];
+  try {
+    const mode = "auto";
+    const loaded: unknown = await import(`../../playwright.config.ts?port=${mode}`);
+    const config = isRecord(loaded) ? loaded["default"] : undefined;
+    const server = isRecord(config) ? config["webServer"] : undefined;
+    expect(server).toMatchObject({ wait: { stdout: SMOKE_READY } });
+    expect(isRecord(server) && "url" in server).toBe(false);
+  } finally {
+    if (saved !== undefined) process.env["SMOKE_PORT"] = saved;
   }
 });
