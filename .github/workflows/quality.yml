@@ -228,7 +228,9 @@ jobs:
       - name: Check the bundle budget
         run: bun run bundle:check
   smoke:
-    name: Smoke ${{ matrix.project }} ${{ matrix.shard }}
+    # planning#292: a static name. A job skipped by its `if` is never expanded, so a templated name showed its raw
+    # expression text; GitHub appends the matrix values to a static name, as for `build`.
+    name: Smoke
     needs: [changes]
     # planning#203, planning#212: a pull request runs only the Chromium job above, unless it touches the web app, e2e
     # or web dependencies (`web` is "true"): then this matrix runs too. planning#260, planning#282: a push to main

@@ -19,6 +19,7 @@ import {
   PULL_REQUEST_EVENT_TERM,
   SAME_REPOSITORY_TERM,
   secretViolations,
+  skippableJobNameViolations,
   statusFinishViolations,
   toParsedWorkflow,
   uncredentialedMiseCacheViolations,
@@ -1000,6 +1001,33 @@ function shardStep(condition: string, head = SHARD_MATRIX) {
         run: echo ok
 `);
 }
+
+/** A shard-matrix job whose `name` and `if` lines are `head`. */
+function named(head: string) {
+  return fixture(`${head}${SHARD_MATRIX}${PLAIN_JOB}`);
+}
+
+test("planning#292 no job that its if can skip has an expression in its name", () => {
+  expect(skippableJobNameViolations(real)).toEqual([]);
+});
+
+test("planning#292 a templated name fails on a job with an if; a static one, or one on a job without an if, passes", () => {
+  expect(
+    skippableJobNameViolations([
+      named(`    name: Smoke \${{ matrix.shard }}
+    if: \${{ github.event_name == 'push' }}
+`),
+    ]),
+  ).toEqual(["fixture.yml job one: a job with an if has an expression in its name"]);
+  expect(
+    skippableJobNameViolations([
+      named(`    name: Smoke
+    if: \${{ github.event_name == 'push' }}
+`),
+    ]),
+  ).toEqual([]);
+  expect(skippableJobNameViolations([named(`    name: Smoke \${{ matrix.shard }}\n`)])).toEqual([]);
+});
 
 test("planning#246 every matrix condition in every workflow names a value its job's matrix has", () => {
   expect(matrixConditionViolations(real)).toEqual([]);

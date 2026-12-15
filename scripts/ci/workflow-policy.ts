@@ -1279,6 +1279,20 @@ function matrixValues(job: Record<string, unknown>): Map<string, Set<string>> | 
 }
 
 /**
+ * planning#292: a job skipped by its own `if` is never expanded, so GitHub lists an expression in its `name` as raw
+ * text (`Smoke ${{ matrix.project }} ...`). A job with a job-level `if` keeps a static name; a matrix job then gets
+ * its values appended by GitHub when it runs.
+ */
+export function skippableJobNameViolations(workflows: ParsedWorkflow[]): string[] {
+  const found: string[] = [];
+  for (const workflow of workflows)
+    for (const [id, job] of Object.entries(workflow.jobs))
+      if (job["if"] !== undefined && JSON.stringify(job["name"] ?? "").includes("${{"))
+        found.push(`${workflow.file} job ${id}: a job with an if has an expression in its name`);
+  return found;
+}
+
+/**
  * planning#246: a job or step `if` that compares `matrix.<key>` with a literal must name a value the job's matrix
  * has. A value no matrix entry has makes the step silently never run (route-cost on `1/4` against a 1/3 matrix).
  * A dynamic matrix cannot be read here, so a literal condition on one fails too. Fails closed: any other matrix
