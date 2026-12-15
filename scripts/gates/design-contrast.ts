@@ -1,6 +1,6 @@
 /**
  * METRO-105 (ADR-0021): WCAG contrast of the design tokens, computed from `apps/web/src/styles/tokens.css`
- * for both themes. The pairs are the 81 rows of the design handoff's accessibility table (53 of revision 1, 28 of revisions 2 and 3) (the same list is
+ * for both themes. The pairs are the 81 rows of the design handoff's accessibility table (53 of revision 1, 28 of revisions 2 and 3) less the three "Notice title (info/ok/bad)" rows, whose UI is gone (planning#272), so 78 (the same list is
  * checked in light and dark). A semi-transparent surface is composited over every backdrop it can sit on and the
  * lowest ratio counts: `glass` over the map background and the page (the map planes were removed in METRO-115; the line and labels the map draws behind a sheet when panned are not judged); `raised`, `muted`, `muted-2` and `accent-soft`
  * over the card, the page and the glass panel over each backdrop. This is stricter than the handoff, which
@@ -266,13 +266,10 @@ export const PAIRS: readonly PairRow[] = [
   ],
   ["text", "Primary hover: label on accent-hover", "on-accent", "accent-hover", 4.5, 7.08, 12.55],
   ["text", "Chip text on accent-soft", "on-soft", "accent-soft", 4.5, 7.22, 11.3],
-  ["text", "Notice title (info) on info fill", "info-ink", "info-soft", 4.5, 7.32, 11.53],
   ["text", "Notice text on info fill", "fg", "info-soft", 4.5, 16.99, 12.67],
-  ["text", "Notice title (ok) on ok fill", "ok-ink", "ok-soft", 4.5, 6.04, 9.99],
   ["text", "Notice text on ok fill", "fg", "ok-soft", 4.5, 17.07, 12.63],
   ["text", "Notice title (warn) on warn fill", "warn-ink", "warn-soft", 4.5, 5.74, 9.92],
   ["text", "Notice text on warn fill", "fg", "warn-soft", 4.5, 17.09, 12.64],
-  ["text", "Notice title (bad) on bad fill", "bad-ink", "bad-soft", 4.5, 6.32, 8.79],
   ["text", "Notice text on bad fill", "fg", "bad-soft", 4.5, 16.7, 13.45],
   ["text", "Toast text on inverse", "on-inverse", "inverse", 4.5, 17.29, 17.29],
   ["text", 'Toast "Undo" on inverse', "accent-inverse", "inverse", 4.5, 10.57, 6.38],

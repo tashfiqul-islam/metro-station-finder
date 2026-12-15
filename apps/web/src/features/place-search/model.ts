@@ -74,8 +74,9 @@ export function buildRows(
 export type PlacesView = "none" | "list" | "unavailable";
 
 /**
- * The Places group follows the rules in one place: asked for (`wanted`) and unavailable shows the notice in
- * the group's place; results show the group (and with it the attribution row); anything else shows nothing.
+ * The Places group follows the rules in one place: asked for (`wanted`) and unavailable shows the notice (in the
+ * status region, outside the list); results show the group (and after the list the attribution row); anything else
+ * shows nothing.
  */
 export function placesView(
   wanted: boolean,
