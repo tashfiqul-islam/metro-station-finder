@@ -33,8 +33,8 @@ export function assertStandIn(stdout: string | null | undefined, copy: string): 
  * without a network, a token or an installed gh. The stand-in is a copy of node that preloads a script
  * through NODE_OPTIONS, and it is probed once before `run` starts. Behaviour follows `process.env.FAKE_GH`,
  * which `run` may set: unset prints `listing <arguments>` and exits 0, `fail` prints `gh: denied ` on stderr
- * and `by policy` on stdout and exits 4, `silent` exits 5 with no output. PATH, NODE_OPTIONS and FAKE_GH are
- * restored in `finally`, and the probe gets its own environment, so nothing outside `run` sees them.
+ * and `by policy` on stdout and exits 4, `silent` exits 5 with no output, and `stdout:<text>` prints `<text>`
+ * and exits 0. PATH, NODE_OPTIONS and FAKE_GH are restored in `finally`, and the probe gets its own environment, so nothing outside `run` sees them.
  */
 export async function withFakeGh<T>(run: () => Promise<T> | T): Promise<T> {
   const node = pickNode(
@@ -61,6 +61,10 @@ export async function withFakeGh<T>(run: () => Promise<T> | T): Promise<T> {
         '  process.stdout.write("by policy");',
         "  process.exit(4);",
         '} else if (process.env.FAKE_GH === "silent") process.exit(5);',
+        'else if (process.env.FAKE_GH?.startsWith("stdout:")) {',
+        "  process.stdout.write(process.env.FAKE_GH.slice(7));",
+        "  process.exit(0);",
+        "}",
         'process.stdout.write("listing " + process.argv.slice(1).join(" "));',
         "process.exit(0);",
       ].join("\n"),

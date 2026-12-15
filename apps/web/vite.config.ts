@@ -5,11 +5,12 @@ import { build, defineConfig } from "vite";
 
 import { BROWSER_TARGETS } from "../../scripts/build/browser-targets.ts";
 import { mapsKeyPlugin, REQUIRE_MAPS_KEY_FLAG } from "../../scripts/build/maps-key.ts";
+import { preloadDeps } from "../../scripts/build/preload-deps.ts";
 import { reactCompilerGate } from "../../scripts/build/react-compiler-gate.ts";
 import { routeTablePreloadPlugin } from "../../scripts/build/route-table-preload.ts";
 import { siteOriginPlugin } from "../../scripts/build/site-origin.ts";
 import { serviceWorkerPlugin, type WorkerConfig } from "../../scripts/build/sw-plugin.ts";
-import { smokePort } from "../../scripts/smoke/smoke-port.ts";
+import { previewPort } from "../../scripts/smoke/smoke-port.ts";
 
 /**
  * Bundles the offline shell worker (METRO-106, ADR-0023) as one classic script with the build's config
@@ -136,6 +137,9 @@ const FIRST_SCREEN_GROUPS = [
 // planning#171: a component or hook the React Compiler skips fails `vite build` (panicThreshold stays 'none').
 const compilerGate = reactCompilerGate();
 
+// planning#265: a dynamic import's preload list leaves out the chunks its importer already loaded statically.
+const deps = preloadDeps();
+
 export default defineConfig({
   // The owner keeps the Maps key in the repository root `.env` (git-ignored). Only `VITE_`-prefixed
   // names reach the client bundle, so the other secrets in that file stay out of it.
@@ -146,6 +150,7 @@ export default defineConfig({
     react(),
     // planning#207, planning#244: the lazy route table and the home screen download beside the entry, not after it.
     routeTablePreloadPlugin(),
+    deps.plugin,
     babel({ presets: [reactCompilerPreset(compilerGate.options)] }),
     compilerGate.plugin,
     // planning#173: the preview and production build steps set the flag, and then a missing key fails the build.
@@ -165,12 +170,13 @@ export default defineConfig({
       build: {
         target: BROWSER_TARGETS,
         manifest: true,
-        modulePreload: { polyfill: false },
+        modulePreload: { polyfill: false, resolveDependencies: deps.resolveDependencies },
         rolldownOptions: { output: { codeSplitting: { groups: FIRST_SCREEN_GROUPS } } },
       },
     },
   },
   server: { host: "127.0.0.1", port: 5173, strictPort: true },
-  // METRO-130: SMOKE_PORT (set by scripts/smoke/smoke.ts) picks the preview port; strictPort makes a clash fail loudly.
-  preview: { host: "127.0.0.1", port: smokePort(process.env), strictPort: true },
+  // planning#278: an explicit SMOKE_PORT is used exactly (strictPort); otherwise the preview binds the first free port
+  // from 4173 and Playwright reads the bound port from its output (scripts/smoke/smoke-port.ts).
+  preview: { host: "127.0.0.1", ...previewPort(process.env) },
 });

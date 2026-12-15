@@ -34,7 +34,7 @@ Part 2 of the [cutover runbook](cutover-runbook.md). It holds steps 4 to 6 and t
 
 ## 5. Soak
 
-Keep `master` for at least 24 hours and until the first scheduled `cloudflare-token-check` run (Mondays 06:17 UTC) has succeeded on `main`; at most 14 days. The first scheduled `dependency-audit` and `codeql` runs on `main` should also have finished; a red audit is an advisory to triage, not a rollback trigger (both workflows are advisory). Watch: Quality gates on `main`, production health, Renovate, the dashboard.
+Keep `master` for at least 24 hours and until the first scheduled `cloudflare-token-check` run (Mondays 06:17 UTC) has succeeded on `main`; at most 14 days. The first scheduled `dependency-audit` and `codeql` runs on `main` should also have finished; a red scheduled run is an advisory to triage, not a rollback trigger (`dependency-audit` is advisory; the CodeQL checks are required on pull requests, not on the schedule). Watch: Quality gates on `main`, production health, Renovate, the dashboard.
 
 Uptime gate, before the soak ends (the probe goes quiet, not red, if any part is missing):
 
@@ -69,12 +69,19 @@ Removing `master` is separately authorized by the owner; nothing before this sec
 
    Read only the `master-sha` line of that report: it fails if the live head moved. Other lines are pre-cutover checks and fail by design now (`default-branch`, `main-fast-forward` because `main` is ahead, `release-tag-free` because the tag exists).
 
-2. Delete `master`, only if all three SHAs agree. The default is `main`, so GitHub allows it:
+2. Delete `master`, only if all three SHAs agree. Run the guard first, in the same session as step 1; if it throws, stop here, with `master` and its ruleset untouched:
 
    ```powershell
    if ($live -ne $RECORDED -or $bundled -ne $RECORDED) { throw "master moved or the bundle is stale: live=$live bundled=$bundled recorded=$RECORDED" }
+   ```
+
+   Only after the guard passes, in Settings, Rules, delete ruleset 29558729 (its `deletion` rule blocks removing `master`; a ruleset change is owner-only). The default is `main`, so GitHub then allows deleting the branch:
+
+   ```powershell
    gh api -X DELETE repos/$R/git/refs/heads/master
    ```
+
+   If this deletion fails, `master` is live without its ruleset: recreate the ruleset as in Stage B before anything else.
 
 3. Retire `feature/metro-rebuild`: retarget any pull request, then in Settings, Rules, delete ruleset 26426527 (its `deletion` rule blocks removing the branch; a ruleset change is owner-only), remove the `feature/metro-rebuild` (and `master`) branch policies from the `github-pages` environment (and delete the unused `release` environment if it still exists), then:
 
@@ -112,6 +119,8 @@ git init restored
 git -C restored fetch ../master-final.bundle refs/remotes/origin/master:refs/heads/master
 git -C restored push https://github.com/$R.git refs/heads/master:refs/heads/master
 ```
+
+Once `master` is back, recreate its ruleset: `gh api -X POST repos/$R/rulesets --input ruleset-29558729.json` (saved in part 1 step 0.3; edit it down to the writable fields first, as in Stage C).
 
 **Stage C, after step 6.3 (`feature/metro-rebuild` and its ruleset deleted).** Rolling back to the master and integration-branch arrangement is not supported. Fix forward on `main`. If the owner nevertheless decides to restore the arrangement, it is best effort and untested: recreate `master` as in Stage B, recreate the branch and its ruleset, then run Stage A:
 

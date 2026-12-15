@@ -1,6 +1,11 @@
 import type { Locator, Page, Request } from "@playwright/test";
 
-import { chromiumOptionTree, optionContexts } from "./ax-tree";
+import {
+  chromiumGroupChildren,
+  chromiumOptionTree,
+  groupChildren,
+  optionContexts,
+} from "./ax-tree";
 import { axeBuilder, expect, screenReady, test } from "./fixtures";
 import {
   expectNoCoordinateInApi,
@@ -271,7 +276,7 @@ test.describe("the list and the keys (METRO-163)", () => {
     await settle(page);
   });
 
-  test("METRO-163 AC3 Stations first (the match marked), then Places, ending with the Google Maps row", async ({
+  test("METRO-163 AC3 Stations first (the match marked), then Places, followed by the Google Maps row", async ({
     page,
   }) => {
     await open(page);
@@ -284,27 +289,28 @@ test.describe("the list and the keys (METRO-163)", () => {
     await expect(stations.first().locator(".option__match")).toHaveText("Mir");
     await expect(stations.first()).toContainText("Mirpur 11");
     await expect(stations.first()).toContainText("Stop 5 of 16");
-    // The order in the page: the Stations group, then the Places group, then its attribution.
-    const order = await listbox(page).evaluate((list) =>
-      [...list.querySelectorAll("[role=group], .search__attr")].map((node) =>
-        node.getAttribute("role") === "group" ? "group" : node.className,
-      ),
-    );
+    // The order in the page: the Stations group, then the Places group, then, right after the list and outside
+    // it (planning#243), the attribution.
+    const order = await listbox(page).evaluate((list) => [
+      ...[...list.children].map((node) => node.getAttribute("role")),
+      list.nextElementSibling?.className,
+    ]);
     expect(order).toEqual(["group", "group", "search__attr"]);
     const labels = await listbox(page)
       .getByRole("group")
       .evaluateAll((groups) => groups.map((group) => group.textContent.slice(0, 8)));
     expect(labels[0]).toContain("Stations");
     expect(labels[1]).toContain("Places");
-    const attribution = listbox(page).getByText("Google Maps", { exact: true });
+    const attribution = page.getByText("Google Maps", { exact: true });
+    await expect(attribution).toBeVisible();
     await expect(attribution).toHaveAttribute("translate", "no");
     const facts = await attribution.evaluate((node) => ({
       role: node.getAttribute("role"),
       focusable: node.tabIndex >= 0,
-      inOption: node.closest("[role=option]") !== null,
-      last: node.parentElement?.lastElementChild === node,
+      inList: node.closest("[role=listbox]") !== null,
+      afterList: node.previousElementSibling?.getAttribute("role") === "listbox",
     }));
-    expect(facts).toEqual({ role: null, focusable: false, inOption: false, last: true });
+    expect(facts).toEqual({ role: null, focusable: false, inList: false, afterList: true });
     await expect(page.getByRole("option")).toHaveCount(4);
   });
 
@@ -327,6 +333,41 @@ test.describe("the list and the keys (METRO-163)", () => {
       ]);
     }
     expect(await optionContexts(listbox(page))).toEqual(["group", "group", "group", "group"]);
+  });
+
+  // planning#243: a group holds only its label and its options; the attribution and the notice sit outside the list.
+  test("planning#243 AC1 the listbox groups hold only options while places are listed", async ({
+    page,
+    browserName,
+  }) => {
+    await open(page);
+    await placeSearch(page).fill("mir");
+    await expect(placeOptions(page)).toHaveCount(2);
+    await expect(stationOptions(page)).toHaveCount(2);
+    if (browserName === "chromium") {
+      expect(await chromiumGroupChildren(page)).toEqual([
+        ["option", "option"],
+        ["option", "option"],
+      ]);
+    }
+    expect(await groupChildren(listbox(page))).toEqual([
+      ["option", "option"],
+      ["option", "option"],
+    ]);
+  });
+
+  test("planning#243 AC1 the listbox groups hold only options when places are unavailable", async ({
+    page,
+    browserName,
+  }) => {
+    await open(page, { suggestFails: true });
+    await placeSearch(page).fill("mir");
+    await expect(page.locator("output .notice")).toContainText(NOTICE);
+    await expect(stationOptions(page)).toHaveCount(2);
+    if (browserName === "chromium") {
+      expect(await chromiumGroupChildren(page)).toEqual([["option", "option"]]);
+    }
+    expect(await groupChildren(listbox(page))).toEqual([["option", "option"]]);
   });
 
   test("METRO-163 AC3 at most five stations", async ({ page }) => {
@@ -704,9 +745,10 @@ test.describe("places that cannot be asked for (METRO-163)", () => {
     await expect(page.getByRole("alert")).toHaveCount(0);
     await field.fill("karwan");
     await expect(stationOptions(page)).toHaveCount(1);
-    // The notice takes the Places group's place in the list; there is no attribution row without that group.
-    const group = page.getByRole("group", { name: "Places", exact: true });
-    await expect(group).toContainText(NOTICE);
+    // planning#243: no Places group and no attribution row; the status region keeps the offline words, visible.
+    await expect(page.getByRole("group", { name: "Places", exact: true })).toHaveCount(0);
+    await expect(status).toBeVisible();
+    await expect(listbox(page)).not.toContainText(NOTICE);
     await expect(page.getByText("Google Maps")).toHaveCount(0);
     await expect(placeOptions(page)).toHaveCount(0);
     await field.press("Enter");
@@ -725,15 +767,15 @@ test.describe("places that cannot be asked for (METRO-163)", () => {
   test.describe("when the Maps script cannot load", () => {
     test.use({ allowedConsoleError: /Failed to load resource|ERR_FAILED/u });
 
-    test("METRO-163 AC4 a failed load replaces the Places group with the notice, keeps the stations and shows no attribution", async ({
+    test("METRO-163 AC4 a failed load leaves out the Places group, shows the notice under the list, keeps the stations and shows no attribution", async ({
       page,
     }) => {
       await open(page, { scriptFails: true });
       const field = placeSearch(page);
       await field.fill("mir");
       await expect(stationOptions(page)).toHaveCount(2);
-      const group = page.getByRole("group", { name: "Places", exact: true });
-      await expect(group).toContainText(NOTICE);
+      await expect(page.getByRole("group", { name: "Places", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("status").filter({ hasText: NOTICE })).toBeVisible();
       await expect(page.getByText("Google Maps")).toHaveCount(0);
       // Not an interruption: a status region, not an alert.
       await expect(page.getByRole("alert")).toHaveCount(0);
@@ -756,7 +798,7 @@ test.describe("places that cannot be asked for (METRO-163)", () => {
       await stubGeolocation(page, "unavailable");
       await open(page, { scriptFails: true });
       await placeSearch(page).fill("mir");
-      await expect(page.getByRole("group", { name: "Places", exact: true })).toContainText(NOTICE);
+      await expect(page.getByRole("status").filter({ hasText: NOTICE })).toBeVisible();
       await locateButton(page).click();
       const group = page.getByRole("group", {
         name: "Your position could not be found. Pick a station instead.",
@@ -780,13 +822,14 @@ test.describe("places that cannot be asked for (METRO-163)", () => {
     await expect(page.locator("body")).not.toContainText("secret");
   });
 
-  test("METRO-163 AC4 a failed request replaces the group for that text, and typing again asks again", async ({
+  test("METRO-163 AC4 a failed request leaves out the group for that text, and typing again asks again", async ({
     page,
   }) => {
     const stub = await open(page, { suggestFails: true });
     const field = placeSearch(page);
     await field.fill("mir");
-    await expect(page.getByRole("group", { name: "Places", exact: true })).toContainText(NOTICE);
+    await expect(page.getByRole("status").filter({ hasText: NOTICE })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Places", exact: true })).toHaveCount(0);
     await expect(page.getByText("Google Maps")).toHaveCount(0);
     await expect(page.locator("body")).not.toContainText("secret");
     await field.fill("mirp");
@@ -830,12 +873,20 @@ test.describe("the list above the sheet (METRO-163)", () => {
             clipped.push(node.className || node.tagName);
           }
         }
+        const attr = document.querySelector<HTMLElement>(".search__attr");
+        if (attr === null) return null;
         const options = [...list.querySelectorAll<HTMLElement>("[role=option]")];
         const covered = options.filter((option) => {
           const box = option.getBoundingClientRect();
           const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
           return hit === null || !option.contains(hit);
         }).length;
+        // planning#243: the attribution follows the list, outside it; it must be on screen and not covered.
+        const attrRect = attr.getBoundingClientRect();
+        const attrHit = document.elementFromPoint(
+          attrRect.left + attrRect.width / 2,
+          attrRect.top + attrRect.height / 2,
+        );
         return {
           left: rect.left,
           right: rect.right,
@@ -847,6 +898,13 @@ test.describe("the list above the sheet (METRO-163)", () => {
           optionCount: options.length,
           covered,
           clipped,
+          attr: {
+            covered: attrHit === null || !attr.contains(attrHit),
+            top: attrRect.top,
+            bottom: attrRect.bottom,
+            left: attrRect.left,
+            right: attrRect.right,
+          },
           viewport: { width: innerWidth, height: innerHeight },
         };
       });
@@ -861,6 +919,15 @@ test.describe("the list above the sheet (METRO-163)", () => {
       expect(geometry.bottom).toBeLessThanOrEqual(geometry.viewport.height);
       expect(Math.abs(geometry.left - geometry.fieldLeft)).toBeLessThanOrEqual(1.5);
       expect(Math.abs(geometry.right - geometry.fieldRight)).toBeLessThanOrEqual(1.5);
+      expect(geometry.attr.covered, "the attribution is not covered").toBe(false);
+      expect(geometry.attr.top, "the attribution follows the list").toBeGreaterThanOrEqual(
+        geometry.bottom - 0.5,
+      );
+      expect(geometry.attr.left).toBeGreaterThanOrEqual(0);
+      expect(geometry.attr.right).toBeLessThanOrEqual(geometry.viewport.width);
+      expect(geometry.attr.bottom, "the attribution is on screen").toBeLessThanOrEqual(
+        geometry.viewport.height,
+      );
       // Choosing an option with the pointer selects it.
       await placeOptions(page).first().click();
       await expect(heading(page, "Uttara North")).toBeFocused();
@@ -913,10 +980,9 @@ test.describe("axe on the new field (METRO-163)", () => {
         await expect(page.locator(".empty")).toBeVisible();
         await scan("empty state with the notice");
         await placeSearch(page).fill("mir");
-        await expect(page.getByRole("group", { name: "Places", exact: true })).toContainText(
-          NOTICE,
-        );
-        await scan("the notice in the list");
+        await expect(stationOptions(page)).toHaveCount(2);
+        await expect(page.getByText(NO_CONNECTION)).toBeVisible();
+        await scan("the open list with the notice under it");
       });
     }
   }
