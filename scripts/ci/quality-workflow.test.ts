@@ -193,6 +193,9 @@ test("planning#212 smoke runs on a web pull request, on push and on dispatch, an
   // A web pull request cannot skip it, and a missing `web` output does not run it (the gate then fails it).
   expect(skipsWebPullRequest(condition)).toBe(false);
   expect(runsWith(condition, "pull_request", "false", "")).toBe(false);
+  // planning#260: a scripts-only or docs-only integration push (changes reports web "false") skips it too.
+  expect(runsWith(condition, "push", "false", "false")).toBe(false);
+  expect(runsWith(condition, "push", "true", "false")).toBe(false);
 });
 
 test("planning#212 policy mutations: a web pull request that could skip a browser matrix is flagged", () => {
