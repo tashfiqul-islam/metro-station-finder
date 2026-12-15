@@ -20,8 +20,11 @@ export interface PlaceSuggestion {
  * one search and ends with `choose` (one `fetchFields` for the location) or `abandon`; the adapter owns the token.
  */
 export interface PlaceSearchService {
-  /** Up to four suggestions for `text`, in the open session. Rejects with no usable message when Google fails. */
-  readonly suggest: (text: string) => Promise<readonly PlaceSuggestion[]>;
+  /**
+   * Up to four suggestions for `text` near `line`, in the open session. Rejects with no usable message when Google
+   * fails.
+   */
+  readonly suggest: (text: string, line: LinePoints) => Promise<readonly PlaceSuggestion[]>;
   /** Fetches the location of a suggestion from the latest `suggest` and ends the session. */
   readonly choose: (suggestion: PlaceSuggestion) => Promise<Coordinate>;
   /** Ends the open session without a selection; the next `suggest` starts a new one. */
@@ -37,6 +40,12 @@ export interface RouteService {
   /** Rejects (without a usable message) when no walking route could be computed. */
   readonly walk: (origin: Coordinate, destination: Coordinate) => Promise<WalkingRoute>;
 }
+
+/**
+ * The line's station coordinates, in line order. The caller passes them, and the adapter works out the boxes it needs
+ * (the base map's fit, the place search's restriction), so the adapter's chunk holds no station data (planning#265).
+ */
+export type LinePoints = readonly Coordinate[];
 
 /** The theme the base map is drawn in. */
 export type MapTheme = "light" | "dark";
@@ -88,6 +97,7 @@ export type BaseMapFactory = (
   theme: MapTheme,
   onReady: () => void,
   onFail: () => void,
+  line: LinePoints,
 ) => BaseMap | null;
 
 /**

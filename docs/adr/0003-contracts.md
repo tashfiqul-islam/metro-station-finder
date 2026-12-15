@@ -6,7 +6,7 @@
 
 ## Context
 
-The status moved from the page importing core directly to a Worker response the page must trust only after validation. The specification requires one Standard Schema v1 validation library, selected on Standard Schema compliance, Hono validator support, measured bundle impact inside the existing budget and TypeScript 7 compatibility. Evidence: [METRO-21 evidence](../evidence/metro-foundation-dev-runtime.md); layering in [ADR-0002](0002-runtime-topology.md).
+The status moved from the page importing core directly to a Worker response the page must trust only after validation. The specification requires one Standard Schema v1 validation library, selected on Standard Schema compliance, Hono validator support, measured bundle impact inside the existing budget and TypeScript 7 compatibility. Evidence: [METRO-21 evidence](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-foundation-dev-runtime.md); layering in [ADR-0002](0002-runtime-topology.md).
 
 ## Decision
 

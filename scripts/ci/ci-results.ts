@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { isRecord } from "../lib/guards.ts";
+import { FILTERED_PUSH_REF } from "./changed-files.ts";
 
 // planning#222: the `security` scans run inside `checks`.
 const REQUIRED_JOBS = ["changes", "checks", "build", "smoke"] as const;
@@ -46,8 +47,9 @@ function webUnchanged(changes: unknown): boolean {
  * the required list is a floor that stops a gate being dropped from `needs`.
  *
  * Exceptions: (METRO-62) `build` may be skipped when `changes` succeeded and reported `docs_only` as exactly "true";
- * (planning#203, planning#212) `smoke` may be skipped when `event` is exactly "pull_request" and `changes` succeeded
- * and reported `web` as exactly "false", so a pull request that touches the web app can never skip the browser matrix.
+ * (planning#203, planning#212) `smoke` may be skipped when `event` is exactly "pull_request" (or, planning#260,
+ * "push" to `FILTERED_PUSH_REF`) and `changes` succeeded and reported `web` as exactly "false", so a change that
+ * touches the web app can never skip the browser matrix.
  * Any other skip is a failure, so a mis-wired condition cannot pass. A `workflow_dispatch` on a ref outside
  * `DISPATCH_REFS` fails whatever the jobs did.
  */
@@ -58,11 +60,12 @@ export function requiredJobsSucceeded(needs: unknown, event?: string, ref?: stri
     ([job, entry]) =>
       succeeded(entry) ||
       (job === "build" && resultOf(entry) === "skipped" && docsOnly(needs["changes"])) ||
-      // planning#203: only a pull request skips the non-Chromium matrix; on push and dispatch it must succeed.
+      // planning#203: only a pull request skips the non-Chromium matrix; on dispatch it must succeed.
       // planning#212: and only when `changes` said the web app was untouched (web is exactly "false").
+      // planning#260: a push to the integration branch is filtered the same way; a push to `main` is not.
       (job === "smoke" &&
         resultOf(entry) === "skipped" &&
-        event === "pull_request" &&
+        (event === "pull_request" || (event === "push" && ref === FILTERED_PUSH_REF)) &&
         webUnchanged(needs["changes"])),
   );
 }

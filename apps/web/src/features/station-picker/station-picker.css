@@ -1,6 +1,5 @@
 /* station-picker.css: a picked station's own rules, on top of result.css and ticket.css. Tokens only. */
 
-@import "../../styles/tokens-parts.css";
 .pick {
   display: flex;
   flex-direction: column;

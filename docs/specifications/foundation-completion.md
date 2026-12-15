@@ -92,7 +92,7 @@ Four ordered child slices: `hygiene`, `supply-chain`, `dev-runtime`, `test-pyram
 - Blocked by: `hygiene` (shared guidance and CODEOWNERS files).
 - Required tools/data: GitHub admin access for the Renovate app and rulesets (HITL), registry access, pinned mise toolchain.
 - Scope:
-  1. Re-verify every runtime, tool, direct dependency and action pin against official sources on the implementation date. Update to the latest stable release that satisfies the cooldown. Record a dated evidence table in `docs/evidence/metro-foundation-supply-chain.md`; any pin that is not latest needs a stated reason.
+  1. Re-verify every runtime, tool, direct dependency and action pin against official sources on the implementation date. Update to the latest stable release that satisfies the cooldown. Record a dated evidence table in [metro-foundation-supply-chain.md](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-foundation-supply-chain.md); any pin that is not latest needs a stated reason.
   2. Set Bun `install.minimumReleaseAge = 259200` (3 days) in `bunfig.toml`. The configuration guard requires it, with a test.
   3. Add Renovate configuration (`.github/renovate.json5` or the root equivalent; verify the supported path):
      - Managers: bun, mise and github-actions. Exact pins. Action digests pinned with version comments.
@@ -112,7 +112,7 @@ Four ordered child slices: `hygiene`, `supply-chain`, `dev-runtime`, `test-pyram
 - Acceptance FND-S1: Given the evidence table, when each pin is compared with its official source on the recorded date, then each is the latest stable release past the cooldown or carries a stated reason, and a frozen bootstrap passes.
   - Failure check: a manifest edited without a lock update fails the frozen bootstrap.
 - Acceptance FND-S2: Given the Renovate configuration, when the pinned validator runs, then it passes.
-  - Failure checks: a fixture with an unknown option fails validation. A fixture where the Renovate cooldown differs from bunfig fails the guard test.
+  - Failure checks: a fixture with an unknown option failed validation once, shown in PR #269; the standing guard is a test that `check` runs `renovate:check` with `--strict`. A fixture where the Renovate cooldown differs from bunfig fails the guard test.
 - Acceptance FND-S3: Given `bunfig.toml` without `minimumReleaseAge`, when `bun run scripts/gates/tools.ts` runs, then it exits nonzero naming `install.minimumReleaseAge`.
 - Acceptance FND-S4: Given workflow fixtures, when `lint:workflows` runs, then it rejects `uses: actions/checkout@v4` (unpinned), a `${{ github.event.pull_request.title }}` used inside `run:`, and `permissions: write-all`. The real workflow passes.
 - Acceptance FND-S5: Given a disposable hook fixture, when a commit uses `update stuff`, then the commit is rejected and the index is preserved. `feat(core): add x` and a Git merge subject are accepted. The PR-range mode exits nonzero when any commit in the range is invalid.

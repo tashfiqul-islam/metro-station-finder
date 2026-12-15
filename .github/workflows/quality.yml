@@ -7,7 +7,8 @@ on:
     # Quality gates run for cutover:preflight to read (ADR-0008 item 8). Remove it then, not before.
     branches: [feature/metro-rebuild, main]
   # planning#203: pull requests run the Chromium shards only; push and a manual run also run Firefox, WebKit and the
-  # mobile viewport (job `smoke`), as does a pull request that touches the web app (planning#212). `Quality gates` fails a manual run on any ref but the two integration branches
+  # mobile viewport (job `smoke`), as does a pull request that touches the web app (planning#212). planning#260: a push to
+  # feature/metro-rebuild is path-filtered like a pull request; a push to main runs everything. `Quality gates` fails a manual run on any ref but the two integration branches
   # (scripts/ci/ci-results.ts), so a dispatch cannot put a green gate on a pull request commit.
   workflow_dispatch:
 permissions: {}
@@ -31,10 +32,13 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      actions: read # planning#260: find the last successful push run, the start of a push's range
     outputs:
       docs_only: ${{ steps.docs.outputs.docs_only }}
       # planning#212: "false" only for a pull request that touches none of apps/web, e2e, packages, the Playwright
-      # config or the root dependency files; push, dispatch and any doubt give "true" (scripts/ci/changed-files.ts).
+      # config or the root dependency files; dispatch and any doubt give "true" (scripts/ci/changed-files.ts).
+      # planning#260: a push to feature/metro-rebuild is classified the same way, from the head of the last successful
+      # push run to `after` (not from `before`, so a red web push stays unverified); a push to main is not.
       web: ${{ steps.docs.outputs.web }}
     steps:
       - name: Check out the repository
@@ -51,8 +55,12 @@ jobs:
         id: docs
         env:
           EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # A push has no `pull_request`; its range starts at the last green push run, which the script looks up.
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.after }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
         run: node scripts/ci/changed-files.ts
   checks:
     name: Checks
@@ -106,6 +114,7 @@ jobs:
     # the fewest that keep the push wall time within 10% of the 17-shard layout (measured in the planning#222 PR).
     # planning#203: a pull request runs only this Chromium job (3 shards); the other 12 run on push and workflow_dispatch.
     # planning#212: and on a pull request that touches apps/web, e2e, packages, the Playwright config or the dependencies.
+    # planning#260: a push to feature/metro-rebuild is filtered the same way; a docs-only one skips this job too.
     needs: [changes]
     if: ${{ needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
@@ -135,7 +144,7 @@ jobs:
           echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
       - name: Keep downloaded system packages in a cacheable directory
         # Playwright's --with-deps runs apt-get as root; its ~100 MB download from the Ubuntu mirror stalled or crawled
-        # in seven hosted installs (docs/evidence/metro-90.md). planning#222: apt checks the packages against the signed
+        # in seven hosted installs (https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-90.md). planning#222: apt checks the packages against the signed
         # index only on a miss; a hit installs the cached .deb files as local files, without that check.
         run: |
           mkdir -p "$HOME/apt-archives/partial"
@@ -223,10 +232,10 @@ jobs:
     name: Smoke ${{ matrix.project }} ${{ matrix.shard }}
     needs: [changes]
     # planning#203, planning#212: a pull request runs only the Chromium job above, unless it touches the web app, e2e
-    # or web dependencies (`web` is "true"): then this matrix runs too. `Quality gates` accepts a skip on a pull request
-    # only when `web` is exactly "false" (scripts/ci/ci-results.ts); on push and workflow_dispatch a skipped or failed
-    # job fails it.
-    if: ${{ needs.changes.outputs.docs_only != 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.web == 'true') }}
+    # or web dependencies (`web` is "true"): then this matrix runs too. planning#260: a push to feature/metro-rebuild
+    # follows the same rule. `Quality gates` accepts a skip on those two only when `web` is exactly "false"
+    # (scripts/ci/ci-results.ts); on a push to main and on workflow_dispatch a skipped or failed job fails it.
+    if: ${{ needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.web == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -266,7 +275,7 @@ jobs:
           echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
       - name: Keep downloaded system packages in a cacheable directory
         # Playwright's --with-deps runs apt-get as root; its ~100 MB download from the Ubuntu mirror stalled or crawled
-        # in seven hosted installs (docs/evidence/metro-90.md). planning#222: apt checks the packages against the signed
+        # in seven hosted installs (https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-90.md). planning#222: apt checks the packages against the signed
         # index only on a miss; a hit installs the cached .deb files as local files, without that check.
         run: |
           mkdir -p "$HOME/apt-archives/partial"
