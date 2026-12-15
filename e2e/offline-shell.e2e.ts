@@ -891,6 +891,7 @@ test.describe("update flow", () => {
     await expect(updateRegion(page)).toHaveCount(0);
     await goOffline(context, browserName);
     await page.reload();
+    await screenReady(page);
     expect(await versionMarker(page)).toBeNull();
     await expect(combo(page)).toBeVisible();
   });

@@ -7,6 +7,7 @@ import {
   emulateMedia,
   expect,
   mediaMatches,
+  mapReady,
   screenReady,
   test,
   triggerReady,
@@ -26,6 +27,7 @@ async function open(page: Page, path = "/fare"): Promise<void> {
   await screenReady(page);
   await expect(page.getByRole("heading", { level: 1, name: "Route and fare" })).toBeVisible();
   // The map layer is its own lazy chunk; its four tab stops must be there before any control count.
+  await mapReady(page);
   await expect(
     page.getByRole("application", { name: "Schematic map of MRT Line 6", exact: true }),
   ).toBeVisible();

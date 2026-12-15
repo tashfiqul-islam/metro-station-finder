@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, screenReady, test, triggerReady } from "./fixtures";
+import { expect, mapReady, screenReady, test, triggerReady } from "./fixtures";
 import { expectTabReachesEveryControl, linksAreTabbable } from "./keyboard";
 import {
   expectNoCoordinateInApi,
@@ -256,6 +256,7 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
   }) => {
     await openSlice(page);
     // The map layer is its own lazy chunk and can arrive after the screen (planning#244): walk once its stop is there.
+    await mapReady(page);
     await expect(
       page.getByRole("application", { name: "Schematic map of MRT Line 6", exact: true }),
     ).toBeVisible();
