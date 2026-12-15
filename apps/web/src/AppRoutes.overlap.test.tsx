@@ -64,7 +64,7 @@ afterEach(async () => {
   await settleImports();
   cleanup();
   vi.restoreAllMocks();
-  for (const link of document.head.querySelectorAll("link[data-test-sheet]")) link.remove();
+  for (const link of document.head.querySelectorAll("[data-test-sheet]")) link.remove();
 });
 afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
@@ -89,7 +89,13 @@ function sheetInFlight(): { readonly settle: (event: "load" | "error") => void }
   document.head.append(link);
   return {
     settle: (event) => {
-      if (event === "load") Object.defineProperty(link, "sheet", { configurable: true, value: {} });
+      if (event === "load") {
+        // Loaded and applied, as the document lists it (planning#254 waits for a loaded sheet to apply).
+        const style = document.createElement("style");
+        style.dataset["testSheet"] = "";
+        document.head.append(style);
+        Object.defineProperty(link, "sheet", { configurable: true, value: style.sheet });
+      }
       link.dispatchEvent(new Event(event));
     },
   };

@@ -9,6 +9,7 @@ import type { LocationOutcome } from "../nearest-station/NearestStation";
 import { PickedStation } from "../station-picker/PickedStation";
 import { useShowOnMap } from "../station-picker/show-on-map";
 
+import "../../styles/tokens-parts.css";
 import "./nearby-screen.css";
 
 /**

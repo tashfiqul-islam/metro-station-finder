@@ -28,6 +28,12 @@ const handle: BaseMap = {
 
 const read = (): string => "#000000";
 
+/** A fictional line the caller passes (planning#265). */
+const line = [
+  { lat: 12.34, lng: 56.78 },
+  { lat: 12.4, lng: 56.8 },
+];
+
 async function started(makeMap: MakeBaseMap) {
   const reports: MapsState[] = [];
   const stop = startMaps("fake-key-for-tests", (state) => reports.push(state), {
@@ -52,8 +58,8 @@ test("planning#197 AC2 ready offers the base map, made with the element, theme a
   const element = document.createElement("div");
   const ready = vi.fn<() => void>();
   const onFail = vi.fn<() => void>();
-  expect(factory?.(element, "dark", ready, onFail)).toBe(handle);
-  expect(makeMap).toHaveBeenCalledExactlyOnceWith(element, "dark", ready, read, onFail);
+  expect(factory?.(element, "dark", ready, onFail, line)).toBe(handle);
+  expect(makeMap).toHaveBeenCalledExactlyOnceWith(element, "dark", ready, read, onFail, line);
   stop();
 });
 
@@ -61,7 +67,9 @@ test("planning#241 a base map that shows no tiles is reported to the map layer a
   const makeMap = vi.fn<MakeBaseMap>(() => handle);
   const { reports, stop } = await started(makeMap);
   const onFail = vi.fn<() => void>();
-  reports.at(-1)?.baseMap?.(document.createElement("div"), "light", vi.fn<() => void>(), onFail);
+  reports
+    .at(-1)
+    ?.baseMap?.(document.createElement("div"), "light", vi.fn<() => void>(), onFail, line);
   makeMap.mock.calls[0]?.[4]();
   expect(onFail).toHaveBeenCalledTimes(1);
   expect(statuses(reports)).toEqual(["ready"]);
@@ -78,7 +86,13 @@ test("planning#197 AC6 gm_authFailure makes Maps unavailable after ready, once, 
   expect(reports.at(-1)?.baseMap).toBeUndefined();
   // A factory handed out before the refusal makes nothing any more.
   expect(
-    factory?.(document.createElement("div"), "light", vi.fn<() => void>(), vi.fn<() => void>()),
+    factory?.(
+      document.createElement("div"),
+      "light",
+      vi.fn<() => void>(),
+      vi.fn<() => void>(),
+      line,
+    ),
   ).toBeNull();
   expect(makeMap).not.toHaveBeenCalled();
   window.dispatchEvent(new Event("online"));
@@ -111,7 +125,13 @@ test("planning#197 AC6 a map that cannot be made makes Maps unavailable", async 
   expect(
     reports
       .at(-1)
-      ?.baseMap?.(document.createElement("div"), "light", vi.fn<() => void>(), vi.fn<() => void>()),
+      ?.baseMap?.(
+        document.createElement("div"),
+        "light",
+        vi.fn<() => void>(),
+        vi.fn<() => void>(),
+        line,
+      ),
   ).toBeNull();
   expect(statuses(reports)).toEqual(["ready", "unavailable"]);
   stop();
