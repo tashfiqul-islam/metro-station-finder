@@ -1,7 +1,15 @@
 import type { Page } from "@playwright/test";
 
 import { chromiumOptionTree, optionContexts } from "./ax-tree";
-import { axeBuilder, emulateMedia, expect, mediaMatches, screenReady, test } from "./fixtures";
+import {
+  axeBuilder,
+  emulateMedia,
+  expect,
+  mediaMatches,
+  screenReady,
+  test,
+  triggerReady,
+} from "./fixtures";
 import { installMapsStub } from "./maps-stub";
 import type { MapsStub } from "./maps-stub";
 
@@ -56,8 +64,8 @@ async function open(page: Page, path = "/line"): Promise<MapsStub> {
   await page.goto(path);
   await screenReady(page);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  // The trigger chunk is in: the cluster has its search button. It has no loading state to wait on (planning#251 AC4:
-  // accepted risk, recorded in the PR). The shell asks for it no later than for the screen chunk, so it has had as long.
+  // The trigger is its own lazy chunk with no loading state: wait for it, then check it (planning#255).
+  await triggerReady(page);
   await expect(trigger(page)).toBeVisible();
   return stub;
 }
@@ -66,6 +74,8 @@ async function open(page: Page, path = "/line"): Promise<MapsStub> {
 const shortcut = (page: Page) => page.keyboard.press("Control+k");
 
 async function expectOpen(page: Page): Promise<void> {
+  // The palette is its own lazy chunk, fetched on the first opening with no loading state: wait for it (planning#255).
+  await dialog(page).waitFor();
   await expect(dialog(page)).toBeVisible();
   await expect(input(page)).toBeFocused();
 }

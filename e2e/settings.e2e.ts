@@ -97,9 +97,11 @@ test("planning#193 AC3 Normal by default; Slower is saved, survives a reload, an
   await choose(page, "Walking pace", "Slower");
   expect(await page.evaluate(() => localStorage.getItem("msf:v1:pace"))).toBe("slower");
   await page.reload();
+  await screenReady(page);
   await expect(option(page, "Walking pace", "Slower")).toBeChecked();
   await page.evaluate(() => localStorage.setItem("msf:v1:pace", "brisk"));
   await page.reload();
+  await screenReady(page);
   await expect(option(page, "Walking pace", "Normal")).toBeChecked();
 });
 

@@ -4,7 +4,7 @@ import { extname, join } from "node:path";
 
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 
-import { axeBuilder, expect, test } from "./fixtures";
+import { axeBuilder, expect, mapReady, screenReady, test } from "./fixtures";
 import { installMapsStub, placeSearch, workerMayControl } from "./maps-stub";
 
 /**
@@ -53,6 +53,8 @@ const combo = (page: Page): Locator =>
 async function open(page: Page, base = ""): Promise<void> {
   await installMapsStub(page);
   await page.goto(`${base}/`);
+  await screenReady(page);
+  await mapReady(page);
   await expect(page.getByRole("application", { name: MAP_NAME, exact: true })).toBeVisible();
   await expect(combo(page)).toBeVisible();
 }
@@ -94,6 +96,8 @@ async function offlineJourney(page: Page, reportsOffline: boolean): Promise<void
   const requests: string[] = [];
   page.on("request", (request) => requests.push(request.url()));
   await page.reload();
+  await screenReady(page);
+  await mapReady(page);
   await expect(page.getByRole("application", { name: MAP_NAME, exact: true })).toBeVisible();
   await expect(combo(page)).toBeVisible();
   // Where only the server is gone (Firefox), the browser still reports a connection, and the field's first focus would
@@ -683,6 +687,8 @@ test.describe("update flow", () => {
     await page.keyboard.press("Shift+Tab");
     expect(await focused()).toBe("Reload");
     await Promise.all([page.waitForEvent("load"), page.keyboard.press("Enter")]);
+    await screenReady(page);
+    await mapReady(page);
     await expect(page.getByRole("application", { name: MAP_NAME, exact: true })).toBeVisible();
     expect(await versionMarker(page)).toBe(V2_MARKER);
     await expect(updateRegion(page)).toHaveCount(0);
@@ -800,6 +806,7 @@ test.describe("update flow", () => {
     // A reload that interrupts a font download is logged by Firefox as an error: let the fonts finish first.
     await page.evaluate(async () => document.fonts.ready.then(() => true));
     await page.reload();
+    await screenReady(page);
     await expect(combo(page)).toBeVisible();
   });
 
@@ -884,6 +891,7 @@ test.describe("update flow", () => {
     await expect(updateRegion(page)).toHaveCount(0);
     await goOffline(context, browserName);
     await page.reload();
+    await screenReady(page);
     expect(await versionMarker(page)).toBeNull();
     await expect(combo(page)).toBeVisible();
   });
