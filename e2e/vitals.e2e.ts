@@ -21,6 +21,7 @@ test.describe("real-user web vitals beacon (METRO-44)", () => {
       body: string;
       url: string;
       referer: string | undefined;
+      origin: string | undefined;
     }[] = [];
     const statuses: number[] = [];
     page.on("request", (request) => {
@@ -31,6 +32,7 @@ test.describe("real-user web vitals beacon (METRO-44)", () => {
           body: request.postData() ?? "",
           url: request.url(),
           referer: request.headers()["referer"],
+          origin: request.headers()["origin"],
         });
       }
     });
@@ -138,6 +140,10 @@ test.describe("real-user web vitals beacon (METRO-44)", () => {
         }),
     );
     expect(sentNames()).toEqual(expectedNames);
+    // planning#264: the Worker accepts only the page's own Origin, so every beacon must carry it.
+    expect(beacons.map((beacon) => beacon.origin)).toEqual(
+      beacons.map((beacon) => new URL(beacon.url).origin),
+    );
     expect(statuses).toEqual(beacons.map(() => 204));
 
     for (const beacon of beacons) {
@@ -176,8 +182,11 @@ test.describe("real-user web vitals beacon (METRO-44)", () => {
 
   test("METRO-44 the Worker rejects a non-contract beacon with the fixed envelope and a wrong method with 405", async ({
     request,
+    baseURL,
   }) => {
+    // A same-origin Origin, as the page sends, so the body check is reached (planning#264).
     const rejected = await request.post("/api/vitals", {
+      headers: { origin: new URL(baseURL ?? "").origin },
       data: {
         name: "LCP",
         value: 1,
