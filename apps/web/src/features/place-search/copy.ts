@@ -11,7 +11,7 @@ export const searchCopy = {
   listLabel: "Suggestions",
   stationsGroup: "Stations",
   placesGroup: "Places",
-  // Google's attribution row under the Places group (ADR-0009 amendment 6). A name, so never translated.
+  // Google's attribution row, right after the list (ADR-0009 amendment 6, planning#243). A name, so never translated.
   attribution: "Google Maps",
   stop: stopText,
   noMatch: "No station matches that name.",
