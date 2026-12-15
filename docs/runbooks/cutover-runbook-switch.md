@@ -32,6 +32,7 @@ Stop at the first unexpected output. Never force-push, never move a tag, never s
 
    ```powershell
    gh api repos/$R/rulesets/26426527 > ruleset-26426527.json
+   gh api repos/$R/rulesets/29558729 > ruleset-29558729.json   # master's ruleset, deleted in step 6.2
    ```
 
 4. Owner decisions before the window (delegated and recorded 2026-11-04): the legacy Pages site is unpublished at cutover after production is live; soak 24 hours to 14 days; the offline bundle is accepted as the only copy of the later `master` history. Still to name: the rollback owner and the time window.

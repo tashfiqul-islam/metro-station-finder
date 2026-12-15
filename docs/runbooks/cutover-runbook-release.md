@@ -69,7 +69,7 @@ Removing `master` is separately authorized by the owner; nothing before this sec
 
    Read only the `master-sha` line of that report: it fails if the live head moved. Other lines are pre-cutover checks and fail by design now (`default-branch`, `main-fast-forward` because `main` is ahead, `release-tag-free` because the tag exists).
 
-2. Delete `master`, only if all three SHAs agree. The default is `main`, so GitHub allows it:
+2. Delete `master`, only if all three SHAs agree. First, in Settings, Rules, delete ruleset 29558729 (its `deletion` rule blocks removing `master`; a ruleset change is owner-only). The default is `main`, so GitHub then allows it:
 
    ```powershell
    if ($live -ne $RECORDED -or $bundled -ne $RECORDED) { throw "master moved or the bundle is stale: live=$live bundled=$bundled recorded=$RECORDED" }
@@ -112,6 +112,8 @@ git init restored
 git -C restored fetch ../master-final.bundle refs/remotes/origin/master:refs/heads/master
 git -C restored push https://github.com/$R.git refs/heads/master:refs/heads/master
 ```
+
+Once `master` is back, recreate its ruleset: `gh api -X POST repos/$R/rulesets --input ruleset-29558729.json` (saved in part 1 step 0.3; edit it down to the writable fields first, as in Stage C).
 
 **Stage C, after step 6.3 (`feature/metro-rebuild` and its ruleset deleted).** Rolling back to the master and integration-branch arrangement is not supported. Fix forward on `main`. If the owner nevertheless decides to restore the arrangement, it is best effort and untested: recreate `master` as in Stage B, recreate the branch and its ruleset, then run Stage A:
 
