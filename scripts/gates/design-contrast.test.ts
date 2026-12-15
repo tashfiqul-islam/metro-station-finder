@@ -65,10 +65,10 @@ test("the feedback and map token files hold their own colours, none of them also
   expect(core.light["--color-warn"]).toBeUndefined();
 });
 
-test("the pair table is the handoff's 81 rows (53 of revision 1 and 28 of revisions 2 and 3)", () => {
-  expect(PAIRS).toHaveLength(81);
-  expect(PAIRS.filter(([kind]) => kind === "text")).toHaveLength(52);
-  expect(new Set(PAIRS.map(([, use, fg, bg]) => `${use}|${fg}|${bg}`)).size).toBe(81);
+test("the pair table is the handoff's 81 rows (53 of revision 1 and 28 of revisions 2 and 3) less the three removed notice-title rows (planning#272)", () => {
+  expect(PAIRS).toHaveLength(78);
+  expect(PAIRS.filter(([kind]) => kind === "text")).toHaveLength(49);
+  expect(new Set(PAIRS.map(([, use, fg, bg]) => `${use}|${fg}|${bg}`)).size).toBe(78);
 });
 
 /** The header brand (METRO-105): not in the handoff table, so checked here with the same rules. */
@@ -82,7 +82,7 @@ const BRAND_PAIRS: readonly PairRow[] = [
 for (const theme of ["light", "dark"] as const) {
   test(`every ${theme} pair and the header brand meet their WCAG ratio (0 failing pairs)`, () => {
     const results = evaluatePairs(tokens[theme]);
-    expect(results).toHaveLength(81);
+    expect(results).toHaveLength(78);
     const failing = [...results, ...evaluatePairs(tokens[theme], BRAND_PAIRS)].filter(
       (result) => !result.pass,
     );
@@ -134,8 +134,8 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-/** Rows 0 to 52 are revision 1; the rest are revision 2 and 3 (METRO-157). */
-const FIRST_REVISION_2_ROW = 53;
+/** Rows 0 to 49 are revision 1 (less three notice-title rows, planning#272); the rest are revision 2 and 3 (METRO-157). */
+const FIRST_REVISION_2_ROW = 50;
 
 /**
  * The single backdrop the handoff measured each translucent family over: the map background, under the glass panel
