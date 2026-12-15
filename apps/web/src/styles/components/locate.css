@@ -1,7 +1,5 @@
 /* locate.css: Use my location tile and its consent line. Colours only via var(--…). Breakpoint 768px. */
 
-@import "../tokens-parts.css";
-
 .locate {
   position: relative;
   display: flex;

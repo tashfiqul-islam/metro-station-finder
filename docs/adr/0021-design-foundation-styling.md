@@ -37,6 +37,8 @@ Recorded by planning#227. This section restates the decision as the dated amendm
 
 > Amendment 2026-12-14 (planning#236, decision unchanged): `fonts-mono.css` is imported from TypeScript by each module that draws mono text, never by a CSS `@import`. Reason: an `@import` copied the JetBrains Mono `@font-face` into every chunk stylesheet that held an importing file (three copies on the fare-to-station path), and Firefox fetched the font again for each new copy whenever the HTTP cache did not answer (Playwright disables it under request routing). A full navigation that aborted that second fetch made Firefox log a console error. A JavaScript import puts the file in one chunk, so the page holds one rule. Where the METRO-117 note says `fonts-mono.css` is imported by the component files, read this.
 
+> Amendment 2026-12-15 (planning#265, decision unchanged): `tokens-parts.css` may likewise be imported once from TypeScript beside each stylesheet that uses its tokens, instead of by that stylesheet's `@import`, so the bundler keeps one copy (in `home-small`) instead of one per chunk; `checkTokenUse` accepts this only when every non-test TypeScript module that imports the stylesheet also imports `tokens-parts.css`.
+
 ## Context
 
 The design handoff delivers plain static files: `tokens.css`, `base.css`, `components.css` (67 KB), `fonts.css` with two Latin variable woff2 fonts, 31 Lucide icons, `theme-boot.js`, and screens in light and dark. Every product slice (METRO-15) builds on it, so the foundation must be settled once.

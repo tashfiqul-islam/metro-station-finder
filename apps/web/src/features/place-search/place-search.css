@@ -1,6 +1,5 @@
 /* place-search.css: the one search field's own rules, on top of fields.css and search.css. Tokens only. */
 
-@import "../../styles/tokens-parts.css";
 /* The popup is always in the DOM (aria-controls needs it) and shows only while expanded. It scrolls inside itself,
    so a long list never pushes the page or hides behind the sheet's edge. */
 .listbox[hidden] {
