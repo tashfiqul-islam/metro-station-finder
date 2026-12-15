@@ -271,6 +271,9 @@ export function validateOptions(options: PreflightOptions): void {
 interface Compare {
   status: string;
   aheadBy: number;
+  /** Distinct commit SHAs listed; a commit the API repeats counts once. */
+  distinct: number;
+  /** One entry per distinct SHA, plus every entry with no SHA (which then fails as unverified). */
   commits: Record<string, unknown>[];
 }
 
@@ -308,10 +311,12 @@ export async function runPreflight(gh: Gh, options: PreflightOptions): Promise<F
   /**
    * main...integration, every page (100 commits per page) until `ahead_by` commits are listed. planning#282: no page
    * cap (the old 10-page cap could not list the 1,332-commit range). A page with no commits ends the loop, and
-   * `commits-verified` then fails on the partial list.
+   * `commits-verified` then fails on the partial list. Commits are counted by distinct SHA, so a repeated page cannot
+   * fill the count, and a page that adds no new SHA ends the loop too.
    */
   const compare = once(async (): Promise<Compare> => {
-    const commits: Record<string, unknown>[] = [];
+    const bySha = new Map<string, Record<string, unknown>>();
+    const unnamed: Record<string, unknown>[] = [];
     let status = "";
     let aheadBy = 0;
     for (let page = 1; ; page += 1) {
@@ -326,11 +331,16 @@ export async function runPreflight(gh: Gh, options: PreflightOptions): Promise<F
         status = text(body["status"]);
         aheadBy = typeof body["ahead_by"] === "number" ? body["ahead_by"] : 0;
       }
-      const listed = asArray(body["commits"] ?? [], "commits").map((c) => asRecord(c, "commit"));
-      commits.push(...listed);
-      if (commits.length >= aheadBy || listed.length === 0) break;
+      const before = bySha.size;
+      for (const entry of asArray(body["commits"] ?? [], "commits")) {
+        const commit = asRecord(entry, "commit");
+        const sha = text(commit["sha"]);
+        if (sha === "") unnamed.push(commit);
+        else if (!bySha.has(sha)) bySha.set(sha, commit);
+      }
+      if (bySha.size >= aheadBy || bySha.size === before) break;
     }
-    return { status, aheadBy, commits };
+    return { status, aheadBy, distinct: bySha.size, commits: [...bySha.values(), ...unnamed] };
   });
 
   await add("default-branch", "The repository default is still master", async () => {
@@ -385,11 +395,11 @@ export async function runPreflight(gh: Gh, options: PreflightOptions): Promise<F
     "commits-verified",
     `Every commit main...${integration} is signature-verified`,
     async () => {
-      const { aheadBy, commits } = await compare();
-      if (commits.length < aheadBy)
+      const { aheadBy, distinct, commits } = await compare();
+      if (distinct < aheadBy)
         return {
           status: "fail",
-          detail: `only ${String(commits.length)} of ${String(aheadBy)} commits could be listed`,
+          detail: `only ${String(distinct)} of ${String(aheadBy)} commits could be listed`,
         };
       const unverified = commits.filter((entry) => {
         const commit = isRecord(entry["commit"]) ? entry["commit"] : {};

@@ -374,6 +374,27 @@ test("planning#282 commits-verified pages through more than 10 pages and fails w
   expect(emptyPage.detail).toContain(`only 1100 of ${String(AHEAD)} commits`);
 });
 
+test("planning#282 commits-verified counts distinct SHAs, so a page the API repeats cannot fill the count", async () => {
+  const first = Array.from({ length: 100 }, (_, index) => commit(`r${String(index)}`, true));
+  const page = { status: "ahead", ahead_by: 200, commits: first };
+  const repeated = await findingWith(
+    { [pageUrl(1)]: page, [pageUrl(2)]: page },
+    "commits-verified",
+  );
+  expect(repeated.status).toBe("fail");
+  expect(repeated.detail).toContain("only 100 of 200 commits");
+  const overlapping = await findingWith(
+    {
+      [pageUrl(1)]: page,
+      [pageUrl(2)]: { ...page, commits: [...first.slice(50), commit("r100", true)] },
+      [pageUrl(3)]: page,
+    },
+    "commits-verified",
+  );
+  expect(overlapping.status).toBe("fail");
+  expect(overlapping.detail).toContain("only 101 of 200 commits");
+});
+
 test("METRO-34 only gh's 'HTTP 404' counts as absent, never other text containing 404 or 'not found'", async () => {
   for (const text of [
     "gh: Server Error (HTTP 500) while reading 404 items",

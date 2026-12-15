@@ -6,7 +6,7 @@ Legacy baseline: `af903d7a2c1bf08165cfcf4a00ca0c0d73eedead`, kept on the archive
 
 Start ticket branches from `main`, the default branch; merge reviewed ticket PRs back into `main` and delete merged ticket branches.
 
-`main` became the default branch on 2026-12-15, before the v1.0.0 release, and `master` was deleted; see [development](docs/development.md#default-branch). Do not merge `legacy-master` or another legacy descendant into this lineage.
+`main` is the default branch; the legacy app is on `legacy-master` (owner decision of 2026-12-15, planning#282); see [development](docs/development.md#default-branch). Do not merge `legacy-master` or another legacy descendant into this lineage.
 
 **Confirmed / Repo-verified:** React/Vite web and a Hono Worker consume a dependency-free shared synthetic status result. No station or fare features exist yet. See [development commands](docs/development.md) and [METRO-11 evidence](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-11.md). Local preparation checks remain documented in the [dry run](docs/examples/ticket-preparation/README.md). Follow [agent guidance](AGENTS.md), [parity](docs/product/feature-parity.md) and [glossary](docs/product/glossary.md). Quality gates are described in [quality gates](docs/agents/quality-gates.md); METRO-13/14 own preview/release automation.
 

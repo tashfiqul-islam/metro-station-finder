@@ -68,7 +68,7 @@ No station/fare functionality, provider integration, product API contract, data 
 
 ## Default branch
 
-`main` is the default and the only integration branch: ticket pull requests target it. The owner switched the default from `master` to `main` on 2026-12-15, before the v1.0.0 release and without a production deployment (the 2026-12-15 amendment of [ADR-0008](adr/0008-default-branch-switch.md), planning#282); production and the release follow later (planning#69). The legacy app is archived on `legacy-master` (`af903d7`). The base-branch documents change together (`bun run branches:check` fails if only some do). Earlier controller observations of 2026-11-03 are history in the [METRO-11 evidence](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-11.md).
+`main` is the default and the only integration branch: ticket pull requests target it. The owner decided on 2026-12-15 to make `main` the default before the v1.0.0 release and without a production deployment (the 2026-12-15 amendment of [ADR-0008](adr/0008-default-branch-switch.md), planning#282); production and the release follow later (planning#69). The legacy app is on `legacy-master` (`af903d7`). The base-branch documents change together (`bun run branches:check` fails if only some do). Earlier controller observations of 2026-11-03 are history in the [METRO-11 evidence](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-11.md).
 
 ## Configuration ownership
 
