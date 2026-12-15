@@ -98,9 +98,11 @@ Open pull requests against `main`, the default branch, using the
 - **One change per pull request.** No unrelated clean-up. Never weaken a test, threshold or gate to get a pass.
 - **The pull request body is the record.** List the commands you ran with their results, and the checks you did not
   run and why. Outside contributors can leave the Ticket and Reviewer sections to the maintainer.
-- **Review.** Reviews follow the [review checklist](docs/agents/review-checklist.md). For the
-  maintainer's ticket work, an independent reviewer's record, bound to the reviewed commit, must be on the pull
-  request before it can merge. The [workflow](docs/agents/workflow.md#independent-review) explains the tiers.
+- **Review.** The paths a pull request changes set its
+  [review tier](docs/agents/workflow.md#independent-review), never its labels or body. A docs-only pull request
+  (Markdown under `docs/` or at the root) needs no review record. Any other pull request from this repository needs an
+  independent reviewer's record, bound to the reviewed commit, before it can merge. The owner reviews outside (fork)
+  pull requests by hand. Reviews follow the [review checklist](docs/agents/review-checklist.md).
 - **Merging** is the maintainer's. Pull requests land as merge commits once the required checks are green.
 
 Ticket work uses branches named `ticket/metro-NN-slug`. Task flow, ticket states and releases are in the
@@ -113,8 +115,10 @@ AI tools are welcome here; much of this project is built with them. The rules:
 - **You own the change.** Understand every line you submit and be able to explain it in your own words.
 - **Say so.** In the pull request, name the tool and how much of the work it did.
 - **Attribution.** AI-assisted commits and pull requests follow the
-  [attribution policy](docs/agents/workflow.md#attribution): an agent commit ends with one `Co-Authored-By:` trailer
-  naming the agent and model, and an agent never adds `Signed-off-by`. CI rejects an agent `Signed-off-by`.
+  [attribution policy](docs/agents/workflow.md#attribution), which is the full rule. In short: an agent commit ends
+  with one `Co-Authored-By:` trailer naming the agent and model; an agent pull request body ends with the
+  `🤖 Generated with [Claude Code](https://claude.com/claude-code)` footer; an agent never adds `Signed-off-by`, and CI
+  rejects one.
 - **Check facts.** Library and API advice must match the versions in `bun.lock` and current official docs, not a
   model's memory. Claim a check ran only when it did.
 - **Keep issues short.** Describe the problem yourself; trim generated text to what a reader needs.

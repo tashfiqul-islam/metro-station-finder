@@ -29,6 +29,9 @@ Never put these in a report, a screenshot or a log, even your own:
 - API keys, tokens, cookies or credentials of any kind, including the Google Maps key. Say where you found a key, not
   what it is.
 
+Conduct reports use the same private reporting, with a title that starts with "Conduct:"
+([Code of Conduct](CODE_OF_CONDUCT.md)). They are never published.
+
 ## Supported versions
 
 | Version                                         | Fixes |
@@ -50,7 +53,10 @@ preview deployment; those run `main`'s code plus the change and are in scope.
   Worker, a URL, storage or a log ([ADR-0009](docs/adr/0009-maps-provider-design.md)). Any path that breaks this is a
   vulnerability.
 - The Google Maps key's restrictions. The key is public by design, because the browser calls Google directly, and it
-  is restricted to this app's referrers. A way to use it from another site is in scope.
+  is restricted to this app's referrers. A way to use it from a web page on another site is in scope. A client outside
+  a browser can send any `Referer` header it likes, so a script that copies the key can get past the referrer
+  restriction: that is a known limit of referrer restrictions and is out of scope. It is why the key is also
+  restricted to the Maps APIs the app calls, and why the Google project has daily quota caps.
 - This repository's CI, deploy workflows and supply chain.
 
 **Out of scope:**
