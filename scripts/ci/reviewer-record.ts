@@ -56,6 +56,19 @@ const TEST_PATH = /^(?:e2e\/|apps\/web\/test-support\/|(?:apps|packages)\/.+\.te
 const MANIFEST = /^(?:(?:apps|packages)\/[\w.-]+\/)?package\.json$/u;
 /** Agent instructions are gate policy: any change to them is Tier C. */
 const AGENT_RULES = /(?:^|\/)(?:CLAUDE|AGENTS)\.md$/iu;
+/**
+ * planning#286: test files that carry a security, privacy, accessibility, performance or console gate for every
+ * test. Changing or deleting one is Tier C, although its path looks like a test.
+ */
+export const GATE_TEST_FILES: ReadonlySet<string> = new Set([
+  "e2e/fixtures.ts", // auto fixture: console errors, positionInUrl (ADR-0009), unstubbed Google requests, axe
+  "e2e/maps-stub.ts", // the Google stub that fixture's privacy and request checks read
+  "e2e/headers.e2e.ts", // CSP and security headers
+  "e2e/accessibility.e2e.ts",
+  "e2e/web-vitals-lab.e2e.ts", // the lab vitals gate (limits in scripts/smoke/vitals-lab.ts)
+  "apps/web/test-support/console-guard.ts", // fails any Vitest test that logs an error
+  "apps/web/vitest.setup.ts", // installs the console guard for every web test
+]);
 /** The manifest maps a Renovate dependency bump may change, and only in their version strings. */
 const DEPENDENCY_FIELDS = [
   "dependencies",
@@ -183,6 +196,25 @@ export type ReviewTier = "A" | "B" | "C";
 
 /** No `..` segment or backslash, so a path cannot step out of the folder its pattern names. */
 const plain = (path: string): boolean => !path.includes("..") && !path.includes("\\");
+/**
+ * planning#286: Renovate rewrites its pull request bodies on later runs, so a body-held record does not survive.
+ * For a `renovate[bot]` pull request that changes only files Renovate manages, the record may instead be an owner
+ * comment on the pull request (what `review:post` posts). The author login comes from the event payload; only a
+ * GitHub App can own a `[bot]` login.
+ */
+const RENOVATE_AUTHOR = "renovate[bot]";
+const RENOVATE_PATH =
+  /^(?:bun\.lock|(?:(?:apps|packages)\/[\w.-]+\/)?package\.json|mise\.toml|mise\.lock|hk\.pkl|\.github\/workflows\/[\w.-]+\.ya?ml)$/u;
+
+/** Whether the record may come from an owner comment: a Renovate pull request touching only Renovate's files. */
+export function isRenovateUpdate(author: string, paths: readonly string[]): boolean {
+  return (
+    author === RENOVATE_AUTHOR &&
+    paths.length > 0 &&
+    paths.every((path) => plain(path) && RENOVATE_PATH.test(path))
+  );
+}
+
 /** A Tier A path: markdown documentation or a test (planning#286). */
 const docsOrTests = (path: string): boolean =>
   plain(path) && (DOCS_PATH.test(path) || TEST_PATH.test(path));
@@ -196,7 +228,11 @@ export function reviewTier(
   paths: readonly string[],
   isVersionBump: (path: string) => boolean,
 ): ReviewTier {
-  if (paths.length === 0 || paths.some((path) => AGENT_RULES.test(path))) return "C";
+  if (
+    paths.length === 0 ||
+    paths.some((path) => AGENT_RULES.test(path) || GATE_TEST_FILES.has(path))
+  )
+    return "C";
   if (paths.every(docsOrTests)) return "A";
   const lowRisk = (path: string): boolean =>
     docsOrTests(path) ||
@@ -256,6 +292,8 @@ export interface ReviewContext {
   readonly repo: string;
   readonly number: number;
   readonly head: string;
+  /** The pull request author's login from the event payload; it only picks where a record may be read. */
+  readonly author: string;
   readonly lookups: Lookups;
   /** Whether a changed `package.json` differs only in dependency version strings (see `reviewTier`). */
   readonly dependencyOnly: (path: string) => boolean;
@@ -415,14 +453,22 @@ const PLACEHOLDER_LABEL = new RegExp(`^(?:${PLACEHOLDER_WORDS})[ \\t]*:`, "iu");
 /** A finding's severity label in front of its disposition, as in `Important: TBD`. */
 const SEVERITY_LABEL = /^(?:critical|important|major|minor|blocker|nit)\b[^:]{0,60}:[ \t]*/iu;
 
+/** A finding id in front of its disposition, as in `F1:`, `M2:` or `I1:` (planning#286). */
+const FINDING_ID = /^[A-Z]{1,3}\d{1,4}[ \t]*:[ \t]*/iu;
 /** The one way to record a clean review (planning#286); a bare `None` is still a placeholder. */
 const CLEAN_REVIEW = /^none: no findings$/iu;
 
 /** Whether a dispositions line (already passed through `plainLine` and trimmed) is only a placeholder. */
 function isPlaceholderLine(line: string): boolean {
-  const text = line.replace(/\.$/u, "");
+  let text = line.replace(/\.$/u, "");
+  // planning#286: strip every severity label or finding id first, so `Important: None: TBD` or `F1: TBD` cannot
+  // hide a placeholder behind a label.
+  for (let previous = ""; previous !== text;) {
+    previous = text;
+    text = text.replace(SEVERITY_LABEL, "").replace(FINDING_ID, "");
+  }
   if (CLEAN_REVIEW.test(text)) return false;
-  return PLACEHOLDER_LINE.test(text.replace(SEVERITY_LABEL, "")) || PLACEHOLDER_LABEL.test(text);
+  return PLACEHOLDER_LINE.test(text) || PLACEHOLDER_LABEL.test(text);
 }
 
 /**
@@ -499,6 +545,29 @@ async function readCommits(context: ReviewContext): Promise<readonly PrCommit[] 
   return commits;
 }
 
+/**
+ * The decision from an owner comment on a Renovate pull request (planning#286), or undefined when no owner
+ * comment binds to the head, so the body decides (a rewritten `pending` body stays pending). A failed read fails.
+ */
+async function commentRecord(
+  context: ReviewContext,
+  tier: ReviewTier,
+): Promise<ReviewerDecision | undefined> {
+  let ids: readonly string[];
+  try {
+    ids = await context.lookups.ownerRecordIds();
+  } catch (error) {
+    return fail(`Could not read the comments of this pull request${status(error)}.`);
+  }
+  for (const id of ids)
+    if ((await recordFailure({ kind: "issuecomment", id }, context, tier)) === "")
+      return {
+        ok: true,
+        reason: `Tier ${tier} reviewer record found in an owner comment on this Renovate pull request and bound to the reviewed head.`,
+      };
+  return undefined;
+}
+
 export async function evaluateReviewer(
   body: string | null | undefined,
   changedPaths: readonly string[],
@@ -508,6 +577,10 @@ export async function evaluateReviewer(
   const tier = reviewTier(changedPaths, context.dependencyOnly);
   if (tier === "A")
     return { ok: true, reason: "Docs or tests only (Tier A); no independent reviewer required." };
+  if (isRenovateUpdate(context.author, changedPaths)) {
+    const commented = await commentRecord(context, tier);
+    if (commented !== undefined) return commented;
+  }
   const headings = reviewerHeadings(body ?? "");
   if (headings.total > 1)
     return fail(
@@ -619,6 +692,8 @@ const SHA = /^[0-9a-f]{40}$/u;
 /** Each part starts with a word character, so `.` and `..` can never form a path segment. */
 const REPOSITORY = /^(\w[\w.-]{0,99})\/(\w[\w.-]{0,99})$/u;
 const PR_NUMBER = /^[1-9]\d{0,8}$/u;
+/** A GitHub login, or an App's `name[bot]` login. */
+const LOGIN = /^[\w-]{1,39}(?:\[bot\])?$/u;
 const realFetch: FetchJson = (url, init) => fetch(url, init);
 
 /**
@@ -646,13 +721,21 @@ export async function reviewerRecordMain(
     const repository = REPOSITORY.exec(env["REPOSITORY"] ?? "");
     const number = env["PR_NUMBER"] ?? "";
     const token = env["GH_TOKEN"] ?? "";
-    if (repository === null || !PR_NUMBER.test(number) || token === "" || !env["GITHUB_OUTPUT"])
-      throw new Error("REPOSITORY, PR_NUMBER, GH_TOKEN and GITHUB_OUTPUT must be set");
+    const author = env["PR_AUTHOR"] ?? "";
+    if (
+      repository === null ||
+      !PR_NUMBER.test(number) ||
+      token === "" ||
+      !env["GITHUB_OUTPUT"] ||
+      !LOGIN.test(author)
+    )
+      throw new Error("REPOSITORY, PR_NUMBER, PR_AUTHOR, GH_TOKEN and GITHUB_OUTPUT must be set");
     const [, owner = "", repo = ""] = repository;
     const pull = { owner, repo, number: Number(number), base };
     const decision = await evaluateReviewer(env["PR_BODY"], deps.changedPaths(base, head), {
       ...pull,
       head,
+      author,
       lookups: deps.lookups(pull, token),
       dependencyOnly: (path) => deps.dependencyOnly(base, head, path),
       sleep: deps.sleep,

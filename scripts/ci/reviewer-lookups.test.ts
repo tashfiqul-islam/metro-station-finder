@@ -167,3 +167,41 @@ test("METRO-134 a comparison with a wrong shape or an HTTP error fails", async (
     expect(await failure(lookups.isBaseAncestor("a".repeat(40)))).toBeInstanceOf(LookupError);
   }
 });
+
+const comment = (id: number, login: string, body: string | null, type = "User") => ({
+  id,
+  body,
+  user: { login, type },
+});
+
+test("planning#286 owner comments with a Reviewed-head line are listed newest first, at most three", async () => {
+  const { calls, lookups } = fake([
+    {
+      json: [
+        comment(1, "o", "Reviewed-head: x"),
+        comment(2, "O", "report\nReviewed-head: y"),
+        comment(3, "renovate[bot]", "Reviewed-head: z", "Bot"),
+        comment(4, "someone", "Reviewed-head: z"),
+        comment(5, "o", "no head line"),
+        comment(6, "o", null),
+        comment(7, "o", "Reviewed-head: a"),
+        comment(8, "o", "Reviewed-head: b"),
+        comment(9, "o", "Reviewed-head: c", "Bot"),
+      ],
+    },
+  ]);
+  expect(await lookups.ownerRecordIds()).toEqual(["8", "7", "2"]);
+  expect(calls[0]?.url).toBe(
+    "https://api.github.com/repos/o/r/issues/35/comments?per_page=100&page=1",
+  );
+  for (const json of [
+    {},
+    [null],
+    [{ id: "1", body: "", user: { login: "o" } }],
+    [{ id: 1, body: "" }],
+  ])
+    expect((await failure(fake([{ json }]).lookups.ownerRecordIds())).status).toBe(0);
+  expect((await failure(fake([{ ok: false, status: 403 }]).lookups.ownerRecordIds())).status).toBe(
+    403,
+  );
+});

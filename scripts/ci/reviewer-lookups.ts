@@ -25,6 +25,11 @@ export interface Lookups {
   readonly commits: () => Promise<readonly PrCommit[]>;
   /** True when the commit is an ancestor of (or equal to) the pull request's base commit. */
   readonly isBaseAncestor: (sha: string) => Promise<boolean>;
+  /**
+   * planning#286: ids of this pull request's issue comments that the repository owner (the account `review:post`
+   * runs as) posted and that hold a `Reviewed-head:` line, newest first, at most three.
+   */
+  readonly ownerRecordIds: () => Promise<readonly string[]>;
 }
 
 export interface PullRef {
@@ -65,6 +70,8 @@ const TIMEOUT_MS = 15_000;
 /** A response longer than this many characters is refused before it is parsed. */
 const MAX_RESPONSE_LENGTH = 1_000_000;
 const COMMIT_SHA = /^[0-9a-f]{40}$/u;
+/** The newest owner comments with a `Reviewed-head:` line that the check reads (planning#286). */
+const MAX_OWNER_RECORDS = 3;
 
 function field(value: Record<string, unknown>, name: string): string {
   const found = value[name];
@@ -142,6 +149,29 @@ export function createLookups(fetchJson: FetchJson, token: string, pull: PullRef
       const status = field(data, "status");
       // Base is ahead of (or identical to) the commit exactly when the commit is an ancestor of base.
       return status === "ahead" || status === "identical";
+    },
+    async ownerRecordIds() {
+      // GitHub lists comments oldest first; unshift keeps the newest first.
+      const found: string[] = [];
+      for (let page = 1; page <= MAX_PAGES; page += 1) {
+        const data = await get(
+          `${repoPath}/issues/${pull.number}/comments?per_page=${PAGE_SIZE}&page=${page}`,
+        );
+        if (!Array.isArray(data)) throw new LookupError(0);
+        for (const comment of data as unknown[]) {
+          if (!isRecord(comment) || !isRecord(comment["user"])) throw new LookupError(0);
+          const user = comment["user"];
+          const body = comment["body"] ?? "";
+          const id = comment["id"];
+          if (typeof body !== "string" || typeof id !== "number") throw new LookupError(0);
+          const byOwner =
+            field(user, "login").toLowerCase() === pull.owner.toLowerCase() &&
+            user["type"] === "User";
+          if (byOwner && body.includes("Reviewed-head:")) found.unshift(String(id));
+        }
+        if (data.length < PAGE_SIZE) break;
+      }
+      return found.slice(0, MAX_OWNER_RECORDS);
     },
   };
 }

@@ -94,6 +94,7 @@ test("planning#202 AC1 posts the report with the head line, links it from the Re
     repo: "r",
     number: 7,
     head: HEAD,
+    author: "person",
     dependencyOnly: () => false,
     sleep: () => Promise.resolve(),
     lookups: {
@@ -104,6 +105,7 @@ test("planning#202 AC1 posts the report with the head line, links it from the Re
         }),
       commits: () => Promise.resolve([{ sha: HEAD, parents: [] }]),
       isBaseAncestor: () => Promise.resolve(true),
+      ownerRecordIds: () => Promise.resolve([]),
     },
   });
   expect(result.ok).toBe(true);

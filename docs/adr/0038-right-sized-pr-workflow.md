@@ -12,8 +12,10 @@ what one person needs:
 - The docs contradicted each other. [workflow.md](../agents/workflow.md) said to open a pull request with a pending
   Reviewer section, while the [pull request template](../../.github/pull_request_template.md) said `pending` fails the
   check. A PR opened from the template with `pending` under `## Reviewer` hit the placeholder rule in
-  `scripts/ci/reviewer-record.ts` and showed a red failure. The coordinator counted 22 `Reviewer record` failures in
-  the last 200 runs, mostly that placeholder error.
+  `scripts/ci/reviewer-record.ts` and showed a red failure. Re-counted on 2026-12-16:
+  `gh run list --workflow reviewer-record.yml -L 200 --json conclusion,databaseId` lists 200 runs (created
+  2026-12-15 08:40 to 20:53 UTC), 69 of them failed; `gh run view <id> --log-failed` gives the reason for 60: 43
+  placeholder, 10 missing or empty section, 3 no link, 3 commits after the reviewed commit, 1 not an ancestor. The other 9 logs matched no known reason. An earlier count of 22 failures had no recorded query; this count replaces it.
 - Tests-only pull requests needed an independent record (Tier B), although they change no shipped code and the
   hosted `Quality gates` run them.
 - [tracker.md](../agents/tracker.md), the [ticket template](../templates/ticket.md) and
@@ -28,7 +30,7 @@ from GitHub Actions (integration 15368), strict, with no bypass actors.
 
 ## Decision
 
-We will make six changes and no new gate.
+We will make seven changes and no new gate.
 
 1. **Pending is pending, not red.** A Tier B or C pull request whose Reviewer section value starts with the word
    `pending` (the template's new default), or that has a `## Reviewer pending` heading, gets the evaluator decision
@@ -48,35 +50,51 @@ We will make six changes and no new gate.
    pull request workflow to AND `github.event_name == 'pull_request'` when the workflow has other triggers, so the
    `create` job could not hold the App token without weakening that security check. The two files also check out
    different commits on purpose: the new branch tip for `create`, the base commit for pull requests.
-5. **Renovate pull requests carry the template sections.** Renovate opens pull requests without the template, so
-   `review:post` refused PR #307 ("no Reviewer section") until the coordinator edited the body by hand. We set
-   `prFooter` in `.github/renovate.json5` to the sections the check and the tracker read: Ticket
-   `metro-station-finder/planning#289` with `Closes ticket: no`, Checks run, Checks not run, a Reviewer section of
-   `pending` and a closing Review disposition heading. Renovate renders the footer last, so `review:post` rewrites the
-   Reviewer section without touching Renovate's own body (Context7-verified: `prFooter` is "placed last in the PR
-   body", supports templating, and `prBodyTemplate` ends with `{{{footer}}}`). We rejected the alternative, a
-   no-record tier for `renovate[bot]` dependency-only pull requests: it needs the author in the evaluator, removes the
-   review of new third-party code, and still leaves Action bumps needing a body edit. Dependency bumps stay Tier B
-   (`Verdict: approve`). **An Action SHA bump changes a file under `.github/workflows/`, so it stays Tier C**: the new
-   pinned commit runs in CI with that job's token and secrets, and the reviewer reads the upstream diff.
+5. **Renovate pull requests carry the template sections, and their record lives in a comment.** Renovate opens pull
+   requests without the template, so `review:post` refused PR #307 ("no Reviewer section") until the coordinator
+   edited the body by hand. We set `prFooter` in `.github/renovate.json5` to the sections the tracker and the check
+   read: Ticket `metro-station-finder/planning#289` with `Closes ticket: no`, Checks run, Checks not run, a Reviewer
+   section of `pending` and a closing Review disposition heading (Context7-verified: `prFooter` is "placed last in the
+   PR body"). planning#289 is the standing ticket for Renovate dependency updates: it stays open on purpose, and the
+   bot-author skip in `tracker-sync.yml` leaves its Status alone.
+   Renovate rewrites its body on later runs (observed on PR #307: the hand-added sections were gone at the next run
+   and the check went red), so a record held in the body does not survive. For a pull request whose author login in
+   the event payload is exactly `renovate[bot]` and whose every changed path is one Renovate manages (`bun.lock`, a
+   `package.json`, `mise.toml`, `mise.lock`, `hk.pkl`, `.github/workflows/*.yml`), the check also reads the newest
+   three issue comments by the repository owner (the account `review:post` runs as) that hold a `Reviewed-head:` line.
+   A comment passes only through the same checks as a linked record: it belongs to this pull request, its head binds
+   to the head (or the head after base merges only) and it has the tier's shape. The lookup uses the existing
+   read-only token. Body text never selects this path; a human pull request with a `pending` body stays pending
+   whatever comments exist. If no comment binds, the body decides, so a rewritten body is pending. Context7 shows
+   no option that keeps Renovate from rewriting a body; `stopUpdatingLabel` also stops rebases, which the strict
+   ruleset needs. Dependency bumps stay Tier B (`Verdict: approve`). **An Action SHA bump changes a file under
+   `.github/workflows/`, so it stays Tier C**: the new pinned commit runs in CI with that job's token and secrets,
+   and the reviewer reads the upstream diff.
 6. **A clean review is expressible.** A Tier C record's Dispositions section accepts the exact line
    `None: no findings.` (optional final period, list marker or emphasis). A bare `None`, `None.` and a `None:` label
-   followed by anything else (for example `None: TBD`) are still placeholders.
+   followed by anything else (for example `None: TBD`) are still placeholders. A severity label or finding id
+   (`Important:`, `F1:`, `M2:`) is stripped before the placeholder rules run, so `Important: None: TBD` and `F1: TBD`
+   fail, while `F1: fixed — reason` passes.
+7. **Gate-carrying test files stay Tier C.** `GATE_TEST_FILES` in `scripts/ci/reviewer-record.ts` lists the test files
+   that enforce a security, privacy, accessibility, performance or console rule for every test: `e2e/fixtures.ts`,
+   `e2e/maps-stub.ts`, `e2e/headers.e2e.ts`, `e2e/accessibility.e2e.ts`, `e2e/web-vitals-lab.e2e.ts`,
+   `apps/web/test-support/console-guard.ts` and `apps/web/vitest.setup.ts`. Changing or deleting one is Tier C. Add a
+   file to the list when it starts to gate every test.
 
 ## Consequences
 
 - New pull requests show `Reviewer record` as pending, not failed, until the record is posted. The merge is still
   blocked: the ruleset requires the status to be `success`.
-- A tests-only or docs-only pull request merges on green required checks. A test change can now weaken an assertion
-  or a lab threshold in `e2e/` (for example `e2e/web-vitals-lab.e2e.ts`) without an independent review; the owner's
-  merge is the only review. Revisit if that happens.
+- A tests-only or docs-only pull request merges on green required checks. A test change can now weaken an ordinary
+  assertion without an independent review; the owner's merge is the only review. The gate files in decision 7 and
+  the lab vitals limits (`scripts/smoke/vitals-lab.ts`, under `scripts/`) stay Tier C. Revisit if that happens.
 - The release scope reads the Release field, which is now optional. The owner sets it on the issues a release covers.
 - The planning repository's issue forms are outside this repository; if they mark fields required, change them there.
-- Renovate pull requests need no hand edit before `review:post`. The footer replaces the hosted app's default footer
-  (a link to the job log). Whether Renovate rewrites a body a person or `review:post` has edited is not stated in its
-  docs (Unverified); PR #307 kept its hand-edited body for about 20 hours of Renovate runs (Repo-verified with the
-  GraphQL edit history on 2026-12-16). If Renovate ever overwrites a posted record, the check goes back to pending
-  (never to success), so the failure mode is a blocked merge, not an unreviewed one.
+- Renovate pull requests need no hand edit: `review:post` posts the comment, and its body rewrite may be undone by
+  Renovate without effect. The footer replaces the hosted app's default footer (a link to the job log). The
+  evaluator now receives the pull request author, used only for the Renovate comment path; the tier still comes from
+  the changed paths alone. Only a GitHub App can hold a `[bot]` login, and the repository owner's comments are the
+  only ones read.
 
 ## Alternatives considered
 
@@ -93,6 +111,10 @@ We will make six changes and no new gate.
   heading is pending for Tier B and C; a dependency bump stays Tier B; any other path is Tier C.
 - `scripts/ci/reviewer-record.test.ts`: `None: no findings.` passes as a clean review; a bare `None` or a `None:`
   placeholder fails.
+- `scripts/ci/reviewer-record.test.ts`: a label or id cannot hide a placeholder; each gate file, and its deletion, is
+  Tier C; a rewritten Renovate body passes only on a bound owner comment, only for `renovate[bot]` and Renovate's
+  files, and a human pull request with a `pending` body stays pending.
+- `scripts/ci/reviewer-lookups.test.ts`: only owner comments with a `Reviewed-head:` line are read, newest first.
 - `scripts/ci/post-review.test.ts`: a `pending` template body is not a record of its own.
 - `scripts/policy/renovate-config.test.ts`: the Renovate footer gives a body with the planning#289 Ticket line, one
   pending Reviewer section, and a rewrite that changes only that section.
