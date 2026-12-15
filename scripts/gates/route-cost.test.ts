@@ -1,6 +1,7 @@
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 import { MAX_GROWTH, ROOT, configSource, measure, routeCostMain } from "./route-cost.ts";
 import type { Builder } from "./route-cost.ts";
@@ -116,6 +117,21 @@ test("planning#207 a route passes under both limits; at either limit it fails by
       `A route added to the table costs the first visit and its preload ${withPreload} raw bytes (limit under ${withPreload})`,
     ],
   });
+});
+
+test("planning#267 both builds go to a folder in the OS temp directory, which is removed after", async () => {
+  // Under `.local/` an editor's indexer holds handles on the folder, so removing it fails with EBUSY on Windows.
+  const outDirs: string[] = [];
+  const recording: Builder = async (outDir, fixture) => {
+    outDirs.push(outDir);
+    await fake(0)(outDir, fixture);
+  };
+  expect(await quietly(async () => routeCostMain(recording))).toEqual({ code: 0, errors: [] });
+  expect(outDirs).toHaveLength(2);
+  for (const outDir of outDirs) {
+    expect(outDir.startsWith(join(tmpdir(), "route-cost-"))).toBe(true);
+    expect(existsSync(dirname(outDir))).toBe(false);
+  }
 });
 
 test("planning#207 a fixture route missing from the build that adds it fails", async () => {
