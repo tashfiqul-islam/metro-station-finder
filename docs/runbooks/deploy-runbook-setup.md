@@ -88,7 +88,7 @@ gh variable set PRODUCTION_URL --repo $R --body "https://<domain>"          # or
 gh variable set PRODUCTION_DEPLOY_ENABLED --repo $R --body "true"
 ```
 
-Run it: push the stable tag `vX.Y.Z` on a commit of `main` that contains the workflow, or dispatch from `main` before the tag exists ([cutover runbook](cutover-runbook-release.md) step 4.1):
+Run it: push the stable tag `vX.Y.Z` on a commit of `main` that contains the workflow, or dispatch from `main` before the tag exists ([cutover runbook](cutover-runbook-release.md) step 4.2):
 
 ```powershell
 gh workflow run production-deploy.yml --repo $R --ref main

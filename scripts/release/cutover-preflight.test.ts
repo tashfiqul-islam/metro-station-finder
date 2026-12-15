@@ -16,11 +16,10 @@ import {
 const REPO = "o/r";
 const OPTIONS: PreflightOptions = {
   repo: REPO,
-  integration: "feature/metro-rebuild",
   tag: "v1.0.0",
 };
 
-/** The live list on rulesets 26426527 and 26467450, read back 2026-12-15 (planning#263). */
+/** The live list on ruleset 26467450, read back 2026-12-15 (planning#263). */
 const REQUIRED = [
   { context: "Quality gates", integration_id: 15368 },
   { context: "Reviewer record", integration_id: 15368 },
@@ -52,27 +51,11 @@ const GOOD_RULESET = {
   ],
 };
 
-const FEATURE_RULESET = {
-  id: 8,
-  name: "other",
-  enforcement: "active",
-  conditions: { ref_name: { include: ["refs/heads/feature/metro-rebuild"], exclude: [] } },
-  rules: [
-    {
-      type: "required_status_checks",
-      parameters: {
-        required_status_checks: REQUIRED,
-      },
-    },
-  ],
-};
-
-const COMPARE = `api repos/${REPO}/compare/main...feature/metro-rebuild?per_page=100&page=1`;
-const CHECK_RUNS = `api repos/${REPO}/commits/fff/check-runs?per_page=100`;
+const CHECK_RUNS = `api repos/${REPO}/commits/aaa/check-runs?per_page=100`;
 const NOT_FOUND = new Error("gh: Not Found (HTTP 404)");
 
 function withChecks(
-  ruleset: typeof GOOD_RULESET | typeof FEATURE_RULESET,
+  ruleset: typeof GOOD_RULESET,
   checks: { context: string; integration_id?: number }[],
 ): Record<string, unknown> {
   return {
@@ -85,25 +68,13 @@ function withChecks(
   };
 }
 
-function commit(sha: string, verified: boolean): Record<string, unknown> {
-  return { sha, commit: { verification: { verified } } };
-}
-
 function responses(): Record<string, unknown> {
   return {
-    [`api repos/${REPO}`]: { default_branch: "master" },
+    [`api repos/${REPO}`]: { default_branch: "main" },
     [`api repos/${REPO}/branches/main`]: { commit: { sha: "aaa" } },
-    [`api repos/${REPO}/branches/master`]: { commit: { sha: "mmm" } },
-    [`api repos/${REPO}/branches/feature/metro-rebuild`]: { commit: { sha: "fff" } },
-    [COMPARE]: {
-      status: "ahead",
-      ahead_by: 2,
-      commits: [commit("1111111111aaaa", true), commit("2222222222bbbb", true)],
-    },
     [`api repos/${REPO}/immutable-releases`]: { enabled: false, enforced_by_owner: false },
-    [`api repos/${REPO}/rulesets`]: [{ id: 7 }, { id: 8 }],
+    [`api repos/${REPO}/rulesets`]: [{ id: 7 }],
     [`api repos/${REPO}/rulesets/7`]: GOOD_RULESET,
-    [`api repos/${REPO}/rulesets/8`]: FEATURE_RULESET,
     [CHECK_RUNS]: {
       check_runs: [{ name: "Quality gates", status: "completed", conclusion: "success" }],
     },
@@ -112,7 +83,7 @@ function responses(): Record<string, unknown> {
     [`api repos/${REPO}/git/ref/tags/v0.0.2`]: { ref: "refs/tags/v0.0.2" },
     [`api repos/${REPO}/pages`]: { build_type: "workflow", html_url: "https://x/y" },
     [`pr list --repo ${REPO} --state open --json number,baseRefName --limit 200`]: [
-      { number: 5, baseRefName: "master" },
+      { number: 5, baseRefName: "main" },
     ],
   };
 }
@@ -146,7 +117,13 @@ test("METRO-34 preflight passes every verifiable precondition, leaves the ticket
   const findings = await runPreflight(gh, OPTIONS);
   expect(findings.filter((f) => f.status === "fail")).toEqual([]);
   expect(hasFailure(findings)).toBe(false);
-  for (const id of ["main-fast-forward", "main-ruleset", "quality-gates-green", "release-tag-free"])
+  for (const id of [
+    "default-branch",
+    "main-ruleset",
+    "required-checks",
+    "quality-gates-green",
+    "release-tag-free",
+  ])
     expect(find(findings, id).status).toBe("pass");
   expect(find(findings, "ready-tickets").status).toBe("manual");
   expect(find(findings, "open-pull-requests").detail).toContain("#5");
@@ -195,25 +172,18 @@ test("METRO-34 the real gh runner refuses a write before starting any process", 
   await expectRejection(realGh(["pr", "merge", "1"]), "read-only");
 });
 
-test("METRO-34 preflight refuses a tag, repository or branch that would change an API path", async () => {
+test("METRO-34 preflight refuses a tag or repository that would change an API path", async () => {
   const { gh, calls } = fakeGh();
-  for (const bad of [
-    { tag: "v1.0.0/../x" },
-    { repo: "o/r/../../user" },
-    { repo: "o/r?x=1" },
-    { integration: "a..b" },
-    { integration: "-x" },
-    { recordedMasterSha: "abc" },
-  ])
+  for (const bad of [{ tag: "v1.0.0/../x" }, { repo: "o/r/../../user" }, { repo: "o/r?x=1" }])
     await expectRejection(runPreflight(gh, { ...OPTIONS, ...bad }));
   expect(calls).toEqual([]);
 });
 
 test("METRO-34 METRO-92 each preflight check fails on its own broken precondition", async () => {
   const cases: [string, Record<string, unknown>][] = [
-    ["default-branch", { [`api repos/${REPO}`]: { default_branch: "main" } }],
-    ["main-exists", { [`api repos/${REPO}/branches/main`]: NOT_FOUND, [COMPARE]: NOT_FOUND }],
-    ["main-fast-forward", { [COMPARE]: { status: "diverged", ahead_by: 0, commits: [] } }],
+    ["default-branch", { [`api repos/${REPO}`]: { default_branch: "master" } }],
+    ["main-exists", { [`api repos/${REPO}/branches/main`]: NOT_FOUND }],
+    ["quality-gates-green", { [`api repos/${REPO}/branches/main`]: NOT_FOUND }],
     ["release-tag-free", { [`api repos/${REPO}/git/ref/tags/v1.0.0`]: { ref: "x" } }],
     ["legacy-tags", { [`api repos/${REPO}/git/ref/tags/v0.0.2`]: NOT_FOUND }],
     // An unexpected gh failure is a visible failure, not a crash.
@@ -241,12 +211,12 @@ test("METRO-34 METRO-92 each preflight check fails on its own broken preconditio
     const finding = await findingWith(overrides, id);
     expect(finding.status, id).toBe("fail");
   }
-  expect((await findingWith(cases[2]?.[1] ?? {}, "main-fast-forward")).detail).toContain(
-    "compare status is diverged",
+  expect((await findingWith(cases[0]?.[1] ?? {}, "default-branch")).detail).toBe(
+    "default branch is master, expected main",
   );
   const noRun = await findingWith({ [CHECK_RUNS]: { check_runs: [] } }, "quality-gates-green");
   expect(noRun.status).toBe("fail");
-  expect(noRun.detail).toContain("pull request to main");
+  expect(noRun.detail).toContain("push run on main");
 });
 
 test("METRO-34 preflight fails when the main ruleset is not active or lacks a required rule", async () => {
@@ -262,137 +232,35 @@ test("METRO-34 preflight fails when the main ruleset is not active or lacks a re
   }
 });
 
-test("planning#273 preflight fails when any required check is missing from either ruleset or comes from another app", async () => {
+test("planning#273 preflight fails when any required check is missing from the main ruleset or comes from another app", async () => {
   expect(find(await runPreflight(fakeGh().gh, OPTIONS), "required-checks").status).toBe("pass");
-  for (const [id, ruleset, branch] of [
-    [7, GOOD_RULESET, "refs/heads/main"],
-    [8, FEATURE_RULESET, "refs/heads/feature/metro-rebuild"],
-  ] as const) {
-    for (const [index, check] of REQUIRED.entries()) {
-      const others = REQUIRED.filter((_, other) => other !== index);
-      for (const checks of [others, [...others, { context: check.context }]]) {
-        const finding = await findingWith(
-          { [`api repos/${REPO}/rulesets/${String(id)}`]: withChecks(ruleset, checks) },
-          "required-checks",
-        );
-        expect(finding.status).toBe("fail");
-        expect(finding.detail).toBe(
-          `${branch} does not require "${check.context}" from app ${String(check.integration_id)}`,
-        );
-      }
+  for (const [index, check] of REQUIRED.entries()) {
+    const others = REQUIRED.filter((_, other) => other !== index);
+    for (const checks of [others, [...others, { context: check.context }]]) {
+      const finding = await findingWith(
+        { [`api repos/${REPO}/rulesets/7`]: withChecks(GOOD_RULESET, checks) },
+        "required-checks",
+      );
+      expect(finding.status).toBe("fail");
+      expect(finding.detail).toBe(
+        `refs/heads/main does not require "${check.context}" from app ${String(check.integration_id)}`,
+      );
     }
   }
 });
 
 test("planning#273 preflight counts only an active ruleset as requiring a check", async () => {
-  for (const [id, ruleset, branch] of [
-    [7, GOOD_RULESET, "refs/heads/main"],
-    [8, FEATURE_RULESET, "refs/heads/feature/metro-rebuild"],
-  ] as const) {
-    for (const enforcement of ["disabled", "evaluate"]) {
-      const finding = await findingWith(
-        { [`api repos/${REPO}/rulesets/${String(id)}`]: { ...ruleset, enforcement } },
-        "required-checks",
-      );
-      expect(finding.status).toBe("fail");
-      expect(finding.detail).toContain(`${branch} does not require "Quality gates" from app 15368`);
-      expect(finding.detail).toContain(`${branch} does not require "CodeQL" from app 57789`);
-    }
-  }
-});
-
-test("METRO-34 preflight fails and names every unverified commit, across pages, and fails on a partial list", async () => {
-  const unverified = await findingWith(
-    {
-      [COMPARE]: {
-        status: "ahead",
-        ahead_by: 3,
-        commits: [
-          commit("aaaaaaaaaaaa", true),
-          commit("bbbbbbbbbbbb", false),
-          { sha: "cccccccccccc" },
-        ],
-      },
-    },
-    "commits-verified",
-  );
-  expect(unverified.status).toBe("fail");
-  expect(unverified.detail).toContain("bbbbbbbbb");
-  expect(unverified.detail).toContain("ccccccccc");
-  expect(unverified.detail).not.toContain("aaaaaaaaa");
-
-  const hundred = Array.from({ length: 100 }, (_, index) => commit(`sha${String(index)}`, true));
-  const paged = await findingWith(
-    {
-      [COMPARE]: { status: "ahead", ahead_by: 101, commits: hundred },
-      [`api repos/${REPO}/compare/main...feature/metro-rebuild?per_page=100&page=2`]: {
-        status: "ahead",
-        ahead_by: 101,
-        commits: [commit("p2d", false)],
-      },
-    },
-    "commits-verified",
-  );
-  expect(paged.detail).toContain("p2d");
-  const short = await findingWith(
-    { [COMPARE]: { status: "ahead", ahead_by: 1200, commits: hundred } },
-    "commits-verified",
-  );
-  expect(short.status).toBe("fail");
-});
-
-const pageUrl = (page: number) =>
-  `api repos/${REPO}/compare/main...feature/metro-rebuild?per_page=100&page=${String(page)}`;
-
-test("planning#282 commits-verified pages through more than 10 pages and fails when a page comes back empty", async () => {
-  const AHEAD = 1332;
-  const pages = (last: number, unverifiedOn?: number): Record<string, unknown> =>
-    Object.fromEntries(
-      Array.from({ length: last }, (_, index) => {
-        const page = index + 1;
-        const size = Math.min(100, AHEAD - index * 100);
-        const list = Array.from({ length: size }, (__, at) =>
-          commit(`p${String(page)}c${String(at)}`, page !== unverifiedOn),
-        );
-        return [pageUrl(page), { status: "ahead", ahead_by: AHEAD, commits: list }];
-      }),
+  for (const enforcement of ["disabled", "evaluate"]) {
+    const finding = await findingWith(
+      { [`api repos/${REPO}/rulesets/7`]: { ...GOOD_RULESET, enforcement } },
+      "required-checks",
     );
-
-  const all = await findingWith(pages(14), "commits-verified");
-  expect(all.status).toBe("pass");
-  expect(all.detail).toContain(`all ${String(AHEAD)} commits`);
-
-  const lastPageUnverified = await findingWith(pages(14, 14), "commits-verified");
-  expect(lastPageUnverified.status).toBe("fail");
-  expect(lastPageUnverified.detail).toContain("p14c0");
-
-  const emptyPage = await findingWith(
-    { ...pages(11), [pageUrl(12)]: { status: "ahead", ahead_by: AHEAD, commits: [] } },
-    "commits-verified",
-  );
-  expect(emptyPage.status).toBe("fail");
-  expect(emptyPage.detail).toContain(`only 1100 of ${String(AHEAD)} commits`);
-});
-
-test("planning#282 commits-verified counts distinct SHAs, so a page the API repeats cannot fill the count", async () => {
-  const first = Array.from({ length: 100 }, (_, index) => commit(`r${String(index)}`, true));
-  const page = { status: "ahead", ahead_by: 200, commits: first };
-  const repeated = await findingWith(
-    { [pageUrl(1)]: page, [pageUrl(2)]: page },
-    "commits-verified",
-  );
-  expect(repeated.status).toBe("fail");
-  expect(repeated.detail).toContain("only 100 of 200 commits");
-  const overlapping = await findingWith(
-    {
-      [pageUrl(1)]: page,
-      [pageUrl(2)]: { ...page, commits: [...first.slice(50), commit("r100", true)] },
-      [pageUrl(3)]: page,
-    },
-    "commits-verified",
-  );
-  expect(overlapping.status).toBe("fail");
-  expect(overlapping.detail).toContain("only 101 of 200 commits");
+    expect(finding.status).toBe("fail");
+    expect(finding.detail).toContain(
+      `refs/heads/main does not require "Quality gates" from app 15368`,
+    );
+    expect(finding.detail).toContain(`refs/heads/main does not require "CodeQL" from app 57789`);
+  }
 });
 
 test("METRO-34 only gh's 'HTTP 404' counts as absent, never other text containing 404 or 'not found'", async () => {
@@ -418,20 +286,6 @@ test("METRO-34 only gh's 'HTTP 404' counts as absent, never other text containin
   expect(find(missing, "pages")).toMatchObject({ status: "info", detail: "Pages is not enabled" });
 });
 
-test("METRO-34 preflight compares the live master head with the recorded SHA", async () => {
-  const live = "a".repeat(40);
-  const same = fakeGh({ [`api repos/${REPO}/branches/master`]: { commit: { sha: live } } }).gh;
-  expect(
-    find(await runPreflight(same, { ...OPTIONS, recordedMasterSha: live }), "master-sha").status,
-  ).toBe("pass");
-  const moved = find(
-    await runPreflight(same, { ...OPTIONS, recordedMasterSha: "b".repeat(40) }),
-    "master-sha",
-  );
-  expect(moved.status).toBe("fail");
-  expect(moved.detail).toContain("stale");
-});
-
 test("METRO-34 the command prints the report and sets the exit code from the findings", async () => {
   const lines: string[] = [];
   const originalLog = console.log;
@@ -443,9 +297,22 @@ test("METRO-34 the command prints the report and sets the exit code from the fin
     expect(process.exitCode).toBe(0);
     expect(lines.join("\n")).toMatch(/MANUAL\s+ready-tickets/u);
     expect(lines.join("\n")).toContain("Result: no failures");
-    await runCli(["--repo", REPO, "--tag", "v1.0.0", "--master-sha", "c".repeat(40)], fakeGh().gh);
+    await runCli(
+      ["--repo", REPO, "--tag", "v1.0.0"],
+      fakeGh({ [`api repos/${REPO}`]: { default_branch: "master" } }).gh,
+    );
     expect(process.exitCode).toBe(1);
     await expectRejection(runCli(["--tag"], fakeGh().gh), "--tag needs a value");
+    for (const removed of ["--integration", "--master-sha"])
+      await expectRejection(
+        runCli(["--tag", "v1.0.0", removed, "x"], fakeGh().gh),
+        `unknown argument ${removed}`,
+      );
+    await expectRejection(runCli(["-repo", "x/y"], fakeGh().gh), "unknown argument -repo");
+    await expectRejection(
+      runCli(["--tag", "v1.0.0", "extra"], fakeGh().gh),
+      "unknown argument extra",
+    );
   } finally {
     console.log = originalLog;
     process.exitCode = previous ?? 0;

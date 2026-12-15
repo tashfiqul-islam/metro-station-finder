@@ -4,14 +4,16 @@ import { promisify } from "node:util";
 import { isRecord } from "../lib/guards.ts";
 
 /**
- * Read-only preflight for the default-branch cutover (METRO-34, docs/runbooks/cutover-runbook.md).
+ * Read-only preflight for a release from `main` (METRO-34, docs/runbooks/cutover-runbook-release.md step 4.1).
+ * planning#285: `main` has been the default and only branch since 2026-12-15, so the checks that compared it with
+ * `master` and the integration branch are gone.
  *
  * It prints PASS / FAIL / INFO / MANUAL for each precondition that GitHub can answer and lists the
  * ones only a person can answer. It never writes: every call goes through `assertReadOnly`, an
  * ALLOW-list (not a deny-list): `gh api repos/...` with only `--jq`/`-q` and `--paginate`, and
  * `gh pr list` with only a fixed set of value flags. Any other argument that starts with `-`
  * (attached forms such as `-fa=b`, `-XDELETE`, `-H`, `--header=...` included) is rejected before a
- * process starts. A pass is not authorization to cut over; the owner decides.
+ * process starts. A pass is not authorization to release; the owner decides.
  *
  * Limitation: the docs gate (`branches:check`) proves only that the three documents agree with
  * each other, not that they match GitHub's actual default branch; the runbook's readback does that.
@@ -28,12 +30,8 @@ export interface Finding {
 
 export interface PreflightOptions {
   repo: string;
-  /** The long-lived branch that is about to become main's content. */
-  integration: string;
   /** The tag the release will create, for example v1.0.0. */
   tag: string;
-  /** The master head SHA recorded in the release ticket; when given, the live head must equal it. */
-  recordedMasterSha?: string;
 }
 
 /** Runs `gh` with these arguments and resolves with stdout; rejects with the failure text. */
@@ -181,7 +179,7 @@ const ACTIONS = 15368;
 const ADVANCED_SECURITY = 57789;
 
 /**
- * planning#273: the status checks both rulesets (feature/metro-rebuild and main) require, with the app that must
+ * planning#273: the status checks the main ruleset requires, with the app that must
  * report each one (docs/agents/quality-gates.md). scripts/ci/required-checks.test.ts pins the Actions contexts to
  * the workflow job names that produce them.
  */
@@ -214,7 +212,7 @@ function requires(ruleset: Ruleset, wanted: (typeof REQUIRED_CHECKS)[number]): b
     });
 }
 
-/** The rules the plan needs on main before it becomes the default. */
+/** The rules main needs before a release. */
 const REQUIRED_RULES = ["deletion", "non_fast_forward", "required_signatures", "pull_request"];
 
 const MANUAL: readonly Omit<Finding, "status">[] = [
@@ -247,39 +245,17 @@ export function validateTag(tag: string): string {
     throw new Error(`Tag must look like v1.2.3 or v1.2.3-rc.1, got ${JSON.stringify(tag)}`);
   return tag;
 }
-const BRANCH = /^[A-Za-z0-9._/-]{1,100}$/u;
-const SHA = /^[0-9a-f]{40}$/u;
 
 /** Rejects values that would change the shape of an API path (they are interpolated into one). */
 export function validateOptions(options: PreflightOptions): void {
   if (!REPO.test(options.repo))
     throw new Error(`--repo must look like owner/name, got ${JSON.stringify(options.repo)}`);
-  if (
-    !BRANCH.test(options.integration) ||
-    options.integration.includes("..") ||
-    options.integration.startsWith("-") ||
-    options.integration.startsWith("/")
-  )
-    throw new Error(
-      `--integration must be a plain branch name, got ${JSON.stringify(options.integration)}`,
-    );
   validateTag(options.tag);
-  if (options.recordedMasterSha !== undefined && !SHA.test(options.recordedMasterSha))
-    throw new Error("--master-sha must be a full 40-character lowercase SHA");
-}
-
-interface Compare {
-  status: string;
-  aheadBy: number;
-  /** Distinct commit SHAs listed; a commit the API repeats counts once. */
-  distinct: number;
-  /** One entry per distinct SHA, plus every entry with no SHA (which then fails as unverified). */
-  commits: Record<string, unknown>[];
 }
 
 export async function runPreflight(gh: Gh, options: PreflightOptions): Promise<Finding[]> {
   validateOptions(options);
-  const { repo, integration, tag } = options;
+  const { repo, tag } = options;
   const findings: Finding[] = [];
   const add = async (...args: Parameters<typeof check>): Promise<void> => {
     findings.push(await check(...args));
@@ -308,66 +284,12 @@ export async function runPreflight(gh: Gh, options: PreflightOptions): Promise<F
   const rulesetsFor = async (ref: string): Promise<Ruleset[]> =>
     (await rulesets()).filter((ruleset) => ruleset.include.includes(ref));
 
-  /**
-   * main...integration, every page (100 commits per page) until `ahead_by` commits are listed. planning#282: no page
-   * cap (the old 10-page cap could not list the 1,332-commit range). A page with no commits ends the loop, and
-   * `commits-verified` then fails on the partial list. Commits are counted by distinct SHA, so a repeated page cannot
-   * fill the count, and a page that adds no new SHA ends the loop too.
-   */
-  const compare = once(async (): Promise<Compare> => {
-    const bySha = new Map<string, Record<string, unknown>>();
-    const unnamed: Record<string, unknown>[] = [];
-    let status = "";
-    let aheadBy = 0;
-    for (let page = 1; ; page += 1) {
-      const body = asRecord(
-        await json(gh, [
-          "api",
-          `repos/${repo}/compare/main...${integration}?per_page=100&page=${String(page)}`,
-        ]),
-        "compare",
-      );
-      if (page === 1) {
-        status = text(body["status"]);
-        aheadBy = typeof body["ahead_by"] === "number" ? body["ahead_by"] : 0;
-      }
-      const before = bySha.size;
-      for (const entry of asArray(body["commits"] ?? [], "commits")) {
-        const commit = asRecord(entry, "commit");
-        const sha = text(commit["sha"]);
-        if (sha === "") unnamed.push(commit);
-        else if (!bySha.has(sha)) bySha.set(sha, commit);
-      }
-      if (bySha.size >= aheadBy || bySha.size === before) break;
-    }
-    return { status, aheadBy, distinct: bySha.size, commits: [...bySha.values(), ...unnamed] };
-  });
-
-  await add("default-branch", "The repository default is still master", async () => {
+  await add("default-branch", "The repository default is main", async () => {
     const info = asRecord(await json(gh, ["api", `repos/${repo}`]), "repository");
     const current = text(info["default_branch"]);
-    return current === "master"
-      ? { status: "pass", detail: "default branch is master (pre-cutover state)" }
-      : {
-          status: "fail",
-          detail: `default branch is ${current || "unknown"}, expected master before the switch`,
-        };
-  });
-
-  await add("master-sha", "Rollback anchor: the head of master", async () => {
-    const branch = asRecord(await json(gh, ["api", `repos/${repo}/branches/master`]), "master");
-    const sha = text(asRecord(branch["commit"], "master commit")["sha"]);
-    if (options.recordedMasterSha === undefined)
-      return {
-        status: "info",
-        detail: `master head is ${sha}; record it in the ticket and pass it as --master-sha before deleting master`,
-      };
-    return sha === options.recordedMasterSha
-      ? { status: "pass", detail: `master head ${sha} equals the recorded SHA` }
-      : {
-          status: "fail",
-          detail: `master head is ${sha} but the recorded SHA is ${options.recordedMasterSha}; the backup bundle is stale`,
-        };
+    return current === "main"
+      ? { status: "pass", detail: "default branch is main" }
+      : { status: "fail", detail: `default branch is ${current || "unknown"}, expected main` };
   });
 
   await add("main-exists", "Branch main exists", async () => {
@@ -377,46 +299,6 @@ export async function runPreflight(gh: Gh, options: PreflightOptions): Promise<F
       detail: `main head is ${text(asRecord(branch["commit"], "main commit")["sha"])}`,
     };
   });
-
-  await add("main-fast-forward", `main is an ancestor of ${integration}`, async () => {
-    const { status, aheadBy } = await compare();
-    return status === "ahead" || status === "identical"
-      ? {
-          status: "pass",
-          detail: `${integration} is ${status} of main (ahead_by ${String(aheadBy)})`,
-        }
-      : {
-          status: "fail",
-          detail: `compare status is ${status || "unknown"}; main must be an ancestor of ${integration}`,
-        };
-  });
-
-  await add(
-    "commits-verified",
-    `Every commit main...${integration} is signature-verified`,
-    async () => {
-      const { aheadBy, distinct, commits } = await compare();
-      if (distinct < aheadBy)
-        return {
-          status: "fail",
-          detail: `only ${String(distinct)} of ${String(aheadBy)} commits could be listed`,
-        };
-      const unverified = commits.filter((entry) => {
-        const commit = isRecord(entry["commit"]) ? entry["commit"] : {};
-        const verification = isRecord(commit["verification"]) ? commit["verification"] : {};
-        return verification["verified"] !== true;
-      });
-      return unverified.length === 0
-        ? {
-            status: "pass",
-            detail: `all ${String(commits.length)} commits show verified signatures`,
-          }
-        : {
-            status: "fail",
-            detail: `unverified: ${unverified.map((entry) => text(entry["sha"]).slice(0, 9)).join(", ")} (the main ruleset requires signed commits)`,
-          };
-    },
-  );
 
   await add("main-ruleset", "An active ruleset protects main with the required rules", async () => {
     const matching = await rulesetsFor("refs/heads/main");
@@ -451,59 +333,46 @@ export async function runPreflight(gh: Gh, options: PreflightOptions): Promise<F
     }
     return {
       status: "info",
-      detail: `${parts.join("; ") || "no main ruleset"}; the owner cannot approve their own pull request, so a count above 0 would block the cutover pull request`,
+      detail: `${parts.join("; ") || "no main ruleset"}; the owner cannot approve their own pull request, so a count above 0 would block every pull request`,
     };
   });
 
-  await add(
-    "required-checks",
-    "Every required check is required on main and the integration branch",
-    async () => {
-      const problems: string[] = [];
-      for (const ref of ["refs/heads/main", `refs/heads/${integration}`]) {
-        const matching = await rulesetsFor(ref);
-        for (const wanted of REQUIRED_CHECKS)
-          if (!matching.some((ruleset) => requires(ruleset, wanted)))
-            problems.push(
-              `${ref} does not require "${wanted.context}" from app ${String(wanted.integrationId)}`,
-            );
-      }
-      return problems.length === 0
-        ? {
-            status: "pass",
-            detail: `${REQUIRED_CHECKS.map((wanted) => `"${wanted.context}"`).join(", ")} are required on both branches`,
-          }
-        : { status: "fail", detail: problems.join("; ") };
-    },
-  );
+  await add("required-checks", "Every required check is required on main", async () => {
+    const problems: string[] = [];
+    const matching = await rulesetsFor("refs/heads/main");
+    for (const wanted of REQUIRED_CHECKS)
+      if (!matching.some((ruleset) => requires(ruleset, wanted)))
+        problems.push(
+          `refs/heads/main does not require "${wanted.context}" from app ${String(wanted.integrationId)}`,
+        );
+    return problems.length === 0
+      ? {
+          status: "pass",
+          detail: `${REQUIRED_CHECKS.map((wanted) => `"${wanted.context}"`).join(", ")} are required on main`,
+        }
+      : { status: "fail", detail: problems.join("; ") };
+  });
 
-  await add(
-    "quality-gates-green",
-    `Quality gates passed on the head of ${integration}`,
-    async () => {
-      const branch = asRecord(
-        await json(gh, ["api", `repos/${repo}/branches/${integration}`]),
-        integration,
-      );
-      const sha = text(asRecord(branch["commit"], "commit")["sha"]);
-      const runs = asArray(
-        asRecord(
-          await json(gh, ["api", `repos/${repo}/commits/${sha}/check-runs?per_page=100`]),
-          "check runs",
-        )["check_runs"],
-        "check_runs",
-      ).map((run) => asRecord(run, "check run"));
-      const gates = runs.filter((run) => run["name"] === "Quality gates");
-      if (gates.length === 0)
-        return {
-          status: "fail",
-          detail: `no Quality gates check run on ${sha}; open the pull request to main (its run attaches to the head commit) or keep a push trigger for ${integration} until it exists`,
-        };
-      return gates.every((run) => run["status"] === "completed" && run["conclusion"] === "success")
-        ? { status: "pass", detail: `Quality gates succeeded on ${sha}` }
-        : { status: "fail", detail: `Quality gates is not a success on ${sha}` };
-    },
-  );
+  await add("quality-gates-green", "Quality gates passed on the head of main", async () => {
+    const branch = asRecord(await json(gh, ["api", `repos/${repo}/branches/main`]), "main");
+    const sha = text(asRecord(branch["commit"], "commit")["sha"]);
+    const runs = asArray(
+      asRecord(
+        await json(gh, ["api", `repos/${repo}/commits/${sha}/check-runs?per_page=100`]),
+        "check runs",
+      )["check_runs"],
+      "check_runs",
+    ).map((run) => asRecord(run, "check run"));
+    const gates = runs.filter((run) => run["name"] === "Quality gates");
+    if (gates.length === 0)
+      return {
+        status: "fail",
+        detail: `no Quality gates check run on ${sha}; wait for the push run on main, or re-run it, before releasing`,
+      };
+    return gates.every((run) => run["status"] === "completed" && run["conclusion"] === "success")
+      ? { status: "pass", detail: `Quality gates succeeded on ${sha}` }
+      : { status: "fail", detail: `Quality gates is not a success on ${sha}` };
+  });
 
   await add("release-tag-valid", "The release tag follows the tag rule", async () => {
     validateTag(tag);
@@ -557,8 +426,7 @@ export async function runPreflight(gh: Gh, options: PreflightOptions): Promise<F
     return missing.length === 0
       ? {
           status: "pass",
-          detail:
-            "both tags exist, so the released legacy history stays reachable after master is deleted",
+          detail: "both tags exist, so the released legacy history stays reachable",
         }
       : { status: "fail", detail: `missing tags: ${missing.join(", ")}` };
   });
@@ -582,7 +450,7 @@ export async function runPreflight(gh: Gh, options: PreflightOptions): Promise<F
     if (prs.length === 0) return { status: "info", detail: "no open pull requests" };
     return {
       status: "info",
-      detail: `${prs.map((pr) => `#${String(pr["number"])} -> ${text(pr["baseRefName"])}`).join(", ")}; retarget any that point at master after the switch`,
+      detail: `${prs.map((pr) => `#${String(pr["number"])} -> ${text(pr["baseRefName"])}`).join(", ")}; every pull request must target main`,
     };
   });
 
@@ -591,7 +459,7 @@ export async function runPreflight(gh: Gh, options: PreflightOptions): Promise<F
       const pages = asRecord(await json(gh, ["api", `repos/${repo}/pages`]), "pages");
       return {
         status: "info",
-        detail: `Pages is enabled (build_type ${text(pages["build_type"])}, ${text(pages["html_url"])}); the owner decided to unpublish it at cutover after production is live`,
+        detail: `Pages is enabled (build_type ${text(pages["build_type"])}, ${text(pages["html_url"])}); the owner decided to unpublish it after production is live (cutover runbook step 3.5)`,
       };
     } catch (error) {
       if (isNotFound(error)) return { status: "info", detail: "Pages is not enabled" };
@@ -618,7 +486,7 @@ export function formatReport(findings: readonly Finding[]): string {
     "",
     failures === 0
       ? `Result: no failures; ${String(manual)} manual item(s) still need a person.`
-      : `Result: ${String(failures)} failure(s); do not start the cutover.`,
+      : `Result: ${String(failures)} failure(s); do not start the release.`,
   );
   return lines.join("\n");
 }
@@ -633,12 +501,16 @@ function option(args: readonly string[], name: string, fallback: string): string
 
 /** CLI body: prints the report and sets a failing exit code when any check failed. */
 export async function runCli(args: readonly string[], gh: Gh = realGh): Promise<void> {
-  const masterSha = option(args, "--master-sha", "");
+  // planning#285: anything but `--repo <value>` and `--tag <value>` (the removed --integration and
+  // --master-sha, a single-dash option, a stray positional) must fail, not be ignored.
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index] ?? "";
+    if (arg === "--repo" || arg === "--tag") index += 1;
+    else throw new Error(`unknown argument ${arg}; use --repo <owner/name> and --tag <tag>`);
+  }
   const options: PreflightOptions = {
     repo: option(args, "--repo", "tashfiqul-islam/metro-station-finder"),
-    integration: option(args, "--integration", "feature/metro-rebuild"),
     tag: option(args, "--tag", "v1.0.0"),
-    ...(masterSha === "" ? {} : { recordedMasterSha: masterSha }),
   };
   const findings = await runPreflight(gh, options);
   console.log(formatReport(findings));

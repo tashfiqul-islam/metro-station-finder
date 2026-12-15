@@ -58,9 +58,12 @@ docs/evidence/metro-release-draft.md
 docs/evidence/metro-release-sync.md
 docs/evidence/ubuntu-onboarding-2026-11.md
 docs/evidence/vitest-spike-2026-11.md
+docs/specifications/release-draft.md
+docs/specifications/release-sync.md
 docs/superpowers/plans/2026-11-02-bootstrap-evidence.md
 docs/superpowers/plans/2026-11-02-metro-10-preparation.md
 docs/superpowers/plans/2026-11-03-foundation-completion.md
 docs/superpowers/plans/2026-11-03-foundation-hardening.md
 docs/superpowers/plans/2026-11-03-metro-11-workspace.md
 docs/superpowers/plans/2026-11-03-quality-gates.md
+docs/templates/plane-ticket.md

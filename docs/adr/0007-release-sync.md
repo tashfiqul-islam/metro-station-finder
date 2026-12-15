@@ -2,7 +2,7 @@
 
 - Status: Superseded by ADR-0027
 - Date: 2026-11-04
-- Ticket and specification: [release-sync](../specifications/release-sync.md)
+- Ticket and specification: [release-sync](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/specifications/release-sync.md)
 
 > Superseded 2026-12-13 by [ADR-0027](0027-github-native-releases.md) (planning#172): Plane is retired, releases are GitHub-native, and `release-sync.yml` and its script were removed. The text below is left as written.
 
