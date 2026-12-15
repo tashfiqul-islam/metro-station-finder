@@ -56,31 +56,38 @@ export const AXE_TAGS = [
 let settleCalls = 0;
 
 /**
- * What one settle poll saw: the animations that blocked it, the document timeline's time (planning#235) and how many
- * animations on that timeline were pending (planning#247).
+ * What one settle poll saw: the animations that blocked it, the document timeline's time (planning#235), how many
+ * animations on that timeline were pending (planning#247) and how many finished ones were still listed (planning#277).
  */
 interface PollDetail {
   readonly blockedBy: readonly string[];
   readonly timeline: number | null;
   readonly pending: number;
+  readonly unrendered: number;
 }
 
-/** One settle poll as the stall check reads it: when it ran, the timeline's time and the pending animations. */
+/**
+ * One settle poll as the stall check reads it: when it ran, the timeline's time, the pending animations and the
+ * finished ones still listed.
+ */
 export interface Poll {
   readonly at: number;
   readonly timeline: number | null;
   readonly pending: number;
+  readonly unrendered: number;
 }
 
 /**
  * A stall is a run of consecutive polls, lasting at least 1 s, with no rendering update, shown by either sign:
  * - the timeline kept one and the same time (Chromium moves it only in a rendering update);
- * - an animation was pending at every poll (planning#247). A pending animation starts in the next rendering update,
- *   but WebKit's timeline keeps moving without one: both hosted failures had every new animation pending at time 0
- *   for the whole 5 s while the timeline moved, so the first sign alone missed the stall.
+ * - an animation was pending, or finished but still listed, at every poll (planning#247, planning#277). A pending
+ *   animation starts in the next rendering update, and a finished one is dropped in it, but WebKit's timeline keeps
+ *   moving without one: both planning#247 hosted failures had every new animation pending at time 0 for the whole 5 s
+ *   while the timeline moved, so the first sign alone missed the stall. A frame stall that begins after a transition's
+ *   end time leaves it finished and listed instead of pending, which is the same stall.
  * A page that keeps rendering moves the timeline between 50 ms polls and starts each new animation within a frame, so
  * it shows the first sign never and the second only if it creates a new animation before nearly every poll. The second
- * sign counts pending animations, not which ones: a page that restarts a transition every frame also has one pending
+ * sign counts those animations, not which ones: a page that restarts a transition every frame also has one pending
  * at every poll, and reads as a stall. Gives the last poll's timeline time (the extension waits for a rendering update
  * past it), else null.
  *
@@ -95,7 +102,7 @@ export function stallTime(polls: readonly Poll[]): number | null {
   for (const poll of polls) {
     if (frozenSince === undefined || poll.timeline === null || poll.timeline !== previous?.timeline)
       frozenSince = poll;
-    pendingSince = poll.pending === 0 ? undefined : (pendingSince ?? poll);
+    pendingSince = poll.pending + poll.unrendered === 0 ? undefined : (pendingSince ?? poll);
     longest = Math.max(longest, poll.at - frozenSince.at, poll.at - (pendingSince ?? poll).at);
     previous = poll;
   }
@@ -104,8 +111,12 @@ export function stallTime(polls: readonly Poll[]): number | null {
 }
 
 /**
- * Waits until no finite animation on the page is running or pending (the notice rises over 280 ms; METRO-125), and
- * no loaded stylesheet is still held back from applying (planning#268: applying it later restyles the page).
+ * Waits until three things hold. No finite animation on the page is running or pending (the notice rises over
+ * 280 ms; METRO-125). None is finished but still listed (planning#277): it is dropped only in the next rendering
+ * update, and until then WebKit's computed style keeps its last frame's value, part-way. No loaded stylesheet is
+ * held back from applying (planning#268: applying it later restyles the page). Each blocker is named with its
+ * element (planning#247). Each poll also counts the pending animations and the finished ones still listed: either
+ * present at every poll for 1 s means no rendering update came, which is a stall (`stallTime`).
  * Axe reads the colours the page shows at that instant: mid-fade a notice's text is a pale blend and fails
  * contrast, which under load happened in about one run in five. A paused animation is not waited for (it would
  * never finish) and an infinite one (the loading shimmer) is not a state the page settles into. The condition is
@@ -116,7 +127,7 @@ export function stallTime(polls: readonly Poll[]): number | null {
  * Stall (planning#235): an animation's time moves only in a rendering update, and hosted WebKit can make none for
  * seconds while timers still run, so a 280 ms fade stays running and a new transition stays pending. If the 5 s wait
  * times out and polls spanning at least 1 s saw no rendering update (`stallTime`: a timeline that stood still, or some
- * animation pending at every poll, planning#247), the wait runs once more, bounded at 5 s, until a rendering update has
+ * animation pending, or finished but still listed, at every poll, planning#247 and planning#277), the wait runs once more, bounded at 5 s, until a rendering update has
  * arrived and the condition holds. A timeline that becomes inactive meanwhile fails it at once. This follows the test
  * runner's stall, not the app: a page that renders and still runs an animation fails at 5 s as before. The exception
  * is a page that restarts a transition every frame: it also has an animation pending at every poll, so it gets the
@@ -173,11 +184,21 @@ async function settlePolls(page: Page, mark: string, stalledAt: number | null): 
         .filter(({ sheet }) => sheet !== null && !applied.has(sheet))
         .map(({ href }) => `stylesheet held: ${href.split("/").at(-1) ?? href}`);
       const animations = document.getAnimations();
+      // planning#277: a finished animation with no effect left is still listed only until the rendering update that
+      // drops it. WebKit moves animation time between tasks, so a theme transition reads "finished" while the page,
+      // and `getComputedStyle`, still hold the colour of the last rendering update, mid-way.
+      const unrendered = animations.filter(
+        (animation) =>
+          animation.playState === "finished" &&
+          animation.effect?.getComputedTiming().progress === null,
+      );
       const blockedBy = animations
         .filter(
           (animation) =>
             animation.effect?.getComputedTiming().iterations !== Infinity &&
-            (animation.playState === "running" || animation.pending),
+            (animation.playState === "running" ||
+              animation.pending ||
+              unrendered.includes(animation)),
         )
         .map((animation) => {
           const what =
@@ -201,6 +222,7 @@ async function settlePolls(page: Page, mark: string, stalledAt: number | null): 
         pending: animations.filter(
           (animation) => animation.pending && animation.timeline === document.timeline,
         ).length,
+        unrendered: unrendered.length,
       };
       performance.mark(name, { startTime: now, detail });
       const settled =
@@ -231,8 +253,8 @@ async function within2s<T>(read: Promise<T>, silent: T, gone: T): Promise<T> {
 
 /**
  * Reads the polls of one settle wait and gives the stall time `stallTime` finds in them, else null. Every mark is
- * written by `settlePolls` with a numeric `pending`; one without it means the marks are not ours, so this throws (a
- * guessed count would hide a stall, or invent one).
+ * written by `settlePolls` with a numeric `pending` and `unrendered`; one without them means the marks are not ours,
+ * so this throws (a guessed count would hide a stall, or invent one).
  */
 async function stalledTimeline(page: Page, mark: string): Promise<number | null> {
   const read = page.evaluate(
@@ -246,15 +268,24 @@ async function stalledTimeline(page: Page, mark: string): Promise<number | null>
           typeof Reflect.get(detail, key) === "number"
             ? Number(Reflect.get(detail, key))
             : null;
-        return { at: entry.startTime, timeline: field("timeline"), pending: field("pending") };
+        return {
+          at: entry.startTime,
+          timeline: field("timeline"),
+          pending: field("pending"),
+          unrendered: field("unrendered"),
+        };
       }),
     mark,
   );
-  const polls = (await within2s(read, [], [])).map(({ at, timeline, pending }): Poll => {
-    if (pending === null)
-      throw new Error(`animationsSettled: a settle mark of ${mark} has no numeric pending count`);
-    return { at, timeline, pending };
-  });
+  const polls = (await within2s(read, [], [])).map(
+    ({ at, timeline, pending, unrendered }): Poll => {
+      if (pending === null || unrendered === null)
+        throw new Error(
+          `animationsSettled: a settle mark of ${mark} has no numeric pending or unrendered count`,
+        );
+      return { at, timeline, pending, unrendered };
+    },
+  );
   return stallTime(polls);
 }
 
@@ -284,7 +315,14 @@ async function unsettledReport(page: Page, mark: string, stallDetected: boolean)
       }
       const unsettled = document
         .getAnimations()
-        .filter((animation) => animation.playState === "running" || animation.pending)
+        .filter(
+          (animation) =>
+            animation.playState === "running" ||
+            animation.pending ||
+            // planning#277: finished but still listed, so no rendering update has dropped it yet.
+            (animation.playState === "finished" &&
+              animation.effect?.getComputedTiming().progress === null),
+        )
         .map((animation) => {
           const effect = animation.effect instanceof KeyframeEffect ? animation.effect : null;
           const target = effect?.target;

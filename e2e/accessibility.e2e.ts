@@ -78,11 +78,13 @@ const stallTimeline = async (page: Page) => {
 const settlePolls = (
   pending: (index: number) => number,
   timeline: (index: number) => number | null = (index) => index * 50,
+  unrendered: (index: number) => number = () => 0,
 ) =>
   Array.from({ length: 97 }, (_, index) => ({
     at: 1000 + index * 52,
     timeline: timeline(index),
     pending: pending(index),
+    unrendered: unrendered(index),
   }));
 const fadeState = (page: Page): Promise<string> =>
   page.evaluate(() => document.getAnimations()[0]?.playState ?? "none");
@@ -114,6 +116,47 @@ test.describe("animations settle before axe (METRO-125)", () => {
     expect(await fadeState(page)).toBe("paused");
     await animationsSettled(page);
     expect(await fadeState(page)).toBe("paused");
+  });
+
+  // planning#277: WebKit moves animation time between tasks with no rendering update, so a transition can read
+  // "finished" (no effect left, `progress` null) while `getComputedStyle` still gives the last frame's mid-way
+  // colour; the browser drops it from `getAnimations()` in the next rendering update, which applies the end value.
+  // No browser can be held in that state on demand, so the page lists a real finished animation until released.
+  test("planning#277 a finished animation the page still lists is waited for until a rendering update drops it", async ({
+    page,
+  }) => {
+    await page.setContent(FADING);
+    await page.evaluate(() => {
+      const stale = document.getElementById("p")?.animate({ opacity: [0.05, 1] }, { id: "stale" });
+      stale?.finish();
+      const listed = document.getAnimations.bind(document);
+      Reflect.set(window, "staleListed", true);
+      document.getAnimations = () =>
+        Reflect.get(window, "staleListed") === true && stale ? [stale] : listed();
+    });
+    expect(
+      await page.evaluate(() => {
+        const [animation] = document.getAnimations();
+        return [animation?.playState, animation?.effect?.getComputedTiming().progress];
+      }),
+    ).toEqual(["finished", null]);
+    const settling = animationsSettled(page);
+    // The wait names the finished animation as what holds it, so it has not settled.
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          performance
+            .getEntriesByType("mark")
+            .some(
+              (entry) =>
+                entry instanceof PerformanceMark &&
+                JSON.stringify(entry.detail).includes("Animation#stale"),
+            ),
+        ),
+      )
+      .toBe(true);
+    await page.evaluate(() => Reflect.set(window, "staleListed", false));
+    await settling;
   });
 
   test("METRO-183 a wait that times out names the unsettled animation and how often it polled", async ({
@@ -303,6 +346,29 @@ test.describe("animations settle before axe (METRO-125)", () => {
   test.describe("stall check (planning#247)", () => {
     test("planning#247 an animation pending at every poll is a stall though the timeline moves", () => {
       expect(stallTime(settlePolls(() => 4))).toBe(96 * 50);
+    });
+
+    test("planning#277 a finished animation still listed at every poll is a stall though the timeline moves", () => {
+      // A frame stall that began after the transition's end time: nothing pending, one finished and never dropped.
+      expect(
+        stallTime(
+          settlePolls(
+            () => 0,
+            undefined,
+            () => 1,
+          ),
+        ),
+      ).toBe(96 * 50);
+      // Dropped within a poll, as on a page that renders: no stall.
+      expect(
+        stallTime(
+          settlePolls(
+            () => 0,
+            undefined,
+            (index) => (index % 2 === 0 ? 1 : 0),
+          ),
+        ),
+      ).toBeNull();
     });
 
     test("planning#247 a timeline that stands still for 1 s is a stall (planning#235)", () => {
