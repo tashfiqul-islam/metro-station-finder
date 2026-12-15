@@ -24,12 +24,12 @@ interface Chunk {
   readonly imports: readonly string[];
   readonly viteMetadata?: { readonly importedCss: ReadonlySet<string> };
 }
-type Output = Chunk | { readonly type: "asset" };
+export type Output = Chunk | { readonly type: "asset" };
 
 const isChunk = (output: Output | undefined): output is Chunk => output?.type === "chunk";
 
 /** A chunk and every chunk it statically imports, by file name. */
-function closure(bundle: Readonly<Record<string, Output>>, start: string): Set<string> {
+export function closure(bundle: Readonly<Record<string, Output>>, start: string): Set<string> {
   const files = new Set<string>([start]);
   const pending = [start];
   for (let file = pending.pop(); file !== undefined; file = pending.pop()) {
