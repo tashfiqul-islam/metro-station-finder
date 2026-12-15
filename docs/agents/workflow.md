@@ -11,9 +11,9 @@ Read when: preparing or implementing a ticket, opening or reviewing a PR, commit
 
 ### Execution
 
-- Backlog captures scope. Ready records readiness. Explicit authorization starts work. In Progress is implementation. In Review carries the PR and evidence. Done needs fresh acceptance evidence, resolved review, green CI and an authorized, verified merge; the merge target is `main` unless the integration rule below applies. Cancelled gives a reason and a replacement.
+- Backlog captures scope. Ready records readiness. Explicit authorization starts work. In Progress is implementation. In Review carries the PR and evidence. Done needs fresh acceptance evidence, resolved review, green CI and an authorized, verified merge; the merge target is `main`. Cancelled gives a reason and a replacement.
 - One fresh-session outcome per ticket and PR, in an isolated worktree. Keep explicit exclusions; no unrelated cleanup. Record base, head, commands, results, unrun checks, dispositions and gaps.
-- Owner rule: ticket PRs target `feature/metro-rebuild`. Merge only under explicit ticket authorization. For authorized rebuild tickets, Done follows a verified merge there. Flag a premature automatic Done. The default base stays until v1.0.0 is ready. It changes only at [runbook](../runbooks/cutover-runbook.md) step 6.4, with CONTRIBUTING.md and tracker.md. Done is not released: a release needs a tag, its SHA and deployment smoke evidence.
+- Owner rule: ticket PRs target `main`. Merge only under explicit ticket authorization. Done follows a verified merge there. Flag a premature automatic Done. `main` is the default and the only integration branch since the early switch of 2026-12-15 ([ADR-0008](../adr/0008-default-branch-switch.md), planning#282). Done is not released: a release needs a tag, its SHA and deployment smoke evidence.
 - Never merge the base into an open PR speculatively. Update only when GitHub reports it behind and you are about to merge, ideally with "Update branch".
 - The PR body is the record. Write a `docs/evidence/` file only for investigations, measurements or decisions that later docs cite.
 

@@ -21,21 +21,21 @@ const HEAD = "b".repeat(40);
 const GREEN = "c".repeat(40);
 const ZERO = "0".repeat(40);
 const pr = { EVENT_NAME: "pull_request", BASE_SHA: BASE, HEAD_SHA: HEAD };
-/** planning#260: a push to the integration branch; `after` is HEAD_SHA, BASE_SHA is not used. */
-const push = { EVENT_NAME: "push", REF: "refs/heads/feature/metro-rebuild", HEAD_SHA: HEAD };
+/** planning#260, planning#282: a push to the integration branch `main`; `after` is HEAD_SHA, BASE_SHA is not used. */
+const push = { EVENT_NAME: "push", REF: "refs/heads/main", HEAD_SHA: HEAD };
 /** The environments that are not a readable filtered range: other events or refs, no event, bad or missing ids. */
 const unsafe: Record<string, string | undefined>[] = [
   { ...pr, EVENT_NAME: "push" },
-  { ...push, REF: "refs/heads/main" },
-  { ...push, REF: "refs/heads/feature/metro-rebuild-2" },
-  { ...push, REF: "refs/tags/feature/metro-rebuild" },
-  { ...push, REF: "feature/metro-rebuild" },
+  { ...push, REF: "refs/heads/feature/metro-rebuild" },
+  { ...push, REF: "refs/heads/main-2" },
+  { ...push, REF: "refs/tags/main" },
+  { ...push, REF: "main" },
   { ...push, REF: "" },
   { ...push, HEAD_SHA: ZERO },
   { ...push, HEAD_SHA: "" },
   { ...pr, BASE_SHA: ZERO },
   { ...pr, HEAD_SHA: ZERO },
-  { ...pr, EVENT_NAME: "workflow_dispatch", REF: "refs/heads/feature/metro-rebuild" },
+  { ...pr, EVENT_NAME: "workflow_dispatch", REF: "refs/heads/main" },
   { ...pr, EVENT_NAME: "workflow_dispatch" },
   { ...pr, EVENT_NAME: "merge_group" },
   { ...pr, EVENT_NAME: "" },
@@ -228,7 +228,7 @@ test("planning#260 ghGreenPushRuns asks for recent successful push runs of quali
     expect(ghGreenPushRuns({ REPOSITORY: "o/r" })).toEndWith(
       [
         "api --method GET repos/o/r/actions/workflows/quality.yml/runs",
-        "-f branch=feature/metro-rebuild -f event=push -f status=success -f per_page=20",
+        "-f branch=main -f event=push -f status=success -f per_page=20",
       ].join(" "),
     );
     // An answer that is not JSON is a failed lookup, never a SHA.
@@ -243,7 +243,7 @@ const runOf = (head_sha: string, extra: Record<string, unknown> = {}) => ({
   head_sha,
   conclusion: "success",
   event: "push",
-  head_branch: "feature/metro-rebuild",
+  head_branch: "main",
   status: "completed",
   ...extra,
 });
@@ -260,7 +260,7 @@ test("planning#271 the anchor is the newest listed run that is a successful push
     runOf("2".repeat(40), { conclusion: null, status: "in_progress" }),
     runOf("3".repeat(40), { event: "workflow_dispatch" }),
     runOf("4".repeat(40), { event: "pull_request" }),
-    runOf("5".repeat(40), { head_branch: "main" }),
+    runOf("5".repeat(40), { head_branch: "feature/metro-rebuild" }),
     runOf(GREEN),
     runOf("6".repeat(40)),
   ];
@@ -318,7 +318,7 @@ test("planning#271 each push fallback logs its fixed reason, never the error's m
     expect(logs.join("\n"), reason).not.toContain(secret);
   }
   // A filtered range that succeeds, a pull request and an unfiltered event log nothing.
-  for (const env of [push, pr, { ...push, REF: "refs/heads/main" }]) {
+  for (const env of [push, pr, { ...push, REF: "refs/heads/feature/metro-rebuild" }]) {
     const logs: string[] = [];
     const docs = deps(["README.md"], { log: (message) => logs.push(message) });
     docsOnlyFor(env, docs);
@@ -359,9 +359,9 @@ test("METRO-62 main appends docs_only and web to GITHUB_OUTPUT", () => {
   expect(run(["README.md"])).toBe("docs_only=true\nweb=false\n");
   expect(run(["README.md", "package.json"])).toBe("docs_only=false\nweb=true\n");
   expect(run(["scripts/ci/ci-results.ts"])).toBe("docs_only=false\nweb=false\n");
-  // planning#260: an integration-branch push is filtered; a push to main is not.
+  // planning#260, planning#282: a push to the integration branch main is filtered; any other push is not.
   expect(run(["README.md"], push)).toBe("docs_only=true\nweb=false\n");
-  expect(run(["README.md"], { ...push, REF: "refs/heads/main" })).toBe(
+  expect(run(["README.md"], { ...push, REF: "refs/heads/feature/metro-rebuild" })).toBe(
     "docs_only=false\nweb=true\n",
   );
 });

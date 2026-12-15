@@ -3,7 +3,9 @@ name: Windows
 # so pull request time is unchanged. Advisory: outside the `Quality gates` aggregate and not a required check.
 on:
   push:
-    branches: [feature/metro-rebuild]
+    # planning#282: main is the integration branch from the early default-branch switch. Keep feature/metro-rebuild
+    # until cutover runbook step 6.3 retires the branch, as in quality.yml.
+    branches: [feature/metro-rebuild, main]
 permissions: {}
 env:
   # METRO-45: install tools only from mise.lock URLs and checksums.

@@ -11,7 +11,7 @@ on:
   push:
     # Keep feature/metro-rebuild until cutover runbook step 6.3 retires the branch, as in quality.yml.
     branches: [feature/metro-rebuild, main]
-  # Inert until the default-branch switch: GitHub only runs schedules from the default branch.
+  # GitHub only runs schedules from the default branch, `main` since the planning#282 switch.
   schedule:
     - cron: "29 4 * * 2"
 permissions: {}

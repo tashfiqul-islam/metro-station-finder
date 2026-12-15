@@ -66,9 +66,9 @@ Bun types `expect(promise).rejects` as `void`, which the type-aware lint reports
 
 No station/fare functionality, provider integration, product API contract, data store, Docker/native project templates, deployment or release automation is implemented. CI quality gates exist; see [quality gates](agents/quality-gates.md). Existing preparation checks remain separate; see [reviewed skills](agents/skills.md).
 
-## Release-time branch transition
+## Default branch
 
-The plan, readiness checklist, order and rollback for moving the default branch from `master` to `main` at v1.0.0 are in [ADR-0008](adr/0008-default-branch-switch.md); the ordered commands are in the [cutover runbook](runbooks/cutover-runbook.md); `bun run cutover:preflight` is the read-only precondition report. Until the owner says go, the default stays `master` and ticket pull requests target `feature/metro-rebuild`. The base-branch documents change together at runbook step 6.4 (`bun run branches:check` fails if only some do). Earlier controller observations of 2026-11-03 are history in the [METRO-11 evidence](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-11.md).
+`main` is the default and the only integration branch: ticket pull requests target it. The owner switched the default from `master` to `main` on 2026-12-15, before the v1.0.0 release and without a production deployment (the 2026-12-15 amendment of [ADR-0008](adr/0008-default-branch-switch.md), planning#282); production and the release follow later (planning#69). The legacy app is archived on `legacy-master` (`af903d7`). The base-branch documents change together (`bun run branches:check` fails if only some do). Earlier controller observations of 2026-11-03 are history in the [METRO-11 evidence](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-11.md).
 
 ## Configuration ownership
 
