@@ -27,28 +27,31 @@ import {
  * every scan is linear and size-bounded so a huge text cannot stall the job. Failure reasons are fixed text.
  * Any lookup error fails closed.
  *
- * Review tier (planning#226) comes from the changed paths only, never from a label or the body: Tier A (docs
- * only, but not CLAUDE.md or AGENTS.md) needs no record; Tier B (tests, or `bun.lock` with `package.json` files
- * whose dependency versions alone change) accepts a short record with a `Verdict: approve` line; anything else is
- * Tier C and its record needs a `Dispositions` section with real content. Both keep the placeholder rejection and
- * the head binding.
+ * Review tier (planning#226, ADR-0038) comes from the changed paths only, never from a label or the body: Tier A
+ * (docs and tests only, but not CLAUDE.md or AGENTS.md) passes with no record, whatever the body says; Tier B
+ * (`bun.lock` with `package.json` files whose dependency versions alone change, plus any Tier A paths) accepts a
+ * short record with a `Verdict: approve` line; anything else is Tier C and its record needs a `Dispositions`
+ * section with real content. Both keep the placeholder rejection and the head binding. A Tier B or C body whose
+ * Reviewer section is `pending` (or a `Reviewer pending` heading) is pending, not failed: the merge stays blocked.
  */
 
 export interface ReviewerDecision {
   readonly ok: boolean;
-  /** True only when no record exists yet (a `Reviewer pending` section): not passed, not failed (planning#211). */
+  /** True only when no record exists yet (a `pending` Reviewer section): not passed, not failed (planning#211). */
   readonly pending?: true;
   readonly reason: string;
 }
 
 const MARKER = /^none \(docs only\)/iu;
+/** A Reviewer section that says no record exists yet (planning#286): the template's default value. */
+const PENDING_VALUE = /^pending\b/iu;
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]|$)/u;
 const REVIEWER_HEADING = /^ {0,3}#{1,6}[ \t]*reviewer[ \t]*#*[ \t]*$/iu;
 const PENDING_HEADING = /^ {0,3}#{1,6}[ \t]*reviewer[ \t]+pending[ \t]*#*[ \t]*$/iu;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/u;
 const DOCS_PATH = /^(?:docs\/(?:[^/\\]+\/)*[^/\\]+\.md|[^/\\]+\.md)$/u;
 const MIN_VALUE_LENGTH = 10;
-/** Tier B test paths: e2e, the web test support, and test files of the apps and packages. */
+/** Tier A test paths: e2e specs and fixtures, the web test support, and test files of the apps and packages. */
 const TEST_PATH = /^(?:e2e\/|apps\/web\/test-support\/|(?:apps|packages)\/.+\.test\.tsx?$)/u;
 const MANIFEST = /^(?:(?:apps|packages)\/[\w.-]+\/)?package\.json$/u;
 /** Agent instructions are gate policy: any change to them is Tier C. */
@@ -127,6 +130,11 @@ export function readReviewerValue(body: string): string {
   return readSection(body, REVIEWER_HEADING);
 }
 
+/** True when a Reviewer value (from `readReviewerValue`) says the record is still pending, not a record. */
+export function isPendingValue(value: string): boolean {
+  return PENDING_VALUE.test(value);
+}
+
 /** The visible text under the first non-empty heading that matches `heading`, or "" when absent. */
 export function readSection(body: string, heading: RegExp): string {
   const lines = stripComments(body).split(/\r?\n/u);
@@ -173,6 +181,12 @@ export function isDocsOnly(paths: readonly string[]): boolean {
 
 export type ReviewTier = "A" | "B" | "C";
 
+/** No `..` segment or backslash, so a path cannot step out of the folder its pattern names. */
+const plain = (path: string): boolean => !path.includes("..") && !path.includes("\\");
+/** A Tier A path: markdown documentation or a test (planning#286). */
+const docsOrTests = (path: string): boolean =>
+  plain(path) && (DOCS_PATH.test(path) || TEST_PATH.test(path));
+
 /**
  * The review tier from the changed paths alone. `isVersionBump` says whether a changed `package.json` differs
  * only in dependency version strings (see `versionBumpOnly`). A single Tier C path makes the whole change Tier C.
@@ -182,18 +196,14 @@ export function reviewTier(
   paths: readonly string[],
   isVersionBump: (path: string) => boolean,
 ): ReviewTier {
-  if (paths.some((path) => AGENT_RULES.test(path))) return "C";
-  if (isDocsOnly(paths)) return "A";
+  if (paths.length === 0 || paths.some((path) => AGENT_RULES.test(path))) return "C";
+  if (paths.every(docsOrTests)) return "A";
   const lowRisk = (path: string): boolean =>
-    !path.includes("..") &&
-    !path.includes("\\") &&
-    (DOCS_PATH.test(path) ||
-      TEST_PATH.test(path) ||
-      path === "bun.lock" ||
-      (MANIFEST.test(path) && isVersionBump(path)));
+    docsOrTests(path) ||
+    (plain(path) && (path === "bun.lock" || (MANIFEST.test(path) && isVersionBump(path))));
   const lockfile = paths.includes("bun.lock");
   const manifest = paths.some((path) => MANIFEST.test(path));
-  return paths.length > 0 && paths.every(lowRisk) && lockfile === manifest ? "B" : "C";
+  return paths.every(lowRisk) && lockfile === manifest ? "B" : "C";
 }
 
 function asObject(value: unknown): Record<string, unknown> | undefined {
@@ -431,8 +441,6 @@ export function dispositionsFailure(text: string): string {
 
 /** The record shape a tier needs, beyond the `Reviewed-head` line; "" when it is met. */
 function shapeFailure(text: string, tier: ReviewTier): string {
-  // Tier A needs no record; one given anyway is still checked for its head binding above.
-  if (tier === "A") return "";
   if (tier === "C") {
     const failure = dispositionsFailure(text);
     return failure === ""
@@ -492,18 +500,22 @@ export async function evaluateReviewer(
   changedPaths: readonly string[],
   context: ReviewContext,
 ): Promise<ReviewerDecision> {
+  // Paths only: nothing in the body (or a label, which is never read) can lower the tier.
+  const tier = reviewTier(changedPaths, context.dependencyOnly);
+  if (tier === "A")
+    return { ok: true, reason: "Docs or tests only (Tier A); no independent reviewer required." };
   const headings = reviewerHeadings(body ?? "");
   if (headings.total > 1)
     return fail(
       'The pull request body has more than one Reviewer section (a "Reviewer" or "Reviewer pending" heading). Keep exactly one; `bun run review:post` refuses a body with two.',
     );
   const value = readReviewerValue(body ?? "");
-  if (value === "" && headings.pending)
+  if ((value === "" && headings.pending) || isPendingValue(value))
     return {
       ok: false,
       pending: true,
       reason:
-        'The "Reviewer pending" section is still in the pull request body: no independent review record exists yet. Post the record with `bun run review:post` (docs/agents/workflow.md); the check needs action and the merge stays blocked until then.',
+        "The Reviewer section is still pending: no independent review record exists yet. Post the record with `bun run review:post` (docs/agents/workflow.md); the merge stays blocked until then.",
     };
   if (value === "")
     return {
@@ -511,16 +523,10 @@ export async function evaluateReviewer(
       reason:
         'The "Reviewer" section of the pull request body is missing or empty. Record the reviewer agent definition and a link to the comment or review on this pull request that holds the disposition (docs/agents/workflow.md).',
     };
-  // Paths only: nothing in the body (or a label, which is never read) can lower the tier.
-  const tier = reviewTier(changedPaths, context.dependencyOnly);
   if (MARKER.test(value))
-    return tier === "A"
-      ? { ok: true, reason: "Documentation-only change; no independent reviewer required." }
-      : {
-          ok: false,
-          reason:
-            'The "none (docs only)" marker is allowed only when every changed file is markdown under docs/ or at the repository root.',
-        };
+    return fail(
+      'The "none (docs only)" marker is allowed only when every changed file is documentation or a test.',
+    );
   if (PLACEHOLDER.test(value) || !hasIdentityText(value))
     return {
       ok: false,

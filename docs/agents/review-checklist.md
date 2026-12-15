@@ -20,7 +20,7 @@ Read when: reviewing a committed diff as the independent reviewer, or disposing 
 
 ## Enforced by
 
-- `scripts/ci/reviewer-record.ts`: fails a PR with a placeholder, stale or unlinked `Reviewer` record and keeps the status pending (merge blocked) while a `Reviewer pending` section remains. Fix the body, not the check.
+- `scripts/ci/reviewer-record.ts`: fails a PR with a placeholder, stale or unlinked `Reviewer` record and keeps the status pending (merge blocked) while the Reviewer section is `pending`; Tier A (docs or tests only) passes. Fix the body, not the check.
 - `scripts/ci/independent-review.test.ts`: fails if the reviewer definition gains write tools.
 
 ## Read more

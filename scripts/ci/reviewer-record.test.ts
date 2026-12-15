@@ -40,6 +40,8 @@ const pendingBody = (): string =>
 const crlf = (text: string): string => text.replaceAll("\n", "\r\n");
 /** A product path: Tier C, so a record needs the full shape (planning#226). */
 const code = ["apps/api/src/app.ts"];
+/** A Renovate-style bump: Tier B when the manifest counts as a version-only change (planning#286). */
+const tierB = ["apps/web/package.json", "bun.lock"];
 /** The full (Tier C) record: a report with a Dispositions heading. */
 const DISPOSITIONS = "Report.\n\n## Dispositions\n\n- Minor: fixed in abc1234.\n\n";
 
@@ -188,18 +190,38 @@ test("METRO-36 a missing, hidden, empty or placeholder Reviewer value fails", as
   }
 });
 
-test("METRO-36 the docs-only marker passes only when every changed path is documentation, with no lookup", async () => {
-  const docs = await decide(body("None (Docs Only): wording fix"), ["docs/agents/workflow.md"]);
-  expect(docs.result.ok).toBe(true);
-  expect(docs.requested).toEqual([]);
-  expect(await ok(crlf(body("none (docs only)")), ["docs/a.md", "README.md"])).toBe(true);
-  const mixed = await decide(body("none (docs only)"), ["docs/a.md", "scripts/x.ts"]);
-  expect(mixed.result.ok).toBe(false);
-  expect(mixed.result.reason).toContain("docs");
-  expect(await ok(body("none (docs only)"), [])).toBe(false);
-  // A docs-only change may still record a real reviewer, but never an empty one.
-  expect(await ok(body(valid), ["docs/a.md"])).toBe(true);
-  expect(await ok(body(""), ["docs/a.md"])).toBe(false);
+test("planning#286 a docs or tests only change (Tier A) passes whatever the body says, with no lookup", async () => {
+  for (const paths of [
+    ["docs/agents/workflow.md"],
+    ["docs/a.md", "README.md"],
+    ["e2e/fare.e2e.ts", "e2e/fixtures.ts"],
+    ["packages/core/src/geo/distance.test.ts", "apps/web/test-support/lazy.ts", "docs/a.md"],
+  ])
+    for (const text of [
+      body("None (Docs Only): wording fix"),
+      body("pending"),
+      body(""),
+      body("TBD"),
+      pendingBody(),
+      `${body(valid)}\n## Reviewer pending\n\nold\n`,
+      "",
+      null,
+    ]) {
+      const { result, requested } = await decide(text, paths);
+      expect(result.ok, `${paths.join(",")} ${String(text)}`).toBe(true);
+      expect(result.reason).toContain("Tier A");
+      expect(requested).toEqual([]);
+    }
+  // The marker is refused on any other change, and an empty change is never Tier A.
+  for (const paths of [
+    ["docs/a.md", "scripts/x.ts"],
+    ["e2e/a.e2e.ts", "apps/api/src/app.ts"],
+    [],
+  ]) {
+    const { result } = await decide(body("none (docs only)"), paths);
+    expect(result.ok, paths.join(",")).toBe(false);
+    expect(result.reason).toContain("docs only");
+  }
 });
 
 test("METRO-36 only markdown under docs/ and at the root counts as documentation", () => {
@@ -217,18 +239,28 @@ test("METRO-36 only markdown under docs/ and at the root counts as documentation
   expect(isDocsOnly([])).toBe(false);
 });
 
-test("planning#211 a body with only a Reviewer pending section is pending, with no lookup, docs-only too", async () => {
-  for (const text of [
-    pendingBody(),
-    "### reviewer pending ###\nwait\n",
-    "#  Reviewer   Pending\n",
-  ]) {
-    const { result, requested } = await decide(text, ["docs/a.md"]);
-    expect(result.ok).toBe(false);
-    expect(result.pending).toBe(true);
-    expect(result.reason).toContain("pending");
-    expect(requested).toEqual([]);
-  }
+test("planning#211 planning#286 a Reviewer pending section or a pending Reviewer value is pending, with no lookup", async () => {
+  for (const paths of [code, tierB])
+    for (const text of [
+      pendingBody(),
+      "### reviewer pending ###\nwait\n",
+      "#  Reviewer   Pending\n",
+      body("pending"),
+      body("Pending"),
+      body("PENDING: the coordinator posts the record."),
+      crlf(body("pending <!-- the coordinator posts the record -->")),
+    ]) {
+      const { result, requested } = await decide(text, paths, {
+        dependencyOnly: ["apps/web/package.json"],
+      });
+      expect(result.ok, text).toBe(false);
+      expect(result.pending, text).toBe(true);
+      expect(result.reason).toContain("pending");
+      expect(requested).toEqual([]);
+    }
+  // A value that only mentions pending later is a placeholder, which fails.
+  for (const text of [body(`${identity} pending ${link}`), body("pendingx")])
+    expect((await decide(text)).result.pending, text).toBeUndefined();
   // A hidden, quoted or misspelt heading is not a pending section.
   for (const text of [
     "<!--\n## Reviewer pending\n-->\n",
@@ -751,6 +783,7 @@ const manifest = (extra: Record<string, unknown>): string =>
 
 test("planning#226 the tier comes from the changed paths alone", () => {
   expect(reviewTier(["docs/a.md", "README.md"], noBump)).toBe("A");
+  // planning#286: tests and test fixtures are Tier A, alone or with docs.
   for (const path of [
     "e2e/fare.e2e.ts",
     "e2e/fixtures.ts",
@@ -758,8 +791,8 @@ test("planning#226 the tier comes from the changed paths alone", () => {
     "apps/web/src/features/fare/fare.test.tsx",
     "packages/core/src/geo/distance.test.ts",
   ])
-    expect(reviewTier([path], noBump), path).toBe("B");
-  expect(reviewTier(["e2e/fare.e2e.ts", "docs/a.md"], noBump)).toBe("B");
+    expect(reviewTier([path], noBump), path).toBe("A");
+  expect(reviewTier(["e2e/fare.e2e.ts", "docs/a.md"], noBump)).toBe("A");
   for (const path of [
     "CLAUDE.md",
     "AGENTS.md",
@@ -812,6 +845,11 @@ test("planning#226 a dependency bump is Tier B only as bun.lock with a qualifyin
   expect(reviewTier(["apps/web/package.json", "apps/api/package.json", "bun.lock"], webBump)).toBe(
     "C",
   );
+});
+
+test("planning#286 a dependency bump with tests or docs stays Tier B, never Tier A", () => {
+  expect(reviewTier(["apps/web/package.json", "bun.lock", "docs/a.md"], webBump)).toBe("B");
+  expect(reviewTier(["bun.lock", "e2e/a.e2e.ts"], webBump)).toBe("C");
 });
 
 test("planning#226 one Tier C path makes a mixed change Tier C", () => {
@@ -904,7 +942,10 @@ test("planning#226 git compares a manifest at the merge base and the head; a mis
   }
 }, 30000);
 
-const tierB = ["e2e/fare.e2e.ts"];
+const bumpRecord = (text: string): Fake => ({
+  ...rawRecord(text),
+  dependencyOnly: ["apps/web/package.json"],
+});
 
 test("planning#226 a Tier B record needs a Verdict: approve line, bound to the head", async () => {
   for (const text of [
@@ -920,7 +961,7 @@ test("planning#226 a Tier B record needs a Verdict: approve line, bound to the h
     `1. _Verdict: approve_\nReviewed-head: ${HEAD}`,
     `+ Verdict: approve\nReviewed-head: ${HEAD}`,
   ]) {
-    const { result } = await decide(body(valid), tierB, rawRecord(text));
+    const { result } = await decide(body(valid), tierB, bumpRecord(text));
     expect(result.ok, text).toBe(true);
     expect(result.reason).toContain("Tier B");
   }
@@ -937,7 +978,7 @@ test("planning#226 a Tier B record needs a Verdict: approve line, bound to the h
     ["Verdict: approve", "Reviewed-head"],
     [`Verdict: approve\nReviewed-head: ${hex("9")}`, "not a commit of this pull request"],
   ] as const) {
-    const { result } = await decide(body(valid), tierB, rawRecord(text));
+    const { result } = await decide(body(valid), tierB, bumpRecord(text));
     expect(result.ok, text).toBe(false);
     expect(result.reason, text).toContain(reason);
   }
@@ -946,7 +987,7 @@ test("planning#226 a Tier B record needs a Verdict: approve line, bound to the h
     await ok(
       body(`${identity} pending ${link}`),
       tierB,
-      rawRecord(`Verdict: approve\nReviewed-head: ${HEAD}`),
+      bumpRecord(`Verdict: approve\nReviewed-head: ${HEAD}`),
     ),
   ).toBe(false);
   expect(await ok(body("none (docs only)"), tierB)).toBe(false);
@@ -968,7 +1009,7 @@ test("planning#226 a verdict hidden by a quote, list marker or emphasis still co
     "   *Verdict: changes requested*",
   ]) {
     const text = `Verdict: approve\n${hidden}\nReviewed-head: ${HEAD}`;
-    const { result } = await decide(body(valid), tierB, rawRecord(text));
+    const { result } = await decide(body(valid), tierB, bumpRecord(text));
     expect(result.ok, hidden).toBe(false);
     expect(result.reason, hidden).toContain("not exactly");
   }
@@ -977,7 +1018,7 @@ test("planning#226 a verdict hidden by a quote, list marker or emphasis still co
     await ok(
       body(valid),
       tierB,
-      rawRecord(`Verdict: approve\nSee the Verdict: line.\nReviewed-head: ${HEAD}`),
+      bumpRecord(`Verdict: approve\nSee the Verdict: line.\nReviewed-head: ${HEAD}`),
     ),
   ).toBe(true);
 });
