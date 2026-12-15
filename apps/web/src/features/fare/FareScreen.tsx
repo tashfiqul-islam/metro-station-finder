@@ -20,6 +20,7 @@ import { StationPicker } from "./StationPicker";
 import { StationsOnTrip } from "./StationsOnTrip";
 import { Ticket } from "./Ticket";
 
+import "../../styles/tokens-parts.css";
 import "../../styles/fonts-mono.css";
 import "../../styles/components/typography.css";
 import "../../styles/components/button.css";

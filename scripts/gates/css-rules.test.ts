@@ -244,6 +244,41 @@ test("a component using a parts or map token must import that file itself", () =
   expect(checkTokenUse(slice)).toEqual([]);
 });
 
+test("planning#265 a parts token is covered when every TypeScript importer of the stylesheet imports tokens-parts.css", () => {
+  const uses = ".a { color: var(--color-warn); }";
+  const covered = tokenTree(uses, {
+    "apps/web/src/a.tsx":
+      'import "./styles/tokens-parts.css";\nimport "./styles/components/x.css";',
+    "apps/web/src/features/f/F.tsx":
+      'import { b } from "./b";\nimport "../../styles/tokens-parts.css";\nimport "../../styles/components/x.css";',
+  });
+  expect(checkTokenUse(covered)).toEqual([]);
+  // One importer without the token file leaves the stylesheet uncovered where that module loads it.
+  const partly = tokenTree(uses, {
+    "apps/web/src/a.tsx":
+      'import "./styles/tokens-parts.css";\nimport "./styles/components/x.css";',
+    "apps/web/src/b.tsx": 'import "./styles/components/x.css";',
+  });
+  expect(checkTokenUse(partly).map((finding) => finding.rule)).toEqual(["token-import"]);
+  // A module that imports the token file but not the stylesheet covers nothing, and a test import does not count.
+  const unrelated = tokenTree(uses, {
+    "apps/web/src/a.tsx": 'import "./styles/tokens-parts.css";',
+    "apps/web/src/x.test.tsx":
+      'import "./styles/tokens-parts.css";\nimport "./styles/components/x.css";',
+  });
+  expect(checkTokenUse(unrelated).map((finding) => finding.rule)).toEqual(["token-import"]);
+  // A path that only ends like the stylesheet is another file.
+  const lookalike = tokenTree(uses, {
+    "apps/web/src/a.tsx": 'import "./styles/tokens-parts.css";\nimport "./other/components/x.css";',
+  });
+  expect(checkTokenUse(lookalike).map((finding) => finding.rule)).toEqual(["token-import"]);
+  // Map tokens still need the stylesheet's own @import.
+  const map = tokenTree(".a { fill: var(--color-map-pin); }", {
+    "apps/web/src/a.tsx": 'import "./styles/tokens-map.css";\nimport "./styles/components/x.css";',
+  });
+  expect(checkTokenUse(map).map((finding) => finding.rule)).toEqual(["token-import"]);
+});
+
 test("an entry stylesheet may not use a lazily loaded token, and token files and tokens used by tokens.css are exempt", () => {
   const entry = checkTokenUse(
     tokenTree("", {

@@ -1,7 +1,5 @@
 /* header-extras.css: Search / command-palette trigger, shortcut hint chip and divider (the controls cluster is in shell.css, the offline chip in offline-chip.css). Import with the component that renders them. Colours only via var(--…). Breakpoints 768px and 1180px. */
 
-@import "../tokens-parts.css";
-
 .search-trigger {
   display: none;
 }

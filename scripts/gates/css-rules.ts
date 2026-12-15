@@ -14,6 +14,8 @@
  * - No stylesheet `@import`s `fonts-mono.css`; TypeScript imports it (planning#236).
  */
 
+import { posix } from "node:path";
+
 export interface Finding {
   readonly file: string;
   readonly line: number;
@@ -187,12 +189,23 @@ const importsFile = (css: string, name: string): boolean =>
     (match[1] ?? "").endsWith(`/${name}.css`),
   );
 
+/** The relative imports of a TypeScript module, as repository paths (`import "./a.css"`, `import { b } from "../b"`). */
+const relativeImports = (file: string, text: string): string[] =>
+  [...text.matchAll(/^\s*import\s+(?:[^"';]*?\sfrom\s+)?["'](\.{1,2}\/[^"']+)["']/gmu)].map(
+    (match) => posix.normalize(posix.join(posix.dirname(file), match[1] ?? "")),
+  );
+
 /**
  * Every `var(--x)` in a stylesheet (and in non-test TypeScript) has a declaration somewhere under `apps/web/src`
  * or is a run-time property. A component stylesheet that uses a token declared in `tokens-parts.css` or
- * `tokens-map.css` imports that file itself, so it never depends on which other stylesheet loaded first; the
- * entry stylesheets use neither file, since they load on every visit. Found in review: dropping five tokens as
- * "unused" broke the ticket mask, because the use sat in another file.
+ * `tokens-map.css` is covered by that file wherever it loads, so it never depends on which other stylesheet loaded
+ * first; the entry stylesheets use neither file, since they load on every visit. Found in review: dropping five
+ * tokens as "unused" broke the ticket mask, because the use sat in another file.
+ *
+ * A stylesheet covers itself with its own `@import`. For `tokens-parts.css` there is a second way (planning#265,
+ * ADR-0021 amendment): every non-test TypeScript module that imports the stylesheet also imports `tokens-parts.css`,
+ * so the token file is one module the bundler places once instead of a copy inside each chunk's stylesheet. A
+ * stylesheet no TypeScript module imports is not covered that way.
  */
 export function checkTokenUse(files: Readonly<Record<string, string>>): Finding[] {
   const sources = Object.entries(files).filter(
@@ -209,6 +222,19 @@ export function checkTokenUse(files: Readonly<Record<string, string>>): Finding[
       if (MAP_FILE.test(file)) map.add(name);
     }
   }
+  const imports = new Map(
+    sources
+      .filter(([file]) => !file.endsWith(".css"))
+      .map(([file, text]) => [file, relativeImports(file, text)] as const),
+  );
+  /** Every TypeScript module that imports `css` also imports `tokens-parts.css`, and there is at least one. */
+  const partsFromTypeScript = (css: string): boolean => {
+    const importers = [...imports.values()].filter((list) => list.includes(css));
+    return (
+      importers.length > 0 &&
+      importers.every((list) => list.some((path) => PARTS_FILE.test(`/${path}`)))
+    );
+  };
   const found: Finding[] = [];
   for (const [file, text] of sources) {
     const own = new Set(file.endsWith(".css") ? declaredIn(text) : []);
@@ -222,7 +248,8 @@ export function checkTokenUse(files: Readonly<Record<string, string>>): Finding[
       ] as const) {
         if (!set.has(name)) continue;
         if (ENTRY_STYLESHEETS.test(file)) found.push({ ...where, rule: "entry-uses-lazy-token" });
-        else if (!importsFile(text, id)) found.push({ ...where, rule: "token-import" });
+        else if (!importsFile(text, id) && !(id === "tokens-parts" && partsFromTypeScript(file)))
+          found.push({ ...where, rule: "token-import" });
       }
     }
   }
