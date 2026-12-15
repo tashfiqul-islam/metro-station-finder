@@ -1,0 +1,58 @@
+/* header-extras.css: Search / command-palette trigger, shortcut hint chip and divider (the controls cluster is in shell.css, the offline chip in offline-chip.css). Import with the component that renders them. Colours only via var(--…). Breakpoints 768px and 1180px. */
+
+.search-trigger {
+  display: none;
+}
+@media (min-width: 1180px) {
+  .search-trigger {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: var(--target);
+    width: 296px;
+    padding: 0 8px 0 14px;
+    border-radius: var(--radius-pill);
+    color: var(--color-muted-fg);
+    font-size: var(--fs-13);
+    font-weight: var(--fw-medium);
+    text-align: left;
+    transition:
+      background-color var(--dur-fast),
+      color var(--dur-fast);
+  }
+  .search-trigger:hover {
+    background: var(--color-muted);
+    color: var(--color-fg);
+  }
+  .search-trigger__text {
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ctl-cluster .icon-btn--search {
+    display: none;
+  }
+}
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+  font-weight: var(--fw-semibold);
+  color: var(--color-fg);
+  background: var(--color-card);
+  box-shadow:
+    0 0 0 1px var(--color-hair),
+    var(--shadow-1);
+}
+.header-divider {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin: 0 2px;
+  background: var(--color-hair);
+}

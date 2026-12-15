@@ -1,0 +1,76 @@
+import { act } from "react";
+import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+
+import { COLD_GRAPH_MS, preloadLazy } from "../test-support/lazy";
+
+let mounted: HTMLElement | undefined;
+
+beforeAll(async () => {
+  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+  await preloadLazy(
+    () => import("./features/nearby/Nearby"),
+    () => import("./shell/map/MapLayer"),
+    () => import("./shell/SectionNav"),
+    () => import("./shell/OfflineChip"),
+    () => import("./shell/palette/PaletteTrigger"),
+  );
+}, COLD_GRAPH_MS);
+afterEach(() => {
+  mounted?.remove();
+  document.documentElement.removeAttribute("data-theme");
+  localStorage.clear();
+});
+afterAll(() => {
+  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+});
+
+test("planning#244 the prerender draws the home screen with no Suspense boundary and lists every other route", async () => {
+  vi.resetModules();
+  const { prerender } = await import("./prerender");
+  const { html, paths } = await prerender();
+  const page = document.createElement("div");
+  page.innerHTML = html;
+  expect(page.querySelector("main h1")?.textContent).toBe("Nearest Metro station");
+  expect(page.querySelector("p.consent")).not.toBeNull();
+  // The lazy shell parts mount after hydration, so none is in the markup, and nothing waits on a chunk.
+  expect(html).not.toContain("<!--$");
+  expect(page.querySelector("nav, .offline-chip, .search-trigger, .line-map")).toBeNull();
+  // Until hydration the theme button names System and draws all three icons; CSS shows the applied one.
+  const theme = page.querySelector(".theme-btn");
+  expect(theme?.getAttribute("aria-label")).toBe("Theme: System. Switch to Light");
+  expect(theme?.querySelectorAll("svg")).toHaveLength(3);
+  // The screen is busy until React has adopted it: its controls do not respond before then.
+  expect(page.querySelector(".screen")?.getAttribute("aria-busy")).toBe("true");
+  expect(paths).toEqual(["/fare", "/line", "/settings", "/station"]);
+});
+
+test("planning#244 main.tsx hydrates the prerendered markup without a mismatch: the painted nodes stay, a saved theme and the lazy parts follow", async () => {
+  vi.resetModules();
+  const { prerender } = await import("./prerender");
+  const { html } = await prerender();
+  // A rider with a saved Dark theme: the boot script has set it before paint, and the prerender cannot know it.
+  localStorage.setItem("msf:v1:theme", "dark");
+  document.documentElement.setAttribute("data-theme", "dark");
+  const root = document.createElement("div");
+  mounted = root;
+  root.id = "root";
+  root.innerHTML = html;
+  document.body.append(root);
+  const heading = root.querySelector("main h1");
+  const consent = root.querySelector("p.consent");
+  // The same module graph as the prerender: its table and first screen are in, as they are when main.tsx hydrates.
+  await act(async () => {
+    await import("./main");
+  });
+  // Hydration adopted the nodes it found; a render afresh would have replaced them. A mismatch would also have logged
+  // a recoverable error, which fails the test (console guard).
+  await vi.waitFor(() => {
+    expect(root.querySelector("nav.tabs")).not.toBeNull();
+    expect(root.querySelector(".screen")?.hasAttribute("aria-busy")).toBe(false);
+  });
+  expect(root.querySelector("main h1")).toBe(heading);
+  expect(root.querySelector("p.consent")).toBe(consent);
+  expect(root.querySelector(".theme-btn")?.getAttribute("aria-label")).toBe(
+    "Theme: Dark. Switch to System",
+  );
+});

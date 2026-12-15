@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "types": ["node", "react", "react-dom", "vite/client", "google.maps"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "skipLibCheck": true
+  },
+  "include": ["apps/web/src/**/*.test.ts", "apps/web/src/**/*.test.tsx", "apps/web/vitest.setup.ts"]
+}

@@ -1,0 +1,205 @@
+name: Production deploy
+# Inert until the owner creates the `production` environment (required reviewer, tag and branch policy,
+# secrets) and sets the repository variables PRODUCTION_DEPLOY_ENABLED=true and PRODUCTION_URL. See
+# docs/runbooks/deploy-runbook.md and docs/adr/0012-production-deploy.md. The first trigger is a pushed
+# stable `v*` tag; the branch `main` can be dispatched by hand (cutover runbook step 4.1).
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"] # a coarse filter; the guard step is the real check
+  workflow_dispatch:
+permissions: {}
+env:
+  # METRO-45: install tools only from mise.lock URLs and checksums.
+  MISE_LOCKED: "1"
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    name: Deploy to production
+    # The job condition is the off switch: while the variable is not exactly "true" the job is skipped, so
+    # the `production` environment is never referenced (a workflow that names a missing environment
+    # creates it unprotected on its first run). The guard step checks the same variable again.
+    if: ${{ vars.PRODUCTION_DEPLOY_ENABLED == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # The environment requires the owner's approval and holds the Cloudflare token. A job-level
+    # environment makes GitHub record a `production` deployment for the commit, which the owner checks
+    # before publishing a release (docs/agents/workflow.md#releases).
+    environment:
+      name: production
+      url: ${{ vars.PRODUCTION_URL }}
+    permissions:
+      contents: read
+    env:
+      WORKER: metro-scaffold
+      PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+      SOAK_SECONDS: "120"
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the lineage check below needs the full history of main
+      - name: Require the commit to be merged to main
+        # First, before any tool or repository script runs, and with no secret in its environment: the
+        # workflow and scripts that run after approval come from the tagged commit, so a tag on a commit
+        # that never went through review must stop here (ADR-0012 item 1).
+        env:
+          COMMIT: ${{ github.sha }}
+        run: |
+          git fetch --no-tags origin "+refs/heads/main:refs/remotes/origin/main"
+          if ! git merge-base --is-ancestor "$COMMIT" origin/main; then
+            echo "Commit $COMMIT is not on main. Tag only commits that are already merged to main; nothing was deployed." >&2
+            exit 1
+          fi
+      # METRO-99 (METRO-97 pattern, docs/evidence/metro-99.md): a GitHub release 504 must not fail the job on
+      # one try. 3 attempts of at most 4 minutes, each only after a failed one; the last fails the job.
+      - name: Install pinned tools with mise
+        id: mise1
+        continue-on-error: true
+        timeout-minutes: 4
+        uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        with:
+          version: 2026.10.25
+          cache: false # this job holds the Cloudflare token; never restore a cache into it
+      - name: Wait before the second tool install
+        if: ${{ steps.mise1.outcome == 'failure' }}
+        run: sleep 30
+      - name: Install pinned tools with mise (second attempt)
+        id: mise2
+        if: ${{ steps.mise1.outcome == 'failure' }}
+        continue-on-error: true
+        timeout-minutes: 4
+        uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        with:
+          version: 2026.10.25
+          cache: false # this job holds the Cloudflare token; never restore a cache into it
+      - name: Wait before the third tool install
+        if: ${{ steps.mise2.outcome == 'failure' }}
+        run: sleep 60
+      - name: Install pinned tools with mise (third attempt)
+        id: mise3
+        if: ${{ steps.mise2.outcome == 'failure' }}
+        timeout-minutes: 4
+        uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        with:
+          version: 2026.10.25
+          cache: false # this job holds the Cloudflare token; never restore a cache into it
+      - name: Install dependencies
+        run: bun run bootstrap
+      - name: Refuse unless production deploys are enabled and the ref is allowed
+        env:
+          PRODUCTION_DEPLOY_ENABLED: ${{ vars.PRODUCTION_DEPLOY_ENABLED }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: node scripts/release/production.ts guard
+      - name: Require the Cloudflare credentials
+        # An inline test: the token is in the environment of this one trivial step, of the token check below and
+        # of the Wrangler steps only. The token check is the one repository script that sees it (ADR-0012
+        # item 9, amended 2026-12-13); no other Node or Bun step does.
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "CLOUDFLARE_API_TOKEN is missing in the GitHub environment production; nothing was deployed." >&2; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "CLOUDFLARE_ACCOUNT_ID is missing in the GitHub environment production; nothing was deployed." >&2; exit 1; }
+      - name: Verify the Cloudflare token is active and not expiring within 14 days
+        # METRO-174. Fails the job before the build and every Wrangler step. The one script that sees the
+        # token outside Wrangler: it sends it only in an Authorization header and prints fixed text, HTTP
+        # status codes, a known status word and the expiry date; never the token or other response text.
+        timeout-minutes: 3
+        run: node scripts/release/cloudflare-token-check.ts
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Name the version
+        id: label
+        run: node scripts/release/production.ts label # reads the runner's own GITHUB_SHA, GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT
+      - name: Build with the default configuration (no CLOUDFLARE_ENV)
+        # planning#173: the Maps key reaches this step only, as the build-time variable the app reads. It is
+        # public once built (referrer-restricted), so unlike the Cloudflare token it may be in a Bun step. The
+        # flag makes a blank key fail the build instead of shipping a map that cannot load.
+        env:
+          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
+          METRO_REQUIRE_MAPS_KEY: "1"
+        run: bun run build
+      - name: Read the deployment that serves production now
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: bunx wrangler deployments status --name "$WORKER" --json > "$RUNNER_TEMP/current.json"
+      - name: Record the version that serves production now
+        id: previous
+        run: node scripts/release/production.ts current "$RUNNER_TEMP/current.json"
+      - name: Upload the new version without deploying it
+        env:
+          LABEL: ${{ steps.label.outputs.label }}
+          REF_NAME: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler-output.ndjson
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: bunx wrangler versions upload --config apps/web/dist/metro_scaffold/wrangler.json --name "$WORKER" --tag "$LABEL" --message "Production $REF_NAME $COMMIT" --var "PREVIEW_SHA:$COMMIT"
+      - name: Read the uploaded version id
+        id: upload
+        run: node scripts/release/production.ts version "$RUNNER_TEMP/wrangler-output.ndjson"
+      - name: Stage the new version at 0 percent
+        id: stage
+        env:
+          PREVIOUS: ${{ steps.previous.outputs.current }}
+          VERSION: ${{ steps.upload.outputs.version }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: bunx wrangler versions deploy "$PREVIOUS@100%" "$VERSION@0%" --name "$WORKER" --message "Stage $VERSION at 0 percent" --yes
+      - name: Smoke the staged version through a version override
+        env:
+          COMMIT: ${{ github.sha }}
+          VERSION: ${{ steps.upload.outputs.version }}
+        run: node scripts/release/production.ts smoke "$PRODUCTION_URL" "$COMMIT" "$VERSION"
+      - name: Roll the new version out to 100 percent
+        id: promote
+        env:
+          VERSION: ${{ steps.upload.outputs.version }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: bunx wrangler versions deploy "$VERSION@100%" --name "$WORKER" --message "Roll out $VERSION to 100 percent" --yes
+      - name: Smoke production and prove it serves the released commit
+        env:
+          COMMIT: ${{ github.sha }}
+        run: node scripts/release/production.ts smoke "$PRODUCTION_URL" "$COMMIT"
+      - name: Soak
+        run: sleep "$SOAK_SECONDS"
+      - name: Smoke production again after the soak
+        env:
+          COMMIT: ${{ github.sha }}
+        run: node scripts/release/production.ts smoke "$PRODUCTION_URL" "$COMMIT"
+      - name: Roll back to the previous version
+        if: ${{ (failure() || cancelled()) && steps.previous.outputs.current != '' && steps.stage.outcome != 'skipped' }}
+        id: rollback
+        env:
+          PREVIOUS: ${{ steps.previous.outputs.current }}
+          COMMIT: ${{ github.sha }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: bunx wrangler rollback "$PREVIOUS" --name "$WORKER" --message "Automatic rollback of $COMMIT after a failed deploy" --yes
+      - name: Smoke production after the rollback
+        if: ${{ (failure() || cancelled()) && steps.rollback.outcome == 'success' }}
+        run: node scripts/release/production.ts smoke "$PRODUCTION_URL"
+      - name: Record the deploy in the job summary
+        if: ${{ always() }}
+        env:
+          PREVIOUS: ${{ steps.previous.outputs.current }}
+          VERSION: ${{ steps.upload.outputs.version }}
+          COMMIT: ${{ github.sha }}
+          ROLLBACK: ${{ steps.rollback.outcome }}
+          RESULT: ${{ job.status }}
+        run: |
+          {
+            echo "### Production deploy"
+            echo "- Result: $RESULT"
+            echo "- Commit: $COMMIT"
+            echo "- New version: ${VERSION:-none}"
+            echo "- Previous version: ${PREVIOUS:-unknown}"
+            echo "- Automatic rollback: ${ROLLBACK:-not needed}"
+          } >> "$GITHUB_STEP_SUMMARY"

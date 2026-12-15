@@ -1,0 +1,33 @@
+/* button.css: the primary button, the part the entry's lazy failure state draws. The rest is in `button-rest.css`,
+   which screen chunks import instead (METRO-158). Colours only via var(--…). Breakpoint 768px. */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--target);
+  padding: 0 18px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-14);
+  font-weight: var(--fw-strong);
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  text-decoration: none;
+  transition:
+    background-color var(--dur-fast),
+    color var(--dur-fast),
+    box-shadow var(--dur-fast),
+    transform var(--dur-instant) var(--ease-out);
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.btn--primary {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  box-shadow: var(--shadow-signal);
+}
+.btn--primary:hover {
+  background: var(--color-accent-hover);
+}

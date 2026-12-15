@@ -1,0 +1,518 @@
+name: Quality
+on:
+  pull_request:
+    branches: [feature/metro-rebuild, main]
+  push:
+    # Keep feature/metro-rebuild until cutover runbook step 6.3 retires the branch: its head needs a
+    # Quality gates run for cutover:preflight to read (ADR-0008 item 8). Remove it then, not before.
+    branches: [feature/metro-rebuild, main]
+  # planning#203: pull requests run the Chromium shards only; push and a manual run also run Firefox, WebKit and the
+  # mobile viewport (job `smoke`), as does a pull request that touches the web app (planning#212). planning#260, planning#282: a push to
+  # main is path-filtered like a pull request; a push to feature/metro-rebuild runs everything. `Quality gates` fails a manual run on any ref but the two integration branches
+  # (scripts/ci/ci-results.ts), so a dispatch cannot put a green gate on a pull request commit.
+  workflow_dispatch:
+permissions: {}
+env:
+  # METRO-45: install tools only from mise.lock URLs and checksums (jdx/mise-action also adds --locked
+  # when mise.lock exists; this keeps it explicit).
+  MISE_LOCKED: "1"
+concurrency:
+  # METRO-59: only pull requests share a group per ref and cancel superseded runs. Each push to an integration
+  # branch gets its own group (the commit SHA), so every integration commit keeps a verdict: GitHub also
+  # cancels a pending run in a shared group, so a non-cancelling shared group would still lose commits.
+  group: quality-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  changes:
+    name: Changes
+    # Decides whether build, smoke and the preview may be skipped (METRO-62). A workflow-level paths filter
+    # would leave the required "Quality gates" check pending forever, so the decision lives in a job and
+    # every other job keeps running. Anything but docs_only=true runs everything.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # planning#260: find the last successful push run, the start of a push's range
+    outputs:
+      docs_only: ${{ steps.docs.outputs.docs_only }}
+      # planning#212: "false" only for a pull request that touches none of apps/web, e2e, packages, the Playwright
+      # config or the root dependency files; dispatch and any doubt give "true" (scripts/ci/changed-files.ts).
+      # planning#260, planning#282: a push to main is classified the same way, from the head of the last successful
+      # push run to `after` (not from `before`, so a red web push stays unverified); a push to feature/metro-rebuild is not.
+      web: ${{ steps.docs.outputs.web }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install pinned tools with mise
+        uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        with:
+          version: 2026.10.25
+          install_args: node
+      - name: Classify the changed files
+        id: docs
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          # A push has no `pull_request`; its range starts at the last green push run, which the script looks up.
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.after }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: node scripts/ci/changed-files.ts
+  checks:
+    name: Checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install pinned tools with mise
+        uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        with:
+          version: 2026.10.25
+      - name: Install dependencies
+        run: bun run bootstrap
+      - name: Validate commit messages in the PR range
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/ci/commit-message.ts --range "$BASE_SHA..$HEAD_SHA"
+      - name: Run all checks with per-command timing
+        run: bun run check:timed
+      # planning#222: the scans were the `security` job (0.4 min); they run here, on this job's full-history checkout.
+      - name: Scan dependencies and the working tree
+        run: bun run scan
+      - name: Scan full Git history for secrets
+        run: bun run scan:history
+      - name: Upload lcov coverage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-lcov
+          # Bun's lcov (v8-style lines and functions) and the Vitest workerd run's (istanbul, with branches):
+          # two separate runs, two files.
+          path: |
+            coverage/lcov.info
+            coverage/vitest/lcov.info
+          if-no-files-found: error
+  build:
+    name: Build and smoke
+    # METRO-90: the four Playwright projects run in parallel, one runner each (this job is Chromium; `smoke`
+    # below is Firefox, WebKit and the mobile viewport). Its setup steps must match `smoke`: a test compares them.
+    # METRO-168: each project is split into Playwright shards (`--shard k/N`), one runner per shard; a test checks
+    # that every project's shards are exactly 1/N to N/N. Shard counts follow the measured smoke time per project.
+    # planning#183: each shard runs one Playwright worker (playwright.config.ts), so the counts were raised to keep the
+    # wall time. planning#222: Chromium 3, Firefox 4, WebKit 5, mobile 3 (15 browser jobs; with Checks 16 run at once),
+    # the fewest that keep the push wall time within 10% of the 17-shard layout (measured in the planning#222 PR).
+    # planning#203: a pull request runs only this Chromium job (3 shards); the other 12 run on push and workflow_dispatch.
+    # planning#212: and on a pull request that touches apps/web, e2e, packages, the Playwright config or the dependencies.
+    # planning#260, planning#282: a push to main is filtered the same way; a docs-only one skips this job too.
+    needs: [changes]
+    if: ${{ needs.changes.outputs.docs_only != 'true' }}
+    runs-on: ubuntu-24.04
+    # 15: the browser install step may use 10 (planning#209), and a persistent failure must end in that step, not in the job limit.
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/3", "2/3", "3/3"]
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned tools with mise
+        uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        with:
+          version: 2026.10.25
+      - name: Resolve Playwright version and runner image
+        id: playwright
+        # planning#222: the image version keys the system package cache; an empty one would share a key across images.
+        run: |
+          if [ -z "${ImageVersion:-}" ]; then echo "::error::ImageVersion is empty: the system package cache key needs the runner image version" >&2; exit 1; fi
+          echo "version=$(node -p 'require("./package.json").devDependencies["@playwright/test"]')" >> "$GITHUB_OUTPUT"
+          echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
+      - name: Keep downloaded system packages in a cacheable directory
+        # Playwright's --with-deps runs apt-get as root; its ~100 MB download from the Ubuntu mirror stalled or crawled
+        # in seven hosted installs (https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-90.md). planning#222: apt checks the packages against the signed
+        # index only on a miss; a hit installs the cached .deb files as local files, without that check.
+        run: |
+          mkdir -p "$HOME/apt-archives/partial"
+          echo "Dir::Cache::Archives \"$HOME/apt-archives\";" | sudo tee /etc/apt/apt.conf.d/90-ci-archives > /dev/null
+      - name: Restore the system package cache
+        id: apt-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/apt-archives
+          key: apt-${{ steps.playwright.outputs.image }}-${{ steps.playwright.outputs.version }}-chromium
+      - name: Restore the Playwright browser cache
+        id: browser-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
+      # planning#222: the locked packages without their lifecycle scripts, so the Playwright CLI is on disk before the
+      # caches are saved and no repository or dependency script has run yet (bootstrap runs after the save).
+      - name: Install the locked packages without scripts
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Install Playwright browsers
+        # planning#209: scripts/ci/install-playwright.ts removes the preinstalled packages.microsoft.com apt source (its 403
+        # failed `apt-get update` with exit code 100 on both attempts of run 49187718372), retries the system dependencies
+        # three times with pauses of 10 s and 30 s, then the browser download twice. The step limit covers the worst case
+        # (INSTALL_BUDGET_SECONDS, checked by workflow-policy); the last failure fails the step with its own output.
+        # planning#222: on a system package cache hit it installs the cached files once, without `apt-get update`.
+        timeout-minutes: 10
+        env:
+          BROWSERS: chromium
+          APT_CACHE_HIT: ${{ steps.apt-cache.outputs.cache-hit }}
+        run: node scripts/ci/install-playwright.ts "$BROWSERS"
+      - name: Prepare the system package cache for saving
+        run: |
+          sudo chown -R "$USER" "$HOME/apt-archives"
+          sudo rm -rf "$HOME/apt-archives/partial" "$HOME/apt-archives/lock"
+      # Both caches are saved here, before bootstrap, the build and the smoke steps run (they execute repository code with
+      # sudo available), so only apt and the Playwright download write what later runs restore (planning#222). Only a
+      # restore miss saves.
+      - name: Save the system package cache
+        if: ${{ steps.apt-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/apt-archives
+          key: ${{ steps.apt-cache.outputs.cache-primary-key }}
+      - name: Save the Playwright browser cache
+        if: ${{ steps.browser-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.browser-cache.outputs.cache-primary-key }}
+      - name: Install dependencies
+        run: bun run bootstrap
+      - name: Build the application
+        run: bun run build
+      - name: Check that a new route does not grow the first visit
+        # planning#207: two client builds of its own (as is, and with a fixture route, from one config), so it does not
+        # reuse the build above; it fails when the route costs the first-visit files 100 raw bytes or more. One shard.
+        if: ${{ matrix.shard == '1/3' }}
+        run: bun run route-cost
+      - name: Run browser smoke tests
+        # --shuffle picks a seed per shard and prints it ("shard k of N, shuffle seed S"); reproduce with
+        # `bun run smoke -- --shuffle S --project=chromium --shard=k/N`. The shard split does not depend on the seed.
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: bun run smoke -- --shuffle --project=chromium --shard="$SHARD"
+      - name: Run the web-vitals lab spec alone
+        # METRO-128: the lab LCP measurement must not share the CPU with other tests, so it is its own Playwright
+        # project (`vitals-lab`, one worker) in its own invocation, after the shards' smoke step on this runner. It
+        # runs once per CI run (one shard: the shortest, 1/3) and `!cancelled()` runs it after a failed smoke step.
+        # Budgets unchanged (LCP 2,500 ms, CLS 0.1), no retries. Its report is under playwright-report/lab.
+        if: ${{ !cancelled() && matrix.shard == '1/3' }}
+        run: bun run smoke -- --shuffle --vitals-lab
+      - name: Upload Playwright report and traces
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-chromium-${{ strategy.job-index }}
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: warn
+      - name: Check the bundle budget
+        run: bun run bundle:check
+  smoke:
+    name: Smoke ${{ matrix.project }} ${{ matrix.shard }}
+    needs: [changes]
+    # planning#203, planning#212: a pull request runs only the Chromium job above, unless it touches the web app, e2e
+    # or web dependencies (`web` is "true"): then this matrix runs too. planning#260, planning#282: a push to main
+    # follows the same rule. `Quality gates` accepts a skip on those two only when `web` is exactly "false"
+    # (scripts/ci/ci-results.ts); on a push to feature/metro-rebuild and on workflow_dispatch a skipped or failed job fails it.
+    if: ${{ needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.web == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { project: firefox, browsers: firefox, shard: "1/4" }
+          - { project: firefox, browsers: firefox, shard: "2/4" }
+          - { project: firefox, browsers: firefox, shard: "3/4" }
+          - { project: firefox, browsers: firefox, shard: "4/4" }
+          - { project: webkit, browsers: webkit, shard: "1/5" }
+          - { project: webkit, browsers: webkit, shard: "2/5" }
+          - { project: webkit, browsers: webkit, shard: "3/5" }
+          - { project: webkit, browsers: webkit, shard: "4/5" }
+          - { project: webkit, browsers: webkit, shard: "5/5" }
+          # The Pixel 7 viewport runs in Chromium.
+          - { project: mobile-chrome, browsers: chromium, shard: "1/3" }
+          - { project: mobile-chrome, browsers: chromium, shard: "2/3" }
+          - { project: mobile-chrome, browsers: chromium, shard: "3/3" }
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned tools with mise
+        uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        with:
+          version: 2026.10.25
+      - name: Resolve Playwright version and runner image
+        id: playwright
+        # planning#222: the image version keys the system package cache; an empty one would share a key across images.
+        run: |
+          if [ -z "${ImageVersion:-}" ]; then echo "::error::ImageVersion is empty: the system package cache key needs the runner image version" >&2; exit 1; fi
+          echo "version=$(node -p 'require("./package.json").devDependencies["@playwright/test"]')" >> "$GITHUB_OUTPUT"
+          echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
+      - name: Keep downloaded system packages in a cacheable directory
+        # Playwright's --with-deps runs apt-get as root; its ~100 MB download from the Ubuntu mirror stalled or crawled
+        # in seven hosted installs (https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-90.md). planning#222: apt checks the packages against the signed
+        # index only on a miss; a hit installs the cached .deb files as local files, without that check.
+        run: |
+          mkdir -p "$HOME/apt-archives/partial"
+          echo "Dir::Cache::Archives \"$HOME/apt-archives\";" | sudo tee /etc/apt/apt.conf.d/90-ci-archives > /dev/null
+      - name: Restore the system package cache
+        id: apt-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/apt-archives
+          key: apt-${{ steps.playwright.outputs.image }}-${{ steps.playwright.outputs.version }}-${{ matrix.browsers }}
+      - name: Restore the Playwright browser cache
+        id: browser-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-${{ matrix.browsers }}
+      # planning#222: the locked packages without their lifecycle scripts, so the Playwright CLI is on disk before the
+      # caches are saved and no repository or dependency script has run yet (bootstrap runs after the save).
+      - name: Install the locked packages without scripts
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Install Playwright browsers
+        # planning#209: scripts/ci/install-playwright.ts removes the preinstalled packages.microsoft.com apt source (its 403
+        # failed `apt-get update` with exit code 100 on both attempts of run 49187718372), retries the system dependencies
+        # three times with pauses of 10 s and 30 s, then the browser download twice. The step limit covers the worst case
+        # (INSTALL_BUDGET_SECONDS, checked by workflow-policy); the last failure fails the step with its own output.
+        # planning#222: on a system package cache hit it installs the cached files once, without `apt-get update`.
+        timeout-minutes: 10
+        env:
+          BROWSERS: ${{ matrix.browsers }}
+          APT_CACHE_HIT: ${{ steps.apt-cache.outputs.cache-hit }}
+        run: node scripts/ci/install-playwright.ts "$BROWSERS"
+      - name: Prepare the system package cache for saving
+        run: |
+          sudo chown -R "$USER" "$HOME/apt-archives"
+          sudo rm -rf "$HOME/apt-archives/partial" "$HOME/apt-archives/lock"
+      # Both caches are saved here, before bootstrap, the build and the smoke steps run (they execute repository code with
+      # sudo available), so only apt and the Playwright download write what later runs restore (planning#222). Only a
+      # restore miss saves.
+      - name: Save the system package cache
+        if: ${{ steps.apt-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/apt-archives
+          key: ${{ steps.apt-cache.outputs.cache-primary-key }}
+      - name: Save the Playwright browser cache
+        if: ${{ steps.browser-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.browser-cache.outputs.cache-primary-key }}
+      - name: Install dependencies
+        run: bun run bootstrap
+      - name: Build the application
+        run: bun run build
+      - name: Run browser smoke tests
+        # --shuffle picks a seed per shard and prints it ("shard k of N, shuffle seed S"); reproduce with
+        # `bun run smoke -- --shuffle S --project=<project> --shard=k/N`. The shard split does not depend on the seed.
+        env:
+          PROJECT: ${{ matrix.project }}
+          SHARD: ${{ matrix.shard }}
+        run: bun run smoke -- --shuffle --project="$PROJECT" --shard="$SHARD"
+      - name: Upload Playwright report and traces
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-${{ matrix.project }}-${{ strategy.job-index }}
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: warn
+  quality:
+    name: Quality gates
+    if: ${{ always() }}
+    needs: [changes, checks, build, smoke]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned tools with mise
+        uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        with:
+          version: 2026.10.25
+          install_args: node
+      - name: Verify the required job results
+        run: node scripts/ci/ci-results.ts
+        env:
+          REQUIRED_JOB_RESULTS: ${{ toJSON(needs) }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+  preview:
+    name: Cloudflare preview
+    # Same-repository pull requests only: forks must never receive the Cloudflare secrets, and no bot (Renovate,
+    # Dependabot) runs this job, by actor or by pull request author: an unreviewed bump would execute with the
+    # token (METRO-47). This job is deliberately outside the "Quality gates" aggregate so Cloudflare
+    # availability cannot block merges.
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !endsWith(github.actor, '[bot]') && !endsWith(github.event.pull_request.user.login, '[bot]') && github.event.pull_request.user.type != 'Bot' && github.event.sender.type != 'Bot' && needs.changes.outputs.docs_only != 'true' }}
+    # Not `smoke`: a pull request skips it (planning#203), and a skipped need would skip this job.
+    needs: [changes, checks, build]
+    runs-on: ubuntu-24.04
+    # 20 minutes: the mise install retry chain may use 13.5 (3 attempts of 4, pauses of 30 s and 60 s) and at least 6 remain for the rest of the job.
+    timeout-minutes: 20
+    concurrency:
+      group: preview-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    environment:
+      name: preview
+      url: ${{ steps.url.outputs.url }}
+    permissions:
+      contents: read
+      pull-requests: read # read the pull request state so a closed pull request is never deployed
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      PREVIEW_SHA: ${{ github.sha }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # METRO-97: no cache here, so a GitHub release 504 on the mise download is retried a bounded number of
+      # times: three attempts of at most 4 minutes each, with pauses of 30 s and 60 s (the job limit still applies).
+      - name: Install pinned tools with mise
+        id: mise1
+        continue-on-error: true
+        timeout-minutes: 4
+        uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        with:
+          version: 2026.10.25
+          cache: false # this job holds the Cloudflare token; never restore a cache into it
+      - name: Wait before the second tool install
+        if: ${{ steps.mise1.outcome == 'failure' }}
+        run: sleep 30
+      - name: Install pinned tools with mise (second attempt)
+        id: mise2
+        if: ${{ steps.mise1.outcome == 'failure' }}
+        continue-on-error: true
+        timeout-minutes: 4
+        uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        with:
+          version: 2026.10.25
+          cache: false # this job holds the Cloudflare token; never restore a cache into it
+      - name: Wait before the third tool install
+        if: ${{ steps.mise2.outcome == 'failure' }}
+        run: sleep 60
+      - name: Install pinned tools with mise (third attempt)
+        id: mise3
+        if: ${{ steps.mise2.outcome == 'failure' }}
+        timeout-minutes: 4
+        uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        with:
+          version: 2026.10.25
+          cache: false # this job holds the Cloudflare token; never restore a cache into it
+      - name: Install dependencies
+        run: bun run bootstrap
+      - name: Require the Cloudflare secrets
+        run: node scripts/release/preview.ts secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Stop when the pull request is no longer open
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          state="$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER" --jq .state)"
+          if [ "$state" != "open" ]; then echo "Pull request $PR_NUMBER is $state; not deploying a preview that cleanup would miss." >&2; exit 1; fi
+      - name: Name the preview Worker
+        id: name
+        run: node scripts/release/preview.ts name
+      - name: Build the preview environment
+        run: bun run build
+        # planning#173: the dev Maps key (secret GOOGLE_MAPS_API_KEY of environment preview) reaches this step
+        # only, under the name the app reads. This job runs same-repository, non-bot pull requests only (the
+        # `if` above); a blank key fails the build.
+        env:
+          CLOUDFLARE_ENV: preview
+          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          METRO_REQUIRE_MAPS_KEY: "1"
+      - name: Deploy the preview Worker
+        id: deploy
+        env:
+          WORKER: ${{ steps.name.outputs.name }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -o pipefail
+          bunx wrangler deploy --config apps/web/dist/metro_scaffold/wrangler.json --name "$WORKER" --var "PREVIEW_SHA:$PREVIEW_SHA" 2>&1 | tee "$RUNNER_TEMP/deploy.log"
+      - name: Resolve the preview URL
+        id: url
+        env:
+          WORKER: ${{ steps.name.outputs.name }}
+        run: node scripts/release/preview.ts url "$RUNNER_TEMP/deploy.log" "$WORKER"
+      - name: Smoke the preview and prove it serves the checked commit
+        env:
+          PREVIEW_URL: ${{ steps.url.outputs.url }}
+        run: node scripts/release/preview.ts smoke "$PREVIEW_URL" "$PREVIEW_SHA"
+      - name: Count deployments
+        id: deployments
+        env:
+          WORKER: ${{ steps.name.outputs.name }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          bunx wrangler deployments list --name "$WORKER" --json > "$RUNNER_TEMP/deployments.json"
+          node scripts/release/preview.ts deployments "$RUNNER_TEMP/deployments.json"
+      - name: Exercise rollback on the preview Worker
+        if: ${{ steps.deployments.outputs.deployments >= 2 }}
+        env:
+          WORKER: ${{ steps.name.outputs.name }}
+          PREVIEW_URL: ${{ steps.url.outputs.url }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          bunx wrangler rollback --name "$WORKER" --message "Preview rollback exercise for $PREVIEW_SHA"
+          node scripts/release/preview.ts smoke "$PREVIEW_URL"
+      - name: Redeploy the checked commit after the rollback exercise
+        if: ${{ always() && steps.deployments.outputs.deployments >= 2 }}
+        env:
+          WORKER: ${{ steps.name.outputs.name }}
+          PREVIEW_URL: ${{ steps.url.outputs.url }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          bunx wrangler deploy --config apps/web/dist/metro_scaffold/wrangler.json --name "$WORKER" --var "PREVIEW_SHA:$PREVIEW_SHA"
+          node scripts/release/preview.ts smoke "$PREVIEW_URL" "$PREVIEW_SHA"
+      - name: Record the preview in the job summary
+        env:
+          PREVIEW_URL: ${{ steps.url.outputs.url }}
+          ROLLBACK: ${{ steps.deployments.outputs.deployments >= 2 && 'exercised' || 'skipped (first deployment, no previous version)' }}
+        run: |
+          {
+            echo "### Cloudflare preview"
+            echo "- URL: $PREVIEW_URL"
+            echo "- Commit: $PREVIEW_SHA"
+            echo "- Rollback: $ROLLBACK"
+          } >> "$GITHUB_STEP_SUMMARY"

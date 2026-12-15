@@ -1,17 +1,32 @@
-# Quality gates and completion
+# Quality gates
 
-Historical baseline: legacy implementation references and checks below concern commit `af903d7a2c1bf08165cfcf4a00ca0c0d73eedead`, not files or executable gates in this independent rebuild. See [rebuild boundary](../../README.md).
+Read when: finishing or reviewing work, changing a check, hook, workflow or required status, or reporting what ran.
 
-## Available evidence versus planned checks
+## Rules
 
-**Confirmed / Repo-verified:** scripts exist in [manifest](https://github.com/tashfiqul-islam/metro-station-finder/blob/af903d7a2c1bf08165cfcf4a00ca0c0d73eedead/package.json); tag/manual Pages workflow exists in [workflow](https://github.com/tashfiqul-islam/metro-station-finder/blob/af903d7a2c1bf08165cfcf4a00ca0c0d73eedead/.github/workflows/nextjs.yml). Script existence does not prove a pass, required PR CI or branch protection. See [maintenance](maintenance.md) for execution limits.
+- Setup is in [maintenance](maintenance.md). Hooks need `mise` on PATH, write local Git configuration only and are bypassable; CI is authoritative.
+- Pre-commit stashes unstaged edits, runs `bun run check:fast` on the staged snapshot and restores edits on success or failure; it never auto-fixes or stages. Pre-push runs `push-fast` (`check:fast`) and `scan`. `check`, `build`, `smoke` and `bundle:check` run in CI only. The `commit-msg` hook runs `scripts/ci/commit-message.ts`: Conventional Commits (types are listed in the script; merge and revert subjects pass) and no AI-agent `Signed-off-by`. CI checks every commit in the PR range. Attribution: [workflow](workflow.md#attribution).
+- Canonical checks: `bun run check:fast` (format, type-aware lint, fixture coordinates); `bun run check` (`check:fast`, imports, Knip x2, links, types, workflow lint, Renovate, tests, `tsc -b`); then `bun run build`, `bun run smoke`, `bun run bundle:check`, `bun run scan`. In CI `Checks` runs `bun run check:timed`: exactly `check`'s commands, in order, fail-fast; `package.json` stays the one source of truth.
+- `.github/workflows/quality.yml` runs on PRs to `feature/metro-rebuild` or `main` and on integration pushes. The `Quality gates` aggregate always runs, needs `changes`, `checks`, `build` and `smoke`, accepts only explicit success; the exceptions are a skipped `smoke` on a pull request or a `main` push when `changes` reported `web` as exactly `false` (no changed path matches `WEB_PATH` in `scripts/ci/changed-files.ts`) and a skipped `build` when `changes` reported `docs_only` as exactly `true`: every changed path is markdown at the root or under `docs/`. A manual run counts only on `feature/metro-rebuild` or `main`. On any error, empty diff, other event or other push, `docs_only` is `false` and `web` is `true`: doubt runs everything. The `build` job `if` must not use `always()` or `!cancelled()`. Never use workflow-level `paths` filters: a path-skipped required check stays Pending.
+- Lab vitals: Chromium-only `e2e/web-vitals-lab.e2e.ts` fails above LCP 2500 ms or CLS 0.1, and above the 2,500 ms target on Slow 4G (median of seven cold phone loads; ADR-0036, ADR-0037); `bundle:check` enforces bundle limits (ADR-0029); a limit changes only by an ADR naming the performance reason (ADR-0035).
+- Deployment jobs: the credentialed `preview` job (same-repository pull requests) and `production-deploy` (owner-approved tags or a `main` dispatch); no other job deploys. Workflow pin, permission and cache rules: [maintenance](maintenance.md). Keep required check names; coordinate before a rename.
+- `Reviewer record` is a commit status, not a check run; why, and its 1000-status cap: [evidence](../evidence/metro-256.md).
+- Rulesets on `main` (26467450) and `feature/metro-rebuild` (26426527) require exact checks `Quality gates`, `Reviewer record`, `Dependency review`, `Analyze (javascript-typescript)`, `Analyze (actions)` (GitHub Actions, 15368) and `CodeQL` (GitHub Advanced Security, 57789), strict (branches up to date). Also pull requests, signed commits, resolved conversations and no force-push, deletion or bypass. `legacy-master` (29609628): no deletion or force-push; `master` and its ruleset go at the switch. Each integration push gets its own Quality run; fix a broken base forward. CODEOWNERS (@tashfiqul-islam) cannot force owner approval of gate policy. Record the actual remote rule and any gap.
+- Required, outside `Quality gates`: `dependency-review.yml` fails a PR adding a `high` or worse dependency (keep the dependency graph on); `codeql.yml` is the CodeQL advanced setup. Weekly `dependency-audit.yml` (`bun run scan:dependencies`) is not required.
+- Hook bypass: the one exception to the hard rule is an owner-only emergency skip of a single named step (`fast`, `conventional`, `push-fast`, `scan`) for that one command only, never in a profile, `git config` or `.hkrc.pkl`. CI still runs, and the step is listed under "Checks not run". PowerShell: `$env:HK_SKIP_STEPS = 'scan'`, run, then `Remove-Item Env:HK_SKIP_STEPS`.
+- Signatures: GitHub's "Verified" badge is authoritative. Locally check `gpg.format`, `commit.gpgsign` and `git verify-commit HEAD`; SSH signers must be in `gpg.ssh.allowedSignersFile`. "No public key" is a local keyring gap, not a bad signature.
+- Report exact revision, commands and outcomes; a local pass is not hosted CI proof.
 
-**Planned / Unverified as executable gates:** pinned canonical commands shared by hk and CI; Oxfmt/Oxlint/types, Knip/dependency-cruiser, data/domain tests, relevant contract/Workers/Playwright/axe checks, secret/dependency scans and bundle budget. No command names, thresholds or enforcement are established by this document. METRO-11 creates reproducible scaffold; METRO-12 implements gates and proves invalid fixtures fail and valid scaffold passes. Later preview/release checks belong to METRO-13/14.
+## Enforced by
 
-**Confirmed / Repo-verified:** [preparation dry-run and scoped negative checks](../examples/plane-preparation/README.md) validate reviewed skill content and source-to-ticket preservation locally. These do not replace future application gates or test live Plane writes.
+- `apiCheckRunViolations` (`workflow-policy.ts`): fails a non-GET `gh api` call on `check-runs` (explicit method or request fields). `permissionViolations` (no `checks: write`) is the main guard.
+- `scripts/ci/ci-results.ts` and `changes-workflow.test.ts`: fail the aggregate on a missing, cancelled or wrongly skipped job. `scripts/ci/changed-files.ts` decides `docs_only` (fails to `false`) and `web` (fails to `true`); extend either list only via a reviewed, tested change.
+- `scripts/policy/hooks.test.ts`, `scripts/gates/hooks-status.ts`, `scripts/ci/timed-check.test.ts`: fail on hook, restoration or `check:timed` drift. `scripts/ci/workflows.ts` (`lint:workflows`) and `ci-hardening.test.ts`: fail on unpinned or over-privileged workflows; fix the workflow.
+- `scripts/ci/advisory-workflows.test.ts`: fails if a security workflow or the token check changes triggers or stops scanning or failing as stated above.
+- `scripts/ci/required-checks.test.ts`: each required Actions check except `Reviewer record` must name a job in `codeql.yml`, `dependency-review.yml` or `quality.yml`; `cutover:preflight` needs each in an active ruleset per branch.
+- `scripts/gates/fixture-coordinates.ts` (`check:fast`): fails a Dhaka lat/lng pair in tests, e2e files or fixtures unless it is a station point or on its `SYNTHETIC` list.
+- `scripts/ci/data-source.ts` (`Evaluate the Reviewer record` job): fails a PR changing `dataset.ts` with no `Source: <http(s) URL>` body line.
 
-## Completion evidence
+## Read more
 
-For every slice record reviewed source and final revisions, acceptance criterion to evidence mapping, exact check text/results, environment, failures, unrun checks and material unknowns. Verify routing/links/scope for documentation. Applicable review must be resolved; required CI must pass before Done. The [workflow](workflow.md) records the owner-authorized integration-merge exception for rebuild tickets; otherwise main merge remains canonical. An unchecked merge is insufficient.
-
-Gate, permission or contract changes require explicit scope and review. Never silently weaken policy, disable failing checks or infer enforcement from prose. Missing implementation is a gap to report, not a check to claim passed. [METRO-8 evidence](../evidence/metro-8.md) records this documentation slice only.
+- [CI timings](../evidence/ci-timings-2026-11.md), [specification](../specifications/quality-gates.md).

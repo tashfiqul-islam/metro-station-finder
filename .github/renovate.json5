@@ -1,0 +1,53 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: ["config:best-practices"],
+  enabledManagers: ["bun", "mise", "github-actions", "custom.regex"],
+  // No baseBranchPatterns on purpose (ADR-0008, METRO-61): Renovate reads this file only from the default branch and, without the option, processes only that branch, so it targets main after the cutover with no edit. scripts/release/cutover-plan.test.ts enforces it.
+  rangeStrategy: "pin",
+  // Must equal bunfig.toml install.minimumReleaseAge (259200 seconds); scripts/gates/configuration.ts enforces it.
+  minimumReleaseAge: "3 days",
+  // Security fixes are not delayed by the cooldown.
+  vulnerabilityAlerts: { minimumReleaseAge: null, rangeStrategy: "pin" },
+  prConcurrentLimit: 5,
+  lockFileMaintenance: { enabled: true, schedule: ["before 5am on monday"] },
+  customManagers: [
+    {
+      // hk.pkl names the hook manager version twice in its amends URL; mise.toml pins the same one (hooks test).
+      customType: "regex",
+      managerFilePatterns: ["/^hk\\.pkl$/"],
+      matchStrings: [
+        'amends "package://github\\.com/jdx/hk/releases/download/v(?<currentValue>\\d+\\.\\d+\\.\\d+)/hk@\\d+\\.\\d+\\.\\d+#/Config\\.pkl"',
+      ],
+      autoReplaceStringTemplate:
+        'amends "package://github.com/jdx/hk/releases/download/v{{{newValue}}}/hk@{{{newValue}}}#/Config.pkl"',
+      depNameTemplate: "jdx/hk",
+      datasourceTemplate: "github-releases",
+      extractVersionTemplate: "^v(?<version>.+)$",
+    },
+    {
+      // The one mise version: every jdx/mise-action `version:` input and mise.toml min_version move together.
+      customType: "regex",
+      managerFilePatterns: ["/^\\.github/workflows/[^/]+\\.ya?ml$/", "/^mise\\.toml$/"],
+      matchStrings: [
+        "jdx/mise-action@[^\\n]*\\n\\s+with:\\n\\s+version: (?<currentValue>\\d+\\.\\d+\\.\\d+)",
+        'min_version = "(?<currentValue>\\d+\\.\\d+\\.\\d+)"',
+      ],
+      depNameTemplate: "jdx/mise",
+      datasourceTemplate: "github-releases",
+      extractVersionTemplate: "^v(?<version>.+)$",
+    },
+  ],
+  packageRules: [
+    { groupName: "react", matchPackageNames: ["react", "react-dom", "@types/react", "@types/react-dom"] },
+    { groupName: "cloudflare", matchPackageNames: ["wrangler", "@cloudflare/**"] },
+    // vitest and @vitest/coverage-istanbul must be one version, and @cloudflare/vitest-plugin (in the cloudflare
+    // group above) brings its own wrangler, miniflare and workerd; scripts/gates/vitest-sync.test.ts checks all of it.
+    { groupName: "vitest", matchPackageNames: ["vitest", "@vitest/**"] },
+    { groupName: "oxc", matchPackageNames: ["oxfmt", "oxlint", "oxlint-tsgolint"] },
+    // bun-types must equal the version @types/bun depends on (scripts/policy/lint-config.test.ts checks it).
+    { groupName: "bun types", matchPackageNames: ["bun-types", "@types/bun"] },
+    { groupName: "typescript", matchPackageNames: ["typescript", "@typescript/**"] },
+    { groupName: "hk", matchPackageNames: ["jdx/hk", "hk"] },
+    { groupName: "playwright", matchPackageNames: ["playwright", "@playwright/**", "@axe-core/playwright"] },
+  ],
+}

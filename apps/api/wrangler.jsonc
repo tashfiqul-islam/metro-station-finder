@@ -2,7 +2,55 @@
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "metro-scaffold",
   "main": "src/index.ts",
-  "compatibility_date": "2026-11-02",
+  "compatibility_date": "2026-12-01",
   "workers_dev": false,
-  "send_metrics": false
+  "send_metrics": false,
+  // Production and preview each set every observability key explicitly instead of relying on inheritance
+  // or platform defaults (METRO-43, docs/agents/observability.md). The app's own request line is the one log per request.
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false },
+    "traces": { "enabled": false },
+  },
+  // POST /api/vitals ceiling (planning#234, ADR-0019). One fixed key, so the count is per Cloudflare location, not per
+  // client: no IP or position is ever a key. Bindings are not inherited, so preview declares its own namespace and
+  // never shares production's counter.
+  "ratelimits": [
+    {
+      "name": "VITALS_RATE_LIMITER",
+      "namespace_id": "2341",
+      "simple": { "limit": 300, "period": 60 },
+    },
+  ],
+  // `directory` is supplied by @cloudflare/vite-plugin (the client build output).
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "binding": "ASSETS",
+    // /assets/* and /sw.js go through the Worker only so a missing file is a 404, not the SPA index.html
+    // (ADR-0011, ADR-0024).
+    "run_worker_first": ["/api/*", "/assets/*", "/sw.js"],
+  },
+  // Per-pull-request preview Workers: build with CLOUDFLARE_ENV=preview and deploy with --name
+  // metro-scaffold-pr-<number>. Only previews are reachable on workers.dev; the default stays closed.
+  "env": {
+    "preview": {
+      "name": "metro-scaffold-preview",
+      "workers_dev": true,
+      "preview_urls": false,
+      "observability": {
+        "enabled": true,
+        "redact_query_string": true,
+        "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false },
+        "traces": { "enabled": false },
+      },
+      "ratelimits": [
+        {
+          "name": "VITALS_RATE_LIMITER",
+          "namespace_id": "2342",
+          "simple": { "limit": 300, "period": 60 },
+        },
+      ],
+    },
+  },
 }

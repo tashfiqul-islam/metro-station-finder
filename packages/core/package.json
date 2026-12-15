@@ -3,5 +3,8 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/application/scaffold-status.ts" }
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  }
 }

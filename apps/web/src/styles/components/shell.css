@@ -1,0 +1,293 @@
+/* shell.css: App shell, header row, controls cluster, theme button and the panel (bottom sheet below 768px, sidebar above). Entry set. Colours only via var(--…). Breakpoint 768px. */
+
+/* ════════════ App shell ════════════ */
+.app {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--color-bg);
+}
+.app__map {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-map);
+  background: var(--color-map-bg);
+}
+.app__map-frame {
+  position: absolute;
+  top: 64px;
+  right: 0;
+  left: 0;
+  bottom: calc(var(--sheet-h) + var(--sheet-reserve) + 8px);
+}
+/* A full sheet covers the map: hidden, so its tab stop and buttons are neither focusable nor read (METRO-115). */
+.app[data-snap="full"] .app__map-frame {
+  visibility: hidden;
+  /* Hide only once the sheet has risen over it (no flash); leaving full shows it at once. */
+  transition: visibility 0s var(--dur-sheet);
+}
+/* No section nav drawn (no router yet): nothing sits under the sheet, so it keeps only the side gap. */
+.app--plain {
+  --sheet-reserve: var(--space-2);
+}
+@media (min-width: 768px) {
+  .app[data-snap="full"] .app__map-frame {
+    visibility: visible;
+  }
+  .app__map-frame {
+    top: 84px;
+    right: 76px;
+    left: calc(var(--side-w) + 36px);
+    bottom: 20px;
+  }
+}
+
+/* ════════════ Header: brand + floating controls ════════════ */
+/* One <header>, two placements (handoff rev 10). Below 768px it is a row over the map: brand chip left, controls
+   right. From 768px there is no bar: the controls float top-right over the map and the brand sits at the top of
+   the sidebar. Same DOM and focus order at every width. */
+.app-header {
+  position: absolute;
+  z-index: var(--z-header);
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: max(10px, env(safe-area-inset-top)) var(--space-3) 0;
+  pointer-events: none;
+}
+.app-header > * {
+  pointer-events: auto;
+}
+.app-header__spacer {
+  flex: 1;
+  pointer-events: none;
+}
+@media (min-width: 768px) {
+  .app-header {
+    top: var(--space-3);
+    left: var(--space-3);
+    right: var(--space-3);
+    padding: 0;
+  }
+}
+
+/* Controls cluster: palette trigger (not built yet) + theme, one glass pill. In the entry, so the theme button is
+   drawn in its pill on first paint. */
+.ctl-cluster {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: var(--ctl-h);
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--color-glass-thick);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  box-shadow:
+    var(--shadow-rim),
+    0 0 0 1px var(--color-hair),
+    var(--shadow-1);
+}
+@media (min-width: 768px) {
+  .ctl-cluster {
+    box-shadow:
+      var(--shadow-rim),
+      0 0 0 1px var(--color-hair),
+      var(--shadow-2);
+  }
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--target);
+  height: var(--target);
+  border-radius: var(--radius-pill);
+  color: var(--color-fg);
+  background: var(--color-glass-thick);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  box-shadow:
+    var(--shadow-rim),
+    0 0 0 1px var(--color-hair),
+    var(--shadow-1);
+  transition:
+    background-color var(--dur-fast),
+    transform var(--dur-instant) var(--ease-out);
+}
+.icon-btn:hover {
+  background: var(--color-muted-2);
+}
+.icon-btn:active {
+  transform: scale(0.96);
+}
+.ctl-cluster .icon-btn {
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.ctl-cluster .icon-btn:hover {
+  background: var(--color-muted);
+}
+/* The theme button draws System, Light and Dark; the applied theme picks one before paint (planning#244). */
+.theme-btn .icon {
+  display: none;
+}
+:root:not([data-theme]) .theme-btn .icon:first-child,
+[data-theme="light"] .theme-btn .icon:nth-child(2),
+[data-theme="dark"] .theme-btn .icon:last-child {
+  display: block;
+}
+
+/* ════════════ Panel: bottom sheet (< 768) / sidebar (≥ 768) ════════════ */
+.panel {
+  position: absolute;
+  z-index: var(--z-sheet);
+  left: var(--space-2);
+  right: var(--space-2);
+  bottom: calc(var(--sheet-reserve) + env(safe-area-inset-bottom));
+  height: var(--sheet-h);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--radius-sheet);
+  background: var(--color-glass-thick);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  box-shadow:
+    var(--shadow-rim),
+    0 0 0 1px var(--color-hair),
+    var(--shadow-3);
+  transition: height var(--dur-sheet) var(--ease-sheet);
+}
+/* --sheet-full is the handoff's name for the full height. The handoff fixes it at 100dvh - 148px - the safe-area
+   inset (148 = 64 top + 84 reserve). Here it is computed from --sheet-top and --sheet-reserve on `.app`, where
+   `.app--plain` can shrink the reserve: the same height as the handoff's with a nav, taller without one (ADR-0021). */
+.app {
+  --sheet-full: calc(
+    100dvh - var(--sheet-top) - var(--sheet-reserve) - env(safe-area-inset-bottom)
+  );
+}
+/* --sheet-h is the live height (a drag overwrites it); --sheet-rest is the snapped height only, so what sits above
+   the sheet (the toast) does not follow a drag. */
+.app[data-snap="peek"] {
+  --sheet-h: var(--sheet-peek);
+  --sheet-rest: var(--sheet-peek);
+}
+.app[data-snap="half"] {
+  --sheet-h: var(--sheet-half);
+  --sheet-rest: var(--sheet-half);
+}
+.app[data-snap="full"] {
+  --sheet-h: var(--sheet-full);
+  --sheet-rest: var(--sheet-full);
+}
+.panel[data-dragging] {
+  transition: none;
+} /* while dragging, the app writes --sheet-h on .app via CSSOM */
+.panel__handle {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  height: var(--target);
+} /* 44px: owner decision 2026-11-08 (handoff drew 32px) */
+.panel__grip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: var(--target);
+  border-radius: var(--radius-pill);
+  cursor: grab;
+  touch-action: none;
+}
+.panel__grip::before {
+  content: "";
+  width: 40px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--color-ctl-line);
+}
+.panel__snap {
+  position: absolute;
+  top: 0;
+  height: var(--target);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-12);
+  font-weight: var(--fw-semibold);
+  color: var(--color-muted-fg);
+  opacity: 0;
+  pointer-events: none;
+}
+.panel__snap:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+  background: var(--color-card);
+}
+.panel__snap--up {
+  right: var(--space-3);
+}
+.panel__snap--down {
+  left: var(--space-3);
+}
+.panel__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 18px 32px;
+  scroll-padding-bottom: 96px;
+}
+/* tabindex="-1" keeps Firefox from making the scroller its own Tab stop; a click on it must not draw a ring
+   around the whole panel (`:focus-visible` can match it after a key press). */
+.panel__scroll:focus {
+  outline: none;
+}
+.panel__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+/* A routed screen's box (AppRoutes): no box of its own, so its parts stay the panel's flex items. */
+.screen {
+  display: contents;
+}
+@media (min-width: 768px) {
+  .panel {
+    z-index: var(--z-panel);
+    top: var(--space-3);
+    left: var(--space-3);
+    right: auto;
+    bottom: var(--space-3);
+    width: var(--side-w);
+    height: auto;
+    border-radius: var(--radius-pane);
+    box-shadow:
+      var(--shadow-rim),
+      0 0 0 1px var(--color-hair),
+      var(--shadow-2);
+    transition: none;
+  }
+  .panel__handle {
+    display: none;
+  }
+  /* 130px = brand row + tabs (handoff); nav.css fades the content out under the tabs. */
+  .panel__scroll {
+    padding: 130px 20px 32px;
+  }
+  /* No section nav: the content starts under the brand row (its bottom is 56px into the panel), cut, not faded. */
+  .panel--plain .panel__scroll {
+    margin-top: 56px;
+    padding-top: 16px;
+  }
+}

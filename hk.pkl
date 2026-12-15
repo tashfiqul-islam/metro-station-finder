@@ -1,0 +1,27 @@
+amends "package://github.com/jdx/hk/releases/download/v2.16.0/hk@2.16.0#/Config.pkl"
+
+hooks {
+  ["pre-commit"] {
+    stash = "git"
+    steps {
+      ["fast"] { check = "bun run check:fast" }
+    }
+  }
+  ["commit-msg"] {
+    steps {
+      ["conventional"] { check = "node scripts/ci/commit-message.ts {{commit_msg_file}}" }
+    }
+  }
+  ["pre-push"] {
+    steps {
+      ["push-fast"] {
+        exclusive = true
+        check = "bun run check:fast"
+      }
+      ["scan"] {
+        exclusive = true
+        check = "bun run scan"
+      }
+    }
+  }
+}

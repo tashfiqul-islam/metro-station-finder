@@ -1,0 +1,15 @@
+/* empty.css: Empty state icon, the part the entry's lazy failure state draws. The rest is in `empty-rest.css`, which
+   screen chunks import instead (METRO-158). Colours only via var(--…). Breakpoint 768px. */
+
+.empty__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-muted);
+  color: var(--color-muted-fg);
+  box-shadow: inset 0 0 0 1px var(--color-hair);
+}

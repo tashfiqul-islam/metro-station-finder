@@ -1,0 +1,20 @@
+/* button-rest.css: the rest of the buttons (METRO-158). `button.css` keeps only `.btn` and `.btn--primary`, which the
+   entry's lazy failure state draws; every screen chunk that used `button.css` imports this file in its place, so the
+   entry CSS stays small. Colours only via var(--…). Breakpoint 768px. */
+
+.btn--quiet {
+  background: var(--color-card);
+  color: var(--color-fg);
+  box-shadow:
+    0 0 0 1px var(--color-hair),
+    var(--shadow-1);
+}
+.btn--quiet:hover {
+  background: var(--color-muted);
+}
+
+.btn--sm {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: var(--fs-13);
+}

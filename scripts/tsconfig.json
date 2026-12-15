@@ -1,0 +1,25 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "target": "ES2025",
+    "lib": ["ES2025"],
+    "types": ["node"],
+    "skipLibCheck": true
+  },
+  "include": [
+    "./*/*.ts",
+    "../apps/web/vite.config.ts",
+    "../vitest.config.ts",
+    "../apps/api/vitest.config.ts",
+    "../apps/web/vitest.config.ts",
+    "../.dependency-cruiser.mts"
+  ],
+  "exclude": [
+    "./*/*.test.ts",
+    "./gates/configuration.ts",
+    "./gates/hooks-status.ts",
+    "./gates/mise-lock.ts",
+    "./gates/tools.ts",
+    "./gates/vitest-sync.ts"
+  ]
+}

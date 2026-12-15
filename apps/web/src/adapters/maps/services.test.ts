@@ -1,0 +1,77 @@
+import { beforeEach, expect, test, vi } from "vitest";
+
+import type { PlacesApi } from "./place-search";
+import type { RouteApi } from "./routes";
+import { loadMaps } from "./services";
+
+class FakeToken {
+  readonly kind = "token";
+}
+
+/** Fake libraries in the shape Google's satisfy: the adapter wraps them in its own services. */
+const libraries = vi.hoisted(() => ({
+  loadLibraries: vi.fn<(apiKey: string) => Promise<typeof fakeLibraries>>(),
+}));
+vi.mock("./libraries", () => libraries);
+
+const fakeLibraries = {
+  places: {
+    AutocompleteSessionToken: FakeToken,
+    AutocompleteSuggestion: {
+      fetchAutocompleteSuggestions: vi.fn<
+        PlacesApi["AutocompleteSuggestion"]["fetchAutocompleteSuggestions"]
+      >(() => Promise.resolve({ suggestions: [] })),
+    },
+  },
+  routes: {
+    Route: {
+      computeRoutes: vi.fn<RouteApi["computeRoutes"]>(() =>
+        Promise.resolve({ routes: [{ distanceMeters: 1234, durationMillis: 900_000 }] }),
+      ),
+    },
+  },
+  maps: {
+    Map: vi.fn<(element: HTMLElement, options: unknown) => never>(() => {
+      throw new Error("secret key=abc");
+    }),
+    OverlayView: vi.fn<() => object>(),
+  },
+};
+
+/** A fictional line the caller passes (planning#265). */
+const line = [
+  { lat: 12.34, lng: 56.78 },
+  { lat: 12.4, lng: 56.8 },
+];
+
+beforeEach(() => {
+  libraries.loadLibraries.mockReset().mockResolvedValue(fakeLibraries);
+});
+
+test("METRO-177 loadMaps loads the libraries with the key and wraps them in the adapter's services", async () => {
+  const { places, routes } = await loadMaps("fake-key-for-tests");
+  expect(libraries.loadLibraries).toHaveBeenCalledExactlyOnceWith("fake-key-for-tests");
+  await expect(places.suggest("Fictional Lane", line)).resolves.toEqual([]);
+  expect(
+    fakeLibraries.places.AutocompleteSuggestion.fetchAutocompleteSuggestions,
+  ).toHaveBeenCalledWith(expect.objectContaining({ input: "Fictional Lane" }));
+  await expect(
+    routes.walk({ lat: 12.34, lng: 56.78 }, { lat: 12.35, lng: 56.79 }),
+  ).resolves.toEqual({
+    distance: 1234,
+    durationSeconds: 900,
+  });
+});
+
+test("planning#197 loadMaps binds the maps library to the base map maker", async () => {
+  const { makeMap } = await loadMaps("fake-key-for-tests");
+  const element = document.createElement("div");
+  // This fake's Map constructor throws, so no map is made; the library reached it with the element.
+  expect(
+    makeMap(element, "light", vi.fn<() => void>(), () => "#000000", vi.fn<() => void>(), line),
+  ).toBeNull();
+  expect(fakeLibraries.maps.Map).toHaveBeenCalledWith(
+    element,
+    expect.objectContaining({ colorScheme: "LIGHT" }),
+  );
+});

@@ -1,23 +1,49 @@
 # Workflow
 
-Historical baseline: legacy implementation references and checks below concern commit `af903d7a2c1bf08165cfcf4a00ca0c0d73eedead`, not files or executable gates in this independent rebuild. See [rebuild boundary](../../README.md).
+Read when: preparing or implementing a ticket, opening or reviewing a PR, committing as an agent, or naming a release.
 
-## Task preparation
+## Rules
 
-Separate discussion/research, settled specification, ticket preparation and implementation. Research/brainstorm, challenge domain terms against documents, settle spec and testing seams, then create bounded tickets. Superpowers selects process; reviewed Pocock skills deepen it. Inspect available skill files before claiming use. Use [reviewed skills](skills.md), the [Plane adapter](plane.md), [specification template](../templates/specification.md) and [ticket template](../templates/plane-ticket.md). `to-spec`/`to-tickets` are conceptual stages, not installed invocations.
+### Preparation
 
-Ready requires linked settled spec/decision, bounded independently verifiable slice, failure/boundary acceptance checks, blocker relations, required tools/data and check plan. Acceptance checks must be able to fail on base. Material unknowns resolved; open blockers keep ticket Backlog. Ready is canonical; no duplicate ready label.
+- Keep research, settled specification, ticket preparation and implementation separate. Settle terms, spec and test seams first, then create bounded tickets with [skills](skills.md), the [tracker](tracker.md) and the [specification](../templates/specification.md) and [ticket](../templates/ticket.md) templates.
+- Ready needs a linked settled spec or decision, a bounded independently verifiable slice, failure and boundary acceptance checks that can fail on base, blocker relations, required tools and data, a check plan and no material unknowns. Open blockers keep a ticket in Backlog.
 
-## Execution and review
+### Execution
 
-Backlog captures scope; Specifying settles it; Ready records bounded readiness; explicit task authorization starts work; In Progress is active implementation; In Review carries PR/evidence; Done requires verified merge to main unless the explicit owner exception below applies. Cancelled explains why and links replacement where relevant. Record blocked label, native dependency and explanation while retaining lifecycle state. One active implementation plus one review per agent is policy guidance, not enforced WIP.
+- Backlog captures scope. Ready records readiness. Explicit authorization starts work. In Progress is implementation. In Review carries the PR and evidence. Done needs fresh acceptance evidence, resolved review, green CI and an authorized, verified merge; the merge target is `main`. Cancelled gives a reason and a replacement.
+- One fresh-session outcome per ticket and PR, in an isolated worktree. Keep explicit exclusions; no unrelated cleanup. Record base, head, commands, results, unrun checks, dispositions and gaps.
+- Owner rule: ticket PRs target `main`. Merge only under explicit ticket authorization. Done follows a verified merge there. Flag a premature automatic Done. `main` is the default and the only integration branch; the legacy app is on `legacy-master` (owner decision of 2026-12-15, [ADR-0008](../adr/0008-default-branch-switch.md), planning#282). Done is not released: a release needs a tag, its SHA and deployment smoke evidence.
+- Never merge the base into an open PR speculatively. Update only when GitHub reports it behind and you are about to merge, ideally with "Update branch".
+- The PR body is the record. Write a `docs/evidence/` file only for investigations, measurements or decisions that later docs cite.
 
-Use isolated checkout/worktree when required. Preserve explicit exclusions. Submit one fresh-session outcome per ticket/PR. Record base, head, commands/results, unrun checks, review disposition and remaining gaps. Do not expand into unrelated cleanup.
+### Independent review
 
-## Integration exception
+- Review tier comes from changed paths, never labels or body. A: markdown under `docs/` or at the root; `Reviewer` says `none (docs only)`. B: A paths, `e2e/`, `apps/web/test-support/`, `apps/` or `packages/` `*.test.ts(x)`, and `bun.lock` with `package.json` changing only versions, to plain semver. CLAUDE.md, AGENTS.md or any other path makes the PR C. B and C get an independent review; all need green `Quality gates`. The owner's merge is the owner review.
+- The reviewer works in a fresh, different session with read-only tools and follows the [checklist](review-checklist.md), which sets its inputs.
+- Reports are leads. Verify each finding, then record one disposition: fixed (commit), disproved (evidence), accepted (reason, who) or deferred (ticket). Fix or disprove Critical findings. Important ones may be accepted or deferred with a reason. Merge only with dispositions recorded and hosted checks green. After each merge, read the integration push run of `Quality gates`: a PR with no web path runs Chromium only.
+- `Reviewer` names the agent or person and links a comment or review on this PR holding `Reviewed-head: <40-char SHA>` and, for C, a `Dispositions` section with real content; for B, a `Verdict: approve` line. The coordinator posts it with `bun run review:post`; never hand-edit the section. Edit a PR body only with `bun run pr:body <pr> <file>`, which keeps the record. Until the record exists, open the PR with a `## Reviewer pending` section: the status stays pending, blocking the merge. A placeholder, stale head, malformed record or second Reviewer section fails. A fork PR cannot set the status (read-only token), so the owner reviews it by hand.
 
-Owner currently requires ticket PRs target `feature/metro-rebuild`. Merge only under explicit ticket authorization. For the authorized rebuild tickets, the owner permits Done after verified merge to `feature/metro-rebuild`, required CI and resolved applicable review. This overrides the source guide main-only rule for those tickets. Native Merged-to-Done automation cannot check PR base or CI; flag/reconcile premature state transitions rather than redefine Done. METRO-11 prepares main from reviewed independent rebuild lineage. Default stays unchanged until v1.0.0 is fully ready to release; follow the [release-time transition](../development.md#release-time-branch-transition). Master removal remains separately authorized.
+### Attribution
 
-Done does not mean released. Release assignment records intended shipping; GitHub tag/release SHA plus deployment/smoke evidence establishes shipping. See [maintenance](maintenance.md) and [quality gates](quality-gates.md).
+- Agent commits end with a blank line and one trailer: `Co-Authored-By: <agent name and model> <noreply@anthropic.com>`. Agent PR bodies end with `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
+- Agents never add `Signed-off-by`. Human-only commits carry no trailer; a person may sign off their own.
+- Merge commits are the default. If a PR with agent commits is squash-merged, the merger checks that the final message ends with the trailer.
 
-Source: supplied Metro operating guide (144aa09c-cd9a-4ce6-9161-a28826bb405b) and bootstrap specification (e1defa37-c65c-430e-8a8b-5f8d0f7fffe3), captured in [evidence](../evidence/metro-8.md).
+### Releases
+
+- Tags follow SemVer `v<major>.<minor>.<patch>[-<prerelease>]` (no leading zeros or `+build`). The git tag and the GitHub release share one string. `package.json` versions stay `0.0.0`. `v0.0.1` and `v0.0.2` are legacy; the first rebuild release is `v1.0.0`. An HTTP contract or documented behavior change is MAJOR.
+- A stable tag points at a default-branch commit that passed `Quality gates`. Never move, reuse or delete a published tag, except to retract a faulty release: `gh release delete <tag> --cleanup-tag`, then release the next number. With immutable releases on, a tag name cannot be reused. Dry runs use `v0.0.0-<name>-test` only while immutable releases are off.
+- The owner chooses the version and does every release write. Agents and automation never choose one, create a tag, or create, edit or publish a release. Scope: planning issues whose Release field is the tag, each Done or under `Deferred`.
+- Procedure ([ADR-0027](../adr/0027-github-native-releases.md)): push a signed tag (`git tag -s`), which runs `production-deploy`. Only after it succeeds, draft from the existing tag with `gh release create --verify-tag --generate-notes`, edit, publish. Commands: [runbook](../runbooks/cutover-runbook-release.md) steps 4.3 to 4.5.
+
+## Enforced by
+
+- `scripts/ci/reviewer-record.ts`: picks the tier, keeps the `Reviewer record` status pending until a record exists and fails an invalid one.
+- `scripts/ci/commit-message.ts`: rejects non-Conventional subjects and an AI-agent `Signed-off-by`. Extend its identity list only with a test.
+- `scripts/gates/base-branch.ts` (`branches:check`): fails when CONTRIBUTING.md, this file and tracker.md name different bases.
+- `validateTag` (`scripts/release/cutover-preflight.ts`): fails a tag that breaks the grammar.
+
+## Read more
+
+- [ADR-0027](../adr/0027-github-native-releases.md) releases.

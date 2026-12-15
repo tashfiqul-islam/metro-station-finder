@@ -1,0 +1,50 @@
+/* nearest-station.css: the reference slice's own rules, on top of the shared parts in styles/. Tokens only. */
+
+.ns-lede {
+  font-size: var(--fs-15);
+  line-height: 1.45;
+  color: var(--color-muted-fg);
+  max-width: 34ch;
+}
+.ns-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.ns-alert {
+  padding: 10px 14px;
+  border-radius: var(--radius-field);
+  font-size: var(--fs-13);
+  line-height: 1.45;
+  color: var(--color-fg);
+  background: var(--color-warn-soft);
+  box-shadow: inset 0 0 0 1px var(--color-warn-line);
+}
+.ns-alert-inline {
+  display: block;
+  color: var(--color-warn-ink);
+  font-size: var(--fs-13);
+  font-weight: var(--fw-semibold);
+}
+.result__walk {
+  font-size: var(--fs-13);
+  line-height: 1.45;
+}
+.result .result__links {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-hair);
+}
+.also__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+/* The cards only report; they are not controls, so they do not react to the pointer. */
+.also__list .also__card:hover {
+  background: var(--color-raised);
+}
+.locate[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: progress;
+}

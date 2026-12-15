@@ -1,0 +1,19 @@
+/* station-picker.css: a picked station's own rules, on top of result.css and ticket.css. Tokens only. */
+
+.pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.ticket__amount--range {
+  font-size: var(--fs-40);
+  line-height: 1;
+  letter-spacing: var(--track-tight);
+}
+.pick__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}

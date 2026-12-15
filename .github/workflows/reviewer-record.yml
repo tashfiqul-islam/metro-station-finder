@@ -1,0 +1,128 @@
+name: Reviewer record
+# Kept out of quality.yml on purpose: this check must re-run when the pull request body is edited, and quality.yml
+# cancels in-flight runs (including the Cloudflare preview deploy) when a new run starts for the same ref.
+# A re-run of an old workflow run reuses the old event payload (a stale body); the "edited" trigger below is why
+# a corrected body is re-checked with the new text.
+on:
+  pull_request:
+    branches: [feature/metro-rebuild, main]
+    types: [opened, edited, synchronize, reopened]
+permissions: {}
+env:
+  # METRO-45: install tools only from mise.lock URLs and checksums.
+  MISE_LOCKED: "1"
+concurrency:
+  group: reviewer-record-${{ github.event.pull_request.number }}
+  # planning#217: never cancel; runs take about 30 s, so they queue. A run cancelled after `start` still runs `finish`
+  # (`always()`), which posts `failure`. A run cancelled while queued (a newer run replaced it) posts nothing, and the
+  # previous status stands until the next run's `start` sets it pending.
+  cancel-in-progress: false
+# planning#256: the required check "Reviewer record" is a commit status, set pending by `start` and to the result by
+# `finish`. It used to be a check run created with GITHUB_TOKEN. GitHub adds such a run to any GitHub Actions check
+# suite on the commit, and a required check then ignores it (GitHub docs, accessed 2026-12-15:
+# https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
+# Live API reads on 12 heads (2026-12-15): it landed in the oldest Actions suite, which on a new ticket branch is the `create` suite
+# of tracker-start.yml (Unverified as a GitHub rule). A commit status belongs to no suite, and the latest status for
+# the context wins. GitHub keeps at most 1000 statuses per commit and context; each run posts two.
+# Only `start` and `finish` hold `statuses: write`, and neither checks out code or runs a third-party action.
+# `evaluate` runs repository code and third-party actions with read-only permissions. A skipped or neutral job would
+# count as success for a required check, so no job is named like the check.
+# planning#248: `finish` posts a result on every path. A pending record posts `pending`, which blocks the merge
+# without showing the pull request as failed. `finish` posts only while its own run owns the status: the newest
+# status (the statuses list is newest first) has this run's URL as `target_url`, which `start` set. So a re-run of an
+# older run's `finish` never overwrites a newer run's result. Every attempt of one run has the same run id and URL.
+# planning#257: the read counts only statuses that github-actions[bot] set, so a status someone else set cannot make
+# every run skip its POST. The rulesets require this context from GitHub Actions (integration 15368) anyway.
+jobs:
+  start:
+    name: Start the Reviewer record
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      statuses: write # set the "Reviewer record" commit status pending (planning#256)
+    steps:
+      - name: Set the Reviewer record status pending
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        # Pending first, so an earlier result on this commit never stands while a newer body is evaluated.
+        run: |
+          gh api --method POST "repos/$REPOSITORY/statuses/$HEAD_SHA" -f state=pending -f context="Reviewer record" -f "description=Waiting for the independent review record." -f "target_url=$RUN_URL"
+  evaluate:
+    name: Evaluate the Reviewer record
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # read this pull request's comments, reviews and commits (METRO-134)
+    outputs:
+      decision: ${{ steps.check.outputs.decision }}
+      summary: ${{ steps.check.outputs.summary }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install pinned tools with mise
+        uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        with:
+          version: 2026.10.25
+          install_args: node
+      - name: Reject a body too large to pass safely
+        # The body is passed to the next step as one environment string, which Linux limits to 128 KiB. A body
+        # can be 65,536 characters of up to 4 bytes each, so more than 32,768 characters could fail with a
+        # confusing E2BIG error. This step measures the body in the event payload file with jq; it never puts the
+        # body in its environment or in script text.
+        run: |
+          BODY_LENGTH="$(jq -r '(.pull_request.body // "") | length' "$GITHUB_EVENT_PATH")"
+          if [ "$BODY_LENGTH" -gt 32768 ]; then
+            echo "The pull request body has $BODY_LENGTH characters; the Reviewer record check supports at most 32768. Shorten the body." >&2
+            exit 1
+          fi
+      - name: Require a source for station and fare data changes
+        # METRO-201: reads the body from the event payload file, so no body reaches an environment variable here.
+        run: node scripts/ci/data-source.ts
+      - name: Require a recorded independent reviewer
+        id: check
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/reviewer-record.ts
+  finish:
+    name: Finish the Reviewer record
+    needs: [start, evaluate]
+    # Runs after a failed or cancelled evaluate too, so the status never stays pending for a broken evaluator.
+    # Without a pending status (start failed, for example a read-only fork token) there is nothing to finish.
+    if: ${{ always() && needs.start.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      statuses: write # set the "Reviewer record" commit status to the result (planning#256)
+    steps:
+      - name: Set the Reviewer record status from the evaluator's decision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EVALUATE_RESULT: ${{ needs.evaluate.result }}
+          DECISION: ${{ needs.evaluate.outputs.decision }}
+          SUMMARY: ${{ needs.evaluate.outputs.summary }}
+        run: |
+          STATE=failure
+          if [ "$EVALUATE_RESULT" = success ] && [ "$DECISION" = pass ]; then STATE=success
+          elif [ "$EVALUATE_RESULT" = success ] && [ "$DECISION" = pending ]; then STATE=pending
+          elif [ "$DECISION" != fail ]; then SUMMARY="The evaluator did not finish; read the Evaluate job."; fi
+          OWNER_URL="$(gh api "repos/$REPOSITORY/commits/$HEAD_SHA/statuses?per_page=100" --jq '[.[] | select(.context == "Reviewer record" and .creator.login == "github-actions[bot]")][0].target_url')"
+          if [ "$OWNER_URL" = "$RUN_URL" ]; then
+            gh api --method POST "repos/$REPOSITORY/statuses/$HEAD_SHA" -f state="$STATE" -f context="Reviewer record" -f "description=$SUMMARY" -f "target_url=$RUN_URL"
+          else
+            echo "A newer Reviewer record run owns the status; this run posts nothing."
+          fi

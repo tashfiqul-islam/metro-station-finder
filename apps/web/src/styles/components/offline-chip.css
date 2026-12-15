@@ -1,0 +1,23 @@
+/* offline-chip.css: The offline chip in the header. Imported by `OfflineChip`, which loads with the deferred shell. Colours only via var(--…). Breakpoint 768px. */
+
+.offline-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px 0 7px;
+  border-radius: var(--radius-pill);
+  background: var(--color-warn-soft);
+  color: var(--color-warn-ink);
+  font-size: var(--fs-12);
+  font-weight: var(--fw-strong);
+}
+/* Phone: after the brand chip. Desktop: right-aligned on the brand row in the sidebar. */
+@media (min-width: 768px) {
+  .offline-chip {
+    position: absolute;
+    top: 22px;
+    left: calc(var(--side-w) - 14px);
+    transform: translateX(-100%);
+  }
+}

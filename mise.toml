@@ -1,3 +1,59 @@
+# Locked installs (METRO-45): mise.lock records per-platform URLs and checksums; locked mode fails when a
+# download differs from the lock or a tool is missing from it. scripts/gates/configuration.ts enforces these.
+# The oldest mise that reads this file: the version the workflows install (tool_config needs it).
+min_version = "2026.10.25"
+
+[settings]
+lockfile = true
+lockfile_platforms = ["windows-x64", "linux-x64"]
+
+# Plain `mise install` and `mise run` in this repository use only locked versions, as CI does through MISE_LOCKED,
+# without --locked and without touching a developer's global tools.
+[tool_config]
+locked = true
+
+# Runtime pins must match package.json engines.
 [tools]
-bun = "1.4.0"
-node = "24.22.2"
+bun = "1.4.5"
+node = "26.15.0"
+gitleaks = "8.30.1"
+hk = "2.16.0"
+pkl = "0.33.1"
+actionlint = "1.7.12"
+shellcheck = "0.12.0"
+zizmor = "1.33.1"
+# Owner-approved 2026-11-03 (option A): the only trust-policy exception. @yarnpkg/libzip 3.2.2 has no
+# provenance although 3.2.0 had; reviewed and limited to this exact transitive version.
+"npm:renovate" = { version = "44.264.1", trust_policy_excludes = ["@yarnpkg/libzip@3.2.2"] }
+
+[tasks.bootstrap]
+description = "Verify tools and install the frozen dependency graph"
+run = "bun run bootstrap"
+
+[tasks.check]
+description = "Run local configuration, boundary, test and type gates"
+run = "bun run check"
+
+[tasks.build]
+description = "Build web and dry-run the Worker bundle"
+run = "bun run build"
+
+[tasks.dev]
+description = "Start local web and Worker servers"
+run = "bun run dev"
+
+[tasks.smoke]
+description = "Check real browser and local Worker behavior"
+run = "bun run smoke"
+
+[tasks.format]
+description = "Format tracked configuration files"
+run = "bun run format"
+
+[tasks.scan]
+description = "Scan dependencies and tracked files for known vulnerabilities and secrets"
+run = "bun run scan"
+
+[tasks."bundle:check"]
+description = "Check production bundle size against the budget"
+run = "bun run bundle:check"

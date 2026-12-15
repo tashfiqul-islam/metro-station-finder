@@ -1,0 +1,277 @@
+/* map.css: Schematic SVG map. Colours only via var(--…). Breakpoint 768px. */
+
+@import "../tokens-map.css";
+
+/* ════════════ Map (schematic SVG) ════════════ */
+.map {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+/* Production: Google Maps is the base (.gmap), styled by the map style; our marks are drawn in its overlay pane
+   (.map__marks) and this SVG stays the transparent keyboard stop (.map--overlay), taking no pointer events.
+   Fallback (Google failed or offline): the same SVG draws the whole schematic and handles its own pan and zoom. */
+/* The base map fills the map slot (the viewport: .app is fixed at inset 0) except where Google's logo and terms links
+   would sit under our panels: on phones it ends above the sheet at its snapped height (--sheet-rest: peek or half,
+   never a mid-drag height), from 768px it starts right of the sidebar (handoff: attribution stays visible). The frame
+   is its camera padding (base-map.ts). It stays hidden until the svg becomes the overlay (below), so the schematic
+   is replaced only by a painted map with our marks on it. */
+.gmap {
+  /* Important: Google writes an inline position on the map's element, which put it back in the flow with no height,
+     so nothing showed (planning#241: the owner's probe measured .gmap at 1422 by 0 after a search). An important
+     declaration in a stylesheet wins over a normal inline one. */
+  position: fixed !important;
+  top: 0;
+  right: 0;
+  bottom: calc(var(--sheet-rest) + var(--sheet-reserve) + env(safe-area-inset-bottom));
+  left: 0;
+  background: var(--color-map-bg);
+}
+@media (min-width: 768px) {
+  .gmap {
+    bottom: 0;
+    left: calc(var(--side-w) + var(--space-3));
+  }
+}
+/* Our marks inside Google's overlay pane, placed in the pane's pixels; they take no pointer events. */
+.map__marks {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+/* Hidden (so out of the tab order too) until the svg is the overlay, which needs Google's idle and the marks placed in
+   its pane. LineMap sets .line-map--overlay in the same render as .map--overlay: the one switch, so the base map never
+   covers the focused schematic (it is positioned, the svg is not: WCAG 2.4.11) or takes focus under it (planning#238). A class, not :has(): Firefox 114 is in ADR-0031's floor. */
+.line-map:not(.line-map--overlay) > .gmap {
+  visibility: hidden;
+}
+.map--overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  cursor: default;
+  touch-action: auto;
+}
+/* Phones: the frame ends where the sheet starts, and what is panned or zoomed past that edge paints behind the sheet.
+   The clip keeps it out of the header above and the screen edges: only the bottom is open (METRO-115). */
+@media not all and (min-width: 768px) {
+  .map {
+    overflow: visible;
+    clip-path: inset(0 0 -100vh);
+  }
+  /* The clip would cut the focus ring of the one tab stop: draw it inside the frame. */
+  .map:focus-visible {
+    outline-offset: calc(var(--focus-width) * -1);
+  }
+}
+.map__bg {
+  fill: var(--color-map-bg);
+}
+.map__dot {
+  fill: var(--color-map-dot);
+}
+.line-map {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+/* Strokes keep their width in pixels at any zoom, like the pins and labels (LineMap.tsx draws those scaled). */
+.map__shadow,
+.map__casing,
+.map__line,
+.map__walk {
+  vector-effect: non-scaling-stroke;
+}
+.map__shadow {
+  stroke: var(--color-map-shadow);
+}
+.map__casing {
+  stroke: var(--color-map-casing);
+}
+.map__line {
+  stroke: url(#map-line);
+}
+.map__line--dim {
+  opacity: 0.35;
+}
+.map__stop-a {
+  stop-color: var(--color-mark-a);
+}
+.map__stop-b {
+  stop-color: var(--color-mark-b);
+}
+.map__pin {
+  fill: var(--color-map-pin);
+  stroke: var(--color-map-pin-ring);
+}
+.map__pin--hl {
+  fill: var(--color-map-label);
+  stroke: var(--color-map-pin);
+}
+.map__pin-halo {
+  fill: var(--color-accent-soft);
+}
+.map__label {
+  fill: var(--color-map-label);
+  stroke: var(--color-map-halo);
+  font-family: var(--font-sans);
+  font-weight: var(--fw-medium);
+  paint-order: stroke;
+  stroke-linejoin: round;
+}
+.map__pill {
+  fill: var(--color-map-label);
+}
+.map__pill-text {
+  fill: var(--color-map-halo);
+  font-family: var(--font-sans);
+  font-weight: var(--fw-strong);
+}
+.map__me {
+  fill: var(--color-accent);
+  stroke: var(--color-map-pin);
+}
+.map__me-pulse {
+  fill: var(--color-accent);
+  opacity: 0.35;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ping-ring 2s ease-out infinite;
+}
+.map__walk {
+  stroke: var(--color-map-walk);
+  stroke-dasharray: 2 6;
+  animation: walk-march 1.1s linear infinite;
+}
+@keyframes walk-march {
+  to {
+    stroke-dashoffset: -16;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .map__me-pulse,
+  .map__walk {
+    animation: none;
+  }
+}
+.map-controls {
+  /* A fieldset (the group landmark of its buttons): clear its default border, margin and min width. */
+  margin: 0;
+  min-inline-size: 0;
+  border: 0;
+  position: absolute;
+  z-index: calc(var(--z-panel) - 1);
+  right: var(--space-3);
+  top: 66px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-glass-thick);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  box-shadow:
+    var(--shadow-rim),
+    0 0 0 1px var(--color-hair),
+    var(--shadow-1);
+}
+@media (min-width: 768px) {
+  .map-controls {
+    right: var(--space-4);
+    top: 84px;
+  }
+}
+.map-controls__btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--target);
+  height: var(--target);
+  border-radius: var(--radius-pill);
+  color: var(--color-fg);
+}
+.map-controls__btn:hover {
+  background: var(--color-muted);
+}
+.map__pill--term {
+  fill: var(--color-card);
+  stroke: var(--color-hair);
+  stroke-width: 1;
+}
+.map__pill--term + .map__pill-text {
+  fill: var(--color-fg);
+}
+
+/* The controls sit in the shell's map frame, which is inset from the screen edge to leave them room
+   (shell.css: top 64px on phones, where the frame spans the screen width; top 84px and right 76px from 768px). These offsets put them where
+   the handoff draws them, relative to the screen. The coupling is deliberate (custom properties in shell.css would
+   cost entry bytes); e2e/line-map.e2e.ts measures the result and fails if shell.css moves the frame. */
+.line-map .map-controls {
+  top: 2px;
+  right: var(--space-3);
+}
+@media (min-width: 768px) {
+  .line-map .map-controls {
+    top: 0;
+    right: calc(var(--space-4) - 76px);
+  }
+}
+
+/* Windows contrast themes: the gradient and the token colours are replaced by system colours. The line is
+   CanvasText on a Canvas casing, the selected station Highlight, so both stay visible (METRO-115). Last in the file, so it wins over the plain rules above. */
+@media (forced-colors: active) {
+  .map__bg {
+    fill: Canvas;
+  }
+  .map__dot,
+  .map__shadow {
+    fill: none;
+    stroke: none;
+  }
+  .map__casing {
+    stroke: Canvas;
+  }
+  .map__line {
+    stroke: CanvasText;
+  }
+  .map__label {
+    fill: CanvasText;
+    stroke: Canvas;
+  }
+  .map__pin {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+  .map__pin--hl {
+    fill: Highlight;
+    stroke: CanvasText;
+  }
+  .map__pin-halo {
+    fill: none;
+    stroke: Highlight;
+    stroke-width: 3;
+  }
+  .map__pill,
+  .map__pill--term {
+    fill: CanvasText;
+    stroke: Canvas;
+  }
+  .map__pill-text,
+  .map__pill--term + .map__pill-text {
+    fill: Canvas;
+  }
+  .map__me {
+    fill: Highlight;
+    stroke: CanvasText;
+  }
+  .map__walk {
+    stroke: CanvasText;
+  }
+}

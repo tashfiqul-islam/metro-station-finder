@@ -1,0 +1,90 @@
+/* fields.css: Fields: Google Places slot container, station combobox and listbox. Colours only via var(--…). Breakpoint 768px. */
+
+/* ════════════ Fields ════════════ */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.field__hint {
+  font-size: var(--fs-12);
+  color: var(--color-muted-fg);
+  padding: 0 4px;
+}
+
+/* ════════════ Listbox (station suggestions, palette) ════════════ */
+.listbox {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border-radius: var(--radius-tile);
+  background: var(--color-raised);
+  box-shadow:
+    var(--shadow-rim),
+    0 0 0 1px var(--color-hair),
+    var(--shadow-1);
+  animation: rise var(--dur-slow) var(--ease-out) both;
+}
+.listbox__group {
+  font-size: var(--fs-11);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--color-muted-fg);
+  padding: 8px 10px 4px;
+}
+.option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 56px;
+  padding: 8px 10px;
+  border-radius: var(--radius-row);
+  cursor: pointer;
+  color: var(--color-fg);
+}
+.option:hover,
+.option[aria-selected="true"] {
+  background: var(--color-muted);
+}
+.option__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.option__name {
+  font-size: var(--fs-15);
+  font-weight: var(--fw-medium);
+}
+.option__match {
+  font-weight: var(--fw-bold);
+  background: var(--color-accent-soft);
+  border-radius: 4px;
+}
+.option__sub {
+  font-size: var(--fs-12);
+  color: var(--color-muted-fg);
+}
+.option__end {
+  display: flex;
+  color: var(--color-muted-fg);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .listbox {
+    animation: none;
+  }
+}
