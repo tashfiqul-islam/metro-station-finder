@@ -164,4 +164,4 @@ export const routes: RouteTable = [
 // The entry matches paths before this lazy module has loaded (planning#207), so the matcher lives with navigation.
 export { matchRoute } from "./navigation";
 // How AppRoutes draws a screen loads with the table, not with the entry (planning#207).
-export { Kept, toEntry } from "./route-screens";
+export { Kept } from "./route-screens";

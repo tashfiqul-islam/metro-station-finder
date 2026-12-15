@@ -74,31 +74,41 @@ export interface SettledCache<P extends object> {
   readonly load: (load: FeatureLoader<P>) => Promise<Settled<P>>;
   /** The settled feature, or undefined while the import has not settled. */
   readonly get: (load: FeatureLoader<P>) => Settled<P> | undefined;
+  /** The loader's one import as started: its module, or its first rejection, never a second request (planning#276). */
+  readonly started: (load: FeatureLoader<P>) => ReturnType<FeatureLoader<P>>;
+}
+
+/** Drawn for a module with no default export: a render error, so it reaches the root error boundary (planning#276). */
+function NoDefault(): never {
+  throw new TypeError("A lazy feature's module has no default export");
 }
 
 /**
  * Keeps each feature import once it settles (planning#259), so a component can draw a settled feature without a
  * Suspense boundary: `React.lazy` always suspends on its first render, and React 19 holds the reveal that follows
  * until 300 ms after its fallback was shown, although the chunk is already in. A failed import settles as null; draw
- * it through `lazyFeature`, whose boundary shows the fixed failure region.
+ * it through `lazyFeature` with `started`, whose boundary shows the fixed failure region.
  */
 export function settledCache<P extends object>(): SettledCache<P> {
-  const started = new WeakMap<FeatureLoader<P>, Promise<Settled<P>>>();
+  const imports = new WeakMap<FeatureLoader<P>, ReturnType<FeatureLoader<P>>>();
   const settled = new WeakMap<FeatureLoader<P>, Settled<P>>();
+  const started = (load: FeatureLoader<P>): ReturnType<FeatureLoader<P>> => {
+    const known = imports.get(load) ?? load();
+    imports.set(load, known);
+    return known;
+  };
   return {
     load: async (load) => {
-      const known = started.get(load);
-      if (known !== undefined) return known;
-      const settling = load().then(
-        ({ default: Feature }) => Feature,
+      const feature = await started(load).then(
+        // A module's shape is known only at run time: a broken chunk can lack its default.
+        (module: { readonly default?: ComponentType<P> }) => module.default ?? NoDefault,
         () => null,
       );
-      started.set(load, settling);
-      const feature = await settling;
       settled.set(load, feature);
       return feature;
     },
     get: (load) => settled.get(load),
+    started,
   };
 }
 
