@@ -65,6 +65,43 @@ export function Pending({ quiet = false }: { readonly quiet?: boolean }): ReactN
   );
 }
 
+/** A feature's component once its import has settled: the component, or null when the import failed. */
+type Settled<P extends object> = ComponentType<P> | null;
+
+/** Imports of one kind of feature, each started once per loader and kept once settled (`settledCache`). */
+export interface SettledCache<P extends object> {
+  /** Starts the loader's import, once; resolves to the settled feature. */
+  readonly load: (load: FeatureLoader<P>) => Promise<Settled<P>>;
+  /** The settled feature, or undefined while the import has not settled. */
+  readonly get: (load: FeatureLoader<P>) => Settled<P> | undefined;
+}
+
+/**
+ * Keeps each feature import once it settles (planning#259), so a component can draw a settled feature without a
+ * Suspense boundary: `React.lazy` always suspends on its first render, and React 19 holds the reveal that follows
+ * until 300 ms after its fallback was shown, although the chunk is already in. A failed import settles as null; draw
+ * it through `lazyFeature`, whose boundary shows the fixed failure region.
+ */
+export function settledCache<P extends object>(): SettledCache<P> {
+  const started = new WeakMap<FeatureLoader<P>, Promise<Settled<P>>>();
+  const settled = new WeakMap<FeatureLoader<P>, Settled<P>>();
+  return {
+    load: async (load) => {
+      const known = started.get(load);
+      if (known !== undefined) return known;
+      const settling = load().then(
+        ({ default: Feature }) => Feature,
+        () => null,
+      );
+      started.set(load, settling);
+      const feature = await settling;
+      settled.set(load, feature);
+      return feature;
+    },
+    get: (load) => settled.get(load),
+  };
+}
+
 /** Gives each failure region its own message id, so two failed features on one page never share one. A module counter, because a class component cannot use `useId`. */
 let failureCount = 0;
 
