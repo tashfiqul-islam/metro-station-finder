@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/tashfiqul-islam/metro-station-finder/security/advisories/new
+    about: Report privately through GitHub. Never open a public issue for a vulnerability.
+  - name: Contributing guide
+    url: https://github.com/tashfiqul-islam/metro-station-finder/blob/main/CONTRIBUTING.md
+    about: How to set up, make a change and open a pull request.

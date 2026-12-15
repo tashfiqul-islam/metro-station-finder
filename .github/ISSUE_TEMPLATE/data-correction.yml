@@ -1,0 +1,58 @@
+name: Station or fare data correction
+description: A station, fare, distance or other Line 6 fact in the app is wrong or out of date.
+labels: ["bug"]
+title: "Data: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Every data change needs a source the maintainer can check. An official DMTCL or DTCA page or document is best; news or Wikipedia helps, but is not enough on its own.
+
+        The current data and the sources behind it are in [the Line 6 evidence](https://github.com/tashfiqul-islam/metro-station-finder/blob/main/docs/evidence/dhaka-mrt-line-6.md).
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is wrong
+      options:
+        - A fare
+        - A station name or spelling
+        - A station's position on the map
+        - A distance between stations
+        - A station that is missing, or should not be listed
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: stations
+    attributes:
+      label: Stations involved
+      placeholder: e.g. Uttara North to Motijheel
+    validations:
+      required: true
+  - type: textarea
+    id: shown
+    attributes:
+      label: What the app shows
+    validations:
+      required: true
+  - type: textarea
+    id: correct
+    attributes:
+      label: What is correct
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Source URL
+      description: A link that supports the correction. Say where on the page or in the document.
+      placeholder: https://
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Optional. Dates, page numbers, or why two sources disagree.
+    validations:
+      required: false
