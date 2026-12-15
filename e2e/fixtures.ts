@@ -55,10 +55,46 @@ export const AXE_TAGS = [
 /** Numbers each settle wait, so its performance marks have a name of their own. */
 let settleCalls = 0;
 
-/** What one settle poll saw: the animations that blocked it and the document timeline's time (planning#235). */
+/**
+ * What one settle poll saw: the animations that blocked it, the document timeline's time (planning#235) and how many
+ * animations on that timeline were pending (planning#247).
+ */
 interface PollDetail {
   readonly blockedBy: readonly string[];
   readonly timeline: number | null;
+  readonly pending: number;
+}
+
+/** One settle poll as the stall check reads it: when it ran, the timeline's time and the pending animations. */
+export interface Poll {
+  readonly at: number;
+  readonly timeline: number | null;
+  readonly pending: number;
+}
+
+/**
+ * A stall is a run of consecutive polls, lasting at least 1 s, with no rendering update, shown by either sign:
+ * - the timeline kept one and the same time (Chromium moves it only in a rendering update);
+ * - an animation was pending at every poll (planning#247). A pending animation starts in the next rendering update,
+ *   but WebKit's timeline keeps moving without one: both hosted failures had every new animation pending at time 0
+ *   for the whole 5 s while the timeline moved, so the first sign alone missed the stall.
+ * A page that keeps rendering moves the timeline between 50 ms polls and starts a new animation within a frame, so it
+ * shows neither. Gives the last poll's timeline time (the extension waits for a rendering update past it), else null.
+ */
+export function stallTime(polls: readonly Poll[]): number | null {
+  let previous: Poll | undefined;
+  let frozenSince: Poll | undefined;
+  let pendingSince: Poll | undefined;
+  let longest = 0;
+  for (const poll of polls) {
+    if (frozenSince === undefined || poll.timeline === null || poll.timeline !== previous?.timeline)
+      frozenSince = poll;
+    pendingSince = poll.pending === 0 ? undefined : (pendingSince ?? poll);
+    longest = Math.max(longest, poll.at - frozenSince.at, poll.at - (pendingSince ?? poll).at);
+    previous = poll;
+  }
+  const last = polls.at(-1)?.timeline ?? null;
+  return longest >= 1000 ? last : null;
 }
 
 /**
@@ -71,11 +107,11 @@ interface PollDetail {
  * changes the page.
  *
  * Stall (planning#235): an animation's time moves only in a rendering update, and hosted WebKit can make none for
- * seconds while timers still run, so a 280 ms fade stays running. If the 5 s wait times out and the document
- * timeline stood still over consecutive polls spanning at least 1 s (no rendering update in that second), the wait
- * runs once more, bounded at 5 s, until a rendering update has arrived and the condition holds. A timeline that
- * becomes inactive meanwhile fails it at once. This follows the test runner's stall, not the
- * app: a page that renders and still runs an animation fails at 5 s as before.
+ * seconds while timers still run, so a 280 ms fade stays running and a new transition stays pending. If the 5 s wait
+ * times out and polls spanning at least 1 s saw no rendering update (`stallTime`: a timeline that stood still, or an
+ * animation pending throughout, planning#247), the wait runs once more, bounded at 5 s, until a rendering update has
+ * arrived and the condition holds. A timeline that becomes inactive meanwhile fails it at once. This follows the test
+ * runner's stall, not the app: a page that renders and still runs an animation fails at 5 s as before.
  *
  * Diagnostics (METRO-183): every poll leaves a `performance.mark` under a per-call name (cleared once settled or
  * reported) whose detail names the animations that blocked that poll and the timeline's time. On Playwright's
@@ -120,23 +156,34 @@ async function settlePolls(page: Page, mark: string, stalledAt: number | null): 
         throw new Error(
           "animationsSettled: the document timeline became inactive while waiting out a stall",
         );
-      const blockedBy = document
-        .getAnimations()
+      const animations = document.getAnimations();
+      const blockedBy = animations
         .filter(
           (animation) =>
             animation.effect?.getComputedTiming().iterations !== Infinity &&
             (animation.playState === "running" || animation.pending),
         )
-        .map((animation) =>
-          animation instanceof CSSAnimation
-            ? animation.animationName
-            : animation instanceof CSSTransition
-              ? animation.transitionProperty
-              : `${animation.constructor.name}#${animation.id}`,
-        );
+        .map((animation) => {
+          const what =
+            animation instanceof CSSAnimation
+              ? animation.animationName
+              : animation instanceof CSSTransition
+                ? animation.transitionProperty
+                : `${animation.constructor.name}#${animation.id}`;
+          // planning#247 AC1: the element too, so a report names what moved, not only the property.
+          const effect = animation.effect instanceof KeyframeEffect ? animation.effect : null;
+          const target = effect?.target;
+          return target
+            ? `${what} on ${target.tagName.toLowerCase()}${[...target.classList].map((token) => `.${token}`).join("")}${effect?.pseudoElement ?? ""}`
+            : what;
+        });
       const detail: PollDetail = {
         blockedBy,
         timeline: timeline === null ? null : Number(timeline),
+        // Only the document timeline's animations start in a rendering update.
+        pending: animations.filter(
+          (animation) => animation.pending && animation.timeline === document.timeline,
+        ).length,
       };
       performance.mark(name, { startTime: now, detail });
       const settled =
@@ -165,35 +212,24 @@ async function within2s<T>(read: Promise<T>, silent: T, gone: T): Promise<T> {
   }
 }
 
-/**
- * A stall is a run of consecutive polls, lasting at least 1 s, at which the timeline had one and the same time: no
- * rendering update for that second. A page that keeps rendering moves the timeline between 50 ms polls, so it never
- * qualifies. Gives the last poll's timeline time (the extension waits for a rendering update past it), else null.
- */
+/** Reads the polls of one settle wait and gives the stall time `stallTime` finds in them, else null. */
 async function stalledTimeline(page: Page, mark: string): Promise<number | null> {
-  const read = page.evaluate((name) => {
-    const polls = performance.getEntriesByName(name, "mark").map((entry) => {
-      const detail: unknown = entry instanceof PerformanceMark ? entry.detail : null;
-      const timeline =
-        typeof detail === "object" &&
-        detail !== null &&
-        "timeline" in detail &&
-        typeof detail.timeline === "number"
-          ? detail.timeline
-          : null;
-      return { at: entry.startTime, timeline };
-    });
-    let runStart = polls[0];
-    let longest = 0;
-    for (const poll of polls) {
-      if (runStart === undefined || poll.timeline === null || poll.timeline !== runStart.timeline)
-        runStart = poll;
-      else longest = Math.max(longest, poll.at - runStart.at);
-    }
-    const last = polls.at(-1)?.timeline ?? null;
-    return longest >= 1000 ? last : null;
-  }, mark);
-  return within2s(read, null, null);
+  const read = page.evaluate(
+    (name) =>
+      performance.getEntriesByName(name, "mark").map((entry): Poll => {
+        const detail: unknown = entry instanceof PerformanceMark ? entry.detail : null;
+        const field = (key: string): number | null =>
+          typeof detail === "object" &&
+          detail !== null &&
+          key in detail &&
+          typeof Reflect.get(detail, key) === "number"
+            ? Number(Reflect.get(detail, key))
+            : null;
+        return { at: entry.startTime, timeline: field("timeline"), pending: field("pending") ?? 0 };
+      }),
+    mark,
+  );
+  return stallTime(await within2s(read, [], []));
 }
 
 /** What the page shows when `animationsSettled` times out; a page that does not answer within 2 s is reported as such. */
