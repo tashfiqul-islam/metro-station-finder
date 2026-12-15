@@ -2,7 +2,10 @@ import { parseErrorEnvelope, parseWebVitalPayload } from "../packages/contracts/
 import { expect, screenReady, test } from "./fixtures";
 import { expectNoCoordinateInApi, installMapsStub, trackApiRequests } from "./maps-stub";
 
-/** What each engine reports, sorted, for one click and a hide: Firefox and WebKit have no CLS (layout-shift). */
+/**
+ * What each engine reports, sorted, for one click and then a hide, a show and a hide: Firefox and WebKit have no
+ * CLS (layout-shift).
+ */
 const EXPECTED = {
   chromium: ["CLS", "INP", "LCP"],
   firefox: ["INP", "LCP"],
@@ -75,8 +78,12 @@ test.describe("real-user web vitals beacon (METRO-44)", () => {
     // same hide and records the click, but reports only at the next hide (Repo-verified, onINP.ts,
     // whenIdleOrHidden.ts, getVisibilityWatcher.ts). No wait in the test can order itself after that callback:
     // Chromium moves an idle callback to the back of the queue while input or rendering work is pending
-    // (Web-verified, scripted_idle_task_controller.cc, SchedulerIdleTask), which is how one hide lost INP in
-    // run 49662877364. The second hide reports INP if the first missed it. Within one task nothing new is
+    // (Web-verified, SchedulerIdleTask in scripted_idle_task_controller.cc on main, read 2026-12-16:
+    // https://chromium.googlesource.com/chromium/src/+/main/third_party/blink/renderer/core/scheduler/scripted_idle_task_controller.cc).
+    // Inferred: that is how one hide lost INP in run 49662877364
+    // (https://github.com/tashfiqul-islam/metro-station-finder/actions/runs/49662877364): the trace attached to
+    // that failure is another test's, and a local repro that delays the app's idle callbacks after the click
+    // gives the same set. The second hide reports INP if the first missed it. Within one task nothing new is
     // recorded between the hides, so CLS and INP cannot change and none is sent twice. A real visit that
     // switches tabs twice does the same.
     // The page's first-input slot must be the click's: the page clock is read just before the click and the
