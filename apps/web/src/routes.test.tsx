@@ -1,6 +1,7 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 
+import { sheetsApplied } from "./route-screens";
 import { defineRoute, matchRoute, parseSearch, routes, stationParam } from "./routes";
 import type { ParamValues, RouteTable, ScreenProps } from "./routes";
 
@@ -164,6 +165,16 @@ test("planning#254 a screen's load waits until every loaded sheet applies, as We
   } finally {
     loaded.remove();
     style.remove();
+  }
+});
+
+test("planning#254 a loaded sheet that never applies holds a screen back no longer than the cap", async () => {
+  const loaded = linkWith({});
+  try {
+    // The cap already passed: the wait settles although the sheet is still not applied.
+    expect(await settledYet(sheetsApplied(performance.now() - 1))).toBe(true);
+  } finally {
+    loaded.remove();
   }
 });
 

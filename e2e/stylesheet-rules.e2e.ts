@@ -85,16 +85,23 @@ test("planning#254 the Nearby screen is styled in the commit that draws it while
   // request.
   const h1 = page.getByRole("heading", { level: 1, name: "Nearest Metro station" });
   const { promise: mapRequest, resolve: mapRequested } = Promise.withResolvers<void>();
+  let mapHeld = 0;
   await page.route(/\/assets\/MapLayer-[^/]+\.css$/u, async (route) => {
+    mapHeld += 1;
     mapRequested();
     await Promise.race([h1.waitFor(), new Promise((resolve) => setTimeout(resolve, 2000))]);
     await route.continue();
   });
+  let sharedHeld = 0;
   await page.route(/\/assets\/home-shared-[^/]+\.css$/u, async (route) => {
+    sharedHeld += 1;
     await mapRequest;
     await route.continue();
   });
   await openNearby(page);
+  // Both handlers ran: a renamed stylesheet would leave the order to chance and the test passing vacuously.
+  expect(mapHeld).toBeGreaterThan(0);
+  expect(sharedHeld).toBeGreaterThan(0);
   const field = page.locator("#place-search-input");
   const styled = await field.evaluate((element) => element.getBoundingClientRect().height);
   expect(styled).toBeGreaterThanOrEqual(44);
