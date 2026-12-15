@@ -44,9 +44,16 @@ async function open(page: Page, saved?: "light" | "dark"): Promise<MapsStub> {
  * the Maps script once: ADR-0009 amendment 3 names that focus an interaction, which supersedes METRO-163's "a whole
  * station name asks Google nothing" for the script load (CTO ruling on planning#197, 2026-12-14). Nothing more is
  * asked of Google.
+ *
+ * planning#281: the absence means something only once the code that would ask is in the app's hands. The focus loads
+ * the Maps adapter chunk and then the script, with no state the page shows, so this first waits until the page holds
+ * all three libraries (no timeout of its own: the test timeout bounds it).
  */
-async function expectNoGoogleAsked(stub: MapsStub): Promise<void> {
-  // The focus asks through a lazy chunk, so the script request is waited for, never assumed.
+async function expectNoGoogleAsked(page: Page, stub: MapsStub): Promise<void> {
+  await page.waitForFunction(() => {
+    const imported: unknown = Reflect.get(Reflect.get(window, "__metroStub"), "librariesImported");
+    return Array.isArray(imported) && imported.length === 3;
+  });
   await expect.poll(async () => (await stub.calls()).scriptUrls.length).toBe(1);
   const calls = await stub.calls();
   expect(calls.autocomplete).toEqual([]);
@@ -171,7 +178,7 @@ test.describe("station picker", () => {
   }) => {
     const stub = await open(page);
     await pick(page, "Karwan Bazar");
-    await expectNoGoogleAsked(stub);
+    await expectNoGoogleAsked(page, stub);
     const result = page.getByRole("article");
     await expect(result.getByRole("heading", { level: 2, name: "Karwan Bazar" })).toBeFocused();
     await expect(result).toContainText("Stop 12 of 16");
@@ -208,7 +215,7 @@ test.describe("station picker", () => {
   }) => {
     const stub = await open(page);
     await pick(page, "motijheel");
-    await expectNoGoogleAsked(stub);
+    await expectNoGoogleAsked(page, stub);
     const link = page.getByRole("link", { name: /^Directions in Google Maps/u });
     await expect(link).toHaveAttribute("target", "_blank");
     await expect(link).toHaveAttribute("rel", "noopener noreferrer");
@@ -317,7 +324,7 @@ test.describe("station picker", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     const stub = await open(page);
     await pick(page, "farmgate");
-    await expectNoGoogleAsked(stub);
+    await expectNoGoogleAsked(page, stub);
     await page.getByRole("button", { name: "Show on map" }).click();
     expect(await snap(page)).toBe("peek");
     await expect(page.getByRole("application", { name: MAP_NAME, exact: true })).toBeFocused();
@@ -468,7 +475,7 @@ test.describe("station picker", () => {
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
     await expect(page.getByRole("article")).toBeVisible();
-    await expectNoGoogleAsked(stub);
+    await expectNoGoogleAsked(page, stub);
     // Not one request after the network went away: no fetch, no beacon, no image, no stylesheet, no socket.
     expect(requests.slice(loaded).filter((url) => !url.endsWith("/api/vitals"))).toEqual([]);
     const origin = new URL(baseURL ?? "").origin;

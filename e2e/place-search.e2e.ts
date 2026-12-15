@@ -8,6 +8,7 @@ import {
 } from "./ax-tree";
 import { axeBuilder, expect, screenReady, test } from "./fixtures";
 import {
+  MAPS_SCRIPT,
   expectNoCoordinateInApi,
   installMapsStub,
   placeOptions,
@@ -510,7 +511,7 @@ test.describe("the list and the keys (METRO-163)", () => {
     page,
   }) => {
     await stubGeolocation(page, GOOD_FIX);
-    await open(page);
+    const stub = await open(page);
     const field = placeSearch(page);
     await field.fill("mir");
     await page.getByRole("button", { name: "Clear search" }).click();
@@ -519,6 +520,7 @@ test.describe("the list and the keys (METRO-163)", () => {
     await expect(page.getByRole("button", { name: "Clear search" })).toHaveCount(0);
     await inFieldLocate(page).click();
     await expect(heading(page, "Uttara North")).toBeFocused();
+    await stub.routed();
     await expect(page.getByText(ROUTE_TEXT)).toBeVisible();
   });
 
@@ -610,6 +612,7 @@ test.describe("places and routes together (METRO-163)", () => {
     await stubGeolocation(page, GOOD_FIX);
     const stub = await open(page);
     await locateButton(page).click();
+    await stub.routed();
     await expect(page.getByText(ROUTE_TEXT)).toBeVisible();
     expect((await stub.calls()).routes).toHaveLength(1);
     const theme = page.getByRole("button", { name: /theme/iu });
@@ -643,12 +646,15 @@ test.describe("places and routes together (METRO-163)", () => {
   }) => {
     await stubGeolocation(page, GOOD_FIX);
     const stub = await open(page, { holdScript: true });
+    // planning#281: the fix asks through a lazy chunk with no state of its own; wait for the script request itself.
+    const script = page.waitForRequest(MAPS_SCRIPT);
     await locateButton(page).click();
     await expect(heading(page, "Uttara North")).toBeFocused();
     await expect(page.getByText("Finding the walking route…")).toBeVisible();
     await placeSearch(page).fill("farm");
     await placeSearch(page).press("Enter");
     await expect(heading(page, "Farmgate")).toBeFocused();
+    await script;
     await expect.poll(async () => (await stub.calls()).scriptUrls.length).toBe(1);
     stub.releaseScript();
     await expect
@@ -683,7 +689,10 @@ test.describe("places and routes together (METRO-163)", () => {
   }) => {
     const stub = await open(page, { holdScript: true });
     const field = placeSearch(page);
+    // planning#281: the focus asks through a lazy chunk with no loading state; wait for the script request itself.
+    const script = page.waitForRequest(MAPS_SCRIPT);
     await field.fill(placeQuery("uttara"));
+    await script;
     await expect.poll(async () => (await stub.calls()).scriptUrls.length).toBe(1);
     await expect(field).toHaveValue(placeQuery("uttara"));
     // Waiting for places: no places, no notice, and not an empty state either.
@@ -698,9 +707,10 @@ test.describe("places and routes together (METRO-163)", () => {
     page,
   }) => {
     await stubGeolocation(page, GOOD_FIX);
-    await open(page);
+    const stub = await open(page);
     const apiRequests = trackApiRequests(page);
     await locateButton(page).click();
+    await stub.routed();
     await expect(page.getByText(ROUTE_TEXT)).toBeVisible();
     await searchForPlace(page, "motijheel");
     await expect(heading(page, "Motijheel")).toBeFocused();
