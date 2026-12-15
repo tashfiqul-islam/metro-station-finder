@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { axeBuilder, emulateMedia, expect, mediaMatches, test } from "./fixtures";
+import { axeBuilder, emulateMedia, expect, mediaMatches, screenReady, test } from "./fixtures";
 import { installMapsStub } from "./maps-stub";
 
 /**
@@ -15,6 +15,7 @@ async function open(page: Page, saved?: "light" | "dark" | "system"): Promise<vo
   }
   await installMapsStub(page);
   await page.goto("/");
+  await screenReady(page);
   await expect(
     page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
   ).toBeVisible();
@@ -107,6 +108,7 @@ test.describe("themes", () => {
     await page.getByRole("button", { name: "Theme: Light. Switch to Dark" }).click();
     await expect.poll(attribute).toBe("dark");
     await page.reload();
+    await screenReady(page);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     expect(await attribute()).toBe("dark");
     await expect(page.getByRole("button", { name: "Theme: Dark. Switch to System" })).toBeVisible();

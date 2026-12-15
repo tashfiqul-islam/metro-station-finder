@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { axeBuilder, emulateMedia, expect, test } from "./fixtures";
+import { axeBuilder, emulateMedia, expect, screenReady, test } from "./fixtures";
 import { linksAreTabbable } from "./keyboard";
 import { installMapsStub } from "./maps-stub";
 
@@ -23,6 +23,7 @@ async function open(page: Page, theme: "light" | "dark" = "light"): Promise<void
   }, theme);
   await installMapsStub(page);
   await page.goto("/");
+  await screenReady(page);
   await expect(
     page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
   ).toBeVisible();

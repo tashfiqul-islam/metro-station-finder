@@ -1,5 +1,5 @@
 import { htmlPreloads } from "../scripts/gates/bundle-budget";
-import { expect, test } from "./fixtures";
+import { expect, screenReady, test } from "./fixtures";
 import { installMapsStub } from "./maps-stub";
 import { NEARBY_SCREEN, builtManifest } from "./stylesheets";
 
@@ -36,6 +36,7 @@ test("planning#207 the route table chunk is requested from the HTML, before the 
   });
   await installMapsStub(page);
   await page.goto("/");
+  await screenReady(page);
   await expect(
     page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
   ).toBeVisible();

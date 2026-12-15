@@ -1,6 +1,14 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { GOOGLE_HOSTS, axeBuilder, emulateMedia, expect, mediaMatches, test } from "./fixtures";
+import {
+  GOOGLE_HOSTS,
+  axeBuilder,
+  emulateMedia,
+  expect,
+  mediaMatches,
+  screenReady,
+  test,
+} from "./fixtures";
 import { expectTabReachesEveryControl, linksAreTabbable } from "./keyboard";
 import { expectNoCoordinateInApi, installMapsStub, trackApiRequests } from "./maps-stub";
 
@@ -14,6 +22,7 @@ const FARMGATE = "/station?station=farmgate";
 async function open(page: Page, path = FARMGATE, heading = "Farmgate"): Promise<void> {
   await installMapsStub(page);
   await page.goto(path);
+  await screenReady(page);
   await expect(page.getByRole("heading", { level: 1, name: heading, exact: true })).toBeVisible();
   // The map layer is its own lazy chunk; its four tab stops must be there before any control count.
   await expect(
@@ -94,6 +103,7 @@ test("planning#194 AC8 Back returns to the trip it came from; on a first load it
   expect(path(page)).toBe("/fare?from=mirpur-11&to=shahbagh");
   // A first load: Back is a link to Nearby, never a step out of the app.
   await page.goto(FARMGATE);
+  await screenReady(page);
   await expect(page.getByRole("heading", { level: 1, name: "Farmgate" })).toBeVisible();
   await page.getByRole("link", { name: "Back", exact: true }).click();
   await expect(
@@ -154,6 +164,7 @@ test("planning#194 the screen asks no Google host and no /api, and the URL holds
   });
   await installMapsStub(page);
   await page.goto("/fare?from=uttara-north&to=motijheel");
+  await screenReady(page);
   await expect(page.getByRole("heading", { level: 1, name: "Route and fare" })).toBeVisible();
   const api = trackApiRequests(page);
   const before = google.length;

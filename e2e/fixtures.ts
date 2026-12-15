@@ -371,4 +371,17 @@ export function mediaMatches(page: Page, query: string): Promise<boolean> {
   return page.evaluate((q) => matchMedia(q).matches, query);
 }
 
+/**
+ * Waits for the first screen after a load (planning#249, planning#251). The screen is a lazy chunk (ADR-0020) that
+ * `load` does not wait for: under CI load the local Worker took over 5 s to answer it while `main` correctly showed
+ * its "Loading" status. `main` and its pending box are drawn by the entry, so the wait never passes before they
+ * exist. Call it before the test's own h1 assertion: a failed chunk or an error screen still fails that assertion.
+ */
+export async function screenReady(page: Page): Promise<void> {
+  const main = page.getByRole("main");
+  await expect(main).toBeVisible();
+  // No timeout of its own, on purpose: the test timeout bounds it, and it lasts only while the screen shows "Loading".
+  await main.getByText("Loading", { exact: true }).waitFor({ state: "detached" });
+}
+
 export { expect };

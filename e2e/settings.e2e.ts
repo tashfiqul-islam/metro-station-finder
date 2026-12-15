@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { axeBuilder, emulateMedia, expect, mediaMatches, test } from "./fixtures";
+import { axeBuilder, emulateMedia, expect, mediaMatches, screenReady, test } from "./fixtures";
 import { installMapsStub, searchForPlace } from "./maps-stub";
 import type { MapsStub } from "./maps-stub";
 
@@ -27,6 +27,7 @@ const settingsHeading = (page: Page) =>
 async function open(page: Page, path = "/"): Promise<MapsStub> {
   const stub = await installMapsStub(page);
   await page.goto(path);
+  await screenReady(page);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   return stub;
 }
