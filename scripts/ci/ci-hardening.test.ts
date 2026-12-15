@@ -664,6 +664,10 @@ test("planning#256 no workflow creates or updates a check run through the API", 
     'gh api "repos/$REPOSITORY/commits/$HEAD_SHA/check-runs"',
     "gh api --method GET repos/o/r/check-runs -f check_name=x",
     "gh api --paginate repos/o/r/commits/abc/check-runs --jq '.check_runs[].id'",
+    // planning#257: only a separate, upper-case -X names a method; `-x` inside a filter or URL is not one.
+    "gh api repos/o/r/commits/abc/check-runs --jq '.check_runs[] | select(.name == \"lint-xyz\")'",
+    "gh api repos/o/r/commits/abc/check-runs-xyz",
+    "gh api -xPOST repos/o/r/commits/abc/check-runs",
   ]) {
     steps[0]["run"] = run;
     expect(apiCheckRunViolations(reader)).toEqual([]);

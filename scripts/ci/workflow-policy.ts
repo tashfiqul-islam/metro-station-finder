@@ -771,10 +771,11 @@ export function checksWriteViolations(
 
 /**
  * The HTTP method of one `gh api` call: the `--method`/`-X` value in any case, else POST when it sends request fields
- * (`-f`, `-F`, `--field`, `--raw-field`, `--input`), else GET (gh's documented default).
+ * (`-f`, `-F`, `--field`, `--raw-field`, `--input`), else GET (gh's documented default). gh's flags are
+ * case-sensitive, and `-X` counts only as a separate word, so `-xyz` inside a URL or filter is not a method.
  */
 function ghApiMethod(call: string): string {
-  const explicit = /(?:--method[=\s]+|-X\s*)([a-z]+)/iu.exec(call)?.[1];
+  const explicit = /(?:--method[=\s]+|(?:^|\s)-X\s*)([A-Za-z]+)/u.exec(call)?.[1];
   if (explicit !== undefined) return explicit.toUpperCase();
   return /(?:^|\s)(?:-f|-F|--field|--raw-field|--input)(?:[\s=]|$)/u.test(call) ? "POST" : "GET";
 }
