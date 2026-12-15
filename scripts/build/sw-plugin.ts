@@ -18,7 +18,7 @@ export interface WorkerConfig {
 /**
  * Build output that is never part of the offline shell. `sw.js` is excluded because it is the worker.
  * `favicon.ico` stays in the shell (METRO-123): a page fetch of it fails only while Playwright intercepts the
- * request, which is a test-tool abort, not a server behaviour; docs/evidence/metro-123.md.
+ * request, which is a test-tool abort, not a server behaviour (evidence: https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-123.md).
  */
 const NOT_SHELL = new Set([
   "sw.js",

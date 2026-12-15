@@ -2,7 +2,7 @@
 
 - Status: Accepted (the owner confirmed three answers directly on 2026-11-06, recorded in the Plane comment on METRO-84: no ticketing or payments ever, the two-date fare line, and no offline in v1 with the door kept open; the owner otherwise asked the agent to take the best decisions, and has not read this full text; the layering rule edit landed through follow-up 1, METRO-89, with its own ticket and the owner's explicit scope)
 - Date: 2026-11-06
-- Ticket and specification: METRO-84 (Plane); no separate specification, the ticket acceptance is the contract. Evidence: [METRO-84 evidence](../evidence/metro-84.md). The number 0010 is unused in the repository history; this ADR takes the next free number, 0018.
+- Ticket and specification: METRO-84 (Plane); no separate specification, the ticket acceptance is the contract. Evidence: [METRO-84 evidence](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-84.md). The number 0010 is unused in the repository history; this ADR takes the next free number, 0018.
 
 > Amendment 2026-12-13 (metro-station-finder/planning#178, decision unchanged): the offline door this ADR kept open was used. [ADR-0024](0024-offline-app-shell.md) (METRO-106) ships a hand-written service worker that precaches the app shell, so where this text says no service worker ships or offline is deferred, read it as history. The decision here, that the browser runs core through its public entry, stands.
 
@@ -12,7 +12,7 @@ Today `apps/web` may import only types from `@metro/core`: dependency-cruiser ru
 
 What the rule rests on. The sentence "the browser app gets every runtime value through contracts" is the comment on that rule (`.dependency-cruiser.mts`, lines 39 to 41, which cites ADR-0003); it is not a sentence of [ADR-0003](0003-contracts.md). ADR-0003 itself records a deliberate move: the status "moved from the page importing core directly to a Worker response the page must trust only after validation" (Context), and "the web app therefore imports no API code at all" (Decision). That move is about data crossing the wire: a response can be wrong or hostile, so the page validates it. It stays true and stays in force.
 
-Facts, labels and sources are in the [evidence](../evidence/metro-84.md):
+Facts, labels and sources are in the [evidence](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-84.md):
 
 - Repo-verified: core is pure, dependency-free and tiny (16 stations, 16x16 fares, `baseline-v2`); the API had one synthetic status route, since retired by METRO-93; the SPA and the Worker deploy atomically from one commit, so both always carry the same dataset bytes.
 - Repo-verified, measured: the whole core public surface plus the dataset adds +4,874 bytes raw, +2,049 gzip (level 9), +2,050 gzip (default level, the one `bundle:check` uses) and +1,728 brotli (q11) to the web bundle (nearest, fare and dataset alone: +3,992 raw, +1,724 gzip level 9, +1,429 brotli). With the whole core in, `bundle:check` reports 230,751 raw and 72,471 gzip (default level) against the 250,000 and 80,000 budget, leaving 7,529 gzip bytes.
