@@ -118,17 +118,66 @@ export const REQUIRED_DENY_RULES: readonly string[] = [
   ...COMMAND_DENY_RULES.flatMap(({ pattern }) => [`Bash(${pattern})`, `PowerShell(${pattern})`]),
 ];
 
+/**
+ * The reviewed Claude Code hooks (planning#266), exactly as `.claude/settings.json` must hold them. Exec
+ * form (`args` set) runs `mise` without a shell, so the same entry works in Git Bash, PowerShell and sh;
+ * `mise exec -C <project>` supplies the pinned Node from any working directory, which each hook asserts.
+ * The guard fails closed (`onFailure: "block"`); the Stop hook does not, so a broken check cannot trap
+ * a session. Changing a hook means changing this value in the same reviewed PR.
+ */
+export const REVIEWED_HOOKS = {
+  PreToolUse: [
+    {
+      matcher: "Bash|PowerShell",
+      hooks: [
+        {
+          type: "command",
+          command: "mise",
+          args: [
+            "exec",
+            "-C",
+            "${CLAUDE_PROJECT_DIR}",
+            "--",
+            "node",
+            "${CLAUDE_PROJECT_DIR}/scripts/agent-hooks/bypass-guard-hook.ts",
+          ],
+          onFailure: "block",
+        },
+      ],
+    },
+  ],
+  Stop: [
+    {
+      hooks: [
+        {
+          type: "command",
+          command: "mise",
+          args: [
+            "exec",
+            "-C",
+            "${CLAUDE_PROJECT_DIR}",
+            "--",
+            "node",
+            "${CLAUDE_PROJECT_DIR}/scripts/agent-hooks/stop-check-fast-hook.ts",
+          ],
+        },
+      ],
+    },
+  ],
+} as const;
+
 const FILE = ".claude/settings.json";
 
-function onlyKey(value: Record<string, unknown>, key: string, where: string): string[] {
+function onlyKeys(value: Record<string, unknown>, keys: string[], where: string): string[] {
   return Object.keys(value)
-    .filter((name) => name !== key)
-    .map((name) => `${FILE}: ${where} may hold only "${key}", found "${name}"`);
+    .filter((name) => !keys.includes(name))
+    .map((name) => `${FILE}: ${where} may hold only "${keys.join('", "')}", found "${name}"`);
 }
 
 /**
- * Problems with the parsed settings. The file must hold exactly `permissions`, which must hold exactly
- * `deny` (no allow, ask, defaultMode or hooks), and the deny list must keep every required rule.
+ * Problems with the parsed settings. The file must hold exactly `permissions` and `hooks`; `permissions`
+ * must hold exactly `deny` (no allow, ask or defaultMode) and keep every required rule; `hooks` must
+ * equal REVIEWED_HOOKS, so any other hook fails.
  */
 export function denyRuleProblems(settings: unknown): string[] {
   if (!isRecord(settings)) return [`${FILE}: expected a JSON object`];
@@ -136,8 +185,11 @@ export function denyRuleProblems(settings: unknown): string[] {
   if (!isRecord(permissions)) return [`${FILE}: permissions object missing`];
   const deny = Array.isArray(permissions["deny"]) ? permissions["deny"] : [];
   return [
-    ...onlyKey(settings, "permissions", "the top level"),
-    ...onlyKey(permissions, "deny", "permissions"),
+    ...onlyKeys(settings, ["permissions", "hooks"], "the top level"),
+    ...onlyKeys(permissions, ["deny"], "permissions"),
+    ...(JSON.stringify(settings["hooks"]) === JSON.stringify(REVIEWED_HOOKS)
+      ? []
+      : [`${FILE}: hooks must equal REVIEWED_HOOKS in scripts/gates/claude-deny.ts`]),
     ...REQUIRED_DENY_RULES.filter((rule) => !deny.includes(rule)).map(
       (rule) => `${FILE}: deny rule missing: ${rule}`,
     ),
