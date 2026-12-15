@@ -10,8 +10,8 @@ import {
   usePathname,
   useSearch,
 } from "./navigation";
-import type { Entry, Overlays, RouteProps } from "./route-screens";
-import type { Kept, RouteTable, routes, toEntry } from "./routes";
+import type { Overlays, RouteProps } from "./route-screens";
+import type { Kept, RouteTable, routes } from "./routes";
 import { AppShell } from "./shell/AppShell";
 import { PaletteLauncher } from "./shell/palette/PaletteLauncher";
 
@@ -24,7 +24,6 @@ interface AppRoutesProps {
 interface TableModule {
   readonly Kept: typeof Kept;
   readonly routes: typeof routes;
-  readonly toEntry: typeof toEntry;
 }
 
 /** The route table module, or null when its chunk could not be fetched. */
@@ -124,11 +123,6 @@ export function AppRoutes({ routes: given }: AppRoutesProps) {
     () => (routes ?? []).flatMap(({ path, nav }) => (nav === undefined ? [] : [{ path, nav }])),
     [routes],
   );
-  const entries = useMemo(
-    (): readonly Entry[] | null =>
-      module === null || routes === null ? null : routes.map(module.toEntry),
-    [module, routes],
-  );
   const pathname = usePathname();
   const search = useSearch();
   const navigations = useNavigations();
@@ -156,7 +150,9 @@ export function AppRoutes({ routes: given }: AppRoutesProps) {
   }, [title]);
   // A refused query never stays in the address bar or in history; the URL becomes the route's own path.
   const shownPath = route?.path;
-  useEffect(() => {
+  // A layout effect, in the commit's own task: a passive one can wait for a later task, and a Back landing first
+  // would have it replace the entry Back landed on (planning#280).
+  useLayoutEffect(() => {
     if (!accepted && shownPath !== undefined) navigate(shownPath, { replace: true });
   }, [accepted, shownPath]);
 
@@ -192,7 +188,7 @@ export function AppRoutes({ routes: given }: AppRoutesProps) {
         }
       >
         <output className="visually-hidden route-status">{navigations === 0 ? "" : title}</output>
-        {module === null || entries === null ? (
+        {module === null || routes === null ? (
           table === "failed" ? (
             <TableFailed />
           ) : (
@@ -200,16 +196,16 @@ export function AppRoutes({ routes: given }: AppRoutesProps) {
             <Pending quiet />
           )
         ) : (
-          entries.map((entry) => {
-            const kept = visited.get(entry.path);
+          routes.map((screen) => {
+            const kept = visited.get(screen.path);
             // A route not visited yet renders nothing, so its chunk is not fetched.
             return kept === undefined ? null : (
               <module.Kept
-                key={entry.path}
-                entry={entry}
+                key={screen.path}
+                route={screen}
                 screens={screens}
                 search={kept}
-                shown={entry.path === shownPath}
+                shown={screen.path === shownPath}
                 setOverlays={setOverlays}
               />
             );

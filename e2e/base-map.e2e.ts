@@ -298,6 +298,7 @@ test("planning#197 AC6 a Map constructor that throws leaves the schematic, with 
 }) => {
   const stub = await open(page, { mapThrows: true });
   await placeSearch(page).focus();
+  await stub.loaded();
   await expect.poll(async () => (await stub.calls()).librariesImported.length).toBe(3);
   await expectSchematic(page);
   await expect(gmap(page)).toHaveCount(0);
@@ -570,6 +571,7 @@ test("planning#241 with every tile blocked the schematic line stays drawn, and t
 async function expectPlaceSearchWorks(page: Page, stub: MapsStub): Promise<void> {
   const asked = (await stub.calls()).autocomplete.length;
   await placeSearch(page).fill(placeQuery("uttara"));
+  await stub.loaded();
   await expect(placeOptions(page).first()).toBeVisible();
   expect((await stub.calls()).autocomplete.length).toBeGreaterThan(asked);
   await expect(page.getByText(SEARCH_NOTICE)).toHaveCount(0);
