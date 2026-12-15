@@ -26,7 +26,7 @@
 
 [![Quality workflow status on main](https://github.com/tashfiqul-islam/metro-station-finder/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/tashfiqul-islam/metro-station-finder/actions/workflows/quality.yml)
 [![CodeQL workflow status on main](https://github.com/tashfiqul-islam/metro-station-finder/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/tashfiqul-islam/metro-station-finder/actions/workflows/codeql.yml)
-[![License: MIT](https://img.shields.io/github/license/tashfiqul-islam/metro-station-finder?style=flat&labelColor=2c333b&color=0B7A84)](LICENSE)
+[![OpenSSF Best Practices badge level](https://www.bestpractices.dev/projects/18220/badge)](https://www.bestpractices.dev/projects/18220)
 
 **[What it does](#what-it-does)** · [How it works](#how-it-works) · [Run it locally](#run-it-locally) ·
 [Architecture](ARCHITECTURE.md) · [Docs](#docs) · [History](#history)
