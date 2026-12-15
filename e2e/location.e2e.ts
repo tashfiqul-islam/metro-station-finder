@@ -11,7 +11,8 @@ import {
   test,
 } from "./fixtures";
 import { linksAreTabbable } from "./keyboard";
-import { installMapsStub, placeSearch, stubGeolocation } from "./maps-stub";
+import { MAPS_SCRIPT, installMapsStub, placeSearch, stubGeolocation } from "./maps-stub";
+import type { MapsStub } from "./maps-stub";
 
 /**
  * Marks drawn on the shell's map, wherever it draws them: in the schematic svg, or, once the walking route has loaded
@@ -28,16 +29,17 @@ const mapMarks = (page: Page, selector: string) => page.locator(`.line-map ${sel
 const NEAR_UTTARA_NORTH = { lat: 23.87, lng: 90.367 } as const;
 const MAP_NAME = "Schematic map of MRT Line 6";
 
-async function open(page: Page, saved?: "light" | "dark"): Promise<void> {
+async function open(page: Page, saved?: "light" | "dark"): Promise<MapsStub> {
   if (saved !== undefined) {
     await page.addInitScript((value) => localStorage.setItem("msf:v1:theme", value), saved);
   }
-  await installMapsStub(page);
+  const stub = await installMapsStub(page);
   await page.goto("/");
   await screenReady(page);
   await mapReady(page);
   await expect(page.getByRole("application", { name: MAP_NAME, exact: true })).toBeVisible();
   await expect(locate(page)).toBeVisible();
+  return stub;
 }
 
 const locate = (page: Page): Locator => page.locator("button.locate");
@@ -129,7 +131,7 @@ test.describe("use my location (METRO-113)", () => {
     page,
   }) => {
     await stubGeolocation(page, NEAR_UTTARA_NORTH);
-    await open(page);
+    const stub = await open(page);
     await locate(page).click();
     await expect(heading(page, "Uttara North")).toBeFocused();
     await expect(page.getByText("straight-line distance · est.")).toBeVisible();
@@ -146,6 +148,7 @@ test.describe("use my location (METRO-113)", () => {
     await expect(mapMarks(page, ".map__pin--hl")).toHaveCount(1);
     await expect(mapMarks(page, ".map__me")).toHaveCount(1);
     // METRO-114: a good fix asks for one walking route and shows it as an estimate.
+    await stub.routed();
     await expect(page.locator(".result__walk")).toContainText("about 1.2 km, 15 min · est.");
     await expect(page.getByText("The walking route is unavailable.")).toHaveCount(0);
     expect(await snap(page)).toBe("half");
@@ -348,6 +351,8 @@ test.describe("use my location (METRO-113)", () => {
       )
       .toBe(true);
     const before = requests.length;
+    // planning#281: the fix asks through a lazy chunk with no state of its own; wait for the script request itself.
+    const script = page.waitForRequest(MAPS_SCRIPT);
     await locate(page).click();
     await expect(heading(page, "Uttara North")).toBeFocused();
     await page.evaluate(
@@ -372,6 +377,7 @@ test.describe("use my location (METRO-113)", () => {
     // planning#177 that first request fetches our own Maps adapter chunk (same origin, a static file) just before.
     const isAdapterChunk = (url: string): boolean =>
       url.startsWith(`${baseURL ?? ""}/assets/maps-`) && url.endsWith(".js");
+    await script;
     await expect
       .poll(
         () =>
@@ -403,6 +409,8 @@ test.describe("use my location (METRO-113)", () => {
           r.url.startsWith("https://maps.googleapis.com/"),
       ),
     ).toBe(true);
+    // A script request is not yet a route request: the libraries import and the route is asked after the script runs.
+    await stub.routed();
     const calls = await stub.calls();
     expect(calls.fetchFields).toEqual([]);
     expect(calls.routes).toHaveLength(1);

@@ -172,7 +172,10 @@ test.describe("volume rules (METRO-163)", () => {
     expect(hosts.filter((host) => host !== new URL(page.url()).host)).toEqual([]);
     expect((await stub.calls()).scriptUrls).toEqual([]);
     const field = placeSearch(page);
+    // planning#281: the focus asks through a lazy chunk with no loading state; wait for the script request itself.
+    const script = page.waitForRequest(MAPS_SCRIPT);
     await field.focus();
+    await script;
     await expect.poll(async () => (await stub.calls()).scriptUrls.length).toBe(1);
     await field.fill("mo");
     await expect(stationOptions(page).first()).toBeVisible();
@@ -670,8 +673,11 @@ test.describe("places and routes together (METRO-163)", () => {
   }) => {
     await stubGeolocation(page, GOOD_FIX);
     const stub = await open(page, { holdRoute: true });
+    // planning#281: the route is asked after a lazy chunk with no state of its own; wait for the script request first.
+    const script = page.waitForRequest(MAPS_SCRIPT);
     await locateButton(page).click();
     await expect(heading(page, "Uttara North")).toBeFocused();
+    await script;
     await expect.poll(async () => (await stub.calls()).routes.length).toBe(1);
     await placeSearch(page).fill("farm");
     await placeSearch(page).press("Enter");
