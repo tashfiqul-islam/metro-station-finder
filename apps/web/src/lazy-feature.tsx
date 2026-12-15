@@ -39,6 +39,12 @@ interface State {
 const loadErrors = new WeakSet();
 
 /**
+ * Hooks every lazy load waits on (planning#268), set by `lazy-hooks.ts` in the route table chunk so the entry carries
+ * only this object: `applied` before a loaded feature draws, `failed` before a failure shows.
+ */
+export const loadHooks: { applied?: () => Promise<void>; failed?: Promise<unknown> } = {};
+
+/**
  * Pending state (handoff rev 10, "Lazy-loaded sections"): the word "Loading" in a polite status region
  * (`<output>` is `role="status"`), under three shimmer bars that are `aria-hidden`; `skeleton.css` makes the
  * bars static under `prefers-reduced-motion`. The meaning is the text, never the motion. On a fast load it can
@@ -162,8 +168,11 @@ export function lazyFeature<P extends object>(
 ): ComponentType<P> {
   const Feature = lazy(async () => {
     try {
-      return await load();
+      const loaded = await load();
+      await loadHooks.applied?.();
+      return loaded;
     } catch (error) {
+      await loadHooks.failed;
       const failure = error instanceof Error ? error : new Error("load failed");
       loadErrors.add(failure);
       throw failure;
