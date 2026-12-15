@@ -390,14 +390,23 @@ export const placeSearch = (page: Page) => {
 export const placeOptions = (page: Page) =>
   page.getByRole("group", { name: "Places", exact: true }).getByRole("option");
 
+/** `MapsStub.loaded`, for helpers that hold only the page. */
+async function librariesLoaded(page: Page): Promise<void> {
+  await page.waitForFunction(() => {
+    const imported: unknown = Reflect.get(Reflect.get(window, "__metroStub"), "librariesImported");
+    return Array.isArray(imported) && imported.length === 3;
+  });
+}
+
 /**
  * Types a place query the way a user does and chooses the first suggestion with the keyboard: the field is
- * typed into (the first query that Places is asked for loads the stub), the Places group is waited for, then
- * ArrowDown to the first place and Enter. Waits on the list, never on time.
+ * typed into (the first query that Places is asked for loads the stub), the libraries and then the Places group
+ * are waited for, then ArrowDown to the first place and Enter. Waits on the page, never on time.
  */
 export async function searchForPlace(page: Page, spot: Spot): Promise<void> {
   const field = placeSearch(page);
   await field.fill(placeQuery(spot));
+  await librariesLoaded(page);
   const first = placeOptions(page).first();
   await expect(first).toBeVisible();
   // No station matches these texts, so the first option is a place; ArrowDown makes it active.
@@ -502,15 +511,7 @@ export async function installMapsStub(page: Page, options: StubOptions = {}): Pr
         () => Reflect.get(Reflect.get(window, "__metroStub"), "idled") === true,
       );
     },
-    loaded: async () => {
-      await page.waitForFunction(() => {
-        const imported: unknown = Reflect.get(
-          Reflect.get(window, "__metroStub"),
-          "librariesImported",
-        );
-        return Array.isArray(imported) && imported.length === 3;
-      });
-    },
+    loaded: () => librariesLoaded(page),
     failAuth: async () => {
       await page.evaluate(() => {
         const refuse: unknown = Reflect.get(window, "gm_authFailure");

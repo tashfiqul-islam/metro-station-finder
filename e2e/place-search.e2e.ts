@@ -109,6 +109,7 @@ async function noConnection(page: Page): Promise<void> {
  */
 async function warmUp(page: Page, stub: MapsStub): Promise<void> {
   await placeSearch(page).fill(placeQuery("uttara"));
+  await stub.loaded();
   await expect
     .poll(async () => (await stub.calls()).librariesImported.toSorted())
     .toEqual(["maps", "places", "routes"]);
@@ -172,6 +173,7 @@ test.describe("volume rules (METRO-163)", () => {
     expect((await stub.calls()).scriptUrls).toEqual([]);
     const field = placeSearch(page);
     await field.focus();
+    await stub.loaded();
     await expect.poll(async () => (await stub.calls()).scriptUrls.length).toBe(1);
     await field.fill("mo");
     await expect(stationOptions(page).first()).toBeVisible();
@@ -208,6 +210,7 @@ test.describe("volume rules (METRO-163)", () => {
   }) => {
     const stub = await open(page);
     await placeSearch(page).fill(placeQuery("uttara"));
+    await stub.loaded();
     await expect.poll(async () => (await calls(stub)).length).toBe(1);
     const [first] = await calls(stub);
     expect(first?.includedRegionCodes).toEqual(["bd"]);
@@ -235,6 +238,7 @@ test.describe("volume rules (METRO-163)", () => {
     const stub = await open(page);
     const field = placeSearch(page);
     await field.fill(placeQuery("uttara"));
+    await stub.loaded();
     await expect.poll(async () => (await calls(stub)).length).toBe(1);
     await field.fill(`${placeQuery("uttara")} 7`);
     await expect.poll(async () => (await calls(stub)).length).toBe(2);
@@ -257,6 +261,7 @@ test.describe("volume rules (METRO-163)", () => {
     const stub = await open(page);
     const field = placeSearch(page);
     await field.fill(placeQuery("uttara"));
+    await stub.loaded();
     await expect.poll(async () => (await calls(stub)).length).toBe(1);
     await expect(placeOptions(page).first()).toBeVisible();
     // Escape closes the list, a second Escape clears the text: the search is over.
@@ -279,9 +284,10 @@ test.describe("the list and the keys (METRO-163)", () => {
   test("METRO-163 AC3 Stations first (the match marked), then Places, followed by the Google Maps row", async ({
     page,
   }) => {
-    await open(page);
+    const stub = await open(page);
     const field = placeSearch(page);
     await field.fill("mir");
+    await stub.loaded();
     await expect(placeOptions(page)).toHaveCount(2);
     await expect(stationOptions(page)).toHaveCount(2);
     await expect(field).toHaveAttribute("aria-expanded", "true");
@@ -320,8 +326,9 @@ test.describe("the list and the keys (METRO-163)", () => {
     page,
     browserName,
   }) => {
-    await open(page);
+    const stub = await open(page);
     await placeSearch(page).fill("mir");
+    await stub.loaded();
     await expect(placeOptions(page)).toHaveCount(2);
     await expect(stationOptions(page)).toHaveCount(2);
     if (browserName === "chromium") {
@@ -340,8 +347,9 @@ test.describe("the list and the keys (METRO-163)", () => {
     page,
     browserName,
   }) => {
-    await open(page);
+    const stub = await open(page);
     await placeSearch(page).fill("mir");
+    await stub.loaded();
     await expect(placeOptions(page)).toHaveCount(2);
     await expect(stationOptions(page)).toHaveCount(2);
     if (browserName === "chromium") {
@@ -360,8 +368,9 @@ test.describe("the list and the keys (METRO-163)", () => {
     page,
     browserName,
   }) => {
-    await open(page, { suggestFails: true });
+    const stub = await open(page, { suggestFails: true });
     await placeSearch(page).fill("mir");
+    await stub.loaded();
     await expect(page.locator("output .notice")).toContainText(NOTICE);
     await expect(stationOptions(page)).toHaveCount(2);
     if (browserName === "chromium") {
@@ -380,9 +389,10 @@ test.describe("the list and the keys (METRO-163)", () => {
   test("METRO-163 AC3 with no match and no places, the empty state offers every station", async ({
     page,
   }) => {
-    await open(page, { emptySuggestions: true });
+    const stub = await open(page, { emptySuggestions: true });
     const field = placeSearch(page);
     await field.fill("Nowhere Town");
+    await stub.loaded();
     const empty = page.locator(".empty");
     await expect(empty).toContainText("No station matches that name.");
     await expect(field).toHaveAttribute("aria-expanded", "false");
@@ -399,9 +409,10 @@ test.describe("the list and the keys (METRO-163)", () => {
   test("METRO-163 AC5 the arrows move across both groups and skip the attribution row", async ({
     page,
   }) => {
-    await open(page);
+    const stub = await open(page);
     const field = placeSearch(page);
     await field.fill("mir");
+    await stub.loaded();
     await expect(placeOptions(page)).toHaveCount(2);
     const options = page.getByRole("option");
     await expect(options.nth(0)).toHaveAttribute("aria-selected", "true");
@@ -465,6 +476,7 @@ test.describe("the list and the keys (METRO-163)", () => {
     const stub = await open(page);
     const field = placeSearch(page);
     await field.fill(placeQuery("uttara"));
+    await stub.loaded();
     await expect(placeOptions(page).first()).toBeVisible();
     await expect(field).not.toHaveAttribute("aria-activedescendant", /.+/u);
     await field.press("Enter");
@@ -714,6 +726,7 @@ test.describe("places and routes together (METRO-163)", () => {
       const stub = await open(page, { fetchFails: true });
       const field = placeSearch(page);
       await field.fill(placeQuery("uttara"));
+      await stub.loaded();
       await expect(placeOptions(page).first()).toBeVisible();
       await field.press("ArrowDown");
       await field.press("Enter");
@@ -761,6 +774,7 @@ test.describe("places that cannot be asked for (METRO-163)", () => {
     });
     await expect(page.getByText(NO_CONNECTION)).toHaveCount(0);
     await field.fill(placeQuery("uttara"));
+    await stub.loaded();
     await expect(placeOptions(page).first()).toBeVisible();
   });
 
@@ -814,6 +828,7 @@ test.describe("places that cannot be asked for (METRO-163)", () => {
     const stub = await open(page, { suggestFails: true });
     const field = placeSearch(page);
     await field.fill("Nowhere Town");
+    await stub.loaded();
     await expect.poll(async () => (await calls(stub)).length).toBe(1);
     await expect(page.locator("output .notice")).toContainText(NOTICE);
     await expect(page.locator("output .notice")).toBeVisible();
@@ -828,6 +843,7 @@ test.describe("places that cannot be asked for (METRO-163)", () => {
     const stub = await open(page, { suggestFails: true });
     const field = placeSearch(page);
     await field.fill("mir");
+    await stub.loaded();
     await expect(page.getByRole("status").filter({ hasText: NOTICE })).toBeVisible();
     await expect(page.getByRole("group", { name: "Places", exact: true })).toHaveCount(0);
     await expect(page.getByText("Google Maps")).toHaveCount(0);
@@ -847,8 +863,9 @@ test.describe("the list above the sheet (METRO-163)", () => {
       page,
     }) => {
       await page.setViewportSize(size);
-      await open(page);
+      const stub = await open(page);
       await placeSearch(page).fill("mir");
+      await stub.loaded();
       await expect(placeOptions(page)).toHaveCount(2);
       await expect.poll(() => snap(page)).toBe("full");
       await settle(page);
