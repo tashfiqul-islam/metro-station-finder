@@ -44,14 +44,7 @@
   background: var(--color-muted-2);
   color: var(--color-muted-fg);
 }
-.tag--accent {
-  background: var(--color-accent);
-  color: var(--color-on-accent);
-}
-.tag--soft {
-  background: var(--color-accent-soft);
-  color: var(--color-on-soft);
-}
+
 .footnote {
   font-size: var(--fs-12);
   line-height: 1.5;

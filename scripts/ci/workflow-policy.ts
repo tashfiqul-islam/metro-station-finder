@@ -580,10 +580,11 @@ export function vitalsLabViolations(workflow: ParsedWorkflow, configText: string
 /**
  * planning#203, planning#212: the `smoke` matrix (Firefox, WebKit, mobile-chrome) is on for every event but a pull
  * request, and on a pull request exactly when `changes` reports `web` as "true" (the web app, e2e, packages or the
- * web dependencies changed). A web pull request therefore cannot skip it.
+ * web dependencies changed). A web pull request therefore cannot skip it. planning#260: the condition reads `web`
+ * alone, because `changes` reports "true" for every event but a pull request or an integration-branch push.
  */
 export const BROWSER_TIER_IF =
-  "${{ needs.changes.outputs.docs_only != 'true' && (github.event_name != 'pull_request' || needs.changes.outputs.web == 'true') }}";
+  "${{ needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.web == 'true' }}";
 
 /** The `changes` job output `web` that `BROWSER_TIER_IF` reads. */
 export const WEB_OUTPUT = "${{ steps.docs.outputs.web }}";
@@ -599,8 +600,8 @@ function stringValues(value: unknown): string[] {
  * push and `workflow_dispatch`. planning#212: and on a pull request whose `changes` job reports `web` as "true". The
  * matrix job has exactly `BROWSER_TIER_IF`, the `changes` job outputs `web`, the workflow still has all three
  * triggers, and no other job runs a non-Chromium Playwright project or installs another browser. `Quality gates`
- * (`ci-results.ts`) fails a skipped `smoke` on any event but `pull_request` and on a pull request unless `web` is
- * "false"; the projects and shards stay checked by `smokeProjectViolations`.
+ * (`ci-results.ts`) fails a skipped `smoke` on any event but `pull_request` and an integration-branch `push`, and on
+ * those unless `web` is "false"; the projects and shards stay checked by `smokeProjectViolations`.
  */
 export function browserTierViolations(workflow: ParsedWorkflow): string[] {
   const found: string[] = [];
@@ -893,6 +894,8 @@ export const SECRET_STEPS: Readonly<Record<string, readonly string[]>> = {
   "production-deploy.yml/deploy/Stage the new version at 0 percent": ["CLOUDFLARE_API_TOKEN"],
   "production-deploy.yml/deploy/Roll the new version out to 100 percent": ["CLOUDFLARE_API_TOKEN"],
   "production-deploy.yml/deploy/Roll back to the previous version": ["CLOUDFLARE_API_TOKEN"],
+  // planning#260: reads the last successful push run (`actions: read`) to start a push's changed-file range.
+  "quality.yml/changes/Classify the changed files": ["github.token"],
   "quality.yml/preview/Require the Cloudflare secrets": ["CLOUDFLARE_API_TOKEN"],
   "quality.yml/preview/Stop when the pull request is no longer open": ["github.token"],
   "quality.yml/preview/Build the preview environment": ["GOOGLE_MAPS_API_KEY"],
@@ -1061,6 +1064,8 @@ export function secretViolations(
  */
 export const JOB_PERMISSIONS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "codeql.yml/analyze": { "security-events": "write" },
+  // planning#260: reads the last successful push run of this workflow (scripts/ci/changed-files.ts).
+  "quality.yml/changes": { actions: "read" },
   "quality.yml/preview": { "pull-requests": "read" },
   "reviewer-record.yml/evaluate": { "pull-requests": "read" },
   "reviewer-record.yml/finish": { statuses: "write" },

@@ -5,6 +5,7 @@ import { build, defineConfig } from "vite";
 
 import { BROWSER_TARGETS } from "../../scripts/build/browser-targets.ts";
 import { mapsKeyPlugin, REQUIRE_MAPS_KEY_FLAG } from "../../scripts/build/maps-key.ts";
+import { preloadDeps } from "../../scripts/build/preload-deps.ts";
 import { reactCompilerGate } from "../../scripts/build/react-compiler-gate.ts";
 import { routeTablePreloadPlugin } from "../../scripts/build/route-table-preload.ts";
 import { siteOriginPlugin } from "../../scripts/build/site-origin.ts";
@@ -54,8 +55,9 @@ const modules = (paths: readonly string[]) =>
  * planning#244: the home screen's shared modules, merged into three chunks instead of about twenty. Over HTTP/1.1 every
  * first-visit request waits for one of six connections, and each pays the full round trip on a slow phone network, so
  * twenty small files cost several rounds more than three. `home-shared` holds what only screens share with Nearby.
- * `home-small` holds small modules and one stylesheet (`empty-rest.css`) that the palette or the deferred shell share
- * too; `home-rest` holds the two stylesheets the map layer or the palette share. They are two groups because the map
+ * `home-small` holds small modules and two stylesheets (`empty-rest.css`, and `tokens-parts.css`, which TypeScript
+ * imports once so it is not copied into every chunk's stylesheet, planning#265) that the palette or the deferred shell
+ * share too; `home-rest` holds the two stylesheets the map layer or the palette share. They are two groups because the map
  * layer needs only `home-rest`: one merged group measured 12,380 / 12,600 gzip in its bucket, against 11,299 with two.
  * Both are matched before `home-shared` (priority 2), so a module on two lists goes to the smaller group. The station
  * data stays in its own chunk: the map layer and the palette load it. `online.ts` stays in its own chunk:
@@ -89,6 +91,7 @@ const FIRST_SCREEN_GROUPS = [
       "apps/web/src/stations/match.ts",
       "apps/web/src/ui/reveal-option.ts",
       "apps/web/src/styles/components/empty-rest.css",
+      "apps/web/src/styles/tokens-parts.css",
       "packages/core/src/geo/distance.ts",
     ]),
   },
@@ -134,6 +137,9 @@ const FIRST_SCREEN_GROUPS = [
 // planning#171: a component or hook the React Compiler skips fails `vite build` (panicThreshold stays 'none').
 const compilerGate = reactCompilerGate();
 
+// planning#265: a dynamic import's preload list leaves out the chunks its importer already loaded statically.
+const deps = preloadDeps();
+
 export default defineConfig({
   // The owner keeps the Maps key in the repository root `.env` (git-ignored). Only `VITE_`-prefixed
   // names reach the client bundle, so the other secrets in that file stay out of it.
@@ -144,6 +150,7 @@ export default defineConfig({
     react(),
     // planning#207, planning#244: the lazy route table and the home screen download beside the entry, not after it.
     routeTablePreloadPlugin(),
+    deps.plugin,
     babel({ presets: [reactCompilerPreset(compilerGate.options)] }),
     compilerGate.plugin,
     // planning#173: the preview and production build steps set the flag, and then a missing key fails the build.
@@ -163,7 +170,7 @@ export default defineConfig({
       build: {
         target: BROWSER_TARGETS,
         manifest: true,
-        modulePreload: { polyfill: false },
+        modulePreload: { polyfill: false, resolveDependencies: deps.resolveDependencies },
         rolldownOptions: { output: { codeSplitting: { groups: FIRST_SCREEN_GROUPS } } },
       },
     },

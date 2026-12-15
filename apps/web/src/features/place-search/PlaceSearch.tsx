@@ -21,6 +21,7 @@ import { usePlaceSuggestions } from "./use-place-suggestions";
 import { usePlacesAvailable } from "./use-places-available";
 import { usePressHold } from "./use-press-hold";
 
+import "../../styles/tokens-parts.css";
 import "../../styles/components/fields.css";
 import "../../styles/components/search.css";
 import "../../styles/components/button.css";

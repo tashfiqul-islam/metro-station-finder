@@ -38,6 +38,12 @@ const fakeLibraries = {
   },
 };
 
+/** A fictional line the caller passes (planning#265). */
+const line = [
+  { lat: 12.34, lng: 56.78 },
+  { lat: 12.4, lng: 56.8 },
+];
+
 beforeEach(() => {
   libraries.loadLibraries.mockReset().mockResolvedValue(fakeLibraries);
 });
@@ -45,7 +51,7 @@ beforeEach(() => {
 test("METRO-177 loadMaps loads the libraries with the key and wraps them in the adapter's services", async () => {
   const { places, routes } = await loadMaps("fake-key-for-tests");
   expect(libraries.loadLibraries).toHaveBeenCalledExactlyOnceWith("fake-key-for-tests");
-  await expect(places.suggest("Fictional Lane")).resolves.toEqual([]);
+  await expect(places.suggest("Fictional Lane", line)).resolves.toEqual([]);
   expect(
     fakeLibraries.places.AutocompleteSuggestion.fetchAutocompleteSuggestions,
   ).toHaveBeenCalledWith(expect.objectContaining({ input: "Fictional Lane" }));
@@ -62,7 +68,7 @@ test("planning#197 loadMaps binds the maps library to the base map maker", async
   const element = document.createElement("div");
   // This fake's Map constructor throws, so no map is made; the library reached it with the element.
   expect(
-    makeMap(element, "light", vi.fn<() => void>(), () => "#000000", vi.fn<() => void>()),
+    makeMap(element, "light", vi.fn<() => void>(), () => "#000000", vi.fn<() => void>(), line),
   ).toBeNull();
   expect(fakeLibraries.maps.Map).toHaveBeenCalledWith(
     element,

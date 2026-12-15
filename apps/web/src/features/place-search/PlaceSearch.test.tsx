@@ -695,7 +695,10 @@ test("METRO-163 three characters ask once, after 180 ms of no typing, with the l
   await pause(179);
   expect(service.suggest).not.toHaveBeenCalled();
   await pause(1);
-  expect(service.suggest).toHaveBeenCalledExactlyOnceWith("sampl");
+  expect(service.suggest).toHaveBeenCalledExactlyOnceWith(
+    "sampl",
+    stations.map((station) => station.coordinate),
+  );
   expect(callbacks.load).toHaveBeenCalledWith();
   // Nothing more happens by itself.
   await pause(5000);
@@ -749,7 +752,10 @@ test("METRO-163 while the libraries load the rider waits with the stations; the 
   const service = fakeService();
   view.update({ service });
   await pause();
-  expect(service.suggest).toHaveBeenCalledExactlyOnceWith("mirp");
+  expect(service.suggest).toHaveBeenCalledExactlyOnceWith(
+    "mirp",
+    stations.map((station) => station.coordinate),
+  );
   expect(names()).toContain("Sample Place A");
 });
 
@@ -1037,7 +1043,10 @@ test("METRO-163 the pause is counted from the last keystroke: a request follows 
   await act(async () => {
     await Promise.resolve();
   });
-  expect(service.suggest).toHaveBeenCalledExactlyOnceWith("sample");
+  expect(service.suggest).toHaveBeenCalledExactlyOnceWith(
+    "sample",
+    stations.map((station) => station.coordinate),
+  );
 });
 
 test("METRO-163 typing back to an earlier text starts a new pause, not an instant request", async () => {
