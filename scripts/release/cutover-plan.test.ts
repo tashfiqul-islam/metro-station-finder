@@ -18,12 +18,12 @@ test("METRO-61 Renovate pins no base branch, so it follows the default branch af
   expect(JSON.stringify(config)).not.toMatch(/"baseBranch/u);
 });
 
-test("METRO-61 quality.yml keeps the feature-branch push trigger until runbook step 6.3", () => {
+test("METRO-61, planning#282 quality.yml pushes only on main after runbook step 6.4", () => {
   const parsed: unknown = Bun.YAML.parse(read(".github/workflows/quality.yml"));
   const on = Reflect.get(Object(parsed), "on") as unknown;
   const push = Reflect.get(Object(on), "push") as unknown;
   const branches = Reflect.get(Object(push), "branches") as unknown;
-  expect(branches).toEqual(["feature/metro-rebuild", "main"]);
+  expect(branches).toEqual(["main"]);
 });
 
 /** The branch filters of each pull_request and push trigger in a workflow file. */
@@ -54,7 +54,7 @@ test("planning#282 main is the integration branch: CI triggers, the push filter 
     const triggers = triggerBranches(file);
     expect(Object.keys(triggers).length, file).toBeGreaterThan(0);
     for (const [event, branches] of Object.entries(triggers))
-      expect(branches, `${file} ${event}`).toContain("main");
+      expect(branches, `${file} ${event}`).toEqual(["main"]);
   }
   expect(FILTERED_PUSH_REF).toBe("refs/heads/main");
   expect(read("CONTRIBUTING.md")).toContain("Open pull requests against `main`");

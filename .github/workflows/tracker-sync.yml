@@ -4,7 +4,7 @@ name: Tracker sync
 # unmerged. GITHUB_TOKEN cannot reach another owner's repository or project, so a GitHub App token is minted.
 on:
   pull_request:
-    branches: [feature/metro-rebuild, main]
+    branches: [main]
     types: [opened, reopened, ready_for_review, closed]
 permissions: {}
 env:

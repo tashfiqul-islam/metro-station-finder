@@ -19,7 +19,7 @@ gh api -X POST repos/$R/environments/production/deployment-branch-policies -f na
 gh api -X POST repos/$R/environments/production/deployment-branch-policies -f name='main' -f type=branch
 ```
 
-`prevent_self_review` stays false: the owner is the only reviewer and pushes the tag. The branch `feature/metro-rebuild` is deliberately not listed (ADR-0012 item 2).
+`prevent_self_review` stays false: the owner is the only reviewer and pushes the tag.
 
 ## 2. Create a dedicated Cloudflare token and the environment secrets
 

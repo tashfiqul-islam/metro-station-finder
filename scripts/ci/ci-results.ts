@@ -7,13 +7,12 @@ import { FILTERED_PUSH_REF } from "./changed-files.ts";
 // planning#222: the `security` scans run inside `checks`.
 const REQUIRED_JOBS = ["changes", "checks", "build", "smoke"] as const;
 /**
- * planning#203: a manual run (`workflow_dispatch`) is only valid on an integration ref. On any other ref it would put a
+ * planning#203: a manual run (`workflow_dispatch`) is only valid on the integration ref. On any other ref it would put a
  * green `Quality gates` on a branch commit without the pull request checks (commit messages, the Chromium-only tier).
- * Remove `feature/metro-rebuild` with the branch (cutover runbook step 6.3), like the `push` trigger in quality.yml.
+ * planning#282: `main` is the only integration branch since the default-branch switch.
  */
-const DISPATCH_REFS = new Set(["refs/heads/feature/metro-rebuild", "refs/heads/main"]);
-export const DISPATCH_REF_MESSAGE =
-  "A manual Quality run is allowed only on feature/metro-rebuild or main";
+const DISPATCH_REFS = new Set(["refs/heads/main"]);
+export const DISPATCH_REF_MESSAGE = "A manual Quality run is allowed only on main";
 
 function dispatchAllowed(event: string | undefined, ref: string | undefined): boolean {
   return event !== "workflow_dispatch" || (ref !== undefined && DISPATCH_REFS.has(ref));

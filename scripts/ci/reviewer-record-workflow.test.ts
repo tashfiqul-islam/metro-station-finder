@@ -41,7 +41,7 @@ test("METRO-36 it runs only on pull_request, including body edits", () => {
   expect(Object.keys(on)).toEqual(["pull_request"]);
   const pr = record(on["pull_request"], "on.pull_request");
   expect(pr["types"]).toEqual(["opened", "edited", "synchronize", "reopened"]);
-  expect(pr["branches"]).toEqual(["feature/metro-rebuild", "main"]);
+  expect(pr["branches"]).toEqual(["main"]);
 });
 
 test("METRO-36 it has its own per-pull-request concurrency group, not the Quality one", () => {
