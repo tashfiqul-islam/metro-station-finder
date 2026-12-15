@@ -111,10 +111,16 @@ export function createApp(log: Logger = consoleLogger, register: (app: ApiApp) =
     });
   });
 
+  // planning#264: only the page's own script may post, so a cross-origin or Origin-less post is refused
+  // before the limiter and never spends the shared quota. A browser cannot forge `Origin`; a non-browser
+  // client can, so this stops cross-site pages, not scripted floods. The header is compared, never echoed.
   // planning#234: a ceiling before the body is read. The key is the route itself, never an IP or a
   // position, so the limiter holds no client identifier (ADR-0019, ADR-0009); the cost is that the
   // count is shared by every client at one Cloudflare location.
   app.post("/api/vitals", async (context, next) => {
+    if (context.req.header("origin") !== new URL(context.req.url).origin) {
+      return context.json(envelope("forbidden_origin", "Cross-origin request refused"), 403);
+    }
     const { success } = await context.env.VITALS_RATE_LIMITER.limit({ key: "/api/vitals" });
     if (success) return next();
     return context.json(envelope("rate_limited", "Too many requests"), 429);
