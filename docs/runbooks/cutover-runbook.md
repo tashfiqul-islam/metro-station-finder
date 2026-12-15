@@ -1,6 +1,6 @@
 # Default-branch cutover runbook (master to main, v1.0.0)
 
-Status: plan. Nothing here has been run. Every command below is text for the repository owner to run after saying go; an agent runs only the read-only preflight. Stop at the first unexpected output. Never force-push, never move a tag, never skip a step to save time. The runbook is split by task. Each part is 12 KB or less. Step numbers are unchanged, so "step 6.4" means the same step as before.
+Status: the switch was done on 2026-12-15 on the early-switch path below ([ADR-0008 amendment of 2026-12-15](../adr/0008-default-branch-switch.md#decision), planning#282); steps 3.5, 3.6, 4 and 5 have not been run and wait for the v1.0.0 release. Every command below is text for the repository owner to run after saying go; an agent runs only the read-only preflight. Stop at the first unexpected output. Never force-push, never move a tag, never skip a step to save time. The runbook is split by task. Each part is 12 KB or less. Step numbers are unchanged, so "step 6.4" means the same step as before.
 
 | Part                                                             | Steps                                                                                                  | Use it to                                    |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------- |
