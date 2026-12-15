@@ -8,7 +8,7 @@
 
 ## Context
 
-Tests covered scripts and core only: no coverage measurement, no API or component tests, and a hand-written Chromium script for E2E. Evidence: [METRO-22 evidence](../evidence/metro-foundation-test-pyramid.md) and [testing guide](../agents/testing.md).
+Tests covered scripts and core only: no coverage measurement, no API or component tests, and a hand-written Chromium script for E2E. Evidence: [METRO-22 evidence](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-foundation-test-pyramid.md) and [testing guide](../agents/testing.md).
 
 ## Decision
 
