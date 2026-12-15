@@ -19,7 +19,7 @@ Recorded by planning#227. This section restates the decision as the dated amendm
 
 ## Context
 
-- Repo-verified (METRO-111 evidence, `docs/evidence/metro-111.md`): the first visit had 338 raw and 1,865 gzip bytes of headroom against 250,000 / 80,000 after the line map, and the map's own lazy loader cost about 300 raw bytes of the entry. Slices 2 to 4 must add a picker, a location flow and more Google code without raising a limit (ADR-0020).
+- Repo-verified (METRO-111 evidence, [metro-111.md](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-111.md)): the first visit had 338 raw and 1,865 gzip bytes of headroom against 250,000 / 80,000 after the line map, and the map's own lazy loader cost about 300 raw bytes of the entry. Slices 2 to 4 must add a picker, a location flow and more Google code without raising a limit (ADR-0020).
 - Repo-verified: the shell (`AppShell`) is in the entry, so the map slot is filled from outside the shell. Before this change the map was a second `lazyFeature` in `AppRoutes.tsx`.
 - Context7-verified (W3C APG, `/w3c/aria-practices`, combobox pattern and its list-autocomplete example): DOM focus stays on the input and the active option is named by `aria-activedescendant`; Down and Up Arrow move through the options and wrap; Enter accepts the active option; Escape closes the popup and, if it is already closed, may clear the text; Home and End move the caret and, with Left and Right, return visual focus to the textbox.
 - Repo-verified (handoff `interactions.md`): "Station combobox" lists the same keys and a no-match state with "Browse all 16 stations" that stays reachable after blur.
@@ -40,8 +40,8 @@ We will load the Nearby screen (the nearest-station page, the Maps adapter, the 
 
 ## Consequences
 
-- Easier: later slices add parts to one screen with one loader. The entry fell by 113 raw bytes against the METRO-111 head (see `docs/evidence/metro-112.md`).
-- A lazy chunk that imports an export of an entry module can pull it into the entry: the picker's `useSheet` import cost the entry 110 raw bytes (A/B build in `docs/evidence/metro-112.md`). Measure the entry after such an import.
+- Easier: later slices add parts to one screen with one loader. The entry fell by 113 raw bytes against the METRO-111 head (see [metro-112.md](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-112.md)).
+- A lazy chunk that imports an export of an entry module can pull it into the entry: the picker's `useSheet` import cost the entry 110 raw bytes (A/B build in [metro-112.md](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-112.md)). Measure the entry after such an import.
 - Harder: the screen and the map now load or fail together (one Reload region instead of two). The shell's map frame is empty until the screen has loaded; the map arrives one commit after the page, in the same task.
 - The page loads two stylesheets (entry and screen) instead of three; `headers.e2e.ts` and `nearest-station.e2e.ts` pin two.
 - The Nearby CSS chunk was 47.7 KB raw because it carried whole handoff files (`common.css`, `nearby.css`, `route.css`) for the few components the screen uses; METRO-117 split them per component and each file imports only what it draws (`docs/evidence/metro-117.md`).

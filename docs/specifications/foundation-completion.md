@@ -92,7 +92,7 @@ Four ordered child slices: `hygiene`, `supply-chain`, `dev-runtime`, `test-pyram
 - Blocked by: `hygiene` (shared guidance and CODEOWNERS files).
 - Required tools/data: GitHub admin access for the Renovate app and rulesets (HITL), registry access, pinned mise toolchain.
 - Scope:
-  1. Re-verify every runtime, tool, direct dependency and action pin against official sources on the implementation date. Update to the latest stable release that satisfies the cooldown. Record a dated evidence table in `docs/evidence/metro-foundation-supply-chain.md`; any pin that is not latest needs a stated reason.
+  1. Re-verify every runtime, tool, direct dependency and action pin against official sources on the implementation date. Update to the latest stable release that satisfies the cooldown. Record a dated evidence table in [metro-foundation-supply-chain.md](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-foundation-supply-chain.md); any pin that is not latest needs a stated reason.
   2. Set Bun `install.minimumReleaseAge = 259200` (3 days) in `bunfig.toml`. The configuration guard requires it, with a test.
   3. Add Renovate configuration (`.github/renovate.json5` or the root equivalent; verify the supported path):
      - Managers: bun, mise and github-actions. Exact pins. Action digests pinned with version comments.

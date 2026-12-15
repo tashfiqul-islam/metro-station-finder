@@ -1,6 +1,7 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 
+import { sheetsApplied } from "./route-screens";
 import { defineRoute, matchRoute, parseSearch, routes, stationParam } from "./routes";
 import type { ParamValues, RouteTable, ScreenProps } from "./routes";
 
@@ -126,6 +127,64 @@ test("planning#194 Station detail takes one station id and nothing else", () => 
   expect(station?.accepts("?station=nowhere")).toBe(false);
   expect(station?.accepts("?station=12.3%2C45.6")).toBe(false);
   expect(station?.accepts("?from=farmgate")).toBe(false);
+});
+
+/** A stylesheet link with the given `sheet`, as a test fake: happy-dom loads no CSS. */
+function linkWith(sheet: object | null): HTMLLinkElement {
+  const link = document.createElement("link");
+  link.rel = "stylesheet";
+  Object.defineProperty(link, "sheet", { configurable: true, value: sheet });
+  document.head.append(link);
+  return link;
+}
+
+/** Whether the promise has settled after two animation frames, by which the page's own work has run. */
+async function settledYet(promise: Promise<unknown>): Promise<boolean> {
+  let settled = false;
+  void promise.then(() => {
+    settled = true;
+    return settled;
+  });
+  await new Promise(requestAnimationFrame);
+  await new Promise(requestAnimationFrame);
+  return settled;
+}
+
+test("planning#254 a screen's load waits until every loaded sheet applies, as WebKit holds one back while another sheet loads", async () => {
+  // Loaded (it has a sheet) but not applied: not in `document.styleSheets`.
+  const loaded = linkWith({});
+  const style = document.createElement("style");
+  document.head.append(style);
+  try {
+    const loading = table[0].load();
+    expect(await settledYet(loading)).toBe(false);
+    // Applied: its sheet is now one the document lists.
+    Object.defineProperty(loaded, "sheet", { configurable: true, value: style.sheet });
+    expect([...document.styleSheets]).toContain(style.sheet);
+    expect(await settledYet(loading)).toBe(true);
+  } finally {
+    loaded.remove();
+    style.remove();
+  }
+});
+
+test("planning#254 a loaded sheet that never applies holds a screen back no longer than the cap", async () => {
+  const loaded = linkWith({});
+  try {
+    // The cap already passed: the wait settles although the sheet is still not applied.
+    expect(await settledYet(sheetsApplied(performance.now() - 1))).toBe(true);
+  } finally {
+    loaded.remove();
+  }
+});
+
+test("planning#254 a stylesheet still loading holds no screen back while every loaded sheet applies", async () => {
+  const loading = linkWith(null);
+  try {
+    expect(await settledYet(table[0].load())).toBe(true);
+  } finally {
+    loading.remove();
+  }
 });
 
 test("planning#192 Line is a tab and takes no query", () => {

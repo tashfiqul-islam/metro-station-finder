@@ -16,13 +16,25 @@ const vital = {
 /** A limiter that always allows; the planning#234 cases pass their own. */
 const ALLOW: Pick<RateLimit, "limit"> = { limit: () => Promise.resolve({ success: true }) };
 
-/** The app with a log sink and the rate-limit binding supplied on every request. */
+/** `app.request(path)` resolves a bare path against this origin (Hono), so it is the app's own origin here. */
+const SAME_ORIGIN = "http://localhost";
+
+/**
+ * The app with a log sink and the rate-limit binding supplied on every request. Every request carries the
+ * same-origin `Origin` header a browser sends, unless the test sets its own (planning#264).
+ */
 function recorded(limiter: Pick<RateLimit, "limit"> = ALLOW) {
   const lines: LogLine[] = [];
   const inner = createApp((line) => lines.push(line));
   const env = { VITALS_RATE_LIMITER: limiter };
-  const app = { request: (path: string, init?: RequestInit) => inner.request(path, init, env) };
-  return { app, lines };
+  const app = {
+    request: (path: string, init: RequestInit = {}) => {
+      const headers = new Headers(init.headers);
+      if (!headers.has("origin")) headers.set("origin", SAME_ORIGIN);
+      return inner.request(path, { ...init, headers }, env);
+    },
+  };
+  return { app, lines, inner, env };
 }
 
 function post(app: ReturnType<typeof recorded>["app"], body: BodyInit | null, type?: string) {
@@ -388,7 +400,7 @@ test("planning#234 a missing binding fails visibly: 500 internal_error, never an
     {
       method: "POST",
       body: JSON.stringify(vital),
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", origin: SAME_ORIGIN },
     },
     {},
   );
@@ -400,9 +412,100 @@ test("planning#234 the real binding from wrangler.jsonc is wired: a beacon throu
   const response = await exports.default.fetch("https://metro.test/api/vitals", {
     method: "POST",
     body: JSON.stringify(vital),
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", origin: "https://metro.test" },
   });
   expect(response.status).toBe(204);
+});
+
+test("planning#264 a same-origin beacon is accepted, through the app and through the Worker entry", async () => {
+  const { app } = recorded();
+  const response = await app.request("/api/vitals", {
+    method: "POST",
+    body: JSON.stringify(vital),
+    headers: { "content-type": "application/json", origin: SAME_ORIGIN },
+  });
+  expect(response.status).toBe(204);
+  const entry = await exports.default.fetch("https://metro.test/api/vitals", {
+    method: "POST",
+    body: JSON.stringify(vital),
+    headers: { "content-type": "application/json", origin: "https://metro.test" },
+  });
+  expect(entry.status).toBe(204);
+});
+
+test("planning#264 a cross-origin beacon is a 403 forbidden_origin that never echoes the Origin", async () => {
+  const { app, lines } = recorded();
+  // Another site, a lookalike host, another scheme, another port, the opaque "null" and an origin with a path.
+  for (const origin of [
+    "https://other.example",
+    "http://localhost.evil.example",
+    "https://localhost",
+    "http://localhost:8787",
+    "null",
+    "http://localhost/SECRETPATH",
+  ]) {
+    const response = await app.request("/api/vitals", {
+      method: "POST",
+      body: JSON.stringify(vital),
+      headers: { "content-type": "application/json", origin },
+    });
+    const text = await response.clone().text();
+    expect(await rejected(response), origin).toEqual({ status: 403, code: "forbidden_origin" });
+    expect(JSON.parse(text)).toEqual({
+      error: { code: "forbidden_origin", message: "Cross-origin request refused" },
+    });
+    expect(response.headers.get("x-frame-options")).toBe("DENY");
+    expect(response.headers.has("access-control-allow-origin")).toBe(false);
+  }
+  const logged = JSON.stringify(lines);
+  for (const fragment of ["other.example", "evil", "8787", "SECRETPATH"]) {
+    expect(logged).not.toContain(fragment);
+  }
+  expect(lines.map((line) => line.event === "request" && line.status)).toEqual(
+    Array.from({ length: 6 }, () => 403),
+  );
+});
+
+test("planning#264 a beacon with no Origin is a 403 forbidden_origin, through the app and the Worker entry", async () => {
+  const { inner, env } = recorded();
+  const response = await inner.request(
+    "/api/vitals",
+    {
+      method: "POST",
+      body: JSON.stringify(vital),
+      headers: { "content-type": "application/json" },
+    },
+    env,
+  );
+  expect(await rejected(response)).toEqual({ status: 403, code: "forbidden_origin" });
+  const entry = await exports.default.fetch("https://metro.test/api/vitals", {
+    method: "POST",
+    body: JSON.stringify(vital),
+    headers: { "content-type": "application/json" },
+  });
+  expect(await rejected(entry)).toEqual({ status: 403, code: "forbidden_origin" });
+});
+
+test("planning#264 a refused origin is checked before the limiter, so it never spends the shared quota", async () => {
+  const { binding, keys } = countingLimiter(1);
+  const { app } = recorded(binding);
+  for (let i = 0; i < 5; i += 1) {
+    const response = await app.request("/api/vitals", {
+      method: "POST",
+      body: JSON.stringify(vital),
+      headers: { "content-type": "application/json", origin: "https://other.example" },
+    });
+    expect(response.status).toBe(403);
+  }
+  expect(keys).toEqual([]);
+  expect((await post(app, JSON.stringify(vital), "application/json")).status).toBe(204);
+  expect(keys).toEqual(["/api/vitals"]);
+});
+
+test("planning#264 the Origin check covers POST only: other methods keep their 405 without an Origin", async () => {
+  const { inner, env } = recorded();
+  const response = await inner.request("/api/vitals", { method: "GET" }, env);
+  expect(await rejected(response)).toEqual({ status: 405, code: "method_not_allowed" });
 });
 
 test("METRO-44 a lying content-length is refused before the body is read", async () => {
