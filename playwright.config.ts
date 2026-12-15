@@ -1,8 +1,11 @@
 import { defineConfig, devices } from "@playwright/test";
 
-import { smokePort } from "./scripts/smoke/smoke-port.ts";
+import { SMOKE_READY, smokePort } from "./scripts/smoke/smoke-port.ts";
 
-// METRO-130: `bun run smoke` (scripts/smoke/smoke.ts) resolves a free port and exports it as SMOKE_PORT; 4173 is the fallback.
+// planning#278: with no SMOKE_PORT, `vite preview` binds a free port itself and the webServer `wait` below stores it in
+// SMOKE_PORT before the workers start, so their copy of this config sees the bound port. An explicit SMOKE_PORT is
+// used exactly.
+const fixedPort = (process.env["SMOKE_PORT"] ?? "") !== "";
 const origin = `http://127.0.0.1:${smokePort(process.env)}`;
 // The lab web-vitals spec runs on Chromium only (METRO-44 part C): see docs/evidence/metro-44c.md. It measures LCP,
 // so no other test may share its CPU (METRO-128): it is the `vitals-lab` project below, in its own invocation
@@ -49,6 +52,8 @@ export default defineConfig({
     ],
   ],
   outputDir: labRun ? "test-results/lab" : "test-results",
+  // planning#278: prints the port the preview server bound, once per run (the webServer starts before it).
+  globalSetup: "./scripts/smoke/print-smoke-port.ts",
   // Service workers are blocked unless a spec opts in with `test.use({ serviceWorkers: "allow" })` (METRO-106,
   // `e2e/offline-shell.e2e.ts` and the lab web-vitals spec): a registered worker after idle would add requests
   // to journeys that assert exact request lists, and would carry state between tests of one context.
@@ -68,7 +73,7 @@ export default defineConfig({
       "node ../../node_modules/vite/bin/vite.js build && node ../../node_modules/vite/bin/vite.js preview",
     cwd: "apps/web",
     env: { VITE_GOOGLE_MAPS_API_KEY: "fake-key-for-tests" },
-    url: origin,
+    ...(fixedPort ? { url: origin } : { wait: { stdout: SMOKE_READY } }),
     reuseExistingServer: false,
     timeout: 60_000,
     gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },

@@ -10,7 +10,7 @@ import { reactCompilerGate } from "../../scripts/build/react-compiler-gate.ts";
 import { routeTablePreloadPlugin } from "../../scripts/build/route-table-preload.ts";
 import { siteOriginPlugin } from "../../scripts/build/site-origin.ts";
 import { serviceWorkerPlugin, type WorkerConfig } from "../../scripts/build/sw-plugin.ts";
-import { smokePort } from "../../scripts/smoke/smoke-port.ts";
+import { previewPort } from "../../scripts/smoke/smoke-port.ts";
 
 /**
  * Bundles the offline shell worker (METRO-106, ADR-0023) as one classic script with the build's config
@@ -176,6 +176,7 @@ export default defineConfig({
     },
   },
   server: { host: "127.0.0.1", port: 5173, strictPort: true },
-  // METRO-130: SMOKE_PORT (set by scripts/smoke/smoke.ts) picks the preview port; strictPort makes a clash fail loudly.
-  preview: { host: "127.0.0.1", port: smokePort(process.env), strictPort: true },
+  // planning#278: an explicit SMOKE_PORT is used exactly (strictPort); otherwise the preview binds the first free port
+  // from 4173 and Playwright reads the bound port from its output (scripts/smoke/smoke-port.ts).
+  preview: { host: "127.0.0.1", ...previewPort(process.env) },
 });
