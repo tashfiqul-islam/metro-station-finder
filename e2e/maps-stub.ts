@@ -420,6 +420,13 @@ export interface MapsStub {
   releaseOverlay(): Promise<void>;
   /** Resolves once a map has reported idle (planning#241). */
   idled(): Promise<void>;
+  /**
+   * Resolves once the page holds the three libraries (planning#275). The first focus of the search field fetches the
+   * Maps adapter chunk and then the script, with no state the page shows while they load; under load the local server
+   * took over 5 s to answer that chunk. No timeout of its own, as in `screenReady`: the test timeout bounds it. It only
+   * sequences; it asserts nothing.
+   */
+  loaded(): Promise<void>;
   /** Calls `window.gm_authFailure`, as Google does when it refuses the key (planning#197). */
   failAuth(): Promise<void>;
 }
@@ -494,6 +501,15 @@ export async function installMapsStub(page: Page, options: StubOptions = {}): Pr
       await page.waitForFunction(
         () => Reflect.get(Reflect.get(window, "__metroStub"), "idled") === true,
       );
+    },
+    loaded: async () => {
+      await page.waitForFunction(() => {
+        const imported: unknown = Reflect.get(
+          Reflect.get(window, "__metroStub"),
+          "librariesImported",
+        );
+        return Array.isArray(imported) && imported.length === 3;
+      });
     },
     failAuth: async () => {
       await page.evaluate(() => {

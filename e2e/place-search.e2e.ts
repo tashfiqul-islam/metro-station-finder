@@ -936,43 +936,49 @@ test.describe("the list above the sheet (METRO-163)", () => {
   }
 });
 
+// planning#275: one test per connection state, each on its own page. The single test ran six scans and a reload, and
+// took 10 to 13 s on hosted WebKit (axe opens a page for every scan), so local load pushed it past the 30 s timeout.
 test.describe("axe on the new field (METRO-163)", () => {
   for (const theme of ["light", "dark"] as const) {
     for (const size of [
       { width: 390, height: 844 },
       { width: 1280, height: 800 },
     ]) {
-      test(`METRO-163 AC5 idle field, open list, empty state, notice and offline pass axe in ${theme} at ${size.width} px`, async ({
-        page,
-      }) => {
-        await page.setViewportSize(size);
-        await open(page, {}, theme);
-        expect(await page.evaluate(() => document.documentElement.dataset["theme"])).toBe(theme);
-        const scan = async (name: string): Promise<void> => {
+      const scanner =
+        (page: Page) =>
+        async (name: string): Promise<void> => {
           await settle(page);
           const violations = (await axeBuilder(page).analyze()).violations.map((v) => v.id);
           expect(violations, `${name} in ${theme} at ${size.width}`).toEqual([]);
         };
+
+      test(`METRO-163 AC5 idle field, open list and an active place pass axe in ${theme} at ${size.width} px`, async ({
+        page,
+      }) => {
+        await page.setViewportSize(size);
+        const stub = await open(page, {}, theme);
+        expect(await page.evaluate(() => document.documentElement.dataset["theme"])).toBe(theme);
+        const scan = scanner(page);
         const field = placeSearch(page);
         await scan("idle field");
         await field.fill("mir");
+        await stub.loaded();
         await expect(placeOptions(page)).toHaveCount(2);
         await scan("open list with places and the attribution row");
         await field.fill("Nowhere Town");
         await expect(placeOptions(page).first()).toBeVisible();
         await field.press("ArrowDown");
         await scan("a place active");
-        await field.press("Escape");
-        await field.press("Escape");
-        // No connection, and a failed load, each on a fresh page. A reload aborts a font download still in
-        // flight, and Firefox logs that as a console error (METRO-125): let the page's fonts finish first.
-        await page.evaluate(async () => {
-          await document.fonts.ready;
-        });
-        await page.unrouteAll({ behavior: "ignoreErrors" });
+      });
+
+      test(`METRO-163 AC5 offline notice, empty state and open list with the notice pass axe in ${theme} at ${size.width} px`, async ({
+        page,
+      }) => {
+        await page.setViewportSize(size);
         await noConnection(page);
-        await installMapsStub(page, { emptySuggestions: true });
-        await page.reload();
+        await open(page, {}, theme);
+        expect(await page.evaluate(() => document.documentElement.dataset["theme"])).toBe(theme);
+        const scan = scanner(page);
         await expect(page.getByText(NO_CONNECTION)).toBeVisible();
         await scan("offline notice");
         await placeSearch(page).fill("Nowhere Town");
