@@ -341,6 +341,60 @@ test("METRO-34 preflight fails and names every unverified commit, across pages, 
   expect(short.status).toBe("fail");
 });
 
+const pageUrl = (page: number) =>
+  `api repos/${REPO}/compare/main...feature/metro-rebuild?per_page=100&page=${String(page)}`;
+
+test("planning#282 commits-verified pages through more than 10 pages and fails when a page comes back empty", async () => {
+  const AHEAD = 1332;
+  const pages = (last: number, unverifiedOn?: number): Record<string, unknown> =>
+    Object.fromEntries(
+      Array.from({ length: last }, (_, index) => {
+        const page = index + 1;
+        const size = Math.min(100, AHEAD - index * 100);
+        const list = Array.from({ length: size }, (__, at) =>
+          commit(`p${String(page)}c${String(at)}`, page !== unverifiedOn),
+        );
+        return [pageUrl(page), { status: "ahead", ahead_by: AHEAD, commits: list }];
+      }),
+    );
+
+  const all = await findingWith(pages(14), "commits-verified");
+  expect(all.status).toBe("pass");
+  expect(all.detail).toContain(`all ${String(AHEAD)} commits`);
+
+  const lastPageUnverified = await findingWith(pages(14, 14), "commits-verified");
+  expect(lastPageUnverified.status).toBe("fail");
+  expect(lastPageUnverified.detail).toContain("p14c0");
+
+  const emptyPage = await findingWith(
+    { ...pages(11), [pageUrl(12)]: { status: "ahead", ahead_by: AHEAD, commits: [] } },
+    "commits-verified",
+  );
+  expect(emptyPage.status).toBe("fail");
+  expect(emptyPage.detail).toContain(`only 1100 of ${String(AHEAD)} commits`);
+});
+
+test("planning#282 commits-verified counts distinct SHAs, so a page the API repeats cannot fill the count", async () => {
+  const first = Array.from({ length: 100 }, (_, index) => commit(`r${String(index)}`, true));
+  const page = { status: "ahead", ahead_by: 200, commits: first };
+  const repeated = await findingWith(
+    { [pageUrl(1)]: page, [pageUrl(2)]: page },
+    "commits-verified",
+  );
+  expect(repeated.status).toBe("fail");
+  expect(repeated.detail).toContain("only 100 of 200 commits");
+  const overlapping = await findingWith(
+    {
+      [pageUrl(1)]: page,
+      [pageUrl(2)]: { ...page, commits: [...first.slice(50), commit("r100", true)] },
+      [pageUrl(3)]: page,
+    },
+    "commits-verified",
+  );
+  expect(overlapping.status).toBe("fail");
+  expect(overlapping.detail).toContain("only 101 of 200 commits");
+});
+
 test("METRO-34 only gh's 'HTTP 404' counts as absent, never other text containing 404 or 'not found'", async () => {
   for (const text of [
     "gh: Server Error (HTTP 500) while reading 404 items",

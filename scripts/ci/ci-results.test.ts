@@ -79,7 +79,8 @@ test("planning#203 a smoke skip fails on every event but a pull request, even on
   }
 });
 
-const INTEGRATION = "refs/heads/feature/metro-rebuild";
+/** planning#282: `main` is the integration branch since the early default-branch switch. */
+const INTEGRATION = "refs/heads/main";
 
 test("planning#260 an integration-branch push may skip smoke and build exactly like a pull request", () => {
   expect(requiredJobsSucceeded({ ...passing, smoke: skipped }, "push", INTEGRATION)).toBe(true);
@@ -110,12 +111,12 @@ test("planning#260 an integration-branch push may skip smoke and build exactly l
     expect(requiredJobsSucceeded({ ...passing, smoke: { result } }, "push", INTEGRATION)).toBe(
       false,
     );
-  // Any other ref, main included, and a dispatch on the integration ref must run the matrix.
+  // Any other ref, feature/metro-rebuild included, and a dispatch on the integration ref must run the matrix.
   for (const ref of [
-    "refs/heads/main",
-    "refs/heads/feature/metro-rebuild-2",
-    "refs/tags/feature/metro-rebuild",
-    "feature/metro-rebuild",
+    "refs/heads/feature/metro-rebuild",
+    "refs/heads/main-2",
+    "refs/tags/main",
+    "main",
     "",
     undefined,
   ])
@@ -200,9 +201,11 @@ test("planning#203 the aggregate CLI reads the jobs, the event and the ref, and 
   const skippedSmoke = JSON.stringify({ ...passing, smoke: skipped });
   expect(runAggregate(skippedSmoke, "pull_request").exitCode).toBe(0);
   expect(runAggregate(skippedSmoke, "push").exitCode).not.toBe(0);
-  // planning#260: an integration-branch push may skip it; a push to main may not.
+  // planning#260, planning#282: a push to the integration branch main may skip it; a push to another branch may not.
   expect(runAggregate(skippedSmoke, "push", INTEGRATION).exitCode).toBe(0);
-  expect(runAggregate(skippedSmoke, "push", "refs/heads/main").exitCode).not.toBe(0);
+  expect(runAggregate(skippedSmoke, "push", "refs/heads/feature/metro-rebuild").exitCode).not.toBe(
+    0,
+  );
   const dispatch = runAggregate(
     JSON.stringify(passing),
     "workflow_dispatch",

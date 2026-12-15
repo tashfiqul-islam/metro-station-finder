@@ -16,10 +16,11 @@ import { gitChangedPaths, gitProcessEnv, isDocsOnly } from "./reviewer-record.ts
 
 const SHA = /^(?!0{40}$)[0-9a-f]{40}$/u;
 /**
- * planning#260: pushes to this ref are path-filtered like pull requests. A push to `main` (the release branch) and a
- * manual run still run everything. Remove with the branch (cutover runbook step 6.3), like the triggers in quality.yml.
+ * planning#260: pushes to this ref are path-filtered like pull requests. planning#282: `main` is the integration branch
+ * since the early default-branch switch, so its pushes are filtered; a push to any other ref and a manual run still run
+ * everything.
  */
-export const FILTERED_PUSH_REF = "refs/heads/feature/metro-rebuild";
+export const FILTERED_PUSH_REF = "refs/heads/main";
 
 export interface Deps {
   readonly changedPaths: (base: string, head: string) => string[];

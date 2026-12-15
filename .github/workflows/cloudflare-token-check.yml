@@ -1,7 +1,7 @@
 name: Cloudflare token check
 on:
   workflow_dispatch:
-  # Inert until the default-branch switch: GitHub only runs schedules from the default branch.
+  # GitHub only runs schedules from the default branch, `main` since the planning#282 switch.
   # Until then, dispatch this workflow by hand (Actions, Cloudflare token check, Run workflow).
   schedule:
     - cron: "17 6 * * 1"
