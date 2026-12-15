@@ -17,8 +17,9 @@ const NOT_JOBS: Record<string, string> = {
 
 /**
  * The check names a job produces: its `name` (or key), once per `matrix.include` entry when it uses one. A matrix
- * with any other axis, or one built by an expression, makes GitHub change the names in ways this does not model, so
- * the job produces no name here and a required job that gains one fails (fail closed).
+ * with any other axis, one built by an expression, or include entries under a name with no `${{ matrix.* }}` (GitHub
+ * appends the values, as in `Quality gates (ubuntu-24.04)`) changes the names in ways this does not model, so the
+ * job produces no name here and a required job that gains one fails (fail closed).
  */
 function jobNames(key: string, job: Record<string, unknown>): string[] {
   const name = typeof job["name"] === "string" ? job["name"] : key;
@@ -27,7 +28,7 @@ function jobNames(key: string, job: Record<string, unknown>): string[] {
   if (!isRecord(matrix)) return [];
   if (Object.keys(matrix).some((axis) => axis !== "include")) return [];
   const include = Array.isArray(matrix["include"]) ? matrix["include"].filter(isRecord) : [];
-  if (!name.includes("${{")) return [name];
+  if (!name.includes("${{")) return include.length === 0 ? [name] : [];
   return include.map((entry) =>
     name.replaceAll(/\$\{\{\s*matrix\.([\w-]+)\s*\}\}/gu, (_, field: string) => {
       const value = entry[field];
@@ -73,6 +74,12 @@ test("planning#273 renaming a required job, dropping a CodeQL language or adding
       "quality.yml",
       "    name: Quality gates\n",
       "    name: Quality gates\n    strategy:\n      matrix:\n        os: [ubuntu-24.04]\n",
+      ["Quality gates"],
+    ],
+    [
+      "quality.yml",
+      "    name: Quality gates\n",
+      "    name: Quality gates\n    strategy:\n      matrix:\n        include:\n          - os: ubuntu-24.04\n",
       ["Quality gates"],
     ],
     [
