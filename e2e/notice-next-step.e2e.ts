@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { axeBuilder, expect, test } from "./fixtures";
+import { axeBuilder, expect, screenReady, test } from "./fixtures";
 import { installMapsStub, placeQuery, placeSearch, stubGeolocation } from "./maps-stub";
 import type { MapsStub } from "./maps-stub";
 
@@ -68,6 +68,7 @@ async function reconnect(page: Page): Promise<void> {
 async function open(page: Page, scriptFails = false, holdScript = false): Promise<MapsStub> {
   const stub = await installMapsStub(page, { scriptFails, holdScript });
   await page.goto("/");
+  await screenReady(page);
   await expect(locate(page)).toBeVisible();
   return stub;
 }

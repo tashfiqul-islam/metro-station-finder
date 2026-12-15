@@ -56,8 +56,9 @@ async function open(page: Page, path = "/line"): Promise<MapsStub> {
   await page.goto(path);
   await screenReady(page);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  // The trigger chunk is in: the cluster has its search button. It has no loading state to wait on (planning#251 AC4:
-  // accepted risk, recorded in the PR). The shell asks for it no later than for the screen chunk, so it has had as long.
+  // The trigger chunk is in: the cluster has its search button. It has no loading state to wait on (planning#255:
+  // accepted risk, see `screenReady`). Nothing orders its response before the screen's, so a rare stall on the trigger
+  // chunk alone can still flake this check.
   await expect(trigger(page)).toBeVisible();
   return stub;
 }

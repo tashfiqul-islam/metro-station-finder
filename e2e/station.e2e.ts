@@ -247,6 +247,7 @@ test("planning#194 AC9 reduced motion stops the current stop's pop; forced colou
   expect(animation).toBe("none");
   expect((await axeBuilder(page).analyze()).violations).toEqual([]);
   await page.goto("/station");
+  await screenReady(page);
   await expect(page.getByText("Choose a station on the line")).toBeVisible();
   expect((await axeBuilder(page).analyze()).violations).toEqual([]);
 });

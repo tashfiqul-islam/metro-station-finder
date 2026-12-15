@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { isRecord } from "../scripts/lib/guards";
-import { axeBuilder, emulateMedia, expect, mediaMatches, test } from "./fixtures";
+import { axeBuilder, emulateMedia, expect, mediaMatches, screenReady, test } from "./fixtures";
 import { linksAreTabbable } from "./keyboard";
 import { installMapsStub, placeSearch, stubGeolocation } from "./maps-stub";
 
@@ -26,6 +26,7 @@ async function open(page: Page, saved?: "light" | "dark"): Promise<void> {
   }
   await installMapsStub(page);
   await page.goto("/");
+  await screenReady(page);
   await expect(page.getByRole("application", { name: MAP_NAME, exact: true })).toBeVisible();
   await expect(locate(page)).toBeVisible();
 }
@@ -324,6 +325,7 @@ test.describe("use my location (METRO-113)", () => {
     const stub = await installMapsStub(page);
     await page.route("**/api/vitals", (route) => route.fulfill({ status: 204 }));
     await page.goto("/");
+    await screenReady(page);
     await expect(locate(page)).toBeVisible();
     // Let the first load settle before the press: the chunks, including the two loaded after load and idle
     // (web-vitals and the service worker registration, which a slow run can see arrive after the press).

@@ -4,7 +4,7 @@ import { extname, join } from "node:path";
 
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 
-import { axeBuilder, expect, test } from "./fixtures";
+import { axeBuilder, expect, screenReady, test } from "./fixtures";
 import { installMapsStub, placeSearch, workerMayControl } from "./maps-stub";
 
 /**
@@ -53,6 +53,7 @@ const combo = (page: Page): Locator =>
 async function open(page: Page, base = ""): Promise<void> {
   await installMapsStub(page);
   await page.goto(`${base}/`);
+  await screenReady(page);
   await expect(page.getByRole("application", { name: MAP_NAME, exact: true })).toBeVisible();
   await expect(combo(page)).toBeVisible();
 }

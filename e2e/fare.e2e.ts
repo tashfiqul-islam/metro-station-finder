@@ -240,6 +240,7 @@ test("planning#190 AC11 forced colours and the empty state pass axe; the notices
   await expect(swap(page)).toBeDisabled();
   expect((await axeBuilder(page).analyze()).violations).toEqual([]);
   await page.goto("/fare?from=farmgate&to=farmgate");
+  await screenReady(page);
   await expect(page.getByRole("alert").filter({ hasText: "Same station" })).toBeVisible();
   expect((await axeBuilder(page).analyze()).violations).toEqual([]);
 });

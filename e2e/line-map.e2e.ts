@@ -19,6 +19,7 @@ async function open(page: Page, saved?: "light" | "dark"): Promise<void> {
   }
   await installMapsStub(page, { holdIdle: true });
   await page.goto("/");
+  await screenReady(page);
   await expect(page.getByRole("application", { name: MAP_NAME, exact: true })).toBeVisible();
 }
 

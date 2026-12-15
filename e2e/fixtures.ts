@@ -376,6 +376,13 @@ export function mediaMatches(page: Page, query: string): Promise<boolean> {
  * `load` does not wait for: under CI load the local Worker took over 5 s to answer it while `main` correctly showed
  * its "Loading" status. `main` and its pending box are drawn by the entry, so the wait never passes before they
  * exist. Call it before the test's own h1 assertion: a failed chunk or an error screen still fails that assertion.
+ *
+ * It covers the screen only (planning#255). The shell's map layer and palette trigger are lazy chunks with no pending
+ * state, on purpose: they are silent while they load (ADR-0029, ADR-0030), and neither sits in a live region, feed or
+ * widget, the places where `aria-busy` tells assistive technology anything, so a busy marker would be a test hook only.
+ * The shell asks for both at its first render, but request order does not bound when a response arrives: a stall on
+ * one of those chunks alone, past the screen and then the assertion's 5 s, still fails a map or trigger check. Accepted
+ * risk; a recorded failure of that kind reopens the decision.
  */
 export async function screenReady(page: Page): Promise<void> {
   const main = page.getByRole("main");
