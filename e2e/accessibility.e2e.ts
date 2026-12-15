@@ -78,11 +78,13 @@ const stallTimeline = async (page: Page) => {
 const settlePolls = (
   pending: (index: number) => number,
   timeline: (index: number) => number | null = (index) => index * 50,
+  unrendered: (index: number) => number = () => 0,
 ) =>
   Array.from({ length: 97 }, (_, index) => ({
     at: 1000 + index * 52,
     timeline: timeline(index),
     pending: pending(index),
+    unrendered: unrendered(index),
   }));
 const fadeState = (page: Page): Promise<string> =>
   page.evaluate(() => document.getAnimations()[0]?.playState ?? "none");
@@ -344,6 +346,29 @@ test.describe("animations settle before axe (METRO-125)", () => {
   test.describe("stall check (planning#247)", () => {
     test("planning#247 an animation pending at every poll is a stall though the timeline moves", () => {
       expect(stallTime(settlePolls(() => 4))).toBe(96 * 50);
+    });
+
+    test("planning#277 a finished animation still listed at every poll is a stall though the timeline moves", () => {
+      // A frame stall that began after the transition's end time: nothing pending, one finished and never dropped.
+      expect(
+        stallTime(
+          settlePolls(
+            () => 0,
+            undefined,
+            () => 1,
+          ),
+        ),
+      ).toBe(96 * 50);
+      // Dropped within a poll, as on a page that renders: no stall.
+      expect(
+        stallTime(
+          settlePolls(
+            () => 0,
+            undefined,
+            (index) => (index % 2 === 0 ? 1 : 0),
+          ),
+        ),
+      ).toBeNull();
     });
 
     test("planning#247 a timeline that stands still for 1 s is a stall (planning#235)", () => {
