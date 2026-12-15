@@ -19,7 +19,10 @@ import { sheetsApplied } from "./route-screens";
  *
  * The `beforeunload` handler stays for the page's life: scoping it to loads in flight needs a signal when a load
  * starts, and the shell parts' loads start before this module runs, so that signal would have to be in the entry. It
- * is the handler property, not a listener (shorter, for the route table's preload budget); nothing else sets it.
+ * is the handler property, not a listener (shorter, for the route table's preload budget); nothing else sets it. A
+ * `beforeunload` handler no longer keeps a page out of the back-forward cache: web.dev "Back/forward cache"
+ * (https://web.dev/articles/bfcache, read 2026-12-15), and Firefox since Mozilla bug 1837045 (mdn/content#46214,
+ * closed as completed by mdn/content#46218 on 2026-10-25).
  *
  * shortcut: a load that settles before the route table has run is not covered (it draws or fails as before); move
  * this into `lazy-feature.tsx` once the first-visit JS budget has room for it.

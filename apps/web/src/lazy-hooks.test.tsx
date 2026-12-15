@@ -17,11 +17,7 @@ function Feature() {
 let container: HTMLElement;
 let root: ReturnType<typeof createRoot>;
 
-/** One task inside `act`: a failure while the page is not leaving waits a zero-delay timer. */
-const settle = () =>
-  act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
+const settle = () => act(async () => {});
 /** Two animation frames inside `act`: the applied-sheet check runs once per frame. */
 const frames = () =>
   act(async () => {
