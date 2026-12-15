@@ -39,7 +39,7 @@ First cell is a path: a trailing `/` covers a directory, otherwise it is one fil
 | `docs/design/handoff/`         | reference | owner design handoff, reference only, never shipped or imported                           |
 | `docs/templates/`              | template  | specification and ticket forms                                                            |
 | `docs/examples/`               | example   | synthetic preparation and untrusted-input fixtures                                        |
-| `docs/assets/readme/`          | asset     | hand-written SVGs for `README.md`: the How it works diagram and the divider               |
+| `docs/assets/readme/`          | asset     | SVGs for `README.md`: the owner's hero banner, the How it works diagram, the divider      |
 
 ## Ownership: code, docs, tracker, git
 
