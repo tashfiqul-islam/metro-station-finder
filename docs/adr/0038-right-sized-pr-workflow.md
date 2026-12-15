@@ -73,13 +73,13 @@ We will make seven changes and no new gate.
 6. **A clean review is expressible.** A Tier C record's Dispositions section accepts the exact line
    `None: no findings.` (optional final period, list marker or emphasis). A bare `None`, `None.` and a `None:` label
    followed by anything else (for example `None: TBD`) are still placeholders. A severity label or finding id
-   (`Important:`, `F1:`, `M2:`) is stripped before the placeholder rules run, so `Important: None: TBD` and `F1: TBD`
+   (`Important:`, `F1:`, `F-1:`, `#2:`, `Finding 1:`, `I1 (Important):`) is stripped before the placeholder rules run, so `Important: None: TBD` and `F1: TBD`
    fail, while `F1: fixed — reason` passes.
 7. **Gate-carrying test files stay Tier C.** `GATE_TEST_FILES` in `scripts/ci/reviewer-record.ts` lists the test files
    that enforce a security, privacy, accessibility, performance or console rule for every test: `e2e/fixtures.ts`,
-   `e2e/maps-stub.ts`, `e2e/headers.e2e.ts`, `e2e/accessibility.e2e.ts`, `e2e/web-vitals-lab.e2e.ts`,
+   `e2e/maps-stub.ts`, `e2e/keyboard.ts`, `e2e/stylesheets.ts` (helpers the gate specs import), `e2e/headers.e2e.ts`, `e2e/accessibility.e2e.ts`, `e2e/web-vitals-lab.e2e.ts`,
    `apps/web/test-support/console-guard.ts` and `apps/web/vitest.setup.ts`. Changing or deleting one is Tier C. Add a
-   file to the list when it starts to gate every test.
+   file to the list when it starts to gate every test or a gate file imports it. `scripts/policy/ui-docs.test.ts` fails if an e2e spec takes `test` from `@playwright/test` instead of `./fixtures`, which would skip the auto guard.
 
 ## Consequences
 

@@ -204,7 +204,7 @@ test("planning#286 a docs or tests only change (Tier A) passes whatever the body
   for (const paths of [
     ["docs/agents/workflow.md"],
     ["docs/a.md", "README.md"],
-    ["e2e/fare.e2e.ts", "e2e/keyboard.ts"],
+    ["e2e/fare.e2e.ts", "e2e/ax-tree.ts"],
     ["packages/core/src/geo/distance.test.ts", "apps/web/test-support/lazy.ts", "docs/a.md"],
   ])
     for (const text of [
@@ -800,7 +800,7 @@ test("planning#226 the tier comes from the changed paths alone", () => {
   // planning#286: tests and test fixtures are Tier A, alone or with docs.
   for (const path of [
     "e2e/fare.e2e.ts",
-    "e2e/keyboard.ts",
+    "e2e/ax-tree.ts",
     "apps/web/test-support/lazy.ts",
     "apps/web/src/features/fare/fare.test.tsx",
     "packages/core/src/geo/distance.test.ts",
@@ -1294,6 +1294,8 @@ test("planning#286 a test file that carries a gate is Tier C, alone, with docs o
   for (const path of [
     "e2e/fixtures.ts",
     "e2e/maps-stub.ts",
+    "e2e/keyboard.ts",
+    "e2e/stylesheets.ts",
     "e2e/headers.e2e.ts",
     "e2e/accessibility.e2e.ts",
     "e2e/web-vitals-lab.e2e.ts",
@@ -1345,6 +1347,11 @@ test("planning#286 a severity label or finding id cannot hide a placeholder; a r
     "I1: None",
     "Minor: F3: n/a",
     "**F1:** TBD.",
+    "Finding 1: TBD",
+    "F-1: TBD",
+    "I1 (Important): TBD",
+    "#2: TBD",
+    "finding 12 (minor): pending",
   ]) {
     const { result } = await decideSection(line);
     expect(result.ok, line).toBe(false);
@@ -1352,6 +1359,8 @@ test("planning#286 a severity label or finding id cannot hide a placeholder; a r
   }
   for (const line of [
     "F1: fixed — the guard now rejects the label form",
+    "I1 (Important): fixed — the label is stripped first",
+    "Finding 1: disproved by the test output",
     "I1: fixed in abc1234",
     "Important: disproved by the test output",
     "None: no findings.",

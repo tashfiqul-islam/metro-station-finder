@@ -63,6 +63,8 @@ const AGENT_RULES = /(?:^|\/)(?:CLAUDE|AGENTS)\.md$/iu;
 export const GATE_TEST_FILES: ReadonlySet<string> = new Set([
   "e2e/fixtures.ts", // auto fixture: console errors, positionInUrl (ADR-0009), unstubbed Google requests, axe
   "e2e/maps-stub.ts", // the Google stub that fixture's privacy and request checks read
+  "e2e/keyboard.ts", // the keyboard reachability checks accessibility.e2e.ts imports
+  "e2e/stylesheets.ts", // the stylesheet checks headers.e2e.ts imports
   "e2e/headers.e2e.ts", // CSP and security headers
   "e2e/accessibility.e2e.ts",
   "e2e/web-vitals-lab.e2e.ts", // the lab vitals gate (limits in scripts/smoke/vitals-lab.ts)
@@ -453,8 +455,12 @@ const PLACEHOLDER_LABEL = new RegExp(`^(?:${PLACEHOLDER_WORDS})[ \\t]*:`, "iu");
 /** A finding's severity label in front of its disposition, as in `Important: TBD`. */
 const SEVERITY_LABEL = /^(?:critical|important|major|minor|blocker|nit)\b[^:]{0,60}:[ \t]*/iu;
 
-/** A finding id in front of its disposition, as in `F1:`, `M2:` or `I1:` (planning#286). */
-const FINDING_ID = /^[A-Z]{1,3}\d{1,4}[ \t]*:[ \t]*/iu;
+/**
+ * A finding id in front of its disposition (planning#286): `F1:`, `M2:`, `F-1:`, `#2:`, `Finding 1:` or
+ * `I1 (Important):`. Bounded parts only, so the scan stays linear.
+ */
+const FINDING_ID =
+  /^(?:finding[ \t]*)?#?[A-Z]{0,3}-?\d{1,4}(?:[ \t]*\([^)]{0,30}\))?[ \t]*:[ \t]*/iu;
 /** The one way to record a clean review (planning#286); a bare `None` is still a placeholder. */
 const CLEAN_REVIEW = /^none: no findings$/iu;
 
