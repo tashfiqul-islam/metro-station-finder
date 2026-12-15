@@ -284,6 +284,23 @@ test("planning#273 preflight fails when any required check is missing from eithe
   }
 });
 
+test("planning#273 preflight counts only an active ruleset as requiring a check", async () => {
+  for (const [id, ruleset, branch] of [
+    [7, GOOD_RULESET, "refs/heads/main"],
+    [8, FEATURE_RULESET, "refs/heads/feature/metro-rebuild"],
+  ] as const) {
+    for (const enforcement of ["disabled", "evaluate"]) {
+      const finding = await findingWith(
+        { [`api repos/${REPO}/rulesets/${String(id)}`]: { ...ruleset, enforcement } },
+        "required-checks",
+      );
+      expect(finding.status).toBe("fail");
+      expect(finding.detail).toContain(`${branch} does not require "Quality gates" from app 15368`);
+      expect(finding.detail).toContain(`${branch} does not require "CodeQL" from app 57789`);
+    }
+  }
+});
+
 test("METRO-34 preflight fails and names every unverified commit, across pages, and fails on a partial list", async () => {
   const unverified = await findingWith(
     {

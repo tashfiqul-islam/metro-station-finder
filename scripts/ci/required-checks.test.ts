@@ -15,11 +15,17 @@ const NOT_JOBS: Record<string, string> = {
   CodeQL: "the code scanning result of GitHub Advanced Security",
 };
 
-/** The check names a job produces: its `name` (or key), once per `matrix.include` entry when it uses one. */
+/**
+ * The check names a job produces: its `name` (or key), once per `matrix.include` entry when it uses one. A matrix
+ * with any other axis, or one built by an expression, makes GitHub change the names in ways this does not model, so
+ * the job produces no name here and a required job that gains one fails (fail closed).
+ */
 function jobNames(key: string, job: Record<string, unknown>): string[] {
   const name = typeof job["name"] === "string" ? job["name"] : key;
   const strategy = isRecord(job["strategy"]) ? job["strategy"] : {};
-  const matrix = isRecord(strategy["matrix"]) ? strategy["matrix"] : {};
+  const matrix = strategy["matrix"] ?? {};
+  if (!isRecord(matrix)) return [];
+  if (Object.keys(matrix).some((axis) => axis !== "include")) return [];
   const include = Array.isArray(matrix["include"]) ? matrix["include"].filter(isRecord) : [];
   if (!name.includes("${{")) return [name];
   return include.map((entry) =>
@@ -60,30 +66,41 @@ test("planning#273 every required Actions check is a job name in codeql, depende
   expect(missing()).toEqual([]);
 });
 
-test("planning#273 renaming a required job or dropping a CodeQL language fails", () => {
-  const cases: [string, string, string, string][] = [
-    ["quality.yml", "    name: Quality gates\n", "    name: Quality gate\n", "Quality gates"],
+test("planning#273 renaming a required job, dropping a CodeQL language or adding a matrix axis fails", () => {
+  const cases: [string, string, string, string[]][] = [
+    ["quality.yml", "    name: Quality gates\n", "    name: Quality gate\n", ["Quality gates"]],
+    [
+      "quality.yml",
+      "    name: Quality gates\n",
+      "    name: Quality gates\n    strategy:\n      matrix:\n        os: [ubuntu-24.04]\n",
+      ["Quality gates"],
+    ],
     [
       "dependency-review.yml",
       "    name: Dependency review\n",
       "    name: Review\n",
-      "Dependency review",
+      ["Dependency review"],
     ],
-    ["codeql.yml", "name: Analyze (", "name: CodeQL (", "Analyze (actions)"],
-    ["codeql.yml", "- language: actions\n", "- language: python\n", "Analyze (actions)"],
+    [
+      "codeql.yml",
+      "name: Analyze (",
+      "name: CodeQL (",
+      ["Analyze (javascript-typescript)", "Analyze (actions)"],
+    ],
+    ["codeql.yml", "- language: actions\n", "- language: python\n", ["Analyze (actions)"]],
     [
       "codeql.yml",
       "          - language: javascript-typescript\n            build-mode: none\n",
       "",
-      "Analyze (javascript-typescript)",
+      ["Analyze (javascript-typescript)"],
     ],
   ];
-  for (const [workflow, from, to, context] of cases) {
+  for (const [workflow, from, to, contexts] of cases) {
     const result = missing((file, text) => {
       if (file !== workflow) return text;
       if (!text.includes(from)) throw new Error(`${file} has no ${JSON.stringify(from)}`);
       return text.replace(from, to);
     });
-    expect(result, `${workflow}: ${from}`).toContain(context);
+    for (const context of contexts) expect(result, `${workflow}: ${to}`).toContain(context);
   }
 });

@@ -194,7 +194,9 @@ export const REQUIRED_CHECKS: readonly { context: string; integrationId: number 
   { context: "CodeQL", integrationId: ADVANCED_SECURITY },
 ];
 
+/** True when `ruleset` is enforced (not disabled or evaluate-only) and requires `wanted` from its app. */
 function requires(ruleset: Ruleset, wanted: (typeof REQUIRED_CHECKS)[number]): boolean {
+  if (ruleset.enforcement !== "active") return false;
   return ruleset.rules
     .filter((rule) => rule["type"] === "required_status_checks")
     .some((rule) => {
