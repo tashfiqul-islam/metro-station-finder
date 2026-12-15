@@ -17,6 +17,7 @@ Every file under `docs/` has exactly one kind. The Kinds table defines the kinds
 | template  | a form copied to start a spec, ticket or ADR                        | repository owner                                         | real content for one ticket                                   |
 | example   | synthetic fixtures that demonstrate a template or protocol          | repository owner                                         | real tracker entities or credentials                          |
 | data      | machine-read JSON/lock files that a script or test checks           | the script or test that reads it                         | prose rules                                                   |
+| asset     | an image the root README shows, in a light and a dark file          | repository owner                                         | text found only in the image; real locations or keys          |
 
 ## Map
 
@@ -38,6 +39,7 @@ First cell is a path: a trailing `/` covers a directory, otherwise it is one fil
 | `docs/design/handoff/`         | reference | owner design handoff, reference only, never shipped or imported                           |
 | `docs/templates/`              | template  | specification and ticket forms                                                            |
 | `docs/examples/`               | example   | synthetic preparation and untrusted-input fixtures                                        |
+| `docs/assets/readme/`          | asset     | hand-written SVGs for `README.md`: the How it works diagram and the divider               |
 
 ## Ownership: code, docs, tracker, git
 
