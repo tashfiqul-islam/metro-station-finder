@@ -1,6 +1,6 @@
 # Uptime probe, SLO and triage runbook
 
-Status: written for METRO-44 part A on 2026-11-08; the hosted scheduled behaviour is Unverified until the default-branch switch. Labels: Repo-verified (read in this repository), Unverified (not run or not checked here). Standing log rules: [observability](../agents/observability.md). Rollback: [deploy runbook](deploy-runbook-checks.md), section 7. Evidence: [metro-44a](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-44a.md).
+Status: written for METRO-44 part A on 2026-11-08; the hosted scheduled behaviour is Unverified until a scheduled run probes a deployed production origin. Labels: Repo-verified (read in this repository), Unverified (not run or not checked here). Standing log rules: [observability](../agents/observability.md). Rollback: [deploy runbook](deploy-runbook-checks.md), section 7. Evidence: [metro-44a](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-44a.md).
 
 ## What the probe is (Repo-verified)
 
@@ -16,9 +16,10 @@ The six expected header values are compared by a test with `_headers` and with `
 - `PRODUCTION_URL` is one repository variable shared with `production-deploy.yml` (its environment URL and its smoke read it). It is created in [deploy runbook](deploy-runbook-setup.md) section 5 (`gh variable set PRODUCTION_URL --repo $R --body "https://<domain>"`, origin only). Do not change it for the probe's sake: a trailing path or query breaks the deploy smoke, and a value the deploy needs but the probe refuses (an IP address, a local name) breaks the probe. This document records no URL.
 - A dispatched run may pass `base-url` instead; it wins over the variable.
 - Unset variable: a scheduled run skips the whole job (job-level `if`). GitHub shows it as Skipped, not green, with no notification. A dispatch with no URL, and a variable that is set but invalid, still fail loudly.
-- The window to know: the default-branch switch ([cutover runbook](cutover-runbook-switch.md) step 3) comes before `PRODUCTION_URL` is set, so from the switch until the variable exists the schedule runs and every run is Skipped. Nothing is watching production in that window.
+- Confirmed 2026-12-16 (`gh workflow list --all` and `gh variable list`): the Uptime probe workflow is disabled until the production deploy, and `PRODUCTION_URL` is set. Inferred: with production not deployed, an enabled schedule would fail every run.
+- At the production deploy, once the first deploy succeeds, re-enable it: `gh workflow enable uptime-probe.yml --repo $R`, then dispatch once and check the run is green.
 - Residual risk: someone deletes or blanks the variable later and the probe goes quiet, because skipped runs raise no alarm. Mitigations: the cutover gate in the cutover runbook (variable set, dispatch green, a recent non-skipped scheduled run) and the monthly check below.
-- The schedule is inert until the default-branch switch (GitHub runs schedules only from the default branch). Dispatch needs the file on the default branch too (a dispatch from a pull request branch answered HTTP 404), so before the switch run the script by hand: `bun scripts/release/uptime-probe.ts <origin>`. After the switch: `gh workflow run uptime-probe.yml --repo $R --ref main` or Actions, Uptime probe, Run workflow (Unverified until run).
+- The schedule and dispatch run only from the default branch, `main` (a dispatch from a pull request branch answered HTTP 404). Dispatch: `gh workflow run uptime-probe.yml --repo $R --ref main` or Actions, Uptime probe, Run workflow (Unverified until run). To probe an origin by hand: `bun scripts/release/uptime-probe.ts <origin>`.
 - A failed run is announced only by GitHub's normal workflow-failure notifications (same decision as the token check, [maintenance runbook](maintenance-runbook-tokens.md)); routing to the owner depends on their notification settings (Unverified). No pager exists.
 
 ## Monthly owner check
@@ -60,4 +61,4 @@ The newest run must be `success` and less than 2 hours old; `skipped` means the 
 
 ## Not verified
 
-- Hosted scheduled runs, the job-level skip when the variable is unset, notification delivery and the Workers Logs dashboard steps: Unverified until the default-branch switch and a live production URL.
+- Hosted scheduled runs, the job-level skip when the variable is unset, notification delivery and the Workers Logs dashboard steps: Unverified until production is deployed and a scheduled run has been seen.
