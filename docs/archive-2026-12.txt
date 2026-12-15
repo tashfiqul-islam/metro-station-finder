@@ -4,7 +4,6 @@
 docs/evidence/audit-2026-11.md
 docs/evidence/browser-tool-spike-2026-11.md
 docs/evidence/ci-timings-2026-11.json
-docs/evidence/dhaka-mrt-line-6.md
 docs/evidence/docs-inventory-2026-11.md
 docs/evidence/metro-10.md
 docs/evidence/metro-100.md

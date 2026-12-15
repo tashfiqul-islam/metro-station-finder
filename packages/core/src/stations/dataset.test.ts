@@ -93,7 +93,7 @@ const legacyFares: readonly (readonly number[])[] = [
 
 /**
  * The only deliberate deviations from the legacy values (METRO-67, retrieved 2026-11-05).
- * Names: DMTCL station list and Wikipedia/OSM English names (https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/dhaka-mrt-line-6.md).
+ * Names: DMTCL station list and Wikipedia/OSM English names (docs/evidence/dhaka-mrt-line-6.md).
  * Coordinate: OpenStreetMap station node 10294553601 (api.openstreetmap.org/api/0.6, version 8);
  * Wikidata Q115951628 P625 (23.766614, 90.383084) agrees within 25 m. The legacy point was 143 m north.
  * Any other drift from legacy fails the parity test below; do not extend this list without a ticket.
@@ -226,7 +226,7 @@ describe("baseline dataset v2 (legacy af903d7 plus METRO-67 corrections)", () =>
   });
 });
 
-describe("dataset provenance (archived dhaka-mrt-line-6 evidence, METRO-65)", () => {
+describe("dataset provenance (docs/evidence/dhaka-mrt-line-6.md, METRO-65)", () => {
   test("records the fare notice, operator and coordinate sources, and nothing guessed", () => {
     const expected: DatasetProvenance = {
       fares: {

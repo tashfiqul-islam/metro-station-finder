@@ -48,7 +48,7 @@ The other eleven stations have identical labels in both legacy arrays and need n
 
 ## Deliberate parity deviations (METRO-67, dataset `baseline-v2`)
 
-Owner-delegated decisions of 2026-11-05, based on [Dhaka MRT Line-6 research](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/dhaka-mrt-line-6.md). Exactly three values differ from the legacy snapshot; everything else (order, ids, fares, all other names and coordinates) is unchanged, and the parity test fails on any other drift.
+Owner-delegated decisions of 2026-11-05, based on [Dhaka MRT Line-6 research](../evidence/dhaka-mrt-line-6.md). Exactly three values differ from the legacy snapshot; everything else (order, ids, fares, all other names and coordinates) is unchanged, and the parity test fails on any other drift.
 
 | Station id      | Field      | Legacy (af903d7)                     | `baseline-v2`          | Source                                                                                                                                   |
 | --------------- | ---------- | ------------------------------------ | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |

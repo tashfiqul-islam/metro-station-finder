@@ -16,7 +16,7 @@ function station(
  * Baseline dataset v2: the 16 stations and 16x16 fare matrix of legacy commit
  * af903d7a2c1bf08165cfcf4a00ca0c0d73eedead (src/utils/constants.ts, src/services/fareCalculation.ts),
  * copied without change except for stable ids, reviewed aliases and three METRO-67 corrections
- * (https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/dhaka-mrt-line-6.md): display names "Shahbag" and "Bijoy Sarani" (the legacy
+ * (docs/evidence/dhaka-mrt-line-6.md): display names "Shahbag" and "Bijoy Sarani" (the legacy
  * spellings stay as aliases, with DMTCL's "Bijoy Sarawni"), and the Bijoy Sarani coordinate, taken
  * from OpenStreetMap node 10294553601 (retrieved 2026-11-05). Array order is the legacy order and
  * is the tie-break order. v1 was the uncorrected copy. Publisher and notice date are recorded in `datasetProvenance`.
@@ -75,7 +75,7 @@ export const baselineDataset: StationDataset = {
 };
 
 /**
- * Where the dataset values come from. Filled in only from https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/dhaka-mrt-line-6.md (METRO-65,
+ * Where the dataset values come from. Filled in only from docs/evidence/dhaka-mrt-line-6.md (METRO-65,
  * retrieved 2026-11-05). A value the evidence does not give is `null`, never a guess.
  */
 export interface DatasetProvenance {

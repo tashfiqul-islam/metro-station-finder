@@ -56,7 +56,7 @@ First cell is a path: a trailing `/` covers a directory, otherwise it is one fil
 
 - ADR: `docs/adr/NNNN-short-title.md`, number never reused. ADR-0010 is unused and stays unused; the next ADR takes the next number after the highest in `docs/adr/`.
 - A dated amendment note on an accepted ADR is allowed when it does not change the decision (ADR-0002 already has one). A note that changes the decision needs a superseding ADR.
-- Evidence: `metro-<ticket-or-topic>.md` for ticket evidence (for example `metro-12.md`, `metro-release-sync.md`), `<topic>-YYYY-MM.md` for dated audits and measurements (for example `ci-timings-2026-11.md`). Naming is a convention; it is not machine-checked.
+- Evidence: `metro-<ticket-or-topic>.md` for ticket evidence (for example `metro-12.md`, `metro-release-sync.md`), `<topic>-YYYY-MM.md` for dated audits and measurements (for example `ci-timings-2026-11.md`). One file, `dhaka-mrt-line-6.md`, fits neither pattern. Naming is a convention; it is not machine-checked.
 - Plans: `YYYY-MM-DD-topic.md`.
 - Specifications: lower-case topic name; the ticket and revision are in the header.
 
@@ -73,7 +73,7 @@ Every guide under `docs/agents/` uses one shape: `# <Area>`, a `Read when:` line
 
 ## Archive
 
-Dated evidence that no ADR, guide, gate or test cites, the `metro-86-moved-*` detail files and the dated plans (`docs/superpowers/plans/`) were removed from the head and stay readable at the signed tag `docs-archive-2026-12`. Remaining links to them are permalinks of the form `https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/<path>`; the list of archived paths is `docs/archive-2026-12.txt`. planning#261 archived the evidence whose last commit was more than 30 days old the same way, including files an ADR or source comment cites. New evidence is written under `docs/evidence/` only; `AGENTS.md` and the guides under `docs/agents/` never link the archive tag (checked by `scripts/gates/archive-links.test.ts`). To archive more, add the paths to the list and delete them only when the tag already holds them unchanged.
+Dated evidence that no ADR, guide, gate or test cites, the `metro-86-moved-*` detail files and the dated plans (`docs/superpowers/plans/`) were removed from the head and stay readable at the signed tag `docs-archive-2026-12`. Remaining links to them are permalinks of the form `https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/<path>`; the list of archived paths is `docs/archive-2026-12.txt`. planning#261 archived the evidence whose last commit was more than 30 days old the same way, including files an ADR or source comment cites, except `dhaka-mrt-line-6.md`, the live source for station and fare data. New evidence is written under `docs/evidence/` only; `AGENTS.md` and the guides under `docs/agents/` never link the archive tag (checked by `scripts/gates/archive-links.test.ts`). To archive more, add the paths to the list and delete them only when the tag already holds them unchanged.
 
 ## Adding a document
 
