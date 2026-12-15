@@ -79,6 +79,54 @@ test("planning#203 a smoke skip fails on every event but a pull request, even on
   }
 });
 
+const INTEGRATION = "refs/heads/feature/metro-rebuild";
+
+test("planning#260 an integration-branch push may skip smoke and build exactly like a pull request", () => {
+  expect(requiredJobsSucceeded({ ...passing, smoke: skipped }, "push", INTEGRATION)).toBe(true);
+  expect(
+    requiredJobsSucceeded({ ...docsOnly, build: skipped, smoke: skipped }, "push", INTEGRATION),
+  ).toBe(true);
+  // A web push cannot skip it, nor can a push whose `changes` job did not succeed with web exactly "false".
+  for (const web of ["true", "", "False", undefined])
+    expect(
+      requiredJobsSucceeded(webPr(web, { smoke: skipped }), "push", INTEGRATION),
+      String(web),
+    ).toBe(false);
+  for (const result of ["failure", "cancelled", "skipped"])
+    expect(
+      requiredJobsSucceeded(
+        {
+          ...passing,
+          changes: { result, outputs: { docs_only: "false", web: "false" } },
+          smoke: skipped,
+        },
+        "push",
+        INTEGRATION,
+      ),
+      result,
+    ).toBe(false);
+  // A ran-and-failed browser job still fails the gate.
+  for (const result of ["failure", "cancelled"])
+    expect(requiredJobsSucceeded({ ...passing, smoke: { result } }, "push", INTEGRATION)).toBe(
+      false,
+    );
+  // Any other ref, main included, and a dispatch on the integration ref must run the matrix.
+  for (const ref of [
+    "refs/heads/main",
+    "refs/heads/feature/metro-rebuild-2",
+    "refs/tags/feature/metro-rebuild",
+    "feature/metro-rebuild",
+    "",
+    undefined,
+  ])
+    expect(requiredJobsSucceeded({ ...passing, smoke: skipped }, "push", ref), String(ref)).toBe(
+      false,
+    );
+  expect(
+    requiredJobsSucceeded({ ...passing, smoke: skipped }, "workflow_dispatch", INTEGRATION),
+  ).toBe(false);
+});
+
 test("planning#203 only smoke may skip for the browser tier, and a failed smoke always fails", () => {
   for (const event of EVENTS) {
     for (const job of ["changes", "checks", "build"])
@@ -111,7 +159,7 @@ test("planning#212 a pull request smoke skip needs changes to have succeeded wit
     ).toBe(false);
 });
 
-test("planning#203 a workflow_dispatch passes only on an integration branch; the ref matters for nothing else", () => {
+test("planning#203 a workflow_dispatch passes only on an integration branch; otherwise the ref only gates a push smoke skip", () => {
   for (const ref of ["refs/heads/feature/metro-rebuild", "refs/heads/main"])
     expect(requiredJobsSucceeded(passing, "workflow_dispatch", ref), ref).toBe(true);
   for (const ref of [
@@ -152,6 +200,9 @@ test("planning#203 the aggregate CLI reads the jobs, the event and the ref, and 
   const skippedSmoke = JSON.stringify({ ...passing, smoke: skipped });
   expect(runAggregate(skippedSmoke, "pull_request").exitCode).toBe(0);
   expect(runAggregate(skippedSmoke, "push").exitCode).not.toBe(0);
+  // planning#260: an integration-branch push may skip it; a push to main may not.
+  expect(runAggregate(skippedSmoke, "push", INTEGRATION).exitCode).toBe(0);
+  expect(runAggregate(skippedSmoke, "push", "refs/heads/main").exitCode).not.toBe(0);
   const dispatch = runAggregate(
     JSON.stringify(passing),
     "workflow_dispatch",
