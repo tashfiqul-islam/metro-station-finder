@@ -279,6 +279,49 @@ test("planning#265 a parts token is covered when every TypeScript importer of th
   expect(checkTokenUse(map).map((finding) => finding.rule)).toEqual(["token-import"]);
 });
 
+test("planning#272 TypeScript coverage fails on an importer the gate cannot follow", () => {
+  const uses = ".a { color: var(--color-warn); }";
+  /** One covered TypeScript importer, plus `extra`: covered alone, so any finding comes from `extra`. */
+  const tree = (extra: Record<string, string>) =>
+    tokenTree(uses, {
+      "apps/web/src/a.tsx":
+        'import "./styles/tokens-parts.css";\nimport "./styles/components/x.css";',
+      ...extra,
+    });
+  expect(checkTokenUse(tree({}))).toEqual([]);
+  const cases: Record<string, Record<string, string>> = {
+    "a stylesheet @import": { [`${S}components/y.css`]: '@import "./x.css";' },
+    "a stylesheet @import url()": { [`${S}y.css`]: "@import url('./components/x.css');" },
+    "a dynamic import": {
+      "apps/web/src/b.tsx":
+        'import "./styles/tokens-parts.css";\nconst x = () => import("./styles/components/x.css");',
+    },
+    "a query import": {
+      "apps/web/src/b.tsx":
+        'import "./styles/tokens-parts.css";\nimport x from "./styles/components/x.css?inline";',
+    },
+    "a non-relative import": {
+      "apps/web/src/b.tsx":
+        'import "./styles/tokens-parts.css";\nimport "@/styles/components/x.css";',
+    },
+  };
+  for (const [name, extra] of Object.entries(cases))
+    expect(
+      checkTokenUse(tree(extra)).map((finding) => finding.rule),
+      name,
+    ).toEqual(["token-import"]);
+  // A dynamic, query or non-relative import of the token file does not cover the stylesheet either.
+  const dynamicParts = tokenTree(uses, {
+    "apps/web/src/a.tsx":
+      'const p = () => import("./styles/tokens-parts.css");\nimport "./styles/components/x.css";',
+  });
+  expect(checkTokenUse(dynamicParts).map((finding) => finding.rule)).toEqual(["token-import"]);
+  // Another file of the same name reached by a relative path is not an importer of this one.
+  expect(
+    checkTokenUse(tree({ "apps/web/src/b.tsx": 'const y = () => import("./other/x.css");' })),
+  ).toEqual([]);
+});
+
 test("an entry stylesheet may not use a lazily loaded token, and token files and tokens used by tokens.css are exempt", () => {
   const entry = checkTokenUse(
     tokenTree("", {
