@@ -1,6 +1,6 @@
 name: Dependency review
-# METRO-48. Advisory: not part of the Quality gates aggregate and not a required check until the owner
-# decides (docs/agents/quality-gates.md). It holds no secret, restores no cache and needs no checkout: the
+# METRO-48. Not part of the Quality gates aggregate, but the job `Dependency review` is a required check on
+# feature/metro-rebuild and main (planning#263, docs/agents/quality-gates.md); keep its name. It holds no secret, restores no cache and needs no checkout: the
 # action compares the base and head dependency graphs through the dependency review API.
 on:
   pull_request:

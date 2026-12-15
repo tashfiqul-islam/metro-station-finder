@@ -1,6 +1,8 @@
 name: CodeQL
-# METRO-175. Advanced setup for code scanning (replaces default setup, which the owner switched off). Advisory: not
-# part of the Quality gates aggregate and not a required check until the owner decides (docs/agents/quality-gates.md).
+# METRO-175. Advanced setup for code scanning (replaces default setup, which the owner switched off). Not part of the
+# Quality gates aggregate, but its jobs `Analyze (javascript-typescript)` and `Analyze (actions)` and the code scanning
+# result `CodeQL` are required checks on feature/metro-rebuild and main (planning#263, docs/agents/quality-gates.md).
+# Renaming the job or a language breaks the required check; coordinate with the rulesets first.
 # It holds no secret, restores no cache and builds nothing: both languages use build-mode none, so there is no
 # install step and no repository code runs. Pull requests are analysed at their merge commit.
 on:
