@@ -22,7 +22,8 @@ type Report = (entries: readonly { readonly contentRect: DOMRect }[]) => void;
 
 /**
  * The size `.gmap` reports: a laid-out map unless a test says otherwise. The browser's ResizeObserver reports a
- * non-zero size when observing starts; only `.gmap` is answered here, so the schematic's own sizing is unchanged.
+ * non-zero size when observing starts, and layout (`getBoundingClientRect`) gives the same size; only `.gmap` is
+ * answered here (every other box stays happy-dom's empty one), so the schematic's own sizing is unchanged.
  */
 const gmapSize = { width: 800, height: 600, reports: new Set<Report>() };
 beforeEach(() => {
@@ -47,6 +48,13 @@ beforeEach(() => {
     }
   }
   vi.stubGlobal("ResizeObserver", Observer);
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function box(
+    this: Element,
+  ) {
+    return this.classList.contains("gmap")
+      ? new DOMRect(0, 0, gmapSize.width, gmapSize.height)
+      : new DOMRect();
+  });
 });
 
 /** Resizes `.gmap`, as the browser reports a viewport or sheet change. */
@@ -61,6 +69,7 @@ function resizeGmap(width: number, height: number): void {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   cleanup();
   for (const pane of document.querySelectorAll(".fake-pane")) pane.remove();
   document.documentElement.removeAttribute("data-theme");
@@ -190,6 +199,26 @@ test("planning#241 the base map shows only while .gmap has a size; the schematic
   resizeGmap(800, 0);
   expect(svg()?.classList.contains("map--overlay")).toBe(false);
   expect(document.querySelector(".map__bg")).not.toBeNull();
+});
+
+test("planning#291 the base map shows from the laid-out size, with no ResizeObserver report (no rendering update)", () => {
+  // A ResizeObserver reports only in a rendering update, which hosted WebKit withheld for over 6 s (planning#291).
+  vi.stubGlobal(
+    "ResizeObserver",
+    class Silent extends globalThis.ResizeObserver {
+      override observe(): void {}
+    },
+  );
+  const handle = fakeHandle();
+  let ready: (() => void) | null = null;
+  const factory = vi.fn<BaseMapFactory>((_element, _theme, onReady) => {
+    ready = onReady;
+    return handle;
+  });
+  render(withMaps(state({ baseMap: factory }), <MapLayer overlay={NO_OVERLAY} />));
+  act(() => ready?.());
+  expect(svg()?.classList.contains("map--overlay")).toBe(true);
+  expect(document.querySelector(".map__bg")).toBeNull();
 });
 
 test("planning#241 a base map that never shows its tiles is dropped alone; the schematic stays", () => {

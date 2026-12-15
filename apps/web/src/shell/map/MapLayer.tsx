@@ -13,6 +13,10 @@ import { shownTheme, useMapTheme } from "./use-map-theme";
 /** The line the base map fits, passed to the Maps adapter, which holds no station data (planning#265). */
 const LINE = baselineDataset.stations.map((station) => station.coordinate);
 
+/** Whether a box has an area: the base map shows only then (planning#241). */
+const hasSize = ({ width, height }: { readonly width: number; readonly height: number }): boolean =>
+  width > 0 && height > 0;
+
 /**
  * The line map over the Google base map, when there is one (planning#197). Once the provider offers the base map
  * (the `maps` library is ready) it is made once in `.gmap`, in the shown theme; the schematic stays drawn until
@@ -41,7 +45,11 @@ function MapView(props: LineMapProps): ReactElement {
       element,
       shownTheme(),
       () => {
-        if (live) setBase(made.map);
+        if (!live) return;
+        // The size now, from layout: an observer first reports in a rendering update, which hosted WebKit withheld
+        // for over 6 s, so the base map stayed hidden though it had a size (planning#291).
+        setSized(hasSize(element.getBoundingClientRect()));
+        setBase(made.map);
       },
       () => {
         made.map?.destroy();
@@ -58,8 +66,7 @@ function MapView(props: LineMapProps): ReactElement {
   useEffect(() => {
     if (element === null) return () => {};
     const observer = new ResizeObserver((entries) => {
-      for (const { contentRect } of entries)
-        setSized(contentRect.width > 0 && contentRect.height > 0);
+      for (const { contentRect } of entries) setSized(hasSize(contentRect));
     });
     observer.observe(element);
     return () => {
