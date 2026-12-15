@@ -137,7 +137,10 @@ export default function FareScreen({
     const pair = { from: fromId, to: toId };
     written.current = pair;
     const url = urlOf(pair);
-    if (window.location.pathname + window.location.search !== url) navigate(url, { replace: true });
+    const { pathname, search } = window.location;
+    // Only over this route's own entry: a Back can land on another route before this effect runs (planning#279).
+    if (pathname.replace(/\/+$/u, "") !== PATH) return;
+    if (pathname + search !== url) navigate(url, { replace: true });
   }, [fromId, toId]);
 
   // `useMapOverlay` sends only an overlay that draws something new, so a fresh object per render costs nothing.
