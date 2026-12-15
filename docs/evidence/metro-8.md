@@ -1,6 +1,6 @@
 # METRO-8 acceptance evidence
 
-Historical baseline: legacy implementation references and checks below concern commit `af903d7a2c1bf08165cfcf4a00ca0c0d73eedead`, not files or executable gates in this independent rebuild. See [rebuild boundary](../../README.md).
+Historical baseline: legacy implementation references and checks below concern commit `af903d7a2c1bf08165cfcf4a00ca0c0d73eedead`, not files or executable gates in this independent rebuild. See [rebuild boundary](../../README.md#history).
 
 Reviewed source: `af903d7a2c1bf08165cfcf4a00ca0c0d73eedead`, 2026-11-02. Documentation revision: commit carrying this file; exact SHA recorded in ticket/PR report. Scope: documentation only; no product, dependencies, permission or workflow edits.
 

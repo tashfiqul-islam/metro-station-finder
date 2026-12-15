@@ -57,7 +57,8 @@ The domain, in plain TypeScript with no dependencies.
 
 - `stations/`: the `Station` and `StationId` types, the dataset `baselineDataset` and its sources
   `datasetProvenance` (`dataset.ts`), `validateDataset`, `findNearestStation` and `rankNearest`.
-- `fares/`: the fare table and `findFare`, which returns a fare or an explicit unknown fare, never zero.
+- `fares/`: the `FareTable`, `Fare` and `FareResult` types and `findFare`, which returns a fare or an explicit
+  `UnknownFare`, never a made-up zero. The fare amounts themselves are data and live in `stations/dataset.ts`.
 - `geo/`: coordinates, straight-line distance and walking pace.
 
 ### `packages/contracts` (`@metro/contracts`)

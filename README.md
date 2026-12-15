@@ -1,6 +1,7 @@
 <!--
   Style notes (planning#283). Section headings are plain text, not image bands, so GitHub's outline menu lists
-  every section and the links gate checks every anchor. The hero is the brand lockup from apps/web/brand/, used
+  every section. The badges and the nav row are Markdown inside a centred <div>, so the links gate checks them;
+  the gate reads Markdown links only, so the HTML src and srcset paths below were checked by hand. The hero is the brand lockup from apps/web/brand/, used
   as it is. The How it works diagram and the divider are hand-written SVGs in docs/assets/readme/, drawn with
   the brand tokens of apps/web/src/styles/tokens.css; edit them by hand, there is no generator. Each <picture>
   follows the reader's colour scheme, and its <img> is the light file and carries the alt text. Decorative
@@ -14,26 +15,23 @@
   </picture>
 </p>
 
-<h3 align="center">Find the nearest Dhaka MRT Line 6 station and what the ride costs.</h3>
+<p align="center"><b>Find the nearest Dhaka MRT Line 6 station and what the ride costs.</b></p>
 
 <p align="center">
   A web app for the 16 stations of Line 6: the station closest to you, the walk there,<br>
   the fare between any two stations, and the line itself. Stations and fares work offline.
 </p>
 
-<p align="center">
-  <a href="https://github.com/tashfiqul-islam/metro-station-finder/actions/workflows/quality.yml"><img alt="Quality workflow status on main" src="https://github.com/tashfiqul-islam/metro-station-finder/actions/workflows/quality.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/tashfiqul-islam/metro-station-finder/actions/workflows/codeql.yml"><img alt="CodeQL workflow status on main" src="https://github.com/tashfiqul-islam/metro-station-finder/actions/workflows/codeql.yml/badge.svg?branch=main"></a>
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/github/license/tashfiqul-islam/metro-station-finder?style=flat&labelColor=2c333b&color=0B7A84"></a>
-</p>
+<div align="center">
 
-<p align="center">
-  <b><a href="#what-it-does">What it does</a></b> ·
-  <a href="#how-it-works">How it works</a> ·
-  <a href="#run-it-locally">Run it locally</a> ·
-  <a href="ARCHITECTURE.md">Architecture</a> ·
-  <a href="#docs">Docs</a>
-</p>
+[![Quality workflow status on main](https://github.com/tashfiqul-islam/metro-station-finder/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/tashfiqul-islam/metro-station-finder/actions/workflows/quality.yml)
+[![CodeQL workflow status on main](https://github.com/tashfiqul-islam/metro-station-finder/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/tashfiqul-islam/metro-station-finder/actions/workflows/codeql.yml)
+[![License: MIT](https://img.shields.io/github/license/tashfiqul-islam/metro-station-finder?style=flat&labelColor=2c333b&color=0B7A84)](LICENSE)
+
+**[What it does](#what-it-does)** · [How it works](#how-it-works) · [Run it locally](#run-it-locally) ·
+[Architecture](ARCHITECTURE.md) · [Docs](#docs) · [History](#history)
+
+</div>
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/divider-dark.svg"><img alt="" src="docs/assets/readme/divider-light.svg"></picture></p>
 
@@ -50,7 +48,7 @@
 - **Yours to set.** Light, dark or your system's theme, and a slower walking pace if you want one.
 
 Station and fare data live in the app, versioned. Every fare matches the DTCA fare notice of 8 September 2022 (all
-256 station pairs), and every station position agrees with OpenStreetMap and Wikidata to within 150 m. The
+256 cells of the fare table), and every station position agrees with OpenStreetMap and Wikidata to within 150 m. The
 sources and checks are in [the data evidence](docs/evidence/dhaka-mrt-line-6.md).
 
 ## How it works
@@ -117,6 +115,12 @@ The documents live in `docs/`, grouped by what you want to do. [The docs map](do
 ## License
 
 The code is released under the [MIT license](LICENSE).
+
+## History
+
+This rebuild started with its own Git history and shares no commits with the earlier site. That 2024 Next.js app
+is archived on the protected branch `legacy-master` (`af903d7`) as evidence of old behaviour only
+([ADR-0008](docs/adr/0008-default-branch-switch.md)); never merge it, or anything descended from it, into `main`.
 
 <br>
 
