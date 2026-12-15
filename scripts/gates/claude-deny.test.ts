@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
+import { isRecord } from "../lib/guards.ts";
 import {
   COMMAND_DENY_RULES,
   ENV_READERS,
@@ -38,29 +39,73 @@ test("planning#225 every command pattern is denied for both Bash and PowerShell"
   }
 });
 
-test("planning#225 every .env reader, cmdlet and alias, is denied for both Bash and PowerShell", () => {
-  for (const reader of [
-    "cat",
-    "type",
-    "gc",
-    "Get-Content",
-    "less",
-    "head",
-    "tail",
-    "Select-String",
-  ])
-    expect(ENV_READERS).toContain(reader);
-  for (const reader of ENV_READERS)
-    for (const tool of ["Bash", "PowerShell"])
-      expect(REQUIRED_DENY_RULES).toContain(`${tool}(${reader} *.env*)`);
-  for (const path of ["./.env", "./.env.*", "**/.env", "**/.env.*"])
-    expect(READ_DENY_RULES).toContain(`Read(${path})`);
+// Literal pins, independent of the exported lists: shrinking a list and the file together still fails.
+const PINNED_READERS = [
+  "cat",
+  "type",
+  "gc",
+  "Get-Content",
+  "less",
+  "more",
+  "head",
+  "tail",
+  "grep",
+  "rg",
+  "Select-String",
+  "sls",
+];
+const PINNED_COMMANDS = [
+  "git push --force*",
+  "git push -f *",
+  "git push * +*",
+  "git push --no-verify*",
+  "git commit --no-verify*",
+  "git commit -n *",
+  "git *core.hooksPath*",
+  "git *core.hookspath*",
+  "*HK_SKIP_STEPS*",
+  "git *commit.gpgsign=false*",
+  "git *commit.gpgSign=0*",
+  "git *commit.gpgsign=no*",
+  "git *commit.gpgSign=off*",
+  "git config*commit.gpgsign false*",
+  "git config*commit.gpgSign 0*",
+  "git config*commit.gpgsign no*",
+  "git config*commit.gpgSign off*",
+  "git *--no-gpg-sign*",
+  "gh release create*",
+  "gh release edit*",
+  "gh release delete*",
+  "gh pr merge --admin*",
+  "gh repo edit*",
+  "gh api *-X PATCH*",
+  "gh api *-X PUT*",
+  "gh api *-X DELETE*",
+  "gh api *--method*POST*rulesets*",
+  "gh api *-X*POST*/protection*",
+];
+
+test("planning#225 the real settings file holds every pinned family for both shell tools", () => {
+  const permissions = isRecord(settings) ? settings["permissions"] : undefined;
+  const deny = isRecord(permissions) ? permissions["deny"] : undefined;
+  if (!Array.isArray(deny)) throw new Error("settings.json has no permissions.deny list");
+  for (const file of [".env", ".dev.vars"]) {
+    for (const anchor of ["./", "/", "**/"]) {
+      expect(deny).toContain(`Read(${anchor}${file})`);
+      expect(deny).toContain(`Read(${anchor}${file}.*)`);
+    }
+    for (const reader of PINNED_READERS)
+      for (const tool of ["Bash", "PowerShell"])
+        expect(deny).toContain(`${tool}(${reader} *${file}*)`);
+  }
+  for (const pattern of PINNED_COMMANDS)
+    for (const tool of ["Bash", "PowerShell"]) expect(deny).toContain(`${tool}(${pattern})`);
 });
 
-test("planning#225 hook bypass through hooksPath and HK_SKIP_STEPS is denied", () => {
-  const patterns = COMMAND_DENY_RULES.map(({ pattern }) => pattern);
-  for (const pattern of ["git *core.hooksPath*", "git *core.hookspath*", "*HK_SKIP_STEPS*"])
-    expect(patterns).toContain(pattern);
+test("planning#225 the exported lists cover every pinned reader and secret-file Read rule", () => {
+  expect(new Set(ENV_READERS)).toEqual(new Set(PINNED_READERS));
+  expect(READ_DENY_RULES).toContain("Read(**/.dev.vars)");
+  expect(READ_DENY_RULES).toContain("Read(**/.dev.vars.*)");
 });
 
 for (const key of ["allow", "ask", "defaultMode"])

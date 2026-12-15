@@ -1,7 +1,10 @@
 import { isRecord } from "../lib/guards.ts";
 
+/** Local secret files: `.env*` and Wrangler's `.dev.vars*` (both ignored by Git, see `.gitignore`). */
+export const SECRET_FILES: readonly string[] = [".env", ".dev.vars"];
+
 /**
- * Programs that print a file, each denied on `.env` paths for both shell tools. PowerShell rules
+ * Programs that print a file, each denied on secret-file paths for both shell tools. PowerShell rules
  * also match common aliases of the cmdlet; the aliases are listed too, since "common" is not defined.
  */
 export const ENV_READERS: readonly string[] = [
@@ -10,8 +13,11 @@ export const ENV_READERS: readonly string[] = [
   "gc",
   "Get-Content",
   "less",
+  "more",
   "head",
   "tail",
+  "grep",
+  "rg",
   "Select-String",
   "sls",
 ];
@@ -27,10 +33,12 @@ export const COMMAND_DENY_RULES: readonly {
   readonly pattern: string;
   readonly hardRule: string;
 }[] = [
-  ...ENV_READERS.map((reader) => ({
-    pattern: `${reader} *.env*`,
-    hardRule: "never read, print or copy secrets or .env files",
-  })),
+  ...ENV_READERS.flatMap((reader) =>
+    SECRET_FILES.map((file) => ({
+      pattern: `${reader} *${file}*`,
+      hardRule: "never read, print or copy secrets or .env files",
+    })),
+  ),
   ...[
     "git push --force*",
     "git push * --force*",
@@ -56,10 +64,13 @@ export const COMMAND_DENY_RULES: readonly {
     hardRule: "never bypass hooks (--no-verify, hooksPath, HK_SKIP_STEPS)",
   })),
   ...[
-    "git *commit.gpgsign=false*",
-    "git *commit.gpgSign=false*",
-    "git config*commit.gpgsign false*",
-    "git config*commit.gpgSign false*",
+    // Every false spelling Git accepts for a boolean, in both key spellings.
+    ...["false", "0", "no", "off"].flatMap((value) =>
+      ["gpgsign", "gpgSign"].flatMap((key) => [
+        `git *commit.${key}=${value}*`,
+        `git config*commit.${key} ${value}*`,
+      ]),
+    ),
     "git *--no-gpg-sign*",
   ].map((pattern) => ({ pattern, hardRule: "never bypass signing (commit.gpgsign)" })),
   ...["gh release create*", "gh release edit*", "gh release delete*"].map((pattern) => ({
@@ -95,14 +106,9 @@ export const COMMAND_DENY_RULES: readonly {
  * Read-tool deny rules: the hard rule "never read secrets or .env files". The shell readers are in
  * COMMAND_DENY_RULES; a script that opens the file itself is not caught.
  */
-export const READ_DENY_RULES: readonly string[] = [
-  "Read(./.env)",
-  "Read(./.env.*)",
-  "Read(/.env)",
-  "Read(/.env.*)",
-  "Read(**/.env)",
-  "Read(**/.env.*)",
-];
+export const READ_DENY_RULES: readonly string[] = SECRET_FILES.flatMap((file) =>
+  ["./", "/", "**/"].flatMap((anchor) => [`Read(${anchor}${file})`, `Read(${anchor}${file}.*)`]),
+);
 
 /** Every rule the deny list must hold: the Read rules, plus each command pattern for both shell tools. */
 export const REQUIRED_DENY_RULES: readonly string[] = [
