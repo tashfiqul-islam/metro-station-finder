@@ -1,5 +1,5 @@
 import { Activity, useEffect, useRef, useState } from "react";
-import type { ComponentType, Dispatch, ReactNode, SetStateAction } from "react";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
 
 import { Pending, lazyFeature } from "./lazy-feature";
 import type { FeatureLoader, SettledCache } from "./lazy-feature";
@@ -21,11 +21,6 @@ export interface RouteProps {
 interface ScreenRoute {
   readonly path: string;
   readonly load: FeatureLoader<RouteProps>;
-}
-
-export interface Entry extends ScreenRoute {
-  /** The route's lazy boundary: one chunk, loaded when the route first shows. */
-  readonly Screen: ComponentType<RouteProps>;
 }
 
 /** Each visited route's map overlay, by path. */
@@ -152,28 +147,8 @@ function RoutePending(): ReactNode {
   return <Pending quiet={useNavigations() > 0} />;
 }
 
-/** A route with its lazy boundary. */
-export const toEntry = (route: ScreenRoute): Entry => ({
-  path: route.path,
-  load: route.load,
-  Screen: lazyFeature(
-    async () => {
-      const { default: Screen } = await route.load();
-      return {
-        default: (props: RouteProps) => (
-          <Arrival>
-            <Screen {...props} />
-          </Arrival>
-        ),
-      };
-    },
-    undefined,
-    <RoutePending />,
-  ),
-});
-
 interface KeptProps {
-  readonly entry: Entry;
+  readonly route: ScreenRoute;
   /** The page's screen imports (planning#259); `AppRoutes` starts the first one before the table's commit. */
   readonly screens: SettledCache<RouteProps>;
   readonly search: string;
@@ -185,12 +160,20 @@ interface KeptProps {
  * One visited screen, kept alive while another shows. Its overlay setter is bound to its own path, so even a
  * late call while it is hidden stores the overlay under its route and never draws on the shown one. Until its import
  * settles it shows the route's pending state outside any Suspense boundary (planning#244, planning#259); a failed one
- * is drawn through its lazy boundary, which shows the fixed failure region. A settled screen never changes form, so it
- * never loses its state.
+ * is drawn through a lazy boundary over the same rejected import, which shows the fixed failure region without asking
+ * for the chunk again (planning#276). A settled screen never changes form, so it never loses its state.
  */
-export function Kept({ entry, screens, search, shown, setOverlays }: KeptProps): ReactNode {
-  const { path, load, Screen } = entry;
+export function Kept({
+  route: { path, load },
+  screens,
+  search,
+  shown,
+  setOverlays,
+}: KeptProps): ReactNode {
   const [Loaded, setLoaded] = useState(() => screens.get(load));
+  const [Failed] = useState(() =>
+    lazyFeature(() => screens.started(load), undefined, <RoutePending />),
+  );
   useEffect(() => {
     void screens.load(load).then((settled) => setLoaded(() => settled));
   }, [screens, load]);
@@ -202,7 +185,7 @@ export function Kept({ entry, screens, search, shown, setOverlays }: KeptProps):
         {Loaded === undefined ? (
           <RoutePending />
         ) : Loaded === null ? (
-          <Screen search={search} />
+          <Failed search={search} />
         ) : (
           <Arrival>
             <Loaded search={search} />
