@@ -7,9 +7,22 @@ import { changedFilesMain, docsOnlyFor, webFor } from "./changed-files";
 const BASE = "a".repeat(40);
 const HEAD = "b".repeat(40);
 const pr = { EVENT_NAME: "pull_request", BASE_SHA: BASE, HEAD_SHA: HEAD };
-/** The environments that are not a readable pull request range: other events, no event, bad or missing ids. */
+/** planning#260: a push to the integration branch, `before` and `after` in BASE_SHA and HEAD_SHA. */
+const push = { ...pr, EVENT_NAME: "push", REF: "refs/heads/feature/metro-rebuild" };
+const ZERO = "0".repeat(40);
+/** The environments that are not a readable filtered range: other events or refs, no event, bad or missing ids. */
 const unsafe: Record<string, string | undefined>[] = [
   { ...pr, EVENT_NAME: "push" },
+  { ...push, REF: "refs/heads/main" },
+  { ...push, REF: "refs/heads/feature/metro-rebuild-2" },
+  { ...push, REF: "refs/tags/feature/metro-rebuild" },
+  { ...push, REF: "feature/metro-rebuild" },
+  { ...push, REF: "" },
+  { ...push, BASE_SHA: ZERO },
+  { ...push, HEAD_SHA: ZERO },
+  { ...push, BASE_SHA: "" },
+  { ...pr, BASE_SHA: ZERO },
+  { ...pr, EVENT_NAME: "workflow_dispatch", REF: "refs/heads/feature/metro-rebuild" },
   { ...pr, EVENT_NAME: "workflow_dispatch" },
   { ...pr, EVENT_NAME: "merge_group" },
   { ...pr, EVENT_NAME: "" },
@@ -106,14 +119,34 @@ test("planning#212 an empty diff, any other event, a bad commit id or a git fail
   expect(webFor(pr, gitFails)).toBe(true);
 });
 
-function run(paths: string[]) {
+test("planning#260 a push to the integration branch is classified like a pull request, over before...after", () => {
+  const seen: string[][] = [];
+  const reader = (paths: string[]) => (base: string, head: string) => {
+    seen.push([base, head]);
+    return paths;
+  };
+  expect(docsOnlyFor(push, reader(["README.md", "docs/agents/testing.md"]))).toBe(true);
+  expect(webFor(push, reader(["README.md", "docs/agents/testing.md"]))).toBe(false);
+  expect(docsOnlyFor(push, reader(["scripts/ci/ci-results.ts"]))).toBe(false);
+  expect(webFor(push, reader(["scripts/ci/ci-results.ts"]))).toBe(false);
+  for (const path of ["apps/web/src/main.tsx", "e2e/smoke.spec.ts", "playwright.config.ts"])
+    expect(webFor(push, reader(["README.md", path])), path).toBe(true);
+  expect(seen.every(([base, head]) => base === BASE && head === HEAD)).toBe(true);
+  // Doubt on a push runs everything, as on a pull request.
+  expect(web([], push)).toBe(true);
+  expect(decide([], push)).toBe(false);
+  expect(webFor(push, gitFails)).toBe(true);
+  expect(docsOnlyFor(push, gitFails)).toBe(false);
+});
+
+function run(paths: string[], env: Record<string, string | undefined> = pr) {
   const dir = mkdtempSync(join(tmpdir(), "changed-files-"));
   try {
     const output = join(dir, "out");
     writeFileSync(output, "");
     const logs: string[] = [];
     changedFilesMain(
-      { ...pr, GITHUB_OUTPUT: output },
+      { ...env, GITHUB_OUTPUT: output },
       { changedPaths: () => paths, log: (m) => logs.push(m) },
     );
     return readFileSync(output, "utf8");
@@ -125,6 +158,11 @@ test("METRO-62 main appends docs_only and web to GITHUB_OUTPUT", () => {
   expect(run(["README.md"])).toBe("docs_only=true\nweb=false\n");
   expect(run(["README.md", "package.json"])).toBe("docs_only=false\nweb=true\n");
   expect(run(["scripts/ci/ci-results.ts"])).toBe("docs_only=false\nweb=false\n");
+  // planning#260: an integration-branch push is filtered; a push to main is not.
+  expect(run(["README.md"], push)).toBe("docs_only=true\nweb=false\n");
+  expect(run(["README.md"], { ...push, REF: "refs/heads/main" })).toBe(
+    "docs_only=false\nweb=true\n",
+  );
 });
 test("METRO-62 with no GITHUB_OUTPUT the default reader fails safe on missing commits and prints the values", () => {
   const spy = jest.spyOn(console, "log").mockImplementation(() => {});

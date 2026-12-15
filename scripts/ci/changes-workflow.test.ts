@@ -33,6 +33,17 @@ test("METRO-62 the changes job outputs docs_only and web and runs only the repo 
   const steps = stepsOf(changes);
   const run = steps.filter((step) => step["run"] !== undefined).map((step) => step["run"]);
   expect(run).toEqual(["node scripts/ci/changed-files.ts"]);
+  // planning#260: a push classifies before...after on the integration ref, so the script needs the ref and both pairs.
+  const classify = steps.find((step) => step["run"] === "node scripts/ci/changed-files.ts");
+  expect(classify?.["env"]).toEqual({
+    EVENT_NAME: "${{ github.event_name }}",
+    REF: "${{ github.ref }}",
+    BASE_SHA: "${{ github.event.pull_request.base.sha || github.event.before }}",
+    HEAD_SHA: "${{ github.event.pull_request.head.sha || github.event.after }}",
+  });
+  // The push range needs the full history; a shallow clone would make git fail and run everything.
+  const checkout = steps.find((step) => String(step["uses"]).startsWith("actions/checkout@"));
+  expect(record(checkout?.["with"], "with")["fetch-depth"]).toBe(0);
 });
 
 test("METRO-62 build waits for changes and is skipped unless docs_only is exactly true", () => {
