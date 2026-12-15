@@ -1,5 +1,5 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { createServer } from "node:net";
+import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
@@ -201,16 +201,28 @@ test("METRO-128 METRO-130 no main-run project can run the lab spec, the lab proj
   }
 });
 
+/** A server on a loopback port the OS picks. */
+async function listenLoopback(): Promise<Server> {
+  const server = createServer();
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  return server;
+}
+
 test("planning#278 a port taken before the preview server binds cannot fail the run: the server binds another and Playwright reads it", async () => {
   // Run 49522476549: the runner picked a free port, released it and passed it on; something took it before
   // `vite preview` (strictPort) bound it, and the run failed. Here the test holds a port of its own and the preview
   // server starts from it with the smoke options (previewPort without SMOKE_PORT), so the port is taken for certain.
-  const blocker = createServer();
-  await new Promise<void>((resolve, reject) => {
-    blocker.once("error", reject);
-    blocker.listen(0, "127.0.0.1", resolve);
-  });
+  let blocker = await listenLoopback();
+  // Vite moves to higher ports only, so a blocker on 65535 leaves it nowhere to go: take another port, once.
+  if (portOf(blocker.address()) === 65_535) {
+    await new Promise<void>((resolve) => blocker.close(() => resolve()));
+    blocker = await listenLoopback();
+  }
   const options = { ...previewPort({}), port: portOf(blocker.address()) };
+  expect(options.port).toBeLessThan(65_535);
   const dir = await mkdtemp(join(tmpdir(), "metro-smoke-port-"));
   const lines: string[] = [];
   const logger = createLogger("info");
