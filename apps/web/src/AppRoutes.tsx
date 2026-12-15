@@ -1,8 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
-import type { ComponentType } from "react";
 
 import { MapsProvider } from "./adapters/maps/provider";
-import { Pending, lazyFeature } from "./lazy-feature";
+import { Pending, lazyFeature, settledCache } from "./lazy-feature";
 import {
   matchRoute,
   navigate,
@@ -89,8 +88,9 @@ const SectionNav = lazyFeature(
  * visible; the others stay mounted under a hidden `Activity`, so they keep their state (typed text, a result)
  * while their effects, and so their subscriptions, are gone. Each keeps the query string it
  * was last shown with. A query the route refuses is dropped from the URL in place. The document title follows
- * the route, and a polite status announces it after each navigation. Every route gets its own lazy boundary from
- * its loader, so a failure or a render error is handled as in `lazy-feature.tsx`. One Maps provider sits above
+ * the route, and a polite status announces it after each navigation. A screen is drawn once its import has settled
+ * (planning#259); a failed one through its own lazy boundary, so a failure or a render error is handled as in
+ * `lazy-feature.tsx`. One Maps provider sits above
  * every screen and one map layer fills the shell's map slot, mounted once and kept across routes; it draws the
  * overlay of the shown route only (planning#177, ADR-0030). Until the route table module has loaded (planning#207)
  * the shell is drawn with a silent pending box, and with room for the section nav: the app's table has
@@ -99,39 +99,27 @@ const SectionNav = lazyFeature(
 export function AppRoutes({ routes: given }: AppRoutesProps) {
   /** The route table module once loaded, `failed` when its chunk could not be fetched. */
   const [table, setTable] = useState<TableModule | "failed" | null>(null);
-  /**
-   * The first route's screen once its import has settled (planning#244); `Screen` is null when it failed. `Kept`
-   * draws a loaded one without its lazy boundary: a lazy boundary always suspends on its first render, and React 19
-   * holds the reveal that follows up to 300 ms after any fallback was shown, although the chunk is already in. A
-   * failed import is reported by the screen's lazy boundary when it renders.
-   */
-  const [first, setFirst] = useState<{
-    readonly path: string;
-    readonly Screen: ComponentType<RouteProps> | null;
-  } | null>(null);
+  /** This page's screen imports, each kept once settled, so `Kept` draws one without its lazy boundary (planning#259). */
+  const [screens] = useState(() => settledCache<RouteProps>());
   const module = table === "failed" ? null : table;
   const routes = given ?? module?.routes ?? null;
   // No Suspense boundary for the table: React holds a revealed boundary back for a moment, and the first screen's
   // import would wait for it (planning#207). The module goes into state as soon as its import settles. The first
-  // route's screen is then loaded, so `Kept` draws it without its lazy boundary (planning#244).
+  // route's screen import starts in the same chain: one already in settles before the table's commit, so `Kept` draws
+  // it in that commit, without a pending state (planning#244, planning#259).
   useEffect(() => {
     let live = true;
     const start = async () => {
       const loaded = await loadRouteTable();
       if (live) setTable(loaded ?? "failed");
-      if (loaded === null) return;
-      const route = matchRoute(given ?? loaded.routes, window.location.pathname);
-      const Screen = await route.load().then(
-        (screen) => screen.default,
-        () => null,
-      );
-      if (live) setFirst({ path: route.path, Screen });
+      if (loaded !== null)
+        void screens.load(matchRoute(given ?? loaded.routes, window.location.pathname).load);
     };
     void start();
     return () => {
       live = false;
     };
-  }, [given]);
+  }, [given, screens]);
   const tabs = useMemo(
     () => (routes ?? []).flatMap(({ path, nav }) => (nav === undefined ? [] : [{ path, nav }])),
     [routes],
@@ -211,11 +199,6 @@ export function AppRoutes({ routes: given }: AppRoutesProps) {
             // Silent: the screen's pending status that follows is the first load's one announcement.
             <Pending quiet />
           )
-        ) : first === null && navigations === 0 ? (
-          // planning#244: the first screen waits here, outside a Suspense boundary, until its import settles, so it
-          // is drawn in this render's commit and not in a held reveal. The first load's one announcement, as the
-          // screen's own pending status would be.
-          <Pending />
         ) : (
           entries.map((entry) => {
             const kept = visited.get(entry.path);
@@ -224,7 +207,7 @@ export function AppRoutes({ routes: given }: AppRoutesProps) {
               <module.Kept
                 key={entry.path}
                 entry={entry}
-                loaded={first?.path === entry.path ? first.Screen : null}
+                screens={screens}
                 search={kept}
                 shown={entry.path === shownPath}
                 setOverlays={setOverlays}
