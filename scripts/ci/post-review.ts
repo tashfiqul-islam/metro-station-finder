@@ -5,6 +5,7 @@ import { isRecord } from "../lib/guards.ts";
 import {
   dispositionsFailure,
   headingLevels,
+  isPendingValue,
   readReviewerValue,
   reviewerHeadings,
   reviewTier,
@@ -62,12 +63,13 @@ export function buildComment(report: string, head: string): string {
 
 /**
  * Refuses a report the Reviewer record check would reject for its shape (planning#226): Tier C needs a
- * Dispositions section with real content; a Tier B report may have a `Verdict: approve` line instead. The tier
- * here counts every changed `package.json` as a possible version bump, so the check stays the authority.
+ * Dispositions section with real content; a Tier B report (or an optional Tier A one) may have a
+ * `Verdict: approve` line instead. The tier here counts every changed `package.json` as a possible version bump,
+ * so the check stays the authority.
  */
 export function reportShapeFailure(report: string, files: readonly string[]): string {
   if (dispositionsFailure(report) === "") return "";
-  const tierB = files.length < FILE_CAP && reviewTier(files, () => true) === "B";
+  const tierB = files.length < FILE_CAP && reviewTier(files, () => true) !== "C";
   if (!tierB)
     return `This pull request is Tier C, so the report ${dispositionsFailure(report)} Nothing was posted.`;
   return verdictFailure(report) === ""
@@ -260,14 +262,18 @@ export function postReview(
   return url;
 }
 
-/** The Reviewer record of a body: its Reviewer section's text up to a trailing attribution line, or "". */
+/**
+ * The Reviewer record of a body: its Reviewer section's text up to a trailing attribution line, or "" when there
+ * is none or the section only says `pending` (planning#286).
+ */
 function reviewerRecord(body: string): string {
   const lines = readReviewerValue(body).split("\n");
   const end = lines.findIndex((line) => ATTRIBUTION.test(line));
-  return lines
+  const record = lines
     .slice(0, end === -1 ? lines.length : end)
     .join("\n")
     .trim();
+  return isPendingValue(record) ? "" : record;
 }
 
 /**

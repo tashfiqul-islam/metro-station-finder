@@ -17,6 +17,7 @@ import {
   gitVersionBumpOnly,
   gitProcessEnv,
   isDocsOnly,
+  isRenovateUpdate,
   readReviewerValue,
   reviewerRecordMain,
   reviewTier,
@@ -40,6 +41,8 @@ const pendingBody = (): string =>
 const crlf = (text: string): string => text.replaceAll("\n", "\r\n");
 /** A product path: Tier C, so a record needs the full shape (planning#226). */
 const code = ["apps/api/src/app.ts"];
+/** A Renovate-style bump: Tier B when the manifest counts as a version-only change (planning#286). */
+const tierB = ["apps/web/package.json", "bun.lock"];
 /** The full (Tier C) record: a report with a Dispositions heading. */
 const DISPOSITIONS = "Report.\n\n## Dispositions\n\n- Minor: fixed in abc1234.\n\n";
 
@@ -57,6 +60,10 @@ interface Fake {
   readonly ancestors?: readonly string[] | Error;
   /** Manifests that differ only in their dependency fields. */
   readonly dependencyOnly?: readonly string[];
+  /** Owner comment ids with a Reviewed-head line, newest first (planning#286). */
+  readonly ownerRecords?: readonly string[] | Error;
+  /** The pull request author login; a person by default. */
+  readonly author?: string;
 }
 /** Rejects with `found` when it is an error, else resolves to it. */
 const answer = <T>(found: T | Error): Promise<T> =>
@@ -84,6 +91,10 @@ function fakeLookups(fake: Fake = {}): { readonly lookups: Lookups; readonly req
           : (reads[Math.min(count, reads.length) - 1] ?? linear),
       );
     },
+    ownerRecordIds: () => {
+      requested.push("owner comments");
+      return answer(fake.ownerRecords ?? []);
+    },
     isBaseAncestor: (sha) => {
       requested.push(`ancestor ${sha}`);
       const found = fake.ancestors ?? [];
@@ -107,6 +118,7 @@ async function decide(
     repo: "r",
     number: 35,
     head,
+    author: fake.author ?? "person",
     lookups: spy.lookups,
     dependencyOnly: (path) => fake.dependencyOnly?.includes(path) ?? false,
     sleep: (milliseconds) => {
@@ -188,18 +200,38 @@ test("METRO-36 a missing, hidden, empty or placeholder Reviewer value fails", as
   }
 });
 
-test("METRO-36 the docs-only marker passes only when every changed path is documentation, with no lookup", async () => {
-  const docs = await decide(body("None (Docs Only): wording fix"), ["docs/agents/workflow.md"]);
-  expect(docs.result.ok).toBe(true);
-  expect(docs.requested).toEqual([]);
-  expect(await ok(crlf(body("none (docs only)")), ["docs/a.md", "README.md"])).toBe(true);
-  const mixed = await decide(body("none (docs only)"), ["docs/a.md", "scripts/x.ts"]);
-  expect(mixed.result.ok).toBe(false);
-  expect(mixed.result.reason).toContain("docs");
-  expect(await ok(body("none (docs only)"), [])).toBe(false);
-  // A docs-only change may still record a real reviewer, but never an empty one.
-  expect(await ok(body(valid), ["docs/a.md"])).toBe(true);
-  expect(await ok(body(""), ["docs/a.md"])).toBe(false);
+test("planning#286 a docs or tests only change (Tier A) passes whatever the body says, with no lookup", async () => {
+  for (const paths of [
+    ["docs/agents/workflow.md"],
+    ["docs/a.md", "README.md"],
+    ["e2e/fare.e2e.ts", "e2e/ax-tree.ts"],
+    ["packages/core/src/geo/distance.test.ts", "apps/web/test-support/lazy.ts", "docs/a.md"],
+  ])
+    for (const text of [
+      body("None (Docs Only): wording fix"),
+      body("pending"),
+      body(""),
+      body("TBD"),
+      pendingBody(),
+      `${body(valid)}\n## Reviewer pending\n\nold\n`,
+      "",
+      null,
+    ]) {
+      const { result, requested } = await decide(text, paths);
+      expect(result.ok, `${paths.join(",")} ${String(text)}`).toBe(true);
+      expect(result.reason).toContain("Tier A");
+      expect(requested).toEqual([]);
+    }
+  // The marker is refused on any other change, and an empty change is never Tier A.
+  for (const paths of [
+    ["docs/a.md", "scripts/x.ts"],
+    ["e2e/a.e2e.ts", "apps/api/src/app.ts"],
+    [],
+  ]) {
+    const { result } = await decide(body("none (docs only)"), paths);
+    expect(result.ok, paths.join(",")).toBe(false);
+    expect(result.reason).toContain("docs only");
+  }
 });
 
 test("METRO-36 only markdown under docs/ and at the root counts as documentation", () => {
@@ -217,18 +249,28 @@ test("METRO-36 only markdown under docs/ and at the root counts as documentation
   expect(isDocsOnly([])).toBe(false);
 });
 
-test("planning#211 a body with only a Reviewer pending section is pending, with no lookup, docs-only too", async () => {
-  for (const text of [
-    pendingBody(),
-    "### reviewer pending ###\nwait\n",
-    "#  Reviewer   Pending\n",
-  ]) {
-    const { result, requested } = await decide(text, ["docs/a.md"]);
-    expect(result.ok).toBe(false);
-    expect(result.pending).toBe(true);
-    expect(result.reason).toContain("pending");
-    expect(requested).toEqual([]);
-  }
+test("planning#211 planning#286 a Reviewer pending section or a pending Reviewer value is pending, with no lookup", async () => {
+  for (const paths of [code, tierB])
+    for (const text of [
+      pendingBody(),
+      "### reviewer pending ###\nwait\n",
+      "#  Reviewer   Pending\n",
+      body("pending"),
+      body("Pending"),
+      body("PENDING: the coordinator posts the record."),
+      crlf(body("pending <!-- the coordinator posts the record -->")),
+    ]) {
+      const { result, requested } = await decide(text, paths, {
+        dependencyOnly: ["apps/web/package.json"],
+      });
+      expect(result.ok, text).toBe(false);
+      expect(result.pending, text).toBe(true);
+      expect(result.reason).toContain("pending");
+      expect(requested).toEqual([]);
+    }
+  // A value that only mentions pending later is a placeholder, which fails.
+  for (const text of [body(`${identity} pending ${link}`), body("pendingx")])
+    expect((await decide(text)).result.pending, text).toBeUndefined();
   // A hidden, quoted or misspelt heading is not a pending section.
   for (const text of [
     "<!--\n## Reviewer pending\n-->\n",
@@ -527,6 +569,7 @@ const goodEnv = {
   HEAD_SHA: sha,
   REPOSITORY: "o/r",
   PR_NUMBER: "35",
+  PR_AUTHOR: "person",
   GH_TOKEN: "t",
   GITHUB_OUTPUT: "/dev/null",
 };
@@ -612,6 +655,9 @@ test("METRO-134 the entry point rejects missing or malformed settings before any
     { PR_NUMBER: "1234567890" },
     { GH_TOKEN: "" },
     { GITHUB_OUTPUT: undefined },
+    { PR_AUTHOR: undefined },
+    { PR_AUTHOR: "a b" },
+    { PR_AUTHOR: "renovate[bot]x" },
   ]) {
     const result = await run({ ...goodEnv, ...patch, PR_BODY: body(valid) });
     expect(result.exitCode, JSON.stringify(patch)).toBe(1);
@@ -751,15 +797,16 @@ const manifest = (extra: Record<string, unknown>): string =>
 
 test("planning#226 the tier comes from the changed paths alone", () => {
   expect(reviewTier(["docs/a.md", "README.md"], noBump)).toBe("A");
+  // planning#286: tests and test fixtures are Tier A, alone or with docs.
   for (const path of [
     "e2e/fare.e2e.ts",
-    "e2e/fixtures.ts",
+    "e2e/ax-tree.ts",
     "apps/web/test-support/lazy.ts",
     "apps/web/src/features/fare/fare.test.tsx",
     "packages/core/src/geo/distance.test.ts",
   ])
-    expect(reviewTier([path], noBump), path).toBe("B");
-  expect(reviewTier(["e2e/fare.e2e.ts", "docs/a.md"], noBump)).toBe("B");
+    expect(reviewTier([path], noBump), path).toBe("A");
+  expect(reviewTier(["e2e/fare.e2e.ts", "docs/a.md"], noBump)).toBe("A");
   for (const path of [
     "CLAUDE.md",
     "AGENTS.md",
@@ -812,6 +859,11 @@ test("planning#226 a dependency bump is Tier B only as bun.lock with a qualifyin
   expect(reviewTier(["apps/web/package.json", "apps/api/package.json", "bun.lock"], webBump)).toBe(
     "C",
   );
+});
+
+test("planning#286 a dependency bump with tests or docs stays Tier B, never Tier A", () => {
+  expect(reviewTier(["apps/web/package.json", "bun.lock", "docs/a.md"], webBump)).toBe("B");
+  expect(reviewTier(["bun.lock", "e2e/a.e2e.ts"], webBump)).toBe("C");
 });
 
 test("planning#226 one Tier C path makes a mixed change Tier C", () => {
@@ -904,7 +956,10 @@ test("planning#226 git compares a manifest at the merge base and the head; a mis
   }
 }, 30000);
 
-const tierB = ["e2e/fare.e2e.ts"];
+const bumpRecord = (text: string): Fake => ({
+  ...rawRecord(text),
+  dependencyOnly: ["apps/web/package.json"],
+});
 
 test("planning#226 a Tier B record needs a Verdict: approve line, bound to the head", async () => {
   for (const text of [
@@ -920,7 +975,7 @@ test("planning#226 a Tier B record needs a Verdict: approve line, bound to the h
     `1. _Verdict: approve_\nReviewed-head: ${HEAD}`,
     `+ Verdict: approve\nReviewed-head: ${HEAD}`,
   ]) {
-    const { result } = await decide(body(valid), tierB, rawRecord(text));
+    const { result } = await decide(body(valid), tierB, bumpRecord(text));
     expect(result.ok, text).toBe(true);
     expect(result.reason).toContain("Tier B");
   }
@@ -937,7 +992,7 @@ test("planning#226 a Tier B record needs a Verdict: approve line, bound to the h
     ["Verdict: approve", "Reviewed-head"],
     [`Verdict: approve\nReviewed-head: ${hex("9")}`, "not a commit of this pull request"],
   ] as const) {
-    const { result } = await decide(body(valid), tierB, rawRecord(text));
+    const { result } = await decide(body(valid), tierB, bumpRecord(text));
     expect(result.ok, text).toBe(false);
     expect(result.reason, text).toContain(reason);
   }
@@ -946,7 +1001,7 @@ test("planning#226 a Tier B record needs a Verdict: approve line, bound to the h
     await ok(
       body(`${identity} pending ${link}`),
       tierB,
-      rawRecord(`Verdict: approve\nReviewed-head: ${HEAD}`),
+      bumpRecord(`Verdict: approve\nReviewed-head: ${HEAD}`),
     ),
   ).toBe(false);
   expect(await ok(body("none (docs only)"), tierB)).toBe(false);
@@ -968,7 +1023,7 @@ test("planning#226 a verdict hidden by a quote, list marker or emphasis still co
     "   *Verdict: changes requested*",
   ]) {
     const text = `Verdict: approve\n${hidden}\nReviewed-head: ${HEAD}`;
-    const { result } = await decide(body(valid), tierB, rawRecord(text));
+    const { result } = await decide(body(valid), tierB, bumpRecord(text));
     expect(result.ok, hidden).toBe(false);
     expect(result.reason, hidden).toContain("not exactly");
   }
@@ -977,7 +1032,7 @@ test("planning#226 a verdict hidden by a quote, list marker or emphasis still co
     await ok(
       body(valid),
       tierB,
-      rawRecord(`Verdict: approve\nSee the Verdict: line.\nReviewed-head: ${HEAD}`),
+      bumpRecord(`Verdict: approve\nSee the Verdict: line.\nReviewed-head: ${HEAD}`),
     ),
   ).toBe(true);
 });
@@ -1018,6 +1073,21 @@ test("planning#226 every Dispositions line must be real text: none, -, TBC, n/a 
       await ok(body(valid), code, rawRecord(`${section}Reviewed-head: ${HEAD}`)),
       section,
     ).toBe(true);
+});
+
+test("planning#286 a clean review is written None: no findings.; a bare None or a None: placeholder still fails", async () => {
+  for (const line of ["None: no findings.", "- None: no findings", "**None:** no findings."]) {
+    const section = `## Dispositions\n\n${line}\n\n`;
+    expect(await ok(body(valid), code, rawRecord(`${section}Reviewed-head: ${HEAD}`)), line).toBe(
+      true,
+    );
+  }
+  for (const line of ["None", "None.", "None: TBD", "None: pending", "None: no findings yet"]) {
+    const section = `## Dispositions\n\n${line}\n\n`;
+    const decision = await decide(body(valid), code, rawRecord(`${section}Reviewed-head: ${HEAD}`));
+    expect(decision.result.ok, line).toBe(false);
+    expect(decision.result.reason, line).toContain("placeholder");
+  }
 });
 
 const decideSection = (section: string) =>
@@ -1125,4 +1195,176 @@ test("METRO-36 a heading of the same or a higher level ends the section", () => 
   expect(readReviewerValue(`### Reviewer\nabc\n### Next\ndef`)).toBe("abc");
   expect(readReviewerValue(`### Reviewer\nabc\n## Next\ndef`)).toBe("abc");
   expect(readReviewerValue(`## Reviewer\nabc\n# Next\ndef`)).toBe("abc");
+});
+
+/** A Renovate body after its next run: the footer is back to `pending` (planning#286). */
+const renovateBody =
+  "This PR contains the following updates:\n\n---\n\n## Ticket\n\n- Ticket ID: metro-station-finder/planning#289\n- Closes ticket: no\n\n## Reviewer\n\npending\n\n## Review disposition\n\nIn the linked review record.\n<!--renovate-debug:abc-->";
+const actionBump = [".github/workflows/dependency-review.yml"];
+const ownerComment = (text: string): Fake => ({
+  author: "renovate[bot]",
+  ownerRecords: ["7"],
+  records: { "issuecomment-7": { body: text, target: issueTarget } },
+});
+
+test("planning#286 a Renovate pull request passes on an owner comment bound to the head after Renovate rewrites the body", async () => {
+  const { result, requested } = await decide(
+    renovateBody,
+    actionBump,
+    ownerComment(`${DISPOSITIONS}Reviewed-head: ${HEAD}`),
+  );
+  expect(result.ok).toBe(true);
+  expect(result.reason).toContain("owner comment");
+  expect(requested).toContain("owner comments");
+  // A dependency bump (Tier B) takes the short shape from the comment too.
+  const bump = await decide(renovateBody, tierB, {
+    ...ownerComment(`Verdict: approve\nReviewed-head: ${HEAD}`),
+    dependencyOnly: ["apps/web/package.json"],
+  });
+  expect(bump.result.ok).toBe(true);
+});
+
+test("planning#286 a stale, misshapen or missing owner comment leaves a rewritten Renovate body pending", async () => {
+  for (const fake of [
+    ownerComment(`${DISPOSITIONS}Reviewed-head: ${hex("9")}`),
+    // FIRST is followed by a content commit, so the comment no longer binds to the head.
+    { ...ownerComment(`${DISPOSITIONS}Reviewed-head: ${FIRST}`), commits: linear },
+    ownerComment(`Verdict: approve\nReviewed-head: ${HEAD}`),
+    { author: "renovate[bot]", ownerRecords: [] },
+  ]) {
+    const { result } = await decide(renovateBody, actionBump, fake);
+    expect(result.ok, JSON.stringify(fake)).toBe(false);
+    expect(result.pending, JSON.stringify(fake)).toBe(true);
+  }
+  const broken = await decide(renovateBody, actionBump, {
+    author: "renovate[bot]",
+    ownerRecords: new LookupError(502),
+  });
+  expect(broken.result.ok).toBe(false);
+  expect(broken.result.pending).toBeUndefined();
+  expect(broken.result.reason).toContain("HTTP 502");
+});
+
+test("planning#286 only a renovate[bot] pull request touching Renovate's files may use a comment; others stay pending", async () => {
+  const bound = `${DISPOSITIONS}Reviewed-head: ${HEAD}`;
+  for (const [author, paths] of [
+    ["person", actionBump],
+    ["tashfiqul-islam", actionBump],
+    ["dependabot[bot]", actionBump],
+    ["Renovate[bot]", actionBump],
+    ["renovate[bot]", ["apps/api/src/app.ts"]],
+    ["renovate[bot]", [...actionBump, "scripts/ci/reviewer-record.ts"]],
+    ["renovate[bot]", [".github/workflows/../../scripts/x.yml"]],
+  ] as const) {
+    const { result, requested } = await decide(renovateBody, paths, {
+      ...ownerComment(bound),
+      author,
+    });
+    expect(result.ok, `${author} ${paths.join(",")}`).toBe(false);
+    expect(result.pending, `${author} ${paths.join(",")}`).toBe(true);
+    expect(requested).not.toContain("owner comments");
+  }
+});
+
+test("planning#286 isRenovateUpdate accepts only renovate[bot] and the files Renovate manages", () => {
+  const paths = [
+    "bun.lock",
+    "package.json",
+    "apps/web/package.json",
+    "packages/core/package.json",
+    "mise.toml",
+    "mise.lock",
+    "hk.pkl",
+    ".github/workflows/quality.yml",
+  ];
+  expect(isRenovateUpdate("renovate[bot]", paths)).toBe(true);
+  expect(isRenovateUpdate("renovate[bot]", [])).toBe(false);
+  expect(isRenovateUpdate("renovate", paths)).toBe(false);
+  for (const path of [
+    ".github/renovate.json5",
+    ".github/workflows/x/y.yml",
+    "apps/web/src/main.tsx",
+    "scripts/ci/reviewer-record.ts",
+    "apps\\web\\package.json",
+  ])
+    expect(isRenovateUpdate("renovate[bot]", [path]), path).toBe(false);
+});
+
+test("planning#286 a test file that carries a gate is Tier C, alone, with docs or with tests", () => {
+  for (const path of [
+    "e2e/fixtures.ts",
+    "e2e/maps-stub.ts",
+    "e2e/keyboard.ts",
+    "e2e/stylesheets.ts",
+    "e2e/headers.e2e.ts",
+    "e2e/accessibility.e2e.ts",
+    "e2e/web-vitals-lab.e2e.ts",
+    "apps/web/test-support/console-guard.ts",
+    "apps/web/vitest.setup.ts",
+  ]) {
+    expect(reviewTier([path], noBump), path).toBe("C");
+    expect(reviewTier(["docs/a.md", "e2e/fare.e2e.ts", path], noBump), path).toBe("C");
+  }
+  // Neighbouring tests stay Tier A.
+  expect(reviewTier(["e2e/fare.e2e.ts", "apps/web/src/console-guard.test.tsx"], noBump)).toBe("A");
+});
+
+test("planning#286 deleting a gate test file is Tier C: the deleted path is in the change", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "metro-gate-delete-"));
+  try {
+    const git = (...args: string[]): string => {
+      const result = Bun.spawnSync(["git", "-C", dir, ...args], { env: cleanGitEnv() });
+      if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+      return result.stdout.toString().trim();
+    };
+    git("init", "-q");
+    git("config", "user.email", "test@example.com");
+    git("config", "user.name", "Test");
+    git("config", "commit.gpgsign", "false");
+    await mkdir(join(dir, "e2e"));
+    await writeFile(join(dir, "e2e", "fixtures.ts"), "export const guard = true;\n");
+    await writeFile(join(dir, "e2e", "fare.e2e.ts"), "export const fare = 1;\n");
+    git("add", ".");
+    git("commit", "-q", "-m", "base");
+    const base = git("rev-parse", "HEAD");
+    git("rm", "-q", "e2e/fixtures.ts");
+    await writeFile(join(dir, "e2e", "fare.e2e.ts"), "export const fare = 2;\n");
+    git("add", ".");
+    git("commit", "-q", "-m", "delete the guard");
+    const paths = gitChangedPaths(base, git("rev-parse", "HEAD"), dir);
+    expect(new Set(paths)).toEqual(new Set(["e2e/fare.e2e.ts", "e2e/fixtures.ts"]));
+    expect(reviewTier(paths, noBump)).toBe("C");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}, 30000);
+
+test("planning#286 a severity label or finding id cannot hide a placeholder; a real disposition behind one passes", async () => {
+  for (const line of [
+    "Important: None: TBD",
+    "F1: TBD",
+    "- M2: pending",
+    "I1: None",
+    "Minor: F3: n/a",
+    "**F1:** TBD.",
+    "Finding 1: TBD",
+    "F-1: TBD",
+    "I1 (Important): TBD",
+    "#2: TBD",
+    "finding 12 (minor): pending",
+  ]) {
+    const { result } = await decideSection(line);
+    expect(result.ok, line).toBe(false);
+    expect(result.reason, line).toContain("placeholder");
+  }
+  for (const line of [
+    "F1: fixed — the guard now rejects the label form",
+    "I1 (Important): fixed — the label is stripped first",
+    "Finding 1: disproved by the test output",
+    "I1: fixed in abc1234",
+    "Important: disproved by the test output",
+    "None: no findings.",
+    "M2: None: no findings.",
+  ])
+    expect((await decideSection(line)).result.ok, line).toBe(true);
 });

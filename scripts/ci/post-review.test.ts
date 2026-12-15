@@ -94,6 +94,7 @@ test("planning#202 AC1 posts the report with the head line, links it from the Re
     repo: "r",
     number: 7,
     head: HEAD,
+    author: "person",
     dependencyOnly: () => false,
     sleep: () => Promise.resolve(),
     lookups: {
@@ -104,6 +105,7 @@ test("planning#202 AC1 posts the report with the head line, links it from the Re
         }),
       commits: () => Promise.resolve([{ sha: HEAD, parents: [] }]),
       isBaseAncestor: () => Promise.resolve(true),
+      ownerRecordIds: () => Promise.resolve([]),
     },
   });
   expect(result.ok).toBe(true);
@@ -347,6 +349,21 @@ test("planning#248 a body edit from a stale copy keeps the posted Reviewer recor
     recorded.slice(recorded.indexOf("## Reviewer"), recorded.indexOf("## Review disposition")),
   );
   expect(writes.map((w) => w.what)).toEqual(["comment", "body", "body"]);
+});
+
+test("planning#286 a template body whose Reviewer section says pending is not a record of its own", () => {
+  const template = PENDING.replace(
+    "## Reviewer pending\n\nPending: the coordinator posts the record.",
+    "## Reviewer\n\npending",
+  );
+  const fake: Fake = { body: template, head: HEAD };
+  const { gh } = fakeGh(fake);
+  postReview(gh, 7, HEAD, REPORT, AGENT);
+  const recorded = fake.body;
+  expect(recorded).not.toMatch(/^pending$/mu);
+  // A later edit from the pending template keeps the posted record instead of refusing.
+  expect(editBody(gh, 7, template)).toBe("the Reviewer record kept");
+  expect(fake.body).toBe(recorded);
 });
 
 test("planning#248 a body edit before any record writes the body as given", () => {

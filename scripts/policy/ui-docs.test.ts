@@ -27,3 +27,26 @@ test("METRO-41 every axe scan goes through axeBuilder, which applies AXE_TAGS", 
     expect(await read(`e2e/${file}`), file).not.toContain("new AxeBuilder(");
   }
 });
+
+test("planning#286 every e2e spec takes test from ./fixtures, so the auto guard in e2e/fixtures.ts runs for it", async () => {
+  const specs = (await readdir(join(root, "e2e"))).filter((file) => file.endsWith(".e2e.ts"));
+  expect(specs.length).toBeGreaterThan(0);
+  for (const file of specs) {
+    const text = await read(`e2e/${file}`);
+    for (const match of text.matchAll(/^import\s+([^;]*?)\s+from\s+"@playwright\/test";/gmu)) {
+      const clause = match[1] ?? "";
+      if (clause.startsWith("type ")) continue;
+      // A namespace or default import could reach `test` without naming it.
+      expect(clause.startsWith("{"), `${file}: ${clause}`).toBe(true);
+      const names = clause
+        .replaceAll(/^\{|\}$/gu, "")
+        .split(",")
+        .map((name) => name.trim())
+        .filter((name) => name !== "" && !name.startsWith("type "));
+      expect(
+        names.filter((name) => /^test\b/u.test(name)),
+        `${file} imports test from @playwright/test`,
+      ).toEqual([]);
+    }
+  }
+});

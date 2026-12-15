@@ -10,6 +10,9 @@
   vulnerabilityAlerts: { minimumReleaseAge: null, rangeStrategy: "pin" },
   prConcurrentLimit: 5,
   lockFileMaintenance: { enabled: true, schedule: ["before 5am on monday"] },
+  // planning#286 (ADR-0038): the pull request template sections, placed last so `bun run review:post` can rewrite the
+  // Reviewer section without touching Renovate's own body. The Review disposition heading closes that section.
+  prFooter: "## Ticket\n\n- Ticket ID: metro-station-finder/planning#289\n- Closes ticket: no\n\n## Checks run\n\nHosted `Quality gates` on the head; Renovate runs no local checks.\n\n## Checks not run\n\nLocal checks (Renovate bot).\n\n## Reviewer\n\npending\n\n## Review disposition\n\nIn the linked review record.",
   customManagers: [
     {
       // hk.pkl names the hook manager version twice in its amends URL; mise.toml pins the same one (hooks test).
