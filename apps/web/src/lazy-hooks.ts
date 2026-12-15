@@ -3,8 +3,9 @@ import { sheetsApplied } from "./route-screens";
 
 /**
  * Sets the lazy-load hooks of `lazy-feature.tsx` (planning#268). `routes.tsx` calls it once, as the route table
- * module is evaluated (planning#207), before the deferred shell parts' chunks arrive; the code stays out of the entry,
- * which has no room for it (ADR-0035).
+ * module is evaluated (planning#207); the code stays out of the entry, which has no room for it (ADR-0035). The entry
+ * reads the hooks when a load settles, not when it starts, so they also cover the deferred shell parts, whose loads
+ * start at the first render, before this module runs.
  *
  * - `applied`: a loaded feature draws once its stylesheets apply, as a screen does (planning#254). WebKit holds a
  *   loaded deferred shell part's sheet back while another stylesheet is still loading; the part would draw unstyled
@@ -12,18 +13,20 @@ import { sheetsApplied } from "./route-screens";
  * - `failed`: a load the page's own departure cut short is no failure. From `beforeunload` (a reload, a navigation
  *   away) WebKit cancels the requests in flight and fires `error` on their stylesheet links, while the old page stays
  *   on screen until the next one commits; Vite's preload helper rejects with a plain `Error`, and the boundary would
- *   draw its failure region and report a render error. Such a failure waits until the page shows it stayed: a
- *   back-forward cache restore, or the rider's next press or key.
+ *   draw its failure region and report a render error. A failure after `beforeunload` shows only once the page is
+ *   still alive 3 s later. In the WebKit probe on a loaded machine `pagehide` came about 900 ms after the cancel; a
+ *   navigation that never commits (Stop, Esc, a 204, a download) shows the failure after 3 s.
+ *
+ * The `beforeunload` handler stays for the page's life: scoping it to loads in flight needs a signal when a load
+ * starts, and the shell parts' loads start before this module runs, so that signal would have to be in the entry. It
+ * is the handler property, not a listener (shorter, for the route table's preload budget); nothing else sets it.
  *
  * shortcut: a load that settles before the route table has run is not covered (it draws or fails as before); move
  * this into `lazy-feature.tsx` once the first-visit JS budget has room for it.
  */
 export function startLazyHooks(): void {
   loadHooks.applied = sheetsApplied;
-  addEventListener("beforeunload", () => {
-    loadHooks.failed = new Promise((resolve) => {
-      for (const type of ["pageshow", "pointerdown", "keydown"])
-        addEventListener(type, resolve, { capture: true, once: true });
-    });
-  });
+  onbeforeunload = () => {
+    loadHooks.failed = new Promise((resolve) => setTimeout(resolve, 3000));
+  };
 }

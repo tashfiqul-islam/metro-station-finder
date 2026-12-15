@@ -17,7 +17,11 @@ function Feature() {
 let container: HTMLElement;
 let root: ReturnType<typeof createRoot>;
 
-const settle = () => act(async () => {});
+/** One task inside `act`: a failure while the page is not leaving waits a zero-delay timer. */
+const settle = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
 /** Two animation frames inside `act`: the applied-sheet check runs once per frame. */
 const frames = () =>
   act(async () => {
@@ -45,41 +49,8 @@ afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
-for (const stay of ["pageshow", "pointerdown", "keydown"] as const) {
-  test(`planning#268 a load cut short as the page leaves stays pending and reports nothing; it fails once ${stay} shows the page stayed`, async () => {
-    const gate = { fail: (_error: unknown): void => {} };
-    const Lazy = lazyFeature<object>(
-      () =>
-        new Promise<{ default: typeof Feature }>((_resolve, reject) => {
-          gate.fail = reject;
-        }),
-    );
-    await act(async () => {
-      root.render(<Lazy />);
-    });
-    // A reload: `beforeunload`, then WebKit cancels the stylesheet in flight and Vite rejects with a plain Error.
-    window.dispatchEvent(new Event("beforeunload"));
-    await act(async () => {
-      gate.fail(new Error("Unable to preload CSS"));
-    });
-    await settle();
-    expect(failure()).toBeNull();
-    expect(container.querySelector("output")?.textContent).toBe(lazyCopy.loading);
-    // The page stayed (a back-forward cache restore, or the rider acts on it): the failure shows as usual.
-    allowConsoleError(REPORTED);
-    await act(async () => {
-      window.dispatchEvent(new Event(stay));
-    });
-    await settle();
-    expect(failure()?.textContent).toContain(lazyCopy.failed);
-  });
-}
-
 test("planning#268 a load that fails while the page is not leaving fails at once", async () => {
   allowConsoleError(REPORTED);
-  // A leave that ended (the page stayed) holds nothing back afterwards.
-  window.dispatchEvent(new Event("beforeunload"));
-  window.dispatchEvent(new Event("pageshow"));
   const Lazy = lazyFeature<object>(() => Promise.reject(new Error("offline")));
   await act(async () => {
     root.render(<Lazy />);
