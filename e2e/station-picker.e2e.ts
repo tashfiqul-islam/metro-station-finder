@@ -522,22 +522,32 @@ test.describe("station picker", () => {
     // METRO-122 (ticket-specified update, not a loosening): index.html is the one other file that may say it, and
     // only as the owner-approved alt text of the share image (og:image:alt and twitter:image:alt), each with
     // exactly the allowed sentence. Every other file, and every other place in index.html, still fails.
+    // planning#244: every route has its own page with the same head (`fare.html` and the rest beside the prerendered
+    // index.html), so each page is held to the same rule as index.html.
     const ALLOWED_SENTENCE = "Stations and fares work offline.";
-    const pages = claims.filter((entry) => entry.name === "index.html");
-    expect(pages).toHaveLength(1);
-    const pageText = read({ parentPath: pages[0]?.parentPath ?? "", name: "index.html" });
-    expect(pageText.match(/offline/giu)).toHaveLength(2);
-    for (const property of ["og:image:alt", "twitter:image:alt"]) {
-      const tag = new RegExp(
-        `<meta\\s+(?:property|name)="${property}"\\s+content="([^"]*)"`,
-        "u",
-      ).exec(pageText);
-      expect(tag?.[1]?.match(/offline/giu), property).toHaveLength(1);
-      expect(tag?.[1], property).toContain(ALLOWED_SENTENCE);
+    const pages = claims.filter((entry) => entry.name.endsWith(".html"));
+    expect(pages.map(({ name }) => name).toSorted()).toEqual([
+      "fare.html",
+      "index.html",
+      "line.html",
+      "settings.html",
+      "station.html",
+    ]);
+    for (const page of pages) {
+      const pageText = read(page);
+      expect(pageText.match(/offline/giu), page.name).toHaveLength(2);
+      for (const property of ["og:image:alt", "twitter:image:alt"]) {
+        const tag = new RegExp(
+          `<meta\\s+(?:property|name)="${property}"\\s+content="([^"]*)"`,
+          "u",
+        ).exec(pageText);
+        expect(tag?.[1]?.match(/offline/giu), `${page.name} ${property}`).toHaveLength(1);
+        expect(tag?.[1], `${page.name} ${property}`).toContain(ALLOWED_SENTENCE);
+      }
+      expect(pageText.replaceAll(ALLOWED_SENTENCE, ""), page.name).not.toMatch(/offline/iu);
     }
-    expect(pageText.replaceAll(ALLOWED_SENTENCE, "")).not.toMatch(/offline/iu);
     const scriptClaims = claims.filter(
-      ({ name }) => name !== "index.html" && !isOnlineChunk(name) && !isChipChunk(name),
+      ({ name }) => !name.endsWith(".html") && !isOnlineChunk(name) && !isChipChunk(name),
     );
     expect(scriptClaims.map((entry) => entry.name)).toHaveLength(1);
     const [claimFile] = scriptClaims;

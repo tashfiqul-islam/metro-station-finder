@@ -2066,12 +2066,53 @@ describe("the first-visit preload (planning#207)", () => {
     );
   });
 
-  test("planning#244 htmlPreloads lists module preloads and script or style preloads, never a font", () => {
+  test("planning#244 (ADR-0037) the prerendered page's home screen stylesheet links count in the home screen preload as a style preload does; another screen's fails closed", () => {
+    const fare = "src/features/fare/FareScreen.tsx";
+    const styled = manifest({
+      "index.html": {
+        file: "assets/index.js",
+        isEntry: true,
+        css: ["assets/index.css"],
+        dynamicImports: [TABLE_KEY],
+      },
+      [TABLE_KEY]: {
+        file: "assets/routes.js",
+        isDynamicEntry: true,
+        imports: ["_icon.js"],
+        dynamicImports: [SCREEN, fare],
+      },
+      "_icon.js": { file: "assets/icon.js" },
+      [SCREEN]: { file: "assets/nearby.js", isDynamicEntry: true, css: ["assets/nearby.css"] },
+      [fare]: { file: "assets/fare.js", isDynamicEntry: true, css: ["assets/fare.css"] },
+    });
+    const files = [
+      ...preloadFiles({ raw: 3000, gzip: 1000 }),
+      asset("assets/index.css", 700, 300),
+      asset("assets/nearby.css", 400, 100),
+      asset("assets/fare.js", 500, 200),
+      asset("assets/fare.css", 300, 100),
+    ];
+    // The entry's own stylesheet link is first-visit CSS, never counted again as a preload.
+    const linked = `${html}<link rel="stylesheet" crossorigin href="/assets/index.css"><link rel="modulepreload" crossorigin href="/assets/nearby.js"><link rel="stylesheet" crossorigin href="/assets/nearby.css">`;
+    const report = evaluateBundle(files, styled, linked);
+    expect(report.problems).toEqual([]);
+    expect(lineOf(report.lines, "Home screen preload")).toMatch(
+      /^Home screen preload: 1400 bytes raw .*; 600 bytes gzip /u,
+    );
+    expect(lineOf(report.lines, "First-visit CSS")).toContain("700 bytes raw");
+    const foreign = `${linked}<link rel="stylesheet" crossorigin href="/assets/fare.css">`;
+    expect(evaluateBundle(files, styled, foreign)).toEqual({
+      lines: [],
+      problems: [PRELOAD_OUTSIDE],
+    });
+  });
+
+  test("planning#244 htmlPreloads lists module preloads, script or style preloads and stylesheet links, never a font", () => {
     expect(
       htmlPreloads(
         '<link rel="modulepreload" href="/a.js"><link rel="preload" as="style" href="/b.css"><link rel="preload" as="script" href="/c.js"><link rel="preload" href="/d.woff2" as="font"><link rel="stylesheet" href="/e.css">',
       ),
-    ).toEqual(["a.js", "b.css", "c.js"]);
+    ).toEqual(["a.js", "b.css", "c.js", "e.css"]);
   });
 
   test("planning#244 a style preload of a stylesheet outside the route table and the home screen fails closed", () => {

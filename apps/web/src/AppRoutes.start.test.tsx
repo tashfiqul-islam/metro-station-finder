@@ -21,10 +21,12 @@ afterEach(() => {
 
 test("planning#207 startRouteTable starts the current path's screen import as soon as the table is in, and drops its rejection", async () => {
   window.history.replaceState(null, "", "/fare");
-  startRouteTable();
+  const settled = startRouteTable();
   // Nothing rendered: the import starts from the table promise alone. A rejection left unhandled would fail the run.
   await vi.waitFor(() => {
     expect(loads.fare).toHaveBeenCalledTimes(1);
   });
   expect(loads.nearby).not.toHaveBeenCalled();
+  // planning#244: it settles with null, never a rejection, so main.tsx renders afresh instead of hydrating.
+  await expect(settled).resolves.toBeNull();
 });

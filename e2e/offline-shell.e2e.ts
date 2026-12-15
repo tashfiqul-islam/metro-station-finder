@@ -417,7 +417,16 @@ function serve(deploy: Holder): Promise<{ server: Server; base: string }> {
     const path = new URL(request.url ?? "/", "http://x").pathname;
     const { files, gone } = deploy.current;
     const navigation = request.headers["sec-fetch-mode"] === "navigate";
-    const key = path === "/" || (navigation && !files.has(path)) ? "/index.html" : path;
+    // A route's own page (planning#244): Cloudflare serves `/fare` from `fare.html` (html_handling, the default).
+    const page = `${path}.html`;
+    const key =
+      path === "/"
+        ? "/index.html"
+        : files.has(page)
+          ? page
+          : navigation && !files.has(path)
+            ? "/index.html"
+            : path;
     const body = gone.has(path) ? undefined : files.get(key);
     // The web-vitals beacon: the real Worker answers it, this static server just takes it.
     if (request.method === "POST" && path === "/api/vitals") {
@@ -698,6 +707,8 @@ test.describe("update flow", () => {
     // And the new version works with the network off.
     await goOffline(context, browserName);
     await page.reload();
+    // planning#244: the cached `/` paints before React adopts it; the field responds only then.
+    await screenReady(page);
     expect(await versionMarker(page)).toBe(V2_MARKER);
     // Firefox: only the server is gone, so the browser goes offline too before the field is focused (see
     // `offlineJourney`, planning#197).

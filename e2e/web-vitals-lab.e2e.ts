@@ -188,10 +188,14 @@ test.describe("lab web vitals (METRO-44 part C)", () => {
     expect(verdict.problems, describeVitals(verdict)).toEqual([]);
   });
 
-  test("METRO-44 control: a main script delayed by 3 s is reported as an LCP failure", async ({
+  // planning#244 (ADR-0037): `/` ships its first screen as HTML, so the main script no longer gates the first paint and
+  // delaying it cannot delay LCP. The entry's stylesheet is render-blocking: nothing paints until it arrives, so
+  // delaying it is the control that still holds the first paint back. The intent is unchanged: a late first paint
+  // must be reported as an LCP failure.
+  test("METRO-44 control: a render-blocking stylesheet delayed by 3 s is reported as an LCP failure", async ({
     page,
   }) => {
-    await page.route("**/assets/index-*.js", async (route) => {
+    await page.route("**/assets/index-*.css", async (route) => {
       // Documented unavoidable clock (METRO-131): the thing under test is a time measurement (LCP above 2500 ms),
       // so the page must really run that long. A test-controlled gate cannot replace it: releasing one at
       // "LCP is over 2500 ms" would itself need the clock. 3000 ms keeps 500 ms above the limit.
@@ -249,14 +253,14 @@ async function throttle(page: Page): Promise<void> {
 }
 
 /**
- * planning#244 (ADR-0036): a regression tripwire on Lighthouse's DevTools Slow 4G preset. The 2,500 ms target is not met on
- * it yet, so the check fails above THROTTLED_TRIPWIRE_MS (the measured median plus 10 percent), and on any load with CLS
+ * planning#244 (ADR-0036, ADR-0037): the 2,500 ms LCP target on Lighthouse's DevTools Slow 4G preset. The check fails when
+ * the median exceeds LCP_LIMIT_MS (the target itself since the prerendered `/`), and on any load with CLS
  * above 0.1. Each load is a cold first visit on a phone: a new context (empty cache, no service worker), the Pixel 7
  * viewport (412 px wide), Slow 4G network and CPU throttling, and the app served gzip-encoded as the edge serves it (`scripts/smoke/gzip-proxy.ts`). LCP is collected and
  * settled exactly as above. The verdict is the median of THROTTLED_RUNS loads (`scripts/smoke/vitals-lab.ts`).
  */
 test.describe("throttled LCP on Slow 4G (planning#244)", () => {
-  test("planning#244 / the median LCP of cold phone loads on Slow 4G stays within its tripwire, with no layout shift", async ({
+  test("planning#244 / the median LCP of cold phone loads on Slow 4G stays within the 2,500 ms target, with no layout shift", async ({
     browser,
     baseURL,
   }) => {

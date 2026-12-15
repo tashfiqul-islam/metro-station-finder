@@ -86,14 +86,6 @@ export const SLOW_4G = {
 } as const;
 export const THROTTLED_RUNS = 7;
 
-/**
- * A regression tripwire, not the target: the 2,500 ms target is not met on this preset yet (planning#244 stays open).
- * The highest of three hosted CI medians after the planning#244 chunk groups (3,184, 3,256 and 3,216 ms; ADR-0036
- * amendment), 3,256 ms, plus 10 percent, rounded up to the next 10 ms. It was 5,180 ms (4,704 ms plus 10 percent) before the home screen's
- * chunks were merged. Lower it as LCP improves; raise it only through an ADR (ADR-0035).
- */
-export const THROTTLED_TRIPWIRE_MS = 3590;
-
 /** Kilobits per second as the bytes per second `Network.emulateNetworkConditions` takes. */
 export const bytesPerSecond = (kbps: number): number => (kbps * 1024) / 8;
 
@@ -117,11 +109,14 @@ export interface ThrottledVerdict {
   /** Null when a load reported no LCP. */
   readonly median: number | null;
   readonly loads: readonly ThrottledLoad[];
-  /** Empty when the median is within the tripwire and every load's CLS within 0.1. */
+  /** Empty when the median is within `LCP_LIMIT_MS` and every load's CLS within 0.1. */
   readonly problems: string[];
 }
 
 /**
+ * The median must stay within the Core Web Vitals "good" LCP, `LCP_LIMIT_MS` (ADR-0037). It was a regression tripwire
+ * above the target (3,590 ms, ADR-0036) until the prerendered `/` brought the hosted median to 1,956 ms (1,928 to
+ * 1,976; Quality gates run 49608520577, planning#244). Raising the bar on this check needs an ADR (ADR-0035).
  * A load without an LCP, or too few loads, fails: a page that reports nothing must not read as a pass. Any load whose
  * CLS exceeds 0.1 fails too: the first screen must not shift as it replaces the pending box.
  */
@@ -141,10 +136,8 @@ export function evaluateThrottledLcp(loads: readonly ThrottledLoad[]): Throttled
     };
   const middle = median(measured);
   const problems = [
-    ...(middle > THROTTLED_TRIPWIRE_MS
-      ? [
-          `throttled LCP median ${middle.toFixed(0)} ms exceeds the ${THROTTLED_TRIPWIRE_MS} ms tripwire`,
-        ]
+    ...(middle > LCP_LIMIT_MS
+      ? [`throttled LCP median ${middle.toFixed(0)} ms exceeds the ${LCP_LIMIT_MS} ms target`]
       : []),
     ...loads
       .filter(({ cls }) => cls > CLS_LIMIT)
@@ -158,5 +151,5 @@ export function describeThrottledLcp(verdict: ThrottledVerdict): string {
   const middle = verdict.median === null ? "none" : `${verdict.median.toFixed(0)}ms`;
   const runs = verdict.loads.map(({ lcp }) => (lcp === null ? "none" : lcp.toFixed(0))).join(",");
   const cls = Math.max(0, ...verdict.loads.map((load) => load.cls)).toFixed(4);
-  return `web-vitals-lab slow-4g LCP median=${middle} (tripwire ${THROTTLED_TRIPWIRE_MS}ms, target ${LCP_LIMIT_MS}ms) runs=[${runs}] max CLS=${cls}`;
+  return `web-vitals-lab slow-4g LCP median=${middle} (target ${LCP_LIMIT_MS}ms) runs=[${runs}] max CLS=${cls}`;
 }

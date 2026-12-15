@@ -91,14 +91,21 @@ describe("brand assets on disk (METRO-107)", () => {
     // The manifest carries exactly one mention, the pinned sentence (manifestProblems enforces the wording).
     const text = readFileSync(join(publicDir, "manifest.webmanifest"), "utf8");
     expect(text.match(/offline/giu)).toHaveLength(1);
-    // Backed by the worker, wired end to end: the build step is a Vite plugin, the app starts the registration.
+    // Backed by the worker, wired end to end: the build step is a Vite plugin, the app starts the registration (from
+    // its start-up chunk, which main.tsx loads after load and idle; planning#244).
     // (The earlier version of this test only checked that the worker files exist, which proved nothing; the real
     // proof that the worker is built and registered is the built-output test in `e2e/station-picker.e2e.ts`.)
     expect(readFileSync(join(root, "apps/web/vite.config.ts"), "utf8")).toContain(
       "serviceWorkerPlugin({",
     );
     expect(readFileSync(join(root, "apps/web/src/main.tsx"), "utf8")).toContain(
-      "startServiceWorker();",
+      "startAfterIdle();",
+    );
+    expect(readFileSync(join(root, "apps/web/src/deferred-start.ts"), "utf8")).toContain(
+      'import("./startup")',
+    );
+    expect(readFileSync(join(root, "apps/web/src/startup.ts"), "utf8")).toContain(
+      "startServiceWorker(enabled, now);",
     );
     for (const entry of readdirSync(brandDir).filter((name) => name.endsWith(".svg"))) {
       expect(readFileSync(join(brandDir, entry), "utf8"), entry).not.toMatch(/offline/iu);

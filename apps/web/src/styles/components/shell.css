@@ -135,6 +135,15 @@
 .ctl-cluster .icon-btn:hover {
   background: var(--color-muted);
 }
+/* The theme button draws System, Light and Dark; the applied theme picks one before paint (planning#244). */
+.theme-btn .icon {
+  display: none;
+}
+:root:not([data-theme]) .theme-btn .icon:first-child,
+[data-theme="light"] .theme-btn .icon:nth-child(2),
+[data-theme="dark"] .theme-btn .icon:last-child {
+  display: block;
+}
 
 /* ════════════ Panel: bottom sheet (< 768) / sidebar (≥ 768) ════════════ */
 .panel {

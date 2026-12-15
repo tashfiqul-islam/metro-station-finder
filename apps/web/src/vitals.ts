@@ -1,5 +1,8 @@
 import type { Metric } from "web-vitals";
 
+import { afterIdle } from "./idle";
+import type { Schedule } from "./idle";
+
 /**
  * Real-user Core Web Vitals (LCP, INP, CLS; METRO-44, ADR-0019): the entry's part, which schedules the work and
  * registers the observers. Turning a metric into a payload and sending it is `vitals-report.ts`, a lazy chunk
@@ -10,7 +13,6 @@ type Report = (metric: Metric) => void;
 export type Observer = (report: Report) => void;
 export type LoadObservers = () => Promise<readonly Observer[]>;
 export type LoadReport = () => Promise<Report>;
-export type Schedule = (task: () => void) => void;
 
 /**
  * The library is a dynamic import, so it is its own chunk and stays out of the first-visit set (METRO-104,
@@ -24,30 +26,6 @@ export const loadObservers: LoadObservers = async () => {
 
 /** The sender, from its own lazy chunk (a deferred shell root, ADR-0029). */
 export const loadReport: LoadReport = async () => (await import("./vitals-report")).reporter();
-
-/** Longest wait for an idle period before the task runs anyway. */
-const IDLE_TIMEOUT_MS = 1000;
-/** Where `requestIdleCallback` is missing (Safari), a timer stands in. */
-const FALLBACK_DELAY_MS = 1000;
-
-/**
- * Runs `task` once the page has loaded and the browser is idle, so the chunk never competes with the first paint. A
- * page that is offline by then waits for the connection: the task's chunks cannot be fetched, and WebKit logs each
- * failed fetch as a console error (planning#245).
- */
-export const afterIdle: Schedule = (task) => {
-  const run = (): void => {
-    if (navigator.onLine) task();
-    else addEventListener("online", task, { once: true });
-  };
-  const idle = (): void => {
-    if (typeof requestIdleCallback === "function")
-      requestIdleCallback(run, { timeout: IDLE_TIMEOUT_MS });
-    else setTimeout(run, FALLBACK_DELAY_MS);
-  };
-  if (document.readyState === "complete") idle();
-  else addEventListener("load", idle, { once: true });
-};
 
 /**
  * Registers the three observers once the page is idle. Off unless `enabled` (production builds only), so

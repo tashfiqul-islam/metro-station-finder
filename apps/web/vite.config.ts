@@ -6,6 +6,7 @@ import { build, defineConfig } from "vite";
 import { BROWSER_TARGETS } from "../../scripts/build/browser-targets.ts";
 import { mapsKeyPlugin, REQUIRE_MAPS_KEY_FLAG } from "../../scripts/build/maps-key.ts";
 import { preloadDeps } from "../../scripts/build/preload-deps.ts";
+import { prerenderPlugin } from "../../scripts/build/prerender.ts";
 import { reactCompilerGate } from "../../scripts/build/react-compiler-gate.ts";
 import { routeTablePreloadPlugin } from "../../scripts/build/route-table-preload.ts";
 import { siteOriginPlugin } from "../../scripts/build/site-origin.ts";
@@ -64,8 +65,10 @@ const modules = (paths: readonly string[]) =>
  * `e2e/station-picker.e2e.ts` allows the `offline` event name only in a chunk named `online-*`. A module left off
  * these lists falls back to Rolldown's default split, which costs requests, never correctness.
  *
- * Any group also moves React's JSX runtime and `privacy.ts` out of the entry into two small first-visit chunks
- * (Rolldown 1.4.0; `experimental.chunkOptimization` does not change it).
+ * Any home group alone also moved React's JSX runtime and `privacy.ts` out of the entry into two small first-visit chunks
+ * (Rolldown 1.4.0), about 450 gzip bytes of split cost. The `app` group (planning#244, ADR-0037) holds every module
+ * the entry loads statically (Rolldown's built-in `$initial` tag), the entry's own module included, so Rolldown keeps
+ * them in the one entry chunk: the first visit is one script again, and a lazy chunk imports what it shares from it.
  *
  * `includeDependenciesRecursively: false` keeps each group to the listed modules, so a group does not pull in the
  * station data or React. Rolldown's types recommend `output.strictExecutionOrder: true` with it. That option is not
@@ -78,6 +81,7 @@ const modules = (paths: readonly string[]) =>
  * pairs that share a class and a property all differ in specificity.
  */
 const FIRST_SCREEN_GROUPS = [
+  { name: "app", priority: 0, tags: ["$initial" as const] },
   {
     name: "home-small",
     priority: 2,
@@ -150,6 +154,8 @@ export default defineConfig({
     react(),
     // planning#207, planning#244: the lazy route table and the home screen download beside the entry, not after it.
     routeTablePreloadPlugin(),
+    // planning#244 (ADR-0037): `/` ships its first screen as HTML, hydrated by main.tsx; after the preloads above.
+    prerenderPlugin(),
     deps.plugin,
     babel({ presets: [reactCompilerPreset(compilerGate.options)] }),
     compilerGate.plugin,

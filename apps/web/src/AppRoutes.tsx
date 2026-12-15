@@ -28,6 +28,13 @@ interface TableModule {
 
 /** The route table module, or null when its chunk could not be fetched. */
 let appTable: Promise<TableModule | null> | null = null;
+/** The route table once it and the first screen are in (`startRouteTable`): the first render draws with both (planning#244). */
+let startedTable: TableModule | null = null;
+/**
+ * The first screen's import, started by `startRouteTable`; the app's own `AppRoutes` draws from it. Module state, shared by
+ * every mount on the page (one in the app; per test file under Vitest, see the ADR-0020 amendment of planning#244).
+ */
+const firstScreens = settledCache<RouteProps>();
 
 /**
  * The app's own route table is a lazy chunk (planning#207): its titles, tabs, icons and screen loaders, with Vite's
@@ -46,19 +53,17 @@ export function loadRouteTable(): Promise<TableModule | null> {
 }
 
 /**
- * Called once by `main.tsx` at module evaluation: starts the route table import and, as soon as the table is in, the
- * import of the screen at the current path, before React renders the route. Both are the same module promises the
- * lazy boundaries use later, so nothing loads twice. A failed screen import is reported by its own boundary when it
- * renders, so this early start only drops the rejection.
+ * Called once by `main.tsx` at module evaluation (and by the build's prerender of `/`): starts the route table import
+ * and, as soon as the table is in, the import of the screen at the current path, before React renders the route. Both
+ * are the same module promises the lazy boundaries use later, so nothing loads twice. Settles with the screen, or null
+ * when the table or the screen could not be loaded; a failed screen is reported by its own boundary when it renders.
  */
-export function startRouteTable(): void {
-  void loadRouteTable().then(async (table) =>
-    table === null
-      ? null
-      : matchRoute(table.routes, window.location.pathname)
-          .load()
-          .catch(() => null),
-  );
+export async function startRouteTable(): Promise<unknown> {
+  const table = await loadRouteTable();
+  const screen =
+    table && (await firstScreens.load(matchRoute(table.routes, location.pathname).load));
+  if (screen) startedTable = table;
+  return screen;
 }
 
 /** Drawn only when the route table chunk could not be fetched: the fixed failure region of a lazy feature (ADR-0020). */
@@ -97,9 +102,10 @@ const SectionNav = lazyFeature(
  */
 export function AppRoutes({ routes: given }: AppRoutesProps) {
   /** The route table module once loaded, `failed` when its chunk could not be fetched. */
-  const [table, setTable] = useState<TableModule | "failed" | null>(null);
+  // A table and first screen already in (the hydration of a prerendered `/`, planning#244) draw in the first render.
+  const [table, setTable] = useState<TableModule | "failed" | null>(startedTable);
   /** This page's screen imports, each kept once settled, so `Kept` draws one without its lazy boundary (planning#259). */
-  const [screens] = useState(() => settledCache<RouteProps>());
+  const [screens] = useState(() => (given ? settledCache<RouteProps>() : firstScreens));
   const module = table === "failed" ? null : table;
   const routes = given ?? module?.routes ?? null;
   // No Suspense boundary for the table: React holds a revealed boundary back for a moment, and the first screen's

@@ -3,14 +3,13 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Metric } from "web-vitals";
 
 import { assertNoUnexpectedConsoleError } from "../test-support/console-guard";
+import { afterIdle, type Schedule } from "./idle";
 import {
-  afterIdle,
   loadObservers,
   loadReport,
   startVitals,
   type LoadObservers,
   type Observer,
-  type Schedule,
 } from "./vitals";
 import { reporter, sendVital, toPayload, VITALS_PATH } from "./vitals-report";
 

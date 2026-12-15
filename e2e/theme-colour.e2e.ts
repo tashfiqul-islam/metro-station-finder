@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { emulateMedia, expect, test } from "./fixtures";
+import { emulateMedia, expect, hydrated, test } from "./fixtures";
 import { installMapsStub } from "./maps-stub";
 
 /**
@@ -61,6 +61,8 @@ async function open(
   await installMapsStub(page);
   await page.goto("/");
   await expect(page.getByRole("button", { name: /^Theme: /u })).toBeVisible();
+  // planning#244: `/` paints before React adopts it, and a press before then does nothing.
+  await hydrated(page);
 }
 
 test.describe("theme colour", () => {

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 
+import { useHydrated } from "../hydrated";
 import { Icon } from "../icons/Icon";
-import type { IconShapes } from "../icons/Icon";
 import { monitor } from "../icons/shapes/monitor";
 import { moon } from "../icons/shapes/moon";
 import { sun } from "../icons/shapes/sun";
@@ -19,8 +19,6 @@ import {
   subscribePreference,
 } from "./theme";
 import type { ThemePreference } from "./theme";
-
-const ICONS: Record<ThemePreference, IconShapes> = { system: monitor, light: sun, dark: moon };
 
 /** True while the button applies its own press, so the same-page signal cannot pull a pending press back. */
 let applying = false;
@@ -70,7 +68,10 @@ async function reveal(
 export function ThemeToggle(): ReactElement {
   const [preference, setPreference] = useState<ThemePreference>(() => readPreference());
   const latest = useRef(preference);
-  const next = nextPreference(preference);
+  // The prerender of `/` cannot know the saved theme (planning#244): until hydration the label names System, and the
+  // icon is always the applied theme's, chosen by `shell.css` from the `data-theme` the boot script set before paint.
+  const shown = useHydrated() ? preference : "system";
+  const next = nextPreference(shown);
 
   useEffect(() => {
     // Any theme applied on this page but not by a press here: show it and cycle from it.
@@ -116,11 +117,13 @@ export function ThemeToggle(): ReactElement {
   return (
     <button
       type="button"
-      className="icon-btn"
-      aria-label={shellCopy.themeButton(shellCopy.themeName[preference], shellCopy.themeName[next])}
+      className="icon-btn theme-btn"
+      aria-label={shellCopy.themeButton(shellCopy.themeName[shown], shellCopy.themeName[next])}
       onClick={change}
     >
-      <Icon icon={ICONS[preference]} />
+      <Icon icon={monitor} />
+      <Icon icon={sun} />
+      <Icon icon={moon} />
     </button>
   );
 }

@@ -1,4 +1,4 @@
-import { afterIdle, type Schedule } from "../vitals";
+import { afterIdle, type Schedule } from "../idle";
 
 export type LoadRegistration = () => Promise<{ registerWorker: () => Promise<void> }>;
 

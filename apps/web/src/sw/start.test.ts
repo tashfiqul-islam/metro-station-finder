@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 
 import { assertNoUnexpectedConsoleError } from "../../test-support/console-guard";
-import type { Schedule } from "../vitals";
+import type { Schedule } from "../idle";
 import { startServiceWorker } from "./start";
 import type { LoadRegistration } from "./start";
 
