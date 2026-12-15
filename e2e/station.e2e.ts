@@ -8,6 +8,7 @@ import {
   mediaMatches,
   screenReady,
   test,
+  triggerReady,
 } from "./fixtures";
 import { expectTabReachesEveryControl, linksAreTabbable } from "./keyboard";
 import { expectNoCoordinateInApi, installMapsStub, trackApiRequests } from "./maps-stub";
@@ -190,6 +191,7 @@ async function shellStops(page: Page): Promise<number> {
   const tabs = page.getByRole("navigation", { name: "Sections" }).getByRole("link");
   await expect(tabs.first()).toBeVisible();
   // planning#195: the palette trigger, a lazy chunk, is one more stop in the controls cluster.
+  await triggerReady(page);
   await expect(page.getByRole("button", { name: "Search stations and actions" })).toBeVisible();
   const links = (await linksAreTabbable(page)) ? 1 + (await tabs.count()) : 0;
   const narrow = (await page.evaluate(() => window.innerWidth)) < 768;

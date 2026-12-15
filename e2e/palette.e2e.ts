@@ -74,6 +74,8 @@ async function open(page: Page, path = "/line"): Promise<MapsStub> {
 const shortcut = (page: Page) => page.keyboard.press("Control+k");
 
 async function expectOpen(page: Page): Promise<void> {
+  // The palette is its own lazy chunk, fetched on the first opening with no loading state: wait for it (planning#255).
+  await dialog(page).waitFor();
   await expect(dialog(page)).toBeVisible();
   await expect(input(page)).toBeFocused();
 }

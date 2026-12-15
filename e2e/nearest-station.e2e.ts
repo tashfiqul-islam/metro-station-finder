@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, screenReady, test } from "./fixtures";
+import { expect, screenReady, test, triggerReady } from "./fixtures";
 import { expectTabReachesEveryControl, linksAreTabbable } from "./keyboard";
 import {
   expectNoCoordinateInApi,
@@ -35,6 +35,7 @@ async function shellControls(page: Page): Promise<number> {
   const tabs = page.getByRole("navigation", { name: "Sections" }).getByRole("link");
   await expect(tabs.first()).toBeVisible();
   // planning#195: the palette trigger is a lazy chunk too.
+  await triggerReady(page);
   await expect(page.getByRole("button", { name: "Search stations and actions" })).toBeVisible();
   const links = (await linksAreTabbable(page)) ? 1 + (await tabs.count()) : 0;
   return links + (width < 768 ? 5 : 2);
