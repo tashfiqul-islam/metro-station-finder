@@ -64,6 +64,43 @@ test("planning#207 each screen loads its own stylesheets only when it is shown",
   ).toEqual([]);
 });
 
+test("planning#254 the Nearby screen is styled in the commit that draws it while another chunk's stylesheet still loads", async ({
+  page,
+}) => {
+  // The field's height as the screen is inserted, before any frame: a MutationObserver runs at that commit's end.
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      const field = document.querySelector("#place-search-input");
+      if (field === null) return;
+      observer.disconnect();
+      document.documentElement.dataset["fieldAtCommit"] = String(
+        field.getBoundingClientRect().height,
+      );
+    });
+    observer.observe(document, { childList: true, subtree: true });
+  });
+  // The order that drew the field unstyled on WebKit, made certain: the map layer's stylesheet (requested with the
+  // shell) is still loading when the screen's own shared stylesheet loads. WebKit applies no newly loaded sheet while
+  // another is loading. The map's sheet is held until the screen shows or 2 s pass; the screen's waits for the map's
+  // request.
+  const h1 = page.getByRole("heading", { level: 1, name: "Nearest Metro station" });
+  const { promise: mapRequest, resolve: mapRequested } = Promise.withResolvers<void>();
+  await page.route(/\/assets\/MapLayer-[^/]+\.css$/u, async (route) => {
+    mapRequested();
+    await Promise.race([h1.waitFor(), new Promise((resolve) => setTimeout(resolve, 2000))]);
+    await route.continue();
+  });
+  await page.route(/\/assets\/home-shared-[^/]+\.css$/u, async (route) => {
+    await mapRequest;
+    await route.continue();
+  });
+  await openNearby(page);
+  const field = page.locator("#place-search-input");
+  const styled = await field.evaluate((element) => element.getBoundingClientRect().height);
+  expect(styled).toBeGreaterThanOrEqual(44);
+  expect(await page.locator("html").getAttribute("data-field-at-commit")).toBe(String(styled));
+});
+
 test("planning#207 a stylesheet loaded twice fails the rules", async ({ page }) => {
   await openNearby(page);
   const before = await readStyling(page);

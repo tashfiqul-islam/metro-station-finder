@@ -128,6 +128,54 @@ test("planning#194 Station detail takes one station id and nothing else", () => 
   expect(station?.accepts("?from=farmgate")).toBe(false);
 });
 
+/** A stylesheet link with the given `sheet`, as a test fake: happy-dom loads no CSS. */
+function linkWith(sheet: object | null): HTMLLinkElement {
+  const link = document.createElement("link");
+  link.rel = "stylesheet";
+  Object.defineProperty(link, "sheet", { configurable: true, value: sheet });
+  document.head.append(link);
+  return link;
+}
+
+/** Whether the promise has settled after two animation frames, by which the page's own work has run. */
+async function settledYet(promise: Promise<unknown>): Promise<boolean> {
+  let settled = false;
+  void promise.then(() => {
+    settled = true;
+    return settled;
+  });
+  await new Promise(requestAnimationFrame);
+  await new Promise(requestAnimationFrame);
+  return settled;
+}
+
+test("planning#254 a screen's load waits until every loaded sheet applies, as WebKit holds one back while another sheet loads", async () => {
+  // Loaded (it has a sheet) but not applied: not in `document.styleSheets`.
+  const loaded = linkWith({});
+  const style = document.createElement("style");
+  document.head.append(style);
+  try {
+    const loading = table[0].load();
+    expect(await settledYet(loading)).toBe(false);
+    // Applied: its sheet is now one the document lists.
+    Object.defineProperty(loaded, "sheet", { configurable: true, value: style.sheet });
+    expect([...document.styleSheets]).toContain(style.sheet);
+    expect(await settledYet(loading)).toBe(true);
+  } finally {
+    loaded.remove();
+    style.remove();
+  }
+});
+
+test("planning#254 a stylesheet still loading holds no screen back while every loaded sheet applies", async () => {
+  const loading = linkWith(null);
+  try {
+    expect(await settledYet(table[0].load())).toBe(true);
+  } finally {
+    loading.remove();
+  }
+});
+
 test("planning#192 Line is a tab and takes no query", () => {
   const line = routes.find(({ path }) => path === "/line");
   expect(line?.nav?.label).toBe("Line");
