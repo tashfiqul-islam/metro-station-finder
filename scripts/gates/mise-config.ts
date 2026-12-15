@@ -96,17 +96,25 @@ export function miseConfigProblem(
   const foreign = listForeign(root, env);
   if (foreign === undefined) return failed;
   if (foreign.length === 0) return undefined;
-  // Detection is unchanged. Two more listings with an empty global config decide only whether the ceiling fix
+  // Detection is unchanged. Up to two more listings with an empty global config decide only whether the ceiling fix
   // applies: an entry that survives the empty global config but not the ceiling comes from a parent-folder config,
   // even when that file is also the global config (~/.config/mise/config.toml for a checkout under home).
+  // Each mise start costs 0.1 to 0.2 s on a loaded Windows machine (planning#253), so a listing whose answer is
+  // already known is skipped: setup already passes the emptied global config, and an empty listing has nothing for
+  // the ceiling to remove.
   const parent = resolve(root, "..");
   let parentFolder = false;
   if (parent !== resolve(root)) {
-    const noGlobal = { ...env, MISE_GLOBAL_CONFIG_FILE: emptyMiseConfig(root) };
-    const uncapped = listForeign(root, noGlobal);
-    const ceiled = listForeign(root, { ...noGlobal, MISE_CEILING_PATHS: parent });
-    if (uncapped === undefined || ceiled === undefined) return failed;
-    parentFolder = uncapped.some((entry) => !ceiled.includes(entry));
+    const empty = emptyMiseConfig(root);
+    const noGlobal = { ...env, MISE_GLOBAL_CONFIG_FILE: empty };
+    const uncapped =
+      env["MISE_GLOBAL_CONFIG_FILE"] === empty ? foreign : listForeign(root, noGlobal);
+    if (uncapped === undefined) return failed;
+    if (uncapped.length > 0) {
+      const ceiled = listForeign(root, { ...noGlobal, MISE_CEILING_PATHS: parent });
+      if (ceiled === undefined) return failed;
+      parentFolder = uncapped.some((entry) => !ceiled.includes(entry));
+    }
   }
   return `A mise config outside this repository adds or overrides tools that mise.lock does not cover, so \`mise install --locked\` fails: ${foreign.join(", ")}. ${MISE_GLOBAL_FIX}${parentFolder ? ` ${MISE_CEILING_FIX}` : ""}`;
 }

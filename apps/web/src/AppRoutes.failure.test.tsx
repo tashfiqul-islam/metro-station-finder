@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { allowConsoleError } from "../test-support/console-guard";
 import { COLD_GRAPH_MS, preloadLazy, settleImports } from "../test-support/lazy";
-import { AppRoutes } from "./AppRoutes";
+import { AppRoutes, loadRouteTable } from "./AppRoutes";
 import { ErrorBoundary } from "./error-boundary";
 
 // The Nearby chunk cannot be loaded (offline, a stale hashed name after a deploy): importing it rejects.
@@ -11,10 +11,12 @@ vi.mock("./features/nearby/Nearby", () => {
   throw new Error("chunk 404");
 });
 
-// Loads the lazy chunks the tests render, with a hook timeout sized for a cold graph (METRO-125, planning#206).
+// Loads the lazy chunks the tests render, with a hook timeout sized for a cold graph (METRO-125, planning#206). The
+// route table is one of them: left cold, its import alone outran the first `findBy` on a loaded machine (planning#253).
 beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   await preloadLazy(
+    async () => loadRouteTable(),
     () => import("./shell/map/MapLayer"),
     () => import("./shell/SectionNav"),
   );
