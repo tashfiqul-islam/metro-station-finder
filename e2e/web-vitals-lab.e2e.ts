@@ -160,6 +160,23 @@ test.describe("lab web vitals (METRO-44 part C)", () => {
   // and this spec is Chromium only, but the rule holds anyway).
   test.use({ serviceWorkers: "allow" });
 
+  // planning#250: the first navigation of a freshly launched browser pays the browser's own start-up work. Under
+  // CPU load its host-resolution phase took 2.2 to 2.3 s, so that one load measured 3,236 and 4,372 ms while the
+  // next load in the same browser measured 468 and 1,228 ms. A rider's browser is already running, and LCP is the
+  // page's own paint time, so one unmeasured load warms the browser and the preview server first. It uses a
+  // throwaway context, and every measured load still starts in a new context: no shared HTTP cache, cookies or
+  // service worker, so it is still a first visit.
+  test.beforeAll(async ({ browser }) => {
+    const { baseURL } = test.info().project.use;
+    if (baseURL === undefined) throw new Error("The lab project has no baseURL");
+    const context = await browser.newContext({ baseURL, serviceWorkers: "block" });
+    try {
+      await load(await context.newPage());
+    } finally {
+      await context.close();
+    }
+  });
+
   test("METRO-44 / loads within LCP 2500 ms and CLS 0.1", async ({ page }) => {
     await load(page);
     const verdict = report(await measure(page));
