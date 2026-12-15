@@ -71,6 +71,8 @@ export const COMMAND_DENY_RULES: readonly {
         `git config*commit.${key} ${value}*`,
       ]),
     ),
+    // Unsetting falls back to the default (unsigned): `--unset`, `--unset-all` and `unset`.
+    ...["gpgsign", "gpgSign"].map((key) => `git config*unset*commit.${key}*`),
     "git *--no-gpg-sign*",
   ].map((pattern) => ({ pattern, hardRule: "never bypass signing (commit.gpgsign)" })),
   ...["gh release create*", "gh release edit*", "gh release delete*"].map((pattern) => ({
