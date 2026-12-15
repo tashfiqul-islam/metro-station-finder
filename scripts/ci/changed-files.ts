@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 
+import { isRecord } from "../lib/guards.ts";
 import { gitChangedPaths, gitProcessEnv, isDocsOnly } from "./reviewer-record.ts";
 
 /**
@@ -29,7 +30,19 @@ export interface Deps {
   readonly log: (message: string) => void;
 }
 
-export type RangeDeps = Pick<Deps, "changedPaths" | "lastGreenPush" | "isAncestor">;
+export type RangeDeps = Pick<Deps, "changedPaths" | "lastGreenPush" | "isAncestor" | "log">;
+
+/**
+ * planning#271: the fixed line logged on each fallback to a full run, so a permanent fault cannot silently turn off
+ * filtering. Fixed text only: an error's message can carry a URL or a token scope, so it is never logged.
+ */
+export const FALLBACK = {
+  lookupFailed: "push range lookup failed; running every browser",
+  noGreenRun: "push range lookup found no green push run; running every browser",
+  notAncestor: "last green push is not an ancestor of this push; running every browser",
+  ancestryFailed: "push range ancestry check failed; running every browser",
+  diffFailed: "changed paths diff failed; running every browser",
+} as const;
 
 /**
  * The commit range to classify: a `pull_request` (base and head of the pull request) or, planning#260, a `push` to
@@ -50,12 +63,24 @@ function filteredRange(
     return SHA.test(base) ? { base, head } : undefined;
   }
   if (event !== "push" || env["REF"] !== FILTERED_PUSH_REF) return undefined;
+  let base: string;
   try {
-    const base = deps.lastGreenPush();
-    return SHA.test(base) && deps.isAncestor(base, head) ? { base, head } : undefined;
+    base = deps.lastGreenPush();
   } catch {
+    deps.log(FALLBACK.lookupFailed);
     return undefined;
   }
+  if (!SHA.test(base)) {
+    deps.log(FALLBACK.noGreenRun);
+    return undefined;
+  }
+  try {
+    if (deps.isAncestor(base, head)) return { base, head };
+    deps.log(FALLBACK.notAncestor);
+  } catch {
+    deps.log(FALLBACK.ancestryFailed);
+  }
+  return undefined;
 }
 
 /** `true` only when it is provably safe to skip the build jobs; never throws. */
@@ -68,6 +93,7 @@ export function docsOnlyFor(
   try {
     return isDocsOnly(deps.changedPaths(range.base, range.head));
   } catch {
+    deps.log(FALLBACK.diffFailed);
     return false;
   }
 }
@@ -110,15 +136,17 @@ export function webFor(
     const paths = deps.changedPaths(range.base, range.head);
     return paths.length === 0 || paths.some((path) => WEB_PATH.test(path));
   } catch {
+    deps.log(FALLBACK.diffFailed);
     return true;
   }
 }
 
-/** The newest successful `push` run of quality.yml on `FILTERED_PUSH_REF`, read with the job's token (`actions: read`). */
-export function ghLastGreenPush(env: Readonly<Record<string, string | undefined>>): string {
+const FILTERED_BRANCH = FILTERED_PUSH_REF.replace("refs/heads/", "");
+
+/** The raw API answer listing recent successful `push` runs of quality.yml on `FILTERED_PUSH_REF` (job token, `actions: read`). */
+export function ghGreenPushRuns(env: Readonly<Record<string, string | undefined>>): string {
   const repository = env["REPOSITORY"] ?? "";
   if (!/^[\w.-]+\/[\w.-]+$/u.test(repository)) throw new Error("REPOSITORY is not owner/name");
-  const branch = FILTERED_PUSH_REF.replace("refs/heads/", "");
   return execFileSync(
     "gh",
     [
@@ -127,18 +155,35 @@ export function ghLastGreenPush(env: Readonly<Record<string, string | undefined>
       "GET",
       `repos/${repository}/actions/workflows/quality.yml/runs`,
       "-f",
-      `branch=${branch}`,
+      `branch=${FILTERED_BRANCH}`,
       "-f",
       "event=push",
       "-f",
       "status=success",
       "-f",
-      "per_page=1",
-      "--jq",
-      ".workflow_runs[0].head_sha // empty",
+      "per_page=20",
     ],
     { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-  ).trim();
+  );
+}
+
+/**
+ * planning#271: the head of the newest listed run that is a successful push on `FILTERED_PUSH_REF` ("" when none).
+ * The API filters are checked again here, so a filter that misbehaved cannot make a failed run the anchor. The check
+ * runs in this process, not in gh's `--jq`, so a stand-in gh can prove it. Throws on an answer with no run list.
+ */
+export function ghLastGreenPush(env: Readonly<Record<string, string | undefined>>): string {
+  const body: unknown = JSON.parse(ghGreenPushRuns(env));
+  const runs = isRecord(body) ? body["workflow_runs"] : undefined;
+  if (!Array.isArray(runs)) throw new Error("the runs answer has no workflow_runs list");
+  const green: unknown = runs.find(
+    (run) =>
+      isRecord(run) &&
+      run["conclusion"] === "success" &&
+      run["event"] === "push" &&
+      run["head_branch"] === FILTERED_BRANCH,
+  );
+  return isRecord(green) && typeof green["head_sha"] === "string" ? green["head_sha"] : "";
 }
 
 export function gitIsAncestor(ancestor: string, head: string): boolean {
@@ -176,7 +221,14 @@ export function changedFilesMain(
     if ("error" in green) throw green.error;
     return green.value;
   };
-  const range = { ...deps, lastGreenPush };
+  // Both outputs classify the same range, so each fallback reason is logged once, not once per output.
+  const logged = new Set<string>();
+  const log = (message: string): void => {
+    if (logged.has(message)) return;
+    logged.add(message);
+    deps.log(message);
+  };
+  const range = { ...deps, lastGreenPush, log };
   const lines = [
     `docs_only=${String(docsOnlyFor(env, range))}`,
     `web=${String(webFor(env, range))}`,
