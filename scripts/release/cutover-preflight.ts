@@ -305,12 +305,16 @@ export async function runPreflight(gh: Gh, options: PreflightOptions): Promise<F
   const rulesetsFor = async (ref: string): Promise<Ruleset[]> =>
     (await rulesets()).filter((ruleset) => ruleset.include.includes(ref));
 
-  /** main...integration, all pages (100 commits per page, at most 10 pages). */
+  /**
+   * main...integration, every page (100 commits per page) until `ahead_by` commits are listed. planning#282: no page
+   * cap (the old 10-page cap could not list the 1,332-commit range). A page with no commits ends the loop, and
+   * `commits-verified` then fails on the partial list.
+   */
   const compare = once(async (): Promise<Compare> => {
     const commits: Record<string, unknown>[] = [];
     let status = "";
     let aheadBy = 0;
-    for (let page = 1; page <= 10; page += 1) {
+    for (let page = 1; ; page += 1) {
       const body = asRecord(
         await json(gh, [
           "api",
@@ -322,8 +326,9 @@ export async function runPreflight(gh: Gh, options: PreflightOptions): Promise<F
         status = text(body["status"]);
         aheadBy = typeof body["ahead_by"] === "number" ? body["ahead_by"] : 0;
       }
-      commits.push(...asArray(body["commits"] ?? [], "commits").map((c) => asRecord(c, "commit")));
-      if (commits.length >= aheadBy) break;
+      const listed = asArray(body["commits"] ?? [], "commits").map((c) => asRecord(c, "commit"));
+      commits.push(...listed);
+      if (commits.length >= aheadBy || listed.length === 0) break;
     }
     return { status, aheadBy, commits };
   });
