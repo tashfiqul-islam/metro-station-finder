@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-15
-- Ticket and specification: metro-station-finder/planning#244, no separate specification. Amends [ADR-0036](0036-slow-4g-lcp-home-screen-preload.md) (its "Static HTML for the LCP text: not done"), the METRO-44 control in `e2e/web-vitals-lab.e2e.ts` ([evidence](../evidence/metro-44c.md)), [ADR-0024](0024-offline-app-shell.md) (offline pages) and [ADR-0021](0021-design-foundation-styling.md) (theme button icon). No limit value changes.
+- Ticket and specification: metro-station-finder/planning#244, no separate specification. Amends [ADR-0036](0036-slow-4g-lcp-home-screen-preload.md) (its "Static HTML for the LCP text: not done"), the METRO-44 control in `e2e/web-vitals-lab.e2e.ts` ([evidence](../evidence/metro-44c.md)), [ADR-0024](0024-offline-app-shell.md) (offline pages) and [ADR-0021](0021-design-foundation-styling.md) (theme button icon), and lowers ADR-0036's throttled tripwire to the 2,500 ms target. No bundle limit changes.
 
 ## Context
 
@@ -31,11 +31,13 @@ Context7-verified (react.dev, 2026-12-15): `prerender` and `renderToString` prod
    - An `app` code-splitting group of every module with Rolldown's `$initial` tag keeps the whole static graph in the one entry chunk. The JSX runtime and `privacy.ts` chunks are gone, and so is their split cost.
    - Real-user vitals and the offline worker's start (`vitals.ts`, `sw/start.ts`) move into a start-up chunk, `src/startup.ts`. The entry loads it after load and idle (`src/deferred-start.ts`, `afterIdle` from `src/idle.ts`), when both started anyway. It is a deferred shell root in `bundle-budget.ts`.
 7. **The offline worker caches each route page** under the path that serves it (`/fare`). An offline navigation gets its route's own page, else `/` (`pageKey`, ADR-0024 amendment).
-8. **The tripwire is unchanged** (3,590 ms). It is lowered toward 2,500 ms only from hosted medians after merge, by ADR-0036's method.
+8. **The throttled check is the target itself.** `THROTTLED_TRIPWIRE_MS` (`scripts/smoke/vitals-lab.ts`) falls from 3,590 ms to 2,500 ms, the Core Web Vitals "good" LCP. The hosted median of this change, 1,956 ms (below), leaves about 28 percent headroom, and the base (3,184 to 3,256 ms hosted) fails it. It is raised only through an ADR (ADR-0035).
 
 ### Results
 
-Local, this machine, the lab run of `bun run smoke` (`e2e/web-vitals-lab.e2e.ts`), 7 cold loads each. The METRO-44 control now measures 3,104 and 3,128 ms, a failure as designed. Hosted medians come from the pull request and the integration run after merge.
+Hosted (GitHub-hosted runner, `Quality gates` run 49608520577, job `Build and smoke (1/3)`, head e16653842d7f9634907102498a574a69d2012f2e, PR #297): Slow 4G median **1,956 ms** (1,928 to 1,976; runs 1,960, 1,968, 1,928, 1,976, 1,948, 1,956, 1,956), max CLS 0.0000; unthrottled lab LCP 136 ms; the METRO-44 control 3,092 ms, a failure as designed. The hosted medians before were 3,184 to 3,256 ms (ADR-0036 amendment).
+
+Local, this machine, the lab run of `bun run smoke` (`e2e/web-vitals-lab.e2e.ts`), 7 cold loads each. The METRO-44 control measures 3,104 and 3,128 ms, a failure as designed.
 
 | Measure                                         | Before (6bffb3e)                               | After                                                               |
 | ----------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------- |
@@ -82,5 +84,5 @@ Computed style, Repo-verified: `/` from the base build and from this build, ever
 - `apps/web/src/prerender.test.tsx`: `main.tsx` hydrates the prerendered markup with a saved Dark theme. There is no recoverable error (console guard), the painted nodes stay, the label follows the saved theme and the lazy parts mount.
 - `scripts/gates/bundle-budget.test.ts`: stylesheet links count in the home screen preload, and another screen's fails closed. `scripts/build/route-table-preload.test.ts`: the preloads.
 - `apps/web/src/sw/worker.test.ts` and `scripts/build/sw-plugin.test.ts`: route pages precached by path and served offline by `pageKey`.
-- `e2e/web-vitals-lab.e2e.ts`: the throttled tripwire and the changed METRO-44 control. `e2e/stylesheets.ts` through the journeys that read it. `e2e/offline-shell.e2e.ts`: offline pages.
+- `e2e/web-vitals-lab.e2e.ts` and `scripts/smoke/vitals-lab.test.ts`: the throttled check at 2,500 ms (pinned to `LCP_LIMIT_MS`; 1,956 ms passes, the base's 3,256 ms fails) and the changed METRO-44 control. `e2e/stylesheets.ts` through the journeys that read it. `e2e/offline-shell.e2e.ts`: offline pages.
 - `apps/web/src/startup.test.ts`, `apps/web/src/deferred-start.test.ts`, `scripts/build/brand-assets.test.ts`: the start-up chunk and its wiring.

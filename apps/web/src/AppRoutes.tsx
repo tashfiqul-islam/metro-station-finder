@@ -30,7 +30,10 @@ interface TableModule {
 let appTable: Promise<TableModule | null> | null = null;
 /** The route table once it and the first screen are in (`startRouteTable`): the first render draws with both (planning#244). */
 let startedTable: TableModule | null = null;
-/** The first screen's import, started by `startRouteTable`; the app's own `AppRoutes` draws from it. */
+/**
+ * The first screen's import, started by `startRouteTable`; the app's own `AppRoutes` draws from it. Module state, shared by
+ * every mount on the page (one in the app; per test file under Vitest, see the ADR-0020 amendment of planning#244).
+ */
 const firstScreens = settledCache<RouteProps>();
 
 /**

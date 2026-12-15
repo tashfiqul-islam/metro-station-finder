@@ -31,6 +31,7 @@ describe("planning#244 prerenderPages", () => {
     ["a Suspense boundary", `${MARKUP}<!--$--><p>x</p><!--/$-->`, "Suspense boundary"],
     ["a client-rendered boundary", `${MARKUP}<!--$!--><!--/$-->`, "Suspense boundary"],
     ["a script", `${MARKUP}<script>x()</script>`, "script"],
+    ["a style element", `${MARKUP}<style>p{color:red}</style>`, "style element"],
     ["a style attribute", '<div style="color:red">x</div>', "style attribute"],
     ["nothing", "", "drew nothing"],
   ])("refuses markup with %s", (_name, html, message) => {

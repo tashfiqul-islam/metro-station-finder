@@ -87,12 +87,12 @@ export const SLOW_4G = {
 export const THROTTLED_RUNS = 7;
 
 /**
- * A regression tripwire, not the target: the 2,500 ms target is not met on this preset yet (planning#244 stays open).
- * The highest of three hosted CI medians after the planning#244 chunk groups (3,184, 3,256 and 3,216 ms; ADR-0036
- * amendment), 3,256 ms, plus 10 percent, rounded up to the next 10 ms. It was 5,180 ms (4,704 ms plus 10 percent) before the home screen's
- * chunks were merged. Lower it as LCP improves; raise it only through an ADR (ADR-0035).
+ * The check on the target itself (ADR-0037): the median of the throttled loads must stay within the Core Web Vitals
+ * "good" LCP, 2,500 ms. It was a regression tripwire above the target (3,590 ms, ADR-0036) until the prerendered `/`
+ * brought the hosted median to 1,956 ms (1,928 to 1,976; Quality gates run 49608520577 at e1665384, planning#244).
+ * Raise it only through an ADR (ADR-0035).
  */
-export const THROTTLED_TRIPWIRE_MS = 3590;
+export const THROTTLED_TRIPWIRE_MS = LCP_LIMIT_MS;
 
 /** Kilobits per second as the bytes per second `Network.emulateNetworkConditions` takes. */
 export const bytesPerSecond = (kbps: number): number => (kbps * 1024) / 8;

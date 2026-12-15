@@ -42,8 +42,8 @@ const ROUTE_PATH = /^\/[a-z][a-z0-9-]*$/u;
 
 /**
  * The pages to write, from the built `index.html` and the prerender. Throws when the markup holds anything the page
- * must not: a Suspense boundary (React would replace it and report a recoverable error), a script (CSP) or a `style`
- * attribute (CSP), or when the page has no empty root, no home screen stylesheet, or a route path that is not one
+ * must not: a Suspense boundary (React would replace it and report a recoverable error), a script (CSP), a `<style>`
+ * element or a `style` attribute (CSP, ADR-0021), or when the page has no empty root, no home screen stylesheet, or a route path that is not one
  * lowercase segment.
  */
 export function prerenderPages(shell: string, { html, paths }: Prerendered): Pages {
@@ -51,6 +51,7 @@ export function prerenderPages(shell: string, { html, paths }: Prerendered): Pag
   if (html === "") throw new Error("The prerender drew nothing");
   if (html.includes("<!--$")) throw new Error("The prerender holds a Suspense boundary");
   if (/<script\b/iu.test(html)) throw new Error("The prerender holds a script");
+  if (/<style\b/iu.test(html)) throw new Error("The prerender holds a style element");
   if (/\sstyle=/iu.test(html)) throw new Error("The prerender holds a style attribute");
   const linked = shell.replaceAll(STYLE_PRELOAD, '<link rel="stylesheet" crossorigin href="$1">');
   if (linked === shell) throw new Error("index.html preloads no home screen stylesheet");

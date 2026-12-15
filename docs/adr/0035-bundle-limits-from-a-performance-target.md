@@ -39,7 +39,7 @@ We will not raise a first-visit limit while the measured LCP misses its target, 
 
 > Still open (planning#244). [ADR-0036](0036-slow-4g-lcp-home-screen-preload.md) cut the median to 4,704 ms on Lighthouse's DevTools Slow 4G preset (5,756 ms before, same test) and added a regression tripwire at 5,180 ms. The home screen's preloads have a new first-visit bucket, "Home screen preload" (91,800 / 30,800), whose performance reason is that measured gain.
 >
-> 2026-12-15: [ADR-0037](0037-prerender-home-screen-and-hydrate.md) prerenders `/` and measured a local median of 2,012 ms on the same preset (3,240 ms before, same machine). Until hosted runs confirm it, the target counts as not met here and no first-visit limit is raised; ADR-0037 cut bytes instead.
+> 2026-12-15: [ADR-0037](0037-prerender-home-screen-and-hydrate.md) prerenders `/`. On the same preset the hosted median is 1,956 ms (1,928 to 1,976; `Quality gates` run 49608520577 at e16653842d7f9634907102498a574a69d2012f2e), and 2,012 ms locally (3,240 ms before, same machine). The target is met on this lab preset, and the throttled check now fails above 2,500 ms. No first-visit limit was raised: ADR-0037 cut bytes instead. A raise still needs its own ADR under the rule above.
 
 - Measured at today's size: LCP **5,788 ms**, against the 2,500 ms target.
   - Method: the built client served gzip-encoded by a throwaway local server, with Maps and `/api` blocked, Chromium at 412 px mobile.
