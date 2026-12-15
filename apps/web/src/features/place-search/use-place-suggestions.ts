@@ -84,7 +84,10 @@ export function usePlaceSuggestions({
     let current = true;
     const ask = async (): Promise<void> => {
       try {
-        const places = await service.suggest(query);
+        const places = await service.suggest(
+          query,
+          stations.map((station) => station.coordinate),
+        );
         if (current) setAnswer({ query, places });
       } catch {
         // The cause is dropped on purpose: its message can carry the typed text or a key.
@@ -95,7 +98,7 @@ export function usePlaceSuggestions({
     return () => {
       current = false;
     };
-  }, [query, service, paused]);
+  }, [query, service, paused, stations]);
 
   const abandon = useCallback((): void => service?.abandon(), [service]);
 

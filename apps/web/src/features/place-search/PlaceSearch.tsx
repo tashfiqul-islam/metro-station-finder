@@ -21,6 +21,7 @@ import { usePlaceSuggestions } from "./use-place-suggestions";
 import { usePlacesAvailable } from "./use-places-available";
 import { usePressHold } from "./use-press-hold";
 
+import "../../styles/tokens-parts.css";
 import "../../styles/components/fields.css";
 import "../../styles/components/search.css";
 import "../../styles/components/button.css";
@@ -79,9 +80,10 @@ function MatchedName({
  * and wrap; Enter chooses; Escape closes the list, then clears the text; Home, End and the arrows keep their caret
  * meaning. "/" focuses the field from anywhere outside a text field.
  *
- * Places follow the volume rules of ADR-0009 amendment 5 (`placeQuery`, 180 ms) and end every list with the
- * "Google Maps" attribution row, which is not an option and not focusable. When places cannot be asked for, the
- * unavailable notice takes the Places group's place and station names keep working. The first station is active
+ * Places follow the volume rules of ADR-0009 amendment 5 (`placeQuery`, 180 ms) and are followed by the
+ * "Google Maps" attribution row, right after the list and outside it, so each group holds only its label and its
+ * options (planning#243). When places cannot be asked for, the Places group is left out, the unavailable notice
+ * shows in the status region under the list, and station names keep working. The first station is active
  * while typing, so Enter picks it; a place is never active until the rider moves to it (a place choice costs a
  * request).
  */
@@ -161,9 +163,8 @@ export function PlaceSearch({
   const activeRow = activeIn(rows);
   const activeId = activeRow === undefined ? undefined : optionId(activeRow);
   const { noMatch } = shown;
-  const noticeInList = expanded && shown.view === "unavailable";
-  // A failed request with no station to list: the list stays closed, so the notice shows under the field instead.
-  const noticeUnder = shown.view === "unavailable" && rows.length === 0;
+  // Places asked for and unavailable (a failed request, no service), or none can be: the status region shows it.
+  const notice = !shown.available || shown.view === "unavailable";
   const stationRows = rows.filter((row) => row.kind === "station");
   const placeRows = rows.filter((row) => row.kind === "place");
   const status = !searching
@@ -478,7 +479,7 @@ export function PlaceSearch({
             {stationRows.map((row) => renderRow(row))}
           </div>
         ) : null}
-        {expanded && (placeRows.length > 0 || noticeInList) ? (
+        {expanded && placeRows.length > 0 ? (
           <div
             className="listbox__set"
             // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a fieldset breaks option ownership: Chromium exposes its options as generic (planning#242)
@@ -488,26 +489,16 @@ export function PlaceSearch({
             <p className="listbox__group" id={placesLabelId}>
               {searchCopy.placesGroup}
             </p>
-            {noticeInList ? (
-              <div className="notice" data-tone="warn" data-size="sm">
-                <span className="notice__chip" aria-hidden="true">
-                  <Icon icon={search} size={16} />
-                </span>
-                <div className="notice__body">
-                  <p className="notice__text">{nearestCopy.searchUnavailable}</p>
-                </div>
-              </div>
-            ) : (
-              <>
-                {placeRows.map((row) => renderRow(row))}
-                <p className="search__attr" translate="no">
-                  {searchCopy.attribution}
-                </p>
-              </>
-            )}
+            {placeRows.map((row) => renderRow(row))}
           </div>
         ) : null}
       </div>
+      {/* Google's attribution (ADR-0009 amendment 6) follows the list, outside it: a listbox group holds only options. */}
+      {expanded && placeRows.length > 0 ? (
+        <p className="search__attr" translate="no">
+          {searchCopy.attribution}
+        </p>
+      ) : null}
       <div className={noMatch ? "empty" : "search__feedback"}>
         <output className={noMatch ? "empty__title" : "visually-hidden"}>{status}</output>
         {noMatch ? (
@@ -521,13 +512,9 @@ export function PlaceSearch({
           </>
         ) : null}
       </div>
-      {/* A status region that is always mounted. A notice that appears later (a failed load, the connection back) fills a region that was already there, which is the reliable way to be announced; one that is there from the first render is simply part of the page. The list shows the same words in the Places group's place while it is open, and then this copy is for screen readers only. */}
-      <output
-        className={
-          noticeInList || (shown.available && !noticeUnder) ? "visually-hidden" : undefined
-        }
-      >
-        {shown.available && !noticeUnder ? null : (
+      {/* A status region that is always mounted. A notice that appears later (a failed load, a failed request, the connection back) fills a region that was already there, which is the reliable way to be announced; one that is there from the first render is simply part of the page. */}
+      <output className={notice ? undefined : "visually-hidden"}>
+        {notice ? (
           <div className="notice" data-tone="warn" data-size="sm">
             <span className="notice__chip" aria-hidden="true">
               <Icon icon={search} size={16} />
@@ -538,7 +525,7 @@ export function PlaceSearch({
               </p>
             </div>
           </div>
-        )}
+        ) : null}
       </output>
     </div>
   );

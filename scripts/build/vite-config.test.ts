@@ -41,6 +41,12 @@ test("planning#185 the client build injects no modulepreload polyfill (ADR-0031 
   expect(preload).toMatchObject({ polyfill: false });
 });
 
+test("planning#265 a dynamic import's preload list leaves out its importer's static imports: both halves are wired", () => {
+  const preload = config.environments["client"]?.build.modulePreload;
+  expect(preload === false ? undefined : preload?.resolveDependencies).toBeInstanceOf(Function);
+  expect(plugin("metro-preload-deps").apply).toBe("build");
+});
+
 test("METRO-182 only the client emits the manifest bundle:check reads; the Worker build has none", () => {
   expect(config.environments["client"]?.build.manifest).toBe(true);
   const workers = Object.entries(config.environments).filter(([name]) => name !== "client");

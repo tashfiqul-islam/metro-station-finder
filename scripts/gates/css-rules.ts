@@ -14,6 +14,8 @@
  * - No stylesheet `@import`s `fonts-mono.css`; TypeScript imports it (planning#236).
  */
 
+import { posix } from "node:path";
+
 export interface Finding {
   readonly file: string;
   readonly line: number;
@@ -187,12 +189,52 @@ const importsFile = (css: string, name: string): boolean =>
     (match[1] ?? "").endsWith(`/${name}.css`),
   );
 
+interface StylesheetReference {
+  /** The repository path for a relative specifier, without any query; null for a non-relative one. */
+  readonly path: string | null;
+  /** The file name the specifier ends in, without any query (`x.css`). */
+  readonly name: string;
+  /** A static, relative, query-free import: the only kind the gate can follow to one file. */
+  readonly seen: boolean;
+}
+
+/**
+ * Every stylesheet a module names: a TypeScript `import "…css"`, `import x from "…css"` or `import("…css")`, with any
+ * specifier and query, or a stylesheet's `@import` (planning#272). A match inside a comment counts too: it fails closed.
+ */
+function stylesheetReferences(file: string, text: string): StylesheetReference[] {
+  const css = file.endsWith(".css");
+  const pattern = css
+    ? /@import\s+(?:url\(\s*)?["']?()([^"')\s;]+\.css(?:\?[^"')\s;]*)?)/gu
+    : /\bimport\s*(\(\s*|[^"';()]*?\sfrom\s+|)["']([^"']+\.css(?:\?[^"']*)?)["']/gu;
+  return [...text.matchAll(pattern)].map((match) => {
+    const specifier = match[2] ?? "";
+    const bare = specifier.replace(/\?.*$/u, "");
+    const relative = /^\.{1,2}\//u.test(bare);
+    return {
+      path: relative ? posix.normalize(posix.join(posix.dirname(file), bare)) : null,
+      name: posix.basename(bare),
+      seen: !css && relative && bare === specifier && !(match[1] ?? "").startsWith("("),
+    };
+  });
+}
+
+/** Whether a reference may name `file`: its exact path, or, for a non-relative specifier, the same file name. */
+const mayName = (reference: StylesheetReference, file: string): boolean =>
+  reference.path === null ? reference.name === posix.basename(file) : reference.path === file;
+
 /**
  * Every `var(--x)` in a stylesheet (and in non-test TypeScript) has a declaration somewhere under `apps/web/src`
  * or is a run-time property. A component stylesheet that uses a token declared in `tokens-parts.css` or
- * `tokens-map.css` imports that file itself, so it never depends on which other stylesheet loaded first; the
- * entry stylesheets use neither file, since they load on every visit. Found in review: dropping five tokens as
- * "unused" broke the ticket mask, because the use sat in another file.
+ * `tokens-map.css` is covered by that file wherever it loads, so it never depends on which other stylesheet loaded
+ * first; the entry stylesheets use neither file, since they load on every visit. Found in review: dropping five
+ * tokens as "unused" broke the ticket mask, because the use sat in another file.
+ *
+ * A stylesheet covers itself with its own `@import`. For `tokens-parts.css` there is a second way (planning#265,
+ * ADR-0021 amendment): every non-test TypeScript module that imports the stylesheet also imports `tokens-parts.css`,
+ * so the token file is one module the bundler places once instead of a copy inside each chunk's stylesheet. A
+ * stylesheet no TypeScript module imports is not covered that way, and neither is one that a stylesheet `@import`s or
+ * that a dynamic, query or non-relative import may name (planning#272): the gate cannot see what that importer loads.
  */
 export function checkTokenUse(files: Readonly<Record<string, string>>): Finding[] {
   const sources = Object.entries(files).filter(
@@ -209,6 +251,23 @@ export function checkTokenUse(files: Readonly<Record<string, string>>): Finding[
       if (MAP_FILE.test(file)) map.add(name);
     }
   }
+  const references = sources.map(([file, text]) => stylesheetReferences(file, text));
+  /**
+   * Every module that names `css` imports it statically by a relative, query-free path from TypeScript and also
+   * imports `tokens-parts.css` that way, and there is at least one. A stylesheet `@import`, a dynamic, query or
+   * non-relative import that may name it is an importer the gate cannot follow, so it fails closed (planning#272).
+   */
+  const partsFromTypeScript = (css: string): boolean => {
+    const importers = references.filter((list) => list.some((ref) => mayName(ref, css)));
+    return (
+      importers.length > 0 &&
+      importers.every(
+        (list) =>
+          list.every((ref) => ref.seen || !mayName(ref, css)) &&
+          list.some((ref) => ref.seen && ref.path !== null && PARTS_FILE.test(`/${ref.path}`)),
+      )
+    );
+  };
   const found: Finding[] = [];
   for (const [file, text] of sources) {
     const own = new Set(file.endsWith(".css") ? declaredIn(text) : []);
@@ -222,7 +281,8 @@ export function checkTokenUse(files: Readonly<Record<string, string>>): Finding[
       ] as const) {
         if (!set.has(name)) continue;
         if (ENTRY_STYLESHEETS.test(file)) found.push({ ...where, rule: "entry-uses-lazy-token" });
-        else if (!importsFile(text, id)) found.push({ ...where, rule: "token-import" });
+        else if (!importsFile(text, id) && !(id === "tokens-parts" && partsFromTypeScript(file)))
+          found.push({ ...where, rule: "token-import" });
       }
     }
   }

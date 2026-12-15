@@ -91,3 +91,16 @@ We will not raise a first-visit limit while the measured LCP misses its target, 
 
 - `scripts/gates/bundle-budget.test.ts`: every limit is pinned to the table above, and a bucket over its limit prints the cut-bytes-first line once after the failures, while a fail-closed manifest error does not.
 - `bun run build`, then `bun run bundle:check`, on the real build; `e2e/web-vitals-lab.e2e.ts` keeps the 2,500 ms LCP in the lab.
+
+## Amendment 2026-12-15 (planning#265): floors of the buckets left above 85 percent
+
+planning#265 asked for every bucket at or below 85 percent of its limit. After PR #273 and PR #284, four buckets stay above it. The CTO accepted these floors, measured at the PR #284 head with `bun run build && bun run bundle:check`:
+
+| Bucket                | Used of limit (raw / gzip)           | Headroom (raw / gzip) | Why it cannot reach 85 percent now                                                                                                                                                                          |
+| --------------------- | ------------------------------------ | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| First-visit JS        | 249,446 / 79,934 of 250,000 / 80,000 | 554 / 66              | React and react-dom alone, about 218,000 raw, are more than the 85 percent target of 212,500 raw.                                                                                                           |
+| First-visit CSS (raw) | 19,316 of 20,000                     | 684                   | About 5,300 bytes are the three theme blocks (light, dark, OS dark). `light-dark()` would merge them, but Safari 16.4 is in the browser matrix (ADR-0031) and lacks it. The OS-dark block stays (ADR-0021). |
+| First-visit preload   | 5,782 / 2,701 of 6,200 / 3,000       | 418 / 299             | What remains is the route-table code that every first screen needs: the table, the known station ids, `Kept`, `Arrival`, the stylesheet waits and each screen's preload list.                               |
+| Map layer (gzip)      | 10,859 of 12,600                     | 1,741                 | The JetBrains Mono `@font-face` in the `home-rest` stylesheet; splitting it out adds a home-screen request.                                                                                                 |
+
+These buckets stay below their limits with the headroom shown. The limits are unchanged and are not raised without an ADR, by the rule above. Growth in these buckets must cut bytes first.

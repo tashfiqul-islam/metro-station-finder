@@ -19,7 +19,7 @@ export async function loadMaps(apiKey: string): Promise<{
   return {
     places: createPlaceSearch(places),
     routes: createRouteService(routes.Route),
-    makeMap: (element, theme, onReady, read, onFail) =>
-      createBaseMap<google.maps.Map>(maps, element, theme, onReady, read, onFail),
+    makeMap: (element, theme, onReady, read, onFail, line) =>
+      createBaseMap<google.maps.Map>(maps, element, theme, onReady, read, onFail, line),
   };
 }

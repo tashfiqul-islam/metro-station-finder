@@ -1,7 +1,6 @@
-import { baselineDataset } from "@metro/core";
-import type { Coordinate, Station } from "@metro/core";
+import type { Coordinate } from "@metro/core";
 
-import type { PlaceSearchService, PlaceSuggestion } from "./context";
+import type { LinePoints, PlaceSearchService, PlaceSuggestion } from "./context";
 import { createSession } from "./session";
 
 /** The only field requested for a chosen place: Essentials tier, no displayName, no address (ADR-0009). */
@@ -28,9 +27,9 @@ export interface Bounds {
 const MARGIN_DEGREES = 0.05;
 
 /** The box around the stations, grown by a margin: a restriction, not a bias (the handoff). */
-export function lineBounds(stations: readonly Station[], margin = MARGIN_DEGREES): Bounds {
-  const lats = stations.map((station) => station.coordinate.lat);
-  const lngs = stations.map((station) => station.coordinate.lng);
+export function lineBounds(line: LinePoints, margin = MARGIN_DEGREES): Bounds {
+  const lats = line.map((point) => point.lat);
+  const lngs = line.map((point) => point.lng);
   return {
     north: Math.max(...lats) + margin,
     south: Math.min(...lats) - margin,
@@ -99,10 +98,7 @@ function firstRange(text: FormattableLike): readonly [number, number] | null {
  * Google leaves this file except plain text and a coordinate; a failure carries no message on purpose, because
  * it can hold the typed text or a URL.
  */
-export function createPlaceSearch(
-  api: PlacesApi,
-  bounds: Bounds = lineBounds(baselineDataset.stations),
-): PlaceSearchService {
+export function createPlaceSearch(api: PlacesApi): PlaceSearchService {
   const session = createSession(() => new api.AutocompleteSessionToken());
   /**
    * The predictions the list may still show, by place id, with the token each was fetched under. Answers only add to
@@ -125,12 +121,12 @@ export function createPlaceSearch(
     }
   }
   return {
-    suggest: async (text) => {
+    suggest: async (text, line) => {
       const token = session.token();
       const { suggestions } = await api.AutocompleteSuggestion.fetchAutocompleteSuggestions({
         input: text,
         includedRegionCodes: REGION_CODES,
-        locationRestriction: bounds,
+        locationRestriction: lineBounds(line),
         sessionToken: token,
       });
       const found = new Set<string>();

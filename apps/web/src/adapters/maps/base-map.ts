@@ -1,8 +1,7 @@
-import { baselineDataset } from "@metro/core";
 import type { Coordinate } from "@metro/core";
 
 import { reducedMotion } from "../../motion";
-import type { BaseMap, MapTheme, PanePoint } from "./context";
+import type { BaseMap, LinePoints, MapTheme, PanePoint } from "./context";
 import { mapToken, resolveMapStyle } from "./map-style";
 import type { MapStyleRule, ReadToken } from "./map-style";
 
@@ -84,6 +83,7 @@ export type MakeBaseMap = (
   onReady: () => void,
   read: ReadToken,
   onFail: () => void,
+  line: LinePoints,
 ) => BaseMap | null;
 
 /**
@@ -99,9 +99,13 @@ export const TILES_WATCHDOG_MS = 20_000;
 const MIN_ZOOM = 10;
 const MAX_ZOOM = 18;
 
-/** The line's extent, from the core dataset (no copied coordinates). */
-function lineBounds(): { north: number; south: number; east: number; west: number } {
-  const points = baselineDataset.stations.map((station) => station.coordinate);
+/** The line's extent, from the station coordinates the caller passes (planning#265: no station data in this chunk). */
+function lineBounds(points: LinePoints): {
+  north: number;
+  south: number;
+  east: number;
+  west: number;
+} {
   return {
     north: Math.max(...points.map((p) => p.lat)),
     south: Math.min(...points.map((p) => p.lat)),
@@ -161,6 +165,7 @@ export function createBaseMap<M extends MapLike>(
   onReady: () => void,
   read: ReadToken,
   onFail: () => void,
+  line: LinePoints,
   reduced: () => boolean = reducedMotion,
 ): BaseMap | null {
   const known = made.get(element);
@@ -237,11 +242,12 @@ export function createBaseMap<M extends MapLike>(
     // reduced motion, so Show whole line never does nothing.
     const projection = pane && reduced() ? marks.getProjection() : null;
     const zoom = map.getZoom();
-    const { north, south, east, west } = lineBounds();
+    const bounds = lineBounds(line);
+    const { north, south, east, west } = bounds;
     const a = projection?.fromLatLngToDivPixel({ lat: north, lng: west });
     const b = projection?.fromLatLngToDivPixel({ lat: south, lng: east });
     if (!projection || zoom === undefined || !a || !b) {
-      map.fitBounds(lineBounds(), padding);
+      map.fitBounds(bounds, padding);
       return;
     }
     const box = element.getBoundingClientRect();
@@ -261,7 +267,7 @@ export function createBaseMap<M extends MapLike>(
     a.y = (a.y + b.y) / 2 - ((padding.top - padding.bottom) / 2) * scale;
     const center = projection.fromDivPixelToLatLng(a);
     if (center) map.moveCamera({ center, zoom: fits });
-    else map.fitBounds(lineBounds(), padding);
+    else map.fitBounds(bounds, padding);
   };
   const setTheme = (next: MapTheme): void => {
     if (next === shown) return;
