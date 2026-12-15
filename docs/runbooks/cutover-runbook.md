@@ -1,11 +1,11 @@
 # Default-branch cutover runbook (master to main, v1.0.0)
 
-Status: the switch was done on 2026-12-15 on the early-switch path below ([ADR-0008 amendment of 2026-12-15](../adr/0008-default-branch-switch.md#decision), planning#282); steps 3.5, 3.6, 4 and 5 have not been run and wait for the v1.0.0 release. Every command below is text for the repository owner to run after saying go; an agent runs only the read-only preflight. Stop at the first unexpected output. Never force-push, never move a tag, never skip a step to save time. The runbook is split by task. Each part is 12 KB or less. Step numbers are unchanged, so "step 6.4" means the same step as before.
+Status: the switch was done on 2026-12-15 on the early-switch path below ([ADR-0008 amendment of 2026-12-15](../adr/0008-default-branch-switch.md#decision), planning#282); steps 3.5, 3.6, 4 and 5 have not been run and wait for the v1.0.0 release. Every command below is text for the repository owner to run after saying go; an agent runs only the read-only preflight. Stop at the first unexpected output. Never force-push, never move a tag, never skip a step to save time. The runbook is split by task. Each part is 12 KB or less. Step numbers are unchanged, so "step 6.4" means the same step as before. Step 6 and rollback stages A to C were done or obsolete after the switch; planning#285 removed them, and they remain in git history.
 
-| Part                                                             | Steps                                                                                                  | Use it to                                    |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------- |
-| [Prepare, freeze, switch](cutover-runbook-switch.md)             | 0 Prepare, 1 Freeze, 2 Bring the rebuild into main, 3 Switch the default                               | prepare, then make `main` the default branch |
-| [Production, release, delete master](cutover-runbook-release.md) | 4 Production and release, 5 Soak, 6 Delete master and retire the integration branch, Rollback by stage | ship `v1.0.0`, clean up, or undo a stage     |
+| Part                                                    | Steps                                                                    | Use it to                                    |
+| ------------------------------------------------------- | ------------------------------------------------------------------------ | -------------------------------------------- |
+| [Prepare, freeze, switch](cutover-runbook-switch.md)    | 0 Prepare, 1 Freeze, 2 Bring the rebuild into main, 3 Switch the default | prepare, then make `main` the default branch |
+| [Production, release, soak](cutover-runbook-release.md) | 4 Production and release, 5 Soak, Rollback                               | ship `v1.0.0` or roll it back                |
 
 ## Early switch (owner decision of 2026-12-15)
 
