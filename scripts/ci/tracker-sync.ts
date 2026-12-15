@@ -30,11 +30,14 @@ const API = "https://api.github.com";
 /** The only accepted body line: `- Ticket ID: metro-station-finder/planning#N`, optional list marker. */
 const TICKET_LINE =
   /^[ \t]{0,3}(?:[-*][ \t]+)?Ticket ID:[ \t]*metro-station-finder\/planning#([1-9]\d{0,5})[ \t]*$/gmu;
-/** Any line starting like `- Closes ticket:`; the rest of the line must then be exactly `yes` or `no`. */
-const CLOSES_LINE = /^[ \t]{0,3}(?:[-*][ \t]+)?Closes ticket:(.*)$/gmu;
-const CLOSES_VALUE = /^[ \t]*(yes|no)[ \t]*$/u;
+/**
+ * Any line with "closes ticket" (any case, optional space) in its first characters; each must then be exactly
+ * `- Closes ticket: yes` or `no`, so a near-miss spelling fails instead of being skipped and closing the ticket.
+ */
+const CLOSES_NEAR = /^.{0,8}closes[ \t]?ticket.*$/gimu;
+const CLOSES_LINE = /^[ \t]{0,3}(?:[-*][ \t]+)?Closes ticket:[ \t]*(yes|no)[ \t]*$/u;
 const BRANCH = /^ticket\/metro-([1-9]\d{0,5})-[a-z0-9][a-z0-9-]{0,80}$/u;
-/** GitHub caps a body at 65,536 characters; anything longer is not scanned. */
+/** GitHub caps a body at 65,536 characters; anything longer names no ticket and fails the Closes ticket read. */
 const MAX_BODY = 65_536;
 const FINAL = new Set(["Done", "Cancelled"]);
 
@@ -98,17 +101,19 @@ export function findTicket(body: string, branch: string): TicketRef {
 
 /**
  * Whether merging closes the ticket (planning#252): false only for a `Closes ticket: no` line, true without one.
- * A line with any other value, or lines that disagree, fail: a typo must not close a ticket that should stay open.
+ * A line with any other value or spelling, lines that disagree, or a body too long to scan fail: a typo must not
+ * close a ticket that should stay open.
  */
 export function closesTicket(body: string): boolean {
+  if (body.length > MAX_BODY)
+    throw new SyncError("The pull request body is too long to read; nothing changed.");
   const values = new Set<string>();
-  if (body.length <= MAX_BODY)
-    for (const match of body.matchAll(CLOSES_LINE)) {
-      const value = CLOSES_VALUE.exec(match[1] ?? "")?.[1];
-      if (value === undefined)
-        throw new SyncError("The Closes ticket line must say exactly yes or no; nothing changed.");
-      values.add(value);
-    }
+  for (const match of body.matchAll(CLOSES_NEAR)) {
+    const value = CLOSES_LINE.exec(match[0])?.[1];
+    if (value === undefined)
+      throw new SyncError("The Closes ticket line must say exactly yes or no; nothing changed.");
+    values.add(value);
+  }
   if (values.size > 1) throw new SyncError("The Closes ticket lines disagree; nothing changed.");
   return !values.has("no");
 }
@@ -291,7 +296,9 @@ export async function syncTicket(event: PullEvent, tracker: Tracker): Promise<st
       `${subject}: the Ticket ID line and the branch name name different tickets; nothing changed.`,
     );
   if (ref.kind === "none") return `${subject}: no planning ticket referenced; nothing changed.`;
-  const target = asked === "Done" && !closesTicket(event.body) ? "Step" : asked;
+  // Read on In Review too, so a bad line fails when the pull request opens, not first at merge.
+  const closes = asked === "Done" || asked === "In Review" ? closesTicket(event.body) : true;
+  const target = asked === "Done" && !closes ? "Step" : asked;
   const where = `planning#${ref.number}`;
   const ticket = await tracker.ticket(ref.number);
   if (ticket === null) throw new SyncError(`${where} does not exist or is not readable.`);
