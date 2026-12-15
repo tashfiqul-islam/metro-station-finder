@@ -7,7 +7,9 @@
   diagram and the divider are hand-written SVGs in docs/assets/readme/, drawn with the brand tokens of
   apps/web/src/styles/tokens.css; edit them by hand, there is no generator. Each <picture>
   follows the reader's colour scheme, and its <img> is the light file and carries the alt text. Decorative
-  images have alt="". Badges are live and there are at most three. One alert only.
+  images have alt="". Header badges are live and meaningful, at most four (the owner's ghostframe README is the
+  precedent). The Tech stack badges read their versions live from package.json and mise.toml on main, so they
+  never drift. One alert only.
 -->
 
 <p align="center">
@@ -27,9 +29,10 @@
 [![Quality workflow status on main](https://github.com/tashfiqul-islam/metro-station-finder/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/tashfiqul-islam/metro-station-finder/actions/workflows/quality.yml)
 [![CodeQL workflow status on main](https://github.com/tashfiqul-islam/metro-station-finder/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/tashfiqul-islam/metro-station-finder/actions/workflows/codeql.yml)
 [![OpenSSF Best Practices badge level](https://www.bestpractices.dev/projects/18220/badge)](https://www.bestpractices.dev/projects/18220)
+[![License: MIT](https://img.shields.io/github/license/tashfiqul-islam/metro-station-finder?style=flat&labelColor=2c333b&color=0B7A84)](LICENSE)
 
-**[What it does](#what-it-does)** · [How it works](#how-it-works) · [Run it locally](#run-it-locally) ·
-[Architecture](ARCHITECTURE.md) · [Docs](#docs) · [History](#history)
+**[What it does](#what-it-does)** · [How it works](#how-it-works) · [Tech stack](#tech-stack) ·
+[Run it locally](#run-it-locally) · [Architecture](ARCHITECTURE.md) · [Docs](#docs) · [History](#history)
 
 </div>
 
@@ -76,6 +79,48 @@ draws a schematic map of the line, and stations and fares still work.
 | `packages/contracts` | `@metro/contracts`: Valibot schemas for everything that crosses the network                                        |
 
 [Architecture →](ARCHITECTURE.md) · [Decisions →](docs/adr/) · [Glossary →](docs/product/glossary.md)
+
+## Tech stack
+
+<div align="center">
+
+**App**<br>
+[![React version](https://img.shields.io/github/package-json/dependency-version/tashfiqul-islam/metro-station-finder/react?filename=apps%2Fweb%2Fpackage.json&style=flat-square&label=React&logo=react&logoColor=61DAFB&color=20232A)](https://react.dev)
+[![Vite version](https://img.shields.io/github/package-json/dependency-version/tashfiqul-islam/metro-station-finder/dev/vite?style=flat-square&label=Vite&logo=vite&logoColor=white&color=646CFF)](https://vite.dev)
+[![TypeScript version](https://img.shields.io/github/package-json/dependency-version/tashfiqul-islam/metro-station-finder/dev/typescript?style=flat-square&label=TypeScript&logo=typescript&logoColor=white&color=3178C6)](https://www.typescriptlang.org)
+
+**API and hosting**<br>
+[![Hono version](https://img.shields.io/github/package-json/dependency-version/tashfiqul-islam/metro-station-finder/hono?filename=apps%2Fapi%2Fpackage.json&style=flat-square&label=Hono&logo=hono&logoColor=white&color=E36002)](https://hono.dev)
+[![Cloudflare Workers Wrangler version](https://img.shields.io/github/package-json/dependency-version/tashfiqul-islam/metro-station-finder/dev/wrangler?style=flat-square&label=Wrangler&logo=cloudflareworkers&logoColor=white&color=F38020)](https://developers.cloudflare.com/workers/)
+
+**Domain and contracts**<br>
+[![Valibot version](https://img.shields.io/github/package-json/dependency-version/tashfiqul-islam/metro-station-finder/valibot?filename=packages%2Fcontracts%2Fpackage.json&style=flat-square&label=Valibot&color=1E293B)](https://valibot.dev)
+
+**Maps**<br>
+[![Google Maps Platform: Maps, Places and Routes](https://img.shields.io/badge/Google%20Maps%20Platform-Maps%20%C2%B7%20Places%20%C2%B7%20Routes-4285F4?style=flat-square&logo=googlemaps&logoColor=white)](https://developers.google.com/maps)
+
+**Tooling**<br>
+[![Bun version](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Ftashfiqul-islam%2Fmetro-station-finder%2Fmain%2Fmise.toml&query=%24.tools.bun&style=flat-square&label=Bun&logo=bun&logoColor=white&color=000000)](https://bun.sh)
+[![Node.js version](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Ftashfiqul-islam%2Fmetro-station-finder%2Fmain%2Fmise.toml&query=%24.tools.node&style=flat-square&label=Node.js&logo=nodedotjs&logoColor=white&color=5FA04E)](https://nodejs.org)
+[![mise minimum version](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Ftashfiqul-islam%2Fmetro-station-finder%2Fmain%2Fmise.toml&query=%24.min_version&prefix=%E2%89%A5%20&style=flat-square&label=mise&color=1E293B)](https://mise.jdx.dev)
+[![hk version](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Ftashfiqul-islam%2Fmetro-station-finder%2Fmain%2Fmise.toml&query=%24.tools.hk&style=flat-square&label=hk&color=1E293B)](https://hk.jdx.dev)
+[![oxlint version](https://img.shields.io/github/package-json/dependency-version/tashfiqul-islam/metro-station-finder/dev/oxlint?style=flat-square&label=oxlint&color=4E4E4E)](https://oxc.rs/docs/guide/usage/linter)
+[![oxfmt version](https://img.shields.io/github/package-json/dependency-version/tashfiqul-islam/metro-station-finder/dev/oxfmt?style=flat-square&label=oxfmt&color=4E4E4E)](https://oxc.rs/docs/guide/usage/formatter)
+
+**Testing**<br>
+[![bun test version](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Ftashfiqul-islam%2Fmetro-station-finder%2Fmain%2Fmise.toml&query=%24.tools.bun&style=flat-square&label=bun%20test&logo=bun&logoColor=white&color=000000)](https://bun.sh/docs/cli/test)
+[![Vitest version](https://img.shields.io/github/package-json/dependency-version/tashfiqul-islam/metro-station-finder/dev/vitest?style=flat-square&label=Vitest&logo=vitest&logoColor=white&color=6E9F18)](https://vitest.dev)
+[![Playwright version](https://img.shields.io/github/package-json/dependency-version/tashfiqul-islam/metro-station-finder/dev/%40playwright%2Ftest?style=flat-square&label=Playwright&color=2EAD33)](https://playwright.dev)
+[![axe-core for Playwright version](https://img.shields.io/github/package-json/dependency-version/tashfiqul-islam/metro-station-finder/dev/%40axe-core%2Fplaywright?style=flat-square&label=axe-core&color=663399)](https://www.deque.com/axe/)
+
+**Supply chain and CI**<br>
+[![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-CI-2088FF?style=flat-square&logo=githubactions&logoColor=white)](https://docs.github.com/actions)
+[![CodeQL](https://img.shields.io/badge/CodeQL-code%20scanning-2F363D?style=flat-square&logo=github&logoColor=white)](https://codeql.github.com)
+[![Renovate version](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Ftashfiqul-islam%2Fmetro-station-finder%2Fmain%2Fmise.toml&query=%24.tools%5B%27npm%3Arenovate%27%5D.version&style=flat-square&label=Renovate&logo=renovate&logoColor=white&color=1A1F6C)](https://docs.renovatebot.com)
+
+</div>
+
+The version badges read `package.json` and `mise.toml` on `main` live, so they never drift.
 
 ## Run it locally
 
