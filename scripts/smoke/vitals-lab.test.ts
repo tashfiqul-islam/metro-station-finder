@@ -2,7 +2,6 @@ import {
   LCP_LIMIT_MS,
   SLOW_4G,
   THROTTLED_RUNS,
-  THROTTLED_TRIPWIRE_MS,
   bytesPerSecond,
   cumulativeLayoutShift,
   describeThrottledLcp,
@@ -64,12 +63,12 @@ test("planning#244 the median is the middle value, or the mean of the two middle
 });
 
 test("planning#244 a throttled median at the tripwire passes; above it, a shifting load, a missing LCP or too few loads fail", () => {
-  const at = runs(THROTTLED_TRIPWIRE_MS);
+  const at = runs(LCP_LIMIT_MS);
   expect(evaluateThrottledLcp(at).problems).toEqual([]);
   // One slow load does not decide it; the median does.
   expect(evaluateThrottledLcp([...runs(2300).slice(1), load(9000)]).median).toBe(2300);
-  expect(evaluateThrottledLcp(runs(THROTTLED_TRIPWIRE_MS + 0.6)).problems).toEqual([
-    `throttled LCP median ${THROTTLED_TRIPWIRE_MS + 1} ms exceeds the ${THROTTLED_TRIPWIRE_MS} ms tripwire`,
+  expect(evaluateThrottledLcp(runs(LCP_LIMIT_MS + 0.6)).problems).toEqual([
+    `throttled LCP median ${LCP_LIMIT_MS + 1} ms exceeds the ${LCP_LIMIT_MS} ms target`,
   ]);
   expect(evaluateThrottledLcp([...runs(2300).slice(1), load(2300, 0.12)]).problems).toEqual([
     "throttled CLS 0.1200 exceeds 0.1",
@@ -84,7 +83,7 @@ test("planning#244 a throttled median at the tripwire passes; above it, a shifti
 });
 
 test("planning#244 the tripwire is the 2,500 ms target itself (ADR-0037), and the preset is Lighthouse's DevTools Slow 4G", () => {
-  expect(THROTTLED_TRIPWIRE_MS).toBe(LCP_LIMIT_MS);
+  expect(LCP_LIMIT_MS).toBe(2500);
   // The hosted median after prerendering (1,956 ms, ADR-0037) passes; the base before it (3,256 ms) must fail.
   expect(evaluateThrottledLcp(runs(1956)).problems).toEqual([]);
   expect(evaluateThrottledLcp(runs(3256)).problems).not.toEqual([]);
@@ -101,9 +100,9 @@ test("planning#244 the tripwire is the 2,500 ms target itself (ADR-0037), and th
 test("planning#244 the throttled log line is stable", () => {
   const loads = [4700.4, 4650, 4690, 4600, 4720, 4660, 4640].map((lcp) => load(lcp));
   expect(describeThrottledLcp(evaluateThrottledLcp(loads))).toBe(
-    `web-vitals-lab slow-4g LCP median=4660ms (tripwire ${THROTTLED_TRIPWIRE_MS}ms, target 2500ms) runs=[4700,4650,4690,4600,4720,4660,4640] max CLS=0.0000`,
+    `web-vitals-lab slow-4g LCP median=4660ms (target 2500ms) runs=[4700,4650,4690,4600,4720,4660,4640] max CLS=0.0000`,
   );
   expect(describeThrottledLcp(evaluateThrottledLcp([load(null, 0.0123)]))).toBe(
-    `web-vitals-lab slow-4g LCP median=none (tripwire ${THROTTLED_TRIPWIRE_MS}ms, target 2500ms) runs=[none] max CLS=0.0123`,
+    `web-vitals-lab slow-4g LCP median=none (target 2500ms) runs=[none] max CLS=0.0123`,
   );
 });

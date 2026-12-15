@@ -254,13 +254,13 @@ async function throttle(page: Page): Promise<void> {
 
 /**
  * planning#244 (ADR-0036, ADR-0037): the 2,500 ms LCP target on Lighthouse's DevTools Slow 4G preset. The check fails when
- * the median exceeds THROTTLED_TRIPWIRE_MS (the target itself since the prerendered `/`), and on any load with CLS
+ * the median exceeds LCP_LIMIT_MS (the target itself since the prerendered `/`), and on any load with CLS
  * above 0.1. Each load is a cold first visit on a phone: a new context (empty cache, no service worker), the Pixel 7
  * viewport (412 px wide), Slow 4G network and CPU throttling, and the app served gzip-encoded as the edge serves it (`scripts/smoke/gzip-proxy.ts`). LCP is collected and
  * settled exactly as above. The verdict is the median of THROTTLED_RUNS loads (`scripts/smoke/vitals-lab.ts`).
  */
 test.describe("throttled LCP on Slow 4G (planning#244)", () => {
-  test("planning#244 / the median LCP of cold phone loads on Slow 4G stays within its tripwire, with no layout shift", async ({
+  test("planning#244 / the median LCP of cold phone loads on Slow 4G stays within the 2,500 ms target, with no layout shift", async ({
     browser,
     baseURL,
   }) => {

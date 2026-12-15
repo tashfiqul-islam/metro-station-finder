@@ -31,7 +31,7 @@ Context7-verified (react.dev, 2026-12-15): `prerender` and `renderToString` prod
    - An `app` code-splitting group of every module with Rolldown's `$initial` tag keeps the whole static graph in the one entry chunk. The JSX runtime and `privacy.ts` chunks are gone, and so is their split cost.
    - Real-user vitals and the offline worker's start (`vitals.ts`, `sw/start.ts`) move into a start-up chunk, `src/startup.ts`. The entry loads it after load and idle (`src/deferred-start.ts`, `afterIdle` from `src/idle.ts`), when both started anyway. It is a deferred shell root in `bundle-budget.ts`.
 7. **The offline worker caches each route page** under the path that serves it (`/fare`). An offline navigation gets its route's own page, else `/` (`pageKey`, ADR-0024 amendment).
-8. **The throttled check is the target itself.** `THROTTLED_TRIPWIRE_MS` (`scripts/smoke/vitals-lab.ts`) falls from 3,590 ms to 2,500 ms, the Core Web Vitals "good" LCP. The hosted median of this change, 1,956 ms (below), leaves about 28 percent headroom, and the base (3,184 to 3,256 ms hosted) fails it. It is raised only through an ADR (ADR-0035).
+8. **The throttled check is the target itself.** The throttled median is checked against `LCP_LIMIT_MS` (`scripts/smoke/vitals-lab.ts`), 2,500 ms, the Core Web Vitals "good" LCP, instead of ADR-0036's 3,590 ms tripwire; the separate `THROTTLED_TRIPWIRE_MS` constant is gone. The hosted median of this change, 1,956 ms (below), leaves about 28 percent headroom, and the base (3,184 to 3,256 ms hosted) fails it. It is raised only through an ADR (ADR-0035).
 
 ### Results
 
@@ -84,5 +84,5 @@ Computed style, Repo-verified: `/` from the base build and from this build, ever
 - `apps/web/src/prerender.test.tsx`: `main.tsx` hydrates the prerendered markup with a saved Dark theme. There is no recoverable error (console guard), the painted nodes stay, the label follows the saved theme and the lazy parts mount.
 - `scripts/gates/bundle-budget.test.ts`: stylesheet links count in the home screen preload, and another screen's fails closed. `scripts/build/route-table-preload.test.ts`: the preloads.
 - `apps/web/src/sw/worker.test.ts` and `scripts/build/sw-plugin.test.ts`: route pages precached by path and served offline by `pageKey`.
-- `e2e/web-vitals-lab.e2e.ts` and `scripts/smoke/vitals-lab.test.ts`: the throttled check at 2,500 ms (pinned to `LCP_LIMIT_MS`; 1,956 ms passes, the base's 3,256 ms fails) and the changed METRO-44 control. `e2e/stylesheets.ts` through the journeys that read it. `e2e/offline-shell.e2e.ts`: offline pages.
+- `e2e/web-vitals-lab.e2e.ts` and `scripts/smoke/vitals-lab.test.ts`: the throttled check at 2,500 ms (`LCP_LIMIT_MS`, pinned at 2,500; 1,956 ms passes, the base's 3,256 ms fails) and the changed METRO-44 control. `e2e/stylesheets.ts` through the journeys that read it. `e2e/offline-shell.e2e.ts`: offline pages.
 - `apps/web/src/startup.test.ts`, `apps/web/src/deferred-start.test.ts`, `scripts/build/brand-assets.test.ts`: the start-up chunk and its wiring.
