@@ -13,41 +13,36 @@ env:
   MISE_LOCKED: "1"
 concurrency:
   group: reviewer-record-${{ github.event.pull_request.number }}
-  # planning#217: never cancel. A cancelled run can stop after `start` created its check run and before `finish`
-  # completes it, which left a check run in progress and blocked the merge. Runs take about 30 s, so they queue.
+  # planning#217: never cancel, so every run posts its own result; runs take about 30 s, so they queue. A run that
+  # is cancelled anyway leaves the status pending, which keeps the merge blocked until the next run.
   cancel-in-progress: false
-# planning#211: the required check "Reviewer record" is a check run, created in progress by `start` and completed by
-# `finish`. Only those two jobs hold `checks: write`; each has one `run` step of `gh api` calls and no checkout or
-# third-party action. `evaluate` runs repository code and third-party actions with read-only permissions. A skipped
-# or neutral job would count as success for a required check, and a stuck run keeps the merge blocked.
-# planning#248: `finish` completes the check run its own `start` created (the id comes only from `needs.start`), on
-# every path. A pending record completes it as action_required, which blocks the merge like a failure; leaving it in
-# progress let a later pending run hide an earlier passing run's check until another run cancelled it.
+# planning#256: the required check "Reviewer record" is a commit status, set pending by `start` and to the result by
+# `finish`. It used to be a check run created with GITHUB_TOKEN, which GitHub adds to any GitHub Actions check suite
+# on the commit (often the branch-create suite of tracker-start.yml) and which then does not count toward a required
+# check ("Troubleshooting required status checks" in the GitHub docs). A commit status belongs to no suite, and the
+# latest status for the context wins. Only `start` and `finish` hold `statuses: write`; each has one `run` step of
+# `gh api` calls and no checkout or third-party action. `evaluate` runs repository code and third-party actions with
+# read-only permissions. A skipped or neutral job would count as success for a required check, so no job is named
+# like the check.
+# planning#248: `finish` posts a result on every path. A pending record posts `pending`, which blocks the merge
+# without showing the pull request as failed.
 jobs:
   start:
     name: Start the Reviewer record
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions:
-      checks: write # create the "Reviewer record" check run (planning#211)
-    outputs:
-      id: ${{ steps.create.outputs.id }}
+      statuses: write # set the "Reviewer record" commit status pending (planning#256)
     steps:
-      - name: Create the Reviewer record check run, in progress
-        id: create
+      - name: Set the Reviewer record status pending
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        # planning#217: first complete every in-progress run this app left on the commit, so none stays orphaned. The
-        # listing is its own assignment, so the default `bash -e` fails the step when it fails (inside a `for` word list
-        # a failed listing would be hidden).
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        # Pending first, so an earlier result on this commit never stands while a newer body is evaluated.
         run: |
-          IDS="$(gh api --paginate "repos/$REPOSITORY/commits/$HEAD_SHA/check-runs?check_name=Reviewer%20record&filter=all" --jq '.check_runs[] | select(.status == "in_progress" and .app.slug == "github-actions") | .id')"
-          for ID in $IDS; do
-            gh api --method PATCH "repos/$REPOSITORY/check-runs/$ID" -f status=completed -f conclusion=cancelled -f "output[title]=Reviewer record" -f "output[summary]=Superseded by a newer Reviewer record run"
-          done
-          gh api --method POST "repos/$REPOSITORY/check-runs" -f name="Reviewer record" -f head_sha="$HEAD_SHA" -f status=in_progress -f "output[title]=Reviewer record" -f "output[summary]=Waiting for the independent review record." --jq '"id=" + (.id | tostring)' >> "$GITHUB_OUTPUT"
+          gh api --method POST "repos/$REPOSITORY/statuses/$HEAD_SHA" -f state=pending -f context="Reviewer record" -f "description=Waiting for the independent review record." -f "target_url=$RUN_URL"
   evaluate:
     name: Evaluate the Reviewer record
     runs-on: ubuntu-24.04
@@ -96,25 +91,26 @@ jobs:
   finish:
     name: Finish the Reviewer record
     needs: [start, evaluate]
-    # Runs after a failed or cancelled evaluate too, so the check run never stays in progress for a broken
-    # evaluator. Without a check run (start failed, for example a read-only fork token) there is nothing to finish.
+    # Runs after a failed or cancelled evaluate too, so the status never stays pending for a broken evaluator.
+    # Without a pending status (start failed, for example a read-only fork token) there is nothing to finish.
     if: ${{ always() && needs.start.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions:
-      checks: write # complete the "Reviewer record" check run (planning#211)
+      statuses: write # set the "Reviewer record" commit status to the result (planning#256)
     steps:
-      - name: Complete the Reviewer record check run from the evaluator's decision
+      - name: Set the Reviewer record status from the evaluator's decision
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          CHECK_RUN_ID: ${{ needs.start.outputs.id }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           EVALUATE_RESULT: ${{ needs.evaluate.result }}
           DECISION: ${{ needs.evaluate.outputs.decision }}
           SUMMARY: ${{ needs.evaluate.outputs.summary }}
         run: |
-          CONCLUSION=failure
-          if [ "$EVALUATE_RESULT" = success ] && [ "$DECISION" = pass ]; then CONCLUSION=success
-          elif [ "$EVALUATE_RESULT" = success ] && [ "$DECISION" = pending ]; then CONCLUSION=action_required
+          STATE=failure
+          if [ "$EVALUATE_RESULT" = success ] && [ "$DECISION" = pass ]; then STATE=success
+          elif [ "$EVALUATE_RESULT" = success ] && [ "$DECISION" = pending ]; then STATE=pending
           elif [ "$DECISION" != fail ]; then SUMMARY="The evaluator did not finish; read the Evaluate job."; fi
-          gh api --method PATCH "repos/$REPOSITORY/check-runs/$CHECK_RUN_ID" -f status=completed -f conclusion="$CONCLUSION" -f "output[title]=Reviewer record" -f "output[summary]=$SUMMARY"
+          gh api --method POST "repos/$REPOSITORY/statuses/$HEAD_SHA" -f state="$STATE" -f context="Reviewer record" -f "description=$SUMMARY" -f "target_url=$RUN_URL"

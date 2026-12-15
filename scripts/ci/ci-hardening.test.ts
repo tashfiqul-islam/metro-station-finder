@@ -7,8 +7,8 @@ import {
   botExclusionViolations,
   CHECKOUT_CREDENTIAL_ALLOWLIST,
   CHECKS_WRITE_ALLOWLIST,
+  apiCheckRunViolations,
   checkoutCredentialViolations,
-  checkRunFinishViolations,
   checksWriteViolations,
   concurrencyViolations,
   credentialedCacheViolations,
@@ -19,6 +19,7 @@ import {
   PULL_REQUEST_EVENT_TERM,
   SAME_REPOSITORY_TERM,
   secretViolations,
+  statusFinishViolations,
   toParsedWorkflow,
   uncredentialedMiseCacheViolations,
 } from "./workflow-policy";
@@ -446,7 +447,7 @@ function reviewerMutated(change: (copy: ReturnType<typeof find>) => void) {
   return checksWriteViolations(copy);
 }
 
-test("planning#211 only the start and finish jobs of reviewer-record.yml hold checks: write, with run steps that call gh api", () => {
+test("planning#211 only the start and finish jobs of reviewer-record.yml hold checks or statuses: write, with run steps that call gh api", () => {
   expect(checksWriteViolations(real)).toEqual([]);
   expect(CHECKS_WRITE_ALLOWLIST).toEqual([
     "reviewer-record.yml/start",
@@ -454,7 +455,8 @@ test("planning#211 only the start and finish jobs of reviewer-record.yml hold ch
   ]);
   const holders = real.flatMap((workflow) =>
     Object.entries(workflow.jobs).flatMap(([id, job]) =>
-      isRecord(job["permissions"]) && job["permissions"]["checks"] === "write"
+      isRecord(job["permissions"]) &&
+      (job["permissions"]["checks"] === "write" || job["permissions"]["statuses"] === "write")
         ? [`${workflow.file}/${id}`]
         : [],
     ),
@@ -462,22 +464,24 @@ test("planning#211 only the start and finish jobs of reviewer-record.yml hold ch
   expect(holders).toEqual([...CHECKS_WRITE_ALLOWLIST]);
 });
 
-test("planning#211 checks: write anywhere else fails the policy", () => {
-  expect(
-    reviewerMutated((workflow) => {
-      workflow.jobs["evaluate"] = {
-        ...workflow.jobs["evaluate"],
-        permissions: { checks: "write" },
-      };
-    }),
-  ).toEqual([
-    "reviewer-record.yml/evaluate: only reviewer-record.yml/start and reviewer-record.yml/finish may hold checks: write",
-  ]);
-  expect(
-    reviewerMutated((workflow) => {
-      workflow.doc["permissions"] = { checks: "write" };
-    }),
-  ).toEqual(["reviewer-record.yml: the workflow level grants checks: write"]);
+test("planning#211 checks or statuses: write anywhere else fails the policy", () => {
+  for (const scope of ["checks", "statuses"]) {
+    expect(
+      reviewerMutated((workflow) => {
+        workflow.jobs["evaluate"] = {
+          ...workflow.jobs["evaluate"],
+          permissions: { [scope]: "write" },
+        };
+      }),
+    ).toEqual([
+      "reviewer-record.yml/evaluate: only reviewer-record.yml/start and reviewer-record.yml/finish may hold checks or statuses: write",
+    ]);
+    expect(
+      reviewerMutated((workflow) => {
+        workflow.doc["permissions"] = { [scope]: "write" };
+      }),
+    ).toEqual(["reviewer-record.yml: the workflow level grants checks or statuses: write"]);
+  }
   expect(
     reviewerMutated((workflow) => {
       workflow.jobs["evaluate"] = { ...workflow.jobs["evaluate"], permissions: "write-all" };
@@ -487,7 +491,7 @@ test("planning#211 checks: write anywhere else fails the policy", () => {
   const quality = other.find((workflow) => workflow.file === "quality.yml");
   const first = Object.keys(quality?.jobs ?? {})[0] ?? "";
   if (quality === undefined) throw new Error("No quality.yml");
-  quality.jobs[first] = { ...quality.jobs[first], permissions: { checks: "write" } };
+  quality.jobs[first] = { ...quality.jobs[first], permissions: { statuses: "write" } };
   expect(checksWriteViolations(other).map((line) => line.split(":")[0])).toEqual([
     `quality.yml/${first}`,
   ]);
@@ -533,7 +537,7 @@ test("planning#211 a uses step, a checkout, a non-gh step or a reusable workflow
   }
 });
 
-/** checkRunFinishViolations after one change to reviewer-record.yml's finish job. */
+/** statusFinishViolations after one change to reviewer-record.yml's finish job. */
 function finishMutated(
   change: (finish: Record<string, unknown>, step: Record<string, unknown>) => void,
 ) {
@@ -544,11 +548,11 @@ function finishMutated(
   if (finish === undefined || !Array.isArray(steps) || !isRecord(steps[0]))
     throw new Error("No finish step");
   change(finish, steps[0]);
-  return checkRunFinishViolations(copy);
+  return statusFinishViolations(copy);
 }
 
-test("planning#248 the job that creates a check run has a finisher that completes that run on every path", () => {
-  expect(checkRunFinishViolations(real)).toEqual([]);
+test("planning#248 the job that sets a status pending has a finisher that sets that status on every path", () => {
+  expect(statusFinishViolations(real)).toEqual([]);
   expect(
     finishMutated((finish) => {
       finish["if"] = "${{ needs.start.result == 'success' }}";
@@ -556,34 +560,62 @@ test("planning#248 the job that creates a check run has a finisher that complete
   ).toEqual([
     "reviewer-record.yml/finish: must run if: ${{ always() && needs.start.result == 'success' }}",
   ]);
-  // The planning#248 cause: a pending decision exited before the PATCH and left the check run in progress.
+  // The planning#248 cause: a pending decision exited before the update and left the earlier state standing.
   expect(
     finishMutated((_, step) => {
       step["run"] = `if [ "$DECISION" = pending ]; then exit 0; fi\n${String(step["run"])}`;
     }),
-  ).toEqual(["reviewer-record.yml/finish: must not exit before it completes the check run"]);
+  ).toEqual(["reviewer-record.yml/finish: must not exit before it sets the status"]);
   expect(
     finishMutated((_, step) => {
       step["env"] = {
         ...(isRecord(step["env"]) ? step["env"] : {}),
-        CHECK_RUN_ID: "${{ env.LATEST }}",
+        HEAD_SHA: "${{ github.sha }}",
       };
     }),
   ).toEqual([
-    "reviewer-record.yml/finish: must have one step with CHECK_RUN_ID from needs.start.outputs.id",
+    "reviewer-record.yml/finish: must have one step with HEAD_SHA from ${{ github.event.pull_request.head.sha }}",
   ]);
   expect(
     finishMutated((_, step) => {
-      step["run"] = String(step["run"]).replace("-f status=completed", "-f status=in_progress");
+      step["run"] = String(step["run"]).replace('-f state="$STATE"', "-f state=pending");
     }),
   ).toEqual([
-    "reviewer-record.yml/finish: must PATCH check-runs/$CHECK_RUN_ID with status=completed",
+    // A finisher that posts pending is itself a pending setter with no finisher.
+    "reviewer-record.yml/finish: must POST statuses/$HEAD_SHA with the decided state",
+    "reviewer-record.yml/finish: no job sets the status it sets pending",
   ]);
   expect(
     finishMutated((finish) => {
       finish["needs"] = ["evaluate"];
     }),
-  ).toEqual(["reviewer-record.yml/start: no job completes the check run it creates"]);
+  ).toEqual(["reviewer-record.yml/start: no job sets the status it sets pending"]);
+});
+
+test("planning#256 no workflow creates or updates a check run through the API", () => {
+  expect(apiCheckRunViolations(real)).toEqual([]);
+  for (const run of [
+    'gh api --method POST "repos/$REPOSITORY/check-runs" -f name=x',
+    'gh api --method PATCH "repos/$REPOSITORY/check-runs/$ID" -f status=completed',
+    "gh api -X POST repos/o/r/check-runs -f name=x",
+  ]) {
+    const copy = structuredClone(real);
+    const target = copy.find((workflow) => workflow.file === "reviewer-record.yml");
+    const steps = target?.jobs["start"]?.["steps"];
+    if (!Array.isArray(steps) || !isRecord(steps[0])) throw new Error("start has no step");
+    steps[0]["run"] = run;
+    expect(apiCheckRunViolations(copy)).toEqual([
+      "reviewer-record.yml/start step Set the Reviewer record status pending: must not create or update a check run through the API",
+    ]);
+  }
+  // Reading check runs stays allowed.
+  const reader = structuredClone(real);
+  const steps = reader.find((workflow) => workflow.file === "reviewer-record.yml")?.jobs["start"]?.[
+    "steps"
+  ];
+  if (!Array.isArray(steps) || !isRecord(steps[0])) throw new Error("start has no step");
+  steps[0]["run"] = 'gh api "repos/$REPOSITORY/commits/$HEAD_SHA/check-runs"';
+  expect(apiCheckRunViolations(reader)).toEqual([]);
 });
 
 /** Policy violations after replacing the run text of the start job's only step. */
@@ -596,7 +628,7 @@ function startRunMutated(run: string) {
 }
 
 test("planning#217 the start step holds only gh api calls: any other command in it fails the policy", () => {
-  const post = 'gh api --method POST "repos/$REPOSITORY/check-runs" -f status=in_progress';
+  const post = 'gh api --method POST "repos/$REPOSITORY/statuses/$HEAD_SHA" -f state=pending';
   const loop =
     'IDS="$(gh api --paginate "repos/$REPOSITORY/x" --jq \'.a[] | .id\')"\nfor ID in $IDS; do\n  gh api --method PATCH "repos/$REPOSITORY/check-runs/$ID" -f status=completed\ndone';
   // Several gh api calls, a listing assigned on its own line, a loop over it and an output redirect are the allowed shapes.

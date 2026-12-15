@@ -601,7 +601,7 @@ export interface Deps {
   readonly error: (message: string) => void;
   readonly lookups: (pull: PullRef, token: string) => Lookups;
   readonly sleep: (milliseconds: number) => Promise<void>;
-  /** Writes one step output (`name=value`) for the workflow job that publishes the check run. */
+  /** Writes one step output (`name=value`) for the workflow job that sets the commit status. */
   readonly output: (name: "decision" | "summary", value: string) => void;
 }
 
@@ -647,10 +647,11 @@ export async function reviewerRecordMain(
       dependencyOnly: (path) => deps.dependencyOnly(base, head, path),
       sleep: deps.sleep,
     });
-    // The decision goes to the workflow's `finish` job, which alone completes the check run (planning#211):
-    // pending completes it as action_required (planning#248), so a PR with no record yet is not red and cannot merge.
+    // The decision goes to the workflow's `finish` job, which alone sets the commit status (planning#256): pending
+    // leaves it pending (planning#248), so a PR with no record yet is not red and cannot merge.
     deps.output("decision", decision.pending ? "pending" : decision.ok ? "pass" : "fail");
-    deps.output("summary", decision.reason);
+    // A commit status description holds at most 140 characters; the full reason is in this job's log.
+    deps.output("summary", decision.reason.slice(0, 140));
     if (decision.ok || decision.pending) deps.log(decision.reason);
     else {
       deps.error(decision.reason);
