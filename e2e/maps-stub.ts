@@ -13,6 +13,12 @@ import { GOOGLE_HOSTS, expect } from "./fixtures";
  * coordinates only; the key the app sends is the fake `fake-key-for-tests`.
  */
 
+/**
+ * The Maps script's URL, as the stub routes it. A test that must know the script was asked for waits on the request
+ * with `page.waitForRequest(MAPS_SCRIPT)`, started before the action that asks (planning#281).
+ */
+export const MAPS_SCRIPT = "https://maps.googleapis.com/maps/api/js*";
+
 export interface StubOptions {
   /** Abort the Maps script itself (a blocked or failed load). */
   readonly scriptFails?: boolean;
@@ -423,6 +429,12 @@ export interface MapsStub {
   releaseScript(): void;
   /** Lets a held `computeRoutes` answer now. A no-op when not held. */
   releaseRoute(): Promise<void>;
+  /**
+   * Resolves once a `computeRoutes` call has answered (planning#281). A route asked for from a device fix first loads
+   * the Maps adapter chunk and then the script, and under load that can take longer than 5 s. No timeout of its own,
+   * as in `screenReady`: the test timeout bounds it. It only sequences; it asserts nothing.
+   */
+  routed(): Promise<void>;
   /** Lets a held map report idle now (planning#197). A no-op when not held. */
   releaseIdle(): Promise<void>;
   /** Lets a held overlay be added and drawn now (planning#238). A no-op when not held. */
@@ -473,7 +485,7 @@ export async function installMapsStub(page: Page, options: StubOptions = {}): Pr
     blocked.push(new URL(route.request().url()).host);
     await route.abort();
   });
-  await page.route("https://maps.googleapis.com/maps/api/js*", async (route) => {
+  await page.route(MAPS_SCRIPT, async (route) => {
     scriptUrls.push(route.request().url());
     if (options.holdScript === true) {
       await gate;
@@ -492,6 +504,12 @@ export async function installMapsStub(page: Page, options: StubOptions = {}): Pr
       await page.evaluate(() => {
         const letGo: unknown = Reflect.get(window, "__metroReleaseRoute");
         if (typeof letGo === "function") Reflect.apply(letGo, undefined, []);
+      });
+    },
+    routed: async () => {
+      await page.waitForFunction(() => {
+        const answered: unknown = Reflect.get(Reflect.get(window, "__metroStub"), "routesAnswered");
+        return typeof answered === "number" && answered > 0;
       });
     },
     releaseIdle: async () => {

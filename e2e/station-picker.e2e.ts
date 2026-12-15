@@ -44,9 +44,13 @@ async function open(page: Page, saved?: "light" | "dark"): Promise<MapsStub> {
  * the Maps script once: ADR-0009 amendment 3 names that focus an interaction, which supersedes METRO-163's "a whole
  * station name asks Google nothing" for the script load (CTO ruling on planning#197, 2026-12-14). Nothing more is
  * asked of Google.
+ *
+ * planning#281: the absence means something only once the code that would ask is in the app's hands. The focus loads
+ * the Maps adapter chunk and then the script, with no state the page shows, so this first waits until the page holds
+ * all three libraries (`MapsStub.loaded`).
  */
 async function expectNoGoogleAsked(stub: MapsStub): Promise<void> {
-  // The focus asks through a lazy chunk, so the script request is waited for, never assumed.
+  await stub.loaded();
   await expect.poll(async () => (await stub.calls()).scriptUrls.length).toBe(1);
   const calls = await stub.calls();
   expect(calls.autocomplete).toEqual([]);
