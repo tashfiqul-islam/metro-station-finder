@@ -21,7 +21,7 @@ concurrency:
 # `finish`. It used to be a check run created with GITHUB_TOKEN. GitHub adds such a run to any GitHub Actions check
 # suite on the commit, and a required check then ignores it (GitHub docs, accessed 2026-12-15:
 # https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
-# Repo-verified on 12 heads: it landed in the oldest Actions suite, which on a new ticket branch is the `create` suite
+# Live API reads on 12 heads (2026-12-15): it landed in the oldest Actions suite, which on a new ticket branch is the `create` suite
 # of tracker-start.yml (Unverified as a GitHub rule). A commit status belongs to no suite, and the latest status for
 # the context wins. GitHub keeps at most 1000 statuses per commit and context; each run posts two.
 # Only `start` and `finish` hold `statuses: write`, and neither checks out code or runs a third-party action.
@@ -31,6 +31,8 @@ concurrency:
 # without showing the pull request as failed. `finish` posts only while its own run owns the status: the newest
 # status (the statuses list is newest first) has this run's URL as `target_url`, which `start` set. So a re-run of an
 # older run's `finish` never overwrites a newer run's result. Every attempt of one run has the same run id and URL.
+# planning#257: the read counts only statuses that github-actions[bot] set, so a status someone else set cannot make
+# every run skip its POST. The rulesets require this context from GitHub Actions (integration 15368) anyway.
 jobs:
   start:
     name: Start the Reviewer record
@@ -118,7 +120,7 @@ jobs:
           if [ "$EVALUATE_RESULT" = success ] && [ "$DECISION" = pass ]; then STATE=success
           elif [ "$EVALUATE_RESULT" = success ] && [ "$DECISION" = pending ]; then STATE=pending
           elif [ "$DECISION" != fail ]; then SUMMARY="The evaluator did not finish; read the Evaluate job."; fi
-          OWNER_URL="$(gh api "repos/$REPOSITORY/commits/$HEAD_SHA/statuses?per_page=100" --jq '[.[] | select(.context == "Reviewer record")][0].target_url')"
+          OWNER_URL="$(gh api "repos/$REPOSITORY/commits/$HEAD_SHA/statuses?per_page=100" --jq '[.[] | select(.context == "Reviewer record" and .creator.login == "github-actions[bot]")][0].target_url')"
           if [ "$OWNER_URL" = "$RUN_URL" ]; then
             gh api --method POST "repos/$REPOSITORY/statuses/$HEAD_SHA" -f state="$STATE" -f context="Reviewer record" -f "description=$SUMMARY" -f "target_url=$RUN_URL"
           else
