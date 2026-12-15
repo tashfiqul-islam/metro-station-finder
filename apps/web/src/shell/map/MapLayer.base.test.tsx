@@ -1,3 +1,4 @@
+import { baselineDataset } from "@metro/core";
 import type { Coordinate } from "@metro/core";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { StrictMode } from "react";
@@ -159,6 +160,15 @@ test("planning#197 AC2 the schematic stays until Google reports idle, then the s
   // Each Google draw re-places the marks.
   act(() => handle.draw());
   expect(document.querySelectorAll(".map__pin")).toHaveLength(16);
+});
+
+test("planning#272 the factory receives the line to fit: every baseline station's coordinate, in order", () => {
+  const factory = vi.fn<BaseMapFactory>(() => fakeHandle());
+  render(withMaps(state({ baseMap: factory }), <MapLayer overlay={NO_OVERLAY} />));
+  expect(factory).toHaveBeenCalledTimes(1);
+  const line = baselineDataset.stations.map((station) => station.coordinate);
+  expect(line).toHaveLength(16);
+  expect(factory.mock.calls[0]?.[4]).toEqual(line);
 });
 
 test("planning#241 the base map shows only while .gmap has a size; the schematic stays while it has none", () => {
@@ -440,7 +450,7 @@ test("planning#197 under StrictMode exactly one Map is made, and the marks go in
     }
   }
   const fail = vi.fn<() => void>();
-  const factory: BaseMapFactory = (element, theme, onReady) =>
+  const factory: BaseMapFactory = (element, theme, onReady, _onFail, line) =>
     createBaseMap(
       { Map: FakeMap, OverlayView: FakeOverlay },
       element,
@@ -448,6 +458,7 @@ test("planning#197 under StrictMode exactly one Map is made, and the marks go in
       onReady,
       () => "#000000",
       fail,
+      line,
     );
   render(
     <StrictMode>

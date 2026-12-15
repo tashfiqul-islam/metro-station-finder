@@ -22,6 +22,7 @@ import { paletteCopy } from "./copy";
 import { paletteResults, stationPath, themeTarget } from "./palette-model";
 import type { PaletteAction } from "./palette-model";
 
+import "../../styles/tokens-parts.css";
 import "../../styles/fonts-mono.css";
 import "../../styles/components/empty-rest.css";
 import "../../styles/components/palette.css";
