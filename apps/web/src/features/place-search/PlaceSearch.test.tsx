@@ -198,7 +198,7 @@ test("METRO-163 stations are listed up to five, keyed by station id", () => {
   expect(options().every((option) => option.id.includes("station-"))).toBe(true);
 });
 
-test("METRO-163 Stations come first, then Places, and the Places group ends with the attribution row", async () => {
+test("METRO-163 Stations come first, then Places, and the attribution row follows the list", async () => {
   setup();
   await typeAndWait("mirp");
   expect(callbacks.load).toHaveBeenCalledWith();
@@ -217,7 +217,17 @@ test("METRO-163 Stations come first, then Places, and the Places group ends with
   expect(attribution.getAttribute("role")).toBeNull();
   expect(attribution.hasAttribute("tabindex")).toBe(false);
   expect(attribution.closest("[role=option]")).toBeNull();
-  expect(groups[1]?.lastElementChild).toBe(attribution);
+  // planning#243: the row follows the list, outside it, so each group holds only its label and its options.
+  expect(listbox().contains(attribution)).toBe(false);
+  expect(listbox().nextElementSibling).toBe(attribution);
+  for (const group of groups) {
+    const label = document.getElementById(group.getAttribute("aria-labelledby") ?? "");
+    expect(label?.parentElement).toBe(group);
+    const rest = [...group.childNodes].filter((child) => child !== label);
+    expect(
+      rest.map((child) => (child instanceof Element ? child.getAttribute("role") : child.nodeName)),
+    ).toEqual(["option", "option"]);
+  }
 });
 
 test("METRO-163 the arrows move across both groups, skip the attribution row and wrap", async () => {
@@ -743,22 +753,22 @@ test("METRO-163 while the libraries load the rider waits with the stations; the 
   expect(names()).toContain("Sample Place A");
 });
 
-test("METRO-163 a failed request replaces the Places group with the notice, with no attribution row", async () => {
+test("planning#243 a failed request drops the Places group and shows the notice in the status region, with no attribution row", async () => {
   const service = fakeService();
   service.suggest.mockRejectedValueOnce(new Error("secret key=abc"));
   setup({ service });
   await typeAndWait("mirp");
   expect(names()).toEqual(["Mirpur 11", "Mirpur 10"]);
-  const group = must(
-    within(listbox())
-      .getAllByRole("group")
-      .find((item) => item.textContent?.includes("Places")),
-  );
-  expect(group.textContent).toContain(copy.searchUnavailable);
+  const groups = within(listbox()).getAllByRole("group");
+  expect(groups).toHaveLength(1);
+  expect(within(must(groups[0])).getByText("Stations")).toBeTruthy();
+  expect(within(listbox()).queryByText(copy.searchUnavailable)).toBeNull();
   expect(screen.queryByText("Google Maps")).toBeNull();
-  // The words are in the list only; the status region keeps them for screen readers, visually hidden.
-  const region = must(document.querySelector<HTMLElement>("output.visually-hidden"));
-  expect(region.textContent).not.toContain("secret");
+  // The words are outside the list, in the visible status region that announces them.
+  const notice = must(document.querySelector<HTMLElement>("output .notice"));
+  expect(notice.textContent).toBe(copy.searchUnavailable);
+  expect(notice.closest("output")?.className).toBe("");
+  expect(document.body.textContent).not.toContain("secret");
   // Typing again asks again.
   await typeAndWait("mirpu");
   expect(service.suggest).toHaveBeenCalledTimes(2);
@@ -775,10 +785,13 @@ test("METRO-163 Maps unavailable: station search works, nothing is asked, the no
   await pause(1000);
   expect(service.suggest).not.toHaveBeenCalled();
   expect(callbacks.load).not.toHaveBeenCalled();
-  // The notice takes the Places group's place in the open list; the status region keeps it for screen readers.
+  // planning#243: the open list holds stations only; the notice stays visible in the status region, outside it.
   expect(names()).toEqual(["Mirpur 11", "Mirpur 10"]);
-  expect(within(listbox()).getByText(copy.searchUnavailable)).toBeTruthy();
-  expect(notice.closest("output")?.className).toBe("visually-hidden");
+  expect(within(listbox()).getAllByRole("group")).toHaveLength(1);
+  expect(within(listbox()).queryByText(copy.searchUnavailable)).toBeNull();
+  expect(notice.isConnected).toBe(true);
+  expect(notice.textContent).toBe(copy.searchUnavailable);
+  expect(notice.closest("output")?.className).toBe("");
   expect(screen.queryByText("Google Maps")).toBeNull();
   // Station choosing still works.
   key("Enter");
@@ -798,7 +811,13 @@ test("METRO-163 offline: the offline notice stands, and it is the connection's w
   expect(screen.getByText(copy.searchNoConnection)).toBeTruthy();
   type("mirp");
   expect(service.suggest).not.toHaveBeenCalled();
-  expect(within(listbox()).getByText(copy.searchUnavailable)).toBeTruthy();
+  // planning#243: the connection's words stay visible outside the list, and the list holds stations only.
+  expect(names()).toEqual(["Mirpur 11", "Mirpur 10"]);
+  expect(within(listbox()).getAllByRole("group")).toHaveLength(1);
+  expect(within(listbox()).queryByText(copy.searchUnavailable)).toBeNull();
+  const notice = must(document.querySelector<HTMLElement>("output .notice"));
+  expect(notice.textContent).toBe(copy.searchNoConnection);
+  expect(notice.closest("output")?.className).toBe("");
 });
 
 test("METRO-163 online and available: the status region is empty and takes no room", () => {
