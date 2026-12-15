@@ -7,6 +7,8 @@ import { withFakeGh } from "../lib/fake-gh";
 import {
   changedFilesMain,
   docsOnlyFor,
+  FALLBACK,
+  ghGreenPushRuns,
   ghLastGreenPush,
   gitIsAncestor,
   type RangeDeps,
@@ -51,6 +53,7 @@ function deps(paths: readonly string[], extra: Partial<RangeDeps> = {}): RangeDe
     changedPaths: () => [...paths],
     lastGreenPush: () => GREEN,
     isAncestor: () => true,
+    log: () => {},
     ...extra,
   };
 }
@@ -215,23 +218,117 @@ test("planning#260 gitIsAncestor answers from git merge-base and throws when git
   expect(() => gitIsAncestor("f".repeat(40), head)).toThrow("git merge-base failed");
 });
 
-test("planning#260 ghLastGreenPush asks for the newest successful push run of quality.yml on the branch", async () => {
+test("planning#260 ghGreenPushRuns asks for recent successful push runs of quality.yml on the branch", async () => {
+  expect(() => ghGreenPushRuns({})).toThrow("REPOSITORY is not owner/name");
+  expect(() => ghGreenPushRuns({ REPOSITORY: "o/r; rm" })).toThrow("REPOSITORY is not owner/name");
   expect(() => ghLastGreenPush({})).toThrow("REPOSITORY is not owner/name");
-  expect(() => ghLastGreenPush({ REPOSITORY: "o/r; rm" })).toThrow("REPOSITORY is not owner/name");
   await withFakeGh(() => {
-    // The stand-in gh prints its arguments (the first resolved as a path, so only the rest is compared), which are
-    // then the "SHA" and fail the SHA check downstream.
-    expect(ghLastGreenPush({ REPOSITORY: "o/r" })).toMatch(/^listing \S*api /u);
-    expect(ghLastGreenPush({ REPOSITORY: "o/r" })).toContain(
+    // The stand-in gh prints its arguments (the first resolved as a path, so only the rest is compared).
+    expect(ghGreenPushRuns({ REPOSITORY: "o/r" })).toMatch(/^listing \S*api /u);
+    expect(ghGreenPushRuns({ REPOSITORY: "o/r" })).toEndWith(
       [
         "api --method GET repos/o/r/actions/workflows/quality.yml/runs",
-        "-f branch=feature/metro-rebuild -f event=push -f status=success -f per_page=1",
-        "--jq .workflow_runs[0].head_sha // empty",
+        "-f branch=feature/metro-rebuild -f event=push -f status=success -f per_page=20",
       ].join(" "),
     );
+    // An answer that is not JSON is a failed lookup, never a SHA.
+    expect(() => ghLastGreenPush({ REPOSITORY: "o/r" })).toThrow(SyntaxError);
     process.env["FAKE_GH"] = "fail";
     expect(() => ghLastGreenPush({ REPOSITORY: "o/r" })).toThrow("Command failed");
   });
+});
+
+/** A Quality run as the Actions API lists it; the defaults are a successful push on the integration branch. */
+const runOf = (head_sha: string, extra: Record<string, unknown> = {}) => ({
+  head_sha,
+  conclusion: "success",
+  event: "push",
+  head_branch: "feature/metro-rebuild",
+  status: "completed",
+  ...extra,
+});
+
+/** ghLastGreenPush with the stand-in gh (inside withFakeGh) answering `body` as JSON. */
+function newest(body: unknown): string {
+  process.env["FAKE_GH"] = `stdout:${JSON.stringify(body)}`;
+  return ghLastGreenPush({ REPOSITORY: "o/r" });
+}
+
+test("planning#271 the anchor is the newest listed run that is a successful push on the branch, whatever the API filtered", async () => {
+  const mixed = [
+    runOf("1".repeat(40), { conclusion: "failure" }),
+    runOf("2".repeat(40), { conclusion: null, status: "in_progress" }),
+    runOf("3".repeat(40), { event: "workflow_dispatch" }),
+    runOf("4".repeat(40), { event: "pull_request" }),
+    runOf("5".repeat(40), { head_branch: "main" }),
+    runOf(GREEN),
+    runOf("6".repeat(40)),
+  ];
+  // One stand-in for every answer: creating one copies node, which is slow on a loaded runner.
+  await withFakeGh(() => {
+    expect(newest({ total_count: mixed.length, workflow_runs: mixed })).toBe(GREEN);
+    expect(newest({ total_count: 0, workflow_runs: [] })).toBe("");
+    expect(newest({ workflow_runs: mixed.slice(0, 5) })).toBe("");
+    // A matching run without a string head is no anchor.
+    expect(newest({ workflow_runs: [runOf(GREEN, { head_sha: 7 })] })).toBe("");
+    for (const body of [{}, { workflow_runs: {} }, mixed, null])
+      expect(() => newest(body), JSON.stringify(body)).toThrow(
+        "the runs answer has no workflow_runs list",
+      );
+  });
+});
+
+test("planning#271 each push fallback logs its fixed reason, never the error's message", () => {
+  const secret = "https://api.example.test/token-scope";
+  const cases: [Partial<RangeDeps>, string][] = [
+    [
+      {
+        lastGreenPush: () => {
+          throw new Error(secret);
+        },
+      },
+      FALLBACK.lookupFailed,
+    ],
+    [{ lastGreenPush: () => "" }, FALLBACK.noGreenRun],
+    [{ lastGreenPush: () => "listing api" }, FALLBACK.noGreenRun],
+    [{ isAncestor: () => false }, FALLBACK.notAncestor],
+    [
+      {
+        isAncestor: () => {
+          throw new Error(secret);
+        },
+      },
+      FALLBACK.ancestryFailed,
+    ],
+    [
+      {
+        changedPaths: () => {
+          throw new Error(secret);
+        },
+      },
+      FALLBACK.diffFailed,
+    ],
+  ];
+  for (const [extra, reason] of cases) {
+    const logs: string[] = [];
+    const docs = deps(["README.md"], { ...extra, log: (message) => logs.push(message) });
+    expect(webFor(push, docs), reason).toBe(true);
+    expect(docsOnlyFor(push, docs), reason).toBe(false);
+    expect(logs, reason).toEqual([reason, reason]);
+    expect(logs.join("\n"), reason).not.toContain(secret);
+  }
+  // A filtered range that succeeds, a pull request and an unfiltered event log nothing.
+  for (const env of [push, pr, { ...push, REF: "refs/heads/main" }]) {
+    const logs: string[] = [];
+    const docs = deps(["README.md"], { log: (message) => logs.push(message) });
+    docsOnlyFor(env, docs);
+    webFor(env, docs);
+    expect(logs).toEqual([]);
+  }
+  // A pull request whose diff fails logs the diff reason too.
+  const logs: string[] = [];
+  webFor(pr, deps([], { changedPaths: fails("git diff"), log: (message) => logs.push(message) }));
+  expect(logs).toEqual([FALLBACK.diffFailed]);
 });
 
 function run(
@@ -283,6 +380,16 @@ test("planning#260 main looks the green run up once, so both outputs classify th
   };
   expect(run(["README.md"], push, failing)).toBe("docs_only=false\nweb=true\n");
   expect(failures).toBe(1);
+});
+test("planning#271 main logs a fallback reason once, before the outputs", () => {
+  const logs: string[] = [];
+  changedFilesMain(push, {
+    changedPaths: () => ["README.md"],
+    lastGreenPush: fails("gh api"),
+    isAncestor: () => true,
+    log: (message) => logs.push(message),
+  });
+  expect(logs).toEqual([FALLBACK.lookupFailed, "docs_only=false", "web=true"]);
 });
 test("METRO-62 with no GITHUB_OUTPUT the default reader fails safe on missing commits and prints the values", () => {
   const spy = jest.spyOn(console, "log").mockImplementation(() => {});

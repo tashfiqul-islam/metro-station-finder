@@ -44,7 +44,7 @@ The vulnerability alerts "enabled" path (HTTP 204, empty body) was not observed 
 3. Advanced Security: keep code scanning "default setup" off (done 2026-12-13, METRO-175). Code scanning is the advanced setup in `.github/workflows/codeql.yml` (`javascript-typescript` and `actions`, no build); it starts once that workflow is on the branch. Do not apply GitHub's suggested template from the web UI: it targets `master` and pins by tag.
 4. Advanced Security: enable private vulnerability reporting (see [SECURITY.md](../../SECURITY.md)).
 5. General, Releases: enable immutable releases, after reading the interaction below.
-6. Enable Dependabot alerts (required by the manifest since METRO-175: `gh api -X PUT repos/tashfiqul-islam/metro-station-finder/vulnerability-alerts`); Dependabot security updates stay optional (the dependency graph must be enabled for [dependency review](../agents/quality-gates.md); it is on for this public repository, Repo-verified 2026-11-05 by the independent reviewer: the SBOM endpoint returned 621 packages; the script does not read it).
+6. Enable Dependabot alerts (required by the manifest since METRO-175: `gh api -X PUT repos/tashfiqul-islam/metro-station-finder/vulnerability-alerts`); Dependabot security updates stay optional (the dependency graph must be enabled for [dependency review](../agents/quality-gates.md); it is on for this public repository, Repo-verified 2026-11-05 by the independent reviewer: the SBOM endpoint returned 621 packages; the script does not read it). Dependabot security updates have been on since 2026-12-15 (planning#263); the manifest still reports them as `INFO` only.
 7. Run the check above and confirm no `FAIL`.
 
 ## Immutable releases and the release flow

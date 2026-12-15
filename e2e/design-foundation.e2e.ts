@@ -84,7 +84,11 @@ test.describe("themes", () => {
         },
       });
     });
-    await emulateMedia(page, { colorScheme: "dark" });
+    // Reduced motion, as in the theme cycle below: the toggle then applies at once. With motion the change runs in a
+    // View Transition's update callback, which waits for a rendering update (CSS View Transitions 1, "setup view
+    // transition"), and hosted WebKit can go seconds without one (planning#204), past this poll (planning#268). The
+    // reveal has its own test; this one is about blocked storage.
+    await emulateMedia(page, { colorScheme: "dark", reducedMotion: "reduce" });
     await open(page);
     expect(await page.evaluate(() => document.documentElement.hasAttribute("data-theme"))).toBe(
       false,

@@ -108,6 +108,49 @@ test("planning#254 the Nearby screen is styled in the commit that draws it while
   expect(await page.locator("html").getAttribute("data-field-at-commit")).toBe(String(styled));
 });
 
+test("planning#268 a deferred shell part (the section nav) is styled in the commit that draws it while another chunk's stylesheet still loads", async ({
+  page,
+}) => {
+  // A tab's height as the nav is inserted, before any frame: a MutationObserver runs at that commit's end.
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      const item = document.querySelector(".tabs__item");
+      if (item === null) return;
+      observer.disconnect();
+      document.documentElement.dataset["tabAtCommit"] = String(item.getBoundingClientRect().height);
+    });
+    observer.observe(document, { childList: true, subtree: true });
+  });
+  // The order that drew a shell part unstyled on WebKit, made certain: the map layer's stylesheet is still loading
+  // when the nav's stylesheet loads, and WebKit applies no newly loaded sheet while another is loading. The map's
+  // sheet is held until the nav shows or 2 s pass; the nav's waits for the map's request.
+  const nav = page.getByRole("navigation", { name: "Sections" });
+  const { promise: mapRequest, resolve: mapRequested } = Promise.withResolvers<void>();
+  let mapHeld = 0;
+  await page.route(/\/assets\/MapLayer-[^/]+\.css$/u, async (route) => {
+    mapHeld += 1;
+    mapRequested();
+    await Promise.race([nav.waitFor(), new Promise((resolve) => setTimeout(resolve, 2000))]);
+    await route.continue();
+  });
+  let navHeld = 0;
+  await page.route(/\/assets\/SectionNav-[^/]+\.css$/u, async (route) => {
+    navHeld += 1;
+    await mapRequest;
+    await route.continue();
+  });
+  await openNearby(page);
+  await nav.waitFor();
+  // Both handlers ran: a renamed stylesheet would leave the order to chance and the test passing vacuously.
+  expect(mapHeld).toBeGreaterThan(0);
+  expect(navHeld).toBeGreaterThan(0);
+  const styled = await tab(page, "Nearby").evaluate(
+    (element) => element.getBoundingClientRect().height,
+  );
+  expect(styled).toBeGreaterThanOrEqual(38);
+  expect(await page.locator("html").getAttribute("data-tab-at-commit")).toBe(String(styled));
+});
+
 test("planning#207 a stylesheet loaded twice fails the rules", async ({ page }) => {
   await openNearby(page);
   const before = await readStyling(page);

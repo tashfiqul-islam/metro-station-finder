@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { axeBuilder, expect, test } from "./fixtures";
+import { axeBuilder, expect, screenReady, test } from "./fixtures";
 import { installMapsStub } from "./maps-stub";
 
 const SCREEN_CHUNK = "**/assets/Nearby-*.js";
@@ -89,4 +89,65 @@ test.describe("lazy section states (METRO-159)", () => {
     // The reloaded page (the chunk is still blocked) shows the failure again: end on a settled page, not mid-load.
     await expect(page.getByRole("region", { name: FAILED })).toBeVisible();
   });
+});
+
+test("planning#268 a reload that cuts a deferred shell part's stylesheet short shows and reports no failure", async ({
+  page,
+}) => {
+  await installMapsStub(page);
+  // The map layer's stylesheet, requested with the shell, is held on the first page only, so the reload cancels
+  // it in flight; WebKit then fires `error` on its link and Vite rejects the chunk's import. The reloaded page
+  // gets it. The fixture fails the test on any console error, such as the root callback's "Render error".
+  const { promise: held, resolve: hold } = Promise.withResolvers<void>();
+  let first = true;
+  await page.route(/\/assets\/MapLayer-[^/]+\.css$/u, async (route) => {
+    if (!first) {
+      await route.continue();
+      return;
+    }
+    first = false;
+    hold();
+  });
+  // The old page must have its chance to react before the new one replaces it: its document request waits until the
+  // old page has drawn two frames after a cancelled stylesheet (the boundary's render has run by then), or 2 s pass
+  // where no engine cancels the load in a way the page sees.
+  await page.addInitScript(() => {
+    document.addEventListener(
+      "error",
+      ({ target }) => {
+        if (target instanceof HTMLLinkElement)
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              console.log("planning#268 the old page drew after a cancelled stylesheet");
+            }),
+          );
+      },
+      true,
+    );
+  });
+  let documents = 0;
+  await page.route(
+    (url) => url.pathname === "/",
+    async (route) => {
+      documents += 1;
+      if (documents > 1)
+        await Promise.race([
+          page.waitForEvent("console", (message) => message.text().startsWith("planning#268")),
+          new Promise((resolve) => setTimeout(resolve, 2000)),
+        ]);
+      await route.continue();
+    },
+  );
+  // `commit`: the held stylesheet must not be something the `load` event waits for (Firefox waits for it).
+  await page.goto("/", { waitUntil: "commit" });
+  await held;
+  await expect(page.getByRole("region", { name: FAILED })).toHaveCount(0);
+  await page.reload();
+  await screenReady(page);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
+  ).toBeVisible();
+  // The map layer loaded on the reloaded page.
+  await expect(page.getByRole("application", { name: /^Schematic map/u })).toBeVisible();
+  await expect(page.getByRole("region", { name: FAILED })).toHaveCount(0);
 });

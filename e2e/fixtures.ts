@@ -104,7 +104,8 @@ export function stallTime(polls: readonly Poll[]): number | null {
 }
 
 /**
- * Waits until no finite animation on the page is running or pending (the notice rises over 280 ms; METRO-125).
+ * Waits until no finite animation on the page is running or pending (the notice rises over 280 ms; METRO-125), and
+ * no loaded stylesheet is still held back from applying (planning#268: applying it later restyles the page).
  * Axe reads the colours the page shows at that instant: mid-fade a notice's text is a pale blend and fails
  * contrast, which under load happened in about one run in five. A paused animation is not waited for (it would
  * never finish) and an infinite one (the loading shimmer) is not a state the page settles into. The condition is
@@ -164,6 +165,13 @@ async function settlePolls(page: Page, mark: string, stalledAt: number | null): 
         throw new Error(
           "animationsSettled: the document timeline became inactive while waiting out a stall",
         );
+      // planning#268: a stylesheet that has loaded but does not apply yet (WebKit holds a newly loaded sheet back
+      // while another stylesheet loads) restyles the page when it applies, and starts the transitions that change
+      // brings (a theme's colours moving to their new values): the page has not settled while one is held.
+      const applied = new Set<StyleSheet>(document.styleSheets);
+      const held = [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')]
+        .filter(({ sheet }) => sheet !== null && !applied.has(sheet))
+        .map(({ href }) => `stylesheet held: ${href.split("/").at(-1) ?? href}`);
       const animations = document.getAnimations();
       const blockedBy = animations
         .filter(
@@ -184,7 +192,8 @@ async function settlePolls(page: Page, mark: string, stalledAt: number | null): 
           return target
             ? `${what} on ${target.tagName.toLowerCase()}${[...target.classList].map((token) => `.${token}`).join("")}${effect?.pseudoElement ?? ""}`
             : what;
-        });
+        })
+        .concat(held);
       const detail: PollDetail = {
         blockedBy,
         timeline: timeline === null ? null : Number(timeline),
