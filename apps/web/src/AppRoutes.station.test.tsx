@@ -1,23 +1,25 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 
-import { settleImports } from "../test-support/lazy";
-import { AppRoutes } from "./AppRoutes";
+import { COLD_GRAPH_MS, preloadLazy, settleImports } from "../test-support/lazy";
+import { AppRoutes, loadRouteTable } from "./AppRoutes";
 
 /**
  * planning#194: Station detail in the app's own route table, wired by `AppRoutes`: its one station id (ADR-0028), its
  * title, no tab, the hand-over to Route and fare both ways, and its station on the shell's one map (ADR-0030).
  */
-const COLD_GRAPH_MS = 30_000;
+// Loads the lazy chunks the tests render, the route table included (planning#253), with a hook timeout sized for a
+// cold graph (METRO-125, planning#206).
 beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-  await Promise.all([
-    import("./features/station/StationScreen"),
-    import("./features/fare/FareScreen"),
-    import("./features/nearby/Nearby"),
-    import("./shell/map/MapLayer"),
-    import("./shell/SectionNav"),
-  ]);
+  await preloadLazy(
+    async () => loadRouteTable(),
+    () => import("./features/station/StationScreen"),
+    () => import("./features/fare/FareScreen"),
+    () => import("./features/nearby/Nearby"),
+    () => import("./shell/map/MapLayer"),
+    () => import("./shell/SectionNav"),
+  );
 }, COLD_GRAPH_MS);
 beforeEach(() => {
   window.history.replaceState(null, "", "/");

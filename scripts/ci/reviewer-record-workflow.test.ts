@@ -169,6 +169,21 @@ test("planning#256 finish sets the status of the pull request head from the deci
   expect(pending).toContain("state=pending\ncontext=Reviewer record\ndescription=fixed reason\n");
 });
 
+test("planning#257 finish reads the target_url of the newest Reviewer record status that GitHub Actions set", () => {
+  // The fake gh below answers any query, so the exact read is pinned here. jq is not a pinned mise tool, so no test
+  // runs it. A `[-1]` (the oldest status), a missing context filter (another context's status) or a missing creator
+  // filter (a status someone else set can make every finish skip) changes this string.
+  const script = String(parsedJob("finish").steps[0]?.["run"]);
+  expect(
+    script
+      .split("\n")
+      .filter((line) => line.includes("OWNER_URL="))
+      .map((line) => line.trim()),
+  ).toEqual([
+    `OWNER_URL="$(gh api "repos/$REPOSITORY/commits/$HEAD_SHA/statuses?per_page=100" --jq '[.[] | select(.context == "Reviewer record" and .creator.login == "github-actions[bot]")][0].target_url')"`,
+  ]);
+});
+
 test("planning#256 finish posts nothing when a newer run owns the status", () => {
   const [newer, none] = runFinish([
     ["pass", "success", "https://example.test/run/2"],

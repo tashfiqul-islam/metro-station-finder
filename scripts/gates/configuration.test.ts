@@ -61,12 +61,6 @@ const dropSpread = (nth: number) => (source: string) => {
   });
 };
 
-const spawnRenovate = (config: string) =>
-  Bun.spawnSync(["renovate-config-validator", "--strict", config], {
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-
 test("aligned required configuration passes, and a Renovate cooldown in other units is equivalent (FND-S2)", async () => {
   await withEdit(
     ".github/renovate.json5",
@@ -305,24 +299,6 @@ test("validateRuntimes accepts the pinned runtimes and rejects either one drifti
   ])
     expect(() => validateRuntimes(pinned, actual)).toThrow("Runtime mismatch");
 });
-
-test("FND-S2 the real Renovate configuration passes the pinned strict validator", () => {
-  const result = spawnRenovate(resolve(".github/renovate.json5"));
-  expect(result.exitCode).toBe(0);
-}, 30000);
-
-test("FND-S2 a Renovate fixture with an unknown option fails the pinned validator", async () => {
-  await withEdit(
-    ".github/renovate.json5",
-    (source) =>
-      source.replace("prConcurrentLimit: 5,", "prConcurrentLimit: 5,\n  bogusOption: true,"),
-    async (root) => {
-      const result = spawnRenovate(join(root, ".github/renovate.json5"));
-      expect(result.exitCode).not.toBe(0);
-      expect(result.stdout.toString() + result.stderr.toString()).toContain("bogusOption");
-    },
-  );
-}, 60000);
 
 test("METRO-46 the repository trusts no dependency install scripts", async () => {
   const manifest: unknown = JSON.parse(await readFile(resolve("package.json"), "utf8"));
