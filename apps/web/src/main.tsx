@@ -4,7 +4,6 @@ import "./styles/index.css";
 
 import { app } from "./app";
 import { startRouteTable } from "./AppRoutes";
-import { startAfterIdle } from "./deferred-start";
 import { rootErrorOptions } from "./report-error";
 
 // planning#207: the route table and the first screen start loading now, before the first render.
@@ -20,5 +19,4 @@ const render = () => createRoot(root, rootErrorOptions).render(app);
 if (root.firstChild)
   void first.then((screen) => (screen ? hydrateRoot(root, app, rootErrorOptions) : render()));
 else render();
-
-startAfterIdle(); // telemetry and the offline worker, from their own chunk after load and idle; see deferred-start.ts
+// Telemetry and the offline worker start from the app tree once React has committed the shell (`app.tsx`).
