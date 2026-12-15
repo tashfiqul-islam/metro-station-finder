@@ -54,36 +54,86 @@ const PINNED_READERS = [
   "Select-String",
   "sls",
 ];
+// Every non-reader command pattern, spelled out (planning#270): no rule can leave both places unnoticed.
 const PINNED_COMMANDS = [
   "git push --force*",
+  "git push * --force*",
   "git push -f *",
+  "git push * -f",
+  "git push * -f *",
   "git push * +*",
   "git push --no-verify*",
+  "git push * --no-verify*",
   "git commit --no-verify*",
+  "git commit * --no-verify*",
   "git commit -n *",
+  "git commit * -n",
+  "git commit * -n *",
   "git *core.hooksPath*",
   "git *core.hookspath*",
   "*HK_SKIP_STEPS*",
   "git *commit.gpgsign=false*",
-  "git *commit.gpgSign=0*",
-  "git *commit.gpgsign=no*",
-  "git *commit.gpgSign=off*",
   "git config*commit.gpgsign false*",
+  "git *commit.gpgSign=false*",
+  "git config*commit.gpgSign false*",
+  "git *commit.gpgsign=0*",
+  "git config*commit.gpgsign 0*",
+  "git *commit.gpgSign=0*",
   "git config*commit.gpgSign 0*",
+  "git *commit.gpgsign=no*",
   "git config*commit.gpgsign no*",
+  "git *commit.gpgSign=no*",
+  "git config*commit.gpgSign no*",
+  "git *commit.gpgsign=off*",
+  "git config*commit.gpgsign off*",
+  "git *commit.gpgSign=off*",
   "git config*commit.gpgSign off*",
+  "git config*unset*commit.gpgsign*",
+  "git config*unset*commit.gpgSign*",
   "git *--no-gpg-sign*",
   "gh release create*",
   "gh release edit*",
   "gh release delete*",
   "gh pr merge --admin*",
-  "gh repo edit*",
+  "gh pr merge * --admin*",
   "gh api *-X PATCH*",
+  "gh api *-XPATCH*",
+  "gh api *--method PATCH*",
+  "gh api *--method=PATCH*",
   "gh api *-X PUT*",
+  "gh api *-XPUT*",
+  "gh api *--method PUT*",
+  "gh api *--method=PUT*",
   "gh api *-X DELETE*",
+  "gh api *-XDELETE*",
+  "gh api *--method DELETE*",
+  "gh api *--method=DELETE*",
+  "gh api *-X*POST*rulesets*",
+  "gh api *rulesets*-X*POST*",
   "gh api *--method*POST*rulesets*",
+  "gh api *rulesets*--method*POST*",
   "gh api *-X*POST*/protection*",
+  "gh api */protection*-X*POST*",
+  "gh api *--method*POST*/protection*",
+  "gh api */protection*--method*POST*",
+  "gh repo edit*",
 ];
+
+test("planning#270 the exported command patterns are exactly the pinned readers and commands", () => {
+  const pinned = [
+    ...PINNED_READERS.flatMap((reader) => [`${reader} *.env*`, `${reader} *.dev.vars*`]),
+    ...PINNED_COMMANDS,
+  ];
+  expect(new Set(COMMAND_DENY_RULES.map(({ pattern }) => pattern))).toEqual(new Set(pinned));
+  expect(COMMAND_DENY_RULES).toHaveLength(pinned.length);
+  expect(REQUIRED_DENY_RULES).toHaveLength(READ_DENY_RULES.length + 2 * pinned.length);
+});
+
+test("planning#270 unsetting commit.gpgsign is denied in both shell tools", () => {
+  for (const key of ["gpgsign", "gpgSign"])
+    for (const tool of ["Bash", "PowerShell"])
+      expect(REQUIRED_DENY_RULES).toContain(`${tool}(git config*unset*commit.${key}*)`);
+});
 
 test("planning#225 the real settings file holds every pinned family for both shell tools", () => {
   const permissions = isRecord(settings) ? settings["permissions"] : undefined;

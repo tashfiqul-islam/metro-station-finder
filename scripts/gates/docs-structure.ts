@@ -14,8 +14,13 @@ export function structureProblems(files: readonly string[], readme: string): str
       : files.includes(path);
     if (!matches) problems.push(`map row ${path} matches no file`);
   }
-  for (const file of files)
-    if (!kindOf(file, map)) problems.push(`${file} has no row in docs/README.md`);
+  for (const file of files) {
+    const kind = kindOf(file, map);
+    if (!kind) problems.push(`${file} has no row in docs/README.md`);
+    // planning#261: evidence lives only in the live folder; older evidence moves to the archive tag.
+    else if (kind === "evidence" && !file.startsWith("docs/evidence/"))
+      problems.push(`${file} is evidence outside docs/evidence/`);
+  }
   return problems;
 }
 

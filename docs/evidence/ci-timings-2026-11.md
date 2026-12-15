@@ -1,6 +1,6 @@
 # CI job timings, November 2026 (METRO-59)
 
-Baseline of the `Quality` workflow, measured via `gh api` on 2026-11-05 (read-only calls), so CI speed work starts from numbers. The per-run, per-job data is committed in [ci-timings-2026-11.json](ci-timings-2026-11.json), so every figure below can be recomputed from the repository.
+Baseline of the `Quality` workflow, measured via `gh api` on 2026-11-05 (read-only calls), so CI speed work starts from numbers. The per-run, per-job data is committed in [ci-timings-2026-11.json](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/ci-timings-2026-11.json), so every figure below can be recomputed from the repository.
 
 ## Method
 

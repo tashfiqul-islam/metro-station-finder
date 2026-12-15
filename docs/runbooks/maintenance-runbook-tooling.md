@@ -18,7 +18,7 @@ Re-test after the next wrangler bump, on Windows:
 
 ## Hosted Quality speed (METRO-90)
 
-`Build and smoke` (Chromium) and `smoke` (Firefox, WebKit, mobile viewport; push, `workflow_dispatch` and pull requests that touch the web app, e2e or dependencies) run in parallel with one setup block that `scripts/ci/quality-workflow.test.ts` keeps identical. The Playwright install step has `timeout-minutes: 6` and one bounded retry, and its apt archives are cached, because the Ubuntu mirror download stalled or crawled in seven hosted installs. Both caches are saved right after the install, before the build and smoke steps run. Neither cache may ever enter a credentialed job (the preview job). Measurements and rejected options: [evidence](../evidence/metro-90.md).
+`Build and smoke` (Chromium) and `smoke` (Firefox, WebKit, mobile viewport; push, `workflow_dispatch` and pull requests that touch the web app, e2e or dependencies) run in parallel with one setup block that `scripts/ci/quality-workflow.test.ts` keeps identical. The Playwright install step has `timeout-minutes: 6` and one bounded retry, and its apt archives are cached, because the Ubuntu mirror download stalled or crawled in seven hosted installs. Both caches are saved right after the install, before the build and smoke steps run. Neither cache may ever enter a credentialed job (the preview job). Measurements and rejected options: [evidence](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-90.md).
 
 ## Mise install and GitHub release 504s (METRO-97)
 
