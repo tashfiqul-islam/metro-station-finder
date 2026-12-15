@@ -1,7 +1,5 @@
 /* ticket.css: Fare ticket: perforated card, chip, amount and note. Colours only via var(--…). Breakpoint 768px. */
 
-@import "../tokens-parts.css";
-
 .ticket {
   display: flex;
   flex-direction: column;

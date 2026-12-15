@@ -21,6 +21,7 @@ import { copy } from "./copy";
 import { formatEstimate, formatIsoDate, formatMinutes } from "./format";
 import { useWalkingRoute } from "./walking-route";
 
+import "../../styles/tokens-parts.css";
 import "../../styles/fonts-mono.css";
 import "../../styles/components/typography.css";
 import "../../styles/components/roundel.css";
