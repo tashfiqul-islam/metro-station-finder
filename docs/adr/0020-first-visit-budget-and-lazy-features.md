@@ -115,3 +115,27 @@ Consequences:
   - Total lazy: 187,786 raw fits 196,500, which stays; 67,302 gzip gives 67,400 (was 65,200).
 - The per-screen limit, the first-visit preload limit and every first-visit limit are unchanged. The first visit is 247,200 of 250,000.
 - Why the deferred shell grew: from 31,467 / 13,781 on 481403e to 35,714 / 15,396. The Maps adapter chunk `maps-*.js` grew from 5,241 / 2,548 to 9,488 / 4,161 (+4,247 / +1,613), all of the raw growth. The other 2 gzip bytes are the other shell chunks compressing differently. That chunk is where the base-map code belongs, behind the adapter's lazy boundary. `MapLayer` (its own bucket) imports from the adapter only the value `useMaps` and the context types from `context.ts`, which is in the entry, so no base-map code reaches a shell chunk. The overlay code stays in the map-layer chunk. shortcut: it fits the budget; move it into the base-map chunk if the per-screen cap tightens.
+
+## Amendment 2026-12-15 (planning#259)
+
+Context:
+
+- React DOM 19.3.1 (installed, `apps/web/node_modules/react-dom/package.json`) sets `FALLBACK_THROTTLE_MS = 300`. A commit on retry lanes only (a suspended boundary that reveals its content, or its error, after its fallback was shown) waits until 300 ms after the last fallback change when more than 10 ms of that window is left. Repo-verified in `cjs/react-dom-client.development.js` (`globalMostRecentFallbackTime`, the retry-lane check before `completeRootWhenReady`). The React docs state the rule: "React reveals suspended content at most once every 300ms" (Suspense caveats, Context7-verified).
+- `React.lazy` suspends on its first render even when the module is already in: its initializer calls the loader and throws the pending thenable before the `then` callbacks run (`react/cjs/react.development.js`, `lazyInitializer`). A navigation is a synchronous update (`useSyncExternalStore` in `navigation.tsx`), so the fallback commits at once and the reveal is throttled.
+- Measured before the change (base 39bee5c, temporary Playwright probe, chromium, built app, 10 client navigations from Station detail to each tab): "Loading" showed for a median of 308 ms (Settings) and 307 ms (Fare), while in 16 of 20 runs the screen chunk had arrived 18 to 177 ms after "Loading" appeared.
+
+Candidates:
+
+- Preloading on intent (hover or focus): rejected. The chunk would be in, but the lazy boundary still suspends once, so "Loading" still lasts 300 ms; it would also fetch chunks the rider may never open.
+- `startTransition`: not available without changing navigation. `useSyncExternalStore` updates always render synchronously, and a newly mounted Suspense boundary shows its fallback even in a transition.
+- Drawing a screen only once its import has settled, outside any Suspense boundary: the pattern planning#244 already uses for the first screen. Chosen. It is plain React state; no React internals are touched.
+
+Decision:
+
+- `AppRoutes` keeps each shown route's settled import by path (`screens`) and passes it to `Kept`, which draws it without its lazy boundary, as for the first screen (planning#244). Until the shown route's import settles, `AppRoutes` draws the fixed pending box outside Suspense, silent after a navigation (the route status announces it) and speaking on a first load, as the boundary's own fallback did. The first screen's import still runs in the route table's chain, so a first screen that is already in lands in the table's commit.
+- A failed import is still drawn through the screen's lazy boundary, so the fixed failure region, its focus and Reload button are unchanged. That boundary suspends once, so a failure region still appears 300 ms after its pending box. Accepted: it is the rare path.
+- The ADR-0020 pending-box contract and the e2e `screenReady` signal (the word "Loading" in `main`, detached once the screen shows) are unchanged.
+
+Measured after the change, same probe and machine: "Loading" showed for a median of 53 ms (Settings) and 150 ms (Fare), each sample within 25 ms of its chunk's arrival (`responseEnd`); the Fare samples follow the chunk's own variance on a loaded machine. Lab LCP (`bun run smoke -- --vitals-lab`, chromium, one run each): Slow 4G median 3,392 ms before and 3,384 ms after (tripwire 3,590 ms, unchanged); unthrottled 260 ms before and 312 ms after, single samples within run-to-run noise; CLS at most 0.001 in both.
+
+Confirmation: `apps/web/src/AppRoutes.kept.test.tsx` ("planning#259 ...") navigates to a screen whose chunk is in and expects it drawn within 290 ms of the navigation, the throttle's floor. It measured 309 ms before the change and fails there.

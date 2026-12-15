@@ -174,7 +174,10 @@ export const toEntry = (route: ScreenRoute): Entry => ({
 
 interface KeptProps {
   readonly entry: Entry;
-  /** The screen, already loaded by `AppRoutes` (planning#244); null to draw it through its lazy boundary. */
+  /**
+   * The screen, already loaded by `AppRoutes` (planning#244, planning#259); null when its import failed, to draw it
+   * through its lazy boundary, which shows the fixed failure region.
+   */
   readonly loaded: ComponentType<RouteProps> | null;
   readonly search: string;
   readonly shown: boolean;
