@@ -18,7 +18,7 @@ test("METRO-61 Renovate pins no base branch, so it follows the default branch af
   expect(JSON.stringify(config)).not.toMatch(/"baseBranch/u);
 });
 
-test("METRO-61, planning#282 quality.yml pushes only on main after runbook step 6.4", () => {
+test("METRO-61, planning#282 quality.yml pushes only on main since the default-branch switch", () => {
   const parsed: unknown = Bun.YAML.parse(read(".github/workflows/quality.yml"));
   const on = Reflect.get(Object(parsed), "on") as unknown;
   const push = Reflect.get(Object(on), "push") as unknown;

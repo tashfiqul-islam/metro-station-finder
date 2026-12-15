@@ -306,8 +306,13 @@ test("METRO-34 the command prints the report and sets the exit code from the fin
     for (const removed of ["--integration", "--master-sha"])
       await expectRejection(
         runCli(["--tag", "v1.0.0", removed, "x"], fakeGh().gh),
-        `unknown option ${removed}`,
+        `unknown argument ${removed}`,
       );
+    await expectRejection(runCli(["-repo", "x/y"], fakeGh().gh), "unknown argument -repo");
+    await expectRejection(
+      runCli(["--tag", "v1.0.0", "extra"], fakeGh().gh),
+      "unknown argument extra",
+    );
   } finally {
     console.log = originalLog;
     process.exitCode = previous ?? 0;

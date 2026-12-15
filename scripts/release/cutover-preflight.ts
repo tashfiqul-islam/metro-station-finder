@@ -4,7 +4,7 @@ import { promisify } from "node:util";
 import { isRecord } from "../lib/guards.ts";
 
 /**
- * Read-only preflight for a release from `main` (METRO-34, docs/runbooks/cutover-runbook-release.md step 4.2).
+ * Read-only preflight for a release from `main` (METRO-34, docs/runbooks/cutover-runbook-release.md step 4.1).
  * planning#285: `main` has been the default and only branch since 2026-12-15, so the checks that compared it with
  * `master` and the integration branch are gone.
  *
@@ -501,9 +501,13 @@ function option(args: readonly string[], name: string, fallback: string): string
 
 /** CLI body: prints the report and sets a failing exit code when any check failed. */
 export async function runCli(args: readonly string[], gh: Gh = realGh): Promise<void> {
-  // planning#285: the removed --integration and --master-sha must fail, not be ignored.
-  const unknown = args.find((arg) => arg.startsWith("--") && arg !== "--repo" && arg !== "--tag");
-  if (unknown !== undefined) throw new Error(`unknown option ${unknown}; use --repo and --tag`);
+  // planning#285: anything but `--repo <value>` and `--tag <value>` (the removed --integration and
+  // --master-sha, a single-dash option, a stray positional) must fail, not be ignored.
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index] ?? "";
+    if (arg === "--repo" || arg === "--tag") index += 1;
+    else throw new Error(`unknown argument ${arg}; use --repo <owner/name> and --tag <tag>`);
+  }
   const options: PreflightOptions = {
     repo: option(args, "--repo", "tashfiqul-islam/metro-station-finder"),
     tag: option(args, "--tag", "v1.0.0"),
