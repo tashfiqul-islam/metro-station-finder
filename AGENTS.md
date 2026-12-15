@@ -61,7 +61,7 @@ differ and cannot be linted, without copying root policy.
 | Repository gate                | `scripts/gates/<gate>.ts` + `.test.ts`     |
 
 Allowed imports (dependency-cruiser): web to core and contracts; api to core and contracts;
-contracts to core. Used today: web to core; api to contracts. web and api never import each other.
+contracts to core. Used today: web to core and to contracts (types only in production code); api to contracts. web and api never import each other.
 Packages are reached only through `index.ts`.
 
 ## New feature
