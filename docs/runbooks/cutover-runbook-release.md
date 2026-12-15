@@ -69,12 +69,19 @@ Removing `master` is separately authorized by the owner; nothing before this sec
 
    Read only the `master-sha` line of that report: it fails if the live head moved. Other lines are pre-cutover checks and fail by design now (`default-branch`, `main-fast-forward` because `main` is ahead, `release-tag-free` because the tag exists).
 
-2. Delete `master`, only if all three SHAs agree. First, in Settings, Rules, delete ruleset 29558729 (its `deletion` rule blocks removing `master`; a ruleset change is owner-only). The default is `main`, so GitHub then allows it:
+2. Delete `master`, only if all three SHAs agree. Run the guard first, in the same session as step 1; if it throws, stop here, with `master` and its ruleset untouched:
 
    ```powershell
    if ($live -ne $RECORDED -or $bundled -ne $RECORDED) { throw "master moved or the bundle is stale: live=$live bundled=$bundled recorded=$RECORDED" }
+   ```
+
+   Only after the guard passes, in Settings, Rules, delete ruleset 29558729 (its `deletion` rule blocks removing `master`; a ruleset change is owner-only). The default is `main`, so GitHub then allows deleting the branch:
+
+   ```powershell
    gh api -X DELETE repos/$R/git/refs/heads/master
    ```
+
+   If this deletion fails, `master` is live without its ruleset: recreate the ruleset as in Stage B before anything else.
 
 3. Retire `feature/metro-rebuild`: retarget any pull request, then in Settings, Rules, delete ruleset 26426527 (its `deletion` rule blocks removing the branch; a ruleset change is owner-only), remove the `feature/metro-rebuild` (and `master`) branch policies from the `github-pages` environment (and delete the unused `release` environment if it still exists), then:
 

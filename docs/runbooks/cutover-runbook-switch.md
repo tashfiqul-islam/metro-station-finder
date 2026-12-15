@@ -28,7 +28,7 @@ Stop at the first unexpected output. Never force-push, never move a tag, never s
    Get-FileHash master-final.bundle -Algorithm SHA256   # record the hash in the release ticket
    ```
 
-3. Save what the retirement step deletes, so it can be recreated:
+3. Save the two rulesets that steps 6.2 (`master`, 29558729) and 6.3 (`feature/metro-rebuild`, 26426527) delete, so they can be recreated:
 
    ```powershell
    gh api repos/$R/rulesets/26426527 > ruleset-26426527.json
