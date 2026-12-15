@@ -128,6 +128,12 @@ test("GitHub slugs: lowercase, punctuation stripped, spaces to hyphens, duplicat
   ).toEqual(["hello-world", "code-and-emphasis", "hello-world-1", "link-text"]);
 });
 
+test("GitHub slugs strip HTML tags, including a nested tag, and keep the text between them", () => {
+  expect(githubSlugs("# Press <kbd>Ctrl</kbd> and <<b>kbd> twice\n")).toEqual([
+    "press-ctrl-and-kbd-twice",
+  ]);
+});
+
 test("FND-H1 resolves targets containing balanced parentheses", async () => {
   const root = await fixture({
     "a (1).md": "# A\n",

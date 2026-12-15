@@ -59,11 +59,19 @@ function findLinks(source: string): FoundLink[] {
   return found;
 }
 
+/** Removes HTML tags, repeating until stable so no removal leaves a new tag behind (CodeQL js/incomplete-multi-character-sanitization). */
+function stripTags(text: string): string {
+  let previous: string;
+  let current = text;
+  do {
+    previous = current;
+    current = current.replaceAll(/<[^>]+>/gu, "");
+  } while (current !== previous);
+  return current;
+}
+
 function slugOf(heading: string): string {
-  return heading
-    .replace(/\s+#+\s*$/u, "")
-    .replaceAll(/!?\[([^\]]*)\]\([^)]*\)/gu, "$1")
-    .replaceAll(/<[^>]+>/gu, "")
+  return stripTags(heading.replace(/\s+#+\s*$/u, "").replaceAll(/!?\[([^\]]*)\]\([^)]*\)/gu, "$1"))
     .replaceAll(/[`*~]/gu, "")
     .trim()
     .toLowerCase()
