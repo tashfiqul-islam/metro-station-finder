@@ -1,6 +1,5 @@
 /* nearby-screen.css: the Nearby screen's own rules. Tokens only. */
 
-@import "../../styles/tokens-parts.css";
 .map-failed {
   display: flex;
   flex-direction: column;

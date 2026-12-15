@@ -1,3 +1,4 @@
+import { baselineDataset } from "@metro/core";
 import type { ReactElement } from "react";
 import { useEffect, useState } from "react";
 
@@ -8,6 +9,9 @@ import type { LineMapProps } from "./LineMap";
 import { MapBoundary } from "./MapBoundary";
 import type { MapOverlay } from "./overlay-context";
 import { shownTheme, useMapTheme } from "./use-map-theme";
+
+/** The line the base map fits, passed to the Maps adapter, which holds no station data (planning#265). */
+const LINE = baselineDataset.stations.map((station) => station.coordinate);
 
 /**
  * The line map over the Google base map, when there is one (planning#197). Once the provider offers the base map
@@ -43,6 +47,7 @@ function MapView(props: LineMapProps): ReactElement {
         made.map?.destroy();
         if (live) setFailed(true);
       },
+      LINE,
     );
     return () => {
       live = false;
