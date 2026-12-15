@@ -1061,6 +1061,21 @@ test("planning#226 every Dispositions line must be real text: none, -, TBC, n/a 
     ).toBe(true);
 });
 
+test("planning#286 a clean review is written None: no findings.; a bare None or a None: placeholder still fails", async () => {
+  for (const line of ["None: no findings.", "- None: no findings", "**None:** no findings."]) {
+    const section = `## Dispositions\n\n${line}\n\n`;
+    expect(await ok(body(valid), code, rawRecord(`${section}Reviewed-head: ${HEAD}`)), line).toBe(
+      true,
+    );
+  }
+  for (const line of ["None", "None.", "None: TBD", "None: pending", "None: no findings yet"]) {
+    const section = `## Dispositions\n\n${line}\n\n`;
+    const decision = await decide(body(valid), code, rawRecord(`${section}Reviewed-head: ${HEAD}`));
+    expect(decision.result.ok, line).toBe(false);
+    expect(decision.result.reason, line).toContain("placeholder");
+  }
+});
+
 const decideSection = (section: string) =>
   decide(body(valid), code, rawRecord(`## Dispositions\n\n${section}\n\nReviewed-head: ${HEAD}`));
 

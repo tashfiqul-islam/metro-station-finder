@@ -415,9 +415,13 @@ const PLACEHOLDER_LABEL = new RegExp(`^(?:${PLACEHOLDER_WORDS})[ \\t]*:`, "iu");
 /** A finding's severity label in front of its disposition, as in `Important: TBD`. */
 const SEVERITY_LABEL = /^(?:critical|important|major|minor|blocker|nit)\b[^:]{0,60}:[ \t]*/iu;
 
+/** The one way to record a clean review (planning#286); a bare `None` is still a placeholder. */
+const CLEAN_REVIEW = /^none: no findings$/iu;
+
 /** Whether a dispositions line (already passed through `plainLine` and trimmed) is only a placeholder. */
 function isPlaceholderLine(line: string): boolean {
   const text = line.replace(/\.$/u, "");
+  if (CLEAN_REVIEW.test(text)) return false;
   return PLACEHOLDER_LINE.test(text.replace(SEVERITY_LABEL, "")) || PLACEHOLDER_LABEL.test(text);
 }
 

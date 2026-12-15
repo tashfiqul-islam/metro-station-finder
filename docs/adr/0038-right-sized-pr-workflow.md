@@ -28,7 +28,7 @@ from GitHub Actions (integration 15368), strict, with no bypass actors.
 
 ## Decision
 
-We will make four changes and no new gate.
+We will make six changes and no new gate.
 
 1. **Pending is pending, not red.** A Tier B or C pull request whose Reviewer section value starts with the word
    `pending` (the template's new default), or that has a `## Reviewer pending` heading, gets the evaluator decision
@@ -48,6 +48,20 @@ We will make four changes and no new gate.
    pull request workflow to AND `github.event_name == 'pull_request'` when the workflow has other triggers, so the
    `create` job could not hold the App token without weakening that security check. The two files also check out
    different commits on purpose: the new branch tip for `create`, the base commit for pull requests.
+5. **Renovate pull requests carry the template sections.** Renovate opens pull requests without the template, so
+   `review:post` refused PR #307 ("no Reviewer section") until the coordinator edited the body by hand. We set
+   `prFooter` in `.github/renovate.json5` to the sections the check and the tracker read: Ticket
+   `metro-station-finder/planning#289` with `Closes ticket: no`, Checks run, Checks not run, a Reviewer section of
+   `pending` and a closing Review disposition heading. Renovate renders the footer last, so `review:post` rewrites the
+   Reviewer section without touching Renovate's own body (Context7-verified: `prFooter` is "placed last in the PR
+   body", supports templating, and `prBodyTemplate` ends with `{{{footer}}}`). We rejected the alternative, a
+   no-record tier for `renovate[bot]` dependency-only pull requests: it needs the author in the evaluator, removes the
+   review of new third-party code, and still leaves Action bumps needing a body edit. Dependency bumps stay Tier B
+   (`Verdict: approve`). **An Action SHA bump changes a file under `.github/workflows/`, so it stays Tier C**: the new
+   pinned commit runs in CI with that job's token and secrets, and the reviewer reads the upstream diff.
+6. **A clean review is expressible.** A Tier C record's Dispositions section accepts the exact line
+   `None: no findings.` (optional final period, list marker or emphasis). A bare `None`, `None.` and a `None:` label
+   followed by anything else (for example `None: TBD`) are still placeholders.
 
 ## Consequences
 
@@ -58,6 +72,11 @@ We will make four changes and no new gate.
   merge is the only review. Revisit if that happens.
 - The release scope reads the Release field, which is now optional. The owner sets it on the issues a release covers.
 - The planning repository's issue forms are outside this repository; if they mark fields required, change them there.
+- Renovate pull requests need no hand edit before `review:post`. The footer replaces the hosted app's default footer
+  (a link to the job log). Whether Renovate rewrites a body a person or `review:post` has edited is not stated in its
+  docs (Unverified); PR #307 kept its hand-edited body for about 20 hours of Renovate runs (Repo-verified with the
+  GraphQL edit history on 2026-12-16). If Renovate ever overwrites a posted record, the check goes back to pending
+  (never to success), so the failure mode is a blocked merge, not an unreviewed one.
 
 ## Alternatives considered
 
@@ -72,6 +91,10 @@ We will make four changes and no new gate.
 
 - `scripts/ci/reviewer-record.test.ts`: Tier A passes for docs and tests whatever the body says; a `pending` value or
   heading is pending for Tier B and C; a dependency bump stays Tier B; any other path is Tier C.
+- `scripts/ci/reviewer-record.test.ts`: `None: no findings.` passes as a clean review; a bare `None` or a `None:`
+  placeholder fails.
 - `scripts/ci/post-review.test.ts`: a `pending` template body is not a record of its own.
+- `scripts/policy/renovate-config.test.ts`: the Renovate footer gives a body with the planning#289 Ticket line, one
+  pending Reviewer section, and a rewrite that changes only that section.
 - `scripts/ci/reviewer-record-workflow.test.ts`: the `finish` job posts `pending` for a pending decision.
 - Tracker fields and milestones: None (policy).
