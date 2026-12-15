@@ -110,7 +110,9 @@ test("planning#266 the real entry files run through mise exec with stdin", () =>
 });
 
 test("planning#266 runCheck spawns the command and keeps status, output and only the error code", () => {
-  const script = "process.stdout.write('out\\n'); process.stderr.write('err\\n'); process.exit(3)";
+  // exitCode, not exit(): Windows pipe writes are asynchronous and exit() can drop them.
+  const script =
+    "process.stdout.write('out\\n'); process.stderr.write('err\\n'); process.exitCode = 3";
   expect(runCheck(process.execPath, ["-e", script])).toEqual({
     status: 3,
     signal: null,
