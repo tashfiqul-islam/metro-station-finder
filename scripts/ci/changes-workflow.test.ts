@@ -33,14 +33,19 @@ test("METRO-62 the changes job outputs docs_only and web and runs only the repo 
   const steps = stepsOf(changes);
   const run = steps.filter((step) => step["run"] !== undefined).map((step) => step["run"]);
   expect(run).toEqual(["node scripts/ci/changed-files.ts"]);
-  // planning#260: a push classifies before...after on the integration ref, so the script needs the ref and both pairs.
+  // planning#260: an integration push is classified from the last green push run (looked up with the job token) to
+  // `after`, never from `before`, so the script needs the ref, the head, the token and the repository.
   const classify = steps.find((step) => step["run"] === "node scripts/ci/changed-files.ts");
   expect(classify?.["env"]).toEqual({
     EVENT_NAME: "${{ github.event_name }}",
     REF: "${{ github.ref }}",
-    BASE_SHA: "${{ github.event.pull_request.base.sha || github.event.before }}",
+    BASE_SHA: "${{ github.event.pull_request.base.sha }}",
     HEAD_SHA: "${{ github.event.pull_request.head.sha || github.event.after }}",
+    GH_TOKEN: "${{ github.token }}",
+    REPOSITORY: "${{ github.repository }}",
   });
+  // Least privilege: read the repository and the Actions runs, nothing else.
+  expect(changes["permissions"]).toEqual({ contents: "read", actions: "read" });
   // The push range needs the full history; a shallow clone would make git fail and run everything.
   const checkout = steps.find((step) => String(step["uses"]).startsWith("actions/checkout@"));
   expect(record(checkout?.["with"], "with")["fetch-depth"]).toBe(0);

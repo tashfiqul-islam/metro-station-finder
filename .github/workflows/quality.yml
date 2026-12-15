@@ -32,11 +32,13 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      actions: read # planning#260: find the last successful push run, the start of a push's range
     outputs:
       docs_only: ${{ steps.docs.outputs.docs_only }}
       # planning#212: "false" only for a pull request that touches none of apps/web, e2e, packages, the Playwright
       # config or the root dependency files; dispatch and any doubt give "true" (scripts/ci/changed-files.ts).
-      # planning#260: a push to feature/metro-rebuild is classified the same way (before..after); a push to main is not.
+      # planning#260: a push to feature/metro-rebuild is classified the same way, from the head of the last successful
+      # push run to `after` (not from `before`, so a red web push stays unverified); a push to main is not.
       web: ${{ steps.docs.outputs.web }}
     steps:
       - name: Check out the repository
@@ -54,9 +56,11 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           REF: ${{ github.ref }}
-          # A pull request has no `before`/`after`, a push has no `pull_request`: each event fills its own pair.
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          # A push has no `pull_request`; its range starts at the last green push run, which the script looks up.
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.after }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
         run: node scripts/ci/changed-files.ts
   checks:
     name: Checks

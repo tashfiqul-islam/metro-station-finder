@@ -894,6 +894,8 @@ export const SECRET_STEPS: Readonly<Record<string, readonly string[]>> = {
   "production-deploy.yml/deploy/Stage the new version at 0 percent": ["CLOUDFLARE_API_TOKEN"],
   "production-deploy.yml/deploy/Roll the new version out to 100 percent": ["CLOUDFLARE_API_TOKEN"],
   "production-deploy.yml/deploy/Roll back to the previous version": ["CLOUDFLARE_API_TOKEN"],
+  // planning#260: reads the last successful push run (`actions: read`) to start a push's changed-file range.
+  "quality.yml/changes/Classify the changed files": ["github.token"],
   "quality.yml/preview/Require the Cloudflare secrets": ["CLOUDFLARE_API_TOKEN"],
   "quality.yml/preview/Stop when the pull request is no longer open": ["github.token"],
   "quality.yml/preview/Build the preview environment": ["GOOGLE_MAPS_API_KEY"],
@@ -1062,6 +1064,8 @@ export function secretViolations(
  */
 export const JOB_PERMISSIONS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "codeql.yml/analyze": { "security-events": "write" },
+  // planning#260: reads the last successful push run of this workflow (scripts/ci/changed-files.ts).
+  "quality.yml/changes": { actions: "read" },
   "quality.yml/preview": { "pull-requests": "read" },
   "reviewer-record.yml/evaluate": { "pull-requests": "read" },
   "reviewer-record.yml/finish": { statuses: "write" },
