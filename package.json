@@ -19,7 +19,7 @@
     "react": "^18",
     "react-dom": "^18",
     "react-icons": "^5.0.1",
-    "serve": "^14.2.1",
+    "serve": "^14.2.8",
     "serve-handler": "^6.1.5"
   },
   "devDependencies": {
