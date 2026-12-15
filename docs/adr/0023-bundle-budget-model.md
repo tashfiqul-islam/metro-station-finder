@@ -8,7 +8,7 @@
 
 ## Context
 
-- Repo-verified (METRO-116 evidence, `docs/evidence/metro-116.md`, head `061d771`): the all-files ceiling of ADR-0020 (400,000 raw / 125,000 gzip) was 90 percent used by raw bytes and 87 percent by gzip with one screen built (358,628 / 109,053). Route, Line, Station or Settings would each fail it for a reason unrelated to a first visit.
+- Repo-verified (METRO-116 evidence, [metro-116.md](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-116.md), head `061d771`): the all-files ceiling of ADR-0020 (400,000 raw / 125,000 gzip) was 90 percent used by raw bytes and 87 percent by gzip with one screen built (358,628 / 109,053). Route, Line, Station or Settings would each fail it for a reason unrelated to a first visit.
 - Repo-verified: the first-visit limit of 250,000 raw / 80,000 gzip counted JS and CSS together. The entry JS and head script were 235,420 raw and the entry CSS 14,141 raw, so a CSS change could fail a limit that was specified as a JS cap, and the design system was limited for the wrong reason.
 - The owner approved both changes on 2026-11-09: split the first visit into JS and CSS, and replace the single ceiling by a per-screen allowance. No limit the owner set for JS gets looser.
 
@@ -56,7 +56,7 @@ We will replace the two limits of ADR-0020 by the four limits in this table, eac
 ## Confirmation
 
 - `scripts/gates/bundle-budget.test.ts` (Bun, 100 percent): each limit fails one byte over (raw and gzip where both apply) and passes at the limit; JS and CSS do not count against each other; the screen's CSS counts toward its limits; a screen and the shared allowance fail alone and neither borrows from the other; a heavy private `_` chunk fails its screen and a chunk two screens import fails shared; a file two screens list is shared in either manifest order; an unclassified chunk fails closed with no listing, including look-alikes of each shared pattern; the web-vitals key matches across versions and layouts. `scripts/gates/gates.test.ts` runs `scripts/gates/bundle.ts` on built fixtures for the screen, shared and unclassified failures.
-- Mutation checks are recorded in `docs/evidence/metro-116.md`.
+- Mutation checks are recorded in [metro-116.md](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-116.md).
 
 Amendment (2026-11-09, METRO-106, [ADR-0024](0024-offline-app-shell.md)): the gate gained a worker bucket for `sw.js` (an exact-name file from outside the manifest, never first-visit, its own limit, fail-closed when the app registers a worker the build lacks) and the service worker registration chunk became a shared lazy root. No existing limit changed.
 
