@@ -1,14 +1,36 @@
 import { isRecord } from "../lib/guards.ts";
 
 /**
+ * Programs that print a file, each denied on `.env` paths for both shell tools. PowerShell rules
+ * also match common aliases of the cmdlet; the aliases are listed too, since "common" is not defined.
+ */
+export const ENV_READERS: readonly string[] = [
+  "cat",
+  "type",
+  "gc",
+  "Get-Content",
+  "less",
+  "head",
+  "tail",
+  "Select-String",
+  "sls",
+];
+
+/**
  * Deny rules the checked-in `.claude/settings.json` must keep (planning#225), each mapped to the
  * AGENTS.md hard rule it enforces. Bash prefix matching cannot catch every spelling (`git -C . push`,
  * `sh -c`, combined short flags), so these rules back the hard rules up and do not replace them.
+ * A trailing ` *` that is a rule's only wildcard also matches the bare command, so `git push -f *`
+ * denies `git push -f` (code.claude.com/docs/en/permissions, Wildcard patterns).
  */
 export const COMMAND_DENY_RULES: readonly {
   readonly pattern: string;
   readonly hardRule: string;
 }[] = [
+  ...ENV_READERS.map((reader) => ({
+    pattern: `${reader} *.env*`,
+    hardRule: "never read, print or copy secrets or .env files",
+  })),
   ...[
     "git push --force*",
     "git push * --force*",
@@ -25,7 +47,14 @@ export const COMMAND_DENY_RULES: readonly {
     "git commit -n *",
     "git commit * -n",
     "git commit * -n *",
-  ].map((pattern) => ({ pattern, hardRule: "never bypass hooks (--no-verify)" })),
+    "git *core.hooksPath*",
+    "git *core.hookspath*",
+    // The owner-only HK_SKIP_STEPS exception (quality-gates) is never an agent's to use.
+    "*HK_SKIP_STEPS*",
+  ].map((pattern) => ({
+    pattern,
+    hardRule: "never bypass hooks (--no-verify, hooksPath, HK_SKIP_STEPS)",
+  })),
   ...[
     "git *commit.gpgsign=false*",
     "git *commit.gpgSign=false*",
@@ -63,8 +92,8 @@ export const COMMAND_DENY_RULES: readonly {
 ];
 
 /**
- * File-read deny rules: the hard rule "never read secrets or .env files". The shell forms cover the
- * usual readers only; a script that opens the file itself is not caught.
+ * Read-tool deny rules: the hard rule "never read secrets or .env files". The shell readers are in
+ * COMMAND_DENY_RULES; a script that opens the file itself is not caught.
  */
 export const READ_DENY_RULES: readonly string[] = [
   "Read(./.env)",
@@ -73,13 +102,9 @@ export const READ_DENY_RULES: readonly string[] = [
   "Read(/.env.*)",
   "Read(**/.env)",
   "Read(**/.env.*)",
-  ...["cat", "type", "Get-Content", "less", "head", "tail"].map(
-    (reader) => `Bash(${reader} *.env*)`,
-  ),
-  "PowerShell(Get-Content *.env*)",
 ];
 
-/** Every rule the deny list must hold: the reads, plus each command pattern for both shell tools. */
+/** Every rule the deny list must hold: the Read rules, plus each command pattern for both shell tools. */
 export const REQUIRED_DENY_RULES: readonly string[] = [
   ...READ_DENY_RULES,
   ...COMMAND_DENY_RULES.flatMap(({ pattern }) => [`Bash(${pattern})`, `PowerShell(${pattern})`]),

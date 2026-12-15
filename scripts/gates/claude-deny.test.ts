@@ -1,8 +1,17 @@
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
-import { COMMAND_DENY_RULES, REQUIRED_DENY_RULES, denyRuleProblems } from "./claude-deny";
+import {
+  COMMAND_DENY_RULES,
+  ENV_READERS,
+  READ_DENY_RULES,
+  REQUIRED_DENY_RULES,
+  denyRuleProblems,
+} from "./claude-deny";
 
-const settings: unknown = JSON.parse(readFileSync(".claude/settings.json", "utf8"));
+const settings: unknown = JSON.parse(
+  readFileSync(resolve(import.meta.dir, "..", "..", ".claude", "settings.json"), "utf8"),
+);
 
 function withDeny(deny: string[]) {
   return { permissions: { deny } };
@@ -27,6 +36,31 @@ test("planning#225 every command pattern is denied for both Bash and PowerShell"
     expect(REQUIRED_DENY_RULES).toContain(`PowerShell(${pattern})`);
     expect(hardRule.length).toBeGreaterThan(0);
   }
+});
+
+test("planning#225 every .env reader, cmdlet and alias, is denied for both Bash and PowerShell", () => {
+  for (const reader of [
+    "cat",
+    "type",
+    "gc",
+    "Get-Content",
+    "less",
+    "head",
+    "tail",
+    "Select-String",
+  ])
+    expect(ENV_READERS).toContain(reader);
+  for (const reader of ENV_READERS)
+    for (const tool of ["Bash", "PowerShell"])
+      expect(REQUIRED_DENY_RULES).toContain(`${tool}(${reader} *.env*)`);
+  for (const path of ["./.env", "./.env.*", "**/.env", "**/.env.*"])
+    expect(READ_DENY_RULES).toContain(`Read(${path})`);
+});
+
+test("planning#225 hook bypass through hooksPath and HK_SKIP_STEPS is denied", () => {
+  const patterns = COMMAND_DENY_RULES.map(({ pattern }) => pattern);
+  for (const pattern of ["git *core.hooksPath*", "git *core.hookspath*", "*HK_SKIP_STEPS*"])
+    expect(patterns).toContain(pattern);
 });
 
 for (const key of ["allow", "ask", "defaultMode"])
