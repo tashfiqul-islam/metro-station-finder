@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { isRecord } from "../lib/guards";
 
-// planning#214: when the advisory security workflows and the token check run, what they scan and when they fail.
+// planning#214: when the security workflows and the token check run, what they scan and when they fail.
 // Pins, permissions, secrets and caches are checked for every workflow by `lint:workflows` and ci-hardening.test.ts.
 
 function parse(file: string): unknown {
