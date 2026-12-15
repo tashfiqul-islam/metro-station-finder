@@ -111,7 +111,8 @@ test("planning#266 the real entry files run through mise exec with stdin", () =>
 
 test("planning#266 the engines pin the hooks assert is the Node that mise exec supplies", () => {
   const mise = readFileSync(new URL("../../mise.toml", import.meta.url), "utf8");
-  expect(`node = "${pinnedNode()}"`).toBe(/^node = "[^"]+"$/mu.exec(mise)?.[0]);
+  const pinLine = /^node = "[^"]+"$/mu.exec(mise)?.[0] ?? "mise.toml has no node pin";
+  expect(`node = "${pinnedNode()}"`).toBe(pinLine);
 });
 
 test("planning#266 the hook entry files call main unconditionally", () => {
