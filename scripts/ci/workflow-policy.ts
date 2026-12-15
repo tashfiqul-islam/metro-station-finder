@@ -673,7 +673,10 @@ export function checkoutCredentialViolations(
   return found;
 }
 
-/** Jobs that may hold `checks: write`, keyed `file/job` (planning#211): they create and complete one check run. */
+/**
+ * Jobs that may hold `checks: write` or `statuses: write`, keyed `file/job` (planning#211, planning#256): they set the
+ * "Reviewer record" commit status pending and then to the result.
+ */
 export const CHECKS_WRITE_ALLOWLIST: readonly string[] = [
   "reviewer-record.yml/start",
   "reviewer-record.yml/finish",
@@ -682,9 +685,12 @@ export const CHECKS_WRITE_ALLOWLIST: readonly string[] = [
 /** Allowlisted jobs whose run step may hold nothing but `gh api` calls (planning#217); `finish` needs shell logic. */
 export const GH_API_ONLY_JOBS: readonly string[] = ["reviewer-record.yml/start"];
 
+/** Either scope can make a required check pass: a check run or a commit status of the same name. */
 function grantsChecksWrite(permissions: unknown): boolean {
   return (
-    permissions === "write-all" || (isRecord(permissions) && permissions["checks"] === "write")
+    permissions === "write-all" ||
+    (isRecord(permissions) &&
+      (permissions["checks"] === "write" || permissions["statuses"] === "write"))
   );
 }
 
@@ -725,8 +731,8 @@ export function ghApiOnlyProblems(run: string): string[] {
 }
 
 /**
- * planning#211: no job that checks out code or runs a third-party action may hold `checks: write` (a check run
- * can make a required check pass). Only the allowlisted jobs may hold it, never the workflow level, and an
+ * planning#211: no job that checks out code or runs a third-party action may hold `checks: write` or
+ * `statuses: write` (a check run or a commit status can make a required check pass). Only the allowlisted jobs may hold it, never the workflow level, and an
  * allowlisted job has only `run` steps that call `gh api`: no `uses`, so no checkout and no action, and no
  * reusable workflow. `write-all` counts as a grant.
  */
@@ -737,12 +743,12 @@ export function checksWriteViolations(
   const found: string[] = [];
   for (const workflow of workflows) {
     if (grantsChecksWrite(workflow.doc["permissions"]))
-      found.push(`${workflow.file}: the workflow level grants checks: write`);
+      found.push(`${workflow.file}: the workflow level grants checks or statuses: write`);
     for (const [id, job] of Object.entries(workflow.jobs)) {
       const key = `${workflow.file}/${id}`;
       if (!allowlist.includes(key)) {
         if (grantsChecksWrite(job["permissions"]))
-          found.push(`${key}: only ${allowlist.join(" and ")} may hold checks: write`);
+          found.push(`${key}: only ${allowlist.join(" and ")} may hold checks or statuses: write`);
         continue;
       }
       if (job["uses"] !== undefined) found.push(`${key}: must not call a reusable workflow`);
@@ -764,22 +770,75 @@ export function checksWriteViolations(
 }
 
 /**
- * planning#248: a job that creates a check run must have a job that completes that same run on every path. The
- * finisher needs the creator, runs `always()` once the creator succeeded, has one step that takes the id only from
- * the creator's output and PATCHes it completed, and has no `exit` that could skip the PATCH. The id never comes from
- * a listing, so overlapping runs of one workflow cannot complete each other's run in place of their own.
+ * The HTTP method of one `gh api` call: the `--method`/`-X` value in any case, else POST when it sends request fields
+ * (`-f`, `-F`, `--field`, `--raw-field`, `--input`), else GET (gh's documented default).
  */
-export function checkRunFinishViolations(workflows: ParsedWorkflow[]): string[] {
+function ghApiMethod(call: string): string {
+  const explicit = /(?:--method[=\s]+|-X\s*)([a-z]+)/iu.exec(call)?.[1];
+  if (explicit !== undefined) return explicit.toUpperCase();
+  return /(?:^|\s)(?:-f|-F|--field|--raw-field|--input)(?:[\s=]|$)/u.test(call) ? "POST" : "GET";
+}
+
+/**
+ * planning#256: no workflow step writes to a check run with `gh api`. A check run created with GITHUB_TOKEN joins any
+ * GitHub Actions check suite on the commit, not its own workflow run's, and a required check then ignores it (GitHub
+ * docs, "Troubleshooting required status checks"). It catches `gh api` calls on `check-runs` with any method but
+ * GET; other clients (curl, a script, an action) are out of its reach, so `permissionViolations`, which allows
+ * `checks: write` to no job, stays the main guard.
+ */
+export function apiCheckRunViolations(workflows: ParsedWorkflow[]): string[] {
+  const found: string[] = [];
+  for (const workflow of workflows)
+    for (const [id, job] of Object.entries(workflow.jobs))
+      for (const step of stepsOf(job)) {
+        const run = step["run"];
+        if (typeof run !== "string") continue;
+        const calls = run
+          .replaceAll(/\\\r?\n/gu, " ")
+          .split("\n")
+          .filter((line) => /\bgh api\b/u.test(line) && line.includes("check-runs"));
+        if (calls.some((call) => ghApiMethod(call) !== "GET"))
+          found.push(
+            `${workflow.file}/${id} step ${String(step["name"])}: must not create or update a check run through the API`,
+          );
+      }
+  return found;
+}
+
+const PENDING_STATUS =
+  'gh api --method POST "repos/$REPOSITORY/statuses/$HEAD_SHA" -f state=pending';
+const POST_STATUS = 'gh api --method POST "repos/$REPOSITORY/statuses/$HEAD_SHA"';
+const PR_HEAD = "${{ github.event.pull_request.head.sha }}";
+const RUN_URL =
+  "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}";
+const TARGET_URL = '-f "target_url=$RUN_URL"';
+const READ_OWNER = 'gh api "repos/$REPOSITORY/commits/$HEAD_SHA/statuses';
+const OWNER_GUARD = 'if [ "$OWNER_URL" = "$RUN_URL" ]; then';
+
+/**
+ * planning#248, planning#256: a job that sets a commit status pending must have a job that sets that same commit's
+ * status on every path. The setter and the finisher take the commit only from the pull request head and stamp the
+ * status with this run's URL. The finisher needs the setter, runs `always()` once the setter succeeded, has one step
+ * that reads the newest status and POSTs only while its `target_url` is this run's URL (a re-run of an older run must
+ * not overwrite a newer result), and has no `exit` that could skip the POST.
+ */
+export function statusFinishViolations(workflows: ParsedWorkflow[]): string[] {
   const found: string[] = [];
   for (const workflow of workflows)
     for (const [id, job] of Object.entries(workflow.jobs)) {
-      const creates = stepsOf(job).some(
-        (step) =>
-          typeof step["run"] === "string" &&
-          step["run"].includes('gh api --method POST "repos/$REPOSITORY/check-runs"'),
+      const setter = stepsOf(job).find(
+        (step) => typeof step["run"] === "string" && step["run"].includes(PENDING_STATUS),
       );
-      if (!creates) continue;
+      if (setter === undefined) continue;
       const key = `${workflow.file}/${id}`;
+      if (!isRecord(setter["env"]) || setter["env"]["HEAD_SHA"] !== PR_HEAD)
+        found.push(`${key}: must take HEAD_SHA from ${PR_HEAD}`);
+      if (
+        !isRecord(setter["env"]) ||
+        setter["env"]["RUN_URL"] !== RUN_URL ||
+        !String(setter["run"]).includes(TARGET_URL)
+      )
+        found.push(`${key}: must set target_url to RUN_URL, ${RUN_URL}`);
       const finishers = Object.entries(workflow.jobs).filter(([, other]) =>
         [other["needs"]].flat().includes(id),
       );
@@ -790,19 +849,19 @@ export function checkRunFinishViolations(workflows: ParsedWorkflow[]): string[] 
         const env = isRecord(step?.["env"]) ? step["env"] : {};
         if (finisher["if"] !== `\${{ always() && needs.${id}.result == 'success' }}`)
           return `${workflow.file}/${finishId}: must run if: \${{ always() && needs.${id}.result == 'success' }}`;
-        if (steps.length !== 1 || env["CHECK_RUN_ID"] !== `\${{ needs.${id}.outputs.id }}`)
-          return `${workflow.file}/${finishId}: must have one step with CHECK_RUN_ID from needs.${id}.outputs.id`;
-        if (
-          !run.includes(
-            'gh api --method PATCH "repos/$REPOSITORY/check-runs/$CHECK_RUN_ID" -f status=completed',
-          )
-        )
-          return `${workflow.file}/${finishId}: must PATCH check-runs/$CHECK_RUN_ID with status=completed`;
+        if (steps.length !== 1 || env["HEAD_SHA"] !== PR_HEAD || env["RUN_URL"] !== RUN_URL)
+          return `${workflow.file}/${finishId}: must have one step with HEAD_SHA from ${PR_HEAD} and RUN_URL from ${RUN_URL}`;
+        if (!run.includes(POST_STATUS) || run.includes(PENDING_STATUS) || !run.includes(TARGET_URL))
+          return `${workflow.file}/${finishId}: must POST statuses/$HEAD_SHA with the decided state and target_url`;
+        const read = run.indexOf(READ_OWNER);
+        const guard = run.indexOf(OWNER_GUARD);
+        if (read === -1 || guard < read || run.indexOf(POST_STATUS) < guard)
+          return `${workflow.file}/${finishId}: must read the newest status and POST only inside ${OWNER_GUARD}`;
         if (/\bexit\b/u.test(run))
-          return `${workflow.file}/${finishId}: must not exit before it completes the check run`;
-        return ""; // A finisher that completes the run on every path.
+          return `${workflow.file}/${finishId}: must not exit before it sets the status`;
+        return ""; // A finisher that sets the status on every path.
       });
-      if (problems.length === 0) found.push(`${key}: no job completes the check run it creates`);
+      if (problems.length === 0) found.push(`${key}: no job sets the status it sets pending`);
       else if (!problems.includes("")) found.push(...problems);
     }
   return found;
@@ -842,10 +901,11 @@ export const SECRET_STEPS: Readonly<Record<string, readonly string[]>> = {
   "quality.yml/preview/Redeploy the checked commit after the rollback exercise": [
     "CLOUDFLARE_API_TOKEN",
   ],
-  "reviewer-record.yml/start/Create the Reviewer record check run, in progress": ["github.token"],
+  "reviewer-record.yml/start/Set the Reviewer record status pending": ["github.token"],
   "reviewer-record.yml/evaluate/Require a recorded independent reviewer": ["github.token"],
-  "reviewer-record.yml/finish/Complete the Reviewer record check run from the evaluator's decision":
-    ["github.token"],
+  "reviewer-record.yml/finish/Set the Reviewer record status from the evaluator's decision": [
+    "github.token",
+  ],
   "tracker-start.yml/start/Mint a planning token from the tracker App": ["TRACKER_APP_PRIVATE_KEY"],
   "tracker-sync.yml/sync/Mint a planning token from the tracker App": ["TRACKER_APP_PRIVATE_KEY"],
 };
@@ -1002,8 +1062,8 @@ export const JOB_PERMISSIONS: Readonly<Record<string, Readonly<Record<string, st
   "codeql.yml/analyze": { "security-events": "write" },
   "quality.yml/preview": { "pull-requests": "read" },
   "reviewer-record.yml/evaluate": { "pull-requests": "read" },
-  "reviewer-record.yml/finish": { checks: "write" },
-  "reviewer-record.yml/start": { checks: "write" },
+  "reviewer-record.yml/finish": { statuses: "write" },
+  "reviewer-record.yml/start": { statuses: "write" },
 };
 
 /**

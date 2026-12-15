@@ -582,9 +582,16 @@ test("planning#211 the entry point reports pass, pending or fail with the reason
     expect(fail.exitCode).toBe(1);
     expect(fail.outputs).toEqual([
       ["decision", "fail"],
-      ["summary", fail.errors[0] ?? ""],
+      ["summary", (fail.errors[0] ?? "").slice(0, 140)],
     ]);
   }
+});
+
+test("planning#256 the summary fits a commit status description; the log keeps the full reason", async () => {
+  const pending = await run({ ...goodEnv, PR_BODY: pendingBody() });
+  const reason = pending.logs[0] ?? "";
+  expect(reason.length).toBeGreaterThan(140);
+  expect(pending.outputs[1]).toEqual(["summary", reason.slice(0, 140)]);
 });
 
 test("planning#211 no decision is reported when the output cannot be written", async () => {
