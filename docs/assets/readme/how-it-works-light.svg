@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="320" viewBox="0 0 880 320" fill="none" role="img" aria-labelledby="t">
+  <title id="t">Your browser runs the app and the station and fare data; your position goes only to Google Maps Platform, never to the Cloudflare Worker</title>
+  <g font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" fill="#0D0F12">
+    <rect width="880" height="320" rx="20" fill="#FFFFFF"/>
+    <rect x="24.5" y="24.5" width="320" height="271" rx="16" fill="#F2F6F6" stroke="#D3DCDD"/>
+    <text x="48" y="62" font-size="18" font-weight="700">Your browser</text>
+    <text x="48" y="84" font-size="13" fill="#5A606B">Stations and fares work offline</text>
+    <rect x="44" y="104" width="281" height="72" rx="10" fill="#DBEAEB"/>
+    <text x="60" y="130" font-size="14" font-weight="700" fill="#075760" font-family="ui-monospace, SFMono-Regular, Consolas, monospace">@metro/core</text>
+    <text x="60" y="152" font-size="13" fill="#075760">16 stations, the fare table and</text>
+    <text x="60" y="168" font-size="13" fill="#075760">the nearest-station rule</text>
+    <rect x="44" y="196" width="281" height="80" rx="10" fill="#FFFFFF" stroke="#D3DCDD"/>
+    <circle cx="68" cy="224" r="7" fill="none" stroke="#0B7A84" stroke-width="3"/>
+    <text x="84" y="229" font-size="14" font-weight="700">Your position</text>
+    <text x="60" y="250" font-size="13" fill="#5A606B">goes to Google to plan the walk;</text>
+    <text x="60" y="266" font-size="13" fill="#5A606B">never stored, logged or put in a URL</text>
+    <rect x="535.5" y="24.5" width="320" height="112" rx="16" fill="#F2F6F6" stroke="#D3DCDD"/>
+    <text x="560" y="62" font-size="18" font-weight="700">Google Maps Platform</text>
+    <text x="560" y="86" font-size="13" fill="#5A606B">Maps, Places and Routes,</text>
+    <text x="560" y="104" font-size="13" fill="#5A606B">called from the browser on first use</text>
+    <rect x="535.5" y="183.5" width="320" height="112" rx="16" fill="#F2F6F6" stroke="#D3DCDD"/>
+    <text x="560" y="221" font-size="18" font-weight="700">Cloudflare Worker</text>
+    <text x="560" y="245" font-size="13" fill="#5A606B">Hono: the app's files and one route,</text>
+    <text x="560" y="263" font-size="13" fill="#5A606B" font-family="ui-monospace, SFMono-Regular, Consolas, monospace">POST /api/vitals</text>
+    <path d="M345 80H524" stroke="#0B7A84" stroke-width="3"/>
+    <path d="M534 80l-12-7v14z" fill="#0B7A84"/>
+    <text x="440" y="66" font-size="13" font-weight="700" text-anchor="middle" fill="#0B7A84">your position,</text>
+    <text x="440" y="102" font-size="13" font-weight="700" text-anchor="middle" fill="#0B7A84">place searches</text>
+    <path d="M357 240H524" stroke="#5A606B" stroke-width="2" stroke-dasharray="6 5"/>
+    <path d="M534 240l-12-7v14z" fill="#5A606B"/>
+    <path d="M346 240l12-7v14z" fill="#5A606B"/>
+    <text x="440" y="226" font-size="13" text-anchor="middle" fill="#5A606B">app files, web vitals</text>
+    <text x="440" y="262" font-size="13" font-weight="700" text-anchor="middle">never your position</text>
+  </g>
+</svg>

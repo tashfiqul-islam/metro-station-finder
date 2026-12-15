@@ -1,6 +1,6 @@
 # Feature parity baseline
 
-Historical baseline: legacy implementation references and checks below concern commit `af903d7a2c1bf08165cfcf4a00ca0c0d73eedead`, not files or executable gates in this independent rebuild. See [rebuild boundary](../../README.md).
+Historical baseline: legacy implementation references and checks below concern commit `af903d7a2c1bf08165cfcf4a00ca0c0d73eedead`, not files or executable gates in this independent rebuild. See [rebuild boundary](../../README.md#history).
 
 Baseline: `af903d7a2c1bf08165cfcf4a00ca0c0d73eedead`. Audit: 2026-11-02.
 This records existing behavior, not official transport policy or an approved replacement design.
