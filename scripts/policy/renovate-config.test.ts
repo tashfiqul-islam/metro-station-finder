@@ -96,6 +96,17 @@ test("METRO-182 the mise manager finds every mise-action version and min_version
   expect(new Set(hits.map((hit) => hit.value)).size).toBe(1);
 });
 
+test("planning#293 Renovate rebases only a conflicted branch, so a base merge keeps the review record bound", async () => {
+  const config = await renovate();
+  // The default `auto` resolves to `behind-base-branch` under the strict ruleset: every push to main gave a new
+  // head and voided the record. `gh pr update-branch` at merge time makes the branch current with a base merge.
+  expect(config["rebaseWhen"]).toBe("conflicted");
+  // Renovate docs: `conflicted` with automerge can break main or stall on the up-to-date rule.
+  expect(config["automerge"]).toBeUndefined();
+  // A base merge marks the branch modified; ignoring its author would let Renovate overwrite the owner's own fixes.
+  expect(config["gitIgnoredAuthors"]).toBeUndefined();
+});
+
 test("planning#286 a Renovate body carries the template sections, pending, and review:post rewrites only the Reviewer", async () => {
   const footer = (await renovate())["prFooter"];
   if (typeof footer !== "string") throw new Error(`${RENOVATE}: prFooter is not a string`);

@@ -120,3 +120,34 @@ We will make seven changes and no new gate.
   pending Reviewer section, and a rewrite that changes only that section.
 - `scripts/ci/reviewer-record-workflow.test.ts`: the `finish` job posts `pending` for a pending decision.
 - Tracker fields and milestones: None (policy).
+
+## Amendment 2026-12-16 (planning#293): Renovate rebases only on a conflict
+
+The `main` ruleset requires branches to be up to date. Renovate's default `rebaseWhen: "auto"` then resolves to
+`behind-base-branch` ([configuration options](https://docs.renovatebot.com/configuration-options/#rebasewhen),
+[updating and rebasing](https://docs.renovatebot.com/updating-rebasing/#rebasing-out-of-date-branches);
+Context7-verified on 2026-12-16), so every push to `main` made Renovate recreate its commit on the new base. Each new
+head left the reviewed commit out of the pull request, and the record stopped binding although the diff was the same
+(PRs #312, #313, #320, #321, #324 and #325 on 2026-12-16).
+
+We set `rebaseWhen: "conflicted"` in `.github/renovate.json5`. Renovate now recreates its commit only when the branch
+conflicts with `main` or a newer version is released, and both change the content, so a new review is right. A branch
+that is only behind is brought up to date at merge time with "Update branch" (`gh pr update-branch`), the same rule as
+for every pull request ([workflow](../agents/workflow.md)). That adds a base merge, to which the record still binds.
+
+Consequences:
+
+- The update-branch merge commit has the owner as author (committer `noreply@github.com`, which Renovate ignores on
+  GitHub). Renovate counts any other commit author on the branch as an edit and then stops pushing to it
+  (`isBranchModified` in `lib/util/git/index.ts`, Repo-verified against Renovate 45.38.0 source;
+  [no rebasing if you have made edits](https://docs.renovatebot.com/updating-rebasing/#no-rebasing-if-you-have-made-edits)).
+  So update the branch only just before merging. If the pull request conflicts or needs a newer version after that,
+  tick the rebase checkbox, which recreates the branch and needs a new review.
+- We do not set `gitIgnoredAuthors` to the owner's email: Renovate would then also overwrite the owner's own fix
+  commits on its branches, and the address would be in the repository.
+- No Renovate automerge: the docs advise against `conflicted` with automerge, which could break `main` or never merge
+  under the up-to-date rule.
+- Decision 5's note that the strict ruleset needs Renovate's rebases no longer holds; the base merge meets the rule.
+
+Confirmation: `scripts/policy/renovate-config.test.ts` checks `rebaseWhen: "conflicted"` and that neither
+`automerge` nor `gitIgnoredAuthors` is set; `bun run renovate:check` validates the file with `--strict`.
