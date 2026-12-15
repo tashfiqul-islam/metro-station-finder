@@ -4,9 +4,9 @@
 - Date: 2026-11-05
 - Ticket and specification: METRO-39; [maps-provider-design](../specifications/maps-provider-design.md), revision 2026-11-05-r2. Decisions below were delegated to the agent by the owner and are recorded as Accepted on that basis. No map code exists yet; this ADR binds the first map slice.
 
-## Current decision (2026-12-14)
+## Current decision (2026-12-15)
 
-Recorded by planning#227. This section restates the decision as the dated amendments below (METRO-88 to planning#197) and [ADR-0030](0030-persistent-map-layer-and-app-maps-provider.md) leave it, in one place. It changes no decision; the accepted text and every amendment are left as written, and where they differ the later dated note wins. Measurements, sources and labels stay in the notes they came from.
+Recorded by planning#227. This section restates the decision as the dated amendments below (METRO-88 to planning#243) and [ADR-0030](0030-persistent-map-layer-and-app-maps-provider.md) leave it, in one place. It changes no decision; the accepted text and every amendment are left as written, and where they differ the later dated note wins. Measurements, sources and labels stay in the notes they came from.
 
 - Provider: Google Maps Platform, called from the browser, with one referrer-restricted key per environment. No Worker proxy; moving Routes to a Worker, or using another map stack, needs a new ADR.
 - Loader: `@googlemaps/js-api-loader` 2.1.3 used directly (`setOptions` once, then `importLibrary`), `v` pinned to `3.66`, `channel` per environment. The key is public build-time configuration. Libraries: `maps`, `places` and `routes`; no `marker` library and no `mapId` (amendment 4).

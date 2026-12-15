@@ -873,12 +873,20 @@ test.describe("the list above the sheet (METRO-163)", () => {
             clipped.push(node.className || node.tagName);
           }
         }
+        const attr = document.querySelector<HTMLElement>(".search__attr");
+        if (attr === null) return null;
         const options = [...list.querySelectorAll<HTMLElement>("[role=option]")];
         const covered = options.filter((option) => {
           const box = option.getBoundingClientRect();
           const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
           return hit === null || !option.contains(hit);
         }).length;
+        // planning#243: the attribution follows the list, outside it; it must be on screen and not covered.
+        const attrRect = attr.getBoundingClientRect();
+        const attrHit = document.elementFromPoint(
+          attrRect.left + attrRect.width / 2,
+          attrRect.top + attrRect.height / 2,
+        );
         return {
           left: rect.left,
           right: rect.right,
@@ -890,6 +898,13 @@ test.describe("the list above the sheet (METRO-163)", () => {
           optionCount: options.length,
           covered,
           clipped,
+          attr: {
+            covered: attrHit === null || !attr.contains(attrHit),
+            top: attrRect.top,
+            bottom: attrRect.bottom,
+            left: attrRect.left,
+            right: attrRect.right,
+          },
           viewport: { width: innerWidth, height: innerHeight },
         };
       });
@@ -904,6 +919,15 @@ test.describe("the list above the sheet (METRO-163)", () => {
       expect(geometry.bottom).toBeLessThanOrEqual(geometry.viewport.height);
       expect(Math.abs(geometry.left - geometry.fieldLeft)).toBeLessThanOrEqual(1.5);
       expect(Math.abs(geometry.right - geometry.fieldRight)).toBeLessThanOrEqual(1.5);
+      expect(geometry.attr.covered, "the attribution is not covered").toBe(false);
+      expect(geometry.attr.top, "the attribution follows the list").toBeGreaterThanOrEqual(
+        geometry.bottom - 0.5,
+      );
+      expect(geometry.attr.left).toBeGreaterThanOrEqual(0);
+      expect(geometry.attr.right).toBeLessThanOrEqual(geometry.viewport.width);
+      expect(geometry.attr.bottom, "the attribution is on screen").toBeLessThanOrEqual(
+        geometry.viewport.height,
+      );
       // Choosing an option with the pointer selects it.
       await placeOptions(page).first().click();
       await expect(heading(page, "Uttara North")).toBeFocused();
