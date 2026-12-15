@@ -99,6 +99,10 @@ describe("brand assets on disk (METRO-107)", () => {
       "serviceWorkerPlugin({",
     );
     expect(readFileSync(join(root, "apps/web/src/app.tsx"), "utf8")).toContain("startAfterIdle();");
+    // Never from the entry too: it would race hydration again (planning#294) and start the chunk twice.
+    expect(readFileSync(join(root, "apps/web/src/main.tsx"), "utf8")).not.toContain(
+      "startAfterIdle",
+    );
     expect(readFileSync(join(root, "apps/web/src/deferred-start.ts"), "utf8")).toContain(
       'import("./startup")',
     );

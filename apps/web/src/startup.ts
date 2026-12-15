@@ -2,7 +2,7 @@ import type { Schedule } from "./idle";
 import { startServiceWorker } from "./sw/start";
 import { loadObservers, loadReport, startVitals } from "./vitals";
 
-/** This chunk runs once the page has loaded and is idle (`main.tsx` loads it through `afterIdle`), so each starts now. */
+/** Runs after the first commit, load and idle (`DeferredStart` in `app.tsx`, through `afterIdle`), so each starts now. */
 const now: Schedule = (task) => {
   task();
 };
