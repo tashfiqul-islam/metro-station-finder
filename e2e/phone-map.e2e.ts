@@ -1,6 +1,14 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { axeBuilder, emulateMedia, expect, mediaMatches, screenReady, test } from "./fixtures";
+import {
+  axeBuilder,
+  emulateMedia,
+  expect,
+  mediaMatches,
+  mapReady,
+  screenReady,
+  test,
+} from "./fixtures";
 import { installMapsStub, searchForPlace } from "./maps-stub";
 
 /**
@@ -28,6 +36,7 @@ async function open(page: Page, size: { width: number; height: number }): Promis
   await installMapsStub(page, { holdIdle: true });
   await page.goto("/");
   await screenReady(page);
+  await mapReady(page);
   const map = page.getByRole("application", { name: MAP_NAME, exact: true });
   await expect(map).toBeVisible();
   return map;

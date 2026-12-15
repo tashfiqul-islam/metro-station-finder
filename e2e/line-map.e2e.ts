@@ -1,6 +1,14 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { axeBuilder, emulateMedia, expect, mediaMatches, screenReady, test } from "./fixtures";
+import {
+  axeBuilder,
+  emulateMedia,
+  expect,
+  mediaMatches,
+  mapReady,
+  screenReady,
+  test,
+} from "./fixtures";
 import { linksAreTabbable } from "./keyboard";
 import { installMapsStub } from "./maps-stub";
 
@@ -20,6 +28,7 @@ async function open(page: Page, saved?: "light" | "dark"): Promise<void> {
   await installMapsStub(page, { holdIdle: true });
   await page.goto("/");
   await screenReady(page);
+  await mapReady(page);
   await expect(page.getByRole("application", { name: MAP_NAME, exact: true })).toBeVisible();
 }
 

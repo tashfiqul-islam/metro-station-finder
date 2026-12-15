@@ -1,6 +1,6 @@
 import type { Locator, Page, TestInfo } from "@playwright/test";
 
-import { expect, screenReady, test } from "./fixtures";
+import { expect, mapReady, screenReady, test } from "./fixtures";
 import { installMapsStub, stubGeolocation } from "./maps-stub";
 
 /**
@@ -20,6 +20,7 @@ async function open(page: Page): Promise<void> {
   await installMapsStub(page);
   await page.goto("/");
   await screenReady(page);
+  await mapReady(page);
   await expect(page.getByRole("application", { name: MAP_NAME, exact: true })).toBeVisible();
   await expect(locate(page)).toBeVisible();
 }
