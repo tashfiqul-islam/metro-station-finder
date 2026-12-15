@@ -6,109 +6,11 @@
   flex-direction: column;
   gap: var(--space-2);
 }
-.field__label {
-  font-size: var(--fs-13);
-  font-weight: var(--fw-semibold);
-  color: var(--color-fg);
-  padding: 0 4px;
-}
+
 .field__hint {
   font-size: var(--fs-12);
   color: var(--color-muted-fg);
   padding: 0 4px;
-}
-/* Google Places autocomplete slot: we style only the container. Google draws the input, icons and suggestion popup. */
-.place-slot {
-  position: relative;
-  display: flex;
-  align-items: center;
-  min-height: 56px;
-  padding: 6px;
-  border-radius: var(--radius-field);
-  background: var(--color-card);
-  box-shadow: inset 0 0 0 1px var(--color-ctl-line);
-}
-.place-slot:focus-within {
-  box-shadow:
-    inset 0 0 0 2px var(--color-focus),
-    0 0 0 6px var(--color-accent-soft);
-}
-.place-slot__widget {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  color-scheme: inherit;
-}
-/* The widget host fills the slot, so its suggestion popup is as wide as the panel's content (Google draws the popup itself). */
-.place-slot__widget gmp-place-autocomplete {
-  display: block;
-  width: 100%;
-}
-.place-slot__input {
-  flex: 1;
-  width: 100%;
-  min-width: 0;
-  height: 44px;
-  padding: 0 12px;
-  font-size: var(--fs-16);
-  color: var(--color-fg);
-}
-.place-slot__input[hidden] {
-  display: none;
-}
-.place-slot__mock {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 44px;
-  padding: 0 12px;
-  color: var(--color-muted-fg);
-  font-size: var(--fs-16);
-}
-.place-slot[data-state="unavailable"] {
-  display: none;
-}
-.combo {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  height: 56px;
-  padding: 0 6px 0 14px;
-  border-radius: var(--radius-field);
-  background: var(--color-card);
-  box-shadow: inset 0 0 0 1px var(--color-ctl-line);
-  color: var(--color-muted-fg);
-  transition: box-shadow var(--dur-base);
-}
-.combo:focus-within {
-  box-shadow:
-    inset 0 0 0 2px var(--color-focus),
-    0 0 0 6px var(--color-accent-soft);
-}
-.combo__input {
-  flex: 1;
-  height: 100%;
-  font-size: var(--fs-16);
-  font-weight: var(--fw-medium);
-  color: var(--color-fg);
-}
-.combo__input:focus-visible {
-  outline: none;
-} /* the container shows the ring */
-.combo__clear {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--target);
-  height: var(--target);
-  border-radius: var(--radius-pill);
-  color: var(--color-fg);
-}
-.combo__clear:hover {
-  background: var(--color-muted);
 }
 
 /* ════════════ Listbox (station suggestions, palette) ════════════ */
@@ -170,10 +72,7 @@
   display: flex;
   color: var(--color-muted-fg);
 }
-.option__hint {
-  font-size: var(--fs-12);
-  color: var(--color-muted-fg);
-}
+
 @keyframes rise {
   from {
     opacity: 0;

@@ -4,7 +4,6 @@
   color-scheme: light;
   --font-sans: "Hanken Grotesk", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
-  --fw-regular: 400;
   --fw-medium: 500;
   --fw-semibold: 600;
   --fw-strong: 650;
@@ -18,11 +17,9 @@
   --fs-16: 1rem;
   --fs-18: 1.125rem;
   --fs-20: 1.25rem;
-  --fs-24: 1.5rem;
   --fs-30: 1.875rem;
   --fs-34: 2.125rem;
   --fs-40: 2.5rem;
-  --fs-76: 4.75rem;
   --fs-80: 5rem;
   --track-tight: -0.045em;
   --track-snug: -0.02em;
@@ -32,9 +29,7 @@
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
-  --space-5: 20px;
   --space-6: 24px;
-  --space-8: 32px;
   --radius-xs: 6px;
   --radius-sm: 10px;
   --radius-field: 14px;
@@ -53,7 +48,6 @@
   --dur-base: 220ms;
   --dur-slow: 320ms;
   --dur-sheet: 340ms;
-  --dur-intro: 1120ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);

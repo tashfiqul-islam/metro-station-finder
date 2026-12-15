@@ -12,17 +12,7 @@
   flex-direction: column;
   gap: var(--space-3);
 }
-.ns-label {
-  font-size: var(--fs-13);
-  font-weight: var(--fw-semibold);
-  color: var(--color-fg);
-  padding: 0 4px;
-}
-.ns-status {
-  font-size: var(--fs-13);
-  color: var(--color-muted-fg);
-  padding: 0 4px;
-}
+
 .ns-alert {
   padding: 10px 14px;
   border-radius: var(--radius-field);

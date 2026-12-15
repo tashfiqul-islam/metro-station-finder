@@ -5,7 +5,6 @@
 .notice {
   --tone: var(--color-info);
   --tone-fg: var(--color-info-fg);
-  --tone-ink: var(--color-info-ink);
   --tone-soft: var(--color-info-soft);
   --tone-line: var(--color-info-line);
   display: flex;
@@ -20,21 +19,18 @@
 .notice[data-tone="ok"] {
   --tone: var(--color-ok);
   --tone-fg: var(--color-ok-fg);
-  --tone-ink: var(--color-ok-ink);
   --tone-soft: var(--color-ok-soft);
   --tone-line: var(--color-ok-line);
 }
 .notice[data-tone="warn"] {
   --tone: var(--color-warn);
   --tone-fg: var(--color-warn-fg);
-  --tone-ink: var(--color-warn-ink);
   --tone-soft: var(--color-warn-soft);
   --tone-line: var(--color-warn-line);
 }
 .notice[data-tone="bad"] {
   --tone: var(--color-bad);
   --tone-fg: var(--color-bad-fg);
-  --tone-ink: var(--color-bad-ink);
   --tone-soft: var(--color-bad-soft);
   --tone-line: var(--color-bad-line);
 }
@@ -70,13 +66,7 @@
 .notice[data-size="sm"] .notice__body {
   padding-top: 0;
 }
-.notice__title {
-  font-size: var(--fs-14);
-  font-weight: var(--fw-strong);
-  line-height: 1.35;
-  letter-spacing: -0.01em;
-  color: var(--tone-ink);
-}
+
 .notice__text {
   font-size: var(--fs-13);
   line-height: 1.45;
