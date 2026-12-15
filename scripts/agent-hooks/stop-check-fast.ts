@@ -64,7 +64,10 @@ function runCheck(): CheckRun {
   };
 }
 
-/** Reads the Stop input and returns the exit code. A Node other than the pinned one blocks (exit 2). */
+/**
+ * Reads the Stop input and returns the exit code. A Node other than the pinned one reports without
+ * blocking (exit 1): blocking would loop, since a retry runs on the same wrong Node.
+ */
 export function stopMain(
   input: string,
   nodeVersion: string,
@@ -74,7 +77,7 @@ export function stopMain(
   const pinProblem = nodePinProblem(nodeVersion, pinned);
   if (pinProblem !== undefined) {
     console.error(pinProblem);
-    return 2;
+    return 1;
   }
   const event: unknown = JSON.parse(input);
   const { code, lines } = stopDecision(

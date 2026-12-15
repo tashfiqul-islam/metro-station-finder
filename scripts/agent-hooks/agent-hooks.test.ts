@@ -1,4 +1,7 @@
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { bypassReason, guardMain } from "./bypass-guard";
 import { nodePinProblem, pinnedNode } from "./node-pin";
@@ -64,15 +67,46 @@ test("planning#266 the guard never writes stdout, so it can never return an allo
   }
 });
 
-test("planning#266 both hooks exit 2 on a Node other than the pinned one, before any other work", () => {
+test("planning#266 on a Node other than the pin, the guard blocks and the Stop hook only reports", () => {
   expect(nodePinProblem(PIN, PIN)).toBeUndefined();
   expect(nodePinProblem("24.1.0", PIN)).toBe(
     "Agent hook needs Node 26.15.0 (package.json engines) but got 24.1.0. Run the documented mise setup.",
   );
   expect(guardMain(preToolUse("git status"), "24.1.0", PIN)).toBe(2);
+  // Exit 1, not 2: a blocked stop would retry on the same wrong Node and loop.
   const run = jest.fn(() => checkRun({}));
-  expect(stopMain("{}", "22.18.0", PIN, run)).toBe(2);
+  expect(stopMain("{}", "22.18.0", PIN, run)).toBe(1);
   expect(run).not.toHaveBeenCalled();
+});
+
+test("planning#266 the real entry files run through mise exec with stdin", () => {
+  const root = fileURLToPath(new URL("../..", import.meta.url));
+  function runEntry(file: string, input: string) {
+    const result = spawnSync(
+      "mise",
+      ["exec", "-C", root, "--", "node", join(root, "scripts", "agent-hooks", file)],
+      {
+        input,
+        encoding: "utf8",
+      },
+    );
+    // No skip: a missing mise fails here, visibly.
+    expect(result.error).toBeUndefined();
+    return result;
+  }
+  expect(runEntry("bypass-guard-hook.ts", preToolUse("git -C . commit --no-verify")).status).toBe(
+    2,
+  );
+  expect(runEntry("bypass-guard-hook.ts", preToolUse("git status")).status).toBe(0);
+  const malformed = runEntry("bypass-guard-hook.ts", "not json");
+  expect(malformed.status).toBe(2);
+  expect(malformed.stderr).toContain("Bypass guard failed, so the call is blocked (planning#266).");
+  expect(malformed.stderr).not.toContain("SyntaxError");
+  // Malformed stdin makes the Stop entry run, crash and report without running check:fast.
+  const stop = runEntry("stop-check-fast-hook.ts", "not json");
+  expect(stop.status).toBe(1);
+  expect(stop.stderr).toContain("Stop hook crashed before check:fast finished");
+  expect(stop.stderr).not.toContain("SyntaxError");
 });
 
 test("planning#266 the engines pin the hooks assert is the Node that mise exec supplies", () => {

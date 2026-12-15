@@ -195,6 +195,8 @@
             "command": "mise",
             "args": [
               "exec",
+              "-C",
+              "${CLAUDE_PROJECT_DIR}",
               "--",
               "node",
               "${CLAUDE_PROJECT_DIR}/scripts/agent-hooks/bypass-guard-hook.ts"
@@ -212,6 +214,8 @@
             "command": "mise",
             "args": [
               "exec",
+              "-C",
+              "${CLAUDE_PROJECT_DIR}",
               "--",
               "node",
               "${CLAUDE_PROJECT_DIR}/scripts/agent-hooks/stop-check-fast-hook.ts"

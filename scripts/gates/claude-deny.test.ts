@@ -191,6 +191,8 @@ test("planning#266 the checked-in hooks are exactly the reviewed Stop hook and b
             command: "mise",
             args: [
               "exec",
+              "-C",
+              "${CLAUDE_PROJECT_DIR}",
               "--",
               "node",
               "${CLAUDE_PROJECT_DIR}/scripts/agent-hooks/bypass-guard-hook.ts",
@@ -208,6 +210,8 @@ test("planning#266 the checked-in hooks are exactly the reviewed Stop hook and b
             command: "mise",
             args: [
               "exec",
+              "-C",
+              "${CLAUDE_PROJECT_DIR}",
               "--",
               "node",
               "${CLAUDE_PROJECT_DIR}/scripts/agent-hooks/stop-check-fast-hook.ts",
