@@ -46,8 +46,9 @@ function MapView(props: LineMapProps): ReactElement {
       shownTheme(),
       () => {
         if (!live) return;
-        // The size now, from layout: an observer first reports in a rendering update, which hosted WebKit withheld
-        // for over 6 s, so the base map stayed hidden though it had a size (planning#291).
+        // The size now, from layout: an observer reports only in a rendering update (HTML "update the rendering").
+        // Inferred cause of planning#291: hosted WebKit made none for about 6.5 s (run 49647481701: no screencast
+        // frame between 13349 and 19895 ms), so the base map stayed hidden though it had a size.
         setSized(hasSize(element.getBoundingClientRect()));
         setBase(made.map);
       },

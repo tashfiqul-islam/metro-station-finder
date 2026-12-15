@@ -202,7 +202,8 @@ test("planning#241 the base map shows only while .gmap has a size; the schematic
 });
 
 test("planning#291 the base map shows from the laid-out size, with no ResizeObserver report (no rendering update)", () => {
-  // A ResizeObserver reports only in a rendering update, which hosted WebKit withheld for over 6 s (planning#291).
+  // A ResizeObserver reports only in a rendering update. Inferred cause of planning#291: hosted WebKit made none for
+  // about 6.5 s (run 49647481701: no screencast frame between 13349 and 19895 ms).
   vi.stubGlobal(
     "ResizeObserver",
     class Silent extends globalThis.ResizeObserver {
