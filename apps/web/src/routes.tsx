@@ -8,6 +8,7 @@ import { settings } from "./icons/shapes/settings";
 import { ticket } from "./icons/shapes/ticket";
 import type { FeatureLoader } from "./lazy-feature";
 import { looksLikePosition } from "./privacy";
+import { sheetsApplied } from "./route-screens";
 import type { RouteProps } from "./route-screens";
 
 /** Reads one query value: the typed value, or null when the text is not one. */
@@ -103,6 +104,8 @@ export function defineRoute<S extends ParamSpec>({
     accepts: (search) => parseSearch(params, search) !== null,
     load: async () => {
       const { default: Screen } = await load();
+      // Neither path that draws a screen (the first one, the lazy boundary) commits it before its CSS applies.
+      await sheetsApplied();
       return {
         default: ({ search }: RouteProps) => <Screen params={parseSearch(params, search) ?? {}} />,
       };

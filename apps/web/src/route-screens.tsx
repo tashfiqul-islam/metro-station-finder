@@ -76,6 +76,31 @@ function sheetsSettled(links: readonly HTMLLinkElement[]): Promise<unknown> {
 }
 
 /**
+ * The longest a screen waits for its loaded stylesheets to apply. Longer than a slow phone network takes to finish
+ * the few KB of deferred shell CSS already requested (1 s was not, on a loaded machine); short enough that a sheet
+ * that never settles cannot leave the rider on "Loading".
+ */
+const APPLY_WAIT_MS = 5000;
+
+/**
+ * Settles once every stylesheet that has loaded applies, checked each frame, or after `APPLY_WAIT_MS`
+ * (planning#254). Vite resolves a screen's import after its stylesheets' `load` events, but WebKit applies no newly
+ * loaded sheet while another stylesheet link is still loading (a deferred shell part's): it keeps it out of
+ * `document.styleSheets`, and a screen drawn then shows unstyled until the last one settles. Elsewhere a loaded sheet
+ * is already applied and nothing waits.
+ */
+export async function sheetsApplied(until = performance.now() + APPLY_WAIT_MS): Promise<void> {
+  const applied = new Set<StyleSheet>(document.styleSheets);
+  const pending = [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].some(
+    ({ sheet }) => sheet !== null && !applied.has(sheet),
+  );
+  if (pending && performance.now() <= until) {
+    await new Promise(requestAnimationFrame);
+    await sheetsApplied(until);
+  }
+}
+
+/**
  * The screen once its chunk has loaded, in a `display: contents` box so the layout is the screen's own. After a
  * navigation (not on the first load) it moves focus to the screen's `h1`: when the screen first mounts, and again
  * each time it is shown, because a hidden `Activity` destroys its effects and showing it re-creates them.
