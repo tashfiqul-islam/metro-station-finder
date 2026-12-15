@@ -1,5 +1,6 @@
 import { expectRejection } from "../lib/test-support";
 import {
+  closesTicket,
   createTracker,
   findTicket,
   readEvent,
@@ -477,6 +478,174 @@ test("planning#153 the entry fails visibly on missing settings, bad payloads and
   } finally {
     process.exitCode = before;
   }
+});
+
+const merged = (body: string, branch = "ticket/metro-153-tracker-sync"): PullEvent =>
+  event({ action: "closed", merged: true, body, branch });
+const TICKET = "- Ticket ID: metro-station-finder/planning#153\n";
+
+test("planning#252 AC1 only an exact Closes ticket line with yes or no is read; anything else on it fails", () => {
+  expect(closesTicket("")).toBe(true);
+  expect(closesTicket(`${TICKET}- Closes ticket: no\n`)).toBe(false);
+  expect(closesTicket("## Ticket\r\n\r\n* Closes ticket:no  \r\n")).toBe(false);
+  expect(closesTicket("   Closes ticket: yes")).toBe(true);
+  expect(closesTicket("- Closes ticket: no\n- Closes ticket: no")).toBe(false);
+  // More than 8 characters before it: prose, not the line.
+  expect(closesTicket("This PR is - Closes ticket: no")).toBe(true);
+  expect(closesTicket("A later pull request closes ticket 12.")).toBe(true);
+  for (const body of [
+    "- Closes ticket:",
+    "- Closes ticket: No",
+    "- Closes ticket: false",
+    "- Closes ticket: no, a later PR does",
+    "- Closes ticket: no secret body text",
+  ])
+    expect(() => closesTicket(body), body).toThrow(
+      "The Closes ticket line must say exactly yes or no; nothing changed.",
+    );
+  expect(() => closesTicket("- Closes ticket: no\n- Closes ticket: yes")).toThrow(
+    "The Closes ticket lines disagree; nothing changed.",
+  );
+});
+
+test("planning#252 near-miss spellings of the Closes ticket line fail instead of closing the ticket", () => {
+  for (const body of [
+    "- closes ticket: no",
+    "- **Closes ticket:** no",
+    "1. Closes ticket: no",
+    "> Closes ticket: no",
+    "- Closes ticket : no",
+    "- Closesticket: no",
+    "    Closes ticket: no",
+    `${TICKET}\r\n- CLOSES TICKET: yes\r\n`,
+  ])
+    expect(() => closesTicket(body), body).toThrow(
+      "The Closes ticket line must say exactly yes or no; nothing changed.",
+    );
+});
+
+test("planning#252 a body over the size cap fails the Closes ticket read instead of closing the ticket", async () => {
+  const huge = `${TICKET}- Closes ticket: no\n${"x".repeat(70_000)}`;
+  expect(() => closesTicket(huge)).toThrow(
+    "The pull request body is too long to read; nothing changed.",
+  );
+  // The branch still names the ticket, so a merge must not fall back to closing it.
+  const { tracker, writes } = fakeTracker(open("In Review"));
+  await expectRejection(syncTicket(merged(huge), tracker), "too long to read");
+  expect(writes).toEqual([]);
+});
+
+test("planning#252 AC2 a merged partial step leaves the ticket open and sets In Progress; yes or no line closes it", async () => {
+  const step = fakeTracker(open("In Review"));
+  expect(await syncTicket(merged(`${TICKET}- Closes ticket: no\n`), step.tracker)).toBe(
+    "planning#153 moved to In Progress (pull request 7 merged as a partial step; left open).",
+  );
+  expect(step.writes).toEqual(["read 153", "status item In Progress"]);
+  const already = fakeTracker(open("In Progress"));
+  expect(await syncTicket(merged(`${TICKET}- Closes ticket: no`), already.tracker)).toBe(
+    "planning#153 is already In Progress; nothing changed.",
+  );
+  expect(already.writes).toEqual(["read 153"]);
+  for (const body of [TICKET, `${TICKET}- Closes ticket: yes`]) {
+    const done = fakeTracker(open("In Review"));
+    expect(await syncTicket(merged(body), done.tracker)).toBe(
+      "planning#153 moved to Done (pull request 7).",
+    );
+    expect(done.writes).toEqual(["read 153", "close 153", "status item Done"]);
+  }
+});
+
+test("planning#252 AC2 a partial step never closes, or moves back, a closed or Done ticket", async () => {
+  for (const [ticket, line] of [
+    [{ ...open("In Review"), open: false }, "planning#153 is closed; left unchanged."],
+    [open("Done"), "planning#153 is Done; left unchanged."],
+  ] as const) {
+    const { tracker, writes } = fakeTracker(ticket);
+    expect(await syncTicket(merged(`${TICKET}- Closes ticket: no`), tracker)).toBe(line);
+    expect(writes).toEqual(["read 153"]);
+  }
+});
+
+test("planning#252 AC3 a malformed or contradictory Closes ticket line fails a merge before any read or write", async () => {
+  for (const [body, message] of [
+    [`${TICKET}- Closes ticket: nope`, "The Closes ticket line must say exactly yes or no"],
+    [`${TICKET}- Closes ticket: no\n- Closes ticket: yes`, "The Closes ticket lines disagree"],
+  ] as const) {
+    const { tracker, writes } = fakeTracker(open("In Review"));
+    await expectRejection(syncTicket(merged(body), tracker), message);
+    expect(writes).toEqual([]);
+  }
+});
+
+test("planning#252 a malformed or near-miss line fails the In Review sync early, before any read or write", async () => {
+  for (const action of ["opened", "reopened", "ready_for_review"])
+    for (const line of ["- Closes ticket: nope", "- closes ticket: no"]) {
+      const { tracker, writes } = fakeTracker(open("In Progress"));
+      await expectRejection(
+        syncTicket(event({ action, body: `${TICKET}${line}` }), tracker),
+        "The Closes ticket line must say exactly yes or no",
+      );
+      expect(writes).toEqual([]);
+    }
+  // A valid line does not change the In Review move, and closing unmerged never reads it.
+  const valid = fakeTracker(open("In Progress"));
+  expect(await syncTicket(event({ body: `${TICKET}- Closes ticket: no` }), valid.tracker)).toBe(
+    "planning#153 moved to In Review (pull request 7).",
+  );
+  const unmerged = fakeTracker(open("In Review"));
+  expect(
+    await syncTicket(
+      event({ action: "closed", body: `${TICKET}- Closes ticket: nope` }),
+      unmerged.tracker,
+    ),
+  ).toBe("planning#153 moved to In Progress (pull request 7 closed without merging).");
+});
+
+test("planning#252 AC3 the Closes ticket line names no ticket: it applies to the branch's ticket, else nothing moves", async () => {
+  const branchOnly = fakeTracker(open("In Review"));
+  expect(await syncTicket(merged("- Closes ticket: no"), branchOnly.tracker)).toBe(
+    "planning#153 moved to In Progress (pull request 7 merged as a partial step; left open).",
+  );
+  expect(branchOnly.writes).toEqual(["read 153", "status item In Progress"]);
+  for (const body of ["- Closes ticket: no", "- Closes ticket: nope"]) {
+    const { tracker, writes } = fakeTracker(open("In Review"));
+    expect(await syncTicket(merged(body, "feature/x"), tracker)).toBe(
+      "Pull request 7: no planning ticket referenced; nothing changed.",
+    );
+    expect(writes).toEqual([]);
+  }
+});
+
+test("planning#252 the entry keeps a partial step open end to end and never logs the body", async () => {
+  const run = main(
+    {
+      "/e": JSON.stringify({
+        action: "closed",
+        pull_request: {
+          number: 7,
+          merged: true,
+          body: `${TICKET}- Closes ticket: no\nsecret body text`,
+          head: { ref: "ticket/metro-153-x" },
+        },
+      }),
+    },
+    issue([item("metro-station-finder", 1, "In Review")]),
+    json({
+      data: {
+        organization: {
+          projectV2: { id: "P", field: { id: "F", options: [{ id: "o", name: "In Progress" }] } },
+        },
+      },
+    }),
+    json({ data: {} }),
+  );
+  const before = process.exitCode;
+  await trackerSyncMain({ GITHUB_EVENT_PATH: "/e", TRACKER_TOKEN: "t" }, run.deps);
+  expect(process.exitCode).toBe(before);
+  expect(run.out).toEqual([
+    "planning#153 moved to In Progress (pull request 7 merged as a partial step; left open).",
+  ]);
+  expect(run.calls.map((call) => call.method)).toEqual(["POST", "POST", "POST"]);
 });
 
 const created = (branch = "ticket/metro-202-lighter-workflow"): PullEvent =>
