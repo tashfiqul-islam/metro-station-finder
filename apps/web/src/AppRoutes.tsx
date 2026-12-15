@@ -150,7 +150,9 @@ export function AppRoutes({ routes: given }: AppRoutesProps) {
   }, [title]);
   // A refused query never stays in the address bar or in history; the URL becomes the route's own path.
   const shownPath = route?.path;
-  useEffect(() => {
+  // A layout effect, in the commit's own task: a passive one can wait for a later task, and a Back landing first
+  // would have it replace the entry Back landed on (planning#280).
+  useLayoutEffect(() => {
     if (!accepted && shownPath !== undefined) navigate(shownPath, { replace: true });
   }, [accepted, shownPath]);
 
