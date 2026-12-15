@@ -1,5 +1,10 @@
+import { readFileSync } from "node:fs";
+
 import { bypassReason, guardMain } from "./bypass-guard";
-import { stopExitCode } from "./stop-check-fast";
+import { nodePinProblem, pinnedNode } from "./node-pin";
+import { type CheckRun, stopDecision, stopMain } from "./stop-check-fast";
+
+const PIN = "26.15.0";
 
 function preToolUse(command: unknown) {
   return JSON.stringify({
@@ -7,6 +12,10 @@ function preToolUse(command: unknown) {
     tool_name: "Bash",
     tool_input: { command },
   });
+}
+
+function checkRun(overrides: Partial<CheckRun>): CheckRun {
+  return { status: 0, signal: null, errorCode: undefined, output: "", ...overrides };
 }
 
 test("planning#266 the guard blocks bypass spellings that the prefix deny rules miss", () => {
@@ -34,15 +43,84 @@ test("planning#266 the guard lets ordinary commands through", () => {
 });
 
 test("planning#266 the guard exits 2 on a bypass, 0 otherwise, and throws on bad input", () => {
-  expect(guardMain(preToolUse("git -C . commit --no-verify"))).toBe(2);
-  expect(guardMain(preToolUse("git status"))).toBe(0);
-  expect(() => guardMain(preToolUse(42))).toThrow("tool_input.command");
-  expect(() => guardMain("not json")).toThrow(SyntaxError);
+  expect(guardMain(preToolUse("git -C . commit --no-verify"), PIN, PIN)).toBe(2);
+  expect(guardMain(preToolUse("git status"), PIN, PIN)).toBe(0);
+  expect(() => guardMain(preToolUse(42), PIN, PIN)).toThrow("tool_input.command");
+  expect(() => guardMain("not json", PIN, PIN)).toThrow(SyntaxError);
+});
+
+test("planning#266 the guard never writes stdout, so it can never return an allow decision", () => {
+  const write = jest.spyOn(process.stdout, "write");
+  const log = jest.spyOn(console, "log");
+  try {
+    guardMain(preToolUse("git -C . commit --no-verify"), PIN, PIN);
+    guardMain(preToolUse("git status"), PIN, PIN);
+    guardMain(preToolUse("git status"), "24.1.0", PIN);
+    expect(write).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
+  } finally {
+    write.mockRestore();
+    log.mockRestore();
+  }
+});
+
+test("planning#266 both hooks exit 2 on a Node other than the pinned one, before any other work", () => {
+  expect(nodePinProblem(PIN, PIN)).toBeUndefined();
+  expect(nodePinProblem("24.1.0", PIN)).toBe(
+    "Agent hook needs Node 26.15.0 (package.json engines) but got 24.1.0. Run the documented mise setup.",
+  );
+  expect(guardMain(preToolUse("git status"), "24.1.0", PIN)).toBe(2);
+  const run = jest.fn(() => checkRun({}));
+  expect(stopMain("{}", "22.18.0", PIN, run)).toBe(2);
+  expect(run).not.toHaveBeenCalled();
+});
+
+test("planning#266 the engines pin the hooks assert is the Node that mise exec supplies", () => {
+  const mise = readFileSync(new URL("../../mise.toml", import.meta.url), "utf8");
+  expect(`node = "${pinnedNode()}"`).toBe(/^node = "[^"]+"$/mu.exec(mise)?.[0]);
+});
+
+test("planning#266 the hook entry files call main unconditionally", () => {
+  for (const [file, main] of [
+    ["bypass-guard-hook.ts", "guardMain"],
+    ["stop-check-fast-hook.ts", "stopMain"],
+  ] as const) {
+    const source = readFileSync(new URL(file, import.meta.url), "utf8");
+    expect(source).not.toContain("if (import.meta.main");
+    expect(source).toContain(
+      `process.exitCode = ${main}(readFileSync(0, "utf8"), process.versions.node);`,
+    );
+  }
 });
 
 test("planning#266 the Stop hook blocks the first failure and only reports a repeat", () => {
-  expect(stopExitCode(true, false)).toBe(0);
-  expect(stopExitCode(true, true)).toBe(0);
-  expect(stopExitCode(false, false)).toBe(2);
-  expect(stopExitCode(false, true)).toBe(1);
+  const failed = checkRun({ status: 1, output: "a\nerror: lint failed\n" });
+  expect(stopDecision(checkRun({}), false)).toEqual({ code: 0, lines: [] });
+  expect(stopDecision(checkRun({}), true)).toEqual({ code: 0, lines: [] });
+  expect(stopDecision(failed, false)).toEqual({
+    code: 2,
+    lines: [
+      "check:fast failed (exit 1). Report it; fix it only if your task allows edits.",
+      "a",
+      "error: lint failed",
+    ],
+  });
+  expect(stopDecision(failed, true).code).toBe(1);
+  expect(stopMain(JSON.stringify({ stop_hook_active: false }), PIN, PIN, () => failed)).toBe(2);
+  expect(stopMain(JSON.stringify({ stop_hook_active: true }), PIN, PIN, () => failed)).toBe(1);
+});
+
+test("planning#266 a killed or over-buffer check blocks; a spawn failure reports only its code", () => {
+  const killed = stopDecision(checkRun({ status: null, signal: "SIGTERM" }), false);
+  expect(killed.code).toBe(2);
+  expect(killed.lines[0]).toBe(
+    "check:fast failed (killed by SIGTERM). Report it; fix it only if your task allows edits.",
+  );
+  const overflow = stopDecision(checkRun({ status: null, errorCode: "ENOBUFS" }), false);
+  expect(overflow.code).toBe(2);
+  expect(overflow.lines[0]).toContain("output over the buffer");
+  expect(stopDecision(checkRun({ status: null, errorCode: "ENOENT" }), false)).toEqual({
+    code: 1,
+    lines: ["Stop hook: could not start mise exec -- bun run check:fast (ENOENT)."],
+  });
 });

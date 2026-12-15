@@ -120,7 +120,8 @@ export const REQUIRED_DENY_RULES: readonly string[] = [
 
 /**
  * The reviewed Claude Code hooks (planning#266), exactly as `.claude/settings.json` must hold them. Exec
- * form (`args` set) runs `node` without a shell, so the same entry works in Git Bash, PowerShell and sh.
+ * form (`args` set) runs `mise` without a shell, so the same entry works in Git Bash, PowerShell and sh;
+ * `mise exec` supplies the pinned Node, which each hook asserts before doing anything.
  * The guard fails closed (`onFailure: "block"`); the Stop hook does not, so a broken check cannot trap
  * a session. Changing a hook means changing this value in the same reviewed PR.
  */
@@ -131,8 +132,13 @@ export const REVIEWED_HOOKS = {
       hooks: [
         {
           type: "command",
-          command: "node",
-          args: ["${CLAUDE_PROJECT_DIR}/scripts/agent-hooks/bypass-guard.ts"],
+          command: "mise",
+          args: [
+            "exec",
+            "--",
+            "node",
+            "${CLAUDE_PROJECT_DIR}/scripts/agent-hooks/bypass-guard-hook.ts",
+          ],
           onFailure: "block",
         },
       ],
@@ -143,8 +149,13 @@ export const REVIEWED_HOOKS = {
       hooks: [
         {
           type: "command",
-          command: "node",
-          args: ["${CLAUDE_PROJECT_DIR}/scripts/agent-hooks/stop-check-fast.ts"],
+          command: "mise",
+          args: [
+            "exec",
+            "--",
+            "node",
+            "${CLAUDE_PROJECT_DIR}/scripts/agent-hooks/stop-check-fast-hook.ts",
+          ],
         },
       ],
     },

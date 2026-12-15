@@ -6,38 +6,81 @@
  * the agent stops, so a failure the agent cannot fix does not loop.
  */
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 
 import { isRecord } from "../lib/guards.ts";
+import { nodePinProblem, pinnedNode } from "./node-pin.ts";
 
 const TAIL_LINES = 40;
+// check:fast prints a few kilobytes; 64 MiB leaves ENOBUFS only for a runaway.
+const MAX_BUFFER = 64 * 1024 * 1024;
 
-/** Exit code for the hook: 0 lets the agent stop, 2 blocks it with the reason, 1 reports without blocking. */
-export function stopExitCode(checkPassed: boolean, alreadyContinuing: boolean): 0 | 1 | 2 {
-  if (checkPassed) return 0;
-  return alreadyContinuing ? 1 : 2;
+/** What one check:fast run produced. `errorCode` is the spawn error's code, never its message. */
+export interface CheckRun {
+  readonly status: number | null;
+  readonly signal: string | null;
+  readonly errorCode: string | undefined;
+  readonly output: string;
 }
 
-function main(input: string): number {
-  const event: unknown = JSON.parse(input);
-  const alreadyContinuing = isRecord(event) && event["stop_hook_active"] === true;
+/** Exit code and stderr lines for the hook: 0 lets the agent stop, 2 blocks it, 1 reports only. */
+export function stopDecision(
+  run: CheckRun,
+  alreadyContinuing: boolean,
+): { code: 0 | 1 | 2; lines: string[] } {
+  if (run.errorCode !== undefined && run.errorCode !== "ENOBUFS")
+    return {
+      code: 1,
+      lines: [`Stop hook: could not start mise exec -- bun run check:fast (${run.errorCode}).`],
+    };
+  if (run.errorCode === undefined && run.signal === null && run.status === 0)
+    return { code: 0, lines: [] };
+  const how =
+    run.errorCode === "ENOBUFS"
+      ? "output over the buffer"
+      : run.signal === null
+        ? `exit ${String(run.status)}`
+        : `killed by ${run.signal}`;
+  return {
+    code: alreadyContinuing ? 1 : 2,
+    lines: [
+      `check:fast failed (${how}). Report it; fix it only if your task allows edits.`,
+      ...run.output.trimEnd().split(/\r?\n/u).slice(-TAIL_LINES),
+    ],
+  };
+}
+
+function runCheck(): CheckRun {
   const check = spawnSync("mise", ["exec", "--", "bun", "run", "check:fast"], {
     cwd: process.env["CLAUDE_PROJECT_DIR"] ?? process.cwd(),
     encoding: "utf8",
+    maxBuffer: MAX_BUFFER,
   });
-  if (check.error !== undefined) {
-    console.error("Stop hook: could not start `mise exec -- bun run check:fast`. Is mise on PATH?");
-    return 1;
-  }
-  const code = stopExitCode(check.status === 0, alreadyContinuing);
-  if (code !== 0) {
-    const tail = `${check.stdout}${check.stderr}`.trimEnd().split(/\r?\n/u).slice(-TAIL_LINES);
-    console.error(
-      `bun run check:fast failed (exit ${String(check.status)}). Fix it before finishing:`,
-    );
-    console.error(tail.join("\n"));
-  }
-  return code;
+  const error: NodeJS.ErrnoException | undefined = check.error;
+  return {
+    status: check.status,
+    signal: check.signal,
+    errorCode: error === undefined ? undefined : (error.code ?? "UNKNOWN"),
+    output: `${check.stdout ?? ""}${check.stderr ?? ""}`,
+  };
 }
 
-if (import.meta.main) process.exitCode = main(readFileSync(0, "utf8"));
+/** Reads the Stop input and returns the exit code. A Node other than the pinned one blocks (exit 2). */
+export function stopMain(
+  input: string,
+  nodeVersion: string,
+  pinned = pinnedNode(),
+  run: () => CheckRun = runCheck,
+): number {
+  const pinProblem = nodePinProblem(nodeVersion, pinned);
+  if (pinProblem !== undefined) {
+    console.error(pinProblem);
+    return 2;
+  }
+  const event: unknown = JSON.parse(input);
+  const { code, lines } = stopDecision(
+    run(),
+    isRecord(event) && event["stop_hook_active"] === true,
+  );
+  if (lines.length > 0) console.error(lines.join("\n"));
+  return code;
+}
