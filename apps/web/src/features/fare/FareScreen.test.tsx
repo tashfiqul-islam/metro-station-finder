@@ -143,6 +143,14 @@ test("planning#190 AC3 only From set: no ticket, swap still disabled, the map hi
   expect(window.location.search).toBe("?from=farmgate");
 });
 
+test("planning#279 the screen never writes its ids over another route's URL", () => {
+  // The browser's Back landed on Station detail before this screen's first effect ran (planning#279): the effect
+  // must leave that entry alone, or Back would end up on Route and fare again.
+  window.history.replaceState(null, "", "/station?station=farmgate");
+  show({ from: idOf("Farmgate") });
+  expect(window.location.pathname + window.location.search).toBe("/station?station=farmgate");
+});
+
 test("planning#190 AC4 From opens the picker at full, Enter chooses, focus returns, the toast names the origin", async () => {
   show();
   fireEvent.click(end("From: Choose station"));
