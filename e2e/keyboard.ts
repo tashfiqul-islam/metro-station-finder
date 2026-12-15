@@ -19,6 +19,14 @@ interface FocusReport {
   readonly indicatorChanged: boolean;
   /** Of five sample points inside the visible part, how many hit the focused element or a descendant. */
   readonly unobscuredPoints: number;
+  /** The first element hit in place of the control (`tag.class.class`), or "nothing" when every point hit it. */
+  readonly coveredBy: string;
+  /** The focused control as `tag.class.class`, for failure messages. */
+  readonly control: string;
+  /** The focused control computes to `pointer-events: none`. */
+  readonly pointerTransparent: boolean;
+  /** It is the line map's keyboard stop (`svg.map[role="application"]`), the one control allowed to be so. */
+  readonly mapStop: boolean;
   readonly samplePoints: number;
   /** Part of the control lies inside the viewport. */
   readonly partlyVisible: boolean;
@@ -135,15 +143,29 @@ export async function expectTabReachesEveryControl(
           [0.5, 0.25],
           [0.5, 0.75],
         ];
+        // Hit testing skips an element that takes no pointer events (the map's overlay over the Google base map,
+        // planning#197), so for this measurement only it takes them: whatever covers it is still found.
+        const transparent = getComputedStyle(element).pointerEvents === "none";
+        if (transparent) element.style.setProperty("pointer-events", "auto");
+        // The first element found in place of the control, named by tag and classes, for the failure message.
+        let coveredBy = "nothing";
         const hits = partlyVisible
           ? points.filter(([x, y]) => {
               const hit = document.elementFromPoint(
                 left + (right - left) * x,
                 top + (bottom - top) * y,
               );
-              return hit !== null && element.contains(hit);
+              const own = hit !== null && element.contains(hit);
+              if (!own && coveredBy === "nothing") {
+                coveredBy =
+                  hit === null
+                    ? "no element"
+                    : [hit.tagName.toLowerCase(), ...hit.classList].join(".");
+              }
+              return own;
             }).length
           : 0;
+        if (transparent) element.style.removeProperty("pointer-events");
         const style = getComputedStyle(element);
         return {
           index: Number(element.getAttribute("data-tab-index")),
@@ -152,6 +174,10 @@ export async function expectTabReachesEveryControl(
             JSON.stringify(keys.map((key) => style[key])) !==
             element.getAttribute("data-tab-unfocused"),
           unobscuredPoints: hits,
+          coveredBy,
+          control: [element.tagName.toLowerCase(), ...element.classList].join("."),
+          pointerTransparent: transparent,
+          mapStop: element.matches('svg.map[role="application"]'),
           samplePoints: points.length,
           partlyVisible,
           geometry: `top ${Math.round(rect.top)}, height ${Math.round(rect.height)}, viewport ${innerHeight}, scrollY ${Math.round(scrollY)}`,
@@ -193,9 +219,17 @@ export async function expectTabReachesEveryControl(
       report?.partlyVisible,
       `control ${position} is scrolled into view (${report?.geometry ?? "no report"})`,
     ).toBe(true);
-    expect(report?.unobscuredPoints, `control ${position} is not covered`).toBe(
-      report?.samplePoints,
-    );
+    expect(
+      report?.unobscuredPoints,
+      `control ${position} (${report?.control ?? "no report"}) is not covered (first covering element: ${report?.coveredBy ?? "no report"})`,
+    ).toBe(report?.samplePoints);
+    // A focused control must take pointer events. The one exception is the line map's keyboard stop over the Google
+    // base map (planning#197 AC8): pointer input (drag, wheel, pinch) must pass through it to Google's map, so it is
+    // `pointer-events: none` there while it stays the map's one keyboard stop. It is named by role and class.
+    expect(
+      report?.pointerTransparent === true && !report.mapStop,
+      `control ${position} takes pointer events (only the map's keyboard stop may not, planning#197 AC8)`,
+    ).toBe(false);
   }
 
   if (count === 0) {

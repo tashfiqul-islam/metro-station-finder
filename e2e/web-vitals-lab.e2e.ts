@@ -1,10 +1,21 @@
-import type { Page } from "@playwright/test";
+import { readdirSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+
+import { devices, type Page } from "@playwright/test";
 
 import { isRecord } from "../scripts/lib/guards";
+import { startGzipProxy } from "../scripts/smoke/gzip-proxy";
 import {
+  SLOW_4G,
+  THROTTLED_RUNS,
+  bytesPerSecond,
+  cumulativeLayoutShift,
+  describeThrottledLcp,
   describeVitals,
+  evaluateThrottledLcp,
   evaluateVitals,
   type LayoutShift,
+  type ThrottledLoad,
   type VitalsMeasurement,
 } from "../scripts/smoke/vitals-lab";
 import { expect, test } from "./fixtures";
@@ -149,6 +160,23 @@ test.describe("lab web vitals (METRO-44 part C)", () => {
   // and this spec is Chromium only, but the rule holds anyway).
   test.use({ serviceWorkers: "allow" });
 
+  // planning#250: the first navigation of a freshly launched browser pays the browser's own start-up work. Under
+  // CPU load its host-resolution phase took 2.2 to 2.3 s, so that one load measured 3,236 and 4,372 ms while the
+  // next load in the same browser measured 468 and 1,228 ms. A rider's browser is already running, and LCP is the
+  // page's own paint time, so one unmeasured load warms the browser and the preview server first. It uses a
+  // throwaway context, and every measured load still starts in a new context: no shared HTTP cache, cookies or
+  // service worker, so it is still a first visit.
+  test.beforeAll(async ({ browser }) => {
+    const { baseURL } = test.info().project.use;
+    if (baseURL === undefined) throw new Error("The lab project has no baseURL");
+    const context = await browser.newContext({ baseURL, serviceWorkers: "block" });
+    try {
+      await load(await context.newPage());
+    } finally {
+      await context.close();
+    }
+  });
+
   test("METRO-44 / loads within LCP 2500 ms and CLS 0.1", async ({ page }) => {
     await load(page);
     const verdict = report(await measure(page));
@@ -185,5 +213,77 @@ test.describe("lab web vitals (METRO-44 part C)", () => {
     const verdict = report(await measure(page));
     expect(verdict.cls).toBeGreaterThan(0.1);
     expect(verdict.problems.some((problem) => problem.startsWith("CLS "))).toBe(true);
+  });
+});
+
+/** `/` and every file of the built client, as absolute paths: the only paths the gzip front forwards. */
+function builtPaths(): string[] {
+  const root = "apps/web/dist/client";
+  const files = readdirSync(root, { recursive: true, withFileTypes: true }).filter((entry) =>
+    entry.isFile(),
+  );
+  return [
+    "/",
+    ...files.map(
+      (entry) => "/" + relative(root, join(entry.parentPath, entry.name)).split(sep).join("/"),
+    ),
+  ];
+}
+
+/** Lighthouse's DevTools-throttling Slow 4G preset through the Chrome DevTools Protocol, for the page's whole life. */
+async function throttle(page: Page): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Network.enable");
+  await cdp.send("Network.emulateNetworkConditions", {
+    offline: false,
+    latency: SLOW_4G.latencyMs,
+    downloadThroughput: bytesPerSecond(SLOW_4G.downloadKbps),
+    uploadThroughput: bytesPerSecond(SLOW_4G.uploadKbps),
+  });
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: SLOW_4G.cpuSlowdown });
+}
+
+/**
+ * planning#244 (ADR-0036): a regression tripwire on Lighthouse's DevTools Slow 4G preset. The 2,500 ms target is not met on
+ * it yet, so the check fails above THROTTLED_TRIPWIRE_MS (the measured median plus 10 percent), and on any load with CLS
+ * above 0.1. Each load is a cold first visit on a phone: a new context (empty cache, no service worker), the Pixel 7
+ * viewport (412 px wide), Slow 4G network and CPU throttling, and the app served gzip-encoded as the edge serves it (`scripts/smoke/gzip-proxy.ts`). LCP is collected and
+ * settled exactly as above. The verdict is the median of THROTTLED_RUNS loads (`scripts/smoke/vitals-lab.ts`).
+ */
+test.describe("throttled LCP on Slow 4G (planning#244)", () => {
+  test("planning#244 / the median LCP of cold phone loads on Slow 4G stays within its tripwire, with no layout shift", async ({
+    browser,
+    baseURL,
+  }) => {
+    // Seven loads of a few seconds each, one after another so they never share the CPU.
+    test.setTimeout(150_000);
+    if (baseURL === undefined) throw new Error("The lab project has no baseURL");
+    const proxy = await startGzipProxy(baseURL, builtPaths());
+    const loads: ThrottledLoad[] = [];
+    try {
+      for (let run = 0; run < THROTTLED_RUNS; run += 1) {
+        const context = await browser.newContext({
+          ...devices["Pixel 7"],
+          baseURL: proxy.origin,
+          serviceWorkers: "block",
+        });
+        try {
+          const page = await context.newPage();
+          await throttle(page);
+          await load(page);
+          const { lcp, shifts } = await measure(page);
+          loads.push({ lcp, cls: cumulativeLayoutShift(shifts) });
+        } finally {
+          await context.close();
+        }
+      }
+    } finally {
+      await proxy.close();
+    }
+    const verdict = evaluateThrottledLcp(loads);
+    const line = describeThrottledLcp(verdict);
+    console.log(line);
+    test.info().annotations.push({ type: "web-vitals-lab", description: line });
+    expect(verdict.problems, line).toEqual([]);
   });
 });

@@ -5,11 +5,15 @@ import { join } from "node:path";
 import {
   BROWSER_ATTEMPT_SECONDS,
   BROWSER_PAUSES,
+  cachedDebs,
   DEPS_ATTEMPT_SECONDS,
   DEPS_PAUSES,
   INSTALL_BUDGET_SECONDS,
   installPlaywright,
+  APT_ARCHIVES,
   main,
+  OFFLINE_ATTEMPT_SECONDS,
+  ONLINE_DEPS_SECONDS,
   sleepSeconds,
   runCommand,
   REFUSAL,
@@ -42,6 +46,7 @@ function harness(answer: (argv: readonly string[], call: number) => number, prep
 }
 
 const isDeps = (argv: readonly string[]) => argv.includes("install-deps");
+const CI: Host = { env: { GITHUB_ACTIONS: "true" }, platform: "linux" };
 
 test("planning#209 a transient failure of the dependency step is retried until it succeeds", () => {
   // Exit code 100 is what apt-get update returned in the failed runs.
@@ -92,19 +97,14 @@ test("planning#209 the browser download is retried on its own, without the apt r
   expect(never.commands.filter((argv) => !isDeps(argv))).toHaveLength(BROWSER_PAUSES.length + 1);
 });
 
-test("planning#209 a first-try success runs each command once, with no sleepSeconds and no recovery", () => {
-  const { deps, events } = harness(() => 0);
-  expect(installPlaywright(deps, "chromium")).toBe(0);
+test("planning#209 a first-try success runs each command once, cut by timeout, for the browser set asked for", () => {
+  const { deps, commands, events } = harness(() => 0);
+  expect(installPlaywright(deps, "webkit")).toBe(0);
   expect(events).toEqual([
     "prepare",
-    "run playwright install-deps chromium -> 0",
-    "run playwright install chromium -> 0",
+    "run playwright install-deps webkit -> 0",
+    "run playwright install webkit -> 0",
   ]);
-});
-
-test("planning#209 every attempt is cut by timeout, and the browser set is the one asked for", () => {
-  const { deps, commands } = harness(() => 0);
-  installPlaywright(deps, "webkit");
   expect(commands).toEqual([
     [
       "timeout",
@@ -186,7 +186,7 @@ function sourcesFixture(files: Record<string, string>) {
   return { dir, deps, commands, logs, sleeps };
 }
 
-test("planning#209 prepare removes only the sources of packages.microsoft.com", () => {
+test("planning#209 prepare removes only the sources of packages.microsoft.com and returns a failed removal", () => {
   const fixture = sourcesFixture({
     "microsoft-prod.list":
       "deb [arch=amd64] https://packages.microsoft.com/ubuntu/24.04/prod noble main\n",
@@ -202,9 +202,6 @@ test("planning#209 prepare removes only the sources of packages.microsoft.com", 
   } finally {
     rmSync(fixture.dir, { recursive: true });
   }
-});
-
-test("planning#209 prepare does nothing when no source names packages.microsoft.com, and returns a failed removal", () => {
   const none = sourcesFixture({ "ubuntu.sources": "URIs: http://archive.ubuntu.com/ubuntu/\n" });
   try {
     expect(none.deps.prepare()).toBe(0);
@@ -255,18 +252,6 @@ test("planning#209 recover stops apt, repairs dpkg and switches the mirror list 
   }
 });
 
-test("planning#209 recover leaves the mirror alone when it is already switched", () => {
-  const fixture = sourcesFixture({ "ubuntu.sources": "URIs: http://archive.ubuntu.com/ubuntu/\n" });
-  try {
-    fixture.deps.recover();
-    expect(fixture.commands).toHaveLength(2);
-    expect(fixture.commands.some((argv) => argv.includes("sed"))).toBe(false);
-    expect(fixture.logs).toEqual([]);
-  } finally {
-    rmSync(fixture.dir, { recursive: true });
-  }
-});
-
 test("planning#209 main takes exactly one browser set and returns the install exit code", () => {
   const { deps } = harness(() => 0);
   const failing = harness((argv) => (isDeps(argv) ? 100 : 0));
@@ -274,21 +259,10 @@ test("planning#209 main takes exactly one browser set and returns the install ex
   expect(main(["chromium"], failing.deps, CI)).toBe(100);
   expect(main([], deps, CI)).toBe(2);
   expect(main(["chromium", "firefox"], deps, CI)).toBe(2);
+  // The default host is this process: it is accepted only on Linux inside GitHub Actions.
+  const real = process.env["GITHUB_ACTIONS"] === "true" && process.platform === "linux";
+  expect(main(["chromium"], deps)).toBe(real ? 0 : 2);
 });
-
-test("planning#209 the runner dependencies default to real commands, a real clock and the console", () => {
-  const dir = mkdtempSync(join(tmpdir(), "apt-sources-"));
-  try {
-    const real = runnerDeps(dir);
-    expect(real.run).toBe(runCommand);
-    expect(real.sleep).toBe(sleepSeconds);
-    expect(() => real.log("")).not.toThrow();
-  } finally {
-    rmSync(dir, { recursive: true });
-  }
-});
-
-const CI: Host = { env: { GITHUB_ACTIONS: "true" }, platform: "linux" };
 
 test("planning#209 main refuses outside GitHub Actions or off Linux, before any command, sudo included", () => {
   for (const host of [
@@ -317,24 +291,19 @@ test("planning#209 main refuses outside GitHub Actions or off Linux, before any 
   }
 });
 
-test("planning#209 main runs on a GitHub Actions Linux runner, and its default host is the real process", () => {
-  const { deps } = harness(() => 0);
-  expect(main(["chromium"], deps, CI)).toBe(0);
-  // The default host is this process: it is accepted only on Linux inside GitHub Actions.
-  const real = process.env["GITHUB_ACTIONS"] === "true" && process.platform === "linux";
-  expect(main(["chromium"], deps)).toBe(real ? 0 : 2);
-});
-
-test("planning#209 recover bounds dpkg and says so when it fails or is cut", () => {
+test("planning#209 recover leaves a switched mirror alone and says so when dpkg fails or is cut", () => {
   const dir = mkdtempSync(join(tmpdir(), "apt-sources-"));
   try {
+    writeFileSync(join(dir, "ubuntu.sources"), "URIs: http://archive.ubuntu.com/ubuntu/\n");
     const logs: string[] = [];
+    const commands: string[][] = [];
     runnerDeps(
       dir,
-      (argv) => (argv.includes("dpkg") ? 124 : 0),
+      (argv) => (commands.push([...argv]), argv.includes("dpkg") ? 124 : 0),
       () => {},
       (line) => void logs.push(line),
     ).recover();
+    expect(commands).toHaveLength(2);
     expect(logs).toEqual([
       "::warning::dpkg --configure -a did not finish within 10 s or failed (exit code 124); retrying anyway",
     ]);
@@ -353,5 +322,110 @@ test("planning#209 source scans skip subdirectories, even ones named like a sour
     fixture.deps.recover();
   } finally {
     rmSync(fixture.dir, { recursive: true });
+  }
+});
+
+test("planning#222 a system package cache hit installs the cached packages once from disk, never from the mirror", () => {
+  const { deps, events, commands } = harness(() => 0);
+  expect(installPlaywright(deps, "webkit", ["/c/a.deb", "/c/b.deb"])).toBe(0);
+  expect(commands.some(isDeps)).toBe(false);
+  expect(commands).toEqual([
+    [
+      "timeout",
+      "--kill-after=5s",
+      `${String(OFFLINE_ATTEMPT_SECONDS)}s`,
+      "sudo",
+      "apt-get",
+      "install",
+      "-y",
+      "--no-install-recommends",
+      "/c/a.deb",
+      "/c/b.deb",
+    ],
+    [
+      "timeout",
+      "--kill-after=5s",
+      `${String(BROWSER_ATTEMPT_SECONDS)}s`,
+      "bun",
+      "run",
+      "playwright",
+      "install",
+      "webkit",
+    ],
+  ]);
+  expect(events.filter((line) => line === "recover" || line.startsWith("sleep "))).toEqual([]);
+});
+
+test("planning#222 a failed install from a cache hit fails the step with its exit code, with no mirror fetch and no retry", () => {
+  const { deps, events, commands } = harness((argv) => (argv.includes("apt-get") ? 100 : 0));
+  expect(installPlaywright(deps, "chromium", ["/c/a.deb"])).toBe(100);
+  expect(commands).toHaveLength(1);
+  expect(events.at(-1)).toBe(
+    "::error::Installing the cached system packages failed with exit code 100; delete the system package cache entry of this key and rerun",
+  );
+});
+
+test("planning#222 an empty cache hit installs no system package and still downloads the browser", () => {
+  const { deps, commands, events } = harness(() => 0);
+  expect(installPlaywright(deps, "firefox", [])).toBe(0);
+  expect(commands).toHaveLength(1);
+  expect(commands[0]).toContain("install");
+  expect(commands.some((argv) => argv.includes("apt-get") || isDeps(argv))).toBe(false);
+  expect(events).toContain(
+    "System package cache hit with no packages: the runner image has them all",
+  );
+});
+
+test("planning#222 the budget covers the longer of a hit and a miss: the miss, so it stays 575 s", () => {
+  expect(OFFLINE_ATTEMPT_SECONDS + 5).toBeLessThan(ONLINE_DEPS_SECONDS);
+  expect(INSTALL_BUDGET_SECONDS).toBe(575);
+});
+
+test("planning#222 cachedDebs lists only the .deb files of the directory, sorted, as absolute paths", () => {
+  const dir = mkdtempSync(join(tmpdir(), "apt-archives-"));
+  try {
+    for (const name of ["b.deb", "a.deb", "lock", "notes.txt"]) writeFileSync(join(dir, name), "");
+    mkdirSync(join(dir, "partial"));
+    mkdirSync(join(dir, "dir.deb"));
+    expect(cachedDebs(dir)).toEqual([join(dir, "a.deb"), join(dir, "b.deb")]);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
+
+test("planning#222 main installs from $HOME/apt-archives only when APT_CACHE_HIT is exactly true, and refuses a hit with no HOME", () => {
+  const home = mkdtempSync(join(tmpdir(), "home-"));
+  try {
+    mkdirSync(join(home, APT_ARCHIVES));
+    writeFileSync(join(home, APT_ARCHIVES, "x.deb"), "");
+    const hit = harness(() => 0);
+    const env = { GITHUB_ACTIONS: "true", APT_CACHE_HIT: "true", HOME: home };
+    expect(main(["chromium"], hit.deps, { env, platform: "linux" })).toBe(0);
+    expect(hit.commands[0]).toContain(join(home, APT_ARCHIVES, "x.deb"));
+    expect(hit.commands.some(isDeps)).toBe(false);
+
+    for (const flag of ["false", "", "TRUE"]) {
+      const miss = harness(() => 0);
+      const missEnv = { ...env, APT_CACHE_HIT: flag };
+      expect(main(["chromium"], miss.deps, { env: missEnv, platform: "linux" })).toBe(0);
+      expect(miss.commands.some(isDeps)).toBe(true);
+    }
+
+    const errors: unknown[] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => void errors.push(args[0]);
+    try {
+      for (const value of [undefined, ""]) {
+        const none = harness(() => 0);
+        const noneEnv = { GITHUB_ACTIONS: "true", APT_CACHE_HIT: "true", HOME: value };
+        expect(main(["chromium"], none.deps, { env: noneEnv, platform: "linux" })).toBe(2);
+        expect(none.commands).toEqual([]);
+      }
+    } finally {
+      console.error = original;
+    }
+    expect(errors).toHaveLength(2);
+  } finally {
+    rmSync(home, { recursive: true });
   }
 });

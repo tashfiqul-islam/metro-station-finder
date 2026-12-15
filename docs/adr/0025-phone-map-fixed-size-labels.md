@@ -4,6 +4,15 @@
 - Date: 2026-11-10
 - Ticket and specification: METRO-115 (Plane); the ticket is the contract, no separate specification.
 
+## Current decision (2026-12-14)
+
+Recorded by planning#227. This section restates the decision as the three dated amendments below leave it, in one place. It changes no decision; the accepted text and every amendment are left as written, and where they differ the later dated note wins.
+
+- The phone map frame spans the screen width and ends 8 px above the sheet through `--sheet-h`. The sheet's peek height is 262 px (METRO-157; it was 196 px, then 250 px). Below 768 px the map paints behind the sheet but never into the header or past the screen edges, and only the fit view re-fits when the sheet moves.
+- Labels, pins and the position marker keep a fixed on-screen size; line strokes use `vector-effect: non-scaling-stroke` (7 px line, 12 px casing, 18 px shadow). Only the termini and the marked stations are named at the fit view, every station from `LABELS_ZOOM`, placed by `layoutLabels` in priority order.
+- The schematic map draws no planes, and the two plane tokens stay removed, although design handoff revision 10 shows them (METRO-162). Forced colours use system colours.
+- A full sheet hides the phone map frame (`visibility: hidden`), and focus inside the map moves to the sheet grip; "Show on map" focuses the map only after the snap has committed.
+
 > Amendment 2026-11-15 (METRO-154, decision unchanged): the sheet's peek height is now 250 px (design handoff revision 2, `--sheet-peek`); where the text below says "peek 196 px", read 250 px. The frame still ends 8 px above the sheet through `--sheet-h`.
 
 > Amendment 2026-11-17 (METRO-157, decision unchanged): the sheet's peek height is now 262 px (design handoff revision 10, `--sheet-peek`), replacing the 250 px of the 2026-11-15 note; where the text below says "peek 196 px", read 262 px. The frame still ends 8 px above the sheet through `--sheet-h`.

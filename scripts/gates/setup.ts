@@ -1,12 +1,15 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { resolve } from "node:path";
+
+import { emptyMiseConfig, miseConfigProblem } from "./mise-config";
 
 /**
  * planning#210: `bun run setup` runs the per-worktree setup from AGENTS.md, in order, stopping at the first
  * failure. Every step is idempotent: a second run installs nothing and rewrites the same hook config.
  * Steps are spawned directly (no shell) with an empty global mise config, because a personal config that
- * pins `latest` makes `mise install --locked` fail.
+ * pins `latest` makes `mise install --locked` fail. MISE_CEILING_PATHS is the checkout's parent folder, so mise
+ * loads no parent-folder config, such as ~/.config/mise/config.toml for a checkout under the home folder
+ * (planning#232; https://mise.jdx.dev/configuration/settings.html#ceiling_paths).
  */
 export const SETUP_STEPS: readonly (readonly string[])[] = [
   ["mise", "install", "--locked"],
@@ -27,18 +30,12 @@ export interface Deps {
     env: Readonly<Record<string, string | undefined>>,
   ) => RunResult;
   readonly emptyMiseConfig: (cwd: string) => string;
+  readonly miseProblem: (
+    cwd: string,
+    env: Readonly<Record<string, string | undefined>>,
+  ) => string | undefined;
   readonly log: (line: string) => void;
   readonly error: (line: string) => void;
-}
-
-/** An empty file in the ignored `.local/`, created or emptied when needed; mise reads it instead of the global config. */
-export function emptyMiseConfig(cwd: string): string {
-  const path = join(cwd, ".local", "mise-global-empty.toml");
-  if (!existsSync(path) || statSync(path).size > 0) {
-    mkdirSync(join(cwd, ".local"), { recursive: true });
-    writeFileSync(path, "");
-  }
-  return path;
 }
 
 const realDeps: Deps = {
@@ -48,6 +45,7 @@ const realDeps: Deps = {
     return { status: result.status, signal: result.signal, error: result.error };
   },
   emptyMiseConfig,
+  miseProblem: miseConfigProblem,
   log: (line) => console.log(line),
   error: (line) => console.error(line),
 };
@@ -59,7 +57,20 @@ export function setupMain(
   cwd: string = process.cwd(),
 ): number {
   const deps: Deps = { ...realDeps, ...overrides };
-  const stepEnv = { ...env, MISE_GLOBAL_CONFIG_FILE: deps.emptyMiseConfig(cwd) };
+  const parent = resolve(cwd, "..");
+  const stepEnv = {
+    ...env,
+    MISE_GLOBAL_CONFIG_FILE: deps.emptyMiseConfig(cwd),
+    // A checkout at a drive or filesystem root has no parent folder to stop at.
+    ...(parent === resolve(cwd) ? {} : { MISE_CEILING_PATHS: parent }),
+  };
+  // Before step 1, so a config that survives the emptied global config (a system config, say) gets the fix
+  // instead of the bare `mise install --locked` error (planning#239).
+  const problem = deps.miseProblem(cwd, stepEnv);
+  if (problem !== undefined) {
+    deps.error(`setup: ${problem}`);
+    return 1;
+  }
   for (const [index, step] of SETUP_STEPS.entries()) {
     const label = `step ${String(index + 1)} of ${String(SETUP_STEPS.length)}: ${step.join(" ")}`;
     deps.log(`setup: ${label}`);

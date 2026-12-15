@@ -26,6 +26,12 @@ import {
  * The body and the comment are untrusted text: only ever parsed here as data, never executed or echoed, and
  * every scan is linear and size-bounded so a huge text cannot stall the job. Failure reasons are fixed text.
  * Any lookup error fails closed.
+ *
+ * Review tier (planning#226) comes from the changed paths only, never from a label or the body: Tier A (docs
+ * only, but not CLAUDE.md or AGENTS.md) needs no record; Tier B (tests, or `bun.lock` with `package.json` files
+ * whose dependency versions alone change) accepts a short record with a `Verdict: approve` line; anything else is
+ * Tier C and its record needs a `Dispositions` section with real content. Both keep the placeholder rejection and
+ * the head binding.
  */
 
 export interface ReviewerDecision {
@@ -42,6 +48,23 @@ const PENDING_HEADING = /^ {0,3}#{1,6}[ \t]*reviewer[ \t]+pending[ \t]*#*[ \t]*$
 const FENCE = /^ {0,3}(`{3,}|~{3,})/u;
 const DOCS_PATH = /^(?:docs\/(?:[^/\\]+\/)*[^/\\]+\.md|[^/\\]+\.md)$/u;
 const MIN_VALUE_LENGTH = 10;
+/** Tier B test paths: e2e, the web test support, and test files of the apps and packages. */
+const TEST_PATH = /^(?:e2e\/|apps\/web\/test-support\/|(?:apps|packages)\/.+\.test\.tsx?$)/u;
+const MANIFEST = /^(?:(?:apps|packages)\/[\w.-]+\/)?package\.json$/u;
+/** Agent instructions are gate policy: any change to them is Tier C. */
+const AGENT_RULES = /(?:^|\/)(?:CLAUDE|AGENTS)\.md$/iu;
+/** The manifest maps a Renovate dependency bump may change, and only in their version strings. */
+const DEPENDENCY_FIELDS = [
+  "dependencies",
+  "devDependencies",
+  "optionalDependencies",
+  "peerDependencies",
+] as const;
+/** A plain semver version or caret/tilde range: no `file:`, `link:`, git, URL or workspace specifier. */
+const PLAIN_VERSION = /^[~^]?\d{1,9}\.\d{1,9}\.\d{1,9}(?:-[0-9A-Za-z.-]{1,64})?$/u;
+const VERDICT_LINE_START = /^Verdict:/iu;
+const VERDICT_LINE = /^Verdict: approve$/u;
+const DISPOSITIONS_HEADING = /^ {0,3}#{1,6}[ \t]*dispositions?[ \t]*#*[ \t]*$/iu;
 /** Phrases that mean the review has not happened yet or the value was never filled in. */
 const PLACEHOLDER =
   /\b(?:pending|tbd|todo|placeholder)\b|\bto be (?:recorded|added|done|filled|completed|determined)\b|\bn\/a\b|\bnone yet\b|\bnot yet\b|\bwill be\b|\bfill(?:ed)? in\b/iu;
@@ -101,11 +124,16 @@ export function headingLevels(lines: readonly string[]): number[] {
  * heading of the same or a higher level. Setext (underlined) headings are not supported.
  */
 export function readReviewerValue(body: string): string {
+  return readSection(body, REVIEWER_HEADING);
+}
+
+/** The visible text under the first non-empty heading that matches `heading`, or "" when absent. */
+export function readSection(body: string, heading: RegExp): string {
   const lines = stripComments(body).split(/\r?\n/u);
   const levels = headingLevels(lines);
   for (const [start, line] of lines.entries()) {
     const level = levels[start] ?? 0;
-    if (level === 0 || !REVIEWER_HEADING.test(line)) continue;
+    if (level === 0 || !heading.test(line)) continue;
     let end = start + 1;
     while (end < lines.length && !((levels[end] ?? 0) > 0 && (levels[end] ?? 0) <= level)) end += 1;
     const value = lines
@@ -143,6 +171,69 @@ export function isDocsOnly(paths: readonly string[]): boolean {
   return paths.length > 0 && paths.every((path) => DOCS_PATH.test(path) && !path.includes(".."));
 }
 
+export type ReviewTier = "A" | "B" | "C";
+
+/**
+ * The review tier from the changed paths alone. `isVersionBump` says whether a changed `package.json` differs
+ * only in dependency version strings (see `versionBumpOnly`). A single Tier C path makes the whole change Tier C.
+ * A dependency bump is Tier B only as `bun.lock` together with at least one qualifying manifest.
+ */
+export function reviewTier(
+  paths: readonly string[],
+  isVersionBump: (path: string) => boolean,
+): ReviewTier {
+  if (paths.some((path) => AGENT_RULES.test(path))) return "C";
+  if (isDocsOnly(paths)) return "A";
+  const lowRisk = (path: string): boolean =>
+    !path.includes("..") &&
+    !path.includes("\\") &&
+    (DOCS_PATH.test(path) ||
+      TEST_PATH.test(path) ||
+      path === "bun.lock" ||
+      (MANIFEST.test(path) && isVersionBump(path)));
+  const lockfile = paths.includes("bun.lock");
+  const manifest = paths.some((path) => MANIFEST.test(path));
+  return paths.length > 0 && paths.every(lowRisk) && lockfile === manifest ? "B" : "C";
+}
+
+function asObject(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? { ...value }
+    : undefined;
+}
+
+/**
+ * True when two manifest texts differ only in dependency version strings: every other field is equal, each
+ * dependency map has the same names, and every changed version is a plain semver version or range.
+ * Unparsable text is never a bump.
+ */
+export function versionBumpOnly(before: string, after: string): boolean {
+  let left: Record<string, unknown> | undefined;
+  let right: Record<string, unknown> | undefined;
+  try {
+    left = asObject(JSON.parse(before));
+    right = asObject(JSON.parse(after));
+  } catch {
+    return false; // Not a manifest Renovate could have bumped: the caller treats it as Tier C.
+  }
+  if (left === undefined || right === undefined) return false;
+  for (const field of DEPENDENCY_FIELDS) {
+    const old = left[field] === undefined ? {} : asObject(left[field]);
+    const next = right[field] === undefined ? {} : asObject(right[field]);
+    if (old === undefined || next === undefined) return false;
+    const names = Object.keys(old);
+    if (JSON.stringify(names) !== JSON.stringify(Object.keys(next))) return false;
+    for (const name of names) {
+      const version = next[name];
+      if (version !== old[name] && (typeof version !== "string" || !PLAIN_VERSION.test(version)))
+        return false;
+    }
+    delete left[field];
+    delete right[field];
+  }
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
 /** Identity text left once links are removed; a bare link or a short placeholder carries none. */
 function hasIdentityText(value: string): boolean {
   const text = value.replaceAll(/https?:\/\/\S+/giu, " ").replaceAll(/[^\p{L}\p{N}]+/gu, "");
@@ -156,6 +247,8 @@ export interface ReviewContext {
   readonly number: number;
   readonly head: string;
   readonly lookups: Lookups;
+  /** Whether a changed `package.json` differs only in dependency version strings (see `reviewTier`). */
+  readonly dependencyOnly: (path: string) => boolean;
   /** Pause between commit-list reads; injected so tests use no timers. */
   readonly sleep: (milliseconds: number) => Promise<void>;
 }
@@ -281,8 +374,81 @@ async function bindingFailure(
   return "";
 }
 
-/** Checks one linked record against this pull request: its owner, its `Reviewed-head` line and the binding. */
-async function recordFailure(link: RecordLink, context: ReviewContext): Promise<string> {
+/**
+ * A line without its markdown dressing: leading spaces, blockquote `>` markers, one list marker (`-`, `*`, `+`,
+ * `1.`) and every `*` and `_` emphasis character, so formatting can neither hide nor fake a verdict.
+ */
+function plainLine(line: string): string {
+  return line
+    .replace(/^[ \t]*(?:>[ \t]*)*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?/u, "")
+    .replaceAll(/[*_]/gu, "");
+}
+
+/** The Tier B verdict: "" when the text has `Verdict: approve` and no other verdict, else a failure reason. */
+export function verdictFailure(text: string): string {
+  const verdicts = text
+    .split(/\r?\n/u)
+    .map(plainLine)
+    .filter((line) => VERDICT_LINE_START.test(line));
+  if (verdicts.length === 0)
+    return 'needs a "Verdict: approve" line (or the change is not approved yet).';
+  return verdicts.every((line) => VERDICT_LINE.test(line))
+    ? ""
+    : 'has a "Verdict:" line that is not exactly "Verdict: approve".';
+}
+
+const PLACEHOLDER_WORDS = String.raw`pending|todo|tbd|tbc|n/a|none(?: yet)?|-+|placeholder|to be (?:done|added|filled)`;
+/** A disposition line that is only a placeholder; prose that merely contains one of the words is real text. */
+const PLACEHOLDER_LINE = new RegExp(`^(?:${PLACEHOLDER_WORDS})$`, "iu");
+/** A line led by a placeholder label, such as `Pending: record one disposition per finding`. */
+const PLACEHOLDER_LABEL = new RegExp(`^(?:${PLACEHOLDER_WORDS})[ \\t]*:`, "iu");
+/** A finding's severity label in front of its disposition, as in `Important: TBD`. */
+const SEVERITY_LABEL = /^(?:critical|important|major|minor|blocker|nit)\b[^:]{0,60}:[ \t]*/iu;
+
+/** Whether a dispositions line (already passed through `plainLine` and trimmed) is only a placeholder. */
+function isPlaceholderLine(line: string): boolean {
+  const text = line.replace(/\.$/u, "");
+  return PLACEHOLDER_LINE.test(text.replace(SEVERITY_LABEL, "")) || PLACEHOLDER_LABEL.test(text);
+}
+
+/**
+ * The Tier C dispositions: "" when the first non-empty Dispositions section has at least one line of real text
+ * and no line that is only a placeholder (prose containing the words passes), else a failure reason. Headings, blank lines and the record's own `Reviewed-head:`
+ * line are not dispositions. A heading inside a code fence or a blockquote is not a heading, so a report that
+ * quotes a Dispositions section does not count; an unquoted one in the report does (the record is one text).
+ */
+export function dispositionsFailure(text: string): string {
+  const lines = readSection(text, DISPOSITIONS_HEADING)
+    .split(/\r?\n/u)
+    .filter((line) => !HEAD_LINE_START.test(line) && !HEADING.test(line))
+    .map((line) => plainLine(line).trim())
+    .filter((line) => line !== "");
+  if (lines.length === 0) return "needs a Dispositions section with at least one line of text.";
+  return lines.some(isPlaceholderLine)
+    ? "has a placeholder in its Dispositions section; record one disposition per finding."
+    : "";
+}
+
+/** The record shape a tier needs, beyond the `Reviewed-head` line; "" when it is met. */
+function shapeFailure(text: string, tier: ReviewTier): string {
+  // Tier A needs no record; one given anyway is still checked for its head binding above.
+  if (tier === "A") return "";
+  if (tier === "C") {
+    const failure = dispositionsFailure(text);
+    return failure === ""
+      ? ""
+      : `This change is Tier C, so the linked comment or review ${failure}`;
+  }
+  const failure = verdictFailure(text);
+  return failure === "" ? "" : `This change is Tier B; the linked comment or review ${failure}`;
+}
+
+/** Checks one linked record against this pull request: its owner, its `Reviewed-head` line, the binding and the shape. */
+async function recordFailure(
+  link: RecordLink,
+  context: ReviewContext,
+  tier: ReviewTier,
+): Promise<string> {
   const what = link.kind === "issuecomment" ? "comment" : "review";
   let record: RecordText;
   try {
@@ -297,7 +463,8 @@ async function recordFailure(link: RecordLink, context: ReviewContext): Promise<
   const reviewed = readReviewedHead(record.body);
   if ("reason" in reviewed) return reviewed.reason;
   const commits = await readCommits(context);
-  return typeof commits === "string" ? commits : bindingFailure(reviewed.sha, context, commits);
+  if (typeof commits === "string") return commits;
+  return (await bindingFailure(reviewed.sha, context, commits)) || shapeFailure(record.body, tier);
 }
 
 /**
@@ -336,7 +503,7 @@ export async function evaluateReviewer(
       ok: false,
       pending: true,
       reason:
-        'The "Reviewer pending" section is still in the pull request body: no independent review record exists yet. Post the record with `bun run review:post` (docs/agents/workflow.md); the check stays pending and the merge blocked until then.',
+        'The "Reviewer pending" section is still in the pull request body: no independent review record exists yet. Post the record with `bun run review:post` (docs/agents/workflow.md); the check needs action and the merge stays blocked until then.',
     };
   if (value === "")
     return {
@@ -344,8 +511,10 @@ export async function evaluateReviewer(
       reason:
         'The "Reviewer" section of the pull request body is missing or empty. Record the reviewer agent definition and a link to the comment or review on this pull request that holds the disposition (docs/agents/workflow.md).',
     };
+  // Paths only: nothing in the body (or a label, which is never read) can lower the tier.
+  const tier = reviewTier(changedPaths, context.dependencyOnly);
   if (MARKER.test(value))
-    return isDocsOnly(changedPaths)
+    return tier === "A"
       ? { ok: true, reason: "Documentation-only change; no independent reviewer required." }
       : {
           ok: false,
@@ -367,12 +536,11 @@ export async function evaluateReviewer(
     );
   let firstFailure = "";
   for (const link of own) {
-    const failure = await recordFailure(link, context);
+    const failure = await recordFailure(link, context, tier);
     if (failure === "")
       return {
         ok: true,
-        reason:
-          "Reviewer record found on this pull request and bound to the reviewed head (authenticity is not proven).",
+        reason: `Tier ${tier} reviewer record found on this pull request and bound to the reviewed head (authenticity is not proven).`,
       };
     firstFailure ||= failure;
   }
@@ -402,13 +570,38 @@ export function gitChangedPaths(base: string, head: string, cwd?: string): strin
   return result.stdout.split("\0").filter((path) => path !== "");
 }
 
+/**
+ * Whether `path` differs between the merge base and the head only in dependency versions. A file missing on
+ * either side, or any git failure, answers false, which only ever raises the tier to C.
+ */
+export function gitVersionBumpOnly(
+  base: string,
+  head: string,
+  path: string,
+  cwd?: string,
+): boolean {
+  const git = (...args: string[]) =>
+    spawnSync("git", args, {
+      encoding: "utf8",
+      shell: false,
+      env: gitProcessEnv(),
+      ...(cwd === undefined ? {} : { cwd }),
+    });
+  const mergeBase = git("merge-base", base, head);
+  if (mergeBase.status !== 0) return false;
+  const before = git("show", `${mergeBase.stdout.trim()}:${path}`);
+  const after = git("show", `${head}:${path}`);
+  return before.status === 0 && after.status === 0 && versionBumpOnly(before.stdout, after.stdout);
+}
+
 export interface Deps {
   readonly changedPaths: (base: string, head: string) => string[];
+  readonly dependencyOnly: (base: string, head: string, path: string) => boolean;
   readonly log: (message: string) => void;
   readonly error: (message: string) => void;
   readonly lookups: (pull: PullRef, token: string) => Lookups;
   readonly sleep: (milliseconds: number) => Promise<void>;
-  /** Writes one step output (`name=value`) for the workflow job that publishes the check run. */
+  /** Writes one step output (`name=value`) for the workflow job that sets the commit status. */
   readonly output: (name: "decision" | "summary", value: string) => void;
 }
 
@@ -427,6 +620,7 @@ export async function reviewerRecordMain(
   env: Readonly<Record<string, string | undefined>>,
   deps: Deps = {
     changedPaths: (base, head) => gitChangedPaths(base, head),
+    dependencyOnly: (base, head, path) => gitVersionBumpOnly(base, head, path),
     log: (m) => console.log(m),
     error: (m) => console.error(m),
     lookups: (pull, token) => createLookups(realFetch, token, pull),
@@ -450,12 +644,14 @@ export async function reviewerRecordMain(
       ...pull,
       head,
       lookups: deps.lookups(pull, token),
+      dependencyOnly: (path) => deps.dependencyOnly(base, head, path),
       sleep: deps.sleep,
     });
-    // The decision goes to the workflow's `finish` job, which alone completes the check run (planning#211):
-    // pending leaves it in progress, so a PR with no record yet is neither green nor red and cannot merge.
+    // The decision goes to the workflow's `finish` job, which alone sets the commit status (planning#256): pending
+    // leaves it pending (planning#248), so a PR with no record yet is not red and cannot merge.
     deps.output("decision", decision.pending ? "pending" : decision.ok ? "pass" : "fail");
-    deps.output("summary", decision.reason);
+    // A commit status description holds at most 140 characters; the full reason is in this job's log.
+    deps.output("summary", decision.reason.slice(0, 140));
     if (decision.ok || decision.pending) deps.log(decision.reason);
     else {
       deps.error(decision.reason);

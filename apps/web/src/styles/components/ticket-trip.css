@@ -1,7 +1,5 @@
 /* ticket-trip.css: Fare ticket trip line (from, to, stops, toward) for the route screen. Colours only via var(--…). Breakpoint 768px. */
 
-@import "../fonts-mono.css";
-
 .ticket__stops {
   font-family: var(--font-mono);
   font-size: var(--fs-12);

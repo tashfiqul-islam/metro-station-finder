@@ -13,16 +13,16 @@ Read when: preparing or implementing a ticket, opening or reviewing a PR, commit
 
 - Backlog captures scope. Ready records readiness. Explicit authorization starts work. In Progress is implementation. In Review carries the PR and evidence. Done needs fresh acceptance evidence, resolved review, green CI and an authorized, verified merge; the merge target is `main` unless the integration rule below applies. Cancelled gives a reason and a replacement.
 - One fresh-session outcome per ticket and PR, in an isolated worktree. Keep explicit exclusions; no unrelated cleanup. Record base, head, commands, results, unrun checks, dispositions and gaps.
-- Owner rule: ticket PRs target `feature/metro-rebuild`. Merge only under explicit ticket authorization. For authorized rebuild tickets, Done follows a verified merge there. Flag a premature automatic Done. The default base stays until v1.0.0 is ready. It changes only at [runbook](cutover-runbook.md) step 6.4, with CONTRIBUTING.md and tracker.md. Done is not released: a release needs a tag, its SHA and deployment smoke evidence.
-- Never merge the base into an open PR speculatively. Update only when GitHub reports it behind and you are about to merge, preferably with server-side "Update branch".
+- Owner rule: ticket PRs target `feature/metro-rebuild`. Merge only under explicit ticket authorization. For authorized rebuild tickets, Done follows a verified merge there. Flag a premature automatic Done. The default base stays until v1.0.0 is ready. It changes only at [runbook](../runbooks/cutover-runbook.md) step 6.4, with CONTRIBUTING.md and tracker.md. Done is not released: a release needs a tag, its SHA and deployment smoke evidence.
+- Never merge the base into an open PR speculatively. Update only when GitHub reports it behind and you are about to merge, ideally with "Update branch".
 - The PR body is the record. Write a `docs/evidence/` file only for investigations, measurements or decisions that later docs cite.
 
 ### Independent review
 
-- Every PR not entirely markdown under `docs/` or at the root gets an independent review. Docs-only PRs write `none (docs only)` in `Reviewer` and still need green `Quality gates`. The owner's merge is the owner review. Code typos are not exempt.
-- The reviewer works in a fresh, different session with read-only tools. It follows the [checklist](review-checklist.md), which sets its inputs.
-- Reports are leads, not authority. Verify each finding, then record one disposition: fixed (commit), disproved (evidence), accepted (reason, who) or deferred (ticket). Fix or disprove Critical findings. Important ones may also be accepted or deferred, with the reason. Merge only with dispositions recorded and hosted checks green. After each merge, read the integration branch's push run of `Quality gates`: a pull request that touches no web path runs Chromium only, so pushes still matter.
-- `Reviewer` names the agent or person and links a comment or review on this PR that holds the report, the dispositions and `Reviewed-head: <40-char SHA>`. The coordinator posts it with `bun run review:post`; never hand-edit the section. The record rules are in the [checklist](review-checklist.md). Until the record exists, open the PR with a `## Reviewer pending` section: `Reviewer record` then shows in progress, not failed, and the merge stays blocked. A placeholder, stale head, malformed record or second Reviewer section fails. A fork PR cannot create the check (read-only token): it stays blocked and the owner reviews it by hand.
+- Review tier comes from changed paths, never labels or body. A: markdown under `docs/` or at the root; `Reviewer` says `none (docs only)`. B: A paths, `e2e/`, `apps/web/test-support/`, `apps/` or `packages/` `*.test.ts(x)`, and `bun.lock` with `package.json` changing only versions, to plain semver. CLAUDE.md, AGENTS.md or any other path makes the PR C. B and C get an independent review; all need green `Quality gates`. The owner's merge is the owner review.
+- The reviewer works in a fresh, different session with read-only tools and follows the [checklist](review-checklist.md), which sets its inputs.
+- Reports are leads. Verify each finding, then record one disposition: fixed (commit), disproved (evidence), accepted (reason, who) or deferred (ticket). Fix or disprove Critical findings. Important ones may be accepted or deferred with a reason. Merge only with dispositions recorded and hosted checks green. After each merge, read the integration push run of `Quality gates`: a PR with no web path runs Chromium only.
+- `Reviewer` names the agent or person and links a comment or review on this PR holding `Reviewed-head: <40-char SHA>` and, for C, a `Dispositions` section with real content; for B, a `Verdict: approve` line. The coordinator posts it with `bun run review:post`; never hand-edit the section. Edit a PR body only with `bun run pr:body <pr> <file>`, which keeps the record. Until the record exists, open the PR with a `## Reviewer pending` section: the status stays pending, blocking the merge. A placeholder, stale head, malformed record or second Reviewer section fails. A fork PR cannot set the status (read-only token), so the owner reviews it by hand.
 
 ### Attribution
 
@@ -35,15 +35,15 @@ Read when: preparing or implementing a ticket, opening or reviewing a PR, commit
 - Tags follow SemVer `v<major>.<minor>.<patch>[-<prerelease>]` (no leading zeros or `+build`). The git tag and the GitHub release share one string. `package.json` versions stay `0.0.0`. `v0.0.1` and `v0.0.2` are legacy; the first rebuild release is `v1.0.0`. An HTTP contract or documented behavior change is MAJOR.
 - A stable tag points at a default-branch commit that passed `Quality gates`. Never move, reuse or delete a published tag, except to retract a faulty release: `gh release delete <tag> --cleanup-tag`, then release the next number. With immutable releases on, a tag name cannot be reused. Dry runs use `v0.0.0-<name>-test` only while immutable releases are off.
 - The owner chooses the version and does every release write. Agents and automation never choose one, create a tag, or create, edit or publish a release. Scope: planning issues whose Release field is the tag, each Done or under `Deferred`.
-- Procedure ([ADR-0027](../adr/0027-github-native-releases.md)): push a signed tag (`git tag -s`), which runs `production-deploy`. Only after it succeeds, draft from the existing tag with `gh release create --verify-tag --generate-notes`, edit, publish. Commands: [runbook](cutover-runbook-release.md) steps 4.3 to 4.5.
+- Procedure ([ADR-0027](../adr/0027-github-native-releases.md)): push a signed tag (`git tag -s`), which runs `production-deploy`. Only after it succeeds, draft from the existing tag with `gh release create --verify-tag --generate-notes`, edit, publish. Commands: [runbook](../runbooks/cutover-runbook-release.md) steps 4.3 to 4.5.
 
 ## Enforced by
 
-- `scripts/ci/reviewer-record.ts`: leaves `Reviewer record` pending until a record exists and fails an invalid one. If the check is stuck in progress, read the `Evaluate the Reviewer record` job.
+- `scripts/ci/reviewer-record.ts`: picks the tier, keeps the `Reviewer record` status pending until a record exists and fails an invalid one.
 - `scripts/ci/commit-message.ts`: rejects non-Conventional subjects and an AI-agent `Signed-off-by`. Extend its identity list only with a test.
 - `scripts/gates/base-branch.ts` (`branches:check`): fails when CONTRIBUTING.md, this file and tracker.md name different bases.
 - `validateTag` (`scripts/release/cutover-preflight.ts`): fails a tag that breaks the grammar.
 
 ## Read more
 
-- [Details](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-86-moved-workflow.md).
+- [ADR-0027](../adr/0027-github-native-releases.md) releases.

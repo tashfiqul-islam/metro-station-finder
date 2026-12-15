@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { axeBuilder, emulateMedia, expect, mediaMatches, test } from "./fixtures";
+import { axeBuilder, emulateMedia, expect, mediaMatches, screenReady, test } from "./fixtures";
 import { installMapsStub, searchForPlace } from "./maps-stub";
 import type { MapsStub } from "./maps-stub";
 
@@ -27,6 +27,7 @@ const settingsHeading = (page: Page) =>
 async function open(page: Page, path = "/"): Promise<MapsStub> {
   const stub = await installMapsStub(page);
   await page.goto(path);
+  await screenReady(page);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   return stub;
 }
@@ -136,7 +137,7 @@ test("planning#193 AC6 the footnote shows the fare source from the dataset, then
   const notes = page.locator(".settings .footnote");
   await expect(notes).toHaveText([
     "Fares as of: DTCA notice dated 8 September 2022; last checked 5 November 2026.",
-    "Station positions and the fare table are bundled with the app. Routes and place search come from Google.",
+    "Station positions and the fare table are bundled with the app. Routes, place search and the base map come from Google.",
   ]);
 });
 
@@ -192,7 +193,7 @@ test("planning#193 AC7 reduced motion: choosing a theme or a pace in Settings st
   await choose(page, "Walking pace", "Slower");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page.locator("html")).not.toHaveClass(/(^|\s)vt-theme(\s|$)/u);
-  // The theme change restarts colour transitions, but base.css cuts every one to 0.01 ms: none is visible motion.
+  // Under reduced motion base.css turns transitions off and cuts animations to 0.01 ms: none is visible motion.
   const longest = await page.evaluate(() =>
     Math.max(
       0,

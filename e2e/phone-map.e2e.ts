@@ -24,7 +24,8 @@ const SIZES = [
 
 async function open(page: Page, size: { width: number; height: number }): Promise<Locator> {
   await page.setViewportSize(size);
-  await installMapsStub(page);
+  // The stub's map never reports idle, so the schematic under test stays drawn after a place search (planning#197).
+  await installMapsStub(page, { holdIdle: true });
   await page.goto("/");
   const map = page.getByRole("application", { name: MAP_NAME, exact: true });
   await expect(map).toBeVisible();
@@ -335,7 +336,13 @@ for (const size of [
       await emulateMedia(page, { colorScheme: scheme });
       await open(page, size);
       await pick(page, "Karwan Bazar");
-      expect(await page.locator(".app__map [style]").count()).toBe(0);
+      // Google's map element (`.gmap`) writes inline styles through the CSSOM, as the stub does; ours never do.
+      // Our own marks svg in Google's pane is still counted (planning#197).
+      expect(
+        await page
+          .locator(".app__map [style]:not(.gmap, .gmap *), .map__marks[style], .map__marks [style]")
+          .count(),
+      ).toBe(0);
       const results = await axeBuilder(page).analyze();
       expect(results.violations.map((violation) => violation.id)).toEqual([]);
     });

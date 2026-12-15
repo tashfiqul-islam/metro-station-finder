@@ -2,7 +2,14 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 import { isRecord } from "../lib/guards.ts";
-import { headingLevels, readReviewerValue } from "./reviewer-record.ts";
+import {
+  dispositionsFailure,
+  headingLevels,
+  readReviewerValue,
+  reviewerHeadings,
+  reviewTier,
+  verdictFailure,
+} from "./reviewer-record.ts";
 
 /**
  * Posts the independent review record for a pull request (planning#202, docs/agents/workflow.md): one comment
@@ -41,20 +48,31 @@ const PR_URL = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)$/u;
 /** The attribution line agents end a body with; a section stops before it so it is never swallowed. */
 const ATTRIBUTION = /^🤖 Generated with/u;
 const HEAD_LINE = /^Reviewed-head:/imu;
-const DISPOSITION_HEADING = /^ {0,3}#{1,6}[ \t]*dispositions?\b/imu;
 const SECTION_HEADING = /^( {0,3}#{1,6})[ \t]*reviewer(?:[ \t]+pending)?[ \t]*#*[ \t]*$/iu;
-/** GitHub caps a comment at 65,536 characters; leave room for the head line and the placeholder. */
+/** GitHub caps a comment at 65,536 characters; leave room for the head line. */
 const MAX_REPORT = 60_000;
 
-const PLACEHOLDER_SECTION =
-  "## Dispositions\n\nPending: record one disposition per finding (fixed, disproved, accepted, deferred) before merge.\n";
+/** `gh pr view --json files` lists at most 100 files; at the cap the list may be partial. */
+const FILE_CAP = 100;
 
-/** The comment text: the report, a dispositions placeholder only when it has none, then the head line. */
+/** The comment text: the report, then the head line. */
 export function buildComment(report: string, head: string): string {
-  const parts = [report.trimEnd()];
-  if (!DISPOSITION_HEADING.test(report)) parts.push(PLACEHOLDER_SECTION.trimEnd());
-  parts.push(`Reviewed-head: ${head}`);
-  return `${parts.join("\n\n")}\n`;
+  return `${report.trimEnd()}\n\nReviewed-head: ${head}\n`;
+}
+
+/**
+ * Refuses a report the Reviewer record check would reject for its shape (planning#226): Tier C needs a
+ * Dispositions section with real content; a Tier B report may have a `Verdict: approve` line instead. The tier
+ * here counts every changed `package.json` as a possible version bump, so the check stays the authority.
+ */
+export function reportShapeFailure(report: string, files: readonly string[]): string {
+  if (dispositionsFailure(report) === "") return "";
+  const tierB = files.length < FILE_CAP && reviewTier(files, () => true) === "B";
+  if (!tierB)
+    return `This pull request is Tier C, so the report ${dispositionsFailure(report)} Nothing was posted.`;
+  return verdictFailure(report) === ""
+    ? ""
+    : `The report needs a "Verdict: approve" line (Tier B) or a Dispositions section with real content; it ${verdictFailure(report)} Nothing was posted.`;
 }
 
 /** Blanks HTML comments (GitHub hides them) but keeps every newline, so offsets still match the original. */
@@ -121,6 +139,7 @@ export function rewriteReviewerSection(body: string, content: string): string {
 
 interface Pull {
   readonly body: string;
+  readonly files: readonly string[];
   readonly head: string;
   readonly repo: string;
   readonly number: number;
@@ -129,7 +148,9 @@ interface Pull {
 function readPull(gh: Gh, number: number): Pull {
   let data: unknown;
   try {
-    data = JSON.parse(gh(["pr", "view", String(number), "--json", "body,headRefOid,state,url"]));
+    data = JSON.parse(
+      gh(["pr", "view", String(number), "--json", "body,files,headRefOid,state,url"]),
+    );
   } catch (error) {
     if (error instanceof PostReviewError) throw error;
     throw new PostReviewError("The pull request cannot be read.");
@@ -138,10 +159,21 @@ function readPull(gh: Gh, number: number): Pull {
   if (data["state"] !== "OPEN") throw new PostReviewError("The pull request is not open.");
   const url = PR_URL.exec(typeof data["url"] === "string" ? data["url"] : "");
   const head = data["headRefOid"];
-  if (url === null || Number(url[3]) !== number || typeof head !== "string" || !SHA.test(head))
+  const files = Array.isArray(data["files"])
+    ? data["files"].map((file) => (isRecord(file) ? file["path"] : undefined))
+    : undefined;
+  if (
+    url === null ||
+    Number(url[3]) !== number ||
+    typeof head !== "string" ||
+    !SHA.test(head) ||
+    files === undefined ||
+    !files.every((path) => typeof path === "string")
+  )
     throw new PostReviewError("The pull request answer is not in the expected shape.");
   return {
     body: typeof data["body"] === "string" ? data["body"] : "",
+    files,
     head,
     repo: `${url[1]}/${url[2]}`,
     number,
@@ -186,6 +218,8 @@ export function postReview(
     throw new PostReviewError(
       "The reviewed head is not the current pull request head; nothing was posted. Review the new head.",
     );
+  const shape = reportShapeFailure(report, pull.files);
+  if (shape !== "") throw new PostReviewError(shape);
   const content = (url: string, head: string): string =>
     `${agent.trim()} (independent review of head ${head.slice(0, 12)}): ${url}`;
   // Dry run with a stand-in link: every refusal happens before anything is posted.
@@ -224,6 +258,45 @@ export function postReview(
       `The comment ${url} was posted but the body update is not confirmed.`,
     );
   return url;
+}
+
+/** The Reviewer record of a body: its Reviewer section's text up to a trailing attribution line, or "". */
+function reviewerRecord(body: string): string {
+  const lines = readReviewerValue(body).split("\n");
+  const end = lines.findIndex((line) => ATTRIBUTION.test(line));
+  return lines
+    .slice(0, end === -1 ? lines.length : end)
+    .join("\n")
+    .trim();
+}
+
+/**
+ * planning#248: replaces the body of an open pull request with `body` but keeps the Reviewer record the current
+ * body holds, so an edit from a stale copy cannot put `Reviewer pending` back over a posted record. `body` must
+ * have one Reviewer or Reviewer pending section, and never a record of its own: only `review:post` writes it.
+ */
+export function editBody(gh: Gh, number: number, body: string): string {
+  if (!PR_NUMBER.test(String(number))) throw new PostReviewError("Invalid pull request number.");
+  if (body.trim() === "") throw new PostReviewError("The new body is empty.");
+  if (reviewerHeadings(body).total !== 1)
+    throw new PostReviewError("The new body must have exactly one Reviewer pending section.");
+  const own = reviewerRecord(body);
+  const pull = readPull(gh, number);
+  const record = reviewerRecord(pull.body);
+  if (own !== "" && own !== record)
+    throw new PostReviewError(
+      "The new body has its own Reviewer record; only `bun run review:post` writes it. Use a Reviewer pending section.",
+    );
+  const next = record === "" ? body : rewriteReviewerSection(body, record);
+  let updated: unknown;
+  try {
+    updated = send(gh, "PATCH", `repos/${pull.repo}/pulls/${number}`, { body: next });
+  } catch {
+    throw new PostReviewError("The body update failed.");
+  }
+  if (!isRecord(updated) || updated["body"] !== next)
+    throw new PostReviewError("The body update is not confirmed.");
+  return record === "" ? "no Reviewer record yet" : "the Reviewer record kept";
 }
 
 export interface Deps {
@@ -266,7 +339,32 @@ export function postReviewMain(argv: readonly string[], deps: Deps): number {
   }
 }
 
-const REAL: Deps = {
+/** CLI body of `bun run pr:body <pr number> <body file>` (planning#248). Returns the exit code. */
+export function editBodyMain(argv: readonly string[], deps: Deps): number {
+  try {
+    const [number, file, ...extra] = argv;
+    if (number === undefined || file === undefined || extra.length > 0)
+      throw new PostReviewError("Usage: bun run pr:body <pr number> <body file>");
+    if (!PR_NUMBER.test(number)) throw new PostReviewError("Invalid pull request number.");
+    let body: string;
+    try {
+      body = deps.readFile(file, "utf8");
+    } catch {
+      throw new PostReviewError("The body file cannot be read.");
+    }
+    deps.log(
+      `Updated the body of pull request ${number}: ${editBody(deps.gh, Number(number), body)}.`,
+    );
+    return 0;
+  } catch (error) {
+    deps.error(
+      error instanceof PostReviewError ? error.message : "Editing the body failed unexpectedly.",
+    );
+    return 1;
+  }
+}
+
+export const REAL: Deps = {
   gh: realGh,
   readFile: readFileSync,
   log: console.log,

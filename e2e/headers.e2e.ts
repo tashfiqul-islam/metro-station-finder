@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { consoleProblems, expect, test } from "./fixtures";
+import { consoleProblems, expect, screenReady, test } from "./fixtures";
 import { installMapsStub } from "./maps-stub";
 import { NEARBY_SCREEN, builtManifest, readStyling, stylesheetProblems } from "./stylesheets";
 
@@ -118,6 +118,7 @@ test.describe("security headers and caching (METRO-31)", () => {
       const violations = collect(page);
       await installMapsStub(page);
       await page.goto("/");
+      await screenReady(page);
       await expect(
         page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
       ).toBeVisible();
@@ -132,6 +133,7 @@ test.describe("security headers and caching (METRO-31)", () => {
       const violations = collect(page);
       await installMapsStub(page);
       await page.goto("/");
+      await screenReady(page);
       await expect(
         page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
       ).toBeVisible();
@@ -181,6 +183,7 @@ test.describe("security headers and caching (METRO-31)", () => {
     });
     await installMapsStub(page);
     await page.goto("/");
+    await screenReady(page);
     await expect(
       page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
     ).toBeVisible();
@@ -222,6 +225,7 @@ test.describe("security headers and caching (METRO-31)", () => {
   }) => {
     test.fail();
     await page.goto("/");
+    await screenReady(page);
     await expect(
       page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
     ).toBeVisible();
@@ -245,6 +249,7 @@ test.describe("security headers and caching (METRO-31)", () => {
     });
     await installMapsStub(page);
     await page.goto("/");
+    await screenReady(page);
     await expect(
       page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
     ).toBeVisible();

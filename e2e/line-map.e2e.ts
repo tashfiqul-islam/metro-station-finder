@@ -1,13 +1,14 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { axeBuilder, emulateMedia, expect, mediaMatches, test } from "./fixtures";
+import { axeBuilder, emulateMedia, expect, mediaMatches, screenReady, test } from "./fixtures";
 import { linksAreTabbable } from "./keyboard";
 import { installMapsStub } from "./maps-stub";
 
 /**
  * METRO-111: the schematic line map in the real build with the enforced CSP. The map is pure SVG: it needs no
  * network, so it is also checked with the browser context offline. The maps stub keeps every Google request off
- * the network for the Nearby slice that sits beside it.
+ * the network for the Nearby slice that sits beside it. A map interaction on Nearby asks for Google (planning#197);
+ * the stub's map never reports idle here, so the schematic stays drawn, as it is until Google has painted.
  */
 const MAP_NAME = "Schematic map of MRT Line 6";
 const FIT = "100 70 470 880";
@@ -16,7 +17,7 @@ async function open(page: Page, saved?: "light" | "dark"): Promise<void> {
   if (saved !== undefined) {
     await page.addInitScript((value) => localStorage.setItem("msf:v1:theme", value), saved);
   }
-  await installMapsStub(page);
+  await installMapsStub(page, { holdIdle: true });
   await page.goto("/");
   await expect(page.getByRole("application", { name: MAP_NAME, exact: true })).toBeVisible();
 }
@@ -84,6 +85,7 @@ test.describe("line map", () => {
     await open(page);
     const map = page.getByRole("application", { name: MAP_NAME, exact: true });
     // Both lazy parts are loaded before the network goes away, so no chunk request can fail offline.
+    await screenReady(page);
     await expect(
       page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
     ).toBeVisible();
@@ -293,7 +295,7 @@ test.describe("line map", () => {
       const style = getComputedStyle(node);
       return { transition: style.transitionDuration, animation: style.animationName };
     });
-    // base.css clamps every transition under reduced motion to 0.00001s; the map has none of its own.
+    // base.css turns every transition off under reduced motion; the map has none of its own.
     expect(Number.parseFloat(motion.transition)).toBeLessThanOrEqual(0.001);
     expect(motion.animation).toBe("none");
   });

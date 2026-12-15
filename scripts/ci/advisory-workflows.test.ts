@@ -53,6 +53,17 @@ test("METRO-48, METRO-175, METRO-33 each workflow runs on exactly its triggers",
     schedule: [{ cron: "29 4 * * 2" }],
   });
   expect(on("dependency-review.yml")).toEqual({ pull_request: BRANCHES });
+  // planning#223: integration pushes only, so pull request time is unchanged.
+  expect(on("windows.yml")).toEqual({ push: { branches: ["feature/metro-rebuild"] } });
+});
+
+test("planning#223 the Windows job runs check:fast on windows-2025 and stays out of Quality gates", () => {
+  const doc = parse("windows.yml");
+  const jobs = isRecord(doc) && isRecord(doc["jobs"]) ? Object.values(doc["jobs"]) : [];
+  expect(jobs).toHaveLength(1);
+  expect(isRecord(jobs[0]) ? jobs[0]["runs-on"] : undefined).toBe("windows-2025");
+  expect(steps("windows.yml").map((step) => step["run"])).toContain("bun run check:fast");
+  expect(readFileSync(".github/workflows/quality.yml", "utf8")).not.toContain("windows");
 });
 
 test("METRO-48 dependency review fails a pull request that adds a high or critical vulnerability", () => {
@@ -61,7 +72,7 @@ test("METRO-48 dependency review fails a pull request that adds a high or critic
   });
 });
 
-test("planning#214 neither the dependency review nor the audit step may continue on error", () => {
+test("METRO-175, planning#214 the audit runs the audit script; neither it nor the review may continue on error", () => {
   const review = stepUsing("dependency-review.yml", "actions/dependency-review-action@");
   const audit = steps("dependency-audit.yml").find(
     (step) => step["run"] === "bun run scan:dependencies",
@@ -70,9 +81,6 @@ test("planning#214 neither the dependency review nor the audit step may continue
     expect(step).toBeDefined();
     expect(step?.["continue-on-error"]).toBeUndefined();
   }
-});
-
-test("planning#214 neither the dependency review job nor the audit job may continue on error", () => {
   for (const file of ["dependency-review.yml", "dependency-audit.yml"]) {
     const doc = parse(file);
     const jobs = isRecord(doc) && isRecord(doc["jobs"]) ? Object.values(doc["jobs"]) : [];
@@ -93,11 +101,5 @@ test("METRO-175 CodeQL analyzes the TypeScript and the workflows", () => {
   ]);
   expect(inputs("codeql.yml", "github/codeql-action/init@")["languages"]).toBe(
     "${{ matrix.language }}",
-  );
-});
-
-test("METRO-175 the weekly dependency audit runs the audit script", () => {
-  expect(steps("dependency-audit.yml").map((step) => step["run"])).toContain(
-    "bun run scan:dependencies",
   );
 });

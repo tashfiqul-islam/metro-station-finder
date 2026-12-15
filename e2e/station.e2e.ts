@@ -1,6 +1,14 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { GOOGLE_HOSTS, axeBuilder, emulateMedia, expect, mediaMatches, test } from "./fixtures";
+import {
+  GOOGLE_HOSTS,
+  axeBuilder,
+  emulateMedia,
+  expect,
+  mediaMatches,
+  screenReady,
+  test,
+} from "./fixtures";
 import { expectTabReachesEveryControl, linksAreTabbable } from "./keyboard";
 import { expectNoCoordinateInApi, installMapsStub, trackApiRequests } from "./maps-stub";
 
@@ -14,6 +22,7 @@ const FARMGATE = "/station?station=farmgate";
 async function open(page: Page, path = FARMGATE, heading = "Farmgate"): Promise<void> {
   await installMapsStub(page);
   await page.goto(path);
+  await screenReady(page);
   await expect(page.getByRole("heading", { level: 1, name: heading, exact: true })).toBeVisible();
   // The map layer is its own lazy chunk; its four tab stops must be there before any control count.
   await expect(
@@ -94,6 +103,7 @@ test("planning#194 AC8 Back returns to the trip it came from; on a first load it
   expect(path(page)).toBe("/fare?from=mirpur-11&to=shahbagh");
   // A first load: Back is a link to Nearby, never a step out of the app.
   await page.goto(FARMGATE);
+  await screenReady(page);
   await expect(page.getByRole("heading", { level: 1, name: "Farmgate" })).toBeVisible();
   await page.getByRole("link", { name: "Back", exact: true }).click();
   await expect(
@@ -137,7 +147,7 @@ test("planning#194 AC6 AC7 an unknown station shows the empty state at /station,
   expect(path(page)).toBe("/station");
   await expect(page.getByText("Choose a station on the line")).toBeVisible();
   const tabs = page.getByRole("navigation", { name: "Sections" }).getByRole("link");
-  await expect(tabs).toHaveText(["Nearby", "Fare", "Settings"]);
+  await expect(tabs).toHaveText(["Nearby", "Fare", "Line", "Settings"]);
   await expect(page.locator('nav [aria-current="page"]')).toHaveCount(0);
   await page.getByRole("link", { name: "Go to Nearby" }).click();
   await expect(
@@ -154,6 +164,7 @@ test("planning#194 the screen asks no Google host and no /api, and the URL holds
   });
   await installMapsStub(page);
   await page.goto("/fare?from=uttara-north&to=motijheel");
+  await screenReady(page);
   await expect(page.getByRole("heading", { level: 1, name: "Route and fare" })).toBeVisible();
   const api = trackApiRequests(page);
   const before = google.length;
@@ -178,9 +189,11 @@ test("planning#194 the screen asks no Google host and no /api, and the URL holds
 async function shellStops(page: Page): Promise<number> {
   const tabs = page.getByRole("navigation", { name: "Sections" }).getByRole("link");
   await expect(tabs.first()).toBeVisible();
+  // planning#195: the palette trigger, a lazy chunk, is one more stop in the controls cluster.
+  await expect(page.getByRole("button", { name: "Search stations and actions" })).toBeVisible();
   const links = (await linksAreTabbable(page)) ? 1 + (await tabs.count()) : 0;
   const narrow = (await page.evaluate(() => window.innerWidth)) < 768;
-  return links + 1 + (narrow ? 3 : 0) + 4;
+  return links + 2 + (narrow ? 3 : 0) + 4;
 }
 
 for (const width of [390, 1280]) {

@@ -5,11 +5,24 @@ import { isRecord } from "../lib/guards";
 import { checkAgentEntry } from "./agent-entry";
 import { validateConfiguration, validateRuntimes } from "./configuration";
 import { hookWarning } from "./hooks-status";
+import { miseConfigProblem } from "./mise-config";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 // First, so a broken CLAUDE.md import gets the fix instead of an unexplained later failure (planning#218).
 const entryProblem = checkAgentEntry(root);
 if (entryProblem !== undefined) throw new Error(entryProblem);
+// Only `bootstrap` passes --mise-config: it follows `mise install --locked`, the one command a personal mise config
+// breaks; dev, build, smoke and check:fast must not fail on it (planning#239).
+const args = process.argv.slice(2);
+if (args.some((arg) => arg !== "--mise-config"))
+  throw new Error(
+    `Unknown tools.ts argument. Expected none or --mise-config, got: ${args.join(" ")}`,
+  );
+// Before the runtime checks, so a personal mise config gets the fix instead of a wrong-version error (planning#223).
+if (args.includes("--mise-config")) {
+  const miseProblem = miseConfigProblem(root, process.env);
+  if (miseProblem !== undefined) throw new Error(miseProblem);
+}
 await validateConfiguration(root);
 
 const manifest: unknown = JSON.parse(

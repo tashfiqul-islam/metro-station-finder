@@ -17,17 +17,16 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
 }
 /* The status is always in the tree (a live region must exist before its text changes) but takes no room. */
 .search__feedback {
   display: contents;
 }
 /* The focus ring is on the input itself, not only on its container: the keyboard check wants the focused control
-   to change its own look. The container keeps the soft halo of the handoff. */
-.search__input:focus-visible {
+   to change its own look. The container keeps the soft halo of the handoff. The extra class outranks search.css's
+   `outline: none` whatever order the chunks' stylesheets load in (planning#195 moved search.css into a shared chunk
+   that loads after this file). */
+.search .search__input:focus-visible {
   outline: var(--focus-width) solid var(--color-focus);
   outline-offset: 0;
   border-radius: var(--radius-field);

@@ -1,5 +1,5 @@
 import { parseErrorEnvelope, parseWebVitalPayload } from "../packages/contracts/src/index.ts";
-import { expect, test } from "./fixtures";
+import { expect, screenReady, test } from "./fixtures";
 import { expectNoCoordinateInApi, installMapsStub, trackApiRequests } from "./maps-stub";
 
 /** What each engine reports, sorted, for one click and a hide: Firefox and WebKit have no CLS (layout-shift). */
@@ -46,6 +46,7 @@ test.describe("real-user web vitals beacon (METRO-44)", () => {
       /\/assets\/web-vitals-[\w-]+\.js$/u.test(new URL(response.url()).pathname),
     );
     await page.goto("/?q=uttara&ref=SECRETREF");
+    await screenReady(page);
     await expect(
       page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
     ).toBeVisible();

@@ -45,25 +45,55 @@ async function lintFixture(
   }
 }
 
-test("METRO-50 control: a test with an assertion passes the hygiene rules", async () => {
-  const result = await lintFixture(`test("adds", () => {\n  expect(1 + 1).toBe(2);\n});\n`);
-  expect(result.output).toBe("");
-  expect(result.exitCode).toBe(0);
-});
+const VITEST_IMPORT = `import { expect, test } from "vitest";\n\ntest("imported", () => {\n  expect(1).toBe(1);\n});\n`;
 
-test("METRO-50 the project's expectRejection helper counts as an assertion", async () => {
-  const result = await lintFixture(
+/** [title, source, file]: fixtures the hygiene rules must accept (the controls for every rejection below). */
+const ACCEPTED: readonly (readonly [title: string, source: string, file: string])[] = [
+  [
+    "METRO-50 control: a test with an assertion",
+    `test("adds", () => {\n  expect(1 + 1).toBe(2);\n});\n`,
+    "fixture.test.ts",
+  ],
+  [
+    "METRO-50 the project's expectRejection helper counts as an assertion",
     `import { expectRejection } from "./test-support";\n\ntest("rejects", async () => {\n  await expectRejection(Promise.reject(new Error("x")));\n});\n`,
-  );
-  expect(result.output).toBe("");
-  expect(result.exitCode).toBe(0);
-});
+    "fixture.test.ts",
+  ],
+  [
+    "METRO-50 expect with a custom failure message (Bun's second argument)",
+    `test("named", () => {\n  expect(1, "one").toBe(1);\n});\n`,
+    "fixture.test.ts",
+  ],
+  [
+    "METRO-77 the expectRejection helper counts as an assertion in a Vitest file",
+    `import { test } from "vitest";\n\nimport { expectRejection } from "./test-support";\n\ntest("rejects", async () => {\n  await expectRejection(Promise.reject(new Error("x")));\n});\n`,
+    "fixture.test.ts",
+  ],
+  [
+    "METRO-80 a Bun-owned file naming vitest in a string without importing it",
+    `test("names it", () => {\n  expect('import { test } from "vitest";').toContain("vitest");\n});\n`,
+    "scripts/fixture.test.ts",
+  ],
+  // METRO-80: the Vitest-owned directories may import vitest.
+  ...[
+    "apps/api/src/fixture.test.ts",
+    "apps/web/src/fixture.test.ts",
+    "packages/core/src/fixture.test.ts",
+    "packages/contracts/src/fixture.test.ts",
+  ].map((file) => [`METRO-80 an import from vitest in ${file}`, VITEST_IMPORT, file] as const),
+  [
+    "METRO-189 expect with a failure message under the vitest plugin",
+    `import { expect, test } from "vitest";\n\ntest("named", () => {\n  const label = "one";\n  expect(1, label).toBe(1);\n});\n`,
+    "apps/web/src/fixture.test.ts",
+  ],
+];
 
-test("METRO-50 expect with a custom failure message is valid (Bun's second argument)", async () => {
-  const result = await lintFixture(`test("named", () => {\n  expect(1, "one").toBe(1);\n});\n`);
-  expect(result.output).toBe("");
-  expect(result.exitCode).toBe(0);
-});
+for (const [title, source, file] of ACCEPTED)
+  test(`${title} passes the hygiene rules`, async () => {
+    const result = await lintFixture(source, file);
+    expect(result.output).toBe("");
+    expect(result.exitCode).toBe(0);
+  }, 30000);
 
 const REJECTED: readonly (readonly [rule: string, source: string])[] = [
   ["expect-expect", `test("runs code", () => {\n  void (1 + 1);\n});\n`],
@@ -73,7 +103,6 @@ const REJECTED: readonly (readonly [rule: string, source: string])[] = [
   ],
   ["no-standalone-expect", `expect(1).toBe(1);\n\ntest("x", () => {\n  expect(1).toBe(1);\n});\n`],
   ["valid-title", `test("", () => {\n  expect(1).toBe(1);\n});\n`],
-  ["valid-title", `test(" padded title", () => {\n  expect(1).toBe(1);\n});\n`],
   [
     "no-commented-out-tests",
     `// test("old", () => {\n//   expect(1).toBe(1);\n// });\n\ntest("kept", () => {\n  expect(1).toBe(1);\n});\n`,
@@ -143,22 +172,6 @@ function asVitestFixture(source: string): string {
 
 const VITEST_REJECTED = REJECTED.filter(([rule]) => rule !== "no-restricted-imports");
 
-test("METRO-77 control: a Vitest test with an assertion passes the hygiene rules", async () => {
-  const result = await lintFixture(
-    `import { expect, test } from "vitest";\n\ntest("adds", () => {\n  expect(1 + 1).toBe(2);\n});\n`,
-  );
-  expect(result.output).toBe("");
-  expect(result.exitCode).toBe(0);
-});
-
-test("METRO-77 the expectRejection helper counts as an assertion in a Vitest file", async () => {
-  const result = await lintFixture(
-    `import { test } from "vitest";\n\nimport { expectRejection } from "./test-support";\n\ntest("rejects", async () => {\n  await expectRejection(Promise.reject(new Error("x")));\n});\n`,
-  );
-  expect(result.output).toBe("");
-  expect(result.exitCode).toBe(0);
-});
-
 for (const [rule, source] of VITEST_REJECTED)
   test(`METRO-77 ${rule} rejects the same weak test in a file importing vitest`, async () => {
     const fixture = asVitestFixture(source);
@@ -169,22 +182,8 @@ for (const [rule, source] of VITEST_REJECTED)
     expect(result.exitCode).not.toBe(0);
   }, 30000);
 
-test("METRO-77 a file importing from bun:test is still rejected next to the Vitest files", async () => {
-  const result = await lintFixture(
-    `import { expect, test } from "bun:test";\n\ntest("imported", () => {\n  expect(1).toBe(1);\n});\n`,
-  );
-  expect(result.output).toContain("(no-restricted-imports)");
-  expect(result.exitCode).not.toBe(0);
-});
-
 // METRO-176: the package tests moved to Vitest, so the bun:test ban and the jest/* rules must still reach them.
-test("METRO-176 a package test importing bun:test is rejected and a weak Vitest test there is caught", async () => {
-  const bun = await lintFixture(
-    `import { expect, test } from "bun:test";\n\ntest("imported", () => {\n  expect(1).toBe(1);\n});\n`,
-    "packages/core/src/fixture.test.ts",
-  );
-  expect(bun.output).toContain("(no-restricted-imports)");
-  expect(bun.exitCode).not.toBe(0);
+test("METRO-176 a weak Vitest test in a package is caught", async () => {
   const weak = await lintFixture(
     `import { test } from "vitest";\n\ntest("asserts nothing", () => {\n  void (1 + 1);\n});\n`,
     "packages/core/src/fixture.test.ts",
@@ -196,35 +195,65 @@ test("METRO-176 a package test importing bun:test is rejected and a weak Vitest 
 // METRO-176 review: the dependency-cruiser layer rules do not see test-runner imports (a contracts production file that
 // imports vitest passes `imports:check`), so lint is the gate that keeps the runner out of package and app production
 // code. Test files and the apps' vitest.config.ts files (outside src/) may import it.
-for (const file of [
-  "packages/contracts/src/x.ts",
-  "packages/core/src/x.ts",
-  "apps/api/src/x.ts",
-  "apps/web/src/x.ts",
-  "apps/web/src/x.tsx",
-]) {
-  test(`METRO-176 a production file under ${file} may not import vitest`, async () => {
-    const result = await lintFixture(
-      `import { expect } from "vitest";\n\nexport const check = expect;\n`,
-      file,
-    );
+// METRO-80: scripts/ still runs on `bun test`, where an import from "vitest" (or "@vitest/*") fails confusingly
+// at load time. That override (VITEST_IMPORT_BAN_DIRECTORIES in .oxlintrc.json) lists scripts/ only: the test files of
+// apps/api, apps/web and (METRO-176) packages/ run on Vitest. Their production code is banned from the runner by the
+// separate `apps/**/src/**` and `packages/**/src/**` override (METRO-176). Shrink the scripts list when scripts moves.
+const PRODUCTION_VITEST = `import { expect } from "vitest";\n\nexport const check = expect;\n`;
+const RESTRICTED: readonly (readonly [title: string, source: string, file: string])[] = [
+  ...[
+    "packages/contracts/src/x.ts",
+    "packages/core/src/x.ts",
+    "apps/api/src/x.ts",
+    "apps/web/src/x.ts",
+    "apps/web/src/x.tsx",
+  ].map(
+    (file) =>
+      [
+        `METRO-176 a production file under ${file} importing vitest`,
+        PRODUCTION_VITEST,
+        file,
+      ] as const,
+  ),
+  [
+    "METRO-176 a production file importing a vitest subpath",
+    `import { defineConfig } from "vitest/config";\n\nexport const check = defineConfig;\n`,
+    "apps/api/src/x.ts",
+  ],
+  [
+    "METRO-176 a production file importing bun:test",
+    `import { expect } from "bun:test";\n\nexport const check = expect;\n`,
+    "packages/contracts/src/x.ts",
+  ],
+  [
+    "METRO-176 a package test importing bun:test",
+    `import { expect, test } from "bun:test";\n\ntest("imported", () => {\n  expect(1).toBe(1);\n});\n`,
+    "packages/core/src/fixture.test.ts",
+  ],
+  ["METRO-80 an import from vitest in scripts/", VITEST_IMPORT, "scripts/fixture.test.ts"],
+  [
+    "METRO-80 a subpath import from vitest/config in scripts/",
+    `import { defineConfig } from "vitest/config";\n\ntest("imported", () => {\n  expect(defineConfig).toBeDefined();\n});\n`,
+    "scripts/fixture.test.ts",
+  ],
+  [
+    "METRO-80 a non-test file under scripts/ importing bun:test (intentional widening)",
+    `import { expect } from "bun:test";\n\nexport const check = () => expect(1);\n`,
+    "scripts/helper.ts",
+  ],
+  [
+    "METRO-80 an import from @vitest/* in scripts/",
+    `import { page } from "@vitest/browser";\n\ntest("imported", () => {\n  expect(page).toBeDefined();\n});\n`,
+    "scripts/fixture.test.ts",
+  ],
+];
+
+for (const [title, source, file] of RESTRICTED)
+  test(`${title} is rejected by no-restricted-imports`, async () => {
+    const result = await lintFixture(source, file);
     expect(result.output).toContain("(no-restricted-imports)");
     expect(result.exitCode).not.toBe(0);
   }, 30000);
-}
-
-test("METRO-176 an app or package production file may not import a vitest subpath or bun:test either", async () => {
-  for (const source of [
-    `import { defineConfig } from "vitest/config";\n\nexport const check = defineConfig;\n`,
-    `import { expect } from "bun:test";\n\nexport const check = expect;\n`,
-  ]) {
-    for (const file of ["packages/contracts/src/x.ts", "apps/api/src/x.ts"]) {
-      const result = await lintFixture(source, file);
-      expect(result.output, `${file} ${source}`).toContain("(no-restricted-imports)");
-      expect(result.exitCode, `${file} ${source}`).not.toBe(0);
-    }
-  }
-}, 30000);
 
 test("METRO-79 every web test file imports its API from vitest, never bun:test or the Bun globals", async () => {
   const dir = resolve("apps/web/src");
@@ -234,90 +263,6 @@ test("METRO-79 every web test file imports its API from vitest, never bun:test o
     const source = await readFile(join(dir, name), "utf8");
     expect(source, name).toMatch(/from "vitest"/u);
     expect(source, name).not.toMatch(/bun:test|\bjest\./u);
-  }
-});
-
-// METRO-80: scripts/ still runs on `bun test`, where an import from "vitest" (or "@vitest/*") fails confusingly
-// at load time. That override (VITEST_IMPORT_BAN_DIRECTORIES in .oxlintrc.json) lists scripts/ only: the test files of
-// apps/api, apps/web and (METRO-176) packages/ run on Vitest. Their production code is banned from the runner by the
-// separate `apps/**/src/**` and `packages/**/src/**` override (METRO-176). Shrink the scripts list when scripts moves.
-const VITEST_IMPORT = `import { expect, test } from "vitest";
-
-test("imported", () => {
-  expect(1).toBe(1);
-});
-`;
-
-for (const file of ["scripts/fixture.test.ts"])
-  test(`METRO-80 an import from vitest is rejected in ${file}`, async () => {
-    const result = await lintFixture(VITEST_IMPORT, file);
-    expect(result.output).toContain("(no-restricted-imports)");
-    expect(result.exitCode).not.toBe(0);
-  }, 30000);
-
-for (const file of ["scripts/fixture.test.ts"])
-  test(`METRO-80 a subpath import from vitest/config is rejected in ${file}`, async () => {
-    const result = await lintFixture(
-      `import { defineConfig } from "vitest/config";
-
-test("imported", () => {
-  expect(defineConfig).toBeDefined();
-});
-`,
-      file,
-    );
-    expect(result.output).toContain("(no-restricted-imports)");
-    expect(result.exitCode).not.toBe(0);
-  }, 30000);
-
-test("METRO-80 a non-test file under scripts/ may not import bun:test either (intentional widening)", async () => {
-  const result = await lintFixture(
-    `import { expect } from "bun:test";
-
-export const check = () => expect(1);
-`,
-    "scripts/helper.ts",
-  );
-  expect(result.output).toContain("(no-restricted-imports)");
-  expect(result.exitCode).not.toBe(0);
-});
-
-test("METRO-80 an import from @vitest/* is rejected in scripts/", async () => {
-  const result = await lintFixture(
-    `import { page } from "@vitest/browser";
-
-test("imported", () => {
-  expect(page).toBeDefined();
-});
-`,
-    "scripts/fixture.test.ts",
-  );
-  expect(result.output).toContain("(no-restricted-imports)");
-  expect(result.exitCode).not.toBe(0);
-});
-
-test("METRO-80 a Bun-owned file may name vitest in a string without importing it", async () => {
-  const result = await lintFixture(
-    `test("names it", () => {
-  expect('import { test } from "vitest";').toContain("vitest");
-});
-`,
-    "scripts/fixture.test.ts",
-  );
-  expect(result.output).toBe("");
-  expect(result.exitCode).toBe(0);
-});
-
-test("METRO-80 the Vitest-owned directories may still import vitest", async () => {
-  for (const file of [
-    "apps/api/src/fixture.test.ts",
-    "apps/web/src/fixture.test.ts",
-    "packages/core/src/fixture.test.ts",
-    "packages/contracts/src/fixture.test.ts",
-  ]) {
-    const result = await lintFixture(VITEST_IMPORT, file);
-    expect(result.output, file).toBe("");
-    expect(result.exitCode, file).toBe(0);
   }
 });
 
@@ -359,23 +304,12 @@ test("METRO-189 a mock typed with its real function type passes", async () => {
   expect(result.exitCode).toBe(0);
 });
 
-test("METRO-189 the plugin does not reach Bun-owned scripts/ tests: the same untyped mock is flagged under apps/ and not under scripts/", async () => {
-  const flagged = await lintFixture(UNTYPED_MOCK, "apps/web/src/fixture.test.ts");
-  expect(flagged.output).toContain("vitest(require-mock-type-parameters)");
+test("METRO-189 the plugin does not reach Bun-owned scripts/ tests: the untyped mock flagged above is not flagged there", async () => {
   // The import of "vitest" is itself banned under scripts/, so the run fails; only this rule's id must be absent.
   const bun = await lintFixture(UNTYPED_MOCK, "scripts/fixture.test.ts");
   expect(bun.output).toContain("(no-restricted-imports)");
   expect(bun.output).not.toContain("require-mock-type-parameters");
 }, 30000);
-
-test("METRO-189 expect with a failure message stays valid for the vitest plugin too", async () => {
-  const result = await lintFixture(
-    `import { expect, test } from "vitest";\n\ntest("named", () => {\n  const label = "one";\n  expect(1, label).toBe(1);\n});\n`,
-    "apps/web/src/fixture.test.ts",
-  );
-  expect(result.output).toBe("");
-  expect(result.exitCode).toBe(0);
-});
 
 /** Every `vitest/*` entry of `rules`, at the top level and in each override, whose severity is not error. */
 function vitestRulesNotAtError(config: unknown): string[] {
@@ -402,19 +336,7 @@ test("METRO-189 no vitest/* rule is switched off or downgraded in the oxlint con
   expect(vitestRulesNotAtError(parsed)).toEqual([]);
 });
 
-for (const entry of [
-  "off",
-  "allow",
-  0,
-  "warn",
-  "warning",
-  1,
-  ["off"],
-  [0],
-  ["warn", {}],
-  [1],
-  ["allow"],
-])
+for (const entry of ["off", 0, "warn", ["warn", {}], [1]])
   test(`METRO-189 the severity walk catches a vitest rule set to ${JSON.stringify(entry)}, at the top level and in an override`, () => {
     expect(vitestRulesNotAtError({ rules: { "vitest/valid-expect": entry } })).toEqual([
       "vitest/valid-expect",

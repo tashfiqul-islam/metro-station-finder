@@ -35,7 +35,8 @@ differ and cannot be linted, without copying root policy.
 
 - Setup, once per worktree: `mise install --locked`, `mise exec -- bun run bootstrap`,
   `mise exec -- hk install --mise`. A personal global mise config that pins `latest` makes
-  `--locked` fail; set `MISE_GLOBAL_CONFIG_FILE` to an empty file.
+  `--locked` fail; set `MISE_GLOBAL_CONFIG_FILE` to an empty file and `MISE_CEILING_PATHS` to the
+  checkout's parent folder (`bun run setup` does both).
 - Fast loop: `bun run check:fast`
 - Bun tests (scripts): `bun test path/to/file.test.ts`
 - Vitest (packages in node, apps/api in workerd, apps/web in happy-dom): `bun run test:vitest`

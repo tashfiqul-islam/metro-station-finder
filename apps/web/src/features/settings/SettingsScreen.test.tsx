@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { COLD_GRAPH_MS, preloadLazy } from "../../../test-support/lazy";
+import { stubMatchMedia } from "../../../test-support/match-media";
 import { copy } from "../nearest-station/copy";
 import { formatIsoDate } from "../nearest-station/format";
 import source from "./SettingsScreen.tsx?raw";
@@ -53,7 +54,7 @@ beforeEach(() => {
   localStorage.clear();
   document.documentElement.removeAttribute("data-theme");
   // No View Transitions in happy-dom, and reduced motion off: a header press applies at once.
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  stubMatchMedia(() => false);
 });
 afterEach(() => {
   cleanup();
@@ -241,7 +242,7 @@ test("planning#193 AC6 the footnote shows the dataset's fare source, then the Ab
       formatIsoDate(datasetProvenance.fares.noticeDate),
       formatIsoDate(datasetProvenance.fares.officialTableRetrieved),
     ),
-    "Station positions and the fare table are bundled with the app. Routes and place search come from Google.",
+    "Station positions and the fare table are bundled with the app. Routes, place search and the base map come from Google.",
   ]);
 });
 

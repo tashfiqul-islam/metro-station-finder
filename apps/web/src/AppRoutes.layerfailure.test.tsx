@@ -1,6 +1,8 @@
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { allowConsoleError } from "../test-support/console-guard";
+import { settleImports } from "../test-support/lazy";
 import { AppRoutes } from "./AppRoutes";
 import { ErrorBoundary } from "./error-boundary";
 import { navigate } from "./navigation";
@@ -48,7 +50,8 @@ beforeAll(() => {
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
 });
-afterEach(() => {
+afterEach(async () => {
+  await settleImports();
   cleanup();
   vi.restoreAllMocks();
 });
@@ -57,7 +60,7 @@ afterAll(() => {
 });
 
 test("METRO-177 a map layer chunk that fails shows its failure without taking focus from the screen's h1, as a polite status", async () => {
-  vi.spyOn(console, "error").mockImplementation(vi.fn());
+  allowConsoleError("error when mocking a module");
   render(
     <ErrorBoundary>
       <AppRoutes routes={table} />

@@ -2,6 +2,7 @@ import { isWebVitalPayload, type WebVitalPayload } from "@metro/contracts";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import type { Metric } from "web-vitals";
 
+import { assertNoUnexpectedConsoleError } from "../test-support/console-guard";
 import {
   afterIdle,
   loadObservers,
@@ -128,7 +129,6 @@ test("METRO-44 startVitals is off by default under test: nothing is scheduled, l
 });
 
 test("METRO-104 a failed chunk load or registration is swallowed: no log, no throw, no unhandled rejection", async () => {
-  const error = vi.spyOn(console, "error");
   const warn = vi.spyOn(console, "warn");
   const unhandled = vi.fn<(reason: unknown) => void>();
   process.on("unhandledRejection", unhandled);
@@ -155,13 +155,12 @@ test("METRO-104 a failed chunk load or registration is swallowed: no log, no thr
   await settle();
   await new Promise((resolve) => setTimeout(resolve, 0));
   process.off("unhandledRejection", unhandled);
-  expect(error).not.toHaveBeenCalled();
+  expect(assertNoUnexpectedConsoleError).not.toThrow();
   expect(warn).not.toHaveBeenCalled();
   expect(unhandled).not.toHaveBeenCalled();
 });
 
 test("METRO-104 a throwing first observer does not stop the others from registering", async () => {
-  const error = vi.spyOn(console, "error");
   const second = vi.fn<Observer>();
   const third = vi.fn<Observer>();
   startVitals(
@@ -180,7 +179,7 @@ test("METRO-104 a throwing first observer does not stop the others from register
   await settle();
   expect(second).toHaveBeenCalledTimes(1);
   expect(third).toHaveBeenCalledTimes(1);
-  expect(error).not.toHaveBeenCalled();
+  expect(assertNoUnexpectedConsoleError).not.toThrow();
 });
 
 test("planning#185 the sender chunk starts loading in the idle task after load, beside the library, before any metric", () => {
@@ -247,7 +246,6 @@ const failing = () =>
   );
 
 test("planning#185 a sender chunk that fails is swallowed, with or without a metric: no log, no unhandled rejection", async () => {
-  const error = vi.spyOn(console, "error");
   const unhandled = vi.fn<(reason: unknown) => void>();
   process.on("unhandledRejection", unhandled);
   const reporters: ((metric: Metric) => void)[] = [];
@@ -264,7 +262,7 @@ test("planning#185 a sender chunk that fails is swallowed, with or without a met
   await new Promise((resolve) => setTimeout(resolve, 0));
   process.off("unhandledRejection", unhandled);
   expect(reporters).toHaveLength(1);
-  expect(error).not.toHaveBeenCalled();
+  expect(assertNoUnexpectedConsoleError).not.toThrow();
   expect(unhandled).not.toHaveBeenCalled();
 });
 
@@ -287,7 +285,24 @@ describe("METRO-104 afterIdle", () => {
     afterIdle(task);
     expect(idle).not.toHaveBeenCalled();
     dispatchEvent(new Event("load"));
-    expect(idle).toHaveBeenCalledWith(task, { timeout: 1000 });
+    expect(idle).toHaveBeenCalledWith(expect.any(Function), { timeout: 1000 });
+    idle.mock.calls[0]?.[0]({ didTimeout: false, timeRemaining: () => 0 });
+    expect(task).toHaveBeenCalledTimes(1);
+  });
+
+  test("planning#245 offline when the page is idle, it waits for the connection before it runs the task", () => {
+    vi.spyOn(document, "readyState", "get").mockReturnValue("complete");
+    const idle = vi.fn<typeof requestIdleCallback>();
+    vi.stubGlobal("requestIdleCallback", idle);
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const task = vi.fn<() => void>();
+    afterIdle(task);
+    idle.mock.calls[0]?.[0]({ didTimeout: false, timeRemaining: () => 0 });
+    expect(task).not.toHaveBeenCalled();
+    dispatchEvent(new Event("online"));
+    expect(task).toHaveBeenCalledTimes(1);
+    dispatchEvent(new Event("online"));
+    expect(task).toHaveBeenCalledTimes(1);
   });
 
   test("with a loaded page and no requestIdleCallback it falls back to a 1 s timer", () => {
@@ -328,12 +343,11 @@ test("METRO-44 sendVital posts the payload as JSON to the fixed path with keepal
 });
 
 test("METRO-44 a failed send is swallowed and reports nothing", async () => {
-  const error = vi.spyOn(console, "error");
   vi.stubGlobal("fetch", () => Promise.reject(new Error("lat=23.81")));
   sendVital(expectPayload(metric()));
   await Promise.resolve();
   await Promise.resolve();
-  expect(error).not.toHaveBeenCalled();
+  expect(assertNoUnexpectedConsoleError).not.toThrow();
 });
 
 test("METRO-106 sendVital sends nothing while the browser reports no connection, and sends again when it returns", () => {

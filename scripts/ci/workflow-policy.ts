@@ -413,6 +413,37 @@ export function installBudgetViolations(workflows: ParsedWorkflow[]): string[] {
   return found;
 }
 
+/**
+ * planning#222: a cache hit installs cached `.deb` files as local files, without apt's signed-index check, so only apt
+ * and the Playwright download may write what a later run restores. In every job, each `actions/cache/save` step comes
+ * before the first step that runs `bun run bootstrap` (the repository's first script and the full dependency install),
+ * and a job that saves a cache must run bootstrap at all, so the order cannot pass by dropping it.
+ */
+export function cacheSaveOrderViolations(workflow: ParsedWorkflow): string[] {
+  const found: string[] = [];
+  for (const [id, job] of Object.entries(workflow.jobs)) {
+    const steps = stepsOf(job);
+    const saves = steps.flatMap((step, index) =>
+      typeof step["uses"] === "string" && step["uses"].startsWith("actions/cache/save@")
+        ? [index]
+        : [],
+    );
+    if (saves.length === 0) continue;
+    const bootstrap = steps.findIndex(
+      (step) => typeof step["run"] === "string" && step["run"].includes("bun run bootstrap"),
+    );
+    if (bootstrap === -1)
+      found.push(`${workflow.file} job ${id}: saves a cache but never runs bun run bootstrap`);
+    else
+      for (const index of saves)
+        if (index > bootstrap)
+          found.push(
+            `${workflow.file} job ${id} step ${String(steps[index]?.["name"])}: saves a cache after bun run bootstrap`,
+          );
+  }
+  return found;
+}
+
 /** Playwright project names declared in `playwright.config.ts` (`{ name: "chromium", ... }` entries). */
 export function playwrightProjects(configText: string): string[] {
   return [...configText.matchAll(/\{\s*name:\s*"([^"]+)"/gu)].map((match) => match[1] ?? "");
@@ -642,7 +673,10 @@ export function checkoutCredentialViolations(
   return found;
 }
 
-/** Jobs that may hold `checks: write`, keyed `file/job` (planning#211): they create and complete one check run. */
+/**
+ * Jobs that may hold `checks: write` or `statuses: write`, keyed `file/job` (planning#211, planning#256): they set the
+ * "Reviewer record" commit status pending and then to the result.
+ */
 export const CHECKS_WRITE_ALLOWLIST: readonly string[] = [
   "reviewer-record.yml/start",
   "reviewer-record.yml/finish",
@@ -651,9 +685,12 @@ export const CHECKS_WRITE_ALLOWLIST: readonly string[] = [
 /** Allowlisted jobs whose run step may hold nothing but `gh api` calls (planning#217); `finish` needs shell logic. */
 export const GH_API_ONLY_JOBS: readonly string[] = ["reviewer-record.yml/start"];
 
+/** Either scope can make a required check pass: a check run or a commit status of the same name. */
 function grantsChecksWrite(permissions: unknown): boolean {
   return (
-    permissions === "write-all" || (isRecord(permissions) && permissions["checks"] === "write")
+    permissions === "write-all" ||
+    (isRecord(permissions) &&
+      (permissions["checks"] === "write" || permissions["statuses"] === "write"))
   );
 }
 
@@ -694,8 +731,8 @@ export function ghApiOnlyProblems(run: string): string[] {
 }
 
 /**
- * planning#211: no job that checks out code or runs a third-party action may hold `checks: write` (a check run
- * can make a required check pass). Only the allowlisted jobs may hold it, never the workflow level, and an
+ * planning#211: no job that checks out code or runs a third-party action may hold `checks: write` or
+ * `statuses: write` (a check run or a commit status can make a required check pass). Only the allowlisted jobs may hold it, never the workflow level, and an
  * allowlisted job has only `run` steps that call `gh api`: no `uses`, so no checkout and no action, and no
  * reusable workflow. `write-all` counts as a grant.
  */
@@ -706,12 +743,12 @@ export function checksWriteViolations(
   const found: string[] = [];
   for (const workflow of workflows) {
     if (grantsChecksWrite(workflow.doc["permissions"]))
-      found.push(`${workflow.file}: the workflow level grants checks: write`);
+      found.push(`${workflow.file}: the workflow level grants checks or statuses: write`);
     for (const [id, job] of Object.entries(workflow.jobs)) {
       const key = `${workflow.file}/${id}`;
       if (!allowlist.includes(key)) {
         if (grantsChecksWrite(job["permissions"]))
-          found.push(`${key}: only ${allowlist.join(" and ")} may hold checks: write`);
+          found.push(`${key}: only ${allowlist.join(" and ")} may hold checks or statuses: write`);
         continue;
       }
       if (job["uses"] !== undefined) found.push(`${key}: must not call a reusable workflow`);
@@ -729,6 +766,105 @@ export function checksWriteViolations(
       }
     }
   }
+  return found;
+}
+
+/**
+ * The HTTP method of one `gh api` call: the `--method`/`-X` value in any case, else POST when it sends request fields
+ * (`-f`, `-F`, `--field`, `--raw-field`, `--input`), else GET (gh's documented default). gh's flags are
+ * case-sensitive, and `-X` counts only as a separate word, so `-xyz` inside a URL or filter is not a method.
+ */
+function ghApiMethod(call: string): string {
+  const explicit = /(?:--method[=\s]+|(?:^|\s)-X\s*)([A-Za-z]+)/u.exec(call)?.[1];
+  if (explicit !== undefined) return explicit.toUpperCase();
+  return /(?:^|\s)(?:-f|-F|--field|--raw-field|--input)(?:[\s=]|$)/u.test(call) ? "POST" : "GET";
+}
+
+/**
+ * planning#256: no workflow step writes to a check run with `gh api`. A check run created with GITHUB_TOKEN joins any
+ * GitHub Actions check suite on the commit, not its own workflow run's, and a required check then ignores it (GitHub
+ * docs, "Troubleshooting required status checks"). It catches `gh api` calls on `check-runs` with any method but
+ * GET; other clients (curl, a script, an action) are out of its reach, so `permissionViolations`, which allows
+ * `checks: write` to no job, stays the main guard.
+ */
+export function apiCheckRunViolations(workflows: ParsedWorkflow[]): string[] {
+  const found: string[] = [];
+  for (const workflow of workflows)
+    for (const [id, job] of Object.entries(workflow.jobs))
+      for (const step of stepsOf(job)) {
+        const run = step["run"];
+        if (typeof run !== "string") continue;
+        const calls = run
+          .replaceAll(/\\\r?\n/gu, " ")
+          .split("\n")
+          .filter((line) => /\bgh api\b/u.test(line) && line.includes("check-runs"));
+        if (calls.some((call) => ghApiMethod(call) !== "GET"))
+          found.push(
+            `${workflow.file}/${id} step ${String(step["name"])}: must not create or update a check run through the API`,
+          );
+      }
+  return found;
+}
+
+const PENDING_STATUS =
+  'gh api --method POST "repos/$REPOSITORY/statuses/$HEAD_SHA" -f state=pending';
+const POST_STATUS = 'gh api --method POST "repos/$REPOSITORY/statuses/$HEAD_SHA"';
+const PR_HEAD = "${{ github.event.pull_request.head.sha }}";
+const RUN_URL =
+  "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}";
+const TARGET_URL = '-f "target_url=$RUN_URL"';
+const READ_OWNER = 'gh api "repos/$REPOSITORY/commits/$HEAD_SHA/statuses';
+const OWNER_GUARD = 'if [ "$OWNER_URL" = "$RUN_URL" ]; then';
+
+/**
+ * planning#248, planning#256: a job that sets a commit status pending must have a job that sets that same commit's
+ * status on every path. The setter and the finisher take the commit only from the pull request head and stamp the
+ * status with this run's URL. The finisher needs the setter, runs `always()` once the setter succeeded, has one step
+ * that reads the newest status and POSTs only while its `target_url` is this run's URL (a re-run of an older run must
+ * not overwrite a newer result), and has no `exit` that could skip the POST.
+ */
+export function statusFinishViolations(workflows: ParsedWorkflow[]): string[] {
+  const found: string[] = [];
+  for (const workflow of workflows)
+    for (const [id, job] of Object.entries(workflow.jobs)) {
+      const setter = stepsOf(job).find(
+        (step) => typeof step["run"] === "string" && step["run"].includes(PENDING_STATUS),
+      );
+      if (setter === undefined) continue;
+      const key = `${workflow.file}/${id}`;
+      if (!isRecord(setter["env"]) || setter["env"]["HEAD_SHA"] !== PR_HEAD)
+        found.push(`${key}: must take HEAD_SHA from ${PR_HEAD}`);
+      if (
+        !isRecord(setter["env"]) ||
+        setter["env"]["RUN_URL"] !== RUN_URL ||
+        !String(setter["run"]).includes(TARGET_URL)
+      )
+        found.push(`${key}: must set target_url to RUN_URL, ${RUN_URL}`);
+      const finishers = Object.entries(workflow.jobs).filter(([, other]) =>
+        [other["needs"]].flat().includes(id),
+      );
+      const problems = finishers.map(([finishId, finisher]) => {
+        const steps = stepsOf(finisher);
+        const [step] = steps;
+        const run = typeof step?.["run"] === "string" ? step["run"] : "";
+        const env = isRecord(step?.["env"]) ? step["env"] : {};
+        if (finisher["if"] !== `\${{ always() && needs.${id}.result == 'success' }}`)
+          return `${workflow.file}/${finishId}: must run if: \${{ always() && needs.${id}.result == 'success' }}`;
+        if (steps.length !== 1 || env["HEAD_SHA"] !== PR_HEAD || env["RUN_URL"] !== RUN_URL)
+          return `${workflow.file}/${finishId}: must have one step with HEAD_SHA from ${PR_HEAD} and RUN_URL from ${RUN_URL}`;
+        if (!run.includes(POST_STATUS) || run.includes(PENDING_STATUS) || !run.includes(TARGET_URL))
+          return `${workflow.file}/${finishId}: must POST statuses/$HEAD_SHA with the decided state and target_url`;
+        const read = run.indexOf(READ_OWNER);
+        const guard = run.indexOf(OWNER_GUARD);
+        if (read === -1 || guard < read || run.indexOf(POST_STATUS) < guard)
+          return `${workflow.file}/${finishId}: must read the newest status and POST only inside ${OWNER_GUARD}`;
+        if (/\bexit\b/u.test(run))
+          return `${workflow.file}/${finishId}: must not exit before it sets the status`;
+        return ""; // A finisher that sets the status on every path.
+      });
+      if (problems.length === 0) found.push(`${key}: no job sets the status it sets pending`);
+      else if (!problems.includes("")) found.push(...problems);
+    }
   return found;
 }
 
@@ -766,10 +902,11 @@ export const SECRET_STEPS: Readonly<Record<string, readonly string[]>> = {
   "quality.yml/preview/Redeploy the checked commit after the rollback exercise": [
     "CLOUDFLARE_API_TOKEN",
   ],
-  "reviewer-record.yml/start/Create the Reviewer record check run, in progress": ["github.token"],
+  "reviewer-record.yml/start/Set the Reviewer record status pending": ["github.token"],
   "reviewer-record.yml/evaluate/Require a recorded independent reviewer": ["github.token"],
-  "reviewer-record.yml/finish/Complete the Reviewer record check run from the evaluator's decision":
-    ["github.token"],
+  "reviewer-record.yml/finish/Set the Reviewer record status from the evaluator's decision": [
+    "github.token",
+  ],
   "tracker-start.yml/start/Mint a planning token from the tracker App": ["TRACKER_APP_PRIVATE_KEY"],
   "tracker-sync.yml/sync/Mint a planning token from the tracker App": ["TRACKER_APP_PRIVATE_KEY"],
 };
@@ -926,8 +1063,8 @@ export const JOB_PERMISSIONS: Readonly<Record<string, Readonly<Record<string, st
   "codeql.yml/analyze": { "security-events": "write" },
   "quality.yml/preview": { "pull-requests": "read" },
   "reviewer-record.yml/evaluate": { "pull-requests": "read" },
-  "reviewer-record.yml/finish": { checks: "write" },
-  "reviewer-record.yml/start": { checks: "write" },
+  "reviewer-record.yml/finish": { statuses: "write" },
+  "reviewer-record.yml/start": { statuses: "write" },
 };
 
 /**
@@ -1100,5 +1237,69 @@ export function setupDriftViolations(
     )
       found.push(`${workflow.file}: step "${name}" differs between ${first} and ${second}`);
   }
+  return found;
+}
+
+// `matrix.key == literal`, `!=` too, either order. A literal is a single-quoted string (`''` escapes a quote), a
+// number, true, false or null. GitHub compares names and strings case-insensitively, hence the "i" flag.
+const MATRIX_KEY = String.raw`matrix\.([\w-]+)`;
+const MATRIX_OP = String.raw`\s*(==|!=)\s*`;
+const MATRIX_LITERAL = String.raw`(?:'((?:[^']|'')*)'|(-?\d[\w.]*|true|false|null)\b)`;
+const MATRIX_CONDITION = new RegExp(
+  String.raw`\b${MATRIX_KEY}${MATRIX_OP}${MATRIX_LITERAL}|${MATRIX_LITERAL}${MATRIX_OP}${MATRIX_KEY}\b`,
+  "giu",
+);
+// Any matrix reference left once those comparisons are removed: bracket access, contains(), a matrix operand.
+const MATRIX_REFERENCE = /\bmatrix\s*[.[]/iu;
+
+/** Every value a job's matrix gives each key: its own lists plus its `include` entries. Undefined when dynamic. */
+function matrixValues(job: Record<string, unknown>): Map<string, Set<string>> | undefined {
+  const strategy = job["strategy"];
+  const matrix = isRecord(strategy) ? strategy["matrix"] : {};
+  if (!isRecord(matrix)) return undefined;
+  const values = new Map<string, Set<string>>();
+  const add = (raw: string, value: unknown) => {
+    const key = raw.toLowerCase();
+    values.set(key, (values.get(key) ?? new Set()).add(String(value).toLowerCase()));
+  };
+  // shortcut: `exclude` is ignored, so a value every combination excludes still counts; read it if one is used.
+  for (const [key, list] of Object.entries(matrix))
+    if (key !== "include" && key !== "exclude" && Array.isArray(list))
+      for (const value of list as unknown[]) add(key, value);
+  const include = matrix["include"];
+  if (Array.isArray(include))
+    for (const entry of (include as unknown[]).filter(isRecord))
+      for (const [key, value] of Object.entries(entry)) add(key, value);
+  return values;
+}
+
+/**
+ * planning#246: a job or step `if` that compares `matrix.<key>` with a literal must name a value the job's matrix
+ * has. A value no matrix entry has makes the step silently never run (route-cost on `1/4` against a 1/3 matrix).
+ * A dynamic matrix cannot be read here, so a literal condition on one fails too. Fails closed: any other matrix
+ * reference in an `if` (bracket access, a function call, a matrix operand) is an "unparsed matrix condition".
+ */
+export function matrixConditionViolations(workflows: ParsedWorkflow[]): string[] {
+  const found: string[] = [];
+  for (const workflow of workflows)
+    for (const [id, job] of Object.entries(workflow.jobs)) {
+      const values = matrixValues(job);
+      const check = (where: string, condition: unknown) => {
+        if (typeof condition !== "string") return;
+        for (const match of condition.matchAll(MATRIX_CONDITION)) {
+          const key = (match[1] ?? match[8] ?? "").toLowerCase();
+          const value = (match[3] ?? match[4] ?? match[5] ?? match[6] ?? "")
+            .replaceAll("''", "'")
+            .toLowerCase();
+          if (values?.get(key)?.has(value) !== true)
+            found.push(`${where}: ${match[0]} names a value the job's matrix does not have`);
+        }
+        if (MATRIX_REFERENCE.test(condition.replaceAll(MATRIX_CONDITION, " ")))
+          found.push(`${where}: unparsed matrix condition`);
+      };
+      const where = `${workflow.file} job ${id}`;
+      check(where, job["if"]);
+      for (const step of stepsOf(job)) check(`${where} step ${String(step["name"])}`, step["if"]);
+    }
   return found;
 }

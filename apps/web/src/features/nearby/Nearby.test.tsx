@@ -3,6 +3,9 @@ import { useState } from "react";
 import type { ComponentType, ReactNode } from "react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
+import { assertNoUnexpectedConsoleError } from "../../../test-support/console-guard";
+import { COLD_GRAPH_MS } from "../../../test-support/lazy";
+import { settleShell } from "../../../test-support/shell";
 import { MapsContext } from "../../adapters/maps/context";
 import { MapsProvider } from "../../adapters/maps/provider";
 import { AppShell } from "../../shell/AppShell";
@@ -13,9 +16,10 @@ import { MapOverlayContext } from "../../shell/map/overlay-context";
 import { fakePosition } from "../nearest-station/geolocation-fakes";
 import Nearby from "./Nearby";
 
-beforeAll(() => {
+beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
+  await settleShell();
+}, COLD_GRAPH_MS);
 afterEach(() => {
   cleanup();
   Reflect.deleteProperty(navigator, "geolocation");
@@ -388,13 +392,11 @@ test("METRO-113 unmounting the screen during a locating leaves the shell alone w
   const view = render(<Harness initialSnap="peek" />);
   fireEvent.click(locate());
   view.rerender(<Harness initialSnap="peek" mounted={false} />);
-  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
   await act(async () => {
     successes[0]?.(fakePosition(23.87, 90.367, 20));
     await Promise.resolve();
   });
-  expect(errors).not.toHaveBeenCalled();
-  errors.mockRestore();
+  expect(assertNoUnexpectedConsoleError).not.toThrow();
   expect(sheet()).toContain("half");
   expect(screen.queryByRole("heading", { level: 2, name: "Uttara North" })).toBeNull();
 });

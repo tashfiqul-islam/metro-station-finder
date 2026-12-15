@@ -1,8 +1,8 @@
 import type { Station } from "@metro/core";
 
 import type { PlaceSuggestion } from "../../adapters/maps/context";
-import { matchStations, normalizeName } from "../station-picker/match";
-import type { StationMatch } from "../station-picker/match";
+import { matchStations, normalizeName } from "../../stations/match";
+import type { StationMatch } from "../../stations/match";
 
 /** No Places request under this many characters (owner rule, ADR-0009 amendment 5). */
 const MIN_PLACE_CHARACTERS = 3;

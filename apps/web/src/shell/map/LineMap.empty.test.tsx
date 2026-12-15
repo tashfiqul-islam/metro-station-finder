@@ -19,10 +19,5 @@ afterAll(() => {
 });
 
 test("METRO-126 the map fails visibly, with a fixed message, when the station dataset is empty", () => {
-  const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
-  try {
-    expect(() => render(<LineMap />)).toThrow("The station dataset is empty");
-  } finally {
-    quiet.mockRestore();
-  }
+  expect(() => render(<LineMap />)).toThrow("The station dataset is empty");
 });

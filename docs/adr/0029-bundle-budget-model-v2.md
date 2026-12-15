@@ -4,6 +4,36 @@
 - Date: 2026-12-13
 - Ticket and specification: metro-station-finder/planning#170; no separate specification, the CTO decision of 2026-12-13 recorded in the ticket is the contract. Supersedes the per-screen ownership rule and the shared lazy allowance of [ADR-0023](0023-bundle-budget-model.md), and the worker amendment's "registration chunk is a shared lazy root" wording; the first-visit JS and CSS limits, the manifest rules, fail-closed classification, the head-script and worker buckets of ADR-0023 stand.
 
+## Current decision (2026-12-14)
+
+> Limits superseded 2026-12-15 by [ADR-0035](0035-bundle-limits-from-a-performance-target.md) (planning#240): every number in the table below, and every rule here or in the notes that raises a limit to a measured value rounded up to the next hundred or raises the total lazy ceiling by a screen's measured need. First-visit limits are not raised while the measured LCP misses 2,500 ms, the other limits are measured plus 15 percent, and every limit changes only through an ADR that names the performance reason. The bucket model and the other rules stand.
+
+> First-visit preload amended 2026-12-15 by [ADR-0036](0036-slow-4g-lcp-home-screen-preload.md) (planning#244): the HTML also preloads the home screen's scripts and stylesheets. They count in a new first-visit bucket, "Home screen preload" (91,800 / 30,800), and still in their screen bucket. A preload outside the route table and the home screen fails closed.
+
+Recorded by planning#227. This is the one current statement of the bundle budget and of lazy loading. It restates the dated amendments below, the still-current parts of [ADR-0020](0020-first-visit-budget-and-lazy-features.md) and [ADR-0023](0023-bundle-budget-model.md), which it supersedes, and their amendments (the ADR-0020 notes of 2026-12-14 included). It changes no decision; the accepted text and every amendment are left as written, and where they differ the later dated note wins. Measurements stay in the notes they came from.
+
+`scripts/gates/bundle-budget.ts` (`bun run bundle:check`) reads the Vite manifest (`.vite/manifest.json`, kept out of the upload by `.assetsignore`) and limits every bucket in raw and gzip bytes, gzip per file:
+
+| Bucket              | Counts                                                                                                                                                                                                            | Raw     | Gzip   |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------ |
+| First-visit JS      | the `index.html` entry, its static `imports` closure and the head script `theme-boot.js`; `dynamicImports` are never followed                                                                                     | 250,000 | 80,000 |
+| First-visit CSS     | the CSS of those files                                                                                                                                                                                            | 20,000  | 6,000  |
+| First-visit preload | every file `index.html` links as `modulepreload` beyond the first-visit set: the route table chunk and its static imports (planning#207)                                                                          | 6,200   | 3,000  |
+| Each screen         | a chunk `src/routes.tsx` lists in its `dynamicImports`: its full static closure with CSS, plus the route table's closure; one limit for every screen (planning#207)                                               | 108,900 | 36,700 |
+| Deferred shell      | the union of the closures of `src/theme/reveal.ts`, `src/adapters/maps/index.ts` (the Maps adapter), `src/sw/register.ts`, the web-vitals chunk, `src/vitals-report.ts` and the top-level modules of `src/shell/` | 35,800  | 15,400 |
+| Map layer           | the closure of `src/shell/map/MapLayer.tsx` (planning#177)                                                                                                                                                        | 28,500  | 11,000 |
+| Palette             | the union of the closures of `src/shell/palette/PaletteTrigger.tsx` and `src/shell/palette/CommandPalette.tsx` (planning#195)                                                                                     | 24,300  | 9,900  |
+| Total lazy ceiling  | every lazy JS and CSS file once                                                                                                                                                                                   | 232,600 | 83,600 |
+| Worker              | `sw.js`, outside the manifest and outside the total ceiling                                                                                                                                                       | 6,000   | 2,800  |
+
+- A chunk that several roots reach counts in each of their buckets and once in the total ceiling. A deferred shell, map layer or palette closure that reaches a `src/features/` key fails with one fixed message.
+- Fail closed: a missing or unparsable manifest, no `index.html` entry, a missing import or file, an emitted `.js` or `.css` file the manifest does not list, a preloaded file the build lacks, a registered `/sw.js` the build lacks, and a lazy chunk that no screen, route table or deferred shell root reaches (lookalike keys included) each fail with a fixed message. A CSS-only key whose stylesheet a bucket already counts is classified. Failure messages name the bucket.
+- A new screen adds one `defineRoute` entry and no limit line; it raises only `TOTAL_LAZY_CEILING`, by its measured need, with the owner's approval. Line (planning#192, CTO ruling under the owner's delegation): total lazy 188,231 / 67,481 at 8133efd, 195,617 / 71,072 with the screen and the shell's arrival-focus fix for overlapping route loads, with its bounded stylesheet wait, from its review (`bun run build`, then `bun run bundle:check`); the raw fits 196,500, which stays, and the gzip ceiling is the measured value rounded up to the next hundred, from 67,500 to 71,100. The screen's own closure is 24,147 / 9,287, inside the per-screen 108,900 / 36,700. Scrubber and fare map (planning#191, CTO ruling): total lazy 195,617 / 71,072 at fa3b4c4, 213,569 / 76,563 with them and their review fixes (`bun run build`, then `bun run bundle:check`, at 364a511); both are over, so the ceiling is the measured value rounded up to the next hundred, from 196,500 / 71,100 to 213,600 / 76,600; the Fare screen's closure grows from 50,106 / 18,795 to 68,058 / 24,298, inside the per-screen 108,900 / 36,700, and no other limit moves. A new top-level module under `src/shell/` needs no gate edit while the deferred shell and the ceiling have room. No limit is raised to make a build pass.
+- The route table is a lazy chunk: only `AppRoutes` imports `routes.tsx`, with `import("./routes")`. `scripts/build/route-table-preload.ts` adds it and its static imports to the built HTML as `modulepreload`, and `main.tsx` starts the import at module evaluation. `bun run route-cost` fails when a fixture route adds 100 raw bytes or more to the first-visit files, or 200 or more to those files plus the first-visit preload.
+- Lazy features: a feature is loaded with a literal `import()` through `lazyFeature` (`apps/web/src/lazy-feature.tsx`): `React.lazy` in `Suspense`, a fixed pending `<output>`, and a fixed failure region with a "Reload the page" button whose text and focus follow ADR-0020; a feature loaded with no pending status is secondary and takes no focus (ADR-0030). A loaded feature's own render error goes to the root error boundary (ADR-0021). `web-vitals` is imported once the page has loaded and is idle, and the vitals sender `src/vitals-report.ts` is a deferred shell root (planning#185).
+- The e2e stylesheet checks are rules, not counts (`e2e/stylesheets.ts`, planning#207).
+- Not covered: font files and third-party scripts.
+
 ## Context
 
 - Repo-verified (ADR-0023, `scripts/gates/bundle-budget.ts` at 287f3a8): a screen owned only the chunks no other root reached; a chunk two roots imported moved to one shared allowance of 27,000 raw / 12,000 gzip. Route, Line and Station are expected to share code with Nearby; a 30 KB chunk two screens import would fail "Shared lazy allowance exceeded" although neither screen grew, and every new piece of shared code renegotiated the shared number.
@@ -112,3 +142,39 @@ CTO ruling of 2026-12-13 on planning#185, a gate-policy change. The deferred she
 
 - First-visit headroom is 4,273 raw / 2,106 gzip (4,217 / 2,092 before the review fixes, which moved toast announcements and a fallback expiry into the entry and paid for them with smaller shell code). The CTO set this as planning#185's target after ruling out a trade-off on the sheet drag; planning#160 measures against it.
 - Confirmation: `scripts/gates/bundle-budget.test.ts` (the sender is labelled `deferred-shell`, fails the deferred shell one byte over, and its lookalike keys fail closed); `apps/web/src/vitals.test.ts` (the observers register without waiting for the sender, an early metric is sent when it arrives, a failed sender chunk is swallowed); `e2e/vitals.e2e.ts`.
+
+## Amendment 2026-12-14 (planning#197)
+
+The deferred shell limit is 35,800 / 15,400 (was 32,000 / 14,000): the Google base map in the Maps adapter chunk, set to the measured value rounded up to the next hundred. The map-layer gzip limit is 10,900 (raw stays 28,400) and the total lazy gzip ceiling 67,400 (raw stays 196,500). Numbers and measurement in the ADR-0020 amendment of the same date; the model is unchanged.
+
+## Amendment 2026-12-14 (planning#230)
+
+The deferred shell limit is 36,200 / 15,600 (was 35,800 / 15,400) and the total lazy gzip ceiling 67,500 (was 67,400; raw stays 196,500). Reason: Google's Map reference says `fitBounds` "may cause a smooth animation", so under reduced motion Show whole line now moves the camera at once with `moveCamera`. Measured with the change: deferred shell 36,159 / 15,577, +445 raw / +181 gzip on the 35,714 / 15,396 of the ADR-0020 amendment of the same date; total lazy 188,231 / 67,481, +445 / +179 on 187,786 / 67,302. CTO ruling on planning#230: reduced motion is accessibility and is never cut; each bucket the fix pushes over is raised to its measured value rounded up to the next hundred. The model is unchanged.
+
+## Amendment 2026-12-14 (planning#195): the palette bucket
+
+CTO ruling on planning#195, recorded in [ADR-0034](0034-command-palette.md). This adds a fifth lazy bucket, like the map layer's of planning#177, and raises the total lazy ceiling by the palette's measured need; every other limit is unchanged.
+
+- Why: the command palette's trigger and dialog are shell parts, but the deferred shell had 41 raw / 25 gzip bytes left of 36,200 / 15,600, and its limit is not raised for a new part. A top-level module of `src/shell/` is a deferred shell root, so the palette's lazy modules sit one level down, in `src/shell/palette/`, and form a bucket of their own.
+- Roots: the manifest keys `src/shell/palette/PaletteTrigger.tsx` (loaded after first paint) and `src/shell/palette/CommandPalette.tsx` (loaded on the first opening), exact; a lookalike, the first-visit launcher and the pure model fail closed as unclassified. Bucket name `palette`, line `Palette: ...`, failure `Palette limit exceeded: <raw> raw / <gzip> gzip bytes`. It counts the full static closure of both roots, shared chunks included, and the `src/features/` rule covers it with the deferred shell's fixed message.
+- Limit: measured 24,272 raw / 9,825 gzip after the planning#195 review; the limit is the next hundred above, 24,300 / 9,900, with no further headroom (CTO ruling: raise only by measured need). Before the review it measured 24,091 / 9,797 against 24,200 / 9,900; the review's focus and Escape fixes added 181 raw, and passing the tab icons in instead of importing them took some back.
+- Total lazy ceiling: 212,305 / 76,181 at 58bb540 (with planning#191, whose own ceiling was 213,600 / 76,600); 232,497 / 83,525 with the palette after its review; the ceiling is that measured value rounded up to the next hundred, 232,500 / 83,600. The palette's share, 20,192 / 7,344, is its own files, the stylesheets and chunks it shares with screens, and the screens' chunks re-split around them.
+- Before and after (`bun run build`, then `bun run bundle:check`; before at 58bb540, after at the PR head):
+
+| Bucket              | Before           | After            | Limit                                   |
+| ------------------- | ---------------- | ---------------- | --------------------------------------- |
+| First-visit JS      | 247,154 / 78,526 | 249,239 / 79,387 | 250,000 / 80,000 (unchanged)            |
+| First-visit CSS     | 19,738 / 5,058   | 19,835 / 5,084   | 20,000 / 6,000 (unchanged)              |
+| First-visit preload | 5,695 / 2,688    | 5,948 / 2,808    | 6,200 / 3,000 (unchanged)               |
+| Deferred shell      | 36,159 / 15,585  | 36,159 / 15,581  | 36,200 / 15,600 (unchanged)             |
+| Map layer           | 28,370 / 10,899  | 28,365 / 10,879  | 28,400 / 10,900 (unchanged)             |
+| Palette             | none             | 24,272 / 9,825   | 24,300 / 9,900 (new)                    |
+| Total lazy          | 212,305 / 76,181 | 232,497 / 83,525 | 232,500 / 83,600 (was 213,600 / 76,600) |
+
+- Confirmation: `scripts/gates/bundle-budget.test.ts` ("palette bucket (planning#195)": both roots' closures with shared chunks, outside the deferred shell; at the limit and one byte over in raw and gzip; lookalike keys; the `src/features/` rule; the pinned limits).
+
+## Amendment 2026-12-15 (planning#238)
+
+The map layer limit is 28,500 / 11,000 (was 28,400 / 10,900) and the total lazy raw ceiling 232,600 (was 232,500; gzip stays 83,600). Reason: WCAG 2.4.11 Focus Not Obscured. The Google base map (`.gmap`) showed, and its tab stops could take focus, under the schematic line map between Google's first idle and the marks reaching its overlay pane, and it covered the focused map in Chromium. `LineMap` now sets `.line-map--overlay` in the same render as `.map--overlay`, and `.gmap` stays hidden until it is there. Measured with `bun run build`, then `bun run bundle:check`: map layer 28,445 / 10,906, +80 / +27 on 28,365 / 10,879 at 9984ee9; total lazy 232,577 / 83,545, +80 / +20 on 232,497 / 83,525. The fix is already minimal: the diagnostic that names a covering element lives in the e2e helper, not the app, and a `position: relative` tried first was removed as redundant. Each bucket still over is raised to its measured value rounded up to the next hundred. The model is unchanged.
+
+- Confirmation: `scripts/gates/bundle-budget.test.ts` (the pinned limits and the ceiling arithmetic).

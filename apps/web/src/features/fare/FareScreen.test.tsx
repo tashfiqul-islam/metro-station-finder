@@ -3,12 +3,15 @@ import type { StationDataset, StationId } from "@metro/core";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { stubMatchMedia } from "../../../test-support/match-media";
+import { settleShell } from "../../../test-support/shell";
 import { setRoutePaths } from "../../navigation";
 import { AppShell } from "../../shell/AppShell";
 import { NO_OVERLAY } from "../../shell/map/overlay";
 import type { MapOverlay } from "../../shell/map/overlay";
 import { MapOverlayContext } from "../../shell/map/overlay-context";
 import { fareCopy } from "./copy";
+import { fareCell } from "./fare-bands";
 import FareScreen from "./FareScreen";
 
 const COLD_GRAPH_MS = 30_000;
@@ -16,11 +19,12 @@ beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   // The toast view is a lazy shell part: loaded here so a test waits only for what it checks.
   await import("../../shell/toast-view");
+  await settleShell();
 }, COLD_GRAPH_MS);
 beforeEach(() => {
   setRoutePaths(["/", "/fare"]);
   window.history.replaceState(null, "", "/fare");
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  stubMatchMedia(() => false);
 });
 afterEach(() => {
   cleanup();
@@ -280,13 +284,26 @@ test("planning#190 AC7 a fare of zero between two stations is never shown as a f
 });
 
 test("planning#190 AC7 with the real table every pair of different stations has a fare", () => {
-  for (const from of stations) {
-    for (const to of stations) {
-      if (from.id === to.id) continue;
-      show({ from: from.id, to: to.id });
-      expect(ticket(), `${from.name} to ${to.name}`).not.toBeNull();
-      cleanup();
-    }
+  // Every pair through `fareCell`, the one rule the screen shows a ticket by; a render costs a 256-cell fare map,
+  // so only a sample of pairs is rendered, each end of the line with the other and a middle stop.
+  const { fares } = baselineDataset;
+  const pairs = stations.flatMap((from) =>
+    stations.filter((to) => to.id !== from.id).map((to) => [from, to] as const),
+  );
+  expect(pairs).toHaveLength(stations.length * (stations.length - 1));
+  for (const [from, to] of pairs)
+    expect(fareCell(fares, from.id, to.id).kind, `${from.name} to ${to.name}`).toBe("fare");
+  const ends = new Set(
+    [stations[0], stations[Math.floor(stations.length / 2)], stations.at(-1)].filter(
+      (station) => station !== undefined,
+    ),
+  );
+  const sample = pairs.filter(([from, to]) => ends.has(from) && ends.has(to));
+  expect(sample).toHaveLength(6);
+  for (const [from, to] of sample) {
+    show({ from: from.id, to: to.id });
+    expect(ticket(), `${from.name} to ${to.name}`).not.toBeNull();
+    cleanup();
   }
 });
 

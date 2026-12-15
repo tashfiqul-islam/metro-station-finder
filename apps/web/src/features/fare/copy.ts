@@ -1,3 +1,5 @@
+import { stopText } from "../../stations/stop";
+
 /** All user-visible copy of Route and fare (English only; handoff revision 10). Fixed text: never an error message. */
 export const fareCopy = {
   eyebrow: "Plan a trip",
@@ -15,7 +17,7 @@ export const fareCopy = {
   pickerPlaceholder: "Search a station",
   listLabel: "Stations",
   noMatch: "No station matches that name.",
-  stop: (position: number, total: number): string => `Stop ${position} of ${total}`,
+  stop: stopText,
   single: "Single journey",
   stops: (count: number): string => (count === 1 ? "1 stop" : `${count} stops`),
   towards: (terminus: string): string => `Towards ${terminus}`,
@@ -24,4 +26,14 @@ export const fareCopy = {
   same: "Same station picked twice. Choose a different destination to see the fare.",
   chooseDestination: "Choose destination",
   noFare: "The fare for this trip isn’t available. Check the fare chart at the station.",
+  scrubTitle: "Drag along the line",
+  scrubHint: "Tap two stops to start",
+  fareMap: "Fare map",
+  fareTable: "fare table",
+  fareMapLabel: "Fares between all stations. Use the arrow keys to move, Enter to choose the trip.",
+  /** The fare map's reading of a cell: "Mirpur 11 to Shahbag". */
+  trip: (from: string, to: string): string => `${from} to ${to}`,
+  sameStation: "Same station",
+  noFareShort: "No fare",
+  legend: "Rows: from · Columns: to",
 } as const;

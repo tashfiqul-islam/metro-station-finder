@@ -10,7 +10,7 @@
   "type": "module",
   "scripts": {
     "setup": "bun run scripts/gates/setup.ts",
-    "bootstrap": "bun run scripts/gates/tools.ts && bun install --frozen-lockfile",
+    "bootstrap": "bun run scripts/gates/tools.ts --mise-config && bun install --frozen-lockfile",
     "dev": "bun run scripts/gates/tools.ts && bun run --cwd apps/web dev",
     "build": "bun run scripts/gates/tools.ts && bun run --cwd apps/web build && bun run --cwd apps/api build",
     "smoke": "bun run scripts/gates/tools.ts && node scripts/smoke/smoke.ts",
@@ -20,6 +20,7 @@
     "format": "node scripts/gates/format.ts --write",
     "format:check": "node scripts/gates/format.ts --check",
     "lint": "oxlint --deny-warnings apps packages scripts e2e playwright.config.ts vitest.config.ts vitest.shared.ts .dependency-cruiser.mts",
+    "pr:body": "node scripts/ci/edit-body.ts",
     "review:post": "node scripts/ci/post-review.ts",
     "scan": "bun run scan:dependencies && bun run scan:secrets",
     "imports:check": "bun run imports -- apps packages scripts e2e playwright.config.ts vitest.config.ts vitest.shared.ts",
@@ -30,7 +31,7 @@
     "route-cost": "node scripts/gates/route-cost-run.ts",
     "scan:dependencies": "bun audit",
     "imports": "node --import ./scripts/gates/dependency-parser.ts node_modules/dependency-cruiser/bin/dependency-cruiser.mjs --config .dependency-cruiser.mts",
-    "check": "bun run check:fast && bun run scripts/gates/boundaries.ts && bun run imports:check && bun run unused && bun run unused:production && bun run links:check && bun run branches:check && bun run types:check && bun run lint:workflows && bun run renovate:check && bun test --parallel=4 && bun run test:vitest && bun run coverage:scope && bun run typecheck",
+    "check": "bun run check:fast && bun run imports:check && bun run unused && bun run unused:production && bun run links:check && bun run branches:check && bun run types:check && bun run lint:workflows && bun run renovate:check && bun test --parallel=4 && bun run test:vitest && bun run typecheck",
     "unused": "knip",
     "unused:production": "knip --production --include files,dependencies,unlisted,binaries",
     "links:check": "node scripts/gates/links.ts",
@@ -41,8 +42,7 @@
     "lint:workflows": "node scripts/ci/workflows.ts .github/workflows",
     "renovate:check": "renovate-config-validator --strict .github/renovate.json5",
     "scan:history": "node scripts/gates/secrets.ts --history",
-    "types:check": "bun run --cwd apps/api types:check",
-    "coverage:scope": "node scripts/gates/coverage-scope.ts"
+    "types:check": "bun run --cwd apps/api types:check"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

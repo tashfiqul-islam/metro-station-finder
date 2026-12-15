@@ -1,3 +1,6 @@
+import { act } from "@testing-library/react";
+import { vi } from "vitest";
+
 /**
  * Test support for lazy chunks, shared by the web tests (planning#206). It sits outside `src/`, like
  * `vitest.setup.ts`, because it is not product source.
@@ -15,4 +18,15 @@ export const COLD_GRAPH_MS = 30_000;
  */
 export async function preloadLazy(...loads: readonly (() => Promise<unknown>)[]): Promise<void> {
   await Promise.all(loads.map((load) => load()));
+}
+
+/**
+ * Lets every import the test started (a screen, the map layer, the shell's lazy parts) settle inside act
+ * (planning#237). A test that ends as soon as it sees what it checks leaves those in flight; settled after it, they
+ * land outside act. Await it in `afterEach`, before `cleanup()`.
+ */
+export async function settleImports(): Promise<void> {
+  await act(async () => {
+    await vi.dynamicImportSettled();
+  });
 }

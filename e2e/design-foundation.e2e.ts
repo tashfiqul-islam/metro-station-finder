@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { axeBuilder, emulateMedia, expect, mediaMatches, test } from "./fixtures";
+import { axeBuilder, emulateMedia, expect, mediaMatches, screenReady, test } from "./fixtures";
 import { installMapsStub } from "./maps-stub";
 
 /**
@@ -15,6 +15,7 @@ async function open(page: Page, saved?: "light" | "dark" | "system"): Promise<vo
   }
   await installMapsStub(page);
   await page.goto("/");
+  await screenReady(page);
   await expect(
     page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
   ).toBeVisible();
@@ -107,6 +108,7 @@ test.describe("themes", () => {
     await page.getByRole("button", { name: "Theme: Light. Switch to Dark" }).click();
     await expect.poll(attribute).toBe("dark");
     await page.reload();
+    await screenReady(page);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     expect(await attribute()).toBe("dark");
     await expect(page.getByRole("button", { name: "Theme: Dark. Switch to System" })).toBeVisible();
@@ -238,7 +240,9 @@ test.describe("user preferences", () => {
         await page.locator(".panel").evaluate((n) => getComputedStyle(n).transitionDuration),
       ),
       button: seconds(
-        await page.locator(".icon-btn").evaluate((n) => getComputedStyle(n).transitionDuration),
+        await page
+          .getByRole("button", { name: /^Theme: /u })
+          .evaluate((n) => getComputedStyle(n).transitionDuration),
       ),
     };
     for (const value of [...durations.panel, ...durations.button])
@@ -252,7 +256,7 @@ test.describe("user preferences", () => {
     await open(page);
     expect(await mediaMatches(page, "(prefers-reduced-motion: no-preference)")).toBe(true);
     const duration = await page
-      .locator(".icon-btn")
+      .getByRole("button", { name: /^Theme: /u })
       .evaluate((node) => Number.parseFloat(getComputedStyle(node).transitionDuration));
     expect(duration).toBeGreaterThan(0.05);
   });
@@ -361,13 +365,18 @@ test.describe("user preferences", () => {
       else await expect(home.locator(".brand__name-b")).toBeHidden();
       // The brand is the one Home link. Since planning#193 the section nav is drawn (two tabs), and its Nearby tab
       // is the only other link to "/": a section link, not a Home link (the one-route state is unit-tested in
-      // AppRoutes.tabs.test.tsx).
-      const toRoot = await page.evaluate(() =>
-        [...document.querySelectorAll("a[href='/']")].map((link) =>
-          link.closest("nav") === null ? "outside nav" : (link.textContent ?? "").trim(),
-        ),
-      );
-      expect(toRoot.toSorted()).toEqual(["Nearby", "outside nav"]);
+      // AppRoutes.tabs.test.tsx). planning#229: the nav renders after the lazy route table loads, so the read retries.
+      await expect
+        .poll(async () =>
+          (
+            await page.evaluate(() =>
+              [...document.querySelectorAll("a[href='/']")].map((link) =>
+                link.closest("nav") === null ? "outside nav" : (link.textContent ?? "").trim(),
+              ),
+            )
+          ).toSorted(),
+        )
+        .toEqual(["Nearby", "outside nav"]);
     });
   }
 

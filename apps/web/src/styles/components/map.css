@@ -11,12 +11,46 @@
   cursor: grab;
   user-select: none;
 }
-/* Production: Google Maps is the base (.gmap), styled by the map style, and this SVG is a transparent overlay of our own
-   marks (.map--overlay) positioned through the OverlayView projection. Only stations take pointer events there.
+/* Production: Google Maps is the base (.gmap), styled by the map style; our marks are drawn in its overlay pane
+   (.map__marks) and this SVG stays the transparent keyboard stop (.map--overlay), taking no pointer events.
    Fallback (Google failed or offline): the same SVG draws the whole schematic and handles its own pan and zoom. */
+/* The base map fills the map slot (the viewport: .app is fixed at inset 0) except where Google's logo and terms links
+   would sit under our panels: on phones it ends above the sheet at its snapped height (--sheet-rest: peek or half,
+   never a mid-drag height), from 768px it starts right of the sidebar (handoff: attribution stays visible). The frame
+   is its camera padding (base-map.ts). It stays hidden until the svg becomes the overlay (below), so the schematic
+   is replaced only by a painted map with our marks on it. */
 .gmap {
+  /* Important: Google writes an inline position on the map's element, which put it back in the flow with no height,
+     so nothing showed (planning#241: the owner's probe measured .gmap at 1422 by 0 after a search). An important
+     declaration in a stylesheet wins over a normal inline one. */
+  position: fixed !important;
+  top: 0;
+  right: 0;
+  bottom: calc(var(--sheet-rest) + var(--sheet-reserve) + env(safe-area-inset-bottom));
+  left: 0;
+  background: var(--color-map-bg);
+}
+@media (min-width: 768px) {
+  .gmap {
+    bottom: 0;
+    left: calc(var(--side-w) + var(--space-3));
+  }
+}
+/* Our marks inside Google's overlay pane, placed in the pane's pixels; they take no pointer events. */
+.map__marks {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+/* Hidden (so out of the tab order too) until the svg is the overlay, which needs Google's idle and the marks placed in
+   its pane. LineMap sets .line-map--overlay in the same render as .map--overlay: the one switch, so the base map never
+   covers the focused schematic (it is positioned, the svg is not: WCAG 2.4.11) or takes focus under it (planning#238). A class, not :has(): Firefox 114 is in ADR-0031's floor. */
+.line-map:not(.line-map--overlay) > .gmap {
+  visibility: hidden;
 }
 .map--overlay {
   position: absolute;
@@ -24,10 +58,6 @@
   pointer-events: none;
   cursor: default;
   touch-action: auto;
-}
-.map--overlay .map__station {
-  pointer-events: auto;
-  cursor: pointer;
 }
 /* Phones: the frame ends where the sheet starts, and what is panned or zoomed past that edge paints behind the sheet.
    The clip keeps it out of the header above and the screen edges: only the bottom is open (METRO-115). */

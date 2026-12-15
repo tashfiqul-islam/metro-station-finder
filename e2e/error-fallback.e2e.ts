@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { axeBuilder, expect, test } from "./fixtures";
+import { axeBuilder, expect, screenReady, test } from "./fixtures";
 import { expectTabReachesEveryControl } from "./keyboard";
 import { installMapsStub, searchForPlace } from "./maps-stub";
 
@@ -20,6 +20,7 @@ async function failTheSuccessRender(page: Page): Promise<void> {
   await installMapsStub(page);
   await page.addInitScript(THROW_ON_DISTANCE_FORMAT);
   await page.goto("/");
+  await screenReady(page);
   await expect(
     page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
   ).toBeVisible();

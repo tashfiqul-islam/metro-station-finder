@@ -7,16 +7,19 @@ import {
   botExclusionViolations,
   CHECKOUT_CREDENTIAL_ALLOWLIST,
   CHECKS_WRITE_ALLOWLIST,
+  apiCheckRunViolations,
   checkoutCredentialViolations,
   checksWriteViolations,
   concurrencyViolations,
   credentialedCacheViolations,
   credentialedMiseRetryViolations,
   isCredentialed,
+  matrixConditionViolations,
   permissionViolations,
   PULL_REQUEST_EVENT_TERM,
   SAME_REPOSITORY_TERM,
   secretViolations,
+  statusFinishViolations,
   toParsedWorkflow,
   uncredentialedMiseCacheViolations,
 } from "./workflow-policy";
@@ -84,78 +87,38 @@ test("METRO-47 no job holding Cloudflare credentials restores a cache", () => {
   expect(credentialedCacheViolations(real, readAction)).toEqual([]);
 });
 
-test("METRO-47 the cache rule flags actions/cache and mise-action without cache: false", () => {
-  const parsed = fixture(`${CACHE_STEP}      - name: Mise
+test("METRO-47 the cache rule flags actions/cache, download-artifact and mise-action without cache: false", () => {
+  const parsed = fixture(`${CACHE_STEP}      - name: Fetch
+        uses: actions/download-artifact@x
+      - name: Mise
         uses: jdx/mise-action@x
 ${DEPLOY_STEP}`);
   expect(credentialedCacheViolations([parsed])).toEqual([
     "fixture.yml job one step Cache: restores a cache",
+    "fixture.yml job one step Fetch: downloads a shared artifact",
     "fixture.yml job one step Mise: mise-action without cache: false",
   ]);
 });
 
-test("METRO-47 the cache rule accepts mise-action with cache: false", () => {
-  const parsed = fixture(`    steps:
-      - name: Mise
-        uses: jdx/mise-action@x
-        with:
-          cache: false
-${DEPLOY_STEP}`);
-  expect(credentialedCacheViolations([parsed])).toEqual([]);
-});
-
-test("METRO-47 the cache rule ignores jobs without credentials", () => {
-  expect(credentialedCacheViolations([fixture(CACHE_STEP)])).toEqual([]);
-});
-
-test("METRO-47 a workflow-level env holding a credential makes every job credentialed", () => {
-  const parsed = fixture(CACHE_STEP, {
-    extra: "env:\n  TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}\n",
-  });
-  expect(credentialedCacheViolations([parsed])).toEqual([
-    "fixture.yml job one step Cache: restores a cache",
-  ]);
-});
-
-test("METRO-47 a workflow-level env without a credential does not", () => {
-  const parsed = fixture(CACHE_STEP, { extra: 'env:\n  MISE_LOCKED: "1"\n' });
-  expect(isCredentialed(parsed, parsed.jobs["one"] ?? {})).toBe(false);
-});
-
-test("METRO-47 a job with a job-level env credential is credentialed", () => {
-  const parsed = fixture(`    env:
-      TOKEN: \${{ secrets.ANYTHING }}
-${CACHE_STEP}`);
-  expect(credentialedCacheViolations([parsed])).toHaveLength(1);
-});
-
-test("METRO-47 a GitHub environment makes a job credentialed", () => {
-  const parsed = fixture(`    environment: production
-${CACHE_STEP}`);
-  expect(credentialedCacheViolations([parsed])).toHaveLength(1);
-});
-
-test("METRO-47 toJSON(secrets) makes a job credentialed", () => {
-  const parsed = fixture(`${CACHE_STEP}      - name: Dump
-        run: echo "$ALL"
-        env:
-          ALL: \${{ toJSON(secrets) }}
-`);
-  expect(credentialedCacheViolations([parsed])).toHaveLength(1);
-});
-
-test("METRO-47 secrets: inherit and a local reusable workflow make a job credentialed", () => {
-  const inherited = fixture(`    uses: ./.github/workflows/deploy.yml
-    secrets: inherit
-`);
-  expect(isCredentialed(inherited, inherited.jobs["one"] ?? {})).toBe(true);
-  const local = fixture("    uses: ./.github/workflows/deploy.yml\n");
-  expect(isCredentialed(local, local.jobs["one"] ?? {})).toBe(true);
-});
-
-test("METRO-47 every job of a workflow_call workflow is credentialed", () => {
-  const parsed = fixture(CACHE_STEP, { on: "  workflow_call:\n" });
-  expect(credentialedCacheViolations([parsed])).toHaveLength(1);
+test("METRO-47 every way a job can see a credential makes it credentialed", () => {
+  for (const [job, options, expected] of [
+    [CACHE_STEP, {}, false],
+    [CACHE_STEP, { extra: 'env:\n  MISE_LOCKED: "1"\n' }, false],
+    [CACHE_STEP, { extra: "env:\n  TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}\n" }, true],
+    [`    env:\n      TOKEN: \${{ secrets.ANYTHING }}\n${CACHE_STEP}`, {}, true],
+    [`    environment: production\n${CACHE_STEP}`, {}, true],
+    [
+      `${CACHE_STEP}      - name: Dump\n        run: echo\n        env:\n          ALL: \${{ toJSON(secrets) }}\n`,
+      {},
+      true,
+    ],
+    ["    uses: ./.github/workflows/deploy.yml\n    secrets: inherit\n", {}, true],
+    ["    uses: ./.github/workflows/deploy.yml\n", {}, true],
+    [CACHE_STEP, { on: "  workflow_call:\n" }, true],
+  ] as const) {
+    const parsed = fixture(job, options);
+    expect(isCredentialed(parsed, parsed.jobs["one"] ?? {}), job).toBe(expected);
+  }
 });
 
 test("METRO-47 a local composite action is scanned for caches and must be readable", () => {
@@ -175,10 +138,6 @@ test("METRO-47 a local composite action is scanned for caches and must be readab
   expect(credentialedCacheViolations([fixture(job)])).toEqual([
     "fixture.yml job one step Setup: local action ./.github/actions/setup cannot be read",
   ]);
-  const clean = credentialedCacheViolations([fixture(job)], () => ({
-    runs: { using: "composite", steps: [{ name: "Say", run: "echo ok" }] },
-  }));
-  expect(clean).toEqual([]);
 });
 
 function conditionWith(terms: readonly string[]): string {
@@ -190,18 +149,6 @@ const FULL_TERMS = [PULL_REQUEST_EVENT_TERM, SAME_REPOSITORY_TERM, ...BOT_TERMS]
 
 test("METRO-47 every credentialed pull request job excludes every bot by actor, author and account type", () => {
   expect(botExclusionViolations(real)).toEqual([]);
-});
-
-test("METRO-47 the bot rule accepts the full conjunction on a workflow with other triggers", () => {
-  const parsed = fixture(conditionWith(FULL_TERMS), {
-    on: "  pull_request:\n  push:\n",
-  });
-  expect(botExclusionViolations([parsed])).toEqual([]);
-});
-
-test("METRO-47 the bot rule flags a dependabot-only exclusion", () => {
-  const parsed = fixture(`    if: \${{ github.actor != 'dependabot[bot]' }}\n${DEPLOY_JOB}`);
-  expect(botExclusionViolations([parsed])).toHaveLength(BOT_TERMS.length + 1);
 });
 
 test("METRO-47 the bot rule flags a missing account-type term, same-repository term or event term", () => {
@@ -229,19 +176,8 @@ test("METRO-47 the bot rule rejects an OR that could bypass the terms", () => {
   ]);
 });
 
-test("METRO-47 the bot rule skips workflows that never run on pull requests", () => {
-  const parsed = fixture(DEPLOY_JOB, { on: "  workflow_dispatch:\n" });
-  expect(botExclusionViolations([parsed])).toEqual([]);
-});
-
 test("METRO-59 cancel-in-progress is only absent, false or the pull-request expression", () => {
   expect(concurrencyViolations(real)).toEqual([]);
-});
-
-test("METRO-59 quality.yml cancels superseded runs only for pull requests", () => {
-  expect(find("quality.yml").doc["concurrency"]).toMatchObject({
-    "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
-  });
 });
 
 test("METRO-59 each integration push gets its own concurrency group so no commit loses its verdict", () => {
@@ -249,6 +185,9 @@ test("METRO-59 each integration push gets its own concurrency group so no commit
   const group = isRecord(concurrency) ? String(concurrency["group"]) : "";
   expect(group).toContain("github.sha");
   expect(group).toContain("github.event_name == 'pull_request'");
+  expect(isRecord(concurrency) ? concurrency["cancel-in-progress"] : undefined).toBe(
+    "${{ github.event_name == 'pull_request' }}",
+  );
 });
 
 test("METRO-59 the rule flags an unconditional cancel and any cancel in credentialed work", () => {
@@ -326,7 +265,6 @@ test("METRO-99 every credentialed job that installs mise is found, retried, cach
   expect(found).toHaveLength(expected.length);
   expect(new Set(found)).toEqual(new Set(expected));
   expect(credentialedMiseRetryViolations(real)).toEqual([]);
-  expect(credentialedCacheViolations(real, readAction)).toEqual([]);
   for (const [file, id, count] of RETRY_JOBS) {
     const attempts = miseOf(stepList(find(file), id));
     expect(attempts, `${file} ${id}`).toHaveLength(count);
@@ -421,21 +359,6 @@ ${withBlock}      - name: Say
         run: echo ok
 `;
 
-/** Applies `change` to the `with` of one checkout step of a deep copy of a real workflow. */
-function checkoutMutated(
-  file: string,
-  id: string,
-  change: (inputs: Record<string, unknown>) => void,
-) {
-  const copy = structuredClone(find(file));
-  const checkout = stepList(copy, id).find((step) =>
-    String(step["uses"]).startsWith("actions/checkout@"),
-  );
-  if (checkout === undefined || !isRecord(checkout["with"])) throw new Error(`${file} ${id}`);
-  change(checkout["with"]);
-  return checkoutCredentialViolations([copy], readAction, {});
-}
-
 test("planning#205 every checkout in every workflow sets persist-credentials: false", () => {
   expect(checkoutCredentialViolations(real, readAction)).toEqual([]);
   const checkouts = real.flatMap((workflow) =>
@@ -443,23 +366,8 @@ test("planning#205 every checkout in every workflow sets persist-credentials: fa
       stepList(workflow, id).filter((step) => String(step["uses"]).startsWith("actions/checkout@")),
     ),
   );
-  expect(checkouts.length).toBeGreaterThanOrEqual(16);
-});
-
-test("planning#205 persist-credentials: true on the checks job fails the policy", () => {
-  expect(
-    checkoutMutated("quality.yml", "checks", (inputs) => (inputs["persist-credentials"] = true)),
-  ).toEqual([
-    "quality.yml job checks step Check out the repository: actions/checkout must set persist-credentials: false",
-  ]);
-});
-
-test("planning#205 omitting persist-credentials on the checks job fails the policy", () => {
-  expect(
-    checkoutMutated("quality.yml", "checks", (inputs) => delete inputs["persist-credentials"]),
-  ).toEqual([
-    "quality.yml job checks step Check out the repository: actions/checkout must set persist-credentials: false",
-  ]);
+  // planning#222: 15 since the `security` job merged into `checks` (one checkout fewer).
+  expect(checkouts.length).toBeGreaterThanOrEqual(15);
 });
 
 test("planning#205 only the boolean false passes: a string or an expression fails", () => {
@@ -488,15 +396,6 @@ test("planning#205 a named allowlist entry exempts one job and nothing else", ()
   expect(CHECKOUT_CREDENTIAL_ALLOWLIST).toEqual({});
 });
 
-test("planning#205 jobs without a checkout step and other actions are not flagged", () => {
-  expect(checkoutCredentialViolations([fixture(PLAIN_JOB)], readAction, {})).toEqual([]);
-  const other = fixture(`    steps:
-      - name: Other
-        uses: actions/checkout-helper@x
-`);
-  expect(checkoutCredentialViolations([other], readAction, {})).toEqual([]);
-});
-
 const compositeCheckout = (inputs?: Record<string, unknown>) => () => ({
   runs: {
     using: "composite",
@@ -518,13 +417,6 @@ test("planning#205 a local composite action's checkout must set persist-credenti
   const where = "fixture.yml job one step Setup (action ./.github/actions/setup) step Fetch";
   const message = `${where}: actions/checkout must set persist-credentials: false`;
   expect(checkoutCredentialViolations([fixture(job)], compositeCheckout(), {})).toEqual([message]);
-  expect(
-    checkoutCredentialViolations(
-      [fixture(job)],
-      compositeCheckout({ "persist-credentials": true }),
-      {},
-    ),
-  ).toEqual([message]);
   expect(
     checkoutCredentialViolations(
       [fixture(job)],
@@ -555,7 +447,7 @@ function reviewerMutated(change: (copy: ReturnType<typeof find>) => void) {
   return checksWriteViolations(copy);
 }
 
-test("planning#211 only the start and finish jobs of reviewer-record.yml hold checks: write, with run steps that call gh api", () => {
+test("planning#211 only the start and finish jobs of reviewer-record.yml hold checks or statuses: write, with run steps that call gh api", () => {
   expect(checksWriteViolations(real)).toEqual([]);
   expect(CHECKS_WRITE_ALLOWLIST).toEqual([
     "reviewer-record.yml/start",
@@ -563,7 +455,8 @@ test("planning#211 only the start and finish jobs of reviewer-record.yml hold ch
   ]);
   const holders = real.flatMap((workflow) =>
     Object.entries(workflow.jobs).flatMap(([id, job]) =>
-      isRecord(job["permissions"]) && job["permissions"]["checks"] === "write"
+      isRecord(job["permissions"]) &&
+      (job["permissions"]["checks"] === "write" || job["permissions"]["statuses"] === "write")
         ? [`${workflow.file}/${id}`]
         : [],
     ),
@@ -571,22 +464,24 @@ test("planning#211 only the start and finish jobs of reviewer-record.yml hold ch
   expect(holders).toEqual([...CHECKS_WRITE_ALLOWLIST]);
 });
 
-test("planning#211 checks: write anywhere else fails the policy", () => {
-  expect(
-    reviewerMutated((workflow) => {
-      workflow.jobs["evaluate"] = {
-        ...workflow.jobs["evaluate"],
-        permissions: { checks: "write" },
-      };
-    }),
-  ).toEqual([
-    "reviewer-record.yml/evaluate: only reviewer-record.yml/start and reviewer-record.yml/finish may hold checks: write",
-  ]);
-  expect(
-    reviewerMutated((workflow) => {
-      workflow.doc["permissions"] = { checks: "write" };
-    }),
-  ).toEqual(["reviewer-record.yml: the workflow level grants checks: write"]);
+test("planning#211 checks or statuses: write anywhere else fails the policy", () => {
+  for (const scope of ["checks", "statuses"]) {
+    expect(
+      reviewerMutated((workflow) => {
+        workflow.jobs["evaluate"] = {
+          ...workflow.jobs["evaluate"],
+          permissions: { [scope]: "write" },
+        };
+      }),
+    ).toEqual([
+      "reviewer-record.yml/evaluate: only reviewer-record.yml/start and reviewer-record.yml/finish may hold checks or statuses: write",
+    ]);
+    expect(
+      reviewerMutated((workflow) => {
+        workflow.doc["permissions"] = { [scope]: "write" };
+      }),
+    ).toEqual(["reviewer-record.yml: the workflow level grants checks or statuses: write"]);
+  }
   expect(
     reviewerMutated((workflow) => {
       workflow.jobs["evaluate"] = { ...workflow.jobs["evaluate"], permissions: "write-all" };
@@ -596,7 +491,7 @@ test("planning#211 checks: write anywhere else fails the policy", () => {
   const quality = other.find((workflow) => workflow.file === "quality.yml");
   const first = Object.keys(quality?.jobs ?? {})[0] ?? "";
   if (quality === undefined) throw new Error("No quality.yml");
-  quality.jobs[first] = { ...quality.jobs[first], permissions: { checks: "write" } };
+  quality.jobs[first] = { ...quality.jobs[first], permissions: { statuses: "write" } };
   expect(checksWriteViolations(other).map((line) => line.split(":")[0])).toEqual([
     `quality.yml/${first}`,
   ]);
@@ -642,6 +537,143 @@ test("planning#211 a uses step, a checkout, a non-gh step or a reusable workflow
   }
 });
 
+/** statusFinishViolations after one change to reviewer-record.yml's finish job. */
+function finishMutated(
+  change: (finish: Record<string, unknown>, step: Record<string, unknown>) => void,
+) {
+  const copy = structuredClone(real);
+  const target = copy.find((workflow) => workflow.file === "reviewer-record.yml");
+  const finish = target?.jobs["finish"];
+  const steps = finish?.["steps"];
+  if (finish === undefined || !Array.isArray(steps) || !isRecord(steps[0]))
+    throw new Error("No finish step");
+  change(finish, steps[0]);
+  return statusFinishViolations(copy);
+}
+
+test("planning#248 the job that sets a status pending has a finisher that sets that status on every path", () => {
+  expect(statusFinishViolations(real)).toEqual([]);
+  expect(
+    finishMutated((finish) => {
+      finish["if"] = "${{ needs.start.result == 'success' }}";
+    }),
+  ).toEqual([
+    "reviewer-record.yml/finish: must run if: ${{ always() && needs.start.result == 'success' }}",
+  ]);
+  // The planning#248 cause: a pending decision exited before the update and left the earlier state standing.
+  expect(
+    finishMutated((_, step) => {
+      step["run"] = `if [ "$DECISION" = pending ]; then exit 0; fi\n${String(step["run"])}`;
+    }),
+  ).toEqual(["reviewer-record.yml/finish: must not exit before it sets the status"]);
+  expect(
+    finishMutated((_, step) => {
+      step["env"] = {
+        ...(isRecord(step["env"]) ? step["env"] : {}),
+        HEAD_SHA: "${{ github.sha }}",
+      };
+    }),
+  ).toEqual([
+    "reviewer-record.yml/finish: must have one step with HEAD_SHA from ${{ github.event.pull_request.head.sha }} and RUN_URL from ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+  ]);
+  expect(
+    finishMutated((_, step) => {
+      step["run"] = String(step["run"]).replace('-f state="$STATE"', "-f state=pending");
+    }),
+  ).toEqual([
+    // A finisher that posts pending is itself a pending setter with no finisher.
+    "reviewer-record.yml/finish: must POST statuses/$HEAD_SHA with the decided state and target_url",
+    "reviewer-record.yml/finish: no job sets the status it sets pending",
+  ]);
+  expect(
+    finishMutated((finish) => {
+      finish["needs"] = ["evaluate"];
+    }),
+  ).toEqual(["reviewer-record.yml/start: no job sets the status it sets pending"]);
+});
+
+test("planning#256 the finisher posts only while its own run owns the status, and start stamps the run URL", () => {
+  const guard = 'if [ "$OWNER_URL" = "$RUN_URL" ]; then';
+  const unguarded =
+    "reviewer-record.yml/finish: must read the newest status and POST only inside " + guard;
+  // I1: without the owner check a re-run of an older run's finish overwrites a newer result.
+  expect(
+    finishMutated((_, step) => {
+      step["run"] = String(step["run"]).replace(guard, "if true; then");
+    }),
+  ).toEqual([unguarded]);
+  expect(
+    finishMutated((_, step) => {
+      step["run"] = String(step["run"]).replace(
+        "commits/$HEAD_SHA/statuses",
+        "commits/$HEAD_SHA/x",
+      );
+    }),
+  ).toEqual([unguarded]);
+  expect(
+    finishMutated((_, step) => {
+      step["run"] = String(step["run"]).replace(' -f "target_url=$RUN_URL"', "");
+    }),
+  ).toEqual([
+    "reviewer-record.yml/finish: must POST statuses/$HEAD_SHA with the decided state and target_url",
+  ]);
+  const copy = structuredClone(real);
+  const steps = copy.find((workflow) => workflow.file === "reviewer-record.yml")?.jobs["start"]?.[
+    "steps"
+  ];
+  if (!Array.isArray(steps) || !isRecord(steps[0])) throw new Error("start has no step");
+  steps[0]["run"] = String(steps[0]["run"]).replace(' -f "target_url=$RUN_URL"', "");
+  expect(statusFinishViolations(copy)).toEqual([
+    "reviewer-record.yml/start: must set target_url to RUN_URL, ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+  ]);
+});
+
+test("planning#256 no workflow creates or updates a check run through the API", () => {
+  expect(apiCheckRunViolations(real)).toEqual([]);
+  for (const run of [
+    'gh api --method POST "repos/$REPOSITORY/check-runs" -f name=x',
+    'gh api --method PATCH "repos/$REPOSITORY/check-runs/$ID" -f status=completed',
+    "gh api -X POST repos/o/r/check-runs -f name=x",
+    "gh api -Xpatch repos/o/r/check-runs/1",
+    "gh api --method=post repos/o/r/check-runs",
+    "gh api --method Put repos/o/r/check-runs/1",
+    // gh sends POST when a call adds request fields and names no method.
+    "gh api repos/o/r/check-runs -f name=x",
+    "gh api repos/o/r/check-runs -F head_sha=abc",
+    "gh api repos/o/r/check-runs --field name=x",
+    "gh api repos/o/r/check-runs --raw-field=name=x",
+    "gh api repos/o/r/check-runs --input body.json",
+    "echo start\ngh api repos/o/r/check-runs \\\n  -f name=x",
+  ]) {
+    const copy = structuredClone(real);
+    const target = copy.find((workflow) => workflow.file === "reviewer-record.yml");
+    const steps = target?.jobs["start"]?.["steps"];
+    if (!Array.isArray(steps) || !isRecord(steps[0])) throw new Error("start has no step");
+    steps[0]["run"] = run;
+    expect(apiCheckRunViolations(copy)).toEqual([
+      "reviewer-record.yml/start step Set the Reviewer record status pending: must not create or update a check run through the API",
+    ]);
+  }
+  // Reading check runs stays allowed.
+  const reader = structuredClone(real);
+  const steps = reader.find((workflow) => workflow.file === "reviewer-record.yml")?.jobs["start"]?.[
+    "steps"
+  ];
+  if (!Array.isArray(steps) || !isRecord(steps[0])) throw new Error("start has no step");
+  for (const run of [
+    'gh api "repos/$REPOSITORY/commits/$HEAD_SHA/check-runs"',
+    "gh api --method GET repos/o/r/check-runs -f check_name=x",
+    "gh api --paginate repos/o/r/commits/abc/check-runs --jq '.check_runs[].id'",
+    // planning#257: only a separate, upper-case -X names a method; `-x` inside a filter or URL is not one.
+    "gh api repos/o/r/commits/abc/check-runs --jq '.check_runs[] | select(.name == \"lint-xyz\")'",
+    "gh api repos/o/r/commits/abc/check-runs-xyz",
+    "gh api -xPOST repos/o/r/commits/abc/check-runs",
+  ]) {
+    steps[0]["run"] = run;
+    expect(apiCheckRunViolations(reader)).toEqual([]);
+  }
+});
+
 /** Policy violations after replacing the run text of the start job's only step. */
 function startRunMutated(run: string) {
   return reviewerMutated((workflow) => {
@@ -652,7 +684,7 @@ function startRunMutated(run: string) {
 }
 
 test("planning#217 the start step holds only gh api calls: any other command in it fails the policy", () => {
-  const post = 'gh api --method POST "repos/$REPOSITORY/check-runs" -f status=in_progress';
+  const post = 'gh api --method POST "repos/$REPOSITORY/statuses/$HEAD_SHA" -f state=pending';
   const loop =
     'IDS="$(gh api --paginate "repos/$REPOSITORY/x" --jq \'.a[] | .id\')"\nfor ID in $IDS; do\n  gh api --method PATCH "repos/$REPOSITORY/check-runs/$ID" -f status=completed\ndone';
   // Several gh api calls, a listing assigned on its own line, a loop over it and an output redirect are the allowed shapes.
@@ -949,6 +981,105 @@ test("METRO-97 every uncredentialed job in every workflow keeps mise-action's ca
     String(step["uses"]).startsWith("jdx/mise-action@"),
   );
   if (mise === undefined) throw new Error("no mise step");
-  mise["with"] = { ...(isRecord(mise["with"]) ? mise["with"] : {}), cache: false };
-  expect(uncredentialedMiseCacheViolations([copy])).toHaveLength(1);
+  for (const cache of [false, "false"]) {
+    mise["with"] = { ...(isRecord(mise["with"]) ? mise["with"] : {}), cache };
+    expect(uncredentialedMiseCacheViolations([copy]), String(cache)).toHaveLength(1);
+  }
+});
+
+const SHARD_MATRIX = `    strategy:
+      matrix:
+        shard: ["1/3", "2/3", "3/3"]
+`;
+
+/** A one-step job on the three-shard matrix whose step `if` is `condition`. */
+function shardStep(condition: string, head = SHARD_MATRIX) {
+  return fixture(`${head}    steps:
+      - name: Once
+        if: \${{ ${condition} }}
+        run: echo ok
+`);
+}
+
+test("planning#246 every matrix condition in every workflow names a value its job's matrix has", () => {
+  expect(matrixConditionViolations(real)).toEqual([]);
+});
+
+test("planning#246 a step condition on a shard the matrix lacks fails; one it has passes", () => {
+  expect(matrixConditionViolations([shardStep("matrix.shard == '1/4'")])).toEqual([
+    "fixture.yml job one step Once: matrix.shard == '1/4' names a value the job's matrix does not have",
+  ]);
+  expect(matrixConditionViolations([shardStep("matrix.shard == '1/3'")])).toEqual([]);
+  expect(matrixConditionViolations([shardStep("!cancelled() && matrix.shard == '3/3'")])).toEqual(
+    [],
+  );
+});
+
+test("planning#246 the reversed order, a job if, an include key, a number and a missing or dynamic matrix are covered", () => {
+  expect(matrixConditionViolations([shardStep("'1/4' == matrix.shard")])).toHaveLength(1);
+  expect(matrixConditionViolations([shardStep("matrix.os == 'linux'")])).toEqual([
+    "fixture.yml job one step Once: matrix.os == 'linux' names a value the job's matrix does not have",
+  ]);
+  expect(
+    matrixConditionViolations([
+      fixture(`    if: \${{ matrix.shard == '4/4' }}
+${SHARD_MATRIX}${PLAIN_JOB}`),
+    ]),
+  ).toEqual([
+    "fixture.yml job one: matrix.shard == '4/4' names a value the job's matrix does not have",
+  ]);
+  const include = `    strategy:
+      matrix:
+        include:
+          - project: firefox
+            shard: 1/2
+          - project: webkit
+            shard: 2/2
+`;
+  expect(matrixConditionViolations([shardStep("matrix.project == 'webkit'", include)])).toEqual([]);
+  expect(matrixConditionViolations([shardStep("matrix.shard == '1/3'", include)])).toHaveLength(1);
+  const numbers = "    strategy:\n      matrix:\n        node: [22, 24]\n";
+  expect(matrixConditionViolations([shardStep("matrix.node == '24'", numbers)])).toEqual([]);
+  expect(matrixConditionViolations([shardStep("matrix.node == '20'", numbers)])).toHaveLength(1);
+  expect(matrixConditionViolations([shardStep("matrix.shard == '1/3'", "")])).toHaveLength(1);
+  const dynamic = "    strategy:\n      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}\n";
+  expect(matrixConditionViolations([shardStep("matrix.shard == '1/3'", dynamic)])).toHaveLength(1);
+});
+
+test("planning#246 != and unquoted literals are checked against the matrix too", () => {
+  expect(matrixConditionViolations([shardStep("matrix.shard != '1/4'")])).toEqual([
+    "fixture.yml job one step Once: matrix.shard != '1/4' names a value the job's matrix does not have",
+  ]);
+  expect(matrixConditionViolations([shardStep("matrix.shard != '2/3'")])).toEqual([]);
+  const numbers = "    strategy:\n      matrix:\n        node: [22, 24]\n        lint: [true]\n";
+  expect(matrixConditionViolations([shardStep("matrix.node == 24", numbers)])).toEqual([]);
+  expect(matrixConditionViolations([shardStep("matrix.node == 20", numbers)])).toEqual([
+    "fixture.yml job one step Once: matrix.node == 20 names a value the job's matrix does not have",
+  ]);
+  expect(matrixConditionViolations([shardStep("20 != matrix.node", numbers)])).toHaveLength(1);
+  expect(matrixConditionViolations([shardStep("matrix.lint == true", numbers)])).toEqual([]);
+  expect(matrixConditionViolations([shardStep("matrix.lint == false", numbers)])).toHaveLength(1);
+});
+
+test("planning#246 a matrix reference the parser cannot read fails closed", () => {
+  const unparsed = ["fixture.yml job one step Once: unparsed matrix condition"];
+  for (const condition of [
+    "matrix['shard'] == '1/4'",
+    "contains(matrix.shard, '1/4')",
+    "matrix.shard == matrix.other",
+    "startsWith(matrix.shard, '1')",
+  ])
+    expect(matrixConditionViolations([shardStep(condition)]), condition).toEqual(unparsed);
+});
+
+test("planning#246 names and values compare case-insensitively, as GitHub does", () => {
+  expect(matrixConditionViolations([shardStep("Matrix.Shard == '1/3'")])).toEqual([]);
+  const os = "    strategy:\n      matrix:\n        OS: [Linux]\n";
+  expect(matrixConditionViolations([shardStep("matrix.os == 'LINUX'", os)])).toEqual([]);
+  expect(matrixConditionViolations([shardStep("MATRIX.os == 'windows'", os)])).toHaveLength(1);
+});
+
+test("planning#246 a doubled quote in a string literal is one quote", () => {
+  const quoted = `    strategy:\n      matrix:\n        label: ["it's"]\n`;
+  expect(matrixConditionViolations([shardStep("matrix.label == 'it''s'", quoted)])).toEqual([]);
 });

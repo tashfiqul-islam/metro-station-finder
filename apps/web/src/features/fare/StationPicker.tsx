@@ -5,8 +5,8 @@ import type { KeyboardEvent, ReactElement } from "react";
 import { Icon } from "../../icons/Icon";
 import { search } from "../../icons/shapes/search";
 import { mounted } from "../../shell/mounted";
+import { matchStations, splitName } from "../../stations/match";
 import { revealOption } from "../../ui/reveal-option";
-import { matchStations, splitName } from "../station-picker/match";
 import { stopLabel } from "../station-picker/station-facts";
 import { fareCopy } from "./copy";
 

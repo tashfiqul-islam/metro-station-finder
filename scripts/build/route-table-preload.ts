@@ -4,17 +4,25 @@
  * entry, then the table, then the screen. This plugin links the table chunk and the chunks it statically imports as
  * `<link rel="modulepreload">` in the built `index.html`, so they download while the entry does. It adds HTML bytes,
  * no entry JS. The table's bytes count in every screen's bucket (`scripts/gates/bundle-budget.ts`).
+ *
+ * planning#244 (ADR-0036): the home screen, the route at `/`, is preloaded the same way, its chunks as module preloads
+ * and its stylesheets as style preloads, so the first screen arrives in the entry's request wave instead of one wave
+ * after the entry has run. Its bytes count in the "Home screen preload" first-visit bucket and in its screen bucket.
  */
 
 /** The route table module, as Rolldown names a chunk's facade module (an absolute path, either slash). */
 const ROUTE_TABLE = /(?:^|[\\/])src[\\/]routes\.tsx$/u;
 
-/** The parts of a Rolldown output chunk this plugin reads. */
+/** The home screen module: the screen of the route at `/` in `apps/web/src/routes.tsx`. */
+const HOME_SCREEN = /(?:^|[\\/])src[\\/]features[\\/]nearby[\\/]Nearby\.tsx$/u;
+
+/** The parts of a Rolldown output chunk this plugin reads; Vite adds `viteMetadata` in a build. */
 interface Chunk {
   readonly type: "chunk";
   readonly fileName: string;
   readonly facadeModuleId: string | null;
   readonly imports: readonly string[];
+  readonly viteMetadata?: { readonly importedCss: ReadonlySet<string> };
 }
 type Output = Chunk | { readonly type: "asset" };
 
@@ -36,26 +44,66 @@ function closure(bundle: Readonly<Record<string, Output>>, start: string): Set<s
   return files;
 }
 
+/** The chunk whose facade module matches, or a thrown error naming what is missing. */
+function facade(bundle: Readonly<Record<string, Output>>, module: RegExp, name: string): Chunk {
+  const found = Object.values(bundle).find(
+    (output): output is Chunk => isChunk(output) && module.test(output.facadeModuleId ?? ""),
+  );
+  if (found === undefined) throw new Error(`The build has no ${name} chunk`);
+  return found;
+}
+
+/** The stylesheets the given chunks import, by file name. */
+function stylesheets(
+  bundle: Readonly<Record<string, Output>>,
+  files: Iterable<string>,
+): Set<string> {
+  const css = new Set<string>();
+  for (const file of files) {
+    const chunk = bundle[file];
+    for (const sheet of isChunk(chunk) ? (chunk.viteMetadata?.importedCss ?? []) : [])
+      css.add(sheet);
+  }
+  return css;
+}
+
+export interface Preloads {
+  /** Chunks to link as module preloads. */
+  readonly modules: string[];
+  /** Stylesheets to link as style preloads. */
+  readonly styles: string[];
+}
+
 /**
- * The files to preload: the route table chunk and its static imports, minus what the HTML entry already loads.
- * Throws when the bundle has no route table chunk, so a rename cannot drop the preload unseen.
+ * The files to preload: the route table chunk, the home screen chunk and their static imports, and the stylesheets
+ * those import, minus what the HTML entry already loads. Throws when the bundle has no route table or home screen
+ * chunk, so a rename cannot drop a preload unseen.
  */
 export function routeTablePreloads(
   bundle: Readonly<Record<string, Output>>,
   entry: string,
-): string[] {
-  const table = Object.values(bundle).find(
-    (output): output is Chunk => isChunk(output) && ROUTE_TABLE.test(output.facadeModuleId ?? ""),
-  );
-  if (table === undefined) throw new Error("The build has no route table chunk (src/routes.tsx)");
+): Preloads {
+  const table = facade(bundle, ROUTE_TABLE, "route table (src/routes.tsx)");
+  const home = facade(bundle, HOME_SCREEN, "home screen (src/features/nearby/Nearby.tsx)");
   const loaded = closure(bundle, entry);
-  return [...closure(bundle, table.fileName)].filter((file) => !loaded.has(file));
+  const modules = new Set([...closure(bundle, table.fileName), ...closure(bundle, home.fileName)]);
+  const loadedCss = stylesheets(bundle, loaded);
+  return {
+    modules: [...modules].filter((file) => !loaded.has(file)),
+    styles: [...stylesheets(bundle, modules)].filter((file) => !loadedCss.has(file)),
+  };
 }
 
 interface HtmlContext {
   readonly bundle?: Readonly<Record<string, Output>>;
   readonly chunk?: { readonly fileName: string };
 }
+
+const link = (attrs: Readonly<Record<string, string | boolean>>) => ({
+  tag: "link",
+  attrs,
+  injectTo: "head" as const,
+});
 
 /** Vite plugin: the preload links, after Vite's own HTML processing, in the build only (dev has no bundle). */
 export function routeTablePreloadPlugin() {
@@ -64,14 +112,20 @@ export function routeTablePreloadPlugin() {
     apply: "build" as const,
     transformIndexHtml: {
       order: "post" as const,
-      handler: (_html: string, { bundle, chunk }: HtmlContext) =>
-        bundle === undefined || chunk === undefined
-          ? []
-          : routeTablePreloads(bundle, chunk.fileName).map((file) => ({
-              tag: "link",
-              attrs: { rel: "modulepreload", crossorigin: true, href: `/${file}` },
-              injectTo: "head" as const,
-            })),
+      handler: (_html: string, { bundle, chunk }: HtmlContext) => {
+        if (bundle === undefined || chunk === undefined) return [];
+        const { modules, styles } = routeTablePreloads(bundle, chunk.fileName);
+        // `crossorigin` on both: Vite's preload helper adds a screen's stylesheets with crossOrigin "", so the
+        // preloaded response is reused only in the same CORS mode.
+        return [
+          ...modules.map((file) =>
+            link({ rel: "modulepreload", crossorigin: true, href: `/${file}` }),
+          ),
+          ...styles.map((file) =>
+            link({ rel: "preload", as: "style", crossorigin: true, href: `/${file}` }),
+          ),
+        ];
+      },
     },
   };
 }

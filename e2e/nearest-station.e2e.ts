@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, test } from "./fixtures";
+import { expect, screenReady, test } from "./fixtures";
 import { expectTabReachesEveryControl, linksAreTabbable } from "./keyboard";
 import {
   expectNoCoordinateInApi,
@@ -17,6 +17,7 @@ import { NEARBY_SCREEN, builtManifest, readStyling, stylesheetProblems } from ".
 async function openSlice(page: Page, options: StubOptions = {}) {
   const stub = await installMapsStub(page, options);
   await page.goto("/");
+  await screenReady(page);
   await expect(
     page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
   ).toBeVisible();
@@ -25,16 +26,18 @@ async function openSlice(page: Page, options: StubOptions = {}) {
 
 /**
  * Controls the layout shell adds before the slice: the Home link and the section nav's tab links, read from the DOM
- * so a new tab needs no edit here (links count where this browser Tabs to them), the theme button, and the sheet
- * handle's three below 768 px.
+ * so a new tab needs no edit here (links count where this browser Tabs to them), the palette trigger and the theme
+ * button, and the sheet handle's three below 768 px.
  */
 async function shellControls(page: Page): Promise<number> {
   const width = await page.evaluate(() => window.innerWidth);
   // The nav is a deferred shell chunk: wait for it before counting its links.
   const tabs = page.getByRole("navigation", { name: "Sections" }).getByRole("link");
   await expect(tabs.first()).toBeVisible();
+  // planning#195: the palette trigger is a lazy chunk too.
+  await expect(page.getByRole("button", { name: "Search stations and actions" })).toBeVisible();
   const links = (await linksAreTabbable(page)) ? 1 + (await tabs.count()) : 0;
-  return links + (width < 768 ? 4 : 1);
+  return links + (width < 768 ? 5 : 2);
 }
 
 // METRO-163: the one search field; the places behind it are covered in place-search.e2e.ts.
@@ -251,6 +254,10 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
     page,
   }) => {
     await openSlice(page);
+    // The map layer is its own lazy chunk and can arrive after the screen (planning#244): walk once its stop is there.
+    await expect(
+      page.getByRole("application", { name: "Schematic map of MRT Line 6", exact: true }),
+    ).toBeVisible();
     // The location button, the search field and its locate button (METRO-163), after the shell's controls:
     // the Home link, the theme button, plus the three sheet-handle controls where the sheet is drawn.
     // The line map adds four tab stops (METRO-111): the map and its three zoom buttons, after the panel's content.

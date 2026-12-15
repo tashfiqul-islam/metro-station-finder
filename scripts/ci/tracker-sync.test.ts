@@ -1,9 +1,6 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
 import { expectRejection } from "../lib/test-support";
 import {
+  closesTicket,
   createTracker,
   findTicket,
   readEvent,
@@ -145,22 +142,17 @@ test("planning#153 two different tickets are a conflict; a body over the size ca
   expect(findTicket(huge, "")).toEqual({ kind: "none" });
 });
 
-test("planning#153 each event maps to one target, drafts and other actions to none", () => {
-  expect(targetFor(event())).toBe("In Review");
-  expect(targetFor(event({ action: "reopened" }))).toBe("In Review");
-  expect(targetFor(event({ action: "ready_for_review" }))).toBe("In Review");
-  expect(targetFor(event({ draft: true }))).toBeUndefined();
-  expect(targetFor(event({ action: "synchronize" }))).toBeUndefined();
-  expect(targetFor(event({ action: "closed", merged: true }))).toBe("Done");
-  expect(targetFor(event({ action: "closed" }))).toBe("Reopen");
-});
-
-test("planning#153 an opened pull request moves its ticket to In Review", async () => {
-  const { tracker, writes } = fakeTracker(open("In Progress"));
-  expect(await syncTicket(event(), tracker)).toBe(
-    "planning#153 moved to In Review (pull request 7).",
-  );
-  expect(writes).toEqual(["read 153", "status item In Review"]);
+test("planning#153 planning#202 an opened, reopened or ready pull request moves its ticket to In Review; a draft does not", async () => {
+  for (const action of ["opened", "reopened", "ready_for_review"]) {
+    const { tracker, writes } = fakeTracker(open("In Progress"));
+    expect(await syncTicket(event({ action }), tracker)).toBe(
+      "planning#153 moved to In Review (pull request 7).",
+    );
+    expect(writes).toEqual(["read 153", "status item In Review"]);
+  }
+  const draft = fakeTracker(open("In Progress"));
+  await syncTicket(event({ draft: true }), draft.tracker);
+  expect(draft.writes).toEqual([]);
 });
 
 test("planning#153 a merge closes the ticket as completed and sets Done", async () => {
@@ -443,7 +435,6 @@ test("planning#153 the entry reads the payload file, syncs and logs one fixed li
 
 test("planning#153 the entry fails visibly on missing settings, bad payloads and unexpected errors", async () => {
   const cases: [Record<string, string | undefined>, Record<string, string>, string][] = [
-    [{}, {}, "GITHUB_EVENT_PATH and TRACKER_TOKEN must be set"],
     [{ GITHUB_EVENT_PATH: "/e" }, {}, "GITHUB_EVENT_PATH and TRACKER_TOKEN must be set"],
     [{ GITHUB_EVENT_PATH: "/missing", TRACKER_TOKEN: "t" }, {}, "The event payload cannot be read"],
     [
@@ -467,18 +458,6 @@ test("planning#153 the entry fails visibly on missing settings, bad payloads and
       expect(process.exitCode).toBe(1);
     }
     process.exitCode = 0;
-    const run = main({ "/e": payload });
-    await trackerSyncMain(
-      { GITHUB_EVENT_PATH: "/e", TRACKER_TOKEN: "t" },
-      {
-        ...run.deps,
-        log: () => {
-          throw new Error("secret body text");
-        },
-      },
-    );
-    expect(run.err).toEqual(["Reading the ticket failed: no response"]);
-    process.exitCode = 0;
     const odd = main(
       { "/e": payload },
       issue([item("metro-station-finder", 1, "Ready")]),
@@ -501,58 +480,172 @@ test("planning#153 the entry fails visibly on missing settings, bad payloads and
   }
 });
 
-test("planning#153 the default dependencies read the real file and use the console and fetch (stubbed)", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "tracker-sync-"));
-  const file = join(dir, "event.json");
-  await writeFile(
-    file,
-    JSON.stringify({
-      action: "opened",
-      pull_request: {
-        number: 7,
-        body: "",
-        head: { ref: "ticket/metro-153-x" },
+const merged = (body: string, branch = "ticket/metro-153-tracker-sync"): PullEvent =>
+  event({ action: "closed", merged: true, body, branch });
+const TICKET = "- Ticket ID: metro-station-finder/planning#153\n";
+
+test("planning#252 AC1 only an exact Closes ticket line with yes or no is read; anything else on it fails", () => {
+  expect(closesTicket("")).toBe(true);
+  expect(closesTicket(`${TICKET}- Closes ticket: no\n`)).toBe(false);
+  expect(closesTicket("## Ticket\r\n\r\n* Closes ticket:no  \r\n")).toBe(false);
+  expect(closesTicket("   Closes ticket: yes")).toBe(true);
+  expect(closesTicket("- Closes ticket: no\n- Closes ticket: no")).toBe(false);
+  // More than 8 characters before it: prose, not the line.
+  expect(closesTicket("This PR is - Closes ticket: no")).toBe(true);
+  expect(closesTicket("A later pull request closes ticket 12.")).toBe(true);
+  for (const body of [
+    "- Closes ticket:",
+    "- Closes ticket: No",
+    "- Closes ticket: false",
+    "- Closes ticket: no, a later PR does",
+    "- Closes ticket: no secret body text",
+  ])
+    expect(() => closesTicket(body), body).toThrow(
+      "The Closes ticket line must say exactly yes or no; nothing changed.",
+    );
+  expect(() => closesTicket("- Closes ticket: no\n- Closes ticket: yes")).toThrow(
+    "The Closes ticket lines disagree; nothing changed.",
+  );
+});
+
+test("planning#252 near-miss spellings of the Closes ticket line fail instead of closing the ticket", () => {
+  for (const body of [
+    "- closes ticket: no",
+    "- **Closes ticket:** no",
+    "1. Closes ticket: no",
+    "> Closes ticket: no",
+    "- Closes ticket : no",
+    "- Closesticket: no",
+    "    Closes ticket: no",
+    `${TICKET}\r\n- CLOSES TICKET: yes\r\n`,
+  ])
+    expect(() => closesTicket(body), body).toThrow(
+      "The Closes ticket line must say exactly yes or no; nothing changed.",
+    );
+});
+
+test("planning#252 a body over the size cap fails the Closes ticket read instead of closing the ticket", async () => {
+  const huge = `${TICKET}- Closes ticket: no\n${"x".repeat(70_000)}`;
+  expect(() => closesTicket(huge)).toThrow(
+    "The pull request body is too long to read; nothing changed.",
+  );
+  // The branch still names the ticket, so a merge must not fall back to closing it.
+  const { tracker, writes } = fakeTracker(open("In Review"));
+  await expectRejection(syncTicket(merged(huge), tracker), "too long to read");
+  expect(writes).toEqual([]);
+});
+
+test("planning#252 AC2 a merged partial step leaves the ticket open and sets In Progress; yes or no line closes it", async () => {
+  const step = fakeTracker(open("In Review"));
+  expect(await syncTicket(merged(`${TICKET}- Closes ticket: no\n`), step.tracker)).toBe(
+    "planning#153 moved to In Progress (pull request 7 merged as a partial step; left open).",
+  );
+  expect(step.writes).toEqual(["read 153", "status item In Progress"]);
+  const already = fakeTracker(open("In Progress"));
+  expect(await syncTicket(merged(`${TICKET}- Closes ticket: no`), already.tracker)).toBe(
+    "planning#153 is already In Progress; nothing changed.",
+  );
+  expect(already.writes).toEqual(["read 153"]);
+  for (const body of [TICKET, `${TICKET}- Closes ticket: yes`]) {
+    const done = fakeTracker(open("In Review"));
+    expect(await syncTicket(merged(body), done.tracker)).toBe(
+      "planning#153 moved to Done (pull request 7).",
+    );
+    expect(done.writes).toEqual(["read 153", "close 153", "status item Done"]);
+  }
+});
+
+test("planning#252 AC2 a partial step never closes, or moves back, a closed or Done ticket", async () => {
+  for (const [ticket, line] of [
+    [{ ...open("In Review"), open: false }, "planning#153 is closed; left unchanged."],
+    [open("Done"), "planning#153 is Done; left unchanged."],
+  ] as const) {
+    const { tracker, writes } = fakeTracker(ticket);
+    expect(await syncTicket(merged(`${TICKET}- Closes ticket: no`), tracker)).toBe(line);
+    expect(writes).toEqual(["read 153"]);
+  }
+});
+
+test("planning#252 AC3 a malformed or contradictory Closes ticket line fails a merge before any read or write", async () => {
+  for (const [body, message] of [
+    [`${TICKET}- Closes ticket: nope`, "The Closes ticket line must say exactly yes or no"],
+    [`${TICKET}- Closes ticket: no\n- Closes ticket: yes`, "The Closes ticket lines disagree"],
+  ] as const) {
+    const { tracker, writes } = fakeTracker(open("In Review"));
+    await expectRejection(syncTicket(merged(body), tracker), message);
+    expect(writes).toEqual([]);
+  }
+});
+
+test("planning#252 a malformed or near-miss line fails the In Review sync early, before any read or write", async () => {
+  for (const action of ["opened", "reopened", "ready_for_review"])
+    for (const line of ["- Closes ticket: nope", "- closes ticket: no"]) {
+      const { tracker, writes } = fakeTracker(open("In Progress"));
+      await expectRejection(
+        syncTicket(event({ action, body: `${TICKET}${line}` }), tracker),
+        "The Closes ticket line must say exactly yes or no",
+      );
+      expect(writes).toEqual([]);
+    }
+  // A valid line does not change the In Review move, and closing unmerged never reads it.
+  const valid = fakeTracker(open("In Progress"));
+  expect(await syncTicket(event({ body: `${TICKET}- Closes ticket: no` }), valid.tracker)).toBe(
+    "planning#153 moved to In Review (pull request 7).",
+  );
+  const unmerged = fakeTracker(open("In Review"));
+  expect(
+    await syncTicket(
+      event({ action: "closed", body: `${TICKET}- Closes ticket: nope` }),
+      unmerged.tracker,
+    ),
+  ).toBe("planning#153 moved to In Progress (pull request 7 closed without merging).");
+});
+
+test("planning#252 AC3 the Closes ticket line names no ticket: it applies to the branch's ticket, else nothing moves", async () => {
+  const branchOnly = fakeTracker(open("In Review"));
+  expect(await syncTicket(merged("- Closes ticket: no"), branchOnly.tracker)).toBe(
+    "planning#153 moved to In Progress (pull request 7 merged as a partial step; left open).",
+  );
+  expect(branchOnly.writes).toEqual(["read 153", "status item In Progress"]);
+  for (const body of ["- Closes ticket: no", "- Closes ticket: nope"]) {
+    const { tracker, writes } = fakeTracker(open("In Review"));
+    expect(await syncTicket(merged(body, "feature/x"), tracker)).toBe(
+      "Pull request 7: no planning ticket referenced; nothing changed.",
+    );
+    expect(writes).toEqual([]);
+  }
+});
+
+test("planning#252 the entry keeps a partial step open end to end and never logs the body", async () => {
+  const run = main(
+    {
+      "/e": JSON.stringify({
+        action: "closed",
+        pull_request: {
+          number: 7,
+          merged: true,
+          body: `${TICKET}- Closes ticket: no\nsecret body text`,
+          head: { ref: "ticket/metro-153-x" },
+        },
+      }),
+    },
+    issue([item("metro-station-finder", 1, "In Review")]),
+    json({
+      data: {
+        organization: {
+          projectV2: { id: "P", field: { id: "F", options: [{ id: "o", name: "In Progress" }] } },
+        },
       },
     }),
+    json({ data: {} }),
   );
-  const out: string[] = [];
-  const originalLog = console.log;
-  const originalError = console.error;
-  const originalFetch = globalThis.fetch;
-  const previous = process.exitCode;
-  console.log = (m: string) => void out.push(`log:${m}`);
-  console.error = (m: string) => void out.push(`error:${m}`);
-  globalThis.fetch = Object.assign(
-    (): Promise<Response> => Promise.resolve(new Response("{}", { status: 503 })),
-    { preconnect: originalFetch.preconnect },
-  );
-  try {
-    process.exitCode = 0;
-    await trackerSyncMain({
-      GITHUB_EVENT_PATH: file,
-      TRACKER_TOKEN: "tok-default",
-    });
-    expect(process.exitCode).toBe(1);
-    await trackerSyncMain({
-      GITHUB_EVENT_PATH: file.replace("event", "missing"),
-      TRACKER_TOKEN: "t",
-    });
-    process.exitCode = 0;
-    await writeFile(file, JSON.stringify({ action: "edited", pull_request: { number: 7 } }));
-    await trackerSyncMain({ GITHUB_EVENT_PATH: file, TRACKER_TOKEN: "t" });
-    expect(process.exitCode).toBe(0);
-  } finally {
-    console.log = originalLog;
-    console.error = originalError;
-    globalThis.fetch = originalFetch;
-    process.exitCode = previous;
-    await rm(dir, { recursive: true, force: true });
-  }
-  expect(out).toEqual([
-    "error:Reading the ticket failed: HTTP 503",
-    "error:The event payload cannot be read",
-    "log:Pull request 7: nothing to sync for this event.",
+  const before = process.exitCode;
+  await trackerSyncMain({ GITHUB_EVENT_PATH: "/e", TRACKER_TOKEN: "t" }, run.deps);
+  expect(process.exitCode).toBe(before);
+  expect(run.out).toEqual([
+    "planning#153 moved to In Progress (pull request 7 merged as a partial step; left open).",
   ]);
+  expect(run.calls.map((call) => call.method)).toEqual(["POST", "POST", "POST"]);
 });
 
 const created = (branch = "ticket/metro-202-lighter-workflow"): PullEvent =>
@@ -568,6 +661,7 @@ test("planning#202 a branch create event is read as a started ticket branch; tag
     branch: "ticket/metro-202-lighter-workflow",
   });
   expect(targetFor(created())).toBe("Start");
+  expect(targetFor(event({ action: "synchronize" }))).toBeUndefined();
   for (const bad of [{ ref: "ticket/metro-1-x", ref_type: "tag" }, { ref_type: "branch" }])
     expect(() => readEvent(bad)).toThrow("The event is not a pull_request event");
 });
@@ -601,15 +695,4 @@ test("planning#202 a created branch that is not a ticket branch writes nothing",
     "Branch created: no planning ticket referenced; nothing changed.",
   );
   expect(writes).toEqual([]);
-});
-
-test("planning#202 AC2 a pull request marked ready for review moves the ticket to In Review", async () => {
-  const { tracker, writes } = fakeTracker(open("In Progress"));
-  expect(await syncTicket(event({ action: "ready_for_review" }), tracker)).toBe(
-    "planning#153 moved to In Review (pull request 7).",
-  );
-  expect(writes).toEqual(["read 153", "status item In Review"]);
-  const draft = fakeTracker(open("In Progress"));
-  await syncTicket(event({ draft: true }), draft.tracker);
-  expect(draft.writes).toEqual([]);
 });

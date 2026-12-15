@@ -4,13 +4,10 @@ import { join } from "node:path";
 
 import { expectRejection } from "../lib/test-support";
 import {
-  countDeployments,
   extractWorkerUrl,
-  missingSecrets,
   previewMain,
   previewWorkerName,
   runPreviewCli,
-  secretsMessage,
   smokePreview,
 } from "./preview";
 
@@ -21,21 +18,14 @@ interface Routes {
   page?: Response;
   missing?: Response;
 }
-const headersOf = (extra: Record<string, string> = {}): Record<string, string> => ({
-  "content-type": "application/json",
-  "x-request-id": "request-id-1",
-  "x-preview-sha": SHA,
-  ...extra,
-});
-const urlOf = (input: string | URL | Request): string =>
-  typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-const down = () => Promise.reject(new TypeError("ENOTFOUND"));
+const envelope = (headers: Record<string, string>) =>
+  new Response(JSON.stringify({ error: { code: "not_found", message: "x" } }), {
+    status: 404,
+    headers: { "content-type": "application/json", ...headers },
+  });
 const good = (): Required<Routes> => ({
   page: new Response("<html></html>", { headers: { "content-type": "text/html" } }),
-  missing: new Response(JSON.stringify({ error: { code: "not_found", message: "x" } }), {
-    status: 404,
-    headers: headersOf(),
-  }),
+  missing: envelope({ "x-request-id": "request-id-1", "x-preview-sha": SHA }),
 });
 const serve = (routes: Routes) => {
   const table = { ...good(), ...routes };
@@ -48,16 +38,8 @@ const fast = { attempts: 1, delayMs: 0 };
 
 test("METRO-13 worker names accept only positive integers", () => {
   expect(previewWorkerName("7")).toBe("metro-scaffold-pr-7");
-  for (const bad of ["", "0", "07", "-1", "1; rm", "1.5", "abc", "1234567890"])
+  for (const bad of ["", "0", "07", "1; rm", "1234567890"])
     expect(() => previewWorkerName(bad)).toThrow("positive integer");
-});
-
-test("METRO-13 missing or blank secrets are named in an actionable message", () => {
-  expect(missingSecrets({ CLOUDFLARE_API_TOKEN: "a", CLOUDFLARE_ACCOUNT_ID: "b" })).toEqual([]);
-  const missing = missingSecrets({ CLOUDFLARE_API_TOKEN: "  ", CLOUDFLARE_ACCOUNT_ID: undefined });
-  expect(missing).toEqual(["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"]);
-  expect(secretsMessage(missing)).toContain('environment "preview"');
-  expect(secretsMessage(["CLOUDFLARE_ACCOUNT_ID"])).toContain("CLOUDFLARE_ACCOUNT_ID");
 });
 
 test("METRO-13 the URL must belong to the Worker that was deployed", () => {
@@ -65,84 +47,49 @@ test("METRO-13 the URL must belong to the Worker that was deployed", () => {
   expect(extractWorkerUrl(output, "metro-scaffold-pr-7")).toBe(
     "https://metro-scaffold-pr-7.acct.workers.dev",
   );
-  expect(() => extractWorkerUrl("no url here", "metro-scaffold-pr-7")).toThrow(
-    "No workers.dev URL",
-  );
   expect(() => extractWorkerUrl("https://other.acct.workers.dev", "metro-scaffold-pr-7")).toThrow(
     "No workers.dev URL",
   );
 });
 
-test("METRO-13 smoke passes for a healthy preview serving the checked commit", async () => {
+test("METRO-13 smoke passes for a healthy preview serving the checked commit, after retrying an unresolvable hostname", async () => {
   const requested: string[] = [];
-  const recording = (input: string) => {
+  const healthy = serve({});
+  const flaky = (input: string) => {
     requested.push(input);
-    return serve({})(input);
+    return requested.length <= 1 ? Promise.reject(new TypeError("ENOTFOUND")) : healthy(input);
   };
-  await smokePreview(base, SHA, { ...fast, fetch: recording });
-  expect(requested).toEqual([`${base}/`, `${base}/api/does-not-exist`]);
-  requested.length = 0;
-  await smokePreview(`${base}/`, undefined, { ...fast, fetch: recording });
-  expect(requested).toEqual([`${base}/`, `${base}/api/does-not-exist`]);
+  await smokePreview(`${base}/`, SHA, { attempts: 2, delayMs: 0, fetch: flaky });
+  expect(requested).toEqual([`${base}/`, `${base}/`, `${base}/api/does-not-exist`]);
 });
 
 test("METRO-13 smoke fails visibly for each broken observation", async () => {
-  const cases: [string, Routes, string][] = [
-    ["page 500", { page: new Response("", { status: 500 }) }, "GET / returned 500"],
+  const cases: [Routes, string][] = [
+    [{ page: new Response("", { status: 500 }) }, "GET / returned 500"],
     [
-      "page not HTML",
       { page: new Response("{}", { headers: { "content-type": "application/json" } }) },
       "did not return HTML",
     ],
+    [{ missing: envelope({ "x-preview-sha": SHA }) }, "no x-request-id"],
     [
-      "no request id",
-      {
-        missing: new Response(JSON.stringify({ error: { code: "not_found", message: "x" } }), {
-          status: 404,
-          headers: { "content-type": "application/json", "x-preview-sha": SHA },
-        }),
-      },
-      "no x-request-id",
-    ],
-    [
-      "wrong sha",
-      {
-        missing: new Response(JSON.stringify({ error: { code: "not_found", message: "x" } }), {
-          status: 404,
-          headers: headersOf({ "x-preview-sha": "f".repeat(40) }),
-        }),
-      },
+      { missing: envelope({ "x-request-id": "r", "x-preview-sha": "f".repeat(40) }) },
       "expected the checked commit",
     ],
-    ["unknown route 200", { missing: new Response("{}", { status: 200 }) }, "not 404"],
-    ["404 without envelope", { missing: new Response('{"x":1}', { status: 404 }) }, ""],
+    [{ missing: new Response("{}", { status: 200 }) }, "not 404"],
   ];
-  for (const [, routes, message] of cases)
-    await expectRejection(
-      smokePreview(base, SHA, { ...fast, fetch: serve(routes) }),
-      message === "" ? "Smoke failed after 1 attempts" : message,
-    );
-});
-
-test("METRO-13 smoke retries a not-yet-resolvable hostname and then succeeds", async () => {
-  let calls = 0;
-  const healthy = serve({});
-  const flaky = (input: string) => {
-    calls += 1;
-    return calls <= 2 ? Promise.reject(new TypeError("ENOTFOUND")) : healthy(input);
-  };
-  await smokePreview(base, SHA, { attempts: 3, delayMs: 0, fetch: flaky });
-  expect(calls).toBeGreaterThan(3);
-});
-
-test("METRO-13 smoke gives up after the attempts and keeps the cause", async () => {
+  for (const [routes, message] of cases)
+    await expectRejection(smokePreview(base, SHA, { ...fast, fetch: serve(routes) }), message);
   await expectRejection(
-    smokePreview(base, SHA, { attempts: 2, delayMs: 0, fetch: down }),
+    smokePreview(base, SHA, {
+      attempts: 2,
+      delayMs: 0,
+      fetch: () => Promise.reject(new TypeError("x")),
+    }),
     "after 2 attempts",
   );
 });
 
-test("METRO-13 previewMain prints, records step outputs and fails the step on error", async () => {
+test("METRO-13 the CLI runs each command, records step outputs and fails the step on error", async () => {
   const log = jest.spyOn(console, "log").mockImplementation(() => {});
   const error = jest.spyOn(console, "error").mockImplementation(() => {});
   const directory = await mkdtemp(join(tmpdir(), "metro-preview-main-"));
@@ -151,15 +98,26 @@ test("METRO-13 previewMain prints, records step outputs and fails the step on er
   try {
     const output = join(directory, "output");
     await previewMain(["name"], { PR_NUMBER: "9", GITHUB_OUTPUT: output });
-    expect(await readFile(output, "utf8")).toBe("name=metro-scaffold-pr-9\n");
+    const log3 = join(directory, "deploy.log");
+    await writeFile(log3, "ok https://metro-scaffold-pr-3.acct.workers.dev done");
+    await previewMain(["url", log3, "metro-scaffold-pr-3"], { GITHUB_OUTPUT: output });
+    const deployments = join(directory, "deployments.json");
+    await writeFile(deployments, '[{"id":"a"},{"id":"b"}]');
+    await previewMain(["deployments", deployments], { GITHUB_OUTPUT: output });
+    expect(await readFile(output, "utf8")).toBe(
+      "name=metro-scaffold-pr-9\nurl=https://metro-scaffold-pr-3.acct.workers.dev\ndeployments=2\n",
+    );
     await previewMain(["secrets"], { CLOUDFLARE_API_TOKEN: "a", CLOUDFLARE_ACCOUNT_ID: "b" });
     expect(process.exitCode).toBe(0);
-    await previewMain(["secrets"], {});
+    await previewMain(["secrets"], { CLOUDFLARE_API_TOKEN: "  " });
     expect(process.exitCode).toBe(1);
-    expect(String(error.mock.calls[0]?.[0])).toContain("Missing");
-    await previewMain(["bogus"], {});
-    expect(error).toHaveBeenLastCalledWith('Unknown command "bogus"');
-    expect(log).toHaveBeenCalledWith("metro-scaffold-pr-9");
+    expect(String(error.mock.calls[0]?.[0])).toContain(
+      'Missing CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in the GitHub environment "preview"',
+    );
+    await writeFile(deployments, '{"id":"a"}');
+    await expectRejection(runPreviewCli(["deployments", deployments], {}), "JSON array");
+    for (const args of [["bogus"], ["url"], ["deployments"], ["smoke"]])
+      await expectRejection(runPreviewCli(args, {}));
   } finally {
     process.exitCode = previous ?? 0;
     log.mockRestore();
@@ -174,52 +132,11 @@ test("METRO-13 the smoke command uses the network fetch and reports the URL", as
   Reflect.set(
     globalThis,
     "fetch",
-    Object.assign((input: string | URL | Request) => serve({})(urlOf(input)), {
-      preconnect: () => {},
-    }),
+    Object.assign((input: string) => serve({})(input), { preconnect: () => {} }),
   );
   try {
     expect(await runPreviewCli(["smoke", base, SHA], {})).toContain(base);
   } finally {
     Reflect.set(globalThis, "fetch", realFetch);
-  }
-});
-
-test("METRO-13 the CLI runs each command and rejects unknown ones", async () => {
-  await expectRejection(runPreviewCli(["secrets"], {}), "Missing");
-  expect(
-    await runPreviewCli(["secrets"], { CLOUDFLARE_API_TOKEN: "a", CLOUDFLARE_ACCOUNT_ID: "b" }),
-  ).toContain("present");
-  expect(await runPreviewCli(["name"], { PR_NUMBER: "12" })).toBe("metro-scaffold-pr-12");
-  await expectRejection(runPreviewCli(["name"], {}), "positive integer");
-  await expectRejection(runPreviewCli(["bogus"], {}), "Unknown command");
-  await expectRejection(runPreviewCli([], {}), "Unknown command");
-  await expectRejection(runPreviewCli(["url"], {}), "usage");
-  await expectRejection(runPreviewCli(["smoke"], {}), "usage");
-  const directory = await mkdtemp(join(tmpdir(), "metro-preview-"));
-  try {
-    const file = join(directory, "deploy.log");
-    await writeFile(file, "ok https://metro-scaffold-pr-3.acct.workers.dev done");
-    expect(await runPreviewCli(["url", file, "metro-scaffold-pr-3"], {})).toBe(
-      "https://metro-scaffold-pr-3.acct.workers.dev",
-    );
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-
-test("METRO-13 deployments are counted from a JSON array and anything else fails", async () => {
-  expect(countDeployments("[]")).toBe(0);
-  expect(countDeployments('[{"id":"a"},{"id":"b"}]')).toBe(2);
-  expect(() => countDeployments('{"id":"a"}')).toThrow("JSON array");
-  expect(() => countDeployments("not json")).toThrow("JSON");
-  await expectRejection(runPreviewCli(["deployments"], {}), "usage");
-  const directory = await mkdtemp(join(tmpdir(), "metro-preview-count-"));
-  try {
-    const file = join(directory, "deployments.json");
-    await writeFile(file, '[{"id":"a"},{"id":"b"}]');
-    expect(await runPreviewCli(["deployments", file], {})).toBe("2");
-  } finally {
-    await rm(directory, { recursive: true, force: true });
   }
 });

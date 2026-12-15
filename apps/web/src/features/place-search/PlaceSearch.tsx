@@ -10,9 +10,9 @@ import { locate } from "../../icons/shapes/locate";
 import { mapPin } from "../../icons/shapes/map-pin";
 import { search } from "../../icons/shapes/search";
 import { x } from "../../icons/shapes/x";
+import { splitName } from "../../stations/match";
 import { revealOption } from "../../ui/reveal-option";
 import { copy as nearestCopy } from "../nearest-station/copy";
-import { splitName } from "../station-picker/match";
 import { stopLabel } from "../station-picker/station-facts";
 import { searchCopy } from "./copy";
 import { buildRows, listStations, placesView } from "./model";
@@ -416,7 +416,12 @@ export function PlaceSearch({
           value={text}
           onChange={onChange}
           onKeyDown={onKeyDown}
-          onFocus={hold.cancelClose}
+          onFocus={() => {
+            hold.cancelClose();
+            // The first focus of the search field loads Google (ADR-0009 amendment 3); idempotent. Offline it
+            // asks nothing, so nothing loads without an interaction made online (planning#197 AC7).
+            if (online) load();
+          }}
           onBlur={() => {
             if (hold.isPressed()) {
               hold.closeWhenReleased();
@@ -461,15 +466,25 @@ export function PlaceSearch({
         onMouseDown={(event) => event.preventDefault()}
       >
         {expanded && stationRows.length > 0 ? (
-          <fieldset className="listbox__set" aria-labelledby={stationsLabelId}>
+          <div
+            className="listbox__set"
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a fieldset breaks option ownership: Chromium exposes its options as generic (planning#242)
+            role="group"
+            aria-labelledby={stationsLabelId}
+          >
             <p className="listbox__group" id={stationsLabelId}>
               {searchCopy.stationsGroup}
             </p>
             {stationRows.map((row) => renderRow(row))}
-          </fieldset>
+          </div>
         ) : null}
         {expanded && (placeRows.length > 0 || noticeInList) ? (
-          <fieldset className="listbox__set" aria-labelledby={placesLabelId}>
+          <div
+            className="listbox__set"
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a fieldset breaks option ownership: Chromium exposes its options as generic (planning#242)
+            role="group"
+            aria-labelledby={placesLabelId}
+          >
             <p className="listbox__group" id={placesLabelId}>
               {searchCopy.placesGroup}
             </p>
@@ -490,7 +505,7 @@ export function PlaceSearch({
                 </p>
               </>
             )}
-          </fieldset>
+          </div>
         ) : null}
       </div>
       <div className={noMatch ? "empty" : "search__feedback"}>

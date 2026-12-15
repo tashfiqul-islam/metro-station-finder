@@ -1,6 +1,6 @@
 # METRO-115 evidence: the line map on phones
 
-Date: 2026-11-10. Base: `46b0058` (`feature/metro-rebuild`; the bundle figures below were measured at `c74d80c`, which differs from it only in `docs/agents/deploy-runbook.md`). The ticket's own measurement (314x234 box, 4 px labels) is at head `061d771`. Head: the tip of `ticket/metro-115-phone-map` in the pull request. Windows 11, Bun 1.4.4, Node 26.13.0, Playwright Chromium. Labels: Repo-verified, Unverified. Decision: [ADR-0025](../adr/0025-phone-map-fixed-size-labels.md).
+Date: 2026-11-10. Base: `46b0058` (`feature/metro-rebuild`; the bundle figures below were measured at `c74d80c`, which differs from it only in `docs/runbooks/deploy-runbook.md`). The ticket's own measurement (314x234 box, 4 px labels) is at head `061d771`. Head: the tip of `ticket/metro-115-phone-map` in the pull request. Windows 11, Bun 1.4.4, Node 26.13.0, Playwright Chromium. Labels: Repo-verified, Unverified. Decision: [ADR-0025](../adr/0025-phone-map-fixed-size-labels.md).
 
 ## BUNDLE MEASUREMENT (Repo-verified, `bun run build` then `bun run bundle:check`, ADR-0023 model)
 

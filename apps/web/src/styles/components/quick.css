@@ -1,7 +1,5 @@
 /* quick.css: Quick list of trips. Colours only via var(--…). Breakpoint 768px. */
 
-@import "../fonts-mono.css";
-
 .quick {
   display: flex;
   flex-direction: column;

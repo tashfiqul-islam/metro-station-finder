@@ -56,7 +56,7 @@ interface AppShellProps {
   readonly label?: string;
   /** Replaces the default logo and Home link at the start of the header. */
   readonly brand?: ReactNode;
-  /** Slot in the controls cluster before the theme button, for the command-palette trigger (not built yet). */
+  /** Slot in the controls cluster before the theme button, for the command-palette trigger (`AppRoutes` passes `PaletteLauncher`, planning#195). */
   readonly actions?: ReactNode;
   /** The section navigation (`SectionNav`); `AppRoutes` passes one from two routes. Left out, none is drawn. */
   readonly nav?: ReactNode;

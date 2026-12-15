@@ -1,10 +1,11 @@
 import { isKnownStationId } from "@metro/core";
 import type { StationId } from "@metro/core";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-import { COLD_GRAPH_MS, preloadLazy } from "../test-support/lazy";
+import { allowConsoleError } from "../test-support/console-guard";
+import { COLD_GRAPH_MS, preloadLazy, settleImports } from "../test-support/lazy";
 import { AppRoutes, loadRouteTable } from "./AppRoutes";
 import { ErrorBoundary } from "./error-boundary";
 import { navigate } from "./navigation";
@@ -92,7 +93,10 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/");
   document.title = "Page title";
 });
-afterEach(cleanup);
+afterEach(async () => {
+  await settleImports();
+  cleanup();
+});
 afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
@@ -160,6 +164,28 @@ test("METRO-169 AC2 after a navigation the title is the route's, focus is on its
   expect(status()).toBe("Home title");
 });
 
+test("planning#195 a navigation's focus target in the arriving screen takes focus instead of its h1, once", async () => {
+  render(<AppRoutes routes={table} />);
+  await screen.findByRole("heading", { name: "Home screen" });
+  await go("/trip");
+  await screen.findByRole("heading", { name: "Trip screen" });
+  await act(async () => {
+    navigate("/", { focus: "input" });
+  });
+  expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Note" }));
+  // A target the screen lacks falls back to the h1.
+  await act(async () => {
+    navigate("/trip", { focus: "input" });
+  });
+  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Trip screen" }));
+  // Back never reuses the target of the navigation before it: Home's input is not focused.
+  await act(async () => {
+    window.history.replaceState(null, "", "/");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Home screen" }));
+});
+
 test("METRO-169 AC3 a visited screen keeps its state and its map overlay comes back when it is shown again", async () => {
   render(<AppRoutes routes={table} />);
   const input = await screen.findByRole<HTMLInputElement>("textbox", { name: "Note" });
@@ -169,7 +195,7 @@ test("METRO-169 AC3 a visited screen keeps its state and its map overlay comes b
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "kept");
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  await vi.waitFor(() => expect(mapDesc()).toContain("Highlighted: Mirpur 11."));
+  await waitFor(() => expect(mapDesc()).toContain("Highlighted: Mirpur 11."));
   await go("/trip");
   await screen.findByRole("heading", { name: "Trip screen" });
   // Hidden, not unmounted; and its overlay is not drawn while another screen shows.
@@ -197,7 +223,7 @@ test("METRO-169 a hidden screen keeps the query it was last shown with", async (
 });
 
 test("METRO-169 a routed screen with no h1 fails visibly on arrival", async () => {
-  const errorSpy = vi.spyOn(console, "error").mockImplementation(vi.fn());
+  allowConsoleError("Error: A routed screen has no h1");
   const headless: RouteTable = [
     ...table,
     defineRoute({
@@ -215,5 +241,4 @@ test("METRO-169 a routed screen with no h1 fails visibly on arrival", async () =
   await screen.findByRole("heading", { name: "Home screen" });
   await go("/headless");
   expect((await screen.findByRole("alert")).textContent).toContain("Something went wrong");
-  errorSpy.mockRestore();
 });

@@ -1,9 +1,9 @@
-import { Activity, useEffect, useRef } from "react";
+import { Activity, useEffect, useRef, useState } from "react";
 import type { ComponentType, Dispatch, ReactNode, SetStateAction } from "react";
 
 import { Pending, lazyFeature } from "./lazy-feature";
 import type { FeatureLoader } from "./lazy-feature";
-import { useNavigations } from "./navigation";
+import { arrivalFocus, useNavigations } from "./navigation";
 import { MapOverlayContext } from "./shell/map/overlay-context";
 import type { MapOverlay } from "./shell/map/overlay-context";
 import { mounted } from "./shell/mounted";
@@ -33,6 +33,49 @@ export interface Entry {
 export type Overlays = Readonly<Partial<Record<string, MapOverlay>>>;
 
 /**
+ * Stylesheet links that have loaded or failed. A failed, blocked or disabled link keeps `sheet === null` and never
+ * fires again, so a link is in flight only while it has `sheet === null`, is enabled and has settled neither way.
+ * `load` and `error` do not bubble, but they pass the document in the capture phase. Recorded from when the route
+ * table loads; a link that failed before that is covered by the bound below.
+ */
+const settledSheets = new WeakSet<EventTarget>();
+for (const type of ["load", "error"])
+  document.addEventListener(
+    type,
+    ({ target }) => target !== null && settledSheets.add(target),
+    true,
+  );
+
+/**
+ * The longest wait for stylesheets in flight before focus goes ahead anyway. A screen's stylesheets are a few KB from
+ * our own origin and normally arrive in tens of milliseconds; 1 s leaves room for a slow phone network and stays
+ * short enough that a rider is never left without focus for long if a sheet hangs (WebKit may then drop the focus,
+ * the rarer failure, rather than never giving it).
+ */
+const SHEET_WAIT_MS = 1000;
+
+const inFlightSheets = (): HTMLLinkElement[] =>
+  [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].filter(
+    (link) => link.sheet === null && !link.disabled && !settledSheets.has(link),
+  );
+
+/** Settles once every given stylesheet has loaded or failed, or after `SHEET_WAIT_MS`, whichever is first. */
+function sheetsSettled(links: readonly HTMLLinkElement[]): Promise<unknown> {
+  return Promise.race([
+    Promise.all(
+      links.map(
+        (link) =>
+          new Promise((resolve) => {
+            link.addEventListener("load", resolve, { once: true });
+            link.addEventListener("error", resolve, { once: true });
+          }),
+      ),
+    ),
+    new Promise((resolve) => setTimeout(resolve, SHEET_WAIT_MS)),
+  ]);
+}
+
+/**
  * The screen once its chunk has loaded, in a `display: contents` box so the layout is the screen's own. After a
  * navigation (not on the first load) it moves focus to the screen's `h1`: when the screen first mounts, and again
  * each time it is shown, because a hidden `Activity` destroys its effects and showing it re-creates them.
@@ -41,12 +84,33 @@ function Arrival({ children }: { readonly children: ReactNode }): ReactNode {
   const box = useRef<HTMLDivElement>(null);
   const navigations = useNavigations();
   useEffect(() => {
-    if (navigations === 0) return;
-    const heading = mounted(box).querySelector("h1");
-    if (heading === null) throw new Error("A routed screen has no h1");
-    // Focusable by script only: the heading never becomes a Tab stop.
-    heading.tabIndex = -1;
-    heading.focus();
+    let live = true;
+    if (navigations > 0) {
+      const heading = mounted(box).querySelector("h1");
+      if (heading === null) throw new Error("A routed screen has no h1");
+      // Focusable by script only: the heading never becomes a Tab stop.
+      heading.tabIndex = -1;
+      // A navigation may name its own target in the screen (planning#195); the heading is the fallback.
+      const target = arrivalFocus();
+      const into =
+        (target === null ? null : mounted(box).querySelector<HTMLElement>(target)) ?? heading;
+      // Another route still loading may have stylesheets in flight (Vite adds a screen's CSS before its chunk
+      // runs). While one is, WebKit leaves this just-shown screen unstyled: the heading takes focus and loses it to
+      // the body once the sheet arrives (planning#192). So focus waits for every sheet in flight, loaded or failed;
+      // a later navigation hides this screen, and the cleanup drops the wait, so the last navigation wins. If the
+      // rider moves focus during the wait, it stays where they put it.
+      const inFlight = inFlightSheets();
+      const before = document.activeElement;
+      if (inFlight.length === 0) into.focus();
+      else
+        void sheetsSettled(inFlight).then(() => {
+          const now = document.activeElement;
+          return live && (now === before || now === null || now === document.body) && into.focus();
+        });
+    }
+    return () => {
+      live = false;
+    };
   }, [navigations]);
   return (
     <div className="screen" ref={box}>
@@ -85,6 +149,8 @@ export const toEntry = (route: ScreenRoute): Entry => ({
 
 interface KeptProps {
   readonly entry: Entry;
+  /** The screen, already loaded by `AppRoutes` (planning#244); null to draw it through its lazy boundary. */
+  readonly loaded: ComponentType<RouteProps> | null;
   readonly search: string;
   readonly shown: boolean;
   readonly setOverlays: Dispatch<SetStateAction<Overlays>>;
@@ -96,16 +162,25 @@ interface KeptProps {
  */
 export function Kept({
   entry: { path, Screen },
+  loaded,
   search,
   shown,
   setOverlays,
 }: KeptProps): ReactNode {
+  // Decided once per mount, so a screen never switches between the two forms and loses its state.
+  const [Loaded] = useState(() => loaded);
   return (
     <MapOverlayContext
       value={(overlay: MapOverlay) => setOverlays((now) => ({ ...now, [path]: overlay }))}
     >
       <Activity mode={shown ? "visible" : "hidden"}>
-        <Screen search={search} />
+        {Loaded === null ? (
+          <Screen search={search} />
+        ) : (
+          <Arrival>
+            <Loaded search={search} />
+          </Arrival>
+        )}
       </Activity>
     </MapOverlayContext>
   );

@@ -13,7 +13,7 @@ export function assertMapsKey(env: Readonly<Record<string, unknown>>): void {
   const value = env[MAPS_KEY_NAME];
   if (typeof value !== "string" || value.trim() === "")
     throw new Error(
-      `${MAPS_KEY_NAME} is missing or blank: a deployed build must carry the Maps key (docs/agents/deploy-runbook.md). Nothing was built.`,
+      `${MAPS_KEY_NAME} is missing or blank: a deployed build must carry the Maps key (docs/runbooks/deploy-runbook.md). Nothing was built.`,
     );
 }
 

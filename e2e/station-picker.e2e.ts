@@ -20,7 +20,8 @@ async function open(page: Page, saved?: "light" | "dark"): Promise<MapsStub> {
   if (saved !== undefined) {
     await page.addInitScript((value) => localStorage.setItem("msf:v1:theme", value), saved);
   }
-  const stub = await installMapsStub(page, { emptySuggestions: true });
+  // The field's focus loads the stub (planning#197); its map never reports idle, so the schematic under test stays.
+  const stub = await installMapsStub(page, { emptySuggestions: true, holdIdle: true });
   await page.goto("/");
   await expect(page.getByRole("application", { name: MAP_NAME, exact: true })).toBeVisible();
   await expect(combo(page)).toBeVisible();
@@ -28,14 +29,19 @@ async function open(page: Page, saved?: "light" | "dark"): Promise<MapsStub> {
 }
 
 /**
- * A whole station name asks Google nothing (METRO-163): no script and no Autocomplete request, read from what the
- * stub recorded, so the guarantee does not depend on the stub answering anything.
+ * A whole station name asks Places nothing (METRO-163): no Autocomplete request and no place details, read from what
+ * the stub recorded, so the guarantee does not depend on the stub answering anything. The field's first focus loads
+ * the Maps script once: ADR-0009 amendment 3 names that focus an interaction, which supersedes METRO-163's "a whole
+ * station name asks Google nothing" for the script load (CTO ruling on planning#197, 2026-12-14). Nothing more is
+ * asked of Google.
  */
 async function expectNoGoogleAsked(stub: MapsStub): Promise<void> {
+  // The focus asks through a lazy chunk, so the script request is waited for, never assumed.
+  await expect.poll(async () => (await stub.calls()).scriptUrls.length).toBe(1);
   const calls = await stub.calls();
   expect(calls.autocomplete).toEqual([]);
-  expect(calls.scriptUrls).toEqual([]);
   expect(calls.fetchFields).toEqual([]);
+  expect(calls.routes).toEqual([]);
 }
 
 const combo = (page: Page): Locator =>
@@ -398,7 +404,13 @@ test.describe("station picker", () => {
     await open(page);
     await pick(page, "Karwan Bazar");
     expect(await page.locator(".pick [style], .pick[style]").count()).toBe(0);
-    expect(await page.locator("[style]").count()).toBe(0);
+    // Google's map element (`.gmap`) writes inline styles through the CSSOM, as the stub does; ours never do.
+    // Our own marks svg in Google's pane is still counted (planning#197).
+    expect(
+      await page
+        .locator("[style]:not(.gmap, .gmap *), .map__marks[style], .map__marks [style]")
+        .count(),
+    ).toBe(0);
   });
 
   test("METRO-112 picking works with the context offline and makes no request of any kind", async ({

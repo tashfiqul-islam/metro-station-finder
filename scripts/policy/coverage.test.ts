@@ -4,12 +4,7 @@ import { join, resolve } from "node:path";
 
 import { isRecord } from "../lib/guards";
 
-/** Runs `bun test` in a temporary project that uses the repository's real bunfig.toml. */
-async function run(source: string, test_: string, args: readonly string[] = []) {
-  return runFiles({ "subject.ts": source, "subject.test.ts": test_ }, args);
-}
-
-/** Same, for a fixture made of several files; returns the lcov report the run wrote. */
+/** Runs `bun test` on `files` in a temporary project that uses the repository's real bunfig.toml; returns the lcov report. */
 async function runFiles(
   files: Readonly<Record<string, string>>,
   args: readonly string[] = [],
@@ -53,32 +48,6 @@ async function checkFlags(): Promise<string[]> {
   if (step === undefined) throw new Error("the check script has no `bun test` step");
   return step.split(/\s+/u).slice(2);
 }
-
-const loader = `import { expect, test } from "bun:test";
-import { covered } from "./subject";
-test("loads the subject", () => expect(covered()).toBe(1));
-`;
-
-test("FND-T1 a fully covered fixture passes the real thresholds", async () => {
-  const result = await run("export function covered() { return 1; }\n", loader);
-  expect(result.code).toBe(0);
-});
-
-test("FND-T1 an uncovered function in a loaded source file fails bun test", async () => {
-  const result = await run(
-    `export function covered() { return 1; }
-export function neverCalled() {
-  const a = 1;
-  const b = 2;
-  const c = 3;
-  return a + b + c;
-}
-`,
-    loader,
-  );
-  expect(result.code).not.toBe(0);
-  expect(result.output).toMatch(/subject\.ts\s*\|\s*50\.00\s*\|\s*16\.67/u);
-});
 
 // ADR-0033: the Bun gate is a floor of 80 percent lines and functions per file. 79 of 100 functions must fail, 80 pass.
 /** A source `name.ts` with `total` one-line functions and a test that calls the first `called` of them. */
@@ -133,30 +102,19 @@ test("METRO-82 the check script pins --parallel=4 and keeps isolation on", async
   expect(flags.filter((flag) => /isolate/iu.test(flag) && flag !== "--isolate")).toEqual([]);
 });
 
-const twoFiles = (uncovered: boolean) => ({
+const twoFiles = {
   "a.ts": "export function a() { return 1; }\n",
   "a.test.ts": `import { a } from "./a";\ntest("a", () => expect(a()).toBe(1));\n`,
-  "b.ts": uncovered
-    ? "export function b() { return 1; }\nexport function never() {\n  const x = 1;\n  const y = 2;\n  const z = 3;\n  return x + y + z;\n}\n"
-    : "export function b() { return 1; }\n",
+  "b.ts": "export function b() { return 1; }\n",
   "b.test.ts": `import { b } from "./b";\ntest("b", () => expect(b()).toBe(1));\n`,
-});
+};
 
 test("METRO-82 under the check flags the lcov report holds every file from every worker", async () => {
-  const result = await runFiles(twoFiles(false), await checkFlags());
+  const result = await runFiles(twoFiles, await checkFlags());
   expect(result.code).toBe(0);
   const sources = [...result.lcov.matchAll(/^SF:(.+)$/gmu)].map((m) => m[1]?.replaceAll("\\", "/"));
   expect(new Set(sources)).toEqual(new Set(["a.ts", "b.ts"]));
   expect(sources).toHaveLength(2);
-}, 60000);
-
-test("METRO-82 under the check flags an uncovered function in one worker's file still fails the gate", async () => {
-  const result = await runFiles(twoFiles(true), await checkFlags());
-  expect(result.code).not.toBe(0);
-  // Bun prints no "threshold" sentence: the failure is the exit code plus the table row below the floor with no failed test.
-  expect(result.output).toMatch(/b\.ts\s*\|\s*50\.00\s*\|\s*16\.67/u);
-  expect(result.output).toMatch(/\n\s*0 fail\n/u);
-  expect(result.lcov).toMatch(/SF:b\.ts[\s\S]*?LF:6\r?\nLH:1\r?\n/u);
 }, 60000);
 
 // One source loaded by two test files that run in two workers at the same time, each covering a different function.

@@ -1,4 +1,6 @@
-import { errors, type Page } from "@playwright/test";
+import { setTimeout as delay } from "node:timers/promises";
+
+import { errors, type CDPSession, type Page } from "@playwright/test";
 
 import { animationsSettled, axeBuilder, expect, test } from "./fixtures";
 import { expectTabReachesEveryControl, linksAreTabbable } from "./keyboard";
@@ -55,6 +57,23 @@ const fade = (page: Page, options: KeyframeAnimationOptions, pause = false): Pro
     },
     { timing: options, paused: pause },
   );
+/** Stops or restarts the document timeline (Chromium only, DevTools protocol): no rendering update moves it. */
+const setTimelineRate = (session: CDPSession, playbackRate: number) =>
+  session.send("Animation.setPlaybackRate", { playbackRate });
+const timelineSession = async (page: Page) => {
+  await page.setContent(FADING);
+  const session = await page.context().newCDPSession(page);
+  await session.send("Animation.enable");
+  return session;
+};
+/** Stops the document timeline and starts a 300 ms fade that therefore never advances. */
+const stallTimeline = async (page: Page) => {
+  const session = await timelineSession(page);
+  await setTimelineRate(session, 0);
+  await fade(page, { duration: 300, fill: "forwards" });
+  expect(await fadeState(page)).toBe("running");
+  return session;
+};
 const fadeState = (page: Page): Promise<string> =>
   page.evaluate(() => document.getAnimations()[0]?.playState ?? "none");
 
@@ -96,6 +115,7 @@ test.describe("animations settle before axe (METRO-125)", () => {
         .getElementById("p")
         ?.animate({ opacity: [0.05, 1] }, { duration: 60_000, id: "slow" });
     });
+    const started = Date.now();
     const failure = await animationsSettled(page).then(
       () => null,
       (error: unknown) => error,
@@ -111,7 +131,12 @@ test.describe("animations settle before axe (METRO-125)", () => {
       expect(report).toMatchObject({
         polls: expect.any(Number),
         unsettled: [{ kind: "Animation", name: "slow", playState: "running" }],
+        stall: false,
+        blockedBy: ["Animation#slow"],
+        lastPollBlockedBy: ["Animation#slow"],
       });
+      // No stall, so no extension: it failed after the 5 s window and the report's own 2 s bound at most.
+      expect(Date.now() - started).toBeLessThan(8000);
       expect(report).toHaveProperty("unsettled.length", 1);
       const polls =
         typeof report === "object" && report !== null && "polls" in report ? report.polls : 0;
@@ -195,6 +220,72 @@ test.describe("animations settle before axe (METRO-125)", () => {
       }
     });
   });
+
+  // planning#235: an animation's time moves only in a rendering update, which hosted WebKit can withhold for
+  // seconds. Chromium's DevTools protocol can stop the document timeline, which is what the page then sees.
+  test.describe("with a stalled timeline (planning#235)", () => {
+    test.beforeEach(({ browserName }) => {
+      test.skip(
+        browserName !== "chromium",
+        "Only Chromium can stop the document timeline (DevTools protocol)",
+      );
+    });
+
+    test("planning#235 a stall that ends inside the extension settles", async ({ page }) => {
+      const session = await stallTimeline(page);
+      const settling = animationsSettled(page);
+      // The stall ends after the first 5 s window, inside the extension: the runner's stall is a span of time.
+      await delay(6000);
+      await setTimelineRate(session, 1);
+      await settling;
+      expect(await fadeState(page)).toBe("finished");
+    });
+
+    test("planning#235 a stall that ends near the end of the first window settles", async ({
+      page,
+    }) => {
+      const session = await stallTimeline(page);
+      const settling = animationsSettled(page);
+      // Resumed at 4.8 s, the 300 ms fade ends after the 5 s window: only the extension lets it settle.
+      await delay(4800);
+      await setTimelineRate(session, 1);
+      await settling;
+      expect(await fadeState(page)).toBe("finished");
+    });
+
+    test("planning#235 a stall that starts mid-window settles once it ends", async ({ page }) => {
+      const session = await timelineSession(page);
+      await fade(page, { duration: 3000, fill: "forwards" });
+      const settling = animationsSettled(page);
+      // The page renders for 1.5 s, then stalls until 6 s with the fade half done.
+      await delay(1500);
+      await setTimelineRate(session, 0);
+      await delay(4500);
+      await setTimelineRate(session, 1);
+      await settling;
+      expect(await fadeState(page)).toBe("finished");
+    });
+
+    test("planning#235 a stall that never ends fails and says so", async ({ page }) => {
+      const session = await stallTimeline(page);
+      const started = Date.now();
+      const failure = await animationsSettled(page).then(
+        () => null,
+        (error: unknown) => error,
+      );
+      try {
+        const message = failure instanceof Error ? failure.message : "";
+        expect(message).toMatch(/^page\.waitForFunction: Timeout 5000ms exceeded\./u);
+        // Both windows ran: the first 5 s and the 5 s extension.
+        expect(Date.now() - started).toBeGreaterThanOrEqual(10_000);
+        const report: unknown = JSON.parse(message.slice(message.indexOf("{")));
+        expect(report).toMatchObject({ stall: true, lastPollBlockedBy: ["Animation#"] });
+      } finally {
+        // The guard runs axe after the test: let the timeline run so its own wait settles.
+        await setTimelineRate(session, 1);
+      }
+    });
+  });
 });
 
 test.describe("keyboard flow (METRO-41)", () => {
@@ -250,11 +341,12 @@ test.describe("keyboard flow (METRO-41)", () => {
     await page.setContent(
       CONTROLS_OK.replace(
         "</main>",
-        "</main><div style='position:fixed;inset:0 0 0 0;background:#fff;pointer-events:auto'></div>",
+        "</main><div class='cover' style='position:fixed;inset:0 0 0 0;background:#fff;pointer-events:auto'></div>",
       ),
     );
+    // planning#238: the message names the control and what covers it, so a CI failure carries its cause.
     await expect(expectTabReachesEveryControl(page, { expected: 3 })).rejects.toThrow(
-      /not covered/u,
+      /control 0 \(button\) is not covered \(first covering element: div\.cover\)/u,
     );
   });
 
@@ -282,5 +374,39 @@ test.describe("keyboard flow (METRO-41)", () => {
     await expect(expectTabReachesEveryControl(page, { expected: 3 })).rejects.toThrow(
       /positive tabindex/u,
     );
+  });
+});
+
+/** A probe page for the keyboard check: a first button, then the control under test. */
+const probePage = (control: string): string =>
+  `<!doctype html><title>probe</title><style>:focus-visible { outline: 3px solid black; } .off { pointer-events: none; }</style><button>first</button>${control}`;
+
+test.describe("pointer-events of a focused control (planning#197)", () => {
+  test("a focused control that takes no pointer events fails the keyboard check", async ({
+    page,
+  }) => {
+    await page.setContent(probePage('<button class="off">second</button>'));
+    await expect(
+      expectTabReachesEveryControl(page, { expected: 2, selector: "button" }),
+    ).rejects.toThrow("control 1 takes pointer events");
+  });
+
+  test("only the line map's keyboard stop is exempt, by its role and class", async ({ page }) => {
+    const MAP =
+      '<svg class="map off" role="application" tabindex="0" width="120" height="80" aria-label="map"><rect width="120" height="80" /></svg>';
+    await page.setContent(probePage(MAP));
+    expect(await expectTabReachesEveryControl(page, { expected: 2, selector: "button, svg" })).toBe(
+      2,
+    );
+    // The same svg without the role, or without the class, is not exempt.
+    for (const other of [
+      MAP.replace(' role="application"', ""),
+      MAP.replace('class="map off"', 'class="off"'),
+    ]) {
+      await page.setContent(probePage(other));
+      await expect(
+        expectTabReachesEveryControl(page, { expected: 2, selector: "button, svg" }),
+      ).rejects.toThrow("control 1 takes pointer events");
+    }
   });
 });
