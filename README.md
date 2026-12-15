@@ -1,7 +1,7 @@
 <!--
   Style notes (planning#283). Section headings are plain text, not image bands, so GitHub's outline menu lists
   every section. The badges and the nav row are Markdown inside a centred <div>, so the links gate checks them;
-  the gate reads Markdown links only, so the HTML src and srcset paths below were checked by hand. The hero banner is the owner's artwork in apps/web/brand/
+  the gate reads Markdown links only, so the HTML src and srcset paths below were checked by hand. The hero banner is the owner's artwork in docs/assets/readme/
   (readme-banner-light.svg and readme-banner-dark.svg, planning#288), used as it is; its alt text repeats the
   SVG title, and the text it shows (name, tagline, offline line) is not repeated below it. The How it works
   diagram and the divider are hand-written SVGs in docs/assets/readme/, drawn with the brand tokens of
@@ -12,8 +12,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="apps/web/brand/readme-banner-dark.svg">
-    <img alt="Metro Station Finder: find your nearest Dhaka MRT Line 6 station. Stations and fares work offline." src="apps/web/brand/readme-banner-light.svg">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/readme-banner-dark.svg">
+    <img alt="Metro Station Finder: find your nearest Dhaka MRT Line 6 station. Stations and fares work offline." src="docs/assets/readme/readme-banner-light.svg">
   </picture>
 </p>
 
