@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { bypassReason, guardMain } from "./bypass-guard";
 import { nodePinProblem, pinnedNode } from "./node-pin";
-import { type CheckRun, stopDecision, stopMain } from "./stop-check-fast";
+import { type CheckRun, runCheck, stopDecision, stopMain } from "./stop-check-fast";
 
 const PIN = "26.15.0";
 
@@ -107,6 +107,22 @@ test("planning#266 the real entry files run through mise exec with stdin", () =>
   expect(stop.status).toBe(1);
   expect(stop.stderr).toContain("Stop hook crashed before check:fast finished");
   expect(stop.stderr).not.toContain("SyntaxError");
+});
+
+test("planning#266 runCheck spawns the command and keeps status, output and only the error code", () => {
+  const script = "process.stdout.write('out\\n'); process.stderr.write('err\\n'); process.exit(3)";
+  expect(runCheck(process.execPath, ["-e", script])).toEqual({
+    status: 3,
+    signal: null,
+    errorCode: undefined,
+    output: "out\nerr\n",
+  });
+  expect(runCheck(process.execPath, ["-e", "process.exit(0)"]).status).toBe(0);
+  const missing = runCheck("metro-no-such-command-266", []);
+  expect(missing.errorCode).toBe("ENOENT");
+  expect(stopDecision(missing, false).lines).toEqual([
+    "Stop hook: could not start mise exec -- bun run check:fast (ENOENT).",
+  ]);
 });
 
 test("planning#266 the engines pin the hooks assert is the Node that mise exec supplies", () => {

@@ -49,8 +49,12 @@ export function stopDecision(
   };
 }
 
-function runCheck(): CheckRun {
-  const check = spawnSync("mise", ["exec", "--", "bun", "run", "check:fast"], {
+/** Runs the check and keeps only the spawn error's code. The command is a seam so tests spawn a cheap stand-in. */
+export function runCheck(
+  command = "mise",
+  args: readonly string[] = ["exec", "--", "bun", "run", "check:fast"],
+): CheckRun {
+  const check = spawnSync(command, args, {
     cwd: process.env["CLAUDE_PROJECT_DIR"] ?? process.cwd(),
     encoding: "utf8",
     maxBuffer: MAX_BUFFER,
