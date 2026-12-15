@@ -62,7 +62,8 @@ interface PollDetail {
 }
 
 /**
- * Waits until no finite animation on the page is running or pending (the notice rises over 280 ms; METRO-125), and
+ * Waits until no finite animation on the page is running or pending (the notice rises over 280 ms; METRO-125) or
+ * finished but not yet dropped by a rendering update (planning#277: until then WebKit keeps its last value), and
  * no loaded stylesheet is still held back from applying (planning#268: applying it later restyles the page).
  * Axe reads the colours the page shows at that instant: mid-fade a notice's text is a pale blend and fails
  * contrast, which under load happened in about one run in five. A paused animation is not waited for (it would
@@ -130,11 +131,17 @@ async function settlePolls(page: Page, mark: string, stalledAt: number | null): 
         .map(({ href }) => `stylesheet held: ${href.split("/").at(-1) ?? href}`);
       const blockedBy = document
         .getAnimations()
-        .filter(
-          (animation) =>
-            animation.effect?.getComputedTiming().iterations !== Infinity &&
-            (animation.playState === "running" || animation.pending),
-        )
+        .filter((animation) => {
+          const timing = animation.effect?.getComputedTiming();
+          // planning#277: a finished animation with no effect left is still listed only until the rendering update
+          // that drops it. WebKit moves animation time between tasks, so a theme transition reads "finished" while
+          // the page, and `getComputedStyle`, still hold the colour of the last rendering update, mid-way.
+          const unrendered = animation.playState === "finished" && timing?.progress === null;
+          return (
+            timing?.iterations !== Infinity &&
+            (animation.playState === "running" || animation.pending || unrendered)
+          );
+        })
         .map((animation) =>
           animation instanceof CSSAnimation
             ? animation.animationName
