@@ -9,6 +9,7 @@ import {
   installShell,
   isPagePath,
   networkFirst,
+  pageKey,
   route,
   type CacheLike,
   type CachesLike,
@@ -98,6 +99,9 @@ const waitEvent = () => {
 
 const installFetcher = (input: string | Request): Promise<Response> =>
   Promise.resolve(input === "/" ? page() : script());
+/** The pages `/` and `/fare` as HTML (planning#244), every other file as a script. */
+const routePages = (input: string | Request): Promise<Response> =>
+  Promise.resolve(input === "/fare" ? page("<html>fare</html>") : installFetcher(input));
 const noNetwork = (): Promise<Response> => Promise.reject(new TypeError("offline"));
 const keysOf = (caches: FakeCaches, name = cacheName(config)): string[] => [
   ...(caches.stores.get(name)?.keys() ?? []),
@@ -146,6 +150,15 @@ describe("route", () => {
   test("an unknown same-origin file is left to the network", () => {
     expect(route(request("/licenses.txt"), ORIGIN, shell)).toBe("pass");
   });
+
+  test("planning#244 an offline navigation gets its route's own page, never the prerendered home screen; else /", () => {
+    const routed = new Set([...config.precache, "/fare"]);
+    expect(pageKey("/fare", routed)).toBe("/fare");
+    expect(pageKey("/fare/", routed)).toBe("/fare");
+    expect(pageKey("/", routed)).toBe("/");
+    expect(pageKey("/unknown", routed)).toBe("/");
+    expect(pageKey("/fare", shell)).toBe("/");
+  });
 });
 
 describe("installShell", () => {
@@ -182,6 +195,18 @@ describe("installShell", () => {
     const fetcher = (input: string | Request): Promise<Response> =>
       Promise.resolve(input === "/assets/app-1.js" ? answer() : installFetcher(input));
     await expect(installShell(depsWith(fetcher))).rejects.toThrow("shell file not cacheable");
+  });
+
+  test("planning#244 stores a route's own page under its path, and fails when that page is not HTML", async () => {
+    const routed = { ...config, precache: [...config.precache, "/fare"] };
+    const caches = fakeCaches();
+    await installShell(depsWith(routePages, caches, undefined, { config: routed }));
+    expect(await caches.stores.get(cacheName(routed))?.get("/fare")?.text()).toBe(
+      "<html>fare</html>",
+    );
+    await expect(
+      installShell(depsWith(installFetcher, fakeCaches(), undefined, { config: routed })),
+    ).rejects.toThrow("shell file not cacheable");
   });
 
   test("fails when the page itself is not HTML", async () => {

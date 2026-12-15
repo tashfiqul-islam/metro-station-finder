@@ -18,5 +18,6 @@ const read = (): boolean => navigator.onLine;
  * no connection is believed: place search is not offered.
  */
 export function useOnline(): boolean {
-  return useSyncExternalStore(subscribe, read);
+  // The prerender of `/` and hydration draw the online page (planning#244); React re-renders right after if offline.
+  return useSyncExternalStore(subscribe, read, () => true);
 }

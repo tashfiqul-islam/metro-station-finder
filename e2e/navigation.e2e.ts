@@ -88,6 +88,7 @@ test("METRO-169 AC4 after a location fix, no position appears in location.href",
   await stubGeolocation(page, NEAR_UTTARA_NORTH);
   await installMapsStub(page);
   await page.goto("/");
+  await screenReady(page);
   await page.locator("button.locate").click();
   await expect(page.getByRole("heading", { level: 2, name: "Uttara North" })).toBeFocused();
   for (const url of await urlsAfter(page)) {
@@ -101,6 +102,7 @@ test("METRO-169 AC4 after a place is chosen, neither the place text nor its posi
 }) => {
   await installMapsStub(page);
   await page.goto("/");
+  await screenReady(page);
   await searchForPlace(page, "uttara");
   await expect(page.getByRole("heading", { level: 2, name: "Uttara North" })).toBeVisible();
   const words = placeQuery("uttara").split(" ");

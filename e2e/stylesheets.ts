@@ -13,7 +13,9 @@ import type { Manifest } from "../scripts/gates/bundle-budget";
  * - every stylesheet is first-party, a linked file under `/assets/` (inline styles are the CSP tests' to check, with
  *   `styleElements` and `styleAttributes`), and every linked one has loaded: it is in `document.styleSheets`;
  * - no stylesheet is loaded twice;
- * - the stylesheets the HTML itself links are exactly the entry's first-visit CSS, and they have loaded;
+ * - the stylesheets the page's HTML itself links are exactly the entry's first-visit CSS, and they have loaded; the
+ *   prerendered `/` (planning#244, ADR-0037) links the route table's and the home screen's stylesheets too, so its
+ *   markup paints styled;
  * - each shown screen's own stylesheets have loaded, and no stylesheet that only screens not shown need has.
  *
  * A screen is a chunk the route table (`src/routes.tsx`) loads, as in the bundle gate.
@@ -30,6 +32,8 @@ export interface Styling {
   readonly styleAttributes: number;
   /** Pathnames of the stylesheets the served HTML links. */
   readonly htmlLinked: readonly string[];
+  /** The served HTML carries prerendered markup in `#root` (the page at `/`, planning#244). */
+  readonly prerendered: boolean;
 }
 
 /**
@@ -54,7 +58,12 @@ export async function readStyling(page: Page): Promise<Styling> {
       new Promise((resolve) => setTimeout(resolve, 2000)),
     ]),
   );
-  const html = await (await page.request.get("/")).text();
+  // The HTML this document was loaded from, not the current route's: `/` is prerendered, another route has its own
+  // unrendered page (planning#244), and an in-page navigation keeps the document it started with.
+  const loadedFrom = await page.evaluate(
+    () => new URL(performance.getEntriesByType("navigation")[0]?.name ?? location.href).pathname,
+  );
+  const html = await (await page.request.get(loadedFrom)).text();
   const htmlLinked = [...html.matchAll(/<link\b[^>]*\brel="stylesheet"[^>]*>/gu)].map((match) => {
     const href = /\bhref="([^"]+)"/u.exec(match[0])?.[1] ?? "";
     return new URL(href, page.url()).pathname;
@@ -92,6 +101,7 @@ export async function readStyling(page: Page): Promise<Styling> {
     styleElements: dom.styleElements,
     styleAttributes: dom.styleAttributes,
     htmlLinked,
+    prerendered: !html.includes('<div id="root"></div>'),
   };
 }
 
@@ -152,9 +162,15 @@ export function stylesheetProblems(
   // The app's entry has its own stylesheet; without one, the HTML and entry rules below would pass vacuously.
   if (entryCss.length === 0) problems.push("The entry has no stylesheet");
   const html = [...styling.htmlLinked].toSorted();
-  if (JSON.stringify(html) !== JSON.stringify(entryCss.toSorted()))
+  const expected = [
+    ...new Set([
+      ...entryCss,
+      ...(styling.prerendered ? cssOf(manifest, ["src/routes.tsx", NEARBY_SCREEN]) : []),
+    ]),
+  ].toSorted();
+  if (JSON.stringify(html) !== JSON.stringify(expected))
     problems.push(
-      `The HTML links ${html.join(", ") || "nothing"}, not the entry's CSS ${entryCss.toSorted().join(", ")}`,
+      `The HTML links ${html.join(", ") || "nothing"}, not ${styling.prerendered ? "the entry's and the home screen's" : "the entry's"} CSS ${expected.join(", ")}`,
     );
 
   // Loaded means in `document.styleSheets`: a `<link>` whose file failed has no sheet there.

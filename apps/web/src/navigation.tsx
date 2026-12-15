@@ -44,19 +44,22 @@ const pathname = (): string => window.location.pathname;
 const search = (): string => window.location.search;
 const count = (): number => navigations;
 
+// Each hook passes its reader as the server snapshot too (planning#244): the prerender of `/` runs on a document at
+// `/`, and hydration then reads the real URL, which draws the same tree wherever the prerendered page is served.
+
 /** The current pathname; re-renders its component when it changes. */
 export function usePathname(): string {
-  return useSyncExternalStore(subscribe, pathname);
+  return useSyncExternalStore(subscribe, pathname, pathname);
 }
 
 /** The current query string (`""`, or starting with `?`); re-renders its component when it changes. */
 export function useSearch(): string {
-  return useSyncExternalStore(subscribe, search);
+  return useSyncExternalStore(subscribe, search, search);
 }
 
 /** How many navigations this page has made: 0 on the first load, one more per `navigate` and per Back or Forward. */
 export function useNavigations(): number {
-  return useSyncExternalStore(subscribe, count);
+  return useSyncExternalStore(subscribe, count, count);
 }
 
 /** A pathname without its trailing slashes (the root stays `/`), as the route table writes paths. */

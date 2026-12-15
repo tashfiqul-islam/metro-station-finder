@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent, ReactElement, ReactNode } from "react";
 
+import { useHydrated } from "../hydrated";
 import { lazyFeature } from "../lazy-feature";
 import { ThemeToggle } from "../theme/ThemeToggle";
 import { Brand } from "./Brand";
@@ -84,6 +85,9 @@ export function AppShell({
   const app = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
   const sheet = useMemo(() => ({ snap, setSnap }), [snap]);
+  // The lazy parts (chip, palette trigger, nav, map) mount once the page is React's own: the prerender of `/` holds no
+  // Suspense boundary, and they load after first paint anyway (planning#244, ADR-0037).
+  const hydrated = useHydrated();
 
   // A full sheet hides the map (shell.css). Focus inside it moves to the sheet's grip, a visible control, so it
   // is not left on a hidden element (the grip is not drawn at 768 px and up, where the map stays).
@@ -100,14 +104,14 @@ export function AppShell({
         <div className={nav === undefined ? "app app--plain" : "app"} data-snap={snap} ref={app}>
           <header className="app-header">
             {brand ?? <Brand />}
-            <OfflineChip />
+            {hydrated && <OfflineChip />}
             <span className="app-header__spacer" />
             <fieldset className="ctl-cluster" aria-label={shellCopy.controls}>
-              {actions}
+              {hydrated && actions}
               <ThemeToggle />
             </fieldset>
           </header>
-          {nav}
+          {hydrated && nav}
           <main
             className={nav === undefined ? "panel panel--plain" : "panel"}
             id="panel"
@@ -138,7 +142,7 @@ export function AppShell({
             stack does not depend on DOM order: the map is z-map (0), the panel z-sheet or z-panel, the header
             z-header, so it stays behind them. */}
           <div className="app__map">
-            {map === undefined ? null : <div className="app__map-frame">{map}</div>}
+            {map === undefined ? null : <div className="app__map-frame">{hydrated && map}</div>}
           </div>
           <section className="toast-region" aria-label={shellCopy.toastRegion}>
             <ToastRegion />

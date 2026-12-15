@@ -63,11 +63,25 @@ export async function listFiles(root: string, directory = root): Promise<string[
   return found;
 }
 
-/** URL paths of the shell: "/" first (index.html), then every other file, sorted. No source maps. */
+/** A route's own page at the build root (`fare.html`, planning#244): served at `/fare`, so cached under that path. */
+const ROUTE_PAGE = /^([a-z][a-z0-9-]*)\.html$/u;
+
+/** The file a shell path is read from: `/` is index.html, a route's page path its `.html` file, else the path. */
+export const shellFile = (path: string): string =>
+  path === "/"
+    ? "index.html"
+    : /^\/[a-z][a-z0-9-]*$/u.test(path)
+      ? `${path.slice(1)}.html`
+      : path.slice(1);
+
+/**
+ * URL paths of the shell: "/" first (index.html), then every other file, sorted; a route's page (`fare.html`) by the
+ * path that serves it (`/fare`). No source maps.
+ */
 export function shellPaths(files: readonly string[]): string[] {
   const paths = files
     .filter((file) => !NOT_SHELL.has(file) && !file.endsWith(".map") && file !== "index.html")
-    .map((file) => `/${file}`);
+    .map((file) => `/${file.replace(ROUTE_PAGE, "$1")}`);
   paths.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   return files.includes("index.html") ? ["/", ...paths] : paths;
 }
@@ -125,10 +139,7 @@ export async function writeWorker(root: string, build: WorkerBuild): Promise<Wor
     throw new Error(SHELL_MISMATCH);
   }
   const entries = await Promise.all(
-    precache.map(
-      async (path) =>
-        [path, await readFile(join(root, path === "/" ? "index.html" : path.slice(1)))] as const,
-    ),
+    precache.map(async (path) => [path, await readFile(join(root, shellFile(path)))] as const),
   );
   // The version covers the worker's own bytes too: a release that changes only the worker logic (or switches
   // the kill flag) must not reuse the cache name of the worker that is live. The bundle contains its version,

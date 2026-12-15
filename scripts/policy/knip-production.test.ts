@@ -33,8 +33,14 @@ test("planning#188 check runs Knip in production mode for files and dependencies
   expect(steps).toContain("bun run unused:production");
 });
 
-test("planning#188 the web production entries are the app and the offline shell worker", () => {
-  expect(workspace("apps/web")["entry"]).toEqual(["src/main.tsx!", "src/sw/sw.ts!"]);
+// planning#244: the build's prerender of `/` (`src/prerender.tsx`, run by `scripts/build/prerender.ts`) is production code
+// too: its markup ships in index.html.
+test("planning#188 the web production entries are the app, the offline shell worker and the prerender of /", () => {
+  expect(workspace("apps/web")["entry"]).toEqual([
+    "src/main.tsx!",
+    "src/sw/sw.ts!",
+    "src/prerender.tsx!",
+  ]);
 });
 
 // planning#221: with no `entry` in knip.json, Knip uses its default entries, which include `src/index.{ts,...}`

@@ -15,7 +15,7 @@ How it collects (Repo-verified): an init script starts `PerformanceObserver`s fo
 
 Settle strategy (Repo-verified): wait for `load`, the shell heading to be visible, `document.fonts.ready` and two animation frames; then the page counts as settled when no new LCP or layout-shift entry has arrived for 500 ms. The check is on observed entries, not a fixed sleep, and is capped at 10 s: reaching the cap fails the test, so a page that never goes quiet cannot be measured by accident. No input is sent, so nothing is excluded as input-driven and LCP is not cut short by an interaction.
 
-Proof it can fail (Repo-verified, same helper, same run): one control delays the main script 3 s with `page.route` and asserts LCP above 2500 ms is reported; one inserts a 400 px block at the top of the settled page and asserts CLS above 0.1 is reported. The threshold rules also have Bun unit tests with measured-value fixtures. Retries stay at 0.
+Proof it can fail (Repo-verified, same helper, same run): one control delays the main script 3 s with `page.route` and asserts LCP above 2500 ms is reported (since planning#244 it delays the entry's render-blocking stylesheet instead: `/` is prerendered HTML, so the main script no longer gates the first paint; [ADR-0037](../adr/0037-prerender-home-screen-and-hydrate.md)); one inserts a 400 px block at the top of the settled page and asserts CLS above 0.1 is reported. The threshold rules also have Bun unit tests with measured-value fixtures. Retries stay at 0.
 
 ## Limits
 

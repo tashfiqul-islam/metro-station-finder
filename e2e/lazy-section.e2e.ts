@@ -4,6 +4,7 @@ import { axeBuilder, expect, screenReady, test } from "./fixtures";
 import { installMapsStub } from "./maps-stub";
 
 const SCREEN_CHUNK = "**/assets/Nearby-*.js";
+const PENDING_CHUNK = "**/assets/LineScreen-*.js";
 const FAILED = "This part of the page could not be loaded. Reload the page to try again.";
 
 /** A failed chunk load logs its fixed class name from the root callback, and the browser logs the failed request. */
@@ -24,13 +25,15 @@ test.describe("lazy section states (METRO-159)", () => {
     }) => {
       await open(page, theme);
       const gate = Promise.withResolvers<void>();
-      await page.route(SCREEN_CHUNK, async (route) => {
+      // planning#244 (ADR-0037): `/` arrives with its screen prerendered and never shows a pending screen, so the
+      // pending state is checked on a route whose page React draws: Line, with its chunk parked.
+      await page.route(PENDING_CHUNK, async (route) => {
         await gate.promise;
         await route.continue();
       });
       try {
         // `commit`: the parked chunk must not be something the `load` event waits for.
-        await page.goto("/", { waitUntil: "commit" });
+        await page.goto("/line", { waitUntil: "commit" });
         const pending = page.locator("output.lazy");
         await expect(pending).toHaveText("Loading");
         await expect(pending).toHaveRole("status");
@@ -38,7 +41,7 @@ test.describe("lazy section states (METRO-159)", () => {
         expect((await axeBuilder(page).analyze()).violations.map((v) => v.id)).toEqual([]);
         gate.resolve();
         await expect(
-          page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
+          page.getByRole("heading", { level: 1, name: "Line 6", exact: true }),
         ).toBeVisible();
         await expect(pending).toBeHidden();
       } finally {

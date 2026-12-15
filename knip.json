@@ -8,7 +8,7 @@
       "ignoreDependencies": ["@typescript/typescript6"]
     },
     "apps/web": {
-      "entry": ["src/main.tsx!", "src/sw/sw.ts!"],
+      "entry": ["src/main.tsx!", "src/sw/sw.ts!", "src/prerender.tsx!"],
       "project": [
         "src/**/*.{ts,tsx}!",
         "!src/**/*-fakes.ts!",

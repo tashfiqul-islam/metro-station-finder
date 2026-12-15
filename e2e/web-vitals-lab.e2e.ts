@@ -188,10 +188,14 @@ test.describe("lab web vitals (METRO-44 part C)", () => {
     expect(verdict.problems, describeVitals(verdict)).toEqual([]);
   });
 
-  test("METRO-44 control: a main script delayed by 3 s is reported as an LCP failure", async ({
+  // planning#244 (ADR-0037): `/` ships its first screen as HTML, so the main script no longer gates the first paint and
+  // delaying it cannot delay LCP. The entry's stylesheet is render-blocking: nothing paints until it arrives, so
+  // delaying it is the control that still holds the first paint back. The intent is unchanged: a late first paint
+  // must be reported as an LCP failure.
+  test("METRO-44 control: a render-blocking stylesheet delayed by 3 s is reported as an LCP failure", async ({
     page,
   }) => {
-    await page.route("**/assets/index-*.js", async (route) => {
+    await page.route("**/assets/index-*.css", async (route) => {
       // Documented unavoidable clock (METRO-131): the thing under test is a time measurement (LCP above 2500 ms),
       // so the page must really run that long. A test-controlled gate cannot replace it: releasing one at
       // "LCP is over 2500 ms" would itself need the clock. 3000 ms keeps 500 ms above the limit.

@@ -53,17 +53,23 @@ function facade(bundle: Readonly<Record<string, Output>>, module: RegExp, name: 
   return found;
 }
 
-/** The stylesheets the given chunks import, by file name. */
-function stylesheets(
-  bundle: Readonly<Record<string, Output>>,
-  files: Iterable<string>,
-): Set<string> {
+/**
+ * The stylesheets a chunk's static closure imports, in the order Vite's preload helper links them for an `import()` of
+ * it: each chunk's static imports first, depth first, then its own stylesheets, each file once. The prerendered `/`
+ * links them as stylesheets (planning#244), so the cascade is the one a rider gets when the screen loads lazily.
+ */
+function stylesheets(bundle: Readonly<Record<string, Output>>, start: string): Set<string> {
   const css = new Set<string>();
-  for (const file of files) {
+  const seen = new Set<string>();
+  const visit = (file: string): void => {
+    if (seen.has(file)) return;
+    seen.add(file);
     const chunk = bundle[file];
-    for (const sheet of isChunk(chunk) ? (chunk.viteMetadata?.importedCss ?? []) : [])
-      css.add(sheet);
-  }
+    if (!isChunk(chunk)) throw new Error(`The bundle has no chunk ${file}`);
+    for (const next of chunk.imports) visit(next);
+    for (const sheet of chunk.viteMetadata?.importedCss ?? []) css.add(sheet);
+  };
+  visit(start);
   return css;
 }
 
@@ -87,10 +93,14 @@ export function routeTablePreloads(
   const home = facade(bundle, HOME_SCREEN, "home screen (src/features/nearby/Nearby.tsx)");
   const loaded = closure(bundle, entry);
   const modules = new Set([...closure(bundle, table.fileName), ...closure(bundle, home.fileName)]);
-  const loadedCss = stylesheets(bundle, loaded);
+  const loadedCss = stylesheets(bundle, entry);
+  const styles = new Set([
+    ...stylesheets(bundle, table.fileName),
+    ...stylesheets(bundle, home.fileName),
+  ]);
   return {
     modules: [...modules].filter((file) => !loaded.has(file)),
-    styles: [...stylesheets(bundle, modules)].filter((file) => !loadedCss.has(file)),
+    styles: [...styles].filter((file) => !loadedCss.has(file)),
   };
 }
 

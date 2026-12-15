@@ -98,7 +98,15 @@ test("planning#254 the Nearby screen is styled in the commit that draws it while
     await mapRequest;
     await route.continue();
   });
-  await openNearby(page);
+  // planning#244 (ADR-0037): `/` arrives prerendered, its stylesheets block the first paint and React draws no Nearby
+  // commit there. React draws Nearby when a rider goes to it from another screen, so the journey starts on Line, whose
+  // page is not prerendered, and goes to Nearby with the map's stylesheet still held.
+  await installMapsStub(page);
+  await page.goto("/line");
+  await screenReady(page);
+  await expect(page.getByRole("heading", { level: 1, name: "Line 6" })).toBeVisible();
+  await tab(page, "Nearby").click();
+  await expect(h1).toBeVisible();
   // Both handlers ran: a renamed stylesheet would leave the order to chance and the test passing vacuously.
   expect(mapHeld).toBeGreaterThan(0);
   expect(sharedHeld).toBeGreaterThan(0);

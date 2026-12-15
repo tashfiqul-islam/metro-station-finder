@@ -1,0 +1,86 @@
+# ADR-0037: Prerender the home screen at build time and hydrate it
+
+- Status: Accepted
+- Date: 2026-12-15
+- Ticket and specification: metro-station-finder/planning#244, no separate specification. Amends [ADR-0036](0036-slow-4g-lcp-home-screen-preload.md) (its "Static HTML for the LCP text: not done"), the METRO-44 control in `e2e/web-vitals-lab.e2e.ts` ([evidence](../evidence/metro-44c.md)), [ADR-0024](0024-offline-app-shell.md) (offline pages) and [ADR-0021](0021-design-foundation-styling.md) (theme button icon). No limit value changes.
+
+## Context
+
+After PR #250 and PR #253 the hosted lab median on Lighthouse's DevTools Slow 4G preset (562.5 ms, 1,474.56 Kbps, 4x CPU; ADR-0036) was about 3,256 ms. The first paint of `/` waited for the entry, the route table and the home screen to download and run. A throwaway prerender of the first screen painted at about 1.7 s, but it was dropped. It conflicted with three things, and with `createRoot` React's larger replacement element produced a later LCP entry (planning#244 comment). Each conflict, and its cause:
+
+1. **The METRO-44 control** (`e2e/web-vitals-lab.e2e.ts`) delays `assets/index-*.js` by 3 s and expects LCP above 2,500 ms. Cause: its premise was "the main script gates the first paint". With the first screen in the HTML that premise is false, so the control can no longer fail the page. The control's intent, "a late first paint is reported as an LCP failure", is still right.
+2. **The first-visit CSS limit** (20,000 raw, about 500 bytes free). Cause, Inferred from the numbers: prerendered markup must paint styled, so the home screen's stylesheets must block the first paint. Moving them into the entry would put their 19,714 raw bytes into first-visit CSS (Repo-verified, this build). Repo-verified: the gate's `htmlPreloads` also did not read `<link rel="stylesheet">`. A stylesheet linked from the HTML outside the entry would have counted in no bucket.
+3. **`e2e/stylesheets.ts`**. Cause: its rule "the HTML links exactly the entry's CSS" read `/` for every page. It assumed one HTML for every path, so the home screen's stylesheets in `index.html` fail it. A single `index.html` with the home screen's markup and stylesheets would also paint the home screen on a deep link (`/fare` is the SPA fallback).
+4. **Found in this work: first-visit JS** (79,970 of 80,000 gzip before). Repo-verified: `hydrateRoot` adds about 670 raw bytes of `react-dom` to the entry. Since PR #253 any `codeSplitting` group had also split React's runtime and `privacy.ts` into two small first-visit chunks, about 450 gzip bytes of split cost (ADR-0036 amendment).
+
+Context7-verified (react.dev, 2026-12-15): `prerender` and `renderToString` produce HTML that `hydrateRoot` adopts. During hydration `useSyncExternalStore` reads `getServerSnapshot`, and two-pass rendering is the documented way to draw client-only content. Repo-verified (`react-dom` 19.3.1, `react-dom-client.production.js`): a server Suspense boundary that is client-rendered (`$!`), or still pending once the document has loaded (`$?`), reports error 419 through `onRecoverableError` unless its digest is empty. A missing `getServerSnapshot` throws error 407 during hydration. Context7-verified (Cloudflare Workers static assets): with `html_handling` "auto-trailing-slash" (the default) `/file` serves `file.html`, `/file/` redirects to `/file`, and an exact asset wins over `single-page-application` fallback. Context7-verified (Vite): `build()` with `build.ssr` and `ssr.noExternal` builds a server entry that a script can import and run.
+
+## Decision
+
+1. **Prerender `/` at build time.** `scripts/build/prerender.ts`, a Vite plugin of the client build, builds `apps/web/src/prerender.tsx` for Node. It runs the bundle in a process of its own (`prerender-run.ts`) on a happy-dom document at `/`. `prerender()` waits for the route table and the home screen, as `main.tsx` does, then renders the same `app` tree (`src/app.tsx`) with `renderToString`. `transformIndexHtml` (post, after the preload links) puts the markup into `#root`. It fails the build on an empty render, a Suspense boundary, a script or a `style` attribute (CSP, ADR-0011, ADR-0021).
+2. **Every other route gets its own unrendered page.** The plugin writes `<path>.html` (`fare.html`, `line.html`, `settings.html`, `station.html`) with the page as it was before prerendering, so a deep link never paints the home screen. `index.html` serves `/` and every unknown path, where the route table draws the home screen too. No Worker or `wrangler.jsonc` change: Cloudflare serves `/fare` from `fare.html`.
+3. **The home screen's stylesheets block the first paint on `/` only.** In `index.html` the home screen's style preloads become `<link rel="stylesheet">`, in the order Vite's preload helper links them for the screen's `import()` (`route-table-preload.ts` now lists them in that order). The bytes stay in the home screen's chunks and count in the "Home screen preload" bucket, as before. `htmlPreloads` now also reads stylesheet links, so no linked file goes uncounted. A stylesheet link of another screen fails closed (`PRELOAD_OUTSIDE`). `e2e/stylesheets.ts` reads each page's own HTML: `/` links the entry's, the route table's and the home screen's CSS; a route page links the entry's only.
+4. **Hydrate without a mismatch.** `main.tsx` calls `hydrateRoot` when `#root` has markup, once `startRouteTable()` reports the table and the first screen in, and `AppRoutes` then draws both in its first render. With no markup, or a table or screen that failed, it renders afresh with `createRoot`, which replaces the markup with the failure region. What may differ between the build and the browser waits for hydration:
+   - `useHydrated()` (`src/hydrated.ts`, a `useSyncExternalStore` with server snapshot `false`): `AppShell` mounts the offline chip, the palette trigger, the section nav and the map only once it is true. They load after first paint anyway; their stylesheets are lazy, and the map depends on viewport and theme. The shell keeps the nav's room, so nothing moves.
+   - The navigation hooks pass their reader as the server snapshot; `useOnline` draws online.
+   - The theme button draws all three icons. `shell.css` shows the one that matches the `data-theme` the boot script set before paint, so the icon is right from the first paint, with no inline script. Its label names System until hydration, then the saved theme.
+   - The prerender holds the settled screen, not a pending box: no "Loading" status is in the markup, and the first load announces nothing, as before. Hydration keeps the painted nodes, so focus that a rider put there before hydration stays.
+   - Loading semantics: until React has adopted it, the screen (`Arrival`'s `.screen` box) is `aria-busy="true"`, because its controls do not respond yet. Repo-verified (`react-dom` 19.3.1, `updateActivityComponent`): a visible `Activity` hydrates as a boundary of its own at the lowest (offscreen) priority, after the shell's commit, so the shell answers first and the screen a little later. A screen React draws itself is never busy. `e2e/fixtures.ts` `screenReady` waits for it (`hydrated`), so no journey presses a control before it works.
+5. **The METRO-44 control delays the entry's render-blocking stylesheet** (`assets/index-*.css`) by 3 s instead of the main script. Nothing paints until it arrives, so the control still proves that a late first paint fails the check.
+6. **First-visit JS fits by cutting, not by a raise.**
+   - An `app` code-splitting group of every module with Rolldown's `$initial` tag keeps the whole static graph in the one entry chunk. The JSX runtime and `privacy.ts` chunks are gone, and so is their split cost.
+   - Real-user vitals and the offline worker's start (`vitals.ts`, `sw/start.ts`) move into a start-up chunk, `src/startup.ts`. The entry loads it after load and idle (`src/deferred-start.ts`, `afterIdle` from `src/idle.ts`), when both started anyway. It is a deferred shell root in `bundle-budget.ts`.
+7. **The offline worker caches each route page** under the path that serves it (`/fare`). An offline navigation gets its route's own page, else `/` (`pageKey`, ADR-0024 amendment).
+8. **The tripwire is unchanged** (3,590 ms). It is lowered toward 2,500 ms only from hosted medians after merge, by ADR-0036's method.
+
+### Results
+
+Local, this machine, the lab run of `bun run smoke` (`e2e/web-vitals-lab.e2e.ts`), 7 cold loads each. The METRO-44 control now measures 3,104 and 3,128 ms, a failure as designed. Hosted medians come from the pull request and the integration run after merge.
+
+| Measure                                         | Before (6bffb3e)                               | After                                                               |
+| ----------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------- |
+| Slow 4G median LCP (DevTools preset)            | 3,240 ms (3,200 to 3,256)                      | 2,012 ms (1,996 to 2,028); an earlier run 2,024 ms (1,992 to 2,044) |
+| Unthrottled lab LCP (Desktop Chrome)            | 132 ms                                         | 92 ms                                                               |
+| Max CLS on Slow 4G                              | 0.0007                                         | 0.0000                                                              |
+| `index.html` raw / gzip                         | 3,914 / 1,166                                  | 10,195 / 2,866; a route page 3,744 / 1,140                          |
+| First-visit JS raw / gzip (of 250,000 / 80,000) | 249,578 / 79,970                               | 249,966 / 79,615                                                    |
+| First-visit JS files                            | entry, JSX runtime, `privacy`, `theme-boot.js` | entry, `theme-boot.js`                                              |
+| First-visit CSS raw / gzip (of 20,000 / 6,000)  | 19,316 / 4,940                                 | 19,508 / 4,991                                                      |
+| First-visit preload (of 6,200 / 3,000)          | 6,029 / 2,837                                  | 6,012 / 2,821                                                       |
+| Home screen preload (of 91,800 / 30,800)        | 67,396 / 23,037                                | 67,336 / 23,129                                                     |
+
+Computed style, Repo-verified: `/` from the base build and from this build, every element in `#root` at 412 px (light, dark) and 1,280 px (light), compared as sorted property sets. Of 205 elements, the only differences are the brand mark's `url(#…)` ids. They come from `useId`, whose ids differ in form between a client render and a hydrated server render. The theme button's own differences are its three icons. The stylesheets load in the same order for the home screen; the deferred parts' sheets now follow it.
+
+## Consequences
+
+- Easier: the first paint of `/` no longer waits for any script. The entry, the route table and the home screen only make the page interactive.
+- Harder: every component in the first screen must draw the same at build time and in hydration (`docs/agents/ui.md`). A mismatch logs a recoverable error, which fails smoke and the Vitest hydration test.
+- The build runs a second, server build and a child process (under a second on this machine). A build without a Maps key prerenders the page that build draws, so build and page always agree.
+- `index.html` grows by about 6.3 KB raw, 1.7 KB gzip. A route page is the old page, without the JSX runtime and `privacy` preloads.
+- Before hydration the page shows the final content but does not react; a press before hydration does nothing, and the screen says so with `aria-busy`. On Slow 4G that window lasts until the table and the home screen have run, which is when the page used to show its first content.
+- Observed (Chromium, the offline journey of `notice-next-step.e2e.ts`): a press on "Use my location" after the shell's commit but before the screen had hydrated was not acted on; the button had no React props yet. That is why the busy state sits on the screen, not on the shell.
+- Inferred from React's hydration rules: a DOM change inside `#root` before hydration (a browser extension, say) makes hydration report a recoverable error, and React draws the page afresh. The reporter logs only the fixed label.
+- Journeys changed with the page, each keeping its intent: `screenReady` waits for hydration; the lazy pending state (`lazy-section.e2e.ts`) and the stylesheet-at-commit check (`stylesheet-rules.e2e.ts`, planning#254) run on a screen React draws (Line, or Nearby reached from Line); every built page is held to the offline wording rule (`station-picker.e2e.ts`); the offline test server serves route pages as Cloudflare does; a blocked Nearby chunk now fails as a script import (`Render error: TypeError`, `toast.e2e.ts`).
+- Before hydration the theme button's label names System for a rider who saved Light or Dark; the icon is right. Hydration corrects the label.
+- `/fare/` now redirects to `/fare` (Cloudflare `html_handling`) instead of drawing the screen at the slash path.
+- First-visit JS has 34 raw and 385 gzip bytes left. The raw room is the tight one.
+- Revisit on a React upgrade (hydration error codes 407 and 419, `$initial` and the chunking on a Rolldown upgrade).
+
+## Alternatives considered
+
+- `createRoot` over the prerendered markup: rejected. It replaces the painted nodes; the earlier attempt measured a later, larger LCP entry (about 4.55 s), and focus and typed text before the takeover are lost.
+- One `index.html` for every path, with the boot script hiding the markup on a deep link: rejected. It adds first-visit JS that has no room, and a deep link would still download the home screen's markup.
+- Routing every navigation through the Worker to pick the page: rejected. It costs a Worker run per navigation; static pages per route need none.
+- Prerendering the lazy shell parts too: rejected. Their stylesheets are lazy, so they would paint unstyled, and the map depends on viewport and theme.
+- Inline critical CSS: rejected. The CSP and `docs/agents/ui.md` forbid `<style>` and inline styles.
+- Raising first-visit JS for `hydrateRoot`: rejected. ADR-0035 allows a raise only by ADR after a measured LCP under 2,500 ms, and the CTO's brief for this work asked for no raise. Bytes were cut instead.
+- Changing the METRO-44 control to measure something other than the first paint: rejected; only the delayed resource changes.
+
+## Confirmation
+
+- `scripts/build/prerender.test.ts`: the real prerender draws the home screen with no Suspense boundary and lists the other routes. The plugin fills `#root`, links the home screen's stylesheets and writes each route page. It refuses a Suspense boundary, a script, a `style` attribute, an empty render, a missing root, no stylesheet preload and a bad route path.
+- `apps/web/src/prerender.test.tsx`: `main.tsx` hydrates the prerendered markup with a saved Dark theme. There is no recoverable error (console guard), the painted nodes stay, the label follows the saved theme and the lazy parts mount.
+- `scripts/gates/bundle-budget.test.ts`: stylesheet links count in the home screen preload, and another screen's fails closed. `scripts/build/route-table-preload.test.ts`: the preloads.
+- `apps/web/src/sw/worker.test.ts` and `scripts/build/sw-plugin.test.ts`: route pages precached by path and served offline by `pageKey`.
+- `e2e/web-vitals-lab.e2e.ts`: the throttled tripwire and the changed METRO-44 control. `e2e/stylesheets.ts` through the journeys that read it. `e2e/offline-shell.e2e.ts`: offline pages.
+- `apps/web/src/startup.test.ts`, `apps/web/src/deferred-start.test.ts`, `scripts/build/brand-assets.test.ts`: the start-up chunk and its wiring.

@@ -65,6 +65,25 @@ test("planning#207 planning#244 the route table, the home screen, their static i
     "assets/routes.js",
   ]);
   expect(sorted(styles)).toEqual(["assets/format.css", "assets/nearby.css"]);
+  // planning#244: in the order Vite's preload helper links them for the screen's import, a static import's stylesheet
+  // before the chunk's own, because the prerendered `/` links them as stylesheets and the cascade must not change.
+  expect(styles).toEqual(["assets/format.css", "assets/nearby.css"]);
+  const reversed = {
+    ...BUNDLE,
+    "assets/nearby.js": chunk(
+      "assets/nearby.js",
+      "D:\\app\\src\\features\\nearby\\Nearby.tsx",
+      ["assets/format.js", "assets/icon.js"],
+      ["assets/nearby.css"],
+    ),
+    "assets/format.js": chunk("assets/format.js", null, ["assets/icon.js"], ["assets/format.css"]),
+    "assets/icon.js": chunk("assets/icon.js", null, [], ["assets/icon.css"]),
+  };
+  expect(routeTablePreloads(reversed, "assets/index.js").styles).toEqual([
+    "assets/icon.css",
+    "assets/format.css",
+    "assets/nearby.css",
+  ]);
   // POSIX paths name the table and the home screen too.
   const posix = {
     ...BUNDLE,

@@ -8,7 +8,11 @@
 import { SKIP_WAITING } from "./message";
 
 export const CACHE_PREFIX = "metro-shell-";
-/** The cached page for every navigation to a page path: the app is one screen at every path (AppRoutes). */
+/**
+ * The cached page for a navigation to a page path that has no page of its own: the app draws its home screen at every
+ * unknown path (AppRoutes). Since planning#244 `/` holds the prerendered home screen, and each other route has its own
+ * unrendered page (`/fare` is `fare.html`), precached under its path (`pageKey`).
+ */
 const SHELL_KEY = "/";
 /** Written into every cache: when its install finished, so the newest older cache can be kept. */
 const META_KEY = "/__shell-meta";
@@ -80,6 +84,15 @@ export type Route = "navigate" | "network-first" | "cache-first" | "pass";
 export const isPagePath = (path: string): boolean => !/\.[A-Za-z0-9]+$/u.test(path);
 
 /**
+ * The cached page that answers a navigation offline (planning#244): the route's own page when the shell has one (a
+ * trailing slash does not matter), else `/`. A deep link must not get the prerendered home screen.
+ */
+export function pageKey(path: string, shell: ReadonlySet<string>): string {
+  const page = path.replace(/\/+$/u, "");
+  return shell.has(page) ? page : SHELL_KEY;
+}
+
+/**
  * What to do with a request. Anything but a same-origin GET for the shell is left to the browser untouched.
  * Unhashed precached files are network first (a stale copy next to a newer page could mix versions); hashed
  * files under /assets/ are cache first.
@@ -107,7 +120,7 @@ async function fetchShellFile(deps: Deps, path: string): Promise<Response> {
   const cache = path.startsWith("/assets/") ? "default" : "reload";
   const response = await deps.fetch(path, { cache, credentials: "same-origin" });
   // A redirected response cannot answer a navigation (Chrome refuses it), so it must not be stored as the shell.
-  if (response.status !== 200 || response.redirected || isHtml(response) !== (path === SHELL_KEY)) {
+  if (response.status !== 200 || response.redirected || isHtml(response) !== isPagePath(path)) {
     throw new Error("shell file not cacheable");
   }
   return response;
@@ -287,7 +300,8 @@ export function attach(scope: WorkerScope, config: WorkerConfig): void {
   scope.addEventListener("fetch", (event: FetchEvent) => {
     const kind = route(event.request, deps.origin, shell);
     const path = new URL(event.request.url).pathname;
-    if (kind === "navigate") event.respondWith(networkFirst(deps, event.request, SHELL_KEY));
+    if (kind === "navigate")
+      event.respondWith(networkFirst(deps, event.request, pageKey(path, shell)));
     else if (kind === "network-first") event.respondWith(networkFirst(deps, event.request, path));
     else if (kind === "cache-first") event.respondWith(cacheFirst(deps, event.request));
   });

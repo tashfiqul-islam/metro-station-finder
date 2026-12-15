@@ -29,7 +29,8 @@ export const FIRST_VISIT_PRELOAD_LIMIT = { raw: 6_200, gzip: 3_000 } as const;
 
 /**
  * The home screen preload (planning#244, ADR-0036): the files `index.html` preloads, as `modulepreload` or as
- * `preload` of a script or stylesheet, that belong to the home screen (`HOME_SCREEN`) and not to the route table. They
+ * `preload` of a script or stylesheet, or links as a stylesheet (the prerendered `/` links the home screen's
+ * stylesheets, ADR-0037), that belong to the home screen (`HOME_SCREEN`) and not to the route table. They
  * download on every first visit, a deep link to another screen included, so they have a first-visit bucket of their
  * own; they also still count in the home screen's lazy bucket. A preload of neither fails closed (`PRELOAD_OUTSIDE`).
  * Its performance reason is ADR-0036's measured LCP gain. Limit: measured 79,764 / 26,727 at the ADR-0036 head plus 15 percent, rounded up to
@@ -120,6 +121,7 @@ const DEFERRED_SHELL_ROOTS: readonly RegExp[] = [
   /^src\/theme\/reveal\.ts$/u,
   /^src\/adapters\/maps\/index\.ts$/u,
   /^src\/sw\/register\.ts$/u,
+  /^src\/startup\.ts$/u,
   /^src\/vitals-report\.ts$/u,
   /^src\/shell\/[A-Za-z][\w-]*\.tsx?$/u,
   /(?:^|\/)node_modules\/(?:.+\/)?web-vitals\/dist\/web-vitals\.js$/u,
@@ -285,18 +287,19 @@ export function firstVisitFiles(manifest: Manifest): ReadonlySet<string> | null 
 }
 
 /**
- * The files `index.html` preloads, by path relative to the build root: every `<link rel="modulepreload">`, and every
- * `<link rel="preload">` of a script or a stylesheet (planning#244). The route table preload (planning#207,
- * `scripts/build/route-table-preload.ts`) puts its chunks and the home screen's chunks and stylesheets there; Vite's own
- * links for the entry's static imports are there too when it writes them. A font preload is not a JS or CSS file and is
- * not listed.
+ * The files `index.html` preloads, by path relative to the build root: every `<link rel="modulepreload">`, every
+ * `<link rel="preload">` of a script or a stylesheet (planning#244), and every `<link rel="stylesheet">`. The route
+ * table preload (planning#207, `scripts/build/route-table-preload.ts`) puts its chunks and the home screen's chunks and
+ * stylesheets there; the prerender of `/` links the home screen's stylesheets as stylesheets (planning#244, ADR-0037).
+ * Vite's own links for the entry's static imports and its stylesheet are there too; the caller drops the first-visit
+ * files. A font preload is not a JS or CSS file and is not listed.
  */
 export function htmlPreloads(indexHtml: string | null): string[] {
   const links = indexHtml?.match(/<link\b[^>]*>/gu) ?? [];
   return links
     .filter(
       (link) =>
-        /\brel="modulepreload"/u.test(link) ||
+        /\brel="(?:modulepreload|stylesheet)"/u.test(link) ||
         (/\brel="preload"/u.test(link) && /\bas="(?:script|style)"/u.test(link)),
     )
     .map((link) => /\bhref="\/([^"]+)"/u.exec(link)?.[1] ?? "")

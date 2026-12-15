@@ -486,6 +486,16 @@ export async function screenReady(page: Page): Promise<void> {
   await expect(main).toBeVisible();
   // No timeout of its own, on purpose: the test timeout bounds it, and it lasts only while the screen shows "Loading".
   await main.getByText("Loading", { exact: true }).waitFor({ state: "detached" });
+  await hydrated(page);
+}
+
+/**
+ * Waits until React has adopted the prerendered `/` (planning#244, ADR-0037). The page paints its first screen as HTML,
+ * so a visible screen is not yet a working one: the screen is `aria-busy` until React has hydrated it, and a press
+ * before then does nothing. A screen React draws itself is never busy, and this returns at once.
+ */
+export async function hydrated(page: Page): Promise<void> {
+  await page.locator(".screen[aria-busy]").waitFor({ state: "detached" });
 }
 
 /** The shell's schematic map, drawn by the map layer chunk (planning#177). */

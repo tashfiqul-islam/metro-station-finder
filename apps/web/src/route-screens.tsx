@@ -1,6 +1,7 @@
 import { Activity, useEffect, useRef, useState } from "react";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 
+import { useHydrated } from "./hydrated";
 import { Pending, lazyFeature } from "./lazy-feature";
 import type { FeatureLoader, SettledCache } from "./lazy-feature";
 import { arrivalFocus, useNavigations } from "./navigation";
@@ -102,6 +103,10 @@ export async function sheetsApplied(until = performance.now() + APPLY_WAIT_MS): 
 function Arrival({ children }: { readonly children: ReactNode }): ReactNode {
   const box = useRef<HTMLDivElement>(null);
   const navigations = useNavigations();
+  // The prerendered `/` (ADR-0037): React adopts the screen after the shell, at low priority (its `Activity` hydrates
+  // as a boundary of its own), and its controls respond only then. Busy until it has, so assistive technology and the
+  // journeys know; a screen React draws itself is never busy.
+  const hydrated = useHydrated();
   useEffect(() => {
     let live = true;
     if (navigations > 0) {
@@ -132,7 +137,7 @@ function Arrival({ children }: { readonly children: ReactNode }): ReactNode {
     };
   }, [navigations]);
   return (
-    <div className="screen" ref={box}>
+    <div className="screen" ref={box} aria-busy={hydrated ? undefined : true}>
       {children}
     </div>
   );

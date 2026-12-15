@@ -7,6 +7,7 @@ import {
   listFiles,
   manifestPaths,
   serviceWorkerPlugin,
+  shellFile,
   shellPaths,
   versionOf,
   writeWorker,
@@ -84,6 +85,24 @@ test("METRO-106 shellPaths: the page first as /, then built and public files, ne
       "/theme-boot.js",
     ]);
     expect(shellPaths(["sw.js", "a.txt"])).toEqual(["/a.txt"]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("planning#244 a route's own page is precached by the path that serves it, and read from its file", async () => {
+  const root = await fixture(MANIFEST, { "fare.html": "<html>fare</html>" });
+  try {
+    expect(shellPaths(await listFiles(root))).toContain("/fare");
+    expect(shellPaths(await listFiles(root))).not.toContain("/fare.html");
+    expect(shellFile("/")).toBe("index.html");
+    expect(shellFile("/fare")).toBe("fare.html");
+    expect(shellFile("/robots.txt")).toBe("robots.txt");
+    expect(shellFile("/assets/x-b2.js")).toBe("assets/x-b2.js");
+    // The page's bytes are in the version: a changed route page gives a new cache name.
+    const config = await writeWorker(root, { bundle, kill: false });
+    await writeFile(join(root, "fare.html"), "<html>changed</html>");
+    expect((await writeWorker(root, { bundle, kill: false })).version).not.toBe(config.version);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

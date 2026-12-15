@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, test } from "./fixtures";
+import { expect, hydrated, test } from "./fixtures";
 import { installMapsStub } from "./maps-stub";
 
 /**
@@ -35,6 +35,8 @@ async function open(page: Page): Promise<void> {
   await installMapsStub(page);
   await page.goto("/");
   await expect(toggle(page)).toBeVisible();
+  // planning#244: `/` paints before React adopts it, and a press before then does nothing.
+  await hydrated(page);
 }
 
 test("METRO-133 a theme chosen in one tab appears in the other: Light, Dark, then System", async ({
