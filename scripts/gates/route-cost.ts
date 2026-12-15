@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -97,8 +98,9 @@ export type Builder = (outDir: string, fixture: boolean) => Promise<void>;
 
 /** Builds both clients, prints the sizes and returns 0 when the route costs under both `MAX_GROWTH` limits. */
 export async function routeCostMain(build: Builder): Promise<number> {
-  await mkdir(join(ROOT, ".local"), { recursive: true });
-  const dir = await mkdtemp(join(ROOT, ".local", "route-cost-"));
+  // The OS temp directory, not `.local/`: an editor's indexer walking the workspace holds handles on new
+  // folders there, so removing them fails with EBUSY on Windows (planning#228, planning#267).
+  const dir = await mkdtemp(join(tmpdir(), "route-cost-"));
   try {
     await build(join(dir, "as-is"), false);
     await build(join(dir, "with-fixture"), true);
