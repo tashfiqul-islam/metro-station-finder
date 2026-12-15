@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    # planning#282: main is the only integration branch since the default-branch switch (cutover runbook step 6.4).
+    # planning#282: main is the only integration branch since the default-branch switch of 2026-12-15.
     branches: [main]
   # planning#203: pull requests run the Chromium shards only; a manual run also runs Firefox, WebKit and the
   # mobile viewport (job `smoke`), as does a pull request that touches the web app (planning#212). planning#260, planning#282: a push to

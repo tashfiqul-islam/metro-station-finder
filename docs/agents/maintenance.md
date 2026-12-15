@@ -17,7 +17,7 @@ Read when: changing tools, dependencies, pins, hooks, CI credentials, deploys, r
 - No workflow drafts, publishes or syncs releases, and none holds a release credential ([ADR-0027](../adr/0027-github-native-releases.md)). Release and tag rules, including retracting a faulty release, are in [workflow](workflow.md#releases).
 - Production deploy (`.github/workflows/production-deploy.yml`) ships a stable `v*` tag to Worker `metro-scaffold` through the approval-gated `production` environment, with automatic `wrangler rollback` on failure. It stays off until the owner sets `PRODUCTION_DEPLOY_ENABLED=true`. See the [deploy runbook](../runbooks/deploy-runbook.md).
 - `CLOUDFLARE_API_TOKEN` must not live in the repository folder; scripts read them from the process environment. Deny rules and owner steps: [runbook](../runbooks/maintenance-runbook-tokens.md#local-tokens-outside-the-repository-metro-85).
-- GitHub security settings are owner-only; `bun run github:settings` reads them (GET only) and fails on drift ([runbook](../runbooks/github-settings.md)).
+- GitHub security settings are owner-only; `bun run github:settings -- check tashfiqul-islam/metro-station-finder` reads them (GET only) and fails on drift ([runbook](../runbooks/github-settings.md)).
 
 ## Enforced by
 

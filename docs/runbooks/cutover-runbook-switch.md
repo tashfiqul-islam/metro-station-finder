@@ -1,6 +1,6 @@
 # Default-branch cutover runbook, part 1: prepare, freeze, switch (master to main, v1.0.0)
 
-Status: steps 0 to 3, without 3.5 and 3.6, were run for the switch on 2026-12-15 (see the [cutover runbook](cutover-runbook.md) index); 3.5 and 3.6 wait for the v1.0.0 release. The decision, preconditions and sources are in [ADR-0008](../adr/0008-default-branch-switch.md); naming and notes rules are in the [version and tag policy](../agents/workflow.md#releases). Every command below is text for the repository owner to run after saying go; an agent runs only the read-only preflight. Commands are PowerShell or Git Bash; `$R` is the repository.
+Status: steps 0 to 3, without 3.5 and 3.6, were run for the switch on 2026-12-15 (see the [cutover runbook](cutover-runbook.md) index); 3.5 and 3.6 wait for the v1.0.0 release. planning#285 removed the preflight checks that only made sense before the switch (`master-sha`, `main-fast-forward`, `commits-verified` and the integration branch); preflight lines named in steps 0 to 2 describe the tool as it was then. Step 6 was retired from the runbook on 2026-12-16; the mentions of steps 6 and 6.2 to 6.4 below record what was done in the switch. The decision, preconditions and sources are in [ADR-0008](../adr/0008-default-branch-switch.md); naming and notes rules are in the [version and tag policy](../agents/workflow.md#releases). Every command below is text for the repository owner to run after saying go; an agent runs only the read-only preflight. Commands are PowerShell or Git Bash; `$R` is the repository.
 
 ```powershell
 $R = "tashfiqul-islam/metro-station-finder"
@@ -119,7 +119,7 @@ Then, in order:
 
    Then open the Security tab: Dependabot alerts list findings for `main`, and Code scanning lists CodeQL results (or none) for `main`. Dependabot security updates stay optional (`INFO`).
 
-5. Unpublish the legacy Pages site only after step 4.1 (production live) succeeded:
+5. Unpublish the legacy Pages site only after step 4.2 (production live) succeeded:
 
    ```powershell
    gh api -X DELETE repos/$R/pages
