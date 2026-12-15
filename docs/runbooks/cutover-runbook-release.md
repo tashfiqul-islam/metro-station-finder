@@ -34,7 +34,7 @@ Part 2 of the [cutover runbook](cutover-runbook.md). It holds steps 4 to 6 and t
 
 ## 5. Soak
 
-Keep `master` for at least 24 hours and until the first scheduled `cloudflare-token-check` run (Mondays 06:17 UTC) has succeeded on `main`; at most 14 days. The first scheduled `dependency-audit` and `codeql` runs on `main` should also have finished; a red audit is an advisory to triage, not a rollback trigger (both workflows are advisory). Watch: Quality gates on `main`, production health, Renovate, the dashboard.
+Keep `master` for at least 24 hours and until the first scheduled `cloudflare-token-check` run (Mondays 06:17 UTC) has succeeded on `main`; at most 14 days. The first scheduled `dependency-audit` and `codeql` runs on `main` should also have finished; a red scheduled run is an advisory to triage, not a rollback trigger (`dependency-audit` is advisory; the CodeQL checks are required on pull requests, not on the schedule). Watch: Quality gates on `main`, production health, Renovate, the dashboard.
 
 Uptime gate, before the soak ends (the probe goes quiet, not red, if any part is missing):
 
