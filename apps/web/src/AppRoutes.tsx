@@ -157,8 +157,15 @@ export function AppRoutes({ routes: given }: AppRoutesProps) {
   // A refused query never stays in the address bar or in history; the URL becomes the route's own path.
   const shownPath = route?.path;
   useEffect(() => {
-    if (!accepted && shownPath !== undefined) navigate(shownPath, { replace: true });
-  }, [accepted, shownPath]);
+    // Only over the entry this render read: after a commit React does not draw at once (the first, or the table's),
+    // a Back can land before this effect, which React then runs ahead of the Back's own render (planning#280).
+    if (
+      !accepted &&
+      shownPath !== undefined &&
+      window.location.pathname + window.location.search === pathname + search
+    )
+      navigate(shownPath, { replace: true });
+  }, [accepted, shownPath, pathname, search]);
 
   return (
     <MapsProvider>
