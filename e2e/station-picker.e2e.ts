@@ -3,7 +3,15 @@ import { join } from "node:path";
 
 import type { Locator, Page } from "@playwright/test";
 
-import { axeBuilder, emulateMedia, expect, mediaMatches, test } from "./fixtures";
+import {
+  axeBuilder,
+  emulateMedia,
+  expect,
+  mediaMatches,
+  mapReady,
+  screenReady,
+  test,
+} from "./fixtures";
 import { linksAreTabbable } from "./keyboard";
 import { installMapsStub } from "./maps-stub";
 import type { MapsStub } from "./maps-stub";
@@ -23,6 +31,8 @@ async function open(page: Page, saved?: "light" | "dark"): Promise<MapsStub> {
   // The field's focus loads the stub (planning#197); its map never reports idle, so the schematic under test stays.
   const stub = await installMapsStub(page, { emptySuggestions: true, holdIdle: true });
   await page.goto("/");
+  await screenReady(page);
+  await mapReady(page);
   await expect(page.getByRole("application", { name: MAP_NAME, exact: true })).toBeVisible();
   await expect(combo(page)).toBeVisible();
   return stub;
