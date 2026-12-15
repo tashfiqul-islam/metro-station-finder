@@ -1,0 +1,59 @@
+name: Bug report
+description: Something in the app or the API does not work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Public issues are for outside reporters; the maintainer reads each one.
+
+        **Never post a real position or address**, yours or anyone's, and no screenshot that shows where you are on the map. Use a station name or a made-up point. Never paste keys or tokens.
+
+        A security problem goes to [private reporting](https://github.com/tashfiqul-islam/metro-station-finder/security/advisories/new), not here.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The shortest steps that show it. Name stations, not real addresses.
+      placeholder: |
+        1. Open the app
+        2. Search for Agargaon
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where you saw it
+      description: A preview URL, or the commit SHA on `main` if you run it locally.
+    validations:
+      required: false
+  - type: input
+    id: environment
+    attributes:
+      label: Browser and device
+      placeholder: e.g. Firefox 140 on Windows 11, Chrome on Android 15
+    validations:
+      required: true
+  - type: textarea
+    id: console
+    attributes:
+      label: Console output
+      description: Optional. Remove any coordinates, addresses, keys or URLs with query strings before you paste.
+      render: text
+    validations:
+      required: false
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: This report contains no real position, address, key or token.
+          required: true
