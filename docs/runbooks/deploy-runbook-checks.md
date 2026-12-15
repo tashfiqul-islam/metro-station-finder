@@ -25,6 +25,8 @@ mise exec -- bunx wrangler rollback <version-id> --name metro-scaffold --message
 
 A rollback does not change bindings or stored data ([Cloudflare](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/), Web-verified 2026-11-05). It does not undo the GitHub deployment record; if the release must be retracted, follow the rollback section of the [cutover runbook](cutover-runbook.md).
 
+After the first production deploy succeeds, re-enable the uptime probe, disabled until then: `gh workflow enable uptime-probe.yml --repo $R` ([uptime runbook](uptime-runbook.md)).
+
 The first real run proves these Unverified points; if a step fails the job stops or rolls back, and the fix is a reviewed change to the workflow or `scripts/release/production.ts`: the live JSON of `wrangler deployments status --json` (the parser `currentVersionId` follows the installed Wrangler source and fails closed on anything else), that `versions deploy` accepts `@0%`, that the version override also selects the static asset set for `/`, and that the token has every permission it needs. Live verification with a throwaway tag is not part of METRO-57.
 
 ## 8. Share image check (METRO-122, after the first deploy and after any change to `apps/web/brand/og-default.svg`)
