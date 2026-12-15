@@ -6,8 +6,10 @@ import {
   emulateMedia,
   expect,
   mediaMatches,
+  mapReady,
   screenReady,
   test,
+  triggerReady,
 } from "./fixtures";
 import { expectTabReachesEveryControl, linksAreTabbable } from "./keyboard";
 import { expectNoCoordinateInApi, installMapsStub, trackApiRequests } from "./maps-stub";
@@ -25,6 +27,7 @@ async function open(page: Page, path = FARMGATE, heading = "Farmgate"): Promise<
   await screenReady(page);
   await expect(page.getByRole("heading", { level: 1, name: heading, exact: true })).toBeVisible();
   // The map layer is its own lazy chunk; its four tab stops must be there before any control count.
+  await mapReady(page);
   await expect(
     page.getByRole("application", { name: "Schematic map of MRT Line 6", exact: true }),
   ).toBeVisible();
@@ -190,6 +193,7 @@ async function shellStops(page: Page): Promise<number> {
   const tabs = page.getByRole("navigation", { name: "Sections" }).getByRole("link");
   await expect(tabs.first()).toBeVisible();
   // planning#195: the palette trigger, a lazy chunk, is one more stop in the controls cluster.
+  await triggerReady(page);
   await expect(page.getByRole("button", { name: "Search stations and actions" })).toBeVisible();
   const links = (await linksAreTabbable(page)) ? 1 + (await tabs.count()) : 0;
   const narrow = (await page.evaluate(() => window.innerWidth)) < 768;
@@ -247,6 +251,7 @@ test("planning#194 AC9 reduced motion stops the current stop's pop; forced colou
   expect(animation).toBe("none");
   expect((await axeBuilder(page).analyze()).violations).toEqual([]);
   await page.goto("/station");
+  await screenReady(page);
   await expect(page.getByText("Choose a station on the line")).toBeVisible();
   expect((await axeBuilder(page).analyze()).violations).toEqual([]);
 });

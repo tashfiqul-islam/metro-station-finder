@@ -476,12 +476,40 @@ export function mediaMatches(page: Page, query: string): Promise<boolean> {
  * `load` does not wait for: under CI load the local Worker took over 5 s to answer it while `main` correctly showed
  * its "Loading" status. `main` and its pending box are drawn by the entry, so the wait never passes before they
  * exist. Call it before the test's own h1 assertion: a failed chunk or an error screen still fails that assertion.
+ *
+ * It covers the screen only (planning#255). The shell's map layer and palette trigger are lazy chunks with no pending
+ * state, on purpose: they are silent while they load (ADR-0029, ADR-0030), and request order does not bound when
+ * their responses arrive. `mapReady` and `triggerReady` wait for those.
  */
 export async function screenReady(page: Page): Promise<void> {
   const main = page.getByRole("main");
   await expect(main).toBeVisible();
   // No timeout of its own, on purpose: the test timeout bounds it, and it lasts only while the screen shows "Loading".
   await main.getByText("Loading", { exact: true }).waitFor({ state: "detached" });
+}
+
+/** The shell's schematic map, drawn by the map layer chunk (planning#177). */
+const MAP_NAME = "Schematic map of MRT Line 6";
+
+/**
+ * Waits for the shell's map layer, a lazy chunk with no pending state (planning#255). Call it after the load and before
+ * the test's own map assertion. No timeout of its own, as in `screenReady`: the test timeout bounds it, and a failed
+ * chunk still fails that assertion. It only sequences; it asserts nothing.
+ */
+export async function mapReady(page: Page): Promise<void> {
+  await page.getByRole("application", { name: MAP_NAME, exact: true }).waitFor();
+}
+
+/**
+ * Waits for the palette trigger, a lazy chunk with no pending state (planning#255): the one search button drawn at this
+ * width (the wide one from 1180 px, the icon button below; the other is hidden). Same rules as `mapReady`.
+ */
+export async function triggerReady(page: Page): Promise<void> {
+  await page
+    .getByRole("group", { name: "App controls" })
+    .getByRole("button", { name: "Search stations and actions" })
+    .filter({ visible: true })
+    .waitFor();
 }
 
 export { expect };

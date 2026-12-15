@@ -973,6 +973,7 @@ test.describe("axe on the new field (METRO-163)", () => {
         await noConnection(page);
         await installMapsStub(page, { emptySuggestions: true });
         await page.reload();
+        await screenReady(page);
         await expect(page.getByText(NO_CONNECTION)).toBeVisible();
         await scan("offline notice");
         await placeSearch(page).fill("Nowhere Town");
