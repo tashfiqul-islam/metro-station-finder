@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-05
-- Ticket and specification: METRO-49 (decisions taken by the owner's delegate); audit rows LC-03, LC-04, LC-05 and RT-17 in [the November audit](../evidence/audit-2026-11.md)
+- Ticket and specification: METRO-49 (decisions taken by the owner's delegate); audit rows LC-03, LC-04, LC-05 and RT-17 in [the November audit](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/audit-2026-11.md)
 
 ## Context
 

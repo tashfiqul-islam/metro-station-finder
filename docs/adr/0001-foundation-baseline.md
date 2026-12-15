@@ -11,7 +11,7 @@ The independent Metro rebuild started with a scaffold whose decisions were recor
 ## Decision
 
 1. **Bun and mise.** Bun installs, tests and orchestrates; mise pins every tool (Bun, Node, Gitleaks, hk, Pkl). Exact pins and one text lockfile; frozen bootstrap. See [development](../development.md#bootstrap-and-commands) and [configuration ownership](../development.md#configuration-ownership).
-2. **TypeScript 7 compiler with a TypeScript 6 API seam.** `tsc` is TypeScript 7. `@typescript/typescript6` supplies only the JavaScript compiler API used by the core import guard and dependency-cruiser. See [METRO-16 evidence](../evidence/metro-16.md).
+2. **TypeScript 7 compiler with a TypeScript 6 API seam.** `tsc` is TypeScript 7. `@typescript/typescript6` supplies only the JavaScript compiler API used by the core import guard and dependency-cruiser. See [METRO-16 evidence](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-16.md).
 3. **Hono on a Cloudflare Worker.** `apps/api` is a Hono application with a Worker default export, run locally in workerd. See [workspace boundaries](../development.md#boundaries-and-choices).
 4. **React and Vite.** `apps/web` is a React DOM application built with Vite. Frontend stack choices beyond this (router, styling, data fetching, internationalisation) are not decided here.
 5. **Core purity.** `packages/core` is dependency-free and uses ES types only; `scripts/gates/boundaries.ts` enforces it. See [architecture](../agents/architecture.md).

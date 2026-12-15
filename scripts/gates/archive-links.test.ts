@@ -57,3 +57,17 @@ test("planning#213 a typo in a permalink is caught", () => {
   expect(archived).not.toContain(path);
   expect(archived).toContain("docs/evidence/metro-86-moved-ui.md");
 });
+
+// planning#261: archived evidence is out of the agent-read path. The entry files, the docs map and
+// the guides route agents, so none of them may link a file at the archive tag.
+const ROUTING = /^(AGENTS\.md|CLAUDE\.md|docs\/README\.md|docs\/agents\/[^/]+\.md)$/u;
+
+test("planning#261 no routing file links the archive tag", () => {
+  const routing = trackedTextFiles().filter((file) => ROUTING.test(file));
+  expect(routing).toContain("AGENTS.md");
+  expect(routing).toContain("docs/agents/workflow.md");
+  const linked = routing.filter(
+    (file) => [...readFileSync(join(root, file), "utf8").matchAll(PERMALINK)].length > 0,
+  );
+  expect(linked).toEqual([]);
+});
