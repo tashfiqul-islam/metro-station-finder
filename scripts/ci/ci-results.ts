@@ -62,7 +62,7 @@ export function requiredJobsSucceeded(needs: unknown, event?: string, ref?: stri
       (job === "build" && resultOf(entry) === "skipped" && docsOnly(needs["changes"])) ||
       // planning#203: only a pull request skips the non-Chromium matrix; on dispatch it must succeed.
       // planning#212: and only when `changes` said the web app was untouched (web is exactly "false").
-      // planning#260: a push to the integration branch is filtered the same way; a push to `main` is not.
+      // planning#260, planning#282: a push to the integration branch `main` is filtered the same way.
       (job === "smoke" &&
         resultOf(entry) === "skipped" &&
         (event === "pull_request" || (event === "push" && ref === FILTERED_PUSH_REF)) &&

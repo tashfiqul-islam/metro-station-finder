@@ -141,6 +141,7 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
     await expect(station(page, "Uttara North")).toBeFocused();
     await expect(page.getByText("straight-line distance · est.")).toBeVisible();
     // A good fix asks for exactly one route, shown as an estimate; no place search was needed.
+    await stub.routed();
     await expect(page.getByText(ROUTE_TEXT)).toBeVisible();
     await expect(page.getByText("The walking route is unavailable.", { exact: false })).toHaveCount(
       0,
@@ -186,6 +187,7 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
       await page.locator("button.locate").click();
       await expect(station(page, "Uttara North")).toBeVisible();
       await expect(page.getByRole("alert")).toHaveCount(0);
+      await stub.routed();
       await expect(page.getByText(ROUTE_TEXT)).toBeVisible();
       expect((await stub.calls()).routes).toHaveLength(1);
     });

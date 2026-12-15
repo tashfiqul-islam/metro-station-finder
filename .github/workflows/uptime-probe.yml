@@ -7,7 +7,7 @@ on:
         required: false
         default: ""
         type: string
-  # Inert until the default-branch switch: GitHub only runs schedules from the default branch.
+  # GitHub only runs schedules from the default branch, `main` since the planning#282 switch.
   # Until then GitHub also refuses a dispatch (the file must be on the default branch); run
   # `bun scripts/release/uptime-probe.ts <origin>` by hand. After it: Actions, Uptime probe, Run workflow.
   # Every 30 minutes (48 runs a day, about 1,440 a month of well under a minute each). The cadence is

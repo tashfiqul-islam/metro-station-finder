@@ -9,7 +9,7 @@ import {
   screenReady,
   test,
 } from "./fixtures";
-import { installMapsStub, placeOptions, placeQuery, placeSearch } from "./maps-stub";
+import { MAPS_SCRIPT, installMapsStub, placeOptions, placeQuery, placeSearch } from "./maps-stub";
 import type { MapRecord, MapsStub, StubOptions } from "./maps-stub";
 
 /**
@@ -262,7 +262,10 @@ test.describe("failures fall back to the schematic", () => {
     page,
   }) => {
     const stub = await open(page, { scriptFails: true });
+    // planning#281: the focus asks through a lazy chunk with no loading state; wait for the request itself.
+    const script = page.waitForRequest(MAPS_SCRIPT);
     await placeSearch(page).focus();
+    await script;
     await expect.poll(async () => (await stub.calls()).scriptUrls.length).toBe(1);
     await page.locator("body").click({ position: { x: 1, y: 1 } });
     await placeSearch(page).focus();

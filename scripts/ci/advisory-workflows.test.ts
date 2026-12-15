@@ -53,8 +53,8 @@ test("METRO-48, METRO-175, METRO-33 each workflow runs on exactly its triggers",
     schedule: [{ cron: "29 4 * * 2" }],
   });
   expect(on("dependency-review.yml")).toEqual({ pull_request: BRANCHES });
-  // planning#223: integration pushes only, so pull request time is unchanged.
-  expect(on("windows.yml")).toEqual({ push: { branches: ["feature/metro-rebuild"] } });
+  // planning#223: integration pushes only, so pull request time is unchanged. planning#282: main included.
+  expect(on("windows.yml")).toEqual({ push: BRANCHES });
 });
 
 test("planning#223 the Windows job runs check:fast on windows-2025 and stays out of Quality gates", () => {

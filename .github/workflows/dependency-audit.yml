@@ -5,7 +5,7 @@ name: Dependency audit
 # workflow-failure notifications. It holds no secret.
 on:
   workflow_dispatch:
-  # Inert until the default-branch switch: GitHub only runs schedules from the default branch.
+  # GitHub only runs schedules from the default branch, `main` since the planning#282 switch.
   # Until then, dispatch this workflow by hand (Actions, Dependency audit, Run workflow).
   schedule:
     - cron: "43 5 * * 1"
