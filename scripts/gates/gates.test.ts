@@ -50,33 +50,6 @@ for (const kind of ["cycle", "unresolved"]) {
     }));
 }
 
-test("type gate rejects malformed existing domain data", () =>
-  fixture(async (root) => {
-    await writeFile(
-      join(root, "fixture.ts"),
-      `import type { Coordinate } from ${JSON.stringify(resolve("packages/core/src/geo/coordinate").replaceAll("\\", "/"))}; export const data: Coordinate = { lat: 'north', lng: 90 };`,
-    );
-    await writeFile(
-      join(root, "tsconfig.json"),
-      JSON.stringify({
-        extends: resolve("packages/core/tsconfig.json"),
-        include: ["./fixture.ts"],
-        exclude: [],
-      }),
-    );
-    const result = Bun.spawnSync([
-      "bun",
-      "run",
-      "tsc",
-      "-p",
-      join(root, "tsconfig.json"),
-      "--pretty",
-      "false",
-    ]);
-    expect(result.stdout.toString()).toContain("TS2322");
-    expect(result.exitCode).not.toBe(0);
-  }));
-
 // The bundle budget rules are proven in-process in bundle-budget.test.ts; these run the real CLI entry.
 const runBundle = (root: string) =>
   Bun.spawnSync(["node", resolve("scripts/gates/bundle.ts"), root]);

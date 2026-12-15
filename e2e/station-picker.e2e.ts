@@ -435,7 +435,7 @@ test.describe("station picker", () => {
       .toBe(0);
     // The result's eyebrow uses the mono font, which the browser fetches the first time
     // it is drawn. Draw them online first (a first-ever offline use shows the system mono font until the
-    // offline cache of METRO-106 holds the file; recorded in docs/evidence/metro-112.md), then go offline.
+    // offline cache of METRO-106 holds the file; recorded in https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-112.md), then go offline.
     await pick(page, "motijheel");
     await expect(page.getByRole("article")).toBeVisible();
     await expect
