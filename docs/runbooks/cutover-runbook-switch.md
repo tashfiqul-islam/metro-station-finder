@@ -32,6 +32,7 @@ Stop at the first unexpected output. Never force-push, never move a tag, never s
 
    ```powershell
    gh api repos/$R/rulesets/26426527 > ruleset-26426527.json
+   gh api repos/$R/rulesets/29558729 > ruleset-29558729.json   # master's ruleset, deleted in step 6.2
    ```
 
 4. Owner decisions before the window (delegated and recorded 2026-11-04): the legacy Pages site is unpublished at cutover after production is live; soak 24 hours to 14 days; the offline bundle is accepted as the only copy of the later `master` history. Still to name: the rollback owner and the time window.
@@ -52,7 +53,7 @@ gh run list --repo $R --branch feature/metro-rebuild --limit 5
 
 ## 2. Bring the rebuild into main
 
-The pull request is required by the `main` ruleset (pull_request, signed commits, `Quality gates` and `Reviewer record`, branch up to date; the `feature/metro-rebuild` ruleset does not require an up-to-date branch). Use a merge commit, not squash or rebase: `main` is an ancestor, so a merge commit keeps the reviewed commits and their signatures.
+The pull request is required by the `main` ruleset (pull_request, signed commits, the required checks in [quality gates](../agents/quality-gates.md), branch up to date). Use a merge commit, not squash or rebase: `main` is an ancestor, so a merge commit keeps the reviewed commits and their signatures.
 
 ```powershell
 gh pr create --repo $R --base main --head feature/metro-rebuild --title "chore(release): bring the rebuild to main for v1.0.0" --body-file cutover-pr.md
