@@ -22,6 +22,10 @@ export const searchCopy = {
   noPlaceMatch: "No place or station matches that name.",
   noMatchHint: "Check the spelling, or browse the stations.",
   browse: (count: number): string => `Browse all ${count} stations`,
+  // The polite status when focus opens the recents, or Browse all opens every station (planning#304).
+  recentCount: (count: number): string =>
+    count === 1 ? "1 recent station" : `${count} recent stations`,
+  allCount: (count: number): string => `All ${count} stations`,
   // The one polite status after typing: how many stations and places the text matches.
   count: (stations: number, places: number): string => {
     const stationText = stations === 1 ? "1 station" : `${stations} stations`;

@@ -103,7 +103,7 @@ const paceGroup = () => screen.getByRole("group", { name: "Walking pace" });
 const radio = (group: HTMLElement, name: string) =>
   within(group).getByRole<HTMLInputElement>("radio", { name });
 
-test("planning#193 the screen has its eyebrow, one h1 and the two groups in order", async () => {
+test("planning#193 the screen has its eyebrow, one h1 and the three groups in order", async () => {
   const { SettingsScreen } = await load();
   render(<SettingsScreen />);
   expect(screen.getByText("Preferences").className).toBe("eyebrow");

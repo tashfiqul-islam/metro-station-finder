@@ -166,7 +166,8 @@ test("planning#190 AC10 picking, swapping and unfolding ask no Google host and n
   const paths = api.map(({ url }) => new URL(url).pathname);
   expect(paths.filter((path) => path !== "/api/vitals")).toEqual([]);
   await expectNoCoordinateInApi(page, api);
-  expect(new URL(page.url()).pathname).toBe("/fare/motijheel/uttara-north");
+  const { pathname, search } = new URL(page.url());
+  expect(pathname + search).toBe("/fare/motijheel/uttara-north");
 });
 
 test("planning#190 AC6 the same station twice warns and offers the destination picker", async ({

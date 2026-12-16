@@ -113,6 +113,9 @@ function must<T>(node: T | null | undefined): T {
 const box = (): HTMLInputElement =>
   screen.getByRole<HTMLInputElement>("combobox", { name: "Search a place or station" });
 const listbox = (): HTMLElement => must(document.querySelector<HTMLElement>("[role=listbox]"));
+/** The locate button inside the field: the pointer twin of the page's own "Use my location". */
+const inFieldLocate = (): HTMLButtonElement =>
+  must(document.querySelector<HTMLButtonElement>("button.search__locate"));
 const options = (): HTMLElement[] => within(listbox()).queryAllByRole("option", { hidden: true });
 const names = (): string[] =>
   options().map((option) => option.querySelector(".option__name")?.textContent ?? "");
@@ -169,7 +172,11 @@ test("METRO-163 the combobox has its role, hidden label, placeholder and a close
   expect(label.className).toBe("visually-hidden");
   expect(listbox().hidden).toBe(true);
   expect(screen.queryAllByRole("option")).toHaveLength(0);
-  expect(screen.getByRole("button", { name: "Use my location" })).toBeTruthy();
+  // planning#304: the in-field locate button is the pointer twin of the page's own "Use my location", which
+  // follows it: hidden from assistive technology, so a screen reader meets the action once.
+  expect(screen.queryByRole("button", { name: "Use my location" })).toBeNull();
+  expect(inFieldLocate().getAttribute("aria-hidden")).toBe("true");
+  expect(inFieldLocate().tabIndex).toBe(-1);
   expect(screen.queryByRole("button", { name: "Clear search" })).toBeNull();
 });
 
@@ -477,7 +484,7 @@ test("METRO-163 the locate button in the field does what Use my location does, a
   setup({ service });
   type("mir");
   service.abandon.mockClear();
-  fireEvent.click(screen.getByRole("button", { name: "Use my location" }));
+  fireEvent.click(inFieldLocate());
   expect(callbacks.onLocate).toHaveBeenCalledTimes(1);
   expect(service.abandon).toHaveBeenCalledTimes(1);
 });
@@ -588,7 +595,8 @@ test("METRO-163 no match: the empty state names it, Browse all stays after blur,
   expect(box().getAttribute("aria-expanded")).toBe("true");
   expect(options()).toHaveLength(16);
   expect(document.activeElement).toBe(box());
-  expect(feedback().textContent).toBe("");
+  // planning#304: the list Browse all opens is announced, as a typed list is.
+  expect(feedback().textContent).toBe("All 16 stations");
   expect(screen.queryByRole("button", { name: "Browse all 16 stations" })).toBeNull();
   expect(callbacks.onEngage).toHaveBeenCalledTimes(1);
   // Browsing lists stations only: no Places group and no attribution row.
@@ -1205,7 +1213,7 @@ test("METRO-124 the real order pointerdown, pointerup, mouseup, click: nothing m
   setup({ service });
   type("mirp");
   await pause(180);
-  const locate = screen.getByRole("button", { name: "Use my location" });
+  const locate = inFieldLocate();
   fireEvent.pointerDown(locate, { pointerId: 1 });
   fireEvent.blur(box());
   await act(async () => {
@@ -1544,4 +1552,19 @@ test("planning#308 leaving ends Browse all: the next focus shows the recents, no
   fireEvent.focus(box());
   expect(groupLabels()).toEqual(["Recent stations"]);
   expect(names()).toEqual(["Agargaon"]);
+});
+
+test("planning#304 the polite status names the recents when focus opens them, and every station on Browse all", async () => {
+  setRecents([stationId("agargaon"), stationId("motijheel")]);
+  setup({ service: fakeService([]) });
+  expect(feedback().textContent).toBe("");
+  fireEvent.focus(box());
+  expect(feedback().textContent).toBe("2 recent stations");
+  act(() => setRecents([stationId("agargaon")]));
+  expect(feedback().textContent).toBe("1 recent station");
+  fireEvent.blur(box());
+  expect(feedback().textContent).toBe("");
+  await typeAndWait("Nowhere Town");
+  fireEvent.click(screen.getByRole("button", { name: "Browse all 16 stations" }));
+  expect(feedback().textContent).toBe("All 16 stations");
 });

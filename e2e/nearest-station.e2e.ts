@@ -278,8 +278,8 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
 
   test("METRO-88 idle page: accessibility tree of main", async ({ page }) => {
     await openSlice(page);
-    // METRO-163: one field for stations and places comes first (with its locate button), then the primary
-    // action and the consent line.
+    // METRO-163: one field for stations and places comes first, then the primary action and the consent line. The
+    // field's locate button is a pointer twin hidden from assistive technology (planning#304), so the tree has one.
     await expect(page.getByRole("main")).toMatchAriaSnapshot(`
       - main:
         - heading "Nearest Metro station" [level=1]
@@ -287,7 +287,6 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
         - region "Where are you?":
           - heading "Where are you?" [level=2]
           - combobox "Search a place or station"
-          - button "Use my location"
           - status
           - button "Use my location"
           - status

@@ -128,6 +128,24 @@ test("planning#305 a station's page reads as its route's form, and navigate take
   expect(window.location.pathname).toBe("/station/motijheel");
 });
 
+test("planning#304 a page segment is one query value: an & or = in it adds no parameter", () => {
+  setRoutePaths(["/", "/station", "/fare"]);
+  window.history.replaceState(null, "", "/station/a&to=b");
+  render(<Where />);
+  expect(place()).toBe("/station|?station=a%26to%3Db");
+  act(() => {
+    goTo("/fare/a=1/b&c?x=y");
+  });
+  expect(place()).toBe("/fare|?from=a%3D1&to=b%26c&x=y");
+});
+
+test("planning#304 navigate throws URIError on a path with a malformed percent escape, before the URL changes", () => {
+  setRoutePaths(["/", "/station"]);
+  window.history.replaceState(null, "", "/station/farmgate");
+  expect(() => navigate("/station/%E0%A4%A")).toThrow(URIError);
+  expect(window.location.pathname).toBe("/station/farmgate");
+});
+
 test("planning#306 a fare pair's page reads as its route's form, and navigate takes it but never a position in the path", () => {
   setRoutePaths(["/", "/fare", "/station"]);
   window.history.replaceState(null, "", "/fare/uttara-north/motijheel");

@@ -8,7 +8,7 @@ import { chevronLeft } from "../../icons/shapes/chevron-left";
 import { externalLink } from "../../icons/shapes/external-link";
 import { mapPin } from "../../icons/shapes/map-pin";
 import { navigation } from "../../icons/shapes/navigation";
-import { Link, canGoBackInApp, navigate } from "../../navigation";
+import { Link, canGoBackInApp, navigate, useNavigations } from "../../navigation";
 import { useSheet } from "../../shell/AppShell";
 import { useMapOverlay } from "../../shell/map/overlay";
 import { pickerCopy } from "../station-picker/copy";
@@ -147,6 +147,9 @@ function Detail({
   );
 }
 
+/** The path of an old station link, `/station?station=<id>` (planning#305). */
+const OLD_LINK = /^\/station\/?$/u;
+
 /**
  * Station detail (planning#194): one station's place on the line, its coordinate, its fares to every other station,
  * and the ways on from it: Route and fare with it as either end, the map, and Google Maps directions. A route with
@@ -169,10 +172,17 @@ export default function StationScreen({
   // re-creates them.
   useEffect(() => arrive(id), [id]);
   // planning#305: an old link, `/station?station=<id>`, becomes the station's own page in place, adding no history
-  // entry. A Cloudflare `_redirects` rule cannot match a query string, so the screen does it.
-  useEffect(() => {
-    if (id !== null && window.location.search !== "") navigate(stationHref(id), { replace: true });
-  }, [id]);
+  // entry. A Cloudflare `_redirects` rule cannot match a query string, so the screen does it. planning#304: on each
+  // navigation too, as a Back or Forward to an old link of the station already shown keeps the same id; only over an
+  // old link, never over another route a navigation is leaving for.
+  const navigations = useNavigations();
+  /** Replaces an old link of `shown` with its page; `_navigation` only names the navigation that runs it. */
+  const toPage = useEffectEvent((shown: StationId | null, _navigation: number): void => {
+    const { pathname, search } = window.location;
+    if (shown !== null && OLD_LINK.test(pathname) && search !== "")
+      navigate(stationHref(shown), { replace: true });
+  });
+  useEffect(() => toPage(id, navigations), [id, navigations]);
   // planning#300: the document title names the station. `AppRoutes` sets the route's title in a layout effect, which
   // runs before this one, so a station's name wins on each arrival and each show of the kept screen.
   const title = station === null ? stationCopy.title : stationCopy.pageTitle(station.name);

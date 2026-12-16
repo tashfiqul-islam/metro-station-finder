@@ -418,7 +418,7 @@ test.describe("use my location (METRO-113)", () => {
     expect(stub.blocked).toEqual([]);
   });
 
-  test("METRO-113 keyboard order: Home first, then the search field, its locate button, Use my location, the result link, then the map", async ({
+  test("METRO-113 keyboard order: Home first, then the search field, Use my location, the result link, then the map", async ({
     page,
   }) => {
     await stubGeolocation(page, NEAR_UTTARA_NORTH);

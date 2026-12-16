@@ -166,7 +166,7 @@ test.describe("real-user web vitals beacon (METRO-44)", () => {
       ]);
       // web-vitals 6 ids are v6-<13-digit ms timestamp>-<13-digit random>: nothing else can ride in the id.
       expect(parsed.id).toMatch(/^v6-\d{13}-\d{13}$/u);
-      for (const fragment of ["lat", "lng", "uttara", "station=", "?", "http"]) {
+      for (const fragment of ["lat", "lng", "uttara", "from=", "?", "http"]) {
         expect(beacon.body, fragment).not.toContain(fragment);
       }
     }

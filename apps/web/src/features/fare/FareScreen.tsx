@@ -51,9 +51,19 @@ interface Ends {
 /** An end the URL named: a station id, or "unknown" for an id the line lacks (planning#303). */
 type EndParam = StationId | "unknown";
 
-/** The ends a link named with an id the line lacks. */
-const unknownEnds = (from: EndParam | null, to: EndParam | null): readonly End[] =>
-  (["from", "to"] as const).filter((end) => (end === "from" ? from : to) === "unknown");
+/**
+ * The ends a link named with an id the line lacks: "unknown", or an id `stations` does not hold (a dataset other than
+ * the one the URL is checked against, planning#304).
+ */
+const unknownEnds = (
+  from: EndParam | null,
+  to: EndParam | null,
+  stations: readonly Station[],
+): readonly End[] =>
+  (["from", "to"] as const).filter((end) => {
+    const param = end === "from" ? from : to;
+    return param !== null && !stations.some(({ id }) => id === param);
+  });
 
 /** An end param as a station id: "unknown" sets no station. */
 const known = (value: EndParam | null): StationId | null => (value === "unknown" ? null : value);
@@ -70,7 +80,7 @@ interface FareScreenProps {
  * prerendered page, `/fare/<from>/<to>` (planning#306); else the route with its query.
  */
 function urlOf({ from, to }: Ends): string {
-  if (from !== null && to !== null && from !== to) return fareHref({ from, to });
+  if (from !== null && to !== null) return fareHref({ from, to });
   const query = new URLSearchParams();
   if (from !== null) query.set("from", from);
   if (to !== null) query.set("to", to);
@@ -130,7 +140,7 @@ export default function FareScreen({
   const paramTo = params.to ?? null;
   const [ends, setEnds] = useState<Ends>({ from: known(paramFrom), to: known(paramTo) });
   /** The ends the last link named with an id the line lacks; each shows a notice until that end is set. */
-  const [unknown, setUnknown] = useState(() => unknownEnds(paramFrom, paramTo));
+  const [unknown, setUnknown] = useState(() => unknownEnds(paramFrom, paramTo, stations));
   /** The pair the screen itself last wrote to the URL; it starts as the pair the URL brought. */
   const written = useRef<Ends>({ from: known(paramFrom), to: known(paramTo) });
   const [picking, setPicking] = useState<End | null>(null);
@@ -153,8 +163,8 @@ export default function FareScreen({
     const pick = (param: EndParam | null, now: StationId | null) =>
       param === null ? now : known(param);
     setEnds((now) => ({ from: pick(paramFrom, now.from), to: pick(paramTo, now.to) }));
-    setUnknown(unknownEnds(paramFrom, paramTo));
-  }, [paramFrom, paramTo]);
+    setUnknown(unknownEnds(paramFrom, paramTo, stations));
+  }, [paramFrom, paramTo, stations]);
 
   useEffect(() => {
     const pair = { from: fromId, to: toId };
@@ -184,9 +194,14 @@ export default function FareScreen({
     setPicking(null);
     mounted(buttonOf(end)).focus();
   }
+  /** An end set in the screen is settled: its unknown-end notice never comes back, even when an Undo clears it. */
+  function settle(settled: readonly End[]): void {
+    setUnknown((now) => now.filter((end) => !settled.includes(end)));
+  }
   /** Sets one end, as the pickers, the scrubber and the fare map all do: one state, so all three agree. */
   function move(end: End, chosen: Station): void {
     setEnds((now) => ({ ...now, [end]: chosen.id }));
+    settle([end]);
   }
   /**
    * Sets the ends in `next` with the toast that names `end` set to `chosen`; its Undo puts back the ends in
@@ -194,6 +209,7 @@ export default function FareScreen({
    */
   function set(end: End, chosen: Station, restore: Partial<Ends>, next: Partial<Ends>): void {
     setEnds((now) => ({ ...now, ...next }));
+    settle((["from", "to"] as const).filter((key) => key in next));
     toast.show({
       text: end === "from" ? fareCopy.originSet(chosen.name) : fareCopy.destinationSet(chosen.name),
       undo: () => setEnds((now) => ({ ...now, ...restore })),
@@ -302,7 +318,7 @@ export default function FareScreen({
       </div>
       {picking === null
         ? unknown
-            .filter((end) => ends[end] === null)
+            .filter((end) => (end === "from" ? from : to) === null)
             .map((end) => (
               <output key={end} className="notice" data-tone="warn">
                 <span className="notice__chip" aria-hidden="true">

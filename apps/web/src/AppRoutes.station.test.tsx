@@ -95,6 +95,17 @@ test("planning#305 an old link, /station?station=<id>, becomes the station's own
   expect(document.title).toBe("Farmgate station");
 });
 
+test("planning#304 a Back or Forward to an old query link of the station already shown also becomes its page", async () => {
+  window.history.replaceState(null, "", "/station/farmgate");
+  render(<AppRoutes />);
+  await stationHeading("Farmgate");
+  // The same station by its old query link, as a Back or Forward to an entry made before planning#305 brings it.
+  await goTo("/station?station=farmgate");
+  await vi.waitFor(() => {
+    expect(url()).toBe("/station/farmgate");
+  });
+});
+
 test("planning#194 AC7 Station detail is no tab: the section nav has no link to it and marks no tab current", async () => {
   window.history.replaceState(null, "", "/station/farmgate");
   render(<AppRoutes />);

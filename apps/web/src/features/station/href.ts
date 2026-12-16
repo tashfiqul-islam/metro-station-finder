@@ -7,11 +7,13 @@ import type { StationId } from "@metro/core";
 export const stationHref = (id: StationId): string => `/station/${id}`;
 
 /**
- * Route and fare with one end or both set; the screen there keeps an end the URL leaves out. Both ends: the pair's own
- * page, prerendered at build time (planning#306).
+ * Route and fare with one end or both set; the screen there keeps an end the URL leaves out. Two different ends: the
+ * pair's own page, prerendered at build time (planning#306). The same station twice has no page and keeps the query
+ * form (planning#304).
  */
 export function fareHref(ends: { readonly from?: StationId; readonly to?: StationId }): string {
-  if (ends.from !== undefined && ends.to !== undefined) return `/fare/${ends.from}/${ends.to}`;
+  if (ends.from !== undefined && ends.to !== undefined && ends.from !== ends.to)
+    return `/fare/${ends.from}/${ends.to}`;
   const query = new URLSearchParams();
   if (ends.from !== undefined) query.set("from", ends.from);
   if (ends.to !== undefined) query.set("to", ends.to);
