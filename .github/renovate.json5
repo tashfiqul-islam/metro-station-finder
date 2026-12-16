@@ -56,5 +56,13 @@
     { groupName: "typescript", matchPackageNames: ["typescript", "@typescript/**"] },
     { groupName: "hk", matchPackageNames: ["jdx/hk", "hk"] },
     { groupName: "playwright", matchPackageNames: ["playwright", "@playwright/**", "@axe-core/playwright"] },
+    {
+      description: [
+        "planning#296 (ADR-0032): hold @babel/core on 7. babel-plugin-react-compiler 1.0.0, the latest stable, depends on @babel/types ^7.26.0; under Babel 8 it skips every component with a destructuring default (Expected object property value to be an LVal, got: AssignmentPattern) and the skip gate fails the build (Renovate PR #327).",
+        "Exit condition: remove this rule when a stable babel-plugin-react-compiler release supports Babel 8 (its @babel/types range admits 8), then upgrade @babel/core with it on one branch (planning#186).",
+      ],
+      matchPackageNames: ["@babel/core"],
+      allowedVersions: "<8",
+    },
   ],
 }

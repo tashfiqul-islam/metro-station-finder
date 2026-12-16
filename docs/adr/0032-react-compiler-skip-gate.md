@@ -33,4 +33,4 @@ Switching on a gate that fails on skips showed nine skipped functions in the app
 
 ## Confirmation
 
-`scripts/build/react-compiler-gate.test.ts` (in `bun run check`) proves a conditional hook and a `'use no memo'` opt-out fail the gate and a compliant component passes; `scripts/build/vite-config.test.ts` resolves the real Vite config and proves the gate is wired in (a skipped fixture component fails its `buildEnd`); `bun run build` runs the gate over the real app. The Babel 7 pin is `None (policy)` until a stable compiler supports Babel 8.
+`scripts/build/react-compiler-gate.test.ts` (in `bun run check`) proves a conditional hook and a `'use no memo'` opt-out fail the gate and a compliant component passes; `scripts/build/vite-config.test.ts` resolves the real Vite config and proves the gate is wired in (a skipped fixture component fails its `buildEnd`); `bun run build` runs the gate over the real app. The Babel 7 pin is held by a `.github/renovate.json5` rule (`allowedVersions: "<8"` on `@babel/core`, planning#296) until a stable compiler supports Babel 8.
