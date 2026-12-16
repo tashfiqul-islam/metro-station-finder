@@ -1,8 +1,9 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
-import type { PointerEvent, ReactElement, ReactNode, TransitionEvent } from "react";
+import type { PointerEvent, ReactElement, ReactNode } from "react";
 
 import { useHydrated } from "../hydrated";
 import { lazyFeature } from "../lazy-feature";
+import { reportError } from "../report-error";
 import { ThemeToggle } from "../theme/ThemeToggle";
 import { Brand } from "./Brand";
 import { shellCopy } from "./copy";
@@ -97,10 +98,6 @@ export function AppShell({
   const app = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
-  /** The element that took focus in the content, and whether the rider has it in view (planning#301). */
-  const focusSeen = useRef<{ element: HTMLElement; inView: boolean } | null>(null);
-  /** The sheet's height is changing: scrolls then are the resize's, not the rider's. */
-  const resizing = useRef(false);
   const sheet = useMemo(() => ({ snap, setSnap }), [snap]);
   // The lazy parts (chip, palette trigger, nav, map) mount once the page is React's own: the prerender of `/` holds no
   // Suspense boundary, and they load after first paint anyway (planning#244, ADR-0037).
@@ -114,6 +111,26 @@ export function AppShell({
     if (shell.querySelector(".app__map")?.contains(document.activeElement))
       shell.querySelector<HTMLElement>(".panel__grip")?.focus();
   }, [snap]);
+
+  // planning#301 (WCAG 2.4.11): keyboard focus stays in view when the sheet resizes (`keep-focus-in-view.ts`). It
+  // loads after first paint, outside the entry (first-visit budget, ADR-0035).
+  useEffect(() => {
+    let detach: (() => void) | null = null;
+    let live = true;
+    async function attach(): Promise<void> {
+      try {
+        const { keepFocusInView } = await import("./keep-focus-in-view");
+        if (live) detach = keepFocusInView(mounted(panel), mounted(scroll));
+      } catch (error) {
+        reportError(error, "Focus keeper");
+      }
+    }
+    void attach();
+    return () => {
+      live = false;
+      detach?.();
+    };
+  }, []);
 
   return (
     <SheetContext value={sheet}>
@@ -134,26 +151,6 @@ export function AppShell({
             id="panel"
             ref={panel}
             aria-label={label}
-            // planning#301 (WCAG 2.4.11): focus moved into the content while the sheet was taller (a result focuses
-            // its heading as the sheet settles from full to half) can end up below the shrunk sheet, under the tab
-            // bar. When the height change ends the focused element is scrolled back into the visible part, unless
-            // the rider has scrolled it out of view since it took focus: they keep their place. Read from focus and
-            // scroll events, not from the transition's first frame, which some engines dispatch late. With no
-            // transition (reduced motion) the new height is laid out before focus moves, so the focus scroll suffices.
-            onTransitionRun={(event) => {
-              if (heightChange(event)) resizing.current = true;
-            }}
-            onTransitionCancel={(event) => {
-              if (heightChange(event)) resizing.current = false;
-            }}
-            onTransitionEnd={(event) => {
-              if (!heightChange(event)) return;
-              resizing.current = false;
-              const focused = focusedContent(mounted(scroll));
-              const seen = focusSeen.current;
-              if (focused !== null && seen?.element === focused && seen.inView)
-                focused.scrollIntoView({ block: "nearest" });
-            }}
           >
             <PanelHandle
               snap={snap}
@@ -171,14 +168,6 @@ export function AppShell({
               tabIndex={-1}
               onFocus={() => {
                 if (snap === "peek") setSnap("half");
-                // Focus scrolls its element into view.
-                const focused = focusedContent(mounted(scroll));
-                focusSeen.current = focused === null ? null : { element: focused, inView: true };
-              }}
-              onScroll={() => {
-                const seen = focusSeen.current;
-                if (seen !== null && !resizing.current)
-                  focusSeen.current = { ...seen, inView: inView(seen.element, mounted(scroll)) };
               }}
             >
               <div className="panel__body">{children}</div>
@@ -195,27 +184,6 @@ export function AppShell({
       </ToastProvider>
     </SheetContext>
   );
-}
-
-/** The sheet's own height transition, not one of a child's that bubbled up. */
-function heightChange(event: TransitionEvent<HTMLElement>): boolean {
-  // The native event: React 19 gives `transitionrun` a plain synthetic event, without `propertyName`.
-  return event.target === event.currentTarget && event.nativeEvent.propertyName === "height";
-}
-
-/** The focused element when it is inside the content (not the scroller itself), else null. */
-function focusedContent(content: HTMLElement): HTMLElement | null {
-  const focused = document.activeElement;
-  return focused instanceof HTMLElement && focused !== content && content.contains(focused)
-    ? focused
-    : null;
-}
-
-/** At least part of the element shows in the scroller's box. */
-function inView(element: HTMLElement, content: HTMLElement): boolean {
-  const own = element.getBoundingClientRect();
-  const box = content.getBoundingClientRect();
-  return own.bottom > box.top && own.top < box.bottom;
 }
 
 interface HandleProps {
