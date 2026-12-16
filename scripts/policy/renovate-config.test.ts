@@ -116,6 +116,19 @@ test("planning#293 Renovate rebases only a conflicted branch, so a base merge ke
   }
 });
 
+test("planning#296 Renovate holds @babel/core below 8 until a stable React Compiler supports Babel 8 (ADR-0032)", async () => {
+  const rules: unknown = (await renovate())["packageRules"];
+  if (!Array.isArray(rules)) throw new Error(`${RENOVATE}: packageRules is not an array`);
+  // babel-plugin-react-compiler 1.0.0 skips components under Babel 8 and the skip gate fails the build.
+  const hold = (rules as unknown[]).find(
+    (rule) =>
+      isRecord(rule) &&
+      JSON.stringify(rule["matchPackageNames"]) === JSON.stringify(["@babel/core"]),
+  );
+  if (!isRecord(hold)) throw new Error(`${RENOVATE}: no packageRules entry for @babel/core`);
+  expect(hold["allowedVersions"]).toBe("<8");
+});
+
 test("planning#286 a Renovate body carries the template sections, pending, and review:post rewrites only the Reviewer", async () => {
   const footer = (await renovate())["prFooter"];
   if (typeof footer !== "string") throw new Error(`${RENOVATE}: prFooter is not a string`);
