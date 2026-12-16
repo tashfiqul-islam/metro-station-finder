@@ -1002,23 +1002,37 @@ function shardStep(condition: string, head = SHARD_MATRIX) {
 `);
 }
 
-/** A shard-matrix job whose `name` and `if` lines are `head`. */
+/** A shard-matrix job whose `name`, `if` and `needs` lines are `head`. */
 function named(head: string) {
   return fixture(`${head}${SHARD_MATRIX}${PLAIN_JOB}`);
 }
 
-test("planning#292 no job that its if can skip has an expression in its name", () => {
+const SKIPPABLE_NAME =
+  "fixture.yml job one: a job with an if or needs has an expression in its name";
+
+test("planning#292 no job that an if or needs can skip has an expression in its name", () => {
   expect(skippableJobNameViolations(real)).toEqual([]);
+  // The required check `Analyze (${{ matrix.language }})` passes only because its job has neither.
+  const analyze = find("codeql.yml").jobs["analyze"];
+  expect(analyze?.["name"]).toBe("Analyze (${{ matrix.language }})");
+  expect([analyze?.["if"], analyze?.["needs"]]).toEqual([undefined, undefined]);
 });
 
-test("planning#292 a templated name fails on a job with an if; a static one, or one on a job without an if, passes", () => {
+test("planning#292 a templated name fails on a job with an if or needs; a static one, or one on a job with neither, passes", () => {
   expect(
     skippableJobNameViolations([
       named(`    name: Smoke \${{ matrix.shard }}
     if: \${{ github.event_name == 'push' }}
 `),
     ]),
-  ).toEqual(["fixture.yml job one: a job with an if has an expression in its name"]);
+  ).toEqual([SKIPPABLE_NAME]);
+  expect(
+    skippableJobNameViolations([
+      named(`    name: Smoke \${{ matrix.shard }}
+    needs: [changes]
+`),
+    ]),
+  ).toEqual([SKIPPABLE_NAME]);
   expect(
     skippableJobNameViolations([
       named(`    name: Smoke
