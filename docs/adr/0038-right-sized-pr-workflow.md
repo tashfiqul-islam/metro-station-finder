@@ -130,8 +130,11 @@ Context7-verified on 2026-12-16), so every push to `main` made Renovate recreate
 head left the reviewed commit out of the pull request, and the record stopped binding although the diff was the same
 (PRs #312, #313, #320, #321, #324 and #325 on 2026-12-16).
 
-We set `rebaseWhen: "conflicted"` in `.github/renovate.json5`. Renovate now recreates its commit only when the branch
-conflicts with `main` or a newer version is released, and both change the content, so a new review is right. A branch
+We set `rebaseWhen: "conflicted"` in `.github/renovate.json5`. Renovate now recreates its commit mainly when the branch
+conflicts with `main` or a newer version is released. It also rebuilds the branch when the pull request's target
+branch changes, when its config fingerprint changes (for example after a Renovate config edit on `main`), when range
+strategies are mixed, and when the rebase checkbox or a Dependency Dashboard checkbox is ticked. Each rebuild moves the
+head, so it needs a new review. A branch
 that is only behind is brought up to date at merge time with "Update branch" (`gh pr update-branch`), the same rule as
 for every pull request ([workflow](../agents/workflow.md)). That adds a base merge, to which the record still binds.
 
@@ -139,7 +142,8 @@ Consequences:
 
 - The update-branch merge commit has the owner as author (committer `noreply@github.com`, which Renovate ignores on
   GitHub). Renovate counts any other commit author on the branch as an edit and then stops pushing to it
-  (`isBranchModified` in `lib/util/git/index.ts`, Repo-verified against Renovate 45.38.0 source;
+  (`isBranchModified` in `lib/util/git/index.ts`, verified on 2026-12-16 against the Renovate 44.264.1 dist installed from the `mise.toml`
+  pin and the 45.38.0 source on GitHub; the hosted Mend app may run another version;
   [no rebasing if you have made edits](https://docs.renovatebot.com/updating-rebasing/#no-rebasing-if-you-have-made-edits)).
   So update the branch only just before merging. If the pull request conflicts or needs a newer version after that,
   tick the rebase checkbox, which recreates the branch and needs a new review.
@@ -149,5 +153,6 @@ Consequences:
   under the up-to-date rule.
 - Decision 5's note that the strict ruleset needs Renovate's rebases no longer holds; the base merge meets the rule.
 
-Confirmation: `scripts/policy/renovate-config.test.ts` checks `rebaseWhen: "conflicted"` and that neither
-`automerge` nor `gitIgnoredAuthors` is set; `bun run renovate:check` validates the file with `--strict`.
+Confirmation: `scripts/policy/renovate-config.test.ts` checks `rebaseWhen: "conflicted"`, that neither
+`automerge`, `gitIgnoredAuthors` nor `keepUpdatedLabel` is set, and that no package rule sets `rebaseWhen` or
+`automerge`; `bun run renovate:check` validates the file with `--strict`.

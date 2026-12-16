@@ -105,6 +105,15 @@ test("planning#293 Renovate rebases only a conflicted branch, so a base merge ke
   expect(config["automerge"]).toBeUndefined();
   // A base merge marks the branch modified; ignoring its author would let Renovate overwrite the owner's own fixes.
   expect(config["gitIgnoredAuthors"]).toBeUndefined();
+  // A keep-updated label would bring back rebases when behind; a package rule must not override either setting.
+  expect(config["keepUpdatedLabel"]).toBeUndefined();
+  const rules: unknown = config["packageRules"];
+  if (!Array.isArray(rules)) throw new Error(`${RENOVATE}: packageRules is not an array`);
+  for (const rule of rules) {
+    if (!isRecord(rule)) throw new Error(`${RENOVATE}: a packageRules entry is not an object`);
+    expect(rule["rebaseWhen"]).toBeUndefined();
+    expect(rule["automerge"]).toBeUndefined();
+  }
 });
 
 test("planning#286 a Renovate body carries the template sections, pending, and review:post rewrites only the Reviewer", async () => {
