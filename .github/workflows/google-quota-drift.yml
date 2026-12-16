@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # No secret and no environment: Workload Identity Federation exchanges this job's OIDC token for a service
-    # account that holds roles/cloudquotas.viewer only; the provider accepts this repository's main branch only
+    # account that holds roles/cloudquotas.viewer only; the provider accepts only this file on main, by schedule or dispatch
     # (scripts/release/google-quota-wizard.sh). A failed run is announced by GitHub's workflow-failure notifications.
     permissions:
       contents: read

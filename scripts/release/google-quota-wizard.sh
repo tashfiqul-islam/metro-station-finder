@@ -199,7 +199,8 @@ finish() {
 # ──────────────────────────────────────────────────────────────────────────
 
 # planning#299, ADR-0039: owner-only setup for .github/workflows/google-quota-drift.yml. It creates a Workload
-# Identity pool and GitHub OIDC provider that accept only tashfiqul-islam/metro-station-finder on refs/heads/main,
+# Identity pool and GitHub OIDC provider that accept only google-quota-drift.yml of tashfiqul-islam/metro-station-finder
+# on refs/heads/main, run by schedule or workflow_dispatch,
 # a service account that holds roles/cloudquotas.viewer only, the workloadIdentityUser binding, and the two GitHub
 # repository variables the workflow reads. No key is created and no secret is read or written.
 # Run from the repository root in Git Bash or another bash: bash scripts/release/google-quota-wizard.sh
@@ -213,6 +214,20 @@ PROVIDER="metro-station-finder"
 SA_NAME="metro-quota-viewer"
 SA_EMAIL="$SA_NAME@$PROJECT.iam.gserviceaccount.com"
 WORKFLOW="google-quota-drift.yml"
+# The only workflow file and events the provider accepts (GitHub OIDC claims `workflow_ref` and `event_name`).
+WORKFLOW_REF="$REPO/.github/workflows/$WORKFLOW@$REF"
+
+# This wizard opens no browser and saves no values, so its opening frame replaces the library's banner text.
+# Defined below the marker, the library above stays as generated.
+banner() {
+  _clear
+  printf '\n%s%s  %s%s\n' "$BOLD" "$BLUE" "$1" "$RESET"
+  printf '%s  %s stages%s\n\n' "$DIM" "$TOTAL_STAGES" "$RESET"
+  printf '%s  Each stage prints the gcloud or gh command, then runs it as you. Nothing opens a\n' "$DIM"
+  printf '  browser, no value is saved to a file and no key is created. Stop any time with\n'
+  printf '  Ctrl-C; a re-run skips what exists and updates the provider condition.%s\n' "$RESET"
+  pause "Ready to start?"
+}
 
 # run CMD... prints the command, then runs it; a failure stops the wizard (set -e).
 run() {
@@ -224,6 +239,18 @@ run() {
 
 # exists CMD... is true when a gcloud describe succeeds; its output is discarded.
 exists() { "$@" >/dev/null 2>&1; }
+
+# retry CMD... runs CMD through run up to 6 times, 10 s apart: a new service account can take a while to be
+# visible to IAM policy calls (eventual consistency). The last failure stops the wizard.
+retry() {
+  local attempt
+  for attempt in 1 2 3 4 5; do
+    if run "$@"; then return 0; fi
+    note "Attempt $attempt failed; the service account may not be visible yet. Retrying in 10 s."
+    sleep 10
+  done
+  run "$@"
+}
 
 run_wizard() {
 
@@ -258,8 +285,10 @@ fi
 pause
 
 stage "Create the GitHub OIDC provider for this repository's main branch"
-say "The provider rejects any token whose repository, repository id or ref differs."
+say "The provider rejects any token whose repository, repository id, ref, workflow file or event differs."
 CONDITION="assertion.repository == '$REPO' && assertion.repository_id == '$REPO_ID' && assertion.ref == '$REF'"
+CONDITION+=" && assertion.workflow_ref == '$WORKFLOW_REF'"
+CONDITION+=" && assertion.event_name in ['schedule', 'workflow_dispatch']"
 if exists gcloud iam workload-identity-pools providers describe "$PROVIDER" --project="$PROJECT" \
   --location=global --workload-identity-pool="$POOL"; then
   note "Provider $PROVIDER already exists; updating its mapping and condition to the values below."
@@ -284,19 +313,19 @@ else
     --display-name="Metro quota drift check (read-only)"
 fi
 say "Granting roles/cloudquotas.viewer on the project, and nothing else."
-run gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$SA_EMAIL" \
+retry gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$SA_EMAIL" \
   --role=roles/cloudquotas.viewer --condition=None --format=none
 pause
 
-stage "Let only this repository's main-branch workflows act as the service account"
-run gcloud iam service-accounts add-iam-policy-binding "$SA_EMAIL" --project="$PROJECT" \
+stage "Let only the drift workflow on main act as the service account"
+retry gcloud iam service-accounts add-iam-policy-binding "$SA_EMAIL" --project="$PROJECT" \
   --role=roles/iam.workloadIdentityUser \
   --member="principalSet://iam.googleapis.com/projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/$POOL/attribute.repository_id/$REPO_ID" \
   --format=none
 pause
 
 stage "Set the GitHub repository variables the workflow reads"
-note "Variables, not secrets: neither value grants anything outside this repository's main branch."
+note "Variables, not secrets: neither value grants anything outside the drift workflow on main."
 run gh variable set GCP_WORKLOAD_IDENTITY_PROVIDER --repo "$REPO" \
   --body "projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/$POOL/providers/$PROVIDER"
 run gh variable set GCP_QUOTA_SERVICE_ACCOUNT --repo "$REPO" --body "$SA_EMAIL"
