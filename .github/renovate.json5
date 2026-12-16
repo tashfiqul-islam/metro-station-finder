@@ -64,5 +64,10 @@
       matchPackageNames: ["@babel/core"],
       allowedVersions: "<8",
     },
+    {
+      description: "planning#297: embed no release notes for mise. A bump that skips several mise releases gave a 49,290-character body (Renovate PR #324), over the 32,768-character Reviewer record limit.",
+      matchPackageNames: ["jdx/mise", "jdx/mise-action"],
+      fetchChangeLogs: "off",
+    },
   ],
 }

@@ -129,6 +129,24 @@ test("planning#296 Renovate holds @babel/core below 8 until a stable React Compi
   expect(hold["allowedVersions"]).toBe("<8");
 });
 
+test("planning#297 Renovate embeds no release notes for mise, so its PR body stays under the Reviewer record limit", async () => {
+  const rules: unknown = (await renovate())["packageRules"];
+  if (!Array.isArray(rules)) throw new Error(`${RENOVATE}: packageRules is not an array`);
+  // PR #324 (mise 2026.12.7) carried notes for eight releases: 49,290 characters against the 32,768 guard.
+  const mise = (rules as unknown[]).find(
+    (rule) =>
+      isRecord(rule) &&
+      JSON.stringify(rule["matchPackageNames"]) === JSON.stringify(["jdx/mise", "jdx/mise-action"]),
+  );
+  if (!isRecord(mise))
+    throw new Error(`${RENOVATE}: no packageRules entry for jdx/mise and jdx/mise-action`);
+  expect(mise["fetchChangeLogs"]).toBe("off");
+  expect(String(mise["description"])).toContain("planning#297");
+  // The custom manager names the mise tool dependency, so the rule must match that exact name.
+  const { manager } = await extract("jdx/mise");
+  expect(manager["depNameTemplate"]).toBe("jdx/mise");
+});
+
 test("planning#286 a Renovate body carries the template sections, pending, and review:post rewrites only the Reviewer", async () => {
   const footer = (await renovate())["prFooter"];
   if (typeof footer !== "string") throw new Error(`${RENOVATE}: prFooter is not a string`);
