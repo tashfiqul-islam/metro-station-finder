@@ -43,6 +43,11 @@ describe("planning#244 planning#300 routePage", () => {
     expect(page).toContain('href="/assets/font.woff2" as="font"');
   });
 
+  test("allows a control that turns the browser's restore off", () => {
+    const html = `${MARKUP}<input type="radio" name="a" autoComplete="off" value="b"/>`;
+    expect(routePage(SHELL, { ...FARE, html }, PRELOADS)).toContain(html);
+  });
+
   test("keeps the root URL for / and escapes the title", () => {
     const page = routePage(SHELL, { path: "/", title: 'A <b> & "c"', html: MARKUP }, PRELOADS);
     expect(page).toContain('<link rel="canonical" href="https://example.test/" />');
@@ -56,6 +61,12 @@ describe("planning#244 planning#300 routePage", () => {
     ["a script", `${MARKUP}<script>x()</script>`, "script"],
     ["a style element", `${MARKUP}<style>p{color:red}</style>`, "style element"],
     ["a style attribute", '<div style="color:red">x</div>', "style attribute"],
+    [
+      "a restorable radio",
+      '<input type="radio" name="a" value="b"/>',
+      'without autocomplete="off"',
+    ],
+    ["a restorable field", "<p><textarea></textarea></p>", 'without autocomplete="off"'],
     ["nothing", "", "drew nothing"],
   ])("refuses markup with %s", (_name, html, message) => {
     expect(() => routePage(SHELL, { ...FARE, html }, PRELOADS)).toThrow(message);

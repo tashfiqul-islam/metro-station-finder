@@ -87,6 +87,9 @@ test("planning#300 the prerendered Settings page hydrates without a mismatch, th
   expect(title).toBe("Settings");
   const page = document.createElement("div");
   page.innerHTML = html;
+  // Firefox would restore a reloaded page's choice over the saved one, which hydration keeps: no control lets it.
+  for (const radio of page.querySelectorAll("input"))
+    expect(radio.getAttribute("autocomplete")).toBe("off");
   // The build cannot know the rider's choices: the markup checks System and Normal.
   expect(page.querySelector<HTMLInputElement>('input[name="theme"][value="system"]')?.checked).toBe(
     true,

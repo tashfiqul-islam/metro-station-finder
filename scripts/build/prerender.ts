@@ -83,6 +83,13 @@ export function routePage(
   if (/<script\b/iu.test(html)) throw new Error(`The prerender of ${path} holds a script`);
   if (/<style\b/iu.test(html)) throw new Error(`The prerender of ${path} holds a style element`);
   if (/\sstyle=/iu.test(html)) throw new Error(`The prerender of ${path} holds a style attribute`);
+  // Firefox restores a control's state across a reload unless it is `autocomplete="off"` (MDN), and hydration keeps
+  // the restored state, so the page would show a choice React does not hold (planning#300).
+  const restorable = (html.match(/<(?:input|textarea|select)\b[^>]*>/giu) ?? []).filter(
+    (control) => !/\sautocomplete="off"/iu.test(control),
+  );
+  if (restorable.length > 0)
+    throw new Error(`The prerender of ${path} holds a control without autocomplete="off"`);
   if (preloads.styles.length === 0) throw new Error(`The screen of ${path} links no stylesheet`);
   // `crossorigin` on both: Vite's preload helper adds a screen's stylesheets with crossOrigin "", so a later
   // `import()` of the screen reuses these responses only in the same CORS mode.
