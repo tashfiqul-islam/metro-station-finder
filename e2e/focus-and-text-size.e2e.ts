@@ -93,8 +93,9 @@ test.describe("focus not obscured after a search on a phone (planning#301, WCAG 
     test(`planning#301 after a place search the focused result heading is in the visible part of the sheet (motion ${motion})`, async ({
       page,
     }) => {
-      await open(page);
+      // Before the app loads: on Firefox the helper first visits a static file (see `emulateMedia`).
       await emulateMedia(page, { reducedMotion: motion });
+      await open(page);
       expect(await mediaMatches(page, `(prefers-reduced-motion: ${motion})`)).toBe(true);
       await searchForPlace(page, "uttara");
       const heading = page.getByRole("heading", { level: 2, name: "Uttara North" });
