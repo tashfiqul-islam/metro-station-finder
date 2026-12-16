@@ -847,8 +847,18 @@ test.describe("update flow", () => {
     await checkForUpdate(page);
     await expect(updateRegion(page)).toBeVisible();
     await updateRegion(page).getByRole("button", { name: "Dismiss" }).focus();
+    // This Enter is the page's first input, so web-vitals reports LCP once the page is idle. Its beacon must be done
+    // before the network goes away below: a keepalive request cut off in flight is logged as a failed resource
+    // (hosted run 49893965110, mobile-chrome: the LCP beacon started 0.3 ms after the network went offline).
+    const lcpSent = page.waitForEvent(
+      "requestfinished",
+      (request) =>
+        new URL(request.url()).pathname === "/api/vitals" &&
+        (request.postData() ?? "").includes('"name":"LCP"'),
+    );
     await page.keyboard.press("Enter");
     await expect(updateRegion(page)).toHaveCount(0);
+    await lcpSent;
     expect(await page.evaluate(() => document.activeElement?.className)).toContain("panel__scroll");
     expect(await versionMarker(page)).toBeNull();
     // Still v1 and still working: the picker answers from the page.
