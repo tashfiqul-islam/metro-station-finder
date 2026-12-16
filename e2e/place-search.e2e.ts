@@ -556,13 +556,13 @@ test.describe("the list and the keys (METRO-163)", () => {
       expect(width, `${selector} width`).toBeGreaterThanOrEqual(44);
       expect(height, `${selector} height`).toBeGreaterThanOrEqual(44);
     }
-    // Tab from the field: the clear button, the locate button inside the field, then the page's own button.
+    // Tab from the field: the clear button, then the page's own "Use my location" button. The locate button inside
+    // the field is its pointer twin and no Tab stop, so the keyboard meets one "Use my location" (planning#301).
     await field.press("Tab");
     await expect(page.getByRole("button", { name: "Clear search" })).toBeFocused();
     await page.keyboard.press("Tab");
-    await expect(inFieldLocate(page)).toBeFocused();
-    await page.keyboard.press("Tab");
     await expect(locateButton(page)).toBeFocused();
+    await expect(inFieldLocate(page)).toHaveAttribute("tabindex", "-1");
   });
 
   test("METRO-163 AC5 typing opens the sheet to full; a pick settles it at half", async ({

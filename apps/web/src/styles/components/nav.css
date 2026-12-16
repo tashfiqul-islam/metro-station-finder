@@ -52,13 +52,16 @@
 }
 .tabs__item[aria-current="page"] {
   flex: 2.1 1 0;
+  /* Never narrower than its icon and label, so larger text widens the tab instead of cutting the label. */
+  min-width: max-content;
   gap: var(--space-2);
   color: var(--color-on-accent);
   background: var(--gradient-line);
   box-shadow: var(--shadow-tab-active);
 }
+/* In em, so the room grows with the text size (110 px at 13 px; WCAG 1.4.4, planning#301). */
 .tabs__item[aria-current="page"] .tabs__label {
-  max-width: 110px;
+  max-width: 8.5em;
   opacity: 1;
 }
 .tabs__item:not([aria-current="page"]):hover {
@@ -94,6 +97,8 @@
     font-weight: inherit;
   }
   .tabs__item[aria-current="page"] {
+    /* Grid columns of equal width here: the tab keeps its column. */
+    min-width: 0;
     color: var(--color-fg);
     font-weight: var(--fw-strong);
     background: var(--color-thumb);

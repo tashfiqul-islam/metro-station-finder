@@ -96,6 +96,7 @@ export function AppShell({
   const [snap, setSnap] = useState<Snap>(initialSnap);
   const app = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
   const sheet = useMemo(() => ({ snap, setSnap }), [snap]);
   // The lazy parts (chip, palette trigger, nav, map) mount once the page is React's own: the prerender of `/` holds no
   // Suspense boundary, and they load after first paint anyway (planning#244, ADR-0037).
@@ -129,6 +130,22 @@ export function AppShell({
             id="panel"
             ref={panel}
             aria-label={label}
+            // planning#301 (WCAG 2.4.11): focus moved into the content while the sheet was taller (a result focuses
+            // its heading as the sheet settles from full to half) can end up below the shrunk sheet, under the tab
+            // bar. When the height change ends the focused element is scrolled into the visible part. With no
+            // transition (reduced motion) the new height is laid out before focus moves, so the focus scroll suffices.
+            onTransitionEnd={(event) => {
+              const content = mounted(scroll);
+              const focused = document.activeElement;
+              if (
+                event.target === event.currentTarget &&
+                event.propertyName === "height" &&
+                focused instanceof HTMLElement &&
+                focused !== content &&
+                content.contains(focused)
+              )
+                focused.scrollIntoView({ block: "nearest" });
+            }}
           >
             <PanelHandle
               snap={snap}
@@ -142,6 +159,7 @@ export function AppShell({
               slice rules (METRO-15) that call `useSheet().setSnap`. */}
             <div
               className="panel__scroll"
+              ref={scroll}
               tabIndex={-1}
               onFocus={() => {
                 if (snap === "peek") setSnap("half");

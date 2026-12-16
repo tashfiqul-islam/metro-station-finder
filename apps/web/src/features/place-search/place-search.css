@@ -21,12 +21,40 @@
 .search__feedback {
   display: contents;
 }
-/* The focus ring is on the input itself, not only on its container: the keyboard check wants the focused control
-   to change its own look. The container keeps the soft halo of the handoff. The extra class outranks search.css's
-   `outline: none` whatever order the chunks' stylesheets load in (planning#195 moved search.css into a shared chunk
-   that loads after this file). */
-.search .search__input:focus-visible {
+/* One focus ring, drawn by the input in the field's own pill shape (planning#301). The input covers the whole field,
+   its text padded clear of the icon and the buttons, so its inset outline sits on the field's edge; the keyboard
+   check sees the focused control change its own look. The field keeps only its hairline and the soft halo of the
+   handoff, so a focused button inside it also shows one ring. The doubled classes outrank search.css whatever order
+   the chunks' stylesheets load in (planning#195 moved search.css into a shared chunk that loads after this file). */
+.search.search--place {
+  position: relative;
+}
+.search.search--place:focus-within {
+  box-shadow:
+    inset 0 0 0 1px var(--color-ctl-line),
+    0 0 0 6px var(--color-accent-soft);
+}
+/* Painted over the input, in DOM order; the icon lets a press through to the input. */
+.search.search--place > :not(.search__input) {
+  position: relative;
+}
+.search.search--place .search__lead {
+  margin-right: auto;
+  pointer-events: none;
+}
+/* Left: padding, icon, gap. Right: gap, separator, gap, locate button, padding; plus the clear button and its gap. */
+.search.search--place .search__input {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  padding: 0 calc(var(--space-2) * 3 + var(--target) + 1px) 0
+    calc(var(--space-2) * 2 + var(--target));
+  border-radius: var(--radius-pill);
+}
+.search.search--place[data-filled] .search__input {
+  padding-right: calc(var(--space-2) * 4 + var(--target) * 2 + 1px);
+}
+.search.search--place .search__input:focus-visible {
   outline: var(--focus-width) solid var(--color-focus);
-  outline-offset: 0;
-  border-radius: var(--radius-field);
+  outline-offset: calc(-1 * var(--focus-width));
 }

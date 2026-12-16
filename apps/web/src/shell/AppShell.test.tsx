@@ -285,6 +285,42 @@ test("METRO-105 a slice can set the snap through useSheet and outside the shell 
   expect(() => render(<Typing />)).toThrow("useSheet needs AppShell");
 });
 
+function heightEnd(target: Element, propertyName = "height"): void {
+  const event = new Event("transitionend", { bubbles: true });
+  Object.assign(event, { propertyName });
+  act(() => {
+    target.dispatchEvent(event);
+  });
+}
+
+test("planning#301 when the sheet's height change ends, the focused content is scrolled into its visible part", () => {
+  const seen: Element[] = [];
+  vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(function record(
+    this: HTMLElement,
+  ) {
+    seen.push(this);
+  });
+  render(
+    <AppShell>
+      <button type="button">inside</button>
+    </AppShell>,
+  );
+  const panel = screen.getByRole("main");
+  const button = screen.getByRole("button", { name: "inside" });
+  act(() => button.focus());
+  seen.length = 0;
+  heightEnd(panel);
+  expect(seen).toEqual([button]);
+  // Another property, a transition of a child, focus on the scroller itself or outside the content: nothing.
+  seen.length = 0;
+  heightEnd(panel, "box-shadow");
+  heightEnd(button);
+  act(() => must(document.querySelector<HTMLElement>(".panel__scroll")).focus());
+  heightEnd(panel);
+  act(() => grip().focus());
+  heightEnd(panel);
+  expect(seen).toEqual([]);
+});
 test("METRO-105 the toast region is present and empty, and no element has a style attribute at rest", () => {
   const { container } = render(<AppShell>x</AppShell>);
   expect(screen.getByRole("region", { name: "Notifications" }).textContent).toBe("");

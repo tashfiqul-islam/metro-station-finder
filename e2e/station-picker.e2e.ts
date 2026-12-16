@@ -252,11 +252,10 @@ test.describe("station picker", () => {
     await box.fill("Sadarghat");
     await expect(page.getByText("No station matches that name.")).toBeVisible();
     await expect(box).toHaveAttribute("aria-expanded", "false");
-    // Tab leaves the field for its Clear button and its locate button, then reaches Browse all.
+    // Tab leaves the field for its Clear button, then reaches Browse all (the locate button inside the field is no
+    // Tab stop, planning#301).
     await page.keyboard.press("Tab");
     await expect(page.getByRole("button", { name: "Clear search" })).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(page.locator("button.search__locate")).toBeFocused();
     await page.keyboard.press("Tab");
     const browse = page.getByRole("button", { name: "Browse all 16 stations" });
     await expect(browse).toBeFocused();
@@ -362,13 +361,16 @@ test.describe("station picker", () => {
     expect(stops[0]?.region).toBe("header");
     if (await linksAreTabbable(page)) expect(stops[0]?.name).toMatch(/home/iu);
     const names = stops.map((stop) => stop.name);
-    // METRO-163: the one field comes first, with its own locate button, then the page's Use my location.
+    // METRO-163: the one field comes first, then the page's Use my location. The field's own locate button is its
+    // pointer twin and no Tab stop, so Tab meets "Use my location" once (planning#301).
     const picker = names.indexOf("Search a place or station");
-    const inField = names.indexOf("Use my location");
-    const locate = names.lastIndexOf("Use my location");
+    const locate = names.indexOf("Use my location");
     expect(picker, "search field").toBeGreaterThan(-1);
-    expect(inField, "locate button in the field").toBeGreaterThan(picker);
-    expect(locate, "location button").toBeGreaterThan(inField);
+    expect(locate, "location button").toBeGreaterThan(picker);
+    expect(
+      names.filter((name) => name === "Use my location"),
+      "one Use my location stop",
+    ).toHaveLength(1);
     const firstMap = stops.findIndex((stop) => stop.region === "map");
     expect(firstMap).toBeGreaterThan(locate);
     expect(stops.slice(firstMap).map((stop) => stop.region)).toEqual(["map", "map", "map", "map"]);
