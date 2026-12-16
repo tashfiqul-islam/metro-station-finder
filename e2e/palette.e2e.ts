@@ -111,6 +111,41 @@ test("planning#195 AC1 Ctrl+K opens the palette, Tab never reaches the page behi
   await expect(theme).toBeFocused();
 });
 
+test("planning#307 the launcher is a lazy chunk: Ctrl+K before it arrives does nothing and breaks nothing, and once it is in Ctrl+K opens the palette", async ({
+  page,
+}) => {
+  await installMapsStub(page);
+  const gate = Promise.withResolvers<void>();
+  let parked = false;
+  await page.route(/\/assets\/PaletteLauncher-[^/]+\.js$/u, async (route) => {
+    parked = true;
+    await gate.promise;
+    await route.continue();
+  });
+  try {
+    // Not "load": Firefox holds the load event for the parked chunk's import, so the page would never finish loading.
+    await page.goto("/line", { waitUntil: "domcontentloaded" });
+    await screenReady(page);
+    await expect.poll(() => parked).toBe(true);
+    const theme = page.getByRole("button", { name: /^Theme: /u });
+    await theme.focus();
+    await shortcut(page);
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(trigger(page)).toHaveCount(0);
+    await expect(theme).toBeFocused();
+    gate.resolve();
+    await triggerReady(page);
+    await shortcut(page);
+    await expectOpen(page);
+    await page.keyboard.press("Escape");
+    await expect(dialog(page)).toBeHidden();
+    await expect(theme).toBeFocused();
+  } finally {
+    // Release the parked request even when an assertion failed, so the failure is reported, not a teardown stall.
+    gate.resolve();
+  }
+});
+
 test("planning#195 review: after a Tab out of the input, Escape still closes the palette and focus returns", async ({
   page,
 }) => {

@@ -79,3 +79,17 @@ Where the first visit grows, measured by building without each part (`vite build
 - `apps/web/src/AppRoutes.nav.test.tsx`: a navigation's focus target, the `h1` fallback, and Back clearing it.
 - `e2e/palette.e2e.ts` on all four Playwright projects: AC1, AC5, AC6 (no geolocation request, no Google request), the review's Tab-out-then-Escape and footer-click-then-Escape journeys (red on the code before the review), AC10 (axe in both themes at 390 and 1280 px, from the trigger and from the shortcut; reduced motion; reduced transparency on Chromium; forced colours outside WebKit).
 - `scripts/gates/bundle-budget.test.ts` ("palette bucket (planning#195)"): the bucket's closure, its limit at and one byte over, lookalike keys failing closed, the `src/features/` rule, the pinned limit; `bun run bundle:check` on the real build.
+
+## Amendment 2026-12-17 (planning#307): the launcher is a lazy chunk
+
+Context, Repo-verified at 7f04d15: since ADR-0037 the shell mounts the launcher only once the page is hydrated (`hydrated && actions` in `AppShell`), so Ctrl+K has not worked "from the first render" since then. Before hydration a press does nothing. The launcher was still 1,480 raw bytes of the entry, and first-visit JS had 588 raw bytes left.
+
+Decision, CTO ruling on planning#307, replacing "First visit: `src/shell/palette/PaletteLauncher.tsx` ... statically imported by `AppRoutes`":
+
+- `AppRoutes` loads the launcher with `lazyFeature`, silent while it loads. A launcher that cannot load draws nothing, like the offline chip: never a failure region in the header. The trigger and the dialog stay lazy chunks of their own, loaded by the launcher.
+- `PaletteLauncher.tsx` is a palette root (`PALETTE_ROOTS` in `scripts/gates/bundle-budget.ts`). The line only classifies its chunk, which would otherwise fail closed as unclassified; no limit changes.
+- The two trigger-hiding rules (`palette-launcher.css`) stay in the entry, now imported by `AppRoutes`, so first-visit CSS is unchanged.
+
+Consequences: Ctrl+K works once the launcher's chunk has run, a moment after hydration, rather than at hydration. A press before then does nothing and breaks nothing, as a press before hydration already did. The trigger appears one chunk later than before, because the launcher starts its import. First-visit JS falls from 249,412 / 79,477 to 247,924 / 78,858 raw / gzip bytes; the Palette bucket grows from 22,470 / 9,433 to 24,527 / 10,568, under its unchanged 28,000 / 11,300 limit.
+
+Confirmation: `apps/web/src/AppRoutes.launcher.test.tsx` (a launcher chunk that cannot load draws nothing and the shell still works); `e2e/palette.e2e.ts` "planning#307" (Ctrl+K with the launcher chunk parked does nothing, then opens the palette once the chunk is in); `scripts/gates/bundle-budget.test.ts` (the launcher counts in the palette bucket).

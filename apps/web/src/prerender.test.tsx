@@ -15,6 +15,7 @@ beforeAll(async () => {
     () => import("./shell/map/MapLayer"),
     () => import("./shell/SectionNav"),
     () => import("./shell/OfflineChip"),
+    () => import("./shell/palette/PaletteLauncher"),
     () => import("./shell/palette/PaletteTrigger"),
   );
 }, COLD_GRAPH_MS);

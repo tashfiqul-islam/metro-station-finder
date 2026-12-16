@@ -3,8 +3,6 @@ import type { ReactElement } from "react";
 import { createPortal } from "react-dom";
 
 import { lazyFeature } from "../../lazy-feature";
-
-import "../../styles/components/palette-launcher.css";
 import type { PaletteTab } from "./CommandPalette";
 
 /** Draws nothing: what the trigger becomes when its chunk cannot be loaded. The shortcut still opens the palette. */
@@ -45,7 +43,7 @@ function inTextField(event: KeyboardEvent): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || target.matches(TEXT_FIELD));
 }
 
-interface LauncherProps {
+export interface LauncherProps {
   /** The route table's tabs: each action shows its route's tab icon. */
   readonly tabs: readonly PaletteTab[];
   /** The platform string; injected by tests (AC8). */
@@ -53,9 +51,9 @@ interface LauncherProps {
 }
 
 /**
- * The command palette's first-visit part (planning#195): the global Ctrl+K / Cmd+K handler and the open state. The
- * trigger and the palette are lazy chunks of their own (ADR-0029 amendment, planning#195), so the first visit pays
- * only for this. The shortcut toggles the palette, except in a text field outside it, which keeps its own keys.
+ * The command palette's launcher (planning#195): the global Ctrl+K / Cmd+K handler and the open state. A chunk of the
+ * palette bucket since planning#307, loaded once the page is hydrated (`AppRoutes`); the trigger and the palette are
+ * lazy chunks of their own (ADR-0029 amendment, planning#195), and the trigger-hiding rules stay in the entry. The shortcut toggles the palette, except in a text field outside it, which keeps its own keys.
  * Focus returns to what opened the palette: the trigger, or what had focus when the shortcut was pressed.
  */
 export function PaletteLauncher({

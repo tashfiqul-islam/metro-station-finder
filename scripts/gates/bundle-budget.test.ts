@@ -529,13 +529,25 @@ describe("palette bucket (planning#195)", () => {
     expect(paletteBuild({ ...at, gzip: at.gzip + 1 }).problems).toEqual([PALETTE_OVER]);
   });
 
+  test("planning#307 the lazy palette launcher counts in the palette bucket, not as an unclassified chunk", () => {
+    const LAUNCHER = "src/shell/palette/PaletteLauncher.tsx";
+    const text = manifest({
+      "index.html": { file: "assets/index.js", isEntry: true, dynamicImports: [LAUNCHER] },
+      [LAUNCHER]: { file: "assets/launcher.js", isDynamicEntry: true },
+    });
+    const files = [asset("assets/index.js", 100, 50), asset("assets/launcher.js", 2000, 900)];
+    const report = evaluateBundle(files, text);
+    expect(report.problems).toEqual([]);
+    expect(report.lines).toContain("  assets/launcher.js: 2000 raw; 900 gzip; lazy (palette)");
+  });
+
   test("lookalike keys of the palette roots fail closed", () => {
     for (const key of [
       "src/shell/palette/CommandPalette.ts",
       "src/shell/palette/commandpalette.tsx",
       "src/shell/palette/CommandPalette.test.tsx",
       "src/shell/palette/PaletteTrigger.tsx.map",
-      "src/shell/palette/PaletteLauncher.tsx",
+      "src/shell/palette/PaletteLauncher.ts",
       "src/shell/palette/palette-model.ts",
       "x/src/shell/palette/PaletteTrigger.tsx",
     ]) {

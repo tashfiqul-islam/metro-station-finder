@@ -106,3 +106,7 @@ planning#265 asked for every bucket at or below 85 percent of its limit. After P
 | Map layer (gzip)      | 10,859 of 12,600                     | 1,741                 | The JetBrains Mono `@font-face` in the `home-rest` stylesheet; splitting it out adds a home-screen request.                                                                                                 |
 
 These buckets stay below their limits with the headroom shown. The limits are unchanged and are not raised without an ADR, by the rule above. Growth in these buckets must cut bytes first.
+
+## Amendment 2026-12-17 (planning#307): the shortcut handler moves behind a lazy boundary
+
+This partly reverses the alternative "Move the shortcut handler, the theme button or the sheet drag behind a lazy boundary: rejected". Since ADR-0037 the launcher mounts only after hydration, so a lazy launcher changes only how soon after hydration Ctrl+K responds. Ruled by the CTO on planning#307. ADR-0034's planning#307 amendment has the details. The theme button and the sheet drag stay in the entry for the original reason: a press there would wait on a fetch. No limit changes.
