@@ -16,7 +16,7 @@ Switching on a gate that fails on skips showed nine skipped functions in the app
 ## Decision
 
 - We will fail `vite build` when the compiler skips any function. `scripts/build/react-compiler-gate.ts` passes a `logger` to the compiler that records every `CompileError`, `CompileSkip` (including a `'use no memo'` opt-out) and `PipelineError`, and its Vite plugin throws at `buildEnd` with each file, line and reason. `panicThreshold` stays `'none'` so one build reports every skip. There is no allowlist.
-- We will pin `@babel/core` to 7.29.17, the newest 7.x past the three-day cooldown, as a deliberate exception to "latest stable" ([ADR-0004](0004-supply-chain-and-ci-policy.md)): no stable compiler release supports Babel 8. Return to Babel 8 when a stable compiler release supports it (planning#186).
+- We will hold `@babel/core` on 7.x, exact-pinned by Renovate's `rangeStrategy: "pin"`, as a deliberate exception to "latest stable" ([ADR-0004](0004-supply-chain-and-ci-policy.md)): no stable compiler release supports Babel 8. Return to Babel 8 when a stable compiler release supports it (planning#186).
 - The `finally` and `import()` move into module-level helpers (`settle` in `walking-route.ts`, `loadAdapter` in `provider.tsx`); behaviour and tests are unchanged.
 
 ## Consequences
@@ -33,4 +33,4 @@ Switching on a gate that fails on skips showed nine skipped functions in the app
 
 ## Confirmation
 
-`scripts/build/react-compiler-gate.test.ts` (in `bun run check`) proves a conditional hook and a `'use no memo'` opt-out fail the gate and a compliant component passes; `scripts/build/vite-config.test.ts` resolves the real Vite config and proves the gate is wired in (a skipped fixture component fails its `buildEnd`); `bun run build` runs the gate over the real app. The Babel 7 pin is `None (policy)` until a stable compiler supports Babel 8.
+`scripts/build/react-compiler-gate.test.ts` (in `bun run check`) proves a conditional hook and a `'use no memo'` opt-out fail the gate and a compliant component passes; `scripts/build/vite-config.test.ts` resolves the real Vite config and proves the gate is wired in (a skipped fixture component fails its `buildEnd`); `bun run build` runs the gate over the real app. The Babel 7 hold is a `.github/renovate.json5` rule (`allowedVersions: "<8"` on `@babel/core`, planning#296), and the planning#296 test in `scripts/policy/renovate-config.test.ts` (in `bun run check`) fails if that rule is removed or loosened, until a stable compiler supports Babel 8.

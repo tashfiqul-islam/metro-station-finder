@@ -55,15 +55,21 @@ export function Pending({ quiet = false }: { readonly quiet?: boolean }): ReactN
   const Box = quiet ? "div" : "output";
   return (
     <Box className="lazy">
-      <span className="lazy__text">{lazyCopy.loading}</span>
-      <span className="lazy__bars" aria-hidden="true">
-        <span className="skeleton__bar" />
-        <span className="skeleton__bar" />
-        <span className="skeleton__bar skeleton__bar--short" />
-      </span>
+      {pendingText}
+      {pendingBars}
     </Box>
   );
 }
+
+// Static, so module-level: the React Compiler adds no per-instance cache for them (first-visit budget, planning#294).
+const pendingText = <span className="lazy__text">{lazyCopy.loading}</span>;
+const pendingBars = (
+  <span className="lazy__bars" aria-hidden="true">
+    <span className="skeleton__bar" />
+    <span className="skeleton__bar" />
+    <span className="skeleton__bar skeleton__bar--short" />
+  </span>
+);
 
 /** A feature's component once its import has settled: the component, or null when the import failed. */
 type Settled<P extends object> = ComponentType<P> | null;

@@ -22,6 +22,16 @@ const markShapes = (id: string): string =>
   `<g mask="url(#${id}k)" stroke-width="3"><path class="mark__line mark-anim-line" pathLength="1" d="M5.5 18.5 18.5 5.5"/></g></g>` +
   '<circle class="mark__station mark-anim-station" cx="12" cy="12" r="3.5" stroke-width="3" fill="none"/>';
 
+/** Any character that is not a word character; `replaceAll` restarts a global pattern at 0 on every call. */
+const NOT_WORD = /\W/gu;
+// Static, so module-level: the React Compiler adds no per-instance cache for it (first-visit budget, planning#294).
+const brandName = (
+  <span className="brand__name">
+    <span className="brand__name-a">{shellCopy.brandName[0]}</span>{" "}
+    <span className="brand__name-b brand__name-b--wide">{shellCopy.brandName[1]}</span>
+  </span>
+);
+
 /**
  * The header brand: the Nearest mark on its gradient tile and the wordmark, as the Home link (handoff
  * `screens/*.html`; vector sources in `apps/web/brand/`). The mark is inline SVG so its line, station and ping
@@ -32,7 +42,7 @@ const markShapes = (id: string): string =>
  * (`Link`, METRO-169), with no reload.
  */
 export function Brand(): ReactElement {
-  const id = `brand${useId().replaceAll(/\W/gu, "")}`;
+  const id = `brand${useId().replaceAll(NOT_WORD, "")}`;
   return (
     <Link className="brand" href="/" aria-label={shellCopy.home}>
       <span className="brand__tile">
@@ -47,10 +57,7 @@ export function Brand(): ReactElement {
           dangerouslySetInnerHTML={{ __html: markShapes(id) }}
         />
       </span>
-      <span className="brand__name">
-        <span className="brand__name-a">{shellCopy.brandName[0]}</span>{" "}
-        <span className="brand__name-b brand__name-b--wide">{shellCopy.brandName[1]}</span>
-      </span>
+      {brandName}
     </Link>
   );
 }
