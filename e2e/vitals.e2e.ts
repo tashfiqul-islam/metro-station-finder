@@ -12,8 +12,11 @@ const EXPECTED = {
   webkit: ["INP", "LCP"],
 } as const;
 
-/** A page whose route takes this query (planning#194), so the app never drops it from the URL. */
-const PAGE = "/station?station=uttara-north";
+/**
+ * A page whose route takes this query (planning#190), so the app never drops it from the URL. Not a station's: its
+ * old query link becomes its own page, `/station/<id>`, at once (planning#305).
+ */
+const PAGE = "/fare?from=uttara-north&to=motijheel";
 
 test.describe("real-user web vitals beacon (METRO-44)", () => {
   test("METRO-44 the built app sends contract-valid, position-free beacons to /api/vitals and the Worker accepts them", async ({
@@ -59,7 +62,7 @@ test.describe("real-user web vitals beacon (METRO-44)", () => {
     await page.goto(PAGE);
     await screenReady(page);
     await expect(
-      page.getByRole("heading", { level: 1, name: "Uttara North", exact: true }),
+      page.getByRole("heading", { level: 1, name: "Route and fare", exact: true }),
     ).toBeVisible();
     expect((await chunk).status()).toBe(200);
     await page.evaluate(

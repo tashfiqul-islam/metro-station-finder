@@ -25,6 +25,8 @@ function Where() {
 
 /** The text `Where` shows: path, query and the navigation count. */
 const where = (): string => screen.getByRole("paragraph").textContent;
+/** Path and query only: the navigation count is the page's, kept across tests. */
+const place = (): string => where().split("|").slice(0, 2).join("|");
 
 const goTo = (path: string): void => {
   window.history.replaceState(null, "", path);
@@ -102,6 +104,28 @@ test("METRO-169 navigate takes a route's path with or without a trailing slash, 
     });
     expect(window.location.href.endsWith(to), to).toBe(true);
   }
+});
+
+test("planning#305 a station's page reads as its route's form, and navigate takes it but never a position in the path", () => {
+  setRoutePaths(["/", "/station"]);
+  window.history.replaceState(null, "", "/station/farmgate");
+  render(<Where />);
+  expect(place()).toBe("/station|?station=farmgate");
+  act(() => {
+    goTo("/station/farmgate/?from=pallabi");
+  });
+  // A query after the page joins the station's, so the route refuses it as any query it does not take.
+  expect(place()).toBe("/station|?station=farmgate&from=pallabi");
+  act(() => {
+    navigate("/station/motijheel");
+  });
+  expect(place()).toBe("/station|?station=motijheel");
+  expect(window.location.pathname).toBe("/station/motijheel");
+  for (const to of ["/station/23.8,90.4", "/station/23%2E8%2C90%2E4"])
+    expect(() => navigate(to), to).toThrow("A position never goes into the URL");
+  // Only one segment under the route: a deeper path is no route's.
+  expect(() => navigate("/station/farmgate/more")).toThrow("navigate() takes the path of a route");
+  expect(window.location.pathname).toBe("/station/motijheel");
 });
 
 test("METRO-169 with no route table registered, navigate refuses every path", () => {

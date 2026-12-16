@@ -6,6 +6,8 @@
 
 > Amendment 2026-12-13 (planning#177, [ADR-0030](0030-persistent-map-layer-and-app-maps-provider.md)). Supersedes "and gives each its own stable `setMap`", "(and so its map in the shell slot)" and "`setMap` semantics are otherwise unchanged" (Decision), and the Consequences line that Nearby's Maps provider and Places session live inside the screen. Each visited route now gets its own stable overlay setter through `MapOverlayContext`; only the shown route's overlay is drawn on the shell's one map, which stays mounted. One Maps provider sits above every screen. The rest of this record stands.
 
+> Amendment 2026-12-17 (planning#305, [ADR-0037](0037-prerender-home-screen-and-hydrate.md) amendment). A station has its own URL, `/station/<id>`, prerendered at build time; every in-app link uses it. `navigation.tsx` reads it as `/station?station=<id>`, so the typed params and the privacy rule below apply unchanged, and `navigate` also refuses a path segment that looks like a position. The old query link becomes the station's URL in place.
+
 > Amendment 2026-12-16 (planning#303, parity R6). Route and fare's `from` and `to` use `stationEndParam`: an id-shaped slug the line lacks becomes `"unknown"` instead of refusing the query, so the valid end stays and the screen shows a notice for the unknown one; it writes back only the valid id. Any text that is not id-shaped, and any position-like value, is still refused as below.
 
 ## Context

@@ -273,7 +273,7 @@ test("planning#195 AC5 Enter on a station opens Station detail and brings a peek
   await shortcut();
   await type("farm");
   await key("Enter");
-  expect(window.location.pathname + window.location.search).toBe("/station?station=farmgate");
+  expect(window.location.pathname + window.location.search).toBe("/station/farmgate");
   expect(snapOf()).toBe("half");
 });
 
@@ -282,7 +282,7 @@ test("planning#195 AC5 a station leaves a full sheet as it is", async () => {
   await shortcut();
   await type("farm");
   await key("Enter");
-  expect(window.location.search).toBe("?station=farmgate");
+  expect(window.location.pathname).toBe("/station/farmgate");
   expect(snapOf()).toBe("full");
 });
 

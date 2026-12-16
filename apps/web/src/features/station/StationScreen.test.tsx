@@ -102,8 +102,8 @@ test("planning#194 AC1 Farmgate: h1, Stop 11 of 16, both neighbours as links, th
   expect(document.querySelector(".roundel--xl")?.textContent).toBe("11");
   const links = within(position()).getAllByRole("link");
   expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
-    ["Bijoy Sarani", "/station?station=bijoy-sharani"],
-    ["Karwan Bazar", "/station?station=karwan-bazar"],
+    ["Bijoy Sarani", "/station/bijoy-sharani"],
+    ["Karwan Bazar", "/station/karwan-bazar"],
   ]);
   const current = position().querySelector('[aria-current="location"]');
   expect(current?.textContent).toBe("Farmgate");
@@ -130,7 +130,7 @@ test("planning#194 AC1 Farmgate: h1, Stop 11 of 16, both neighbours as links, th
 test("planning#194 AC1 a neighbour link opens that station's detail", () => {
   show({ station: idOf("Farmgate") });
   fireEvent.click(within(position()).getByRole("link", { name: "Karwan Bazar" }));
-  expect(window.location.pathname + window.location.search).toBe("/station?station=karwan-bazar");
+  expect(window.location.pathname + window.location.search).toBe("/station/karwan-bazar");
 });
 
 test.each([
@@ -301,14 +301,14 @@ test("planning#194 Back on a first load goes to Nearby in the page, not a step o
 
 test("planning#194 Back after a deep link, a navigation and the browser's Back goes to Nearby, never out of the app", () => {
   // The deep-linked entry: made by the browser, so it carries no in-app depth.
-  window.history.replaceState(null, "", "/station?station=farmgate");
+  window.history.replaceState(null, "", "/station/farmgate");
   show({ station: idOf("Farmgate") });
   act(() => {
     navigate("/fare?from=farmgate");
   });
   // The browser's Back returns to the deep-linked entry and its own (empty) state.
   act(() => {
-    window.history.replaceState(null, "", "/station?station=farmgate");
+    window.history.replaceState(null, "", "/station/farmgate");
     window.dispatchEvent(new PopStateEvent("popstate"));
   });
   const back = vi.spyOn(window.history, "back").mockImplementation(() => {});

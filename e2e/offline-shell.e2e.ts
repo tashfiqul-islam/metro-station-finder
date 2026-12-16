@@ -228,7 +228,24 @@ test.describe("offline shell on the real server", () => {
     expect(keys.filter((key) => new URL(key).search !== "" || new URL(key).hash !== "")).toEqual(
       [],
     );
-    expect(keys.filter((key) => /secret|some\/path/u.test(key))).toEqual([]);
+    // A whole word: the station page `/station/bangladesh-secretariat` is in the shell (planning#305).
+    expect(keys.filter((key) => /\bsecret\b|some\/path/u.test(key))).toEqual([]);
+  });
+
+  test("planning#305 offline, a station's own page opens from the cache with its own markup, never the home screen", async ({
+    page,
+    context,
+    browserName,
+  }) => {
+    test.skip(browserName === "firefox", FIREFOX_OFFLINE);
+    await open(page);
+    await shellReady(page);
+    await context.setOffline(true);
+    await page.goto("/station/farmgate");
+    // The painted page is the station's (ADR-0024 amendment): the home screen's heading never shows.
+    await expect(page.locator("main h1")).toHaveText("Farmgate");
+    await screenReady(page);
+    await expect(page).toHaveTitle("Farmgate station");
   });
 
   // WebKit logs the refused navigation to /robots.txt as a console error of its own; nothing else is allowed.
