@@ -1,4 +1,4 @@
-import { datasetProvenance } from "@metro/core";
+import { datasetProvenance, stationId } from "@metro/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
@@ -14,11 +14,25 @@ import source from "./SettingsScreen.tsx?raw";
  */
 async function load() {
   vi.resetModules();
-  const [{ default: SettingsScreen }, { ThemeToggle }] = await Promise.all([
-    import("./SettingsScreen"),
-    import("../../theme/ThemeToggle"),
-  ]);
-  return { SettingsScreen, ThemeToggle };
+  const [{ default: Screen }, { ThemeToggle }, { ToastLive, ToastProvider, ToastRegion }, recents] =
+    await Promise.all([
+      import("./SettingsScreen"),
+      import("../../theme/ThemeToggle"),
+      import("../../shell/toast"),
+      import("../place-search/recents"),
+    ]);
+  // The screen shows a toast (planning#308), so it renders under the shell's toast provider, as in the app.
+  // oxlint-disable-next-line unicorn/consistent-function-scoping -- it renders this fresh graph's screen and toast parts, which the rule does not see through JSX
+  function SettingsScreen() {
+    return (
+      <ToastProvider>
+        <Screen />
+        <ToastLive />
+        <ToastRegion />
+      </ToastProvider>
+    );
+  }
+  return { SettingsScreen, ThemeToggle, recents };
 }
 
 /**
@@ -97,6 +111,7 @@ test("planning#193 the screen has its eyebrow, one h1 and the two groups in orde
     "Settings",
   ]);
   expect(screen.getAllByRole("group").map((group) => group.getAttribute("class"))).toEqual([
+    "choice-group",
     "choice-group",
     "choice-group",
   ]);
@@ -252,4 +267,39 @@ test("planning#193 AC6 no literal date appears in the component", () => {
   expect(source).not.toMatch(/\d{4}-\d{2}-\d{2}/u);
   expect(source).not.toMatch(months);
   expect(source).not.toMatch(/\b(19|20)\d{2}\b/u);
+});
+
+test("planning#308 Clear recent stations empties the recents, says so, and Undo puts them back", async () => {
+  const { SettingsScreen, recents } = await load();
+  recents.setRecents([stationId("agargaon"), stationId("motijheel")]);
+  render(<SettingsScreen />);
+  const button = screen.getByRole("button", { name: "Clear recent stations" });
+  // The same group pattern as Theme and Walking pace: a fieldset named by its legend, described by its hint.
+  const group = screen.getByRole("group", { name: "Recent stations" });
+  expect(group.contains(button)).toBe(true);
+  const hint = document.getElementById(group.getAttribute("aria-describedby") ?? "");
+  expect(hint?.textContent).toBe("Stations you pick in search are kept on this device only.");
+  act(() => {
+    fireEvent.click(button);
+  });
+  expect(recents.readRecents()).toEqual([]);
+  expect(localStorage.getItem(recents.RECENTS_KEY)).toBe("");
+  expect(screen.getByRole("status").textContent).toBe("Recent stations cleared");
+  const undo = await screen.findByRole("button", { name: "Undo" });
+  act(() => {
+    fireEvent.click(undo);
+  });
+  expect(recents.readRecents()).toEqual(["agargaon", "motijheel"]);
+});
+
+test("planning#308 with nothing to clear the press still says so, with no Undo", async () => {
+  const { SettingsScreen, recents } = await load();
+  render(<SettingsScreen />);
+  act(() => {
+    fireEvent.click(screen.getByRole("button", { name: "Clear recent stations" }));
+  });
+  expect(recents.readRecents()).toEqual([]);
+  expect(screen.getByRole("status").textContent).toBe("Recent stations cleared");
+  await screen.findByText("Recent stations cleared", { selector: ".toast *" });
+  expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
 });

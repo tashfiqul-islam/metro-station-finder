@@ -1,4 +1,4 @@
-import type { Station } from "@metro/core";
+import type { Station, StationId } from "@metro/core";
 
 import type { PlaceSuggestion } from "../../adapters/maps/context";
 import { matchStations, normalizeName } from "../../stations/match";
@@ -45,6 +45,17 @@ export function listStations(
   if (browsing) return matchStations(stations, "");
   if (text.trim() === "") return [];
   return matchStations(stations, text).slice(0, MAX_STATIONS);
+}
+
+/** The recent stations (planning#308), in the order given, as unmarked matches; an id not in `stations` is skipped. */
+export function recentStations(
+  stations: readonly Station[],
+  ids: readonly StationId[],
+): readonly StationMatch[] {
+  return ids.flatMap((id) => {
+    const station = stations.find((candidate) => candidate.id === id);
+    return station === undefined ? [] : [{ station, range: null }];
+  });
 }
 
 /** One selectable row of the listbox, stations first. `key` is unique across both groups. */

@@ -161,12 +161,12 @@ test("METRO-158 AC1 the text is announced once through the polite status region,
   const { api } = mount();
   expect(status().textContent).toBe("");
   expect(alertRegion().textContent).toBe("");
-  act(() => api().show({ text: "Recent searches cleared", undo: () => {} }));
-  expect(status().textContent).toBe("Recent searches cleared");
+  act(() => api().show({ text: "Recent stations cleared", undo: () => {} }));
+  expect(status().textContent).toBe("Recent stations cleared");
   expect(alertRegion().textContent).toBe("");
   // The visible copy is hidden from assistive technology, so it is not read twice.
   const visible = document.querySelector(".toast__text");
-  expect(visible?.textContent).toBe("Recent searches cleared");
+  expect(visible?.textContent).toBe("Recent stations cleared");
   expect(visible?.getAttribute("aria-hidden")).toBe("true");
   expect(document.querySelectorAll(".app > output")).toHaveLength(1);
   // It is cleared when the toast is gone, so the same words can be announced again later.

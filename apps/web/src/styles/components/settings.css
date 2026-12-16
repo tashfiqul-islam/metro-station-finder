@@ -133,3 +133,8 @@
     border-color: Highlight;
   }
 }
+
+/* The Clear recent stations button keeps its own width inside the column (planning#308). */
+.choice-group > .btn {
+  align-self: flex-start;
+}
