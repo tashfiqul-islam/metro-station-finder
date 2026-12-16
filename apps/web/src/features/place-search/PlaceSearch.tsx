@@ -401,7 +401,7 @@ export function PlaceSearch({
       <label className="visually-hidden" htmlFor={SEARCH_INPUT_ID}>
         {searchCopy.label}
       </label>
-      <div className="search" data-filled={text === "" ? undefined : ""}>
+      <div className="search search--place" data-filled={text === "" ? undefined : ""}>
         <span className="search__lead" aria-hidden="true">
           <Icon icon={search} size={18} />
         </span>
@@ -452,6 +452,9 @@ export function PlaceSearch({
           type="button"
           className="search__locate"
           aria-label={searchCopy.locate}
+          // The pointer twin of the page's own "Use my location" button, which follows it: one Tab stop for the
+          // action, not two in a row with one name (planning#301).
+          tabIndex={-1}
           onClick={() => {
             suggestions.abandon();
             onLocate();

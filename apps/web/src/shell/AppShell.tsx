@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
-import type { PointerEvent, ReactElement, ReactNode } from "react";
+import type { PointerEvent, ReactElement, ReactNode, TransitionEvent, UIEvent } from "react";
 
 import { useHydrated } from "../hydrated";
 import { lazyFeature } from "../lazy-feature";
@@ -32,6 +32,27 @@ const OfflineChip = lazyFeature(
   undefined,
   null,
 );
+
+/**
+ * planning#301: the element that took focus in the sheet's content, while the rider has it in view. Module scope,
+ * so its handlers below cost the first-visit entry no per-render cache (ADR-0035).
+ * shortcut: one shell per page; an element scrolled out of view is not followed again until it takes focus again.
+ */
+let seen: Element | null = null;
+
+/** When the sheet's height change ends, the focused element the rider had in view is scrolled back into it. */
+function scrollFocusBack(event: TransitionEvent<HTMLElement>): void {
+  if (event.target === event.currentTarget && seen === document.activeElement)
+    seen?.scrollIntoView({ block: "nearest" });
+}
+
+/** The rider scrolled the focused element out of view; a scroll while the sheet resizes is the resize's. */
+function forgetScrolledAway(event: UIEvent<HTMLElement>): void {
+  const own = seen?.getBoundingClientRect();
+  const box = event.currentTarget.getBoundingClientRect();
+  if (own && !event.currentTarget.parentElement?.getAnimations().length)
+    if (own.bottom <= box.top || own.top >= box.bottom) seen = null;
+}
 
 interface Sheet {
   readonly snap: Snap;
@@ -96,6 +117,7 @@ export function AppShell({
   const [snap, setSnap] = useState<Snap>(initialSnap);
   const app = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
+
   const sheet = useMemo(() => ({ snap, setSnap }), [snap]);
   // The lazy parts (chip, palette trigger, nav, map) mount once the page is React's own: the prerender of `/` holds no
   // Suspense boundary, and they load after first paint anyway (planning#244, ADR-0037).
@@ -129,6 +151,11 @@ export function AppShell({
             id="panel"
             ref={panel}
             aria-label={label}
+            // planning#301 (WCAG 2.4.11): focus moved into the content while the sheet was taller (a result focuses
+            // its heading as the sheet settles from full to half) can end up under the tab bar once the sheet has
+            // shrunk. When the height change ends it is scrolled back into view, unless the rider scrolled it away.
+            // Under reduced motion there is no transition and the focus scroll already sees the new height.
+            onTransitionEnd={scrollFocusBack}
           >
             <PanelHandle
               snap={snap}
@@ -143,9 +170,14 @@ export function AppShell({
             <div
               className="panel__scroll"
               tabIndex={-1}
-              onFocus={() => {
+              onFocus={(event) => {
                 if (snap === "peek") setSnap("half");
+                // Focus scrolls its element into view; the scroller itself is not content.
+                seen = event.target === event.currentTarget ? null : event.target;
               }}
+              // A scroll while the sheet's height changes is the resize's, not the rider's.
+              // shortcut: an element scrolled out of view is not followed again until it takes focus again.
+              onScroll={forgetScrolledAway}
             >
               <div className="panel__body">{children}</div>
             </div>

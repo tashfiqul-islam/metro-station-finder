@@ -446,15 +446,14 @@ test.describe("use my location (METRO-113)", () => {
     }
     const index = (text: string | RegExp): number =>
       stops.findIndex((stop) => (typeof text === "string" ? stop === text : text.test(stop)));
-    // METRO-163: one field for stations and places, with a locate button inside it (the quiet twin of the page's
-    // own "Use my location"), so the walk meets "Use my location" twice: first in the field, then the button.
+    // METRO-163: one field for stations and places. Its locate button (the quiet twin of the page's own "Use my
+    // location") is no Tab stop (planning#301), so the walk meets "Use my location" once, after the field.
     const searchAt = index("Search a place or station");
     const locateStops = stops.flatMap((stop, at) => (stop === "Use my location" ? [at] : []));
     expect(searchAt, "search field").toBeGreaterThan(-1);
-    expect(locateStops, "the two Use my location buttons").toHaveLength(2);
-    const [inFieldAt = -1, pageAt = -1] = locateStops;
-    expect(inFieldAt, "locate button in the field").toBeGreaterThan(searchAt);
-    expect(pageAt, "Use my location").toBeGreaterThan(inFieldAt);
+    expect(locateStops, "one Use my location stop").toHaveLength(1);
+    const [pageAt = -1] = locateStops;
+    expect(pageAt, "Use my location").toBeGreaterThan(searchAt);
     if (await linksAreTabbable(page)) {
       const dirAt = index(/^Directions in Google Maps/u);
       expect(dirAt, "Directions").toBeGreaterThan(pageAt);

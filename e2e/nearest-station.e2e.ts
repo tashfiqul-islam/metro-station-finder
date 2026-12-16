@@ -262,17 +262,18 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
     await expect(
       page.getByRole("application", { name: "Schematic map of MRT Line 6", exact: true }),
     ).toBeVisible();
-    // The location button, the search field and its locate button (METRO-163), after the shell's controls:
-    // the Home link, the theme button, plus the three sheet-handle controls where the sheet is drawn.
+    // The search field and the location button, after the shell's controls: the Home link, the theme button, plus
+    // the three sheet-handle controls where the sheet is drawn. The field's own locate button is no Tab stop
+    // (planning#301): it is the pointer twin of the location button that follows it.
     // The line map adds four tab stops (METRO-111): the map and its three zoom buttons, after the panel's content.
     const shell = (await shellControls(page)) + 4;
-    await expectTabReachesEveryControl(page, { expected: shell + 3 });
+    await expectTabReachesEveryControl(page, { expected: shell + 2 });
     await searchFor(page, "motijheel");
     await expect(page.getByText(ROUTE_TEXT)).toBeVisible();
     // METRO-113: the result adds its Directions link (counted where this browser Tabs to links). METRO-163: the
     // field now holds the chosen place's name, so its Clear button is a control too.
     const link = (await linksAreTabbable(page)) ? 1 : 0;
-    await expectTabReachesEveryControl(page, { expected: shell + 3 + 1 + link });
+    await expectTabReachesEveryControl(page, { expected: shell + 2 + 1 + link });
   });
 
   test("METRO-88 idle page: accessibility tree of main", async ({ page }) => {
