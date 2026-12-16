@@ -453,12 +453,24 @@ export function playwrightProjects(configText: string): string[] {
 export const VITALS_LAB_PROJECT = "vitals-lab";
 
 /** The browser each Playwright project needs installed. */
-const PROJECT_BROWSER: Record<string, string> = {
+export const PROJECT_BROWSER: Readonly<Record<string, string>> = {
   chromium: "chromium",
   "mobile-chrome": "chromium",
   firefox: "firefox",
   webkit: "webkit",
 };
+
+/**
+ * planning#292: the smoke install and cache steps derive the browser from `matrix.project`, so the matrix holds only
+ * project and shard and GitHub's appended job name reads `Smoke (firefox, 1/4)`. `smokeBrowser` mirrors it; a test
+ * checks it against PROJECT_BROWSER.
+ */
+export const SMOKE_BROWSERS =
+  "${{ matrix.project == 'mobile-chrome' && 'chromium' || matrix.project }}";
+
+export function smokeBrowser(project: string): string {
+  return project === "mobile-chrome" ? "chromium" : project;
+}
 
 function matrixEntries(workflow: ParsedWorkflow): Record<string, unknown>[] {
   const strategy = workflow.jobs["smoke"]?.["strategy"];
@@ -1144,14 +1156,11 @@ export function smokeProjectViolations(workflow: ParsedWorkflow, configText: str
     if (!smoked.has(project)) found.push(`${workflow.file}: project ${project} is not smoked`);
   for (const project of smoked)
     if (!declared.has(project)) found.push(`${workflow.file}: unknown project ${project}`);
-  for (const entry of matrixEntries(workflow)) {
-    const project = entry["project"];
-    const want = typeof project === "string" ? PROJECT_BROWSER[project] : undefined;
-    if (want !== undefined && entry["browsers"] !== want)
+  for (const entry of matrixEntries(workflow))
+    if ("browsers" in entry)
       found.push(
-        `${workflow.file}: smoke matrix project ${String(project)} installs ${JSON.stringify(entry["browsers"])}, needs ${want}`,
+        `${workflow.file}: smoke matrix project ${String(entry["project"])} sets browsers; derive it from the project`,
       );
-  }
   found.push(
     ...shardSetViolations(
       workflow.file,
@@ -1167,8 +1176,8 @@ export function smokeProjectViolations(workflow: ParsedWorkflow, configText: str
   const install = stepsOf(smoke).find((step) => runsBrowserInstall(step["run"]));
   if (install === undefined || !String(install["run"]).includes('"$BROWSERS"'))
     found.push(`${workflow.file}: smoke install step does not install "$BROWSERS"`);
-  if (envOf(install, "BROWSERS") !== "${{ matrix.browsers }}")
-    found.push(`${workflow.file}: smoke install step BROWSERS is not the matrix browsers`);
+  if (envOf(install, "BROWSERS") !== SMOKE_BROWSERS)
+    found.push(`${workflow.file}: smoke install step BROWSERS is not the project's browser`);
   for (const id of ["build", "smoke"]) {
     // A failed shard must not cancel its siblings: their results are the rest of the evidence.
     const strategy = workflow.jobs[id]?.["strategy"];
@@ -1276,6 +1285,25 @@ function matrixValues(job: Record<string, unknown>): Map<string, Set<string>> | 
     for (const entry of (include as unknown[]).filter(isRecord))
       for (const [key, value] of Object.entries(entry)) add(key, value);
   return values;
+}
+
+/**
+ * planning#292: a skipped job is never expanded, so GitHub lists an expression in its `name` as raw text
+ * (`Smoke ${{ matrix.project }} ...`). A job is skippable by its own `if` or by `needs` (a failed or skipped
+ * dependency), so such a job keeps a static name; a matrix job then gets its values appended when it runs.
+ */
+export function skippableJobNameViolations(workflows: ParsedWorkflow[]): string[] {
+  const found: string[] = [];
+  for (const workflow of workflows)
+    for (const [id, job] of Object.entries(workflow.jobs))
+      if (
+        (job["if"] !== undefined || job["needs"] !== undefined) &&
+        JSON.stringify(job["name"] ?? "").includes("${{")
+      )
+        found.push(
+          `${workflow.file} job ${id}: a job with an if or needs has an expression in its name`,
+        );
+  return found;
 }
 
 /**
