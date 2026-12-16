@@ -21,7 +21,6 @@
 
 import { execFile } from "node:child_process";
 import { rm } from "node:fs/promises";
-import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
@@ -176,14 +175,17 @@ export function missingFarePages(
     .map((path) => `${pageFile(path)} is missing: every pair of stations has a fare page`);
 }
 
-/** The longest the prerender's own process may run before the build fails. */
+/** The longest one prerender process may run before the build fails. */
 const RUN_TIMEOUT_MS = 60_000;
 
 /**
  * Builds `src/prerender.tsx` for Node, every dependency bundled, into a scratch folder of `dist/` (removed afterwards),
- * and runs it at `/`, then at every route path that run lists, each in a process of its own (`prerender-run.ts`) on a
- * happy-dom document at that path. A process per path, so each starts with fresh module state, as a page load does;
- * at most one per available core runs at a time (planning#306).
+ * and runs it at `/`, then at every page path that run lists, on a happy-dom document moved to each path in turn
+ * (`prerender-run.ts`). Each run is a process of its own, so the document's globals never reach this one.
+ * planning#306: the other pages render in one process, not one each: a process per page took about a minute for 260
+ * pages on a 2-core runner, one process about 2 s here. A page renders the same markup there as in a process of its
+ * own (all 261 pages compared byte for byte, planning#306): the module state the prerender keeps, the route table and
+ * each screen's import, is the same for every page.
  */
 export async function renderInNode(root: string): Promise<RenderedPage[]> {
   const outDir = join(root, "dist", ".prerender");
@@ -198,29 +200,20 @@ export async function renderInNode(root: string): Promise<RenderedPage[]> {
       ssr: { noExternal: true },
       build: { ssr: "src/prerender.tsx", outDir, emptyOutDir: true, minify: false },
     });
-    const renderAt = async (path: string): Promise<Prerendered> => {
+    const renderAll = async (
+      paths: readonly string[],
+    ): Promise<(Prerendered & { readonly path: string })[]> => {
       const { stdout } = await run(
         process.execPath,
-        [join(import.meta.dirname, "prerender-run.ts"), join(outDir, "prerender.js"), path],
-        { cwd: root, timeout: RUN_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
+        [join(import.meta.dirname, "prerender-run.ts"), join(outDir, "prerender.js"), ...paths],
+        { cwd: root, timeout: RUN_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 },
       );
-      const result: unknown = JSON.parse(stdout);
-      if (!isPrerendered(result)) throw new Error("The prerender returned an unexpected shape");
-      return result;
+      return pagesOf(stdout, paths);
     };
-    const home = await renderAt("/");
-    // planning#306: about 260 pages, so at most one process per available core at a time, never all at once. Each
-    // worker takes the next path and writes its page at that path's index, so the pages keep the list's order.
-    const queue = [...home.paths.entries()];
-    const others: (Prerendered & { readonly path: string })[] = [];
-    const work = async (): Promise<void> => {
-      for (let item = queue.shift(); item !== undefined; item = queue.shift()) {
-        const [index, path] = item;
-        others[index] = { path, ...(await renderAt(path)) };
-      }
-    };
-    await Promise.all(Array.from({ length: availableParallelism() }, work));
-    return [{ path: "/", ...home }, ...others].map(({ path, title, html }) => ({
+    const [home] = await renderAll(["/"]);
+    if (home === undefined) throw new Error("The prerender returned an unexpected shape");
+    const others = await renderAll(home.paths);
+    return [home, ...others].map(({ path, title, html }) => ({
       path,
       title,
       html,
@@ -228,6 +221,33 @@ export async function renderInNode(root: string): Promise<RenderedPage[]> {
   } finally {
     await rm(outDir, { recursive: true, force: true });
   }
+}
+
+/**
+ * The pages `prerender-run.ts` printed for `paths`: a JSON array of `{ path, page }`, one per path asked, in that
+ * order. Throws on any other shape, so a page is never paired with another page's path.
+ */
+export function pagesOf(
+  stdout: string,
+  paths: readonly string[],
+): (Prerendered & { readonly path: string })[] {
+  const results: unknown = JSON.parse(stdout);
+  if (!Array.isArray(results)) throw new Error("The prerender returned an unexpected shape");
+  const pages = results.map(pageOf);
+  if (pages.map(({ path }) => path).join("\n") !== paths.join("\n"))
+    throw new Error("The prerender did not return its pages in the order asked");
+  return pages;
+}
+
+/** One page from `prerender-run.ts` (`{ path, page }`): its path and what the prerender returned there. */
+function pageOf(value: unknown): Prerendered & { readonly path: string } {
+  const field = (name: string): unknown =>
+    typeof value === "object" && value !== null ? Reflect.get(value, name) : undefined;
+  const path = field("path");
+  const page = field("page");
+  if (typeof path !== "string" || !isPrerendered(page))
+    throw new Error("The prerender returned an unexpected shape");
+  return { path, ...page };
 }
 
 function isPrerendered(value: unknown): value is Prerendered {

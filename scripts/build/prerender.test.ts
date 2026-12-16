@@ -2,6 +2,7 @@ import { join } from "node:path";
 
 import { baselineDataset } from "../../packages/core/src/stations/dataset.ts";
 import {
+  pagesOf,
   missingFarePages,
   missingStationPages,
   pageFile,
@@ -288,8 +289,31 @@ describe("planning#300 prerenderPlugin", () => {
   });
 });
 
-// The real prerender: a server build of `apps/web/src/prerender.tsx`, run in a process of its own per route on a
-// happy-dom document at its path, so this test never loads the built bundle or the document's globals.
+test("planning#306 pagesOf reads one process's pages in the order asked, and refuses any other shape", () => {
+  const page = { html: "<main></main>", title: "Route and fare", paths: [] };
+  const out = JSON.stringify([
+    { path: "/fare/a/b", page },
+    { path: "/fare/b/a", page },
+  ]);
+  expect(pagesOf(out, ["/fare/a/b", "/fare/b/a"])).toEqual([
+    { path: "/fare/a/b", ...page },
+    { path: "/fare/b/a", ...page },
+  ]);
+  expect(() => pagesOf(out, ["/fare/b/a", "/fare/a/b"])).toThrow("in the order asked");
+  expect(() => pagesOf(out, ["/fare/a/b"])).toThrow("in the order asked");
+  for (const bad of [
+    "{}",
+    "[1]",
+    JSON.stringify([{ path: "/fare/a/b" }]),
+    JSON.stringify([{ path: 1, page }]),
+    JSON.stringify([{ path: "/fare/a/b", page: { html: "" } }]),
+  ])
+    expect(() => pagesOf(bad, ["/fare/a/b"]), bad).toThrow("unexpected shape");
+});
+
+// The real prerender: a server build of `apps/web/src/prerender.tsx`, run in processes of their own on a happy-dom
+// document at each page's path (all pages but `/` in one, planning#306), so this test never loads the built bundle or
+// the document's globals.
 test("planning#244 planning#300 renderInNode draws every route's screen without a Suspense boundary and leaves this process's globals alone", async () => {
   const before = Object.getOwnPropertyDescriptor(globalThis, "document");
   const pages = await renderInNode(join(import.meta.dir, "..", "..", "apps", "web"));

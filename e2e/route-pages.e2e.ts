@@ -116,21 +116,19 @@ test("planning#306 an old fare link with both ends becomes the pair's own page i
   page,
 }) => {
   await installMapsStub(page);
-  // The history length as the document starts, before any app script runs (the tab's about:blank counts too).
-  await page.addInitScript(() => {
-    Reflect.set(window, "__entriesAtStart", history.length);
-  });
+  // A page before it, so Back has a known place to land: `history.length` is no baseline, because Firefox still counts
+  // the tab's initial about:blank at document start and drops it later.
+  await page.goto("/");
+  await screenReady(page);
   await page.goto("/fare?from=uttara-north&to=motijheel");
   await screenReady(page);
   await expect(page.locator(".ticket")).toBeVisible();
   await expect
     .poll(() => new URL(page.url()).pathname + new URL(page.url()).search)
     .toBe("/fare/uttara-north/motijheel");
-  const [start, now] = await page.evaluate(() => [
-    Number(Reflect.get(window, "__entriesAtStart")),
-    history.length,
-  ]);
-  expect(now).toBe(start);
+  // The old link's entry was replaced, not followed by a new one: Back leaves it for the page before.
+  await page.goBack();
+  await expect.poll(() => new URL(page.url()).pathname + new URL(page.url()).search).toBe("/");
 });
 
 test("planning#305 a station's page hydrates without a mismatch and keeps its painted heading", async ({
