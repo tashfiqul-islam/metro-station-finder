@@ -116,6 +116,9 @@ test("METRO-47 every way a job can see a credential makes it credentialed", () =
     ["    uses: ./.github/workflows/deploy.yml\n    secrets: inherit\n", {}, true],
     ["    uses: ./.github/workflows/deploy.yml\n", {}, true],
     [CACHE_STEP, { on: "  workflow_call:\n" }, true],
+    // planning#299: an OIDC token is a cloud credential once exchanged.
+    [`    permissions:\n      id-token: write\n${CACHE_STEP}`, {}, true],
+    [`    permissions:\n      id-token: none\n${CACHE_STEP}`, {}, false],
   ] as const) {
     const parsed = fixture(job, options);
     expect(isCredentialed(parsed, parsed.jobs["one"] ?? {}), job).toBe(expected);
@@ -224,6 +227,7 @@ const RETRY_JOBS: readonly (readonly [string, string, number])[] = [
   ["production-deploy.yml", "deploy", 3],
   ["preview-cleanup.yml", "cleanup", 2],
   ["cloudflare-token-check.yml", "check", 2],
+  ["google-quota-drift.yml", "check", 2],
   ["tracker-sync.yml", "sync", 2],
   ["tracker-start.yml", "start", 2],
 ];
@@ -973,6 +977,13 @@ test("planning#214 workflow permissions are {} and only listed jobs hold a write
           job["permissions"] = { contents: "read", [scope]: "read" };
         }),
       ).toEqual([`${file}/${id}: ${scope}: read is not allowed`]);
+  // planning#299: only the quota drift check may mint an OIDC token.
+  expect(
+    permissionMutated("uptime-probe.yml", (workflow) => {
+      const job = workflow.jobs["probe"] ?? {};
+      job["permissions"] = { contents: "read", "id-token": "write" };
+    }),
+  ).toEqual(["uptime-probe.yml/probe: id-token: write is not allowed"]);
 });
 
 test("METRO-97 every uncredentialed job in every workflow keeps mise-action's cache on", () => {

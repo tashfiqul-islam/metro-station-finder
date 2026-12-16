@@ -73,3 +73,7 @@ Raising any cap, or turning on a 0 row, needs the rule above applied to Google's
 ## Confirmation
 
 `None (policy)`: no gate reads the Google console. The caps are checked by re-reading them with `gcloud quotas info describe` (Context, above) at each Maps change and before each release, and the change rule is enforced by review and the owner's sign-off.
+
+## Amendment 2026-12-17 (planning#299): daily drift check
+
+The expected caps in the Decision table live in one checked-in file, [`scripts/release/google-quota-caps.json`](../../scripts/release/google-quota-caps.json); a cap change edits the file and this table in the same pull request. The scheduled workflow `.github/workflows/google-quota-drift.yml` (daily and on dispatch) signs in through Workload Identity Federation as a service account holding `roles/cloudquotas.viewer` only, with no key, and runs [`scripts/release/google-quota-check.ts`](../../scripts/release/google-quota-check.ts). It fails the run, which GitHub's workflow-failure notification announces, when any live cap is above the file or a capped metric is missing. The owner creates the pool, provider, service account and repository variables once with [`scripts/release/google-quota-wizard.sh`](../../scripts/release/google-quota-wizard.sh). The Confirmation above is superseded: the drift check is the gate; the re-read at each Maps change and release stays.
