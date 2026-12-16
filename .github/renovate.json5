@@ -8,6 +8,10 @@
   minimumReleaseAge: "3 days",
   // Security fixes are not delayed by the cooldown.
   vulnerabilityAlerts: { minimumReleaseAge: null, rangeStrategy: "pin" },
+  // planning#293 (ADR-0038): rebase only on a conflict. The default `auto` rebases on every push to main under the
+  // strict ruleset, and each rebase is a new head that voids the review record. `gh pr update-branch` at merge time
+  // brings the branch up to date with a base merge, which the record still binds to.
+  rebaseWhen: "conflicted",
   prConcurrentLimit: 5,
   lockFileMaintenance: { enabled: true, schedule: ["before 5am on monday"] },
   // planning#286 (ADR-0038): the pull request template sections, placed last so `bun run review:post` can rewrite the
