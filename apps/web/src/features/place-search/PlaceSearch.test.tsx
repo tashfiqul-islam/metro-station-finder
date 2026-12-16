@@ -1,4 +1,4 @@
-import { baselineDataset } from "@metro/core";
+import { baselineDataset, stationId } from "@metro/core";
 import type { Coordinate, Station } from "@metro/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { StrictMode } from "react";
@@ -12,6 +12,7 @@ import { wifiOff } from "../../icons/shapes/wifi-off";
 import { copy } from "../nearest-station/copy";
 import { DEBOUNCE_MS } from "./model";
 import { PlaceSearch, SEARCH_INPUT_ID } from "./PlaceSearch";
+import { readRecents, setRecents } from "./recents";
 import { HOLD_MAX_MS, TOUCH_FALLBACK_MS } from "./use-press-hold";
 
 const stations = baselineDataset.stations;
@@ -92,6 +93,7 @@ beforeAll(() => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 });
 beforeEach(() => {
+  setRecents([]);
   vi.useFakeTimers();
   for (const fn of Object.values(callbacks)) fn.mockReset();
 });
@@ -1440,4 +1442,84 @@ test("planning#197 the first focus of the field asks for Google online, and noth
   setup({ status: "idle" });
   fireEvent.focus(box());
   expect(callbacks.load).not.toHaveBeenCalled();
+});
+
+const groupLabels = (): string[] =>
+  within(listbox())
+    .queryAllByRole("group")
+    .map(
+      (group) =>
+        document.getElementById(group.getAttribute("aria-labelledby") ?? "")?.textContent ?? "",
+    );
+
+test("planning#308 focus on the empty field lists the recent stations, newest first, with no option active", () => {
+  setRecents([stationId("agargaon"), stationId("motijheel")]);
+  setup();
+  fireEvent.focus(box());
+  expect(box().getAttribute("aria-expanded")).toBe("true");
+  expect(groupLabels()).toEqual(["Recent"]);
+  expect(names()).toEqual(["Agargaon", "Motijheel"]);
+  expect(options()[0]?.textContent).toContain("Stop 9 of 16");
+  expect(active()).toBeNull();
+  // No attribution row: recents are stations, our own data.
+  expect(document.querySelector(".search__attr")).toBeNull();
+  // Enter with nothing active picks nothing.
+  key("Enter");
+  expect(callbacks.onStation).not.toHaveBeenCalled();
+});
+
+test("planning#308 with no recents, focus opens nothing", () => {
+  setup();
+  fireEvent.focus(box());
+  expect(box().getAttribute("aria-expanded")).toBe("false");
+  expect(options()).toHaveLength(0);
+});
+
+test("planning#308 the arrows and Enter pick a recent; it moves to the front", () => {
+  setRecents([stationId("agargaon"), stationId("motijheel")]);
+  setup();
+  fireEvent.focus(box());
+  key("ArrowDown");
+  key("ArrowDown");
+  expect(activeName()).toBe("Motijheel");
+  key("Enter");
+  expect(callbacks.onStation.mock.calls[0]?.[0].id).toBe("motijheel");
+  expect(callbacks.onStation.mock.calls[0]?.[1]).toBe("keyboard");
+  expect(box().value).toBe("Motijheel");
+  expect(readRecents()).toEqual(["motijheel", "agargaon"]);
+});
+
+test("planning#308 a station picked from typed text is remembered; a place is not", async () => {
+  setup();
+  type("farm");
+  key("Enter");
+  expect(readRecents()).toEqual(["farmgate"]);
+  await typeAndWait("mirp");
+  fireEvent.click(must(options().find((option) => option.textContent.includes("Sample Place A"))));
+  await pause();
+  expect(callbacks.onPlace).toHaveBeenCalledTimes(1);
+  expect(readRecents()).toEqual(["farmgate"]);
+});
+
+test("planning#308 typing replaces recents with matches; emptying the text, or the clear button, shows them again", () => {
+  setRecents([stationId("agargaon")]);
+  setup();
+  fireEvent.focus(box());
+  type("mir");
+  expect(groupLabels()).toEqual(["Stations"]);
+  type("");
+  expect(groupLabels()).toEqual(["Recent"]);
+  type("mir");
+  fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+  expect(groupLabels()).toEqual(["Recent"]);
+  expect(names()).toEqual(["Agargaon"]);
+});
+
+test("planning#308 a recent cleared elsewhere on this page leaves the open list", () => {
+  setRecents([stationId("agargaon")]);
+  setup();
+  fireEvent.focus(box());
+  expect(names()).toEqual(["Agargaon"]);
+  act(() => setRecents([]));
+  expect(box().getAttribute("aria-expanded")).toBe("false");
 });

@@ -1,7 +1,14 @@
-import { baselineDataset } from "@metro/core";
+import { baselineDataset, stationId } from "@metro/core";
 import { expect, test } from "vitest";
 
-import { buildRows, hasExactStation, listStations, placeQuery, placesView } from "./model";
+import {
+  buildRows,
+  hasExactStation,
+  listStations,
+  placeQuery,
+  placesView,
+  recentStations,
+} from "./model";
 
 const stations = baselineDataset.stations;
 const place = (id: string) => ({ id, name: id, detail: "", range: null });
@@ -81,4 +88,16 @@ test("METRO-163 the Places part: nothing unless asked for, the notice when unava
   expect(placesView(true, true, [place("a")])).toBe("unavailable");
   expect(placesView(true, false, [place("a")])).toBe("list");
   expect(placesView(true, false, [])).toBe("none");
+});
+
+test("planning#308 recent stations keep the given order, unmarked; an id the list lacks is skipped", () => {
+  const recent = recentStations(baselineDataset.stations.slice(1), [
+    stationId("motijheel"),
+    stationId("uttara-north"),
+    stationId("agargaon"),
+  ]);
+  expect(recent.map((match) => [match.station.name, match.range])).toEqual([
+    ["Motijheel", null],
+    ["Agargaon", null],
+  ]);
 });

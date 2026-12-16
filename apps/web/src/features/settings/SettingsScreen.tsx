@@ -5,6 +5,7 @@ import type { ReactElement } from "react";
 
 import { setPace, usePace } from "../../preferences/pace";
 import { shellCopy } from "../../shell/copy";
+import { useToast } from "../../shell/toast";
 import {
   appliedPreference,
   applyPreference,
@@ -14,12 +15,15 @@ import {
 import type { ThemePreference } from "../../theme/theme";
 import { copy } from "../nearest-station/copy";
 import { formatIsoDate } from "../nearest-station/format";
+import { readRecents, setRecents } from "../place-search/recents";
 import { settingsCopy } from "./copy";
 
 import "../../styles/tokens-parts.css";
 import "../../styles/fonts-mono.css";
 import "../../styles/components/typography.css";
 import "../../styles/components/fields.css";
+import "../../styles/components/button.css";
+import "../../styles/components/button-rest.css";
 import "../../styles/components/line.css";
 import "../../styles/components/settings.css";
 
@@ -44,6 +48,16 @@ export default function SettingsScreen(): ReactElement {
   // planning#300: the prerendered page draws System, as the header button does, until React has adopted it.
   const theme = useSyncExternalStore(subscribePreference, appliedPreference, () => "system");
   const pace = usePace();
+  const toast = useToast();
+  /** Clears the recent stations of search (planning#308); Undo, when there was something to clear, puts them back. */
+  function clearRecents(): void {
+    const before = readRecents();
+    setRecents([]);
+    toast.show({
+      text: settingsCopy.recentsCleared,
+      ...(before.length === 0 ? {} : { undo: () => setRecents(before) }),
+    });
+  }
   return (
     <>
       <div className="screen-head">
@@ -103,6 +117,20 @@ export default function SettingsScreen(): ReactElement {
             {settingsCopy.paceHint}
           </p>
         </fieldset>
+        <div className="choice-group">
+          <h2 className="choice-group__legend">{settingsCopy.recents}</h2>
+          <p className="field__hint" id="recents-hint">
+            {settingsCopy.recentsHint}
+          </p>
+          <button
+            type="button"
+            className="btn btn--quiet btn--sm"
+            aria-describedby="recents-hint"
+            onClick={clearRecents}
+          >
+            {settingsCopy.clearRecents}
+          </button>
+        </div>
         <div>
           <p className="footnote">
             {copy.faresAsOf(

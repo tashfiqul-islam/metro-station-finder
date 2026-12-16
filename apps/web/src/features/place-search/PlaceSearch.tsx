@@ -16,8 +16,9 @@ import { revealOption } from "../../ui/reveal-option";
 import { copy as nearestCopy } from "../nearest-station/copy";
 import { stopLabel } from "../station-picker/station-facts";
 import { searchCopy } from "./copy";
-import { buildRows, listStations, placesView } from "./model";
+import { buildRows, listStations, placesView, recentStations } from "./model";
 import type { Row } from "./model";
+import { addRecent, useRecents } from "./recents";
 import { usePlaceSuggestions } from "./use-place-suggestions";
 import { usePlacesAvailable } from "./use-places-available";
 import { usePressHold } from "./use-press-hold";
@@ -121,7 +122,12 @@ export function PlaceSearch({
     service,
     load,
   });
-  const stationMatches = listStations(stations, typed || browsing ? text : "", browsing);
+  const recentIds = useRecents();
+  // planning#308: the focused empty field lists the recent stations instead of nothing.
+  const recent = text === "" && !browsing;
+  const stationMatches = recent
+    ? recentStations(stations, recentIds)
+    : listStations(stations, typed || browsing ? text : "", browsing);
   const view = placesView(suggestions.wanted, !available || suggestions.failed, suggestions.places);
   const stationCount = stationMatches.length;
   const liveRows = buildRows(stationMatches, view === "list" ? suggestions.places : []);
@@ -136,6 +142,7 @@ export function PlaceSearch({
    */
   const live = {
     rows: liveRows,
+    recent,
     view,
     noMatch: searching && liveRows.length === 0 && !suggestions.pending,
     // planning#303 (parity R2): Places was asked and answered, so "no match" covers places too.
@@ -158,9 +165,9 @@ export function PlaceSearch({
   /** The active row of a list: the key the rider moved to, else the first station while typing. */
   const activeIn = (list: readonly Row[]): Row | undefined => {
     if (!open || list.length === 0) return undefined;
-    return activeKey === undefined
-      ? list.find((row) => row.kind === "station")
-      : list.find((row) => row.key === activeKey);
+    if (activeKey !== undefined) return list.find((row) => row.key === activeKey);
+    // A recent is never active until the rider moves to it: nothing is being typed (planning#308).
+    return recent ? undefined : list.find((row) => row.kind === "station");
   };
   const expanded = open && rows.length > 0;
   const activeRow = activeIn(rows);
@@ -213,6 +220,7 @@ export function PlaceSearch({
   function chooseStation(station: Station, source: "keyboard" | "pointer"): void {
     latest.current += 1;
     settle(station.name);
+    addRecent(station.id);
     onStation(station, source);
   }
 
@@ -327,7 +335,8 @@ export function PlaceSearch({
     setText("");
     setTyped(false);
     setBrowsing(false);
-    setOpen(false);
+    // The field is focused and empty again: the recents show (planning#308).
+    setOpen(true);
     setActiveKey(null);
     input.current?.focus();
   }
@@ -424,6 +433,8 @@ export function PlaceSearch({
           onKeyDown={onKeyDown}
           onFocus={() => {
             hold.cancelClose();
+            // planning#308: the focused empty field shows the recents.
+            if (text === "") setOpen(true);
             // The first focus of the search field loads Google (ADR-0009 amendment 3); idempotent. Offline it
             // asks nothing, so nothing loads without an interaction made online (planning#197 AC7).
             if (online) load();
@@ -482,7 +493,7 @@ export function PlaceSearch({
             aria-labelledby={stationsLabelId}
           >
             <p className="listbox__group" id={stationsLabelId}>
-              {searchCopy.stationsGroup}
+              {shown.recent ? searchCopy.recentGroup : searchCopy.stationsGroup}
             </p>
             {stationRows.map((row) => renderRow(row))}
           </div>
