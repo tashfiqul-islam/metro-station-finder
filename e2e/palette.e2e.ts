@@ -123,7 +123,8 @@ test("planning#307 the launcher is a lazy chunk: Ctrl+K before it arrives does n
     await route.continue();
   });
   try {
-    await page.goto("/line");
+    // Not "load": Firefox holds the load event for the parked chunk's import, so the page would never finish loading.
+    await page.goto("/line", { waitUntil: "domcontentloaded" });
     await screenReady(page);
     await expect.poll(() => parked).toBe(true);
     const theme = page.getByRole("button", { name: /^Theme: /u });
