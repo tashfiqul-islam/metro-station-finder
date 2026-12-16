@@ -96,7 +96,7 @@ test("planning#302 offline, a load starts no script request, and after reset it 
   const { load, reset } = createLoader({ setOptions, places, routes, maps });
   Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
   try {
-    await expect(load("fake-key-for-tests")).rejects.toThrow("offline");
+    await expect(load("fake-key-for-tests")).rejects.toThrow("no network connection");
     expect(setOptions).not.toHaveBeenCalled();
     expect(places).not.toHaveBeenCalled();
     expect(routes).not.toHaveBeenCalled();

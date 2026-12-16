@@ -44,7 +44,7 @@ export function createLoader<Places, Routes, Maps>(
       loading ??= (async () => {
         // planning#302: offline, the script request is bound to fail, so none starts. The rejection is kept like any
         // failure until `reset`, which `startMaps` calls when the browser reports the connection back.
-        if (!navigator.onLine) throw new Error("offline");
+        if (!navigator.onLine) throw new Error("no network connection");
         if (!optionsSet) {
           optionsSet = true;
           deps.setOptions({ key: apiKey, v: MAPS_VERSION });
