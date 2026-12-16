@@ -66,6 +66,18 @@ interface AppShellProps {
   readonly initialSnap?: Snap;
 }
 
+// Static, so module-level: the React Compiler adds no per-instance cache for them (first-visit budget, planning#294).
+const headerSpacer = <span className="app-header__spacer" />;
+const themeToggle = <ThemeToggle />;
+const toasts = (
+  <>
+    <section className="toast-region" aria-label={shellCopy.toastRegion}>
+      <ToastRegion />
+    </section>
+    <ToastLive />
+  </>
+);
+
 /**
  * The layout shell (METRO-105, ADR-0021 amendment 8, handoff revision 10): header (brand, offline chip and the
  * "App controls" cluster, with no header bar at any width), optional section nav, one `main` panel that is a bottom sheet
@@ -105,10 +117,10 @@ export function AppShell({
           <header className="app-header">
             {brand ?? <Brand />}
             {hydrated && <OfflineChip />}
-            <span className="app-header__spacer" />
+            {headerSpacer}
             <fieldset className="ctl-cluster" aria-label={shellCopy.controls}>
               {hydrated && actions}
-              <ThemeToggle />
+              {themeToggle}
             </fieldset>
           </header>
           {hydrated && nav}
@@ -144,10 +156,7 @@ export function AppShell({
           <div className="app__map">
             {map === undefined ? null : <div className="app__map-frame">{hydrated && map}</div>}
           </div>
-          <section className="toast-region" aria-label={shellCopy.toastRegion}>
-            <ToastRegion />
-          </section>
-          <ToastLive />
+          {toasts}
         </div>
       </ToastProvider>
     </SheetContext>

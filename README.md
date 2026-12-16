@@ -189,7 +189,7 @@ The documents live in `docs/`, grouped by what you want to do. [The docs map](do
 
 ## License
 
-The code is released under the [MIT license](LICENSE).
+The code is released under the [MIT license](LICENSE). The license covers the code only: it does not let you use the Metro Station Finder name or logo (`apps/web/brand/`) to present another project as this one, and the station and fare data are public facts with sources cited in [the station and fare evidence](docs/evidence/dhaka-mrt-line-6.md).
 
 ## History
 

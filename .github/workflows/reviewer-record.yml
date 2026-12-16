@@ -67,7 +67,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Install pinned tools with mise
-        uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.10.25
           install_args: node
@@ -92,6 +92,9 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          # planning#286: the author only decides whether a Renovate record may be an owner comment; the tier
+          # still comes from the changed paths alone.
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           REPOSITORY: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/reviewer-record.ts

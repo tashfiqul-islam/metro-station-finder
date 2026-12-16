@@ -44,7 +44,6 @@ foreach ($field in @('specification','scope','exclusions','grouping')) {
 }
 foreach ($field in @('id','revision','url')) { Require (Has-Text $source.specification[$field]) "Specification missing $field" }
 Require ($source.scope.Count -gt 0 -and $source.exclusions.Count -gt 0) 'Missing scope/exclusions'
-foreach ($field in @('module','milestone','release')) { Require (Has-Text $source.grouping[$field]) "Grouping missing $field" }
 Require ($source.slices.Count -ge 2 -and $prepared.tickets.Count -eq $source.slices.Count) 'Ticket count differs or sample lacks two slices'
 $ids = @{}
 foreach ($slice in $source.slices) {

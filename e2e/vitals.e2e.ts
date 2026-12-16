@@ -2,12 +2,18 @@ import { parseErrorEnvelope, parseWebVitalPayload } from "../packages/contracts/
 import { expect, screenReady, test } from "./fixtures";
 import { expectNoCoordinateInApi, installMapsStub, trackApiRequests } from "./maps-stub";
 
-/** What each engine reports, sorted, for one click and a hide: Firefox and WebKit have no CLS (layout-shift). */
+/**
+ * What each engine reports, sorted, for one click and then a hide, a show and a hide: Firefox and WebKit have no
+ * CLS (layout-shift).
+ */
 const EXPECTED = {
   chromium: ["CLS", "INP", "LCP"],
   firefox: ["INP", "LCP"],
   webkit: ["INP", "LCP"],
 } as const;
+
+/** A page whose route takes this query (planning#194), so the app never drops it from the URL. */
+const PAGE = "/station?station=uttara-north";
 
 test.describe("real-user web vitals beacon (METRO-44)", () => {
   test("METRO-44 the built app sends contract-valid, position-free beacons to /api/vitals and the Worker accepts them", async ({
@@ -47,17 +53,14 @@ test.describe("real-user web vitals beacon (METRO-44)", () => {
     const chunk = page.waitForResponse((response) =>
       /\/assets\/web-vitals-[\w-]+\.js$/u.test(new URL(response.url()).pathname),
     );
-    await page.goto("/?q=uttara&ref=SECRETREF");
+    // planning#295: a query the route takes, so the URL keeps it for the whole visit. A query restored outside the
+    // app on `/` (which takes none) was dropped again by any later render of the routes (METRO-169), and the control
+    // below then failed.
+    await page.goto(PAGE);
     await screenReady(page);
     await expect(
-      page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
+      page.getByRole("heading", { level: 1, name: "Uttara North", exact: true }),
     ).toBeVisible();
-    // METRO-169: the app drops a query its route does not take. Put it back outside the app (replaceState fires
-    // no popstate), so the beacons below leave a page whose URL still holds it and the control stays meaningful.
-    await expect(page).toHaveURL(/\/$/u);
-    await page.evaluate(() => {
-      window.history.replaceState(null, "", "/?q=uttara&ref=SECRETREF");
-    });
     expect((await chunk).status()).toBe(200);
     await page.evaluate(
       () =>
@@ -66,20 +69,23 @@ test.describe("real-user web vitals beacon (METRO-44)", () => {
         }),
     );
     // LCP is final at the first input, CLS and INP are reported when the page is hidden. web-vitals reports a
-    // metric again on every later hide whose value changed (an unchanged value is dropped by its
-    // bindReporter), so hiding repeatedly could legitimately add a second INP or CLS. Click once, wait for
-    // the page to have recorded that interaction, hide exactly once, and wait for the exact set: a missing
-    // metric or a duplicate keeps the poll red.
+    // metric again on a later hide only when its value changed (an unchanged value is dropped by its
+    // bindReporter). Click once, wait until the page has recorded that interaction, then switch away, back
+    // and away again in one task, and wait for the exact set: a missing metric or a duplicate keeps the poll red.
     //
-    // Why one hide is enough. Spec-verified (Performance Timeline, "queue the PerformanceObserver task"): the
-    // observers of one global are notified in the order they registered, and a "buffered" registration is
-    // handed the entries already recorded. web-vitals registered its first-input observer at page start,
-    // ours is later, so by the time our callback runs web-vitals has been notified of the click and has
-    // queued its work with requestIdleCallback (setTimeout 0 where that is missing, WebKit), run first-in
-    // first-out. Our own idle task is queued after it, so when it runs web-vitals has processed the click
-    // and an INP candidate exists; the hide then reports it (Repo-verified, whenIdleOrHidden.ts and onINP.ts).
-    // Unverified: the notification order in each engine. If it did not hold, INP would be missing at the
-    // hide and the exact-set poll would time out red; it can not pass with a wrong set.
+    // Why two hides (planning#295). web-vitals handles the click's entry in an idle callback. A hide that comes
+    // first reports INP before that callback has run, so it has no INP yet; the callback then runs during the
+    // same hide and records the click, but reports only at the next hide (Repo-verified, onINP.ts,
+    // whenIdleOrHidden.ts, getVisibilityWatcher.ts). No wait in the test can order itself after that callback:
+    // Chromium moves an idle callback to the back of the queue while input or rendering work is pending
+    // (Web-verified, SchedulerIdleTask in scripted_idle_task_controller.cc on main, read 2026-12-16:
+    // https://chromium.googlesource.com/chromium/src/+/main/third_party/blink/renderer/core/scheduler/scripted_idle_task_controller.cc).
+    // Inferred: that is how one hide lost INP in run 49662877364
+    // (https://github.com/tashfiqul-islam/metro-station-finder/actions/runs/49662877364): the trace attached to
+    // that failure is another test's, and a local repro that delays the app's idle callbacks after the click
+    // gives the same set. The second hide reports INP if the first missed it. Within one task nothing new is
+    // recorded between the hides, so CLS and INP cannot change and none is sent twice. A real visit that
+    // switches tabs twice does the same.
     // The page's first-input slot must be the click's: the page clock is read just before the click and the
     // entry must start at or after it. A fixture or an earlier input that took the slot would make the wait
     // resolve on the wrong entry, so the assertion fails the test instead of letting it become a no-op.
@@ -92,15 +98,7 @@ test.describe("real-user web vitals beacon (METRO-44)", () => {
           // dropped when the click is faster than the duration threshold), and web-vitals observes it too.
           const observer = new PerformanceObserver((list) => {
             observer.disconnect();
-            const start = list.getEntries()[0]?.startTime ?? -1;
-            const settle = (): void => {
-              requestAnimationFrame(() => requestAnimationFrame(() => resolve(start)));
-            };
-            if (typeof requestIdleCallback === "function") {
-              requestIdleCallback(settle, { timeout: 1000 });
-            } else {
-              setTimeout(settle, 0);
-            }
+            resolve(list.getEntries()[0]?.startTime ?? -1);
           });
           observer.observe({ type: "first-input", buffered: true });
         }),
@@ -109,8 +107,10 @@ test.describe("real-user web vitals beacon (METRO-44)", () => {
       beforeClick,
     );
     await page.evaluate(() => {
-      Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
-      document.dispatchEvent(new Event("visibilitychange"));
+      for (const state of ["hidden", "visible", "hidden"]) {
+        Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }
     });
     // A beacon that is not a contract payload shows up by name, not as a poll timeout.
     const sentNames = (): string[] =>
@@ -131,7 +131,7 @@ test.describe("real-user web vitals beacon (METRO-44)", () => {
       .poll(() => statuses.length === beacons.length, { message: "every beacon answered" })
       .toBe(true);
     // No airtight "nothing more will be sent" signal exists: web-vitals exposes none. What this proves is
-    // that two painted frames after the answers, with the page hidden once, the set is still exactly the
+    // that two painted frames after the answers, with the page switched away twice, the set is still exactly the
     // expected one and every beacon is still answered.
     await page.evaluate(
       () =>
@@ -162,7 +162,7 @@ test.describe("real-user web vitals beacon (METRO-44)", () => {
       ]);
       // web-vitals 6 ids are v6-<13-digit ms timestamp>-<13-digit random>: nothing else can ride in the id.
       expect(parsed.id).toMatch(/^v6-\d{13}-\d{13}$/u);
-      for (const fragment of ["lat", "lng", "uttara", "SECRETREF", "?", "http"]) {
+      for (const fragment of ["lat", "lng", "uttara", "station=", "?", "http"]) {
         expect(beacon.body, fragment).not.toContain(fragment);
       }
     }
@@ -175,7 +175,7 @@ test.describe("real-user web vitals beacon (METRO-44)", () => {
       page.waitForRequest("**/api/referer-control"),
       page.evaluate(() => fetch("/api/referer-control").then((response) => response.status)),
     ]);
-    expect(control.headers()["referer"]).toContain("SECRETREF");
+    expect(control.headers()["referer"]).toContain(PAGE);
     expect(apiRequests.some((request) => request.url.endsWith("/api/vitals"))).toBe(true);
     await expectNoCoordinateInApi(page, apiRequests);
   });

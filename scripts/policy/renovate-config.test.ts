@@ -1,6 +1,8 @@
 import { readdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
+import { rewriteReviewerSection } from "../ci/post-review";
+import { isPendingValue, readReviewerValue, reviewerHeadings } from "../ci/reviewer-record";
 import { isRecord } from "../lib/guards";
 
 // METRO-182: Renovate has no built-in manager for the hk version in hk.pkl or for the mise version the
@@ -92,4 +94,57 @@ test("METRO-182 the mise manager finds every mise-action version and min_version
   expect(hits.filter((hit) => hit.file.startsWith(".github/workflows/"))).toHaveLength(actions);
   expect(hits.some((hit) => hit.file === "mise.toml")).toBe(true);
   expect(new Set(hits.map((hit) => hit.value)).size).toBe(1);
+});
+
+test("planning#293 Renovate rebases only a conflicted branch, so a base merge keeps the review record bound", async () => {
+  const config = await renovate();
+  // The default `auto` resolves to `behind-base-branch` under the strict ruleset: every push to main gave a new
+  // head and voided the record. `gh pr update-branch` at merge time makes the branch current with a base merge.
+  expect(config["rebaseWhen"]).toBe("conflicted");
+  // Renovate docs: `conflicted` with automerge can break main or stall on the up-to-date rule.
+  expect(config["automerge"]).toBeUndefined();
+  // A base merge marks the branch modified; ignoring its author would let Renovate overwrite the owner's own fixes.
+  expect(config["gitIgnoredAuthors"]).toBeUndefined();
+  // A keep-updated label would bring back rebases when behind; a package rule must not override either setting.
+  expect(config["keepUpdatedLabel"]).toBeUndefined();
+  const rules: unknown = config["packageRules"];
+  if (!Array.isArray(rules)) throw new Error(`${RENOVATE}: packageRules is not an array`);
+  for (const rule of rules) {
+    if (!isRecord(rule)) throw new Error(`${RENOVATE}: a packageRules entry is not an object`);
+    expect(rule["rebaseWhen"]).toBeUndefined();
+    expect(rule["automerge"]).toBeUndefined();
+  }
+});
+
+test("planning#296 Renovate holds @babel/core below 8 until a stable React Compiler supports Babel 8 (ADR-0032)", async () => {
+  const rules: unknown = (await renovate())["packageRules"];
+  if (!Array.isArray(rules)) throw new Error(`${RENOVATE}: packageRules is not an array`);
+  // babel-plugin-react-compiler 1.0.0 skips components under Babel 8 and the skip gate fails the build.
+  const hold = (rules as unknown[]).find(
+    (rule) =>
+      isRecord(rule) &&
+      JSON.stringify(rule["matchPackageNames"]) === JSON.stringify(["@babel/core"]),
+  );
+  if (!isRecord(hold)) throw new Error(`${RENOVATE}: no packageRules entry for @babel/core`);
+  expect(hold["allowedVersions"]).toBe("<8");
+});
+
+test("planning#286 a Renovate body carries the template sections, pending, and review:post rewrites only the Reviewer", async () => {
+  const footer = (await renovate())["prFooter"];
+  if (typeof footer !== "string") throw new Error(`${RENOVATE}: prFooter is not a string`);
+  // Renovate's own body comes first; its debug comment follows the footer (PR #307).
+  const head =
+    "This PR contains the following updates:\n\n### Release Notes\n\n---\n\n - [ ] <!-- rebase-check -->rebase\n\n---\n\n";
+  const tail = "\n<!--renovate-debug:abc-->";
+  const prBody = `${head}${footer}${tail}`;
+  expect(prBody).toContain("- Ticket ID: metro-station-finder/planning#289\n- Closes ticket: no\n");
+  expect(reviewerHeadings(prBody)).toEqual({ total: 1, pending: false });
+  expect(isPendingValue(readReviewerValue(prBody))).toBe(true);
+  const record = "independent-reviewer: https://github.com/o/r/pull/1#issuecomment-1";
+  const rewritten = rewriteReviewerSection(prBody, record);
+  expect(readReviewerValue(rewritten)).toBe(record);
+  expect(rewritten.startsWith(head)).toBe(true);
+  expect(rewritten.endsWith(`## Review disposition\n\nIn the linked review record.${tail}`)).toBe(
+    true,
+  );
 });

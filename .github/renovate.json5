@@ -8,8 +8,15 @@
   minimumReleaseAge: "3 days",
   // Security fixes are not delayed by the cooldown.
   vulnerabilityAlerts: { minimumReleaseAge: null, rangeStrategy: "pin" },
+  // planning#293 (ADR-0038): rebase only on a conflict. The default `auto` rebases on every push to main under the
+  // strict ruleset, and each rebase is a new head that voids the review record. `gh pr update-branch` at merge time
+  // brings the branch up to date with a base merge, which the record still binds to.
+  rebaseWhen: "conflicted",
   prConcurrentLimit: 5,
   lockFileMaintenance: { enabled: true, schedule: ["before 5am on monday"] },
+  // planning#286 (ADR-0038): the pull request template sections, placed last so `bun run review:post` can rewrite the
+  // Reviewer section without touching Renovate's own body. The Review disposition heading closes that section.
+  prFooter: "## Ticket\n\n- Ticket ID: metro-station-finder/planning#289\n- Closes ticket: no\n\n## Checks run\n\nHosted `Quality gates` on the head; Renovate runs no local checks.\n\n## Checks not run\n\nLocal checks (Renovate bot).\n\n## Reviewer\n\npending\n\n## Review disposition\n\nIn the linked review record.",
   customManagers: [
     {
       // hk.pkl names the hook manager version twice in its amends URL; mise.toml pins the same one (hooks test).
@@ -49,5 +56,13 @@
     { groupName: "typescript", matchPackageNames: ["typescript", "@typescript/**"] },
     { groupName: "hk", matchPackageNames: ["jdx/hk", "hk"] },
     { groupName: "playwright", matchPackageNames: ["playwright", "@playwright/**", "@axe-core/playwright"] },
+    {
+      description: [
+        "planning#296 (ADR-0032): hold @babel/core on 7. babel-plugin-react-compiler 1.0.0, the latest stable, depends on @babel/types ^7.26.0; under Babel 8 it skips every component with a destructuring default (Expected object property value to be an LVal, got: AssignmentPattern) and the skip gate fails the build (Renovate PR #327).",
+        "Exit condition: remove this rule when a stable babel-plugin-react-compiler release supports Babel 8 (its @babel/types range admits 8), then upgrade @babel/core with it on one branch (planning#186).",
+      ],
+      matchPackageNames: ["@babel/core"],
+      allowedVersions: "<8",
+    },
   ],
 }

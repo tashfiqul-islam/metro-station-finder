@@ -47,8 +47,8 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@babel/core": "7.29.17",
-    "@cloudflare/vite-plugin": "1.72.1",
-    "@cloudflare/vitest-plugin": "1.11.1",
+    "@cloudflare/vite-plugin": "1.72.2",
+    "@cloudflare/vitest-plugin": "1.11.3",
     "@metro/contracts": "workspace:*",
     "@playwright/test": "1.66.0",
     "@rolldown/plugin-babel": "0.3.2",
@@ -57,7 +57,7 @@
     "@types/babel__core": "7.20.5",
     "@types/bun": "1.4.5",
     "@types/google.maps": "3.67.1",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@typescript/typescript6": "6.0.2",
@@ -74,7 +74,7 @@
     "typescript": "7.0.2",
     "vite": "8.4.2",
     "vitest": "5.1.2",
-    "wrangler": "4.172.1"
+    "wrangler": "4.173.1"
   },
   "overrides": {
     "ws": "8.23.2"
