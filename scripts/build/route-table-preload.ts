@@ -1,23 +1,46 @@
 /**
  * planning#207: the app's route table (`apps/web/src/routes.tsx`) is a lazy chunk, so a new screen does not grow the
  * entry. Loaded only by the entry's `import()`, it would add a serial network step before the first screen: the
- * entry, then the table, then the screen. This plugin links the table chunk and the chunks it statically imports as
- * `<link rel="modulepreload">` in the built `index.html`, so they download while the entry does. It adds HTML bytes,
+ * entry, then the table, then the screen. Each built page links the table chunk and the chunks it statically imports
+ * as `<link rel="modulepreload">` (`prerender.ts` writes them, planning#300), so they download while the entry does. It adds HTML bytes,
  * no entry JS. The table's bytes count in every screen's bucket (`scripts/gates/bundle-budget.ts`).
  *
  * planning#244 (ADR-0036): the home screen, the route at `/`, is preloaded the same way, its chunks as module preloads
  * and its stylesheets as style preloads, so the first screen arrives in the entry's request wave instead of one wave
  * after the entry has run. Its bytes count in the "Home screen preload" first-visit bucket and in its screen bucket.
+ * planning#300: every other route's page does the same for its own screen only (`ROUTE_SCREENS`).
  */
 
 /** The route table module, as Rolldown names a chunk's facade module (an absolute path, either slash). */
 const ROUTE_TABLE = /(?:^|[\\/])src[\\/]routes\.tsx$/u;
 
-/** The home screen module: the screen of the route at `/` in `apps/web/src/routes.tsx`. */
-const HOME_SCREEN = /(?:^|[\\/])src[\\/]features[\\/]nearby[\\/]Nearby\.tsx$/u;
+/** A screen module under `src/features/`, as Rolldown names a chunk's facade module (either slash). */
+const feature = (folder: string, file: string) =>
+  new RegExp(`(?:^|[\\\\/])src[\\\\/]features[\\\\/]${folder}[\\\\/]${file}\\.tsx$`, "u");
+
+/**
+ * planning#300: each route's screen module, by the route's path in `apps/web/src/routes.tsx`. Every route page
+ * preloads the route table and its own screen only. A route the prerender lists but this table lacks fails the build
+ * (`screenOf`), so a new screen cannot ship a page that preloads nothing of its own.
+ */
+export const ROUTE_SCREENS: Readonly<Record<string, RegExp>> = {
+  "/": feature("nearby", "Nearby"),
+  "/fare": feature("fare", "FareScreen"),
+  "/line": feature("line", "LineScreen"),
+  "/settings": feature("settings", "SettingsScreen"),
+  "/station": feature("station", "StationScreen"),
+};
+
+/** The screen module of a route path, or a thrown error naming the path. */
+export function screenOf(path: string): RegExp {
+  const screen = Object.hasOwn(ROUTE_SCREENS, path) ? ROUTE_SCREENS[path] : undefined;
+  if (screen === undefined)
+    throw new Error(`No screen module for route ${path} (scripts/build/route-table-preload.ts)`);
+  return screen;
+}
 
 /** The parts of a Rolldown output chunk this plugin reads; Vite adds `viteMetadata` in a build. */
-interface Chunk {
+export interface Chunk {
   readonly type: "chunk";
   readonly fileName: string;
   readonly facadeModuleId: string | null;
@@ -76,21 +99,26 @@ function stylesheets(bundle: Readonly<Record<string, Output>>, start: string): S
 export interface Preloads {
   /** Chunks to link as module preloads. */
   readonly modules: string[];
-  /** Stylesheets to link as style preloads. */
+  /** Stylesheets to link (as stylesheets: the prerendered page must paint styled, planning#244). */
   readonly styles: string[];
 }
 
+/** The screen chunk of a route path: its facade module is the route's screen module. */
+export const screenChunk = (bundle: Readonly<Record<string, Output>>, path: string): Chunk =>
+  facade(bundle, screenOf(path), `screen of ${path}`);
+
 /**
- * The files to preload: the route table chunk, the home screen chunk and their static imports, and the stylesheets
- * those import, minus what the HTML entry already loads. Throws when the bundle has no route table or home screen
- * chunk, so a rename cannot drop a preload unseen.
+ * The files a route's page preloads: the route table chunk, the route's screen chunk (the home screen's for `/`) and
+ * their static imports, and the stylesheets those import, minus what the HTML entry already loads. Throws when the
+ * bundle has no route table or screen chunk, so a rename cannot drop a preload unseen.
  */
 export function routeTablePreloads(
   bundle: Readonly<Record<string, Output>>,
   entry: string,
+  path = "/",
 ): Preloads {
   const table = facade(bundle, ROUTE_TABLE, "route table (src/routes.tsx)");
-  const home = facade(bundle, HOME_SCREEN, "home screen (src/features/nearby/Nearby.tsx)");
+  const home = screenChunk(bundle, path);
   const loaded = closure(bundle, entry);
   const modules = new Set([...closure(bundle, table.fileName), ...closure(bundle, home.fileName)]);
   const loadedCss = stylesheets(bundle, entry);
@@ -101,41 +129,5 @@ export function routeTablePreloads(
   return {
     modules: [...modules].filter((file) => !loaded.has(file)),
     styles: [...styles].filter((file) => !loadedCss.has(file)),
-  };
-}
-
-interface HtmlContext {
-  readonly bundle?: Readonly<Record<string, Output>>;
-  readonly chunk?: { readonly fileName: string };
-}
-
-const link = (attrs: Readonly<Record<string, string | boolean>>) => ({
-  tag: "link",
-  attrs,
-  injectTo: "head" as const,
-});
-
-/** Vite plugin: the preload links, after Vite's own HTML processing, in the build only (dev has no bundle). */
-export function routeTablePreloadPlugin() {
-  return {
-    name: "metro-route-table-preload",
-    apply: "build" as const,
-    transformIndexHtml: {
-      order: "post" as const,
-      handler: (_html: string, { bundle, chunk }: HtmlContext) => {
-        if (bundle === undefined || chunk === undefined) return [];
-        const { modules, styles } = routeTablePreloads(bundle, chunk.fileName);
-        // `crossorigin` on both: Vite's preload helper adds a screen's stylesheets with crossOrigin "", so the
-        // preloaded response is reused only in the same CORS mode.
-        return [
-          ...modules.map((file) =>
-            link({ rel: "modulepreload", crossorigin: true, href: `/${file}` }),
-          ),
-          ...styles.map((file) =>
-            link({ rel: "preload", as: "style", crossorigin: true, href: `/${file}` }),
-          ),
-        ];
-      },
-    },
   };
 }

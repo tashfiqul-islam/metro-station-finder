@@ -155,7 +155,8 @@ export function AppRoutes({ routes: given }: AppRoutesProps) {
     return () => setRoutePaths([]);
   }, [routes]);
   const title = route?.title;
-  useEffect(() => {
+  // A layout effect, so a screen's own passive effect can name its page after it (Station detail, planning#300).
+  useLayoutEffect(() => {
     if (title !== undefined) document.title = title;
   }, [title]);
   // A refused query never stays in the address bar or in history; the URL becomes the route's own path.

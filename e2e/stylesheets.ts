@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import type { Page } from "@playwright/test";
 
+import { ROUTE_SCREENS } from "../scripts/build/route-table-preload";
 import { firstVisitFiles, parseManifest } from "../scripts/gates/bundle-budget";
 import type { Manifest } from "../scripts/gates/bundle-budget";
 
@@ -13,9 +14,9 @@ import type { Manifest } from "../scripts/gates/bundle-budget";
  * - every stylesheet is first-party, a linked file under `/assets/` (inline styles are the CSP tests' to check, with
  *   `styleElements` and `styleAttributes`), and every linked one has loaded: it is in `document.styleSheets`;
  * - no stylesheet is loaded twice;
- * - the stylesheets the page's HTML itself links are exactly the entry's first-visit CSS, and they have loaded; the
- *   prerendered `/` (planning#244, ADR-0037) links the route table's and the home screen's stylesheets too, so its
- *   markup paints styled;
+ * - the stylesheets the page's HTML itself links are exactly the entry's first-visit CSS, the route table's and the
+ *   stylesheets of the screen that page prerenders (planning#244, planning#300, ADR-0037), so its markup paints
+ *   styled; `/` and every unknown path get the home screen's page;
  * - each shown screen's own stylesheets have loaded, and no stylesheet that only screens not shown need has.
  *
  * A screen is a chunk the route table (`src/routes.tsx`) loads, as in the bundle gate.
@@ -32,8 +33,10 @@ export interface Styling {
   readonly styleAttributes: number;
   /** Pathnames of the stylesheets the served HTML links. */
   readonly htmlLinked: readonly string[];
-  /** The served HTML carries prerendered markup in `#root` (the page at `/`, planning#244). */
+  /** The served HTML carries prerendered markup in `#root` (every route's page, planning#244, planning#300). */
   readonly prerendered: boolean;
+  /** The pathname of the HTML this document was loaded from. */
+  readonly page: string;
 }
 
 /**
@@ -58,8 +61,8 @@ export async function readStyling(page: Page): Promise<Styling> {
       new Promise((resolve) => setTimeout(resolve, 2000)),
     ]),
   );
-  // The HTML this document was loaded from, not the current route's: `/` is prerendered, another route has its own
-  // unrendered page (planning#244), and an in-page navigation keeps the document it started with.
+  // The HTML this document was loaded from, not the current route's: each route has its own prerendered page
+  // (planning#244, planning#300), and an in-page navigation keeps the document it started with.
   const loadedFrom = await page.evaluate(
     () => new URL(performance.getEntriesByType("navigation")[0]?.name ?? location.href).pathname,
   );
@@ -102,6 +105,7 @@ export async function readStyling(page: Page): Promise<Styling> {
     styleAttributes: dom.styleAttributes,
     htmlLinked,
     prerendered: !html.includes('<div id="root"></div>'),
+    page: loadedFrom,
   };
 }
 
@@ -161,16 +165,21 @@ export function stylesheetProblems(
   const entryCss = [...entry].filter((file) => file.endsWith(".css")).map((file) => `/${file}`);
   // The app's entry has its own stylesheet; without one, the HTML and entry rules below would pass vacuously.
   if (entryCss.length === 0) problems.push("The entry has no stylesheet");
+  const screens = manifest.get("src/routes.tsx")?.dynamicImports ?? [];
+  // The screen the served page prerenders: its route's, or the home screen's for `/` and the SPA fallback.
+  const pageRoute = Object.hasOwn(ROUTE_SCREENS, styling.page) ? styling.page : "/";
+  const pageScreen = screens.find((key) => ROUTE_SCREENS[pageRoute]?.test(key) === true);
+  if (pageScreen === undefined) throw new Error(`No screen of this build for ${pageRoute}`);
   const html = [...styling.htmlLinked].toSorted();
   const expected = [
     ...new Set([
       ...entryCss,
-      ...(styling.prerendered ? cssOf(manifest, ["src/routes.tsx", NEARBY_SCREEN]) : []),
+      ...(styling.prerendered ? cssOf(manifest, ["src/routes.tsx", pageScreen]) : []),
     ]),
   ].toSorted();
   if (JSON.stringify(html) !== JSON.stringify(expected))
     problems.push(
-      `The HTML links ${html.join(", ") || "nothing"}, not ${styling.prerendered ? "the entry's and the home screen's" : "the entry's"} CSS ${expected.join(", ")}`,
+      `The HTML links ${html.join(", ") || "nothing"}, not ${styling.prerendered ? `the entry's and ${pageScreen}'s` : "the entry's"} CSS ${expected.join(", ")}`,
     );
 
   // Loaded means in `document.styleSheets`: a `<link>` whose file failed has no sheet there.
@@ -181,7 +190,6 @@ export function stylesheetProblems(
   if (entryMissing.length > 0)
     problems.push(`The entry's stylesheet is not loaded: ${entryMissing.join(", ")}`);
 
-  const screens = manifest.get("src/routes.tsx")?.dynamicImports ?? [];
   const unknown = shown.filter((key) => !screens.includes(key));
   if (unknown.length > 0) throw new Error(`Not a screen of this build: ${unknown.join(", ")}`);
   const missing = [...cssOf(manifest, shown)].filter((file) => !loaded.has(file));

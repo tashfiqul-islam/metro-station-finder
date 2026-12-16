@@ -41,7 +41,8 @@ function chooseTheme(preference: ThemePreference): void {
  * storage all agree.
  */
 export default function SettingsScreen(): ReactElement {
-  const theme = useSyncExternalStore(subscribePreference, appliedPreference);
+  // planning#300: the prerendered page draws System, as the header button does, until React has adopted it.
+  const theme = useSyncExternalStore(subscribePreference, appliedPreference, () => "system");
   const pace = usePace();
   return (
     <>

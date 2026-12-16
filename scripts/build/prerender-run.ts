@@ -1,6 +1,6 @@
 /**
  * The prerender's own process (planning#244, spawned by `scripts/build/prerender.ts`): runs the server build of
- * `apps/web/src/prerender.tsx` on a happy-dom document at `/` and prints its result as JSON. A process of its own, so
+ * `apps/web/src/prerender.tsx` on a happy-dom document at the given path (planning#300) and prints its result as JSON. A process of its own, so
  * the document's globals never reach the Vite build, and the build's tests never load the built bundle.
  */
 import { pathToFileURL } from "node:url";
@@ -22,9 +22,10 @@ const GLOBALS = [
   "Node",
 ] as const;
 
-const [bundle] = process.argv.slice(2);
-if (bundle === undefined) throw new Error("prerender-run: no bundle given");
-const window = new Window({ url: "http://localhost/" });
+const [bundle, path] = process.argv.slice(2);
+if (bundle === undefined || path === undefined)
+  throw new Error("prerender-run: no bundle or path given");
+const window = new Window({ url: new URL(path, "http://localhost/").href });
 const define = (name: string, value: unknown) =>
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 define("window", window);
