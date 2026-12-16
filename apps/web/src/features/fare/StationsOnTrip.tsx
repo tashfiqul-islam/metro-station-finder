@@ -15,7 +15,7 @@ function Item({ station, end }: { readonly station: Station; readonly end: boole
       <span className="along__rail" aria-hidden="true">
         <span className="along__dot" />
       </span>
-      <Link className="along__name" href={`/station?station=${station.id}`}>
+      <Link className="along__name" href={`/station/${station.id}`}>
         {station.name}
       </Link>
     </li>

@@ -51,6 +51,5 @@ export function paletteResults({ query, hasRoute, label, stations }: PaletteInpu
 /** The appearance the theme action switches to: the opposite of the one shown. */
 export const themeTarget = (dark: boolean): "dark" | "light" => (dark ? "light" : "dark");
 
-/** The Station detail URL for a station: its public id only (ADR-0028). */
-export const stationPath = (station: Station): string =>
-  `${STATION_PATH}?${new URLSearchParams({ station: station.id }).toString()}`;
+/** The Station detail URL for a station, its own page: its public id only (ADR-0028, planning#305). */
+export const stationPath = (station: Station): string => `${STATION_PATH}/${station.id}`;

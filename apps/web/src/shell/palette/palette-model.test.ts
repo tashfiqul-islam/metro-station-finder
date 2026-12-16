@@ -59,5 +59,5 @@ test("planning#195 the theme action switches to the appearance not shown", () =>
 test("planning#195 a station's Station detail URL holds its id only", () => {
   const [first] = stations;
   if (first === undefined) throw new Error("no stations");
-  expect(stationPath(first)).toBe(`/station?station=${first.id}`);
+  expect(stationPath(first)).toBe(`/station/${first.id}`);
 });

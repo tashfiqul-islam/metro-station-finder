@@ -1,3 +1,4 @@
+import { baselineDataset } from "../packages/core/src/stations/dataset.ts";
 import { ROUTE_SCREENS } from "../scripts/build/route-table-preload";
 import { htmlPreloads } from "../scripts/gates/bundle-budget";
 import { expect, screenReady, test } from "./fixtures";
@@ -49,3 +50,38 @@ for (const { path, title, h1 } of ROUTES)
     await expect(page.getByRole("heading", { level: 1, name: h1, exact: true })).toBeVisible();
     await expect(page).toHaveTitle(title);
   });
+
+test("planning#305 every station has its own prerendered page with its name, title and URL", async ({
+  page,
+}) => {
+  for (const { id, name } of baselineDataset.stations) {
+    const path = `/station/${id}`;
+    const response = await page.request.get(path);
+    expect(response.status(), path).toBe(200);
+    const html = await response.text();
+    expect(html, path).toContain(`<title>${name} station</title>`);
+    expect(html, path).toMatch(
+      new RegExp(`<link rel="canonical" href="https?://[^"/]+${path}" />`, "u"),
+    );
+    expect(html, path).toMatch(
+      new RegExp(`<meta property="og:url" content="https?://[^"/]+${path}" />`, "u"),
+    );
+    expect(html, path).toContain(`<div id="root" data-page="${path}">`);
+    expect(html, path).toContain(`<h1 class="detail-head__name">${name}</h1>`);
+  }
+});
+
+test("planning#305 a station's page hydrates without a mismatch and keeps its painted heading", async ({
+  page,
+}) => {
+  await installMapsStub(page);
+  await page.goto("/station/farmgate");
+  const painted = await page.locator("main h1").elementHandle();
+  await screenReady(page);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Farmgate", exact: true }),
+  ).toBeVisible();
+  await expect(page).toHaveTitle("Farmgate station");
+  // Hydration adopts the painted node; a render afresh would have replaced it.
+  expect(await page.evaluate((node) => node?.isConnected, painted)).toBe(true);
+});

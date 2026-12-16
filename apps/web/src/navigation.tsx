@@ -40,8 +40,19 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-const pathname = (): string => window.location.pathname;
-const search = (): string => window.location.search;
+/**
+ * planning#305: a station's own page, `/station/<id>`, is read as its route's form, `/station?station=<id>`, so the
+ * route table, its typed params and the privacy check see one form. A query after it joins the station's, so the
+ * route refuses it as it refuses any query it does not take.
+ */
+const STATION_PAGE = /^\/station\/([^/]+)\/?$/u;
+const pathname = (): string => window.location.pathname.replace(STATION_PAGE, "/station");
+const search = (): string => {
+  const page = STATION_PAGE.exec(window.location.pathname);
+  return page
+    ? `?station=${page[1]}${window.location.search.replace("?", "&")}`
+    : window.location.search;
+};
 const count = (): number => navigations;
 
 // Each hook passes its reader as the server snapshot too (planning#244): the prerender of `/` runs on a document at
@@ -62,8 +73,9 @@ export function useNavigations(): number {
   return useSyncExternalStore(subscribe, count, count);
 }
 
-/** A pathname without its trailing slashes (the root stays `/`), as the route table writes paths. */
-const routePath = (path: string): string => (path.length > 1 ? path.replace(/\/+$/u, "") : path);
+/** A pathname without its trailing slashes (the root stays `/`), as the route table writes paths; a station's page is its route's. */
+const routePath = (path: string): string =>
+  path.length > 1 ? path.replace(STATION_PAGE, "/station").replace(/\/+$/u, "") : path;
 
 /** The route that owns `path` (a trailing slash does not matter), or the first route when none does. */
 export function matchRoute<T extends { readonly path: string }>(
@@ -132,7 +144,9 @@ export function navigate(
     throw new RangeError("navigate() takes the path of a route");
   if (url.hash !== "" && !SLUG_FRAGMENT.test(url.hash))
     throw new RangeError("navigate() takes a fragment that is a lowercase slug");
-  if ([...url.searchParams].flat().some(looksLikePosition))
+  // A decoded path segment too: a station's page carries its id in the path (planning#305).
+  const segments = url.pathname.split("/").map(decodeURIComponent);
+  if ([...[...url.searchParams].flat(), ...segments].some(looksLikePosition))
     throw new RangeError("A position never goes into the URL");
   arrivalTarget = focus;
   if (replace) window.history.replaceState({ depth: depth() }, "", url);

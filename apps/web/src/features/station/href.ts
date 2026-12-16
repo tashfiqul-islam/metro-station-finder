@@ -1,7 +1,10 @@
 import type { StationId } from "@metro/core";
 
-/** In-app URLs Station detail links to. Only station ids ever reach them (ADR-0009, ADR-0028). */
-export const stationHref = (id: StationId): string => `/station?station=${id}`;
+/**
+ * In-app URLs Station detail links to. Only station ids ever reach them (ADR-0009, ADR-0028). A station has a page of
+ * its own, prerendered at build time (planning#305); every in-app link to a station uses it.
+ */
+export const stationHref = (id: StationId): string => `/station/${id}`;
 
 /** Route and fare with one end or both set; the screen there keeps an end the URL leaves out. */
 export function fareHref(ends: { readonly from?: StationId; readonly to?: StationId }): string {

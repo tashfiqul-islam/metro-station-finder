@@ -91,7 +91,7 @@ export default function LineScreen({
                 into a lazy chunk of its own. */}
             <Link
               className={terminus ? "line-row line-row--term" : "line-row"}
-              href={`/station?station=${station.id}`}
+              href={`/station/${station.id}`}
             >
               <span className="line-row__idx" aria-hidden="true">
                 {stopLabel(stop)}

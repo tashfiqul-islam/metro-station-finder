@@ -259,7 +259,7 @@ test("planning#195 AC5 Enter on a station opens Station detail with a peeking sh
   await expectOpen(page);
   await page.keyboard.type("farm");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/station\?station=farmgate$/u);
+  await expect(page).toHaveURL(/\/station\/farmgate$/u);
   await expect(page.getByRole("heading", { level: 1, name: /Farmgate/u })).toBeFocused();
   await expect(page.locator(".app")).toHaveAttribute("data-snap", "half");
 });

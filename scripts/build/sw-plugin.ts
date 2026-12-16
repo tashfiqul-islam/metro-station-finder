@@ -66,14 +66,17 @@ export async function listFiles(root: string, directory = root): Promise<string[
   return found;
 }
 
-/** A route's own page at the build root (`fare.html`, planning#244): served at `/fare`, so cached under that path. */
-const ROUTE_PAGE = /^([a-z][a-z0-9-]*)\.html$/u;
+/**
+ * A route's own page at the build root (`fare.html`, planning#244), or a station's under its route's folder
+ * (`station/farmgate.html`, planning#305): served at `/fare` and `/station/farmgate`, so cached under that path.
+ */
+const ROUTE_PAGE = /^([a-z][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)?)\.html$/u;
 
 /** The file a shell path is read from: `/` is index.html, a route's page path its `.html` file, else the path. */
 export const shellFile = (path: string): string =>
   path === "/"
     ? "index.html"
-    : /^\/[a-z][a-z0-9-]*$/u.test(path)
+    : /^\/[a-z][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)?$/u.test(path)
       ? `${path.slice(1)}.html`
       : path.slice(1);
 

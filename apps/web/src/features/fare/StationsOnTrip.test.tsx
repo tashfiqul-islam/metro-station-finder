@@ -49,10 +49,10 @@ test("planning#194 AC8 each name on the trip is a link to its Station detail", (
   render(<StationsOnTrip trip={stations.slice(0, 3)} />);
   const links = screen.getAllByRole("link");
   expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
-    ["Uttara North", "/station?station=uttara-north"],
-    ["Uttara Center", "/station?station=uttara-center"],
-    ["Uttara South", "/station?station=uttara-south"],
+    ["Uttara North", "/station/uttara-north"],
+    ["Uttara Center", "/station/uttara-center"],
+    ["Uttara South", "/station/uttara-south"],
   ]);
   fireEvent.click(screen.getByRole("link", { name: "Uttara Center" }));
-  expect(window.location.pathname + window.location.search).toBe("/station?station=uttara-center");
+  expect(window.location.pathname + window.location.search).toBe("/station/uttara-center");
 });

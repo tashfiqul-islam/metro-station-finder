@@ -118,11 +118,12 @@ test("planning#192 AC3 a row opens its Station detail in the page by click or En
   const third = rows(page).nth(2);
   const href = (await third.getAttribute("href")) ?? "";
   const name = (await names(page))[2] ?? "";
-  expect(href).toMatch(/^\/station\?station=[a-z0-9-]+$/u);
+  // planning#305: the station's own page.
+  expect(href).toMatch(/^\/station\/[a-z0-9-]+$/u);
   await third.click();
   await expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeFocused();
   expect(path(page)).toBe(href);
-  expect([...new URL(page.url()).searchParams.keys()]).toEqual(["station"]);
+  expect(new URL(page.url()).search).toBe("");
   expect(await page.evaluate(() => Reflect.get(window, "metroKept") === true)).toBe(true);
 
   // Back on Line (kept), Enter on a row does the same.

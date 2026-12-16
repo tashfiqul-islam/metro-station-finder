@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import type { Locator, Page } from "@playwright/test";
 
+import { baselineDataset } from "../packages/core/src/stations/dataset.ts";
 import {
   axeBuilder,
   emulateMedia,
@@ -529,13 +530,17 @@ test.describe("station picker", () => {
     // index.html), so each page is held to the same rule as index.html.
     const ALLOWED_SENTENCE = "Stations and fares work offline.";
     const pages = claims.filter((entry) => entry.name.endsWith(".html"));
-    expect(pages.map(({ name }) => name).toSorted()).toEqual([
-      "fare.html",
-      "index.html",
-      "line.html",
-      "settings.html",
-      "station.html",
-    ]);
+    // planning#305: and each station's page (`station/<id>.html`).
+    expect(pages.map(({ name }) => name).toSorted()).toEqual(
+      [
+        "fare.html",
+        "index.html",
+        "line.html",
+        "settings.html",
+        "station.html",
+        ...baselineDataset.stations.map(({ id }) => `${id}.html`),
+      ].toSorted(),
+    );
     for (const page of pages) {
       const pageText = read(page);
       expect(pageText.match(/offline/giu), page.name).toHaveLength(2);

@@ -441,7 +441,7 @@ test("planning#197 AC1 a direct visit to Station detail and its own actions ask 
   page,
 }) => {
   const loads = watchMapsLoads(page);
-  const stub = await open(page, {}, "/station?station=farmgate");
+  const stub = await open(page, {}, "/station/farmgate");
   await expect(
     page.getByRole("heading", { level: 1, name: "Farmgate", exact: true }),
   ).toBeVisible();

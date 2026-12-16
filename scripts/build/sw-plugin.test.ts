@@ -94,10 +94,18 @@ test("METRO-106 shellPaths: the page first as /, then built and public files, ne
 });
 
 test("planning#244 a route's own page is precached by the path that serves it, and read from its file", async () => {
-  const root = await fixture(MANIFEST, { "fare.html": "<html>fare</html>" });
+  const root = await fixture(MANIFEST, {
+    "fare.html": "<html>fare</html>",
+    "station/farmgate.html": "<html>farmgate</html>",
+  });
   try {
     expect(shellPaths(await listFiles(root))).toContain("/fare");
     expect(shellPaths(await listFiles(root))).not.toContain("/fare.html");
+    // planning#305: a station's page, under its route's folder, by the path that serves it.
+    expect(shellPaths(await listFiles(root))).toContain("/station/farmgate");
+    expect(shellPaths(await listFiles(root))).not.toContain("/station/farmgate.html");
+    expect(shellFile("/station/farmgate")).toBe("station/farmgate.html");
+    expect(shellFile("/icons/icon-192.png")).toBe("icons/icon-192.png");
     expect(shellFile("/")).toBe("index.html");
     expect(shellFile("/fare")).toBe("fare.html");
     expect(shellFile("/robots.txt")).toBe("robots.txt");

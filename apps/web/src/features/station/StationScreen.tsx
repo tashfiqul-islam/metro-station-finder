@@ -16,7 +16,7 @@ import { useShowOnMap } from "../station-picker/show-on-map";
 import { directionsUrl, stopLabel } from "../station-picker/station-facts";
 import { stationCopy } from "./copy";
 import { FaresFromHere } from "./FaresFromHere";
-import { fareHref } from "./href";
+import { fareHref, stationHref } from "./href";
 import { Neighbours } from "./Neighbours";
 
 import "../../styles/fonts-mono.css";
@@ -168,6 +168,11 @@ export default function StationScreen({
   // Each new station, and each show of the kept screen: a hidden `Activity` destroys effects and showing it
   // re-creates them.
   useEffect(() => arrive(id), [id]);
+  // planning#305: an old link, `/station?station=<id>`, becomes the station's own page in place, adding no history
+  // entry. A Cloudflare `_redirects` rule cannot match a query string, so the screen does it.
+  useEffect(() => {
+    if (id !== null && window.location.search !== "") navigate(stationHref(id), { replace: true });
+  }, [id]);
   // planning#300: the document title names the station. `AppRoutes` sets the route's title in a layout effect, which
   // runs before this one, so a station's name wins on each arrival and each show of the kept screen.
   const title = station === null ? stationCopy.title : stationCopy.pageTitle(station.name);
