@@ -304,6 +304,16 @@ function resize(panel: Element, propertyName = "height"): void {
   transition(panel, "transitionend", propertyName);
 }
 
+/** The rider scrolls the content so the element sits above the scroller's box (0 to 490). */
+function scrolledAway(element: HTMLElement): void {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function rect(
+    this: HTMLElement,
+  ) {
+    return this === element ? new DOMRect(0, -300, 0, 40) : new DOMRect(0, 0, 0, 490);
+  });
+  fireEvent.scroll(must(document.querySelector<HTMLElement>(".panel__scroll")));
+}
+
 function recordScrolls(): Element[] {
   const seen: Element[] = [];
   vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(function record(
@@ -326,12 +336,10 @@ test("planning#301 when the sheet's height change ends, focused content that was
   act(() => button.focus());
   resize(panel);
   expect(seen).toEqual([button]);
-  // Another property, a transition of a child, an end with no start, focus on the scroller itself or outside the
-  // content: nothing.
+  // Another property, a transition of a child, focus on the scroller itself or outside the content: nothing.
   seen.length = 0;
   resize(panel, "box-shadow");
   resize(button);
-  transition(panel, "transitionend");
   act(() => must(document.querySelector<HTMLElement>(".panel__scroll")).focus());
   resize(panel);
   act(() => grip().focus());
@@ -365,11 +373,30 @@ test("planning#301 a rider who scrolled away from the focused element keeps thei
   const button = screen.getByRole("button", { name: "inside" });
   act(() => button.focus());
   // Scrolled away: the button sits above the scroller's box (0 to 490).
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function rect(
-    this: HTMLElement,
-  ) {
-    return this === button ? new DOMRect(0, -300, 0, 40) : new DOMRect(0, 0, 0, 490);
-  });
+  scrolledAway(button);
+  resize(panel);
+  expect(seen).toEqual([]);
+});
+
+test("planning#301 a scroll while the sheet resizes is the resize's, not the rider's", () => {
+  const seen = recordScrolls();
+  render(
+    <AppShell>
+      <button type="button">inside</button>
+    </AppShell>,
+  );
+  const panel = screen.getByRole("main");
+  const button = screen.getByRole("button", { name: "inside" });
+  act(() => button.focus());
+  transition(panel, "transitionrun");
+  scrolledAway(button);
+  transition(panel, "transitionend");
+  expect(seen).toEqual([button]);
+  // A cancelled change ends the resize: the rider's next scroll counts again.
+  seen.length = 0;
+  transition(panel, "transitionrun");
+  transition(panel, "transitioncancel");
+  scrolledAway(button);
   resize(panel);
   expect(seen).toEqual([]);
 });

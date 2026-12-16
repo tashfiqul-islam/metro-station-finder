@@ -97,8 +97,10 @@ export function AppShell({
   const app = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
-  /** What held focus in the content as the sheet's height change began, and whether it was in view. */
-  const sheetStart = useRef<{ focused: HTMLElement | null; inView: boolean } | null>(null);
+  /** The element that took focus in the content, and whether the rider has it in view (planning#301). */
+  const focusSeen = useRef<{ element: HTMLElement; inView: boolean } | null>(null);
+  /** The sheet's height is changing: scrolls then are the resize's, not the rider's. */
+  const resizing = useRef(false);
   const sheet = useMemo(() => ({ snap, setSnap }), [snap]);
   // The lazy parts (chip, palette trigger, nav, map) mount once the page is React's own: the prerender of `/` holds no
   // Suspense boundary, and they load after first paint anyway (planning#244, ADR-0037).
@@ -134,24 +136,22 @@ export function AppShell({
             aria-label={label}
             // planning#301 (WCAG 2.4.11): focus moved into the content while the sheet was taller (a result focuses
             // its heading as the sheet settles from full to half) can end up below the shrunk sheet, under the tab
-            // bar. When the height change ends the focused element is scrolled into the visible part, but only if
-            // focus moved during the change or the element was in view when it began: a rider who scrolled away from
-            // a focused element keeps their place. With no transition (reduced motion) the new height is laid out
-            // before focus moves, so the focus scroll suffices.
+            // bar. When the height change ends the focused element is scrolled back into the visible part, unless
+            // the rider has scrolled it out of view since it took focus: they keep their place. Read from focus and
+            // scroll events, not from the transition's first frame, which some engines dispatch late. With no
+            // transition (reduced motion) the new height is laid out before focus moves, so the focus scroll suffices.
             onTransitionRun={(event) => {
-              if (!heightChange(event)) return;
-              const focused = focusedContent(mounted(scroll));
-              sheetStart.current = {
-                focused,
-                inView: focused !== null && inView(focused, mounted(scroll)),
-              };
+              if (heightChange(event)) resizing.current = true;
+            }}
+            onTransitionCancel={(event) => {
+              if (heightChange(event)) resizing.current = false;
             }}
             onTransitionEnd={(event) => {
               if (!heightChange(event)) return;
-              const start = sheetStart.current;
-              sheetStart.current = null;
+              resizing.current = false;
               const focused = focusedContent(mounted(scroll));
-              if (focused !== null && start !== null && (start.focused !== focused || start.inView))
+              const seen = focusSeen.current;
+              if (focused !== null && seen?.element === focused && seen.inView)
                 focused.scrollIntoView({ block: "nearest" });
             }}
           >
@@ -171,6 +171,14 @@ export function AppShell({
               tabIndex={-1}
               onFocus={() => {
                 if (snap === "peek") setSnap("half");
+                // Focus scrolls its element into view.
+                const focused = focusedContent(mounted(scroll));
+                focusSeen.current = focused === null ? null : { element: focused, inView: true };
+              }}
+              onScroll={() => {
+                const seen = focusSeen.current;
+                if (seen !== null && !resizing.current)
+                  focusSeen.current = { ...seen, inView: inView(seen.element, mounted(scroll)) };
               }}
             >
               <div className="panel__body">{children}</div>
