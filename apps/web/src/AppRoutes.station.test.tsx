@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { COLD_GRAPH_MS, preloadLazy, settleImports } from "../test-support/lazy";
 import { AppRoutes, loadRouteTable } from "./AppRoutes";
@@ -46,7 +46,7 @@ const goTo = async (path: string): Promise<void> => {
 test("planning#194 AC1 planning#300 an arrival at /station titles the page with the station's name, focuses the station's h1 and highlights it", async () => {
   render(<AppRoutes />);
   await screen.findByRole("heading", { level: 1, name: "Nearest Metro station" });
-  await goTo("/station?station=farmgate");
+  await goTo("/station/farmgate");
   const heading = await stationHeading("Farmgate");
   expect(document.title).toBe("Farmgate station");
   expect(document.activeElement).toBe(heading);
@@ -60,6 +60,17 @@ test.each([
   ["a repeated parameter", "/station?station=pallabi&station=farmgate"],
   ["a position-like value", "/station?station=23.8,90.4"],
   ["a parameter the route does not take", "/station?from=farmgate"],
+  ["planning#305 an unknown station's page", "/station/not-a-station"],
+  ["planning#305 a position-like page", "/station/23.8,90.4"],
+  ["planning#305 an encoded position-like page", "/station/23%2E8%2C90%2E4"],
+  [
+    "planning#305 a station's page with its id in the query too",
+    "/station/farmgate?station=pallabi",
+  ],
+  [
+    "planning#305 a station's page with a query the route does not take",
+    "/station/farmgate?from=pallabi",
+  ],
 ])(
   "planning#194 AC6 %s shows the empty state, nothing throws and the URL is /station",
   async (_name, path) => {
@@ -72,8 +83,20 @@ test.each([
   },
 );
 
-test("planning#194 AC7 Station detail is no tab: the section nav has no link to it and marks no tab current", async () => {
+test("planning#305 an old link, /station?station=<id>, becomes the station's own page in place, with no new history entry", async () => {
   window.history.replaceState(null, "", "/station?station=farmgate");
+  const entries = window.history.length;
+  render(<AppRoutes />);
+  await stationHeading("Farmgate");
+  await vi.waitFor(() => {
+    expect(url()).toBe("/station/farmgate");
+  });
+  expect(window.history.length).toBe(entries);
+  expect(document.title).toBe("Farmgate station");
+});
+
+test("planning#194 AC7 Station detail is no tab: the section nav has no link to it and marks no tab current", async () => {
+  window.history.replaceState(null, "", "/station/farmgate");
   render(<AppRoutes />);
   await stationHeading("Farmgate");
   const nav = await screen.findByRole("navigation", { name: "Sections" });
@@ -90,9 +113,9 @@ test("planning#194 AC3 AC8 a trip name opens its Station detail; Set as origin h
   const trip = screen.getByRole("region", { name: "Stations on this trip" });
   fireEvent.click(within(trip).getByRole("link", { name: "Farmgate" }));
   await stationHeading("Farmgate");
-  expect(url()).toBe("/station?station=farmgate");
+  expect(url()).toBe("/station/farmgate");
   // Another station, then Set as origin: From is that station and To stays Farmgate.
-  await goTo("/station?station=motijheel");
+  await goTo("/station/motijheel");
   await stationHeading("Motijheel");
   fireEvent.click(screen.getByRole("button", { name: "Set as origin" }));
   await fareHeading();

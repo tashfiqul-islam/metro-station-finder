@@ -1,6 +1,9 @@
 import { join } from "node:path";
 
+import { baselineDataset } from "../../packages/core/src/stations/dataset.ts";
 import {
+  missingStationPages,
+  pageFile,
   pageProblems,
   prerenderPlugin,
   renderInNode,
@@ -28,7 +31,8 @@ const fails = (shell: string, message: string) =>
 describe("planning#244 planning#300 routePage", () => {
   test("fills #root, links the route's chunks and stylesheets in order, and gives the page its own title and URL", () => {
     const page = routePage(SHELL, FARE, PRELOADS);
-    expect(page).toContain(`<div id="root">${MARKUP}</div>`);
+    // The root names the URL its markup is for, so `main.tsx` hydrates only there (planning#305).
+    expect(page).toContain(`<div id="root" data-page="/fare">${MARKUP}</div>`);
     expect(page).toContain("<title>Route and fare</title>");
     expect(page).not.toContain("Nearest Metro station");
     expect(page).toContain('<link rel="canonical" href="https://example.test/fare" />');
@@ -83,9 +87,34 @@ describe("planning#244 planning#300 routePage", () => {
     expect(() => routePage(SHELL, FARE, { ...PRELOADS, styles: [] })).toThrow(
       "links no stylesheet",
     );
-    for (const path of ["/a/b", "fare", "/Fare", "/../x"])
+    for (const path of ["/a/b/c", "/station/Farmgate", "/station/", "fare", "/Fare", "/../x"])
       expect(() => routePage(SHELL, { ...FARE, path }, PRELOADS)).toThrow(path);
   });
+});
+
+test("planning#305 a station's page gets its own URL, title and file under its route's folder", () => {
+  const page = routePage(
+    SHELL,
+    { path: "/station/farmgate", title: "Farmgate station", html: MARKUP },
+    PRELOADS,
+  );
+  expect(page).toContain('<link rel="canonical" href="https://example.test/station/farmgate" />');
+  expect(page).toContain(
+    '<meta property="og:url" content="https://example.test/station/farmgate" />',
+  );
+  expect(page).toContain("<title>Farmgate station</title>");
+  expect(page).toContain('<div id="root" data-page="/station/farmgate">');
+  expect(pageFile("/station/farmgate")).toBe("station/farmgate.html");
+});
+
+test("planning#305 missingStationPages names each station with no page of its own", () => {
+  const stations = [{ id: "alder-gate" }, { id: "birch-row" }];
+  const pages = new Map([["/station/alder-gate", ""]]);
+  expect(missingStationPages(pages, stations)).toEqual([
+    "station/birch-row.html is missing: every station has a page of its own",
+  ]);
+  pages.set("/station/birch-row", "");
+  expect(missingStationPages(pages, stations)).toEqual([]);
 });
 
 describe("planning#300 pageProblems", () => {
@@ -170,7 +199,7 @@ describe("planning#300 prerenderPlugin", () => {
     const plugin = prerenderPlugin(async (root) => {
       roots.push(root);
       return [HOME, FARE];
-    });
+    }, []);
     const emitted: { fileName: string; source: string }[] = [];
     const emitter = {
       emitFile: (file: { type: "asset"; fileName: string; source: string }) => {
@@ -196,7 +225,7 @@ describe("planning#300 prerenderPlugin", () => {
   });
 
   test("fails the build on an unresolved asset placeholder, and with no index.html", async () => {
-    const plugin = prerenderPlugin(async () => [HOME]);
+    const plugin = prerenderPlugin(async () => [HOME], []);
     const emitter = { emitFile: () => "" };
     const built = bundle();
     built["index.html"].source = SHELL.replace("/assets/font.woff2", "__VITE_ASSET__x__");
@@ -207,6 +236,13 @@ describe("planning#300 prerenderPlugin", () => {
     expect(await failure(plugin.generateBundle.handler.call(emitter, {}, noHtml))).toContain(
       "no index.html",
     );
+  });
+
+  test("planning#305 fails the build when a station of the line has no page", async () => {
+    const plugin = prerenderPlugin(async () => [HOME], [{ id: "alder-gate" }]);
+    expect(
+      await failure(plugin.generateBundle.handler.call({ emitFile: () => "" }, {}, bundle())),
+    ).toContain("station/alder-gate.html is missing");
   });
 });
 
@@ -221,11 +257,16 @@ test("planning#244 planning#300 renderInNode draws every route's screen without 
     ["/line", "Line 6"],
     ["/settings", "Settings"],
     ["/station", "Station"],
+    // planning#305: every station's own page, titled with its name.
+    ...baselineDataset.stations.map(({ id, name }) => [`/station/${id}`, `${name} station`]),
   ]);
   for (const { path, html } of pages) {
     expect(html, path).toMatch(/<h1 class="[a-z_-]+"( id="[^"]+")?>/u);
     expect(html, path).not.toContain("<!--$");
   }
   expect(pages[0]?.html).toContain('class="consent"');
+  expect(pages.find(({ path }) => path === "/station/farmgate")?.html).toContain(
+    '<h1 class="detail-head__name">Farmgate</h1>',
+  );
   expect(Object.getOwnPropertyDescriptor(globalThis, "document")).toEqual(before);
 }, 120_000);

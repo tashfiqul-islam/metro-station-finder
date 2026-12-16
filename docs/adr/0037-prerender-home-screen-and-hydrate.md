@@ -118,3 +118,19 @@ A link with a query, which renders afresh (two runs each, same method): `/statio
 Accessibility, Best Practices and SEO were 100 on every route in every run. A first run after the server started scored `/` 85 (TBT 597 ms) and `/line` 98 while the server compressed each file on first request; the two runs above followed it. First-visit JS 249,131 raw / 79,358 gzip (249,103 / 79,348 before; limits unchanged at 250,000 / 80,000).
 
 Consequences: a deep link with a query paints the route's bare screen first, then React replaces it with the real screen in one commit; its LCP is that replacement. A route page grows to between 7.5 and 23.5 KB raw, the size of its screen's markup. A new route needs a line in `ROUTE_SCREENS`, or the build fails.
+
+## Amendment: station pages (planning#305, 2026-12-17)
+
+Context, Repo-verified at 7b7e15b: Station detail took its station in the query (`/station?station=farmgate`), which the build cannot prerender, so a shared station link painted the bare screen and React replaced it: Lighthouse 13.8 mobile 95 / LCP 2,856 ms (above). Context7-verified (Cloudflare Workers static assets, 2026-12-17): a `_redirects` rule cannot match a query string ("Query Parameters" unsupported), and with `html_handling` "auto-trailing-slash" `/file` serves `file.html`.
+
+Decision, extending the planning#300 amendment and amending [ADR-0028](0028-screen-composition.md):
+
+- Each station has its own page, `/station/<id>`, and every in-app link to a station uses it (`stationHref`, the Line rows, the trip list, the palette). `navigation.tsx` reads that path as the route's own form, `/station?station=<id>`, so the route table, `stationParam` and the privacy check (`looksLikePosition`) see one form; `navigate` also refuses a decoded path segment that looks like a position. A station id is never a position.
+- The prerender lists one page per station of the dataset after the routes; the build writes `station/<id>.html`, titled "Farmgate station", with its own canonical URL and `og:url`, and links Station detail's chunks and stylesheets as `/station` does. The build fails when a station of the dataset has no page (`missingStationPages`). The offline worker precaches them by path, like the route pages.
+- The root carries the URL its markup was built for (`<div id="root" data-page="/station/farmgate">`). `main.tsx` hydrates only when it equals the page's path and query, else renders afresh as for a query. This replaces "hydrates only when the URL has no query": the SPA page served at an unknown path, or at a station page the line lacks, renders afresh instead of hydrating home markup as another screen.
+- An old link, `/station?station=<id>`, renders afresh as before, then Station detail replaces the URL with the station's page (`navigate(…, { replace: true })`, no new history entry). The redirect lives in the lazy screen, so it costs no first-visit byte; a `_redirects` rule cannot match the query.
+- Fare links keep their query form: 16 × 15 pairs are too many to prerender.
+
+Results, same method as the planning#300 amendment (Lighthouse 13.8.0 mobile, brotli quality 11, build with `VITE_GOOGLE_MAPS_API_KEY=fake-key-for-tests`), performance / LCP: `/station/farmgate` 100 / 1,055 ms in both runs (FCP 1,055 ms, TBT 0 ms, CLS 0.0008); Accessibility, Best Practices and SEO 100. The old link `/station?station=farmgate` is unchanged at 95 / 2,856 ms and ends at `/station/farmgate`. First-visit JS 249,412 raw / 79,477 gzip (249,131 / 79,358 before; limits unchanged at 250,000 / 80,000). Worker 5,417 / 2,418 (5,081 / 2,286 before), for the longer precache list.
+
+Consequences: a station page is 15.4 to 16.0 KB raw; the offline precache grows by 16 such pages. An unknown path now renders afresh rather than hydrating, a later first paint only on a URL no link makes.

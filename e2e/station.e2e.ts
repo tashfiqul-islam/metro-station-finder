@@ -19,7 +19,7 @@ import { expectNoCoordinateInApi, installMapsStub, trackApiRequests } from "./ma
  * nothing and calls no `/api`: stations and fares are bundled. Only a station id reaches the URL, and the route is no
  * tab of the section nav.
  */
-const FARMGATE = "/station?station=farmgate";
+const FARMGATE = "/station/farmgate";
 
 async function open(page: Page, path = FARMGATE, heading = "Farmgate"): Promise<void> {
   await installMapsStub(page);
@@ -71,7 +71,7 @@ test("planning#194 AC1 AC4 a linked station: its stop, neighbours, coordinates a
 test("planning#194 AC2 at a terminus one neighbour shows and the end label points the other way", async ({
   page,
 }) => {
-  await open(page, "/station?station=motijheel", "Motijheel");
+  await open(page, "/station/motijheel", "Motijheel");
   await expect(position(page).getByRole("link")).toHaveText(["Bangladesh Secretariat"]);
   const label = page.locator(".nb__end");
   await expect(label).toHaveText("Uttara North");
@@ -100,7 +100,7 @@ test("planning#194 AC8 Back returns to the trip it came from; on a first load it
   await open(page, "/fare?from=mirpur-11&to=shahbagh", "Route and fare");
   await page.getByRole("link", { name: "Mirpur 11", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Mirpur 11" })).toBeFocused();
-  expect(path(page)).toBe("/station?station=mirpur-11");
+  expect(path(page)).toBe("/station/mirpur-11");
   await page.getByRole("link", { name: "Back", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Route and fare" })).toBeFocused();
   expect(path(page)).toBe("/fare?from=mirpur-11&to=shahbagh");
@@ -183,6 +183,27 @@ test("planning#194 the screen asks no Google host and no /api, and the URL holds
   expect(paths.filter((each) => each !== "/api/vitals")).toEqual([]);
   await expectNoCoordinateInApi(page, api);
   expect(path(page)).toBe("/fare?from=bangladesh-secretariat&to=uttara-north");
+});
+
+test("planning#305 an old link, /station?station=<id>, becomes the station's own page in place; an unknown station's page shows the empty state", async ({
+  page,
+}) => {
+  await open(page, "/line", "Line 6");
+  const entries = await page.evaluate(() => window.history.length);
+  await page.goto("/station?station=farmgate");
+  await screenReady(page);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Farmgate", exact: true }),
+  ).toBeVisible();
+  await expect(page).toHaveTitle("Farmgate station");
+  await expect.poll(() => path(page)).toBe("/station/farmgate");
+  // In place: the load is the one new entry.
+  expect(await page.evaluate(() => window.history.length)).toBe(entries + 1);
+  await page.goto("/station/nowhere");
+  await screenReady(page);
+  await expect(page.getByRole("heading", { level: 1, name: "Station", exact: true })).toBeVisible();
+  await expect.poll(() => path(page)).toBe("/station");
+  await expect(page.getByText("Choose a station on the line")).toBeVisible();
 });
 
 /**

@@ -95,7 +95,7 @@ test("planning#192 AC1 the head reads the count and the ends from the dataset; r
   const index = rows()[0]?.querySelector(".line-row__idx");
   expect(index?.textContent).toBe("01");
   expect(index?.getAttribute("aria-hidden")).toBe("true");
-  expect(rows()[1]?.getAttribute("href")).toBe("/station?station=birch-row");
+  expect(rows()[1]?.getAttribute("href")).toBe("/station/birch-row");
   // Decision 2: no service badge.
   expect(document.body.textContent).not.toContain("In service");
   expect(document.querySelector(".service")).toBeNull();
@@ -117,12 +117,12 @@ test("planning#192 AC2 Towards the first station reverses the rows, each keeping
     "Stop 2 of 5",
     "Stop 1 of 5",
   ]);
-  expect(rows()[0]?.getAttribute("href")).toBe("/station?station=elm-quay");
+  expect(rows()[0]?.getAttribute("href")).toBe("/station/elm-quay");
   expect(rows()[0]?.querySelector(".line-row__idx")?.textContent).toBe("05");
   // The head does not turn with the list.
   expect(document.querySelector(".metric__label")?.textContent).toBe("Alder Gate to Elm Quay");
   fireEvent.click(radio("Towards Elm Quay"));
-  expect(rows()[0]?.getAttribute("href")).toBe("/station?station=alder-gate");
+  expect(rows()[0]?.getAttribute("href")).toBe("/station/alder-gate");
   expect(setItem).not.toHaveBeenCalled();
 });
 
@@ -132,7 +132,7 @@ test("planning#192 AC3 a row navigates in the page to its Station detail, with o
   act(() => {
     rows()[2]?.click();
   });
-  expect(window.location.pathname + window.location.search).toBe("/station?station=cedar-cross");
+  expect(window.location.pathname + window.location.search).toBe("/station/cedar-cross");
   expect(window.history.length).toBe(before + 1);
 });
 

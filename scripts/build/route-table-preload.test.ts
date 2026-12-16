@@ -139,6 +139,8 @@ test("planning#300 a route page preloads the route table and its own screen only
   expect(() => routeTablePreloads(BUNDLE, "assets/index.js", "/line")).toThrow(
     "The build has no screen of /line chunk",
   );
-  for (const path of ["/new", "/toString", "fare"])
+  for (const path of ["/new", "/toString", "fare", "/new/farmgate", "/station/farmgate/x"])
     expect(() => screenOf(path)).toThrow(`No screen module for route ${path}`);
+  // planning#305: a station's page is its route's screen.
+  expect(screenOf("/station/farmgate")).toBe(screenOf("/station"));
 });

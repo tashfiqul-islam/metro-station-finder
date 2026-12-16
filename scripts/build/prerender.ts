@@ -9,11 +9,13 @@
  *   `react-dom/server`.
  * - `index.html` serves `/` and every unknown path (the SPA fallback), where the route table draws the home screen
  *   too. Every other route gets `<path>.html`: Cloudflare serves `/fare` from `fare.html` (`html_handling`
- *   "auto-trailing-slash", the default).
+ *   "auto-trailing-slash", the default). planning#305: each station gets `station/<id>.html`, served at
+ *   `/station/<id>`. The root carries the URL its markup is for (`data-page`); `main.tsx` hydrates only there, so
+ *   the SPA page at an unknown path renders afresh.
  * - The pages are written in `generateBundle`, from the `index.html` Vite has finished (its asset placeholders, such
  *   as the font preload's, resolved). Each page links the route table's and its own screen's chunks as module
  *   preloads and the screen's stylesheets as stylesheets (`route-table-preload.ts`), so its markup paints styled and
- *   it never downloads another screen. Each has its route's title, canonical URL and `og:url`.
+ *   it never downloads another screen. Each has its own title, canonical URL and `og:url`.
  */
 
 import { execFile } from "node:child_process";
@@ -24,6 +26,7 @@ import { promisify } from "node:util";
 import react from "@vitejs/plugin-react";
 import { build } from "vite";
 
+import { baselineDataset } from "../../packages/core/src/stations/dataset.ts";
 import { routeTablePreloads, screenChunk } from "./route-table-preload.ts";
 import type { Output } from "./route-table-preload.ts";
 
@@ -44,7 +47,8 @@ export interface RenderedPage {
 }
 
 const EMPTY_ROOT = '<div id="root"></div>';
-const ROUTE_PATH = /^\/[a-z][a-z0-9-]*$/u;
+/** `/` aside, one lowercase segment (a route), or a station's page under its route (`/station/farmgate`, planning#305). */
+const ROUTE_PATH = /^\/[a-z][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)?$/u;
 const TITLE = /<title>[^<]*<\/title>/gu;
 /** The canonical link and `og:url`, both at the site root in the source `index.html` (`%SITE_ORIGIN%/`). */
 const PAGE_URL =
@@ -57,7 +61,10 @@ const escapeHtml = (text: string) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 
-/** The file a route path is served from: `index.html` for `/`, else `fare.html` for `/fare`. */
+/**
+ * The file a page path is served from: `index.html` for `/`, else `fare.html` for `/fare` and `station/farmgate.html`
+ * for `/station/farmgate` (Cloudflare's `html_handling` serves a nested `.html` file at its path the same way).
+ */
 export const pageFile = (path: string) => (path === "/" ? "index.html" : `${path.slice(1)}.html`);
 
 /**
@@ -73,7 +80,7 @@ export function routePage(
   preloads: { readonly modules: readonly string[]; readonly styles: readonly string[] },
 ): string {
   if (path !== "/" && !ROUTE_PATH.test(path))
-    throw new Error(`Not a one-segment route path: ${path}`);
+    throw new Error(`Not a route or station page path: ${path}`);
   if (shell.split(EMPTY_ROOT).length !== 2) throw new Error("index.html has no single empty #root");
   if ((shell.match(TITLE) ?? []).length !== 1) throw new Error("index.html has no single <title>");
   if ((shell.match(PAGE_URL) ?? []).length !== 2)
@@ -99,13 +106,16 @@ export function routePage(
     ),
     ...preloads.styles.map((file) => `    <link rel="stylesheet" crossorigin href="/${file}">\n`),
   ].join("");
-  return shell
-    .replaceAll(TITLE, () => `<title>${escapeHtml(title)}</title>`)
-    .replaceAll(PAGE_URL, (_all, before: string, origin: string) =>
-      path === "/" ? `${before}${origin}/"` : `${before}${origin}${path}"`,
-    )
-    .replace("</head>", () => `${links}  </head>`)
-    .replace(EMPTY_ROOT, () => `<div id="root">${html}</div>`);
+  return (
+    shell
+      .replaceAll(TITLE, () => `<title>${escapeHtml(title)}</title>`)
+      .replaceAll(PAGE_URL, (_all, before: string, origin: string) =>
+        path === "/" ? `${before}${origin}/"` : `${before}${origin}${path}"`,
+      )
+      .replace("</head>", () => `${links}  </head>`)
+      // `main.tsx` hydrates only the page built for the URL it is at (planning#305).
+      .replace(EMPTY_ROOT, () => `<div id="root" data-page="${path}">${html}</div>`)
+  );
 }
 
 /**
@@ -128,6 +138,20 @@ export function pageProblems(
           problems.push(`${pageFile(path)} links ${file}, a file of the screen of ${other}`);
   }
   return problems;
+}
+
+/**
+ * planning#305: every station of the line has its own prerendered page, `/station/<id>`. The pages the build lacks,
+ * each named; the dataset is the source, so a station added without a page fails the build.
+ */
+export function missingStationPages(
+  pages: ReadonlyMap<string, string>,
+  stations: readonly { readonly id: string }[],
+): string[] {
+  return stations
+    .map(({ id }) => `/station/${id}`)
+    .filter((path) => !pages.has(path))
+    .map((path) => `${pageFile(path)} is missing: every station has a page of its own`);
 }
 
 /** The longest the prerender's own process may run before the build fails. */
@@ -212,9 +236,13 @@ function shellAsset(bundle: Readonly<Record<string, BundleItem>>): Asset {
 /**
  * The Vite plugin, client build only. `generateBundle` (after Vite's HTML plugin, so `index.html` is final) renders
  * every route and writes its page: `index.html` in place, the others as new assets. It fails the build on any
- * `pageProblems`. `render` is injectable for tests.
+ * `pageProblems` and on a station with no page (`missingStationPages`). `render` and `stations` are injectable for
+ * tests.
  */
-export function prerenderPlugin(render: (root: string) => Promise<RenderedPage[]> = renderInNode) {
+export function prerenderPlugin(
+  render: (root: string) => Promise<RenderedPage[]> = renderInNode,
+  stations: readonly { readonly id: string }[] = baselineDataset.stations,
+) {
   let root = "";
   return {
     name: "metro-prerender",
@@ -246,7 +274,7 @@ export function prerenderPlugin(render: (root: string) => Promise<RenderedPage[]
             routePage(source, page, routeTablePreloads(outputs, entry.fileName, page.path)),
           );
         }
-        const problems = pageProblems(pages, screens);
+        const problems = [...pageProblems(pages, screens), ...missingStationPages(pages, stations)];
         if (problems.length > 0) throw new Error(`prerender: ${problems.join("; ")}`);
         for (const [path, page] of pages)
           if (path === "/") shell.source = page;

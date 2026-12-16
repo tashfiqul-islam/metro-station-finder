@@ -1,3 +1,4 @@
+import { baselineDataset } from "@metro/core";
 import { act } from "react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
@@ -45,7 +46,14 @@ test("planning#244 the prerender draws the home screen with no Suspense boundary
   expect(theme?.querySelectorAll("svg")).toHaveLength(3);
   // The screen is busy until React has adopted it: its controls do not respond before then.
   expect(page.querySelector(".screen")?.getAttribute("aria-busy")).toBe("true");
-  expect(paths).toEqual(["/fare", "/line", "/settings", "/station"]);
+  // planning#305: then every station's own page.
+  expect(paths).toEqual([
+    "/fare",
+    "/line",
+    "/settings",
+    "/station",
+    ...baselineDataset.stations.map(({ id }) => `/station/${id}`),
+  ]);
 });
 
 test("planning#244 main.tsx hydrates the prerendered markup without a mismatch: the painted nodes stay, a saved theme and the lazy parts follow", async () => {
@@ -58,6 +66,7 @@ test("planning#244 main.tsx hydrates the prerendered markup without a mismatch: 
   const root = document.createElement("div");
   mounted = root;
   root.id = "root";
+  root.dataset["page"] = "/";
   root.innerHTML = html;
   document.body.append(root);
   const heading = root.querySelector("main h1");
@@ -103,6 +112,7 @@ test("planning#300 the prerendered Settings page hydrates without a mismatch, th
   const root = document.createElement("div");
   mounted = root;
   root.id = "root";
+  root.dataset["page"] = "/settings";
   root.innerHTML = html;
   document.body.append(root);
   const heading = root.querySelector("main h1");
@@ -132,6 +142,7 @@ test("planning#300 a link with a query draws its screen afresh straight over the
   const root = document.createElement("div");
   mounted = root;
   root.id = "root";
+  root.dataset["page"] = "/station";
   root.innerHTML = html;
   document.body.append(root);
   // Every state the root passes through: the bare page, then the station's, with no pending screen between.
@@ -152,4 +163,58 @@ test("planning#300 a link with a query draws its screen afresh straight over the
   expect(seen).not.toContain("pending");
   expect(seen.at(-1)).toBe("Farmgate");
   expect(root.querySelector(".screen")?.hasAttribute("aria-busy")).toBe(false);
+  // planning#305: the old link becomes the station's own page.
+  await vi.waitFor(() => {
+    expect(window.location.pathname + window.location.search).toBe("/station/farmgate");
+  });
+});
+
+test("planning#305 a station's own page is prerendered with its name and title, and hydrates without a mismatch", async () => {
+  window.history.replaceState(null, "", "/station/farmgate");
+  vi.resetModules();
+  const { prerender } = await import("./prerender");
+  const { html, title } = await prerender();
+  expect(title).toBe("Farmgate station");
+  const root = document.createElement("div");
+  mounted = root;
+  root.id = "root";
+  root.dataset["page"] = "/station/farmgate";
+  root.innerHTML = html;
+  document.body.append(root);
+  const heading = root.querySelector("main h1");
+  expect(heading?.textContent).toBe("Farmgate");
+  await act(async () => {
+    await import("./main");
+  });
+  // A mismatch would have logged a recoverable error, which fails the test (console guard).
+  await vi.waitFor(() => {
+    expect(root.querySelector(".screen")?.hasAttribute("aria-busy")).toBe(false);
+  });
+  expect(root.querySelector("main h1")).toBe(heading);
+  expect(window.location.pathname + window.location.search).toBe("/station/farmgate");
+});
+
+test("planning#305 a page served at a URL it was not built for renders afresh, never hydrates", async () => {
+  vi.resetModules();
+  const { prerender } = await import("./prerender");
+  const { html } = await prerender();
+  // The SPA page (`/`) answers a station page the line lacks.
+  window.history.replaceState(null, "", "/station/not-a-station");
+  vi.resetModules();
+  const root = document.createElement("div");
+  mounted = root;
+  root.id = "root";
+  root.dataset["page"] = "/";
+  root.innerHTML = html;
+  document.body.append(root);
+  const painted = root.querySelector("main h1");
+  await act(async () => {
+    await import("./main");
+  });
+  // Hydrating home markup as Station detail would log a recoverable error (console guard); a fresh render replaces it.
+  await vi.waitFor(() => {
+    expect(root.querySelector("main h1")?.textContent).toBe("Station");
+  });
+  expect(root.querySelector("main h1")).not.toBe(painted);
+  expect(window.location.pathname).toBe("/station");
 });
