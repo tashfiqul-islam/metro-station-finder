@@ -121,5 +121,5 @@ test("planning#194 AC3 AC8 a trip name opens its Station detail; Set as origin h
   await fareHeading();
   expect(screen.getByRole("button", { name: "From: Motijheel" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "To: Farmgate" })).toBeTruthy();
-  expect(url()).toBe("/fare?from=motijheel&to=farmgate");
+  expect(url()).toBe("/fare/motijheel/farmgate");
 });

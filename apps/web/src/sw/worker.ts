@@ -84,12 +84,13 @@ export type Route = "navigate" | "network-first" | "cache-first" | "pass";
 export const isPagePath = (path: string): boolean => !/\.[A-Za-z0-9]+$/u.test(path);
 
 /**
- * The cached page that answers a navigation offline (planning#244): the route's own page when the shell has one (a
- * trailing slash does not matter), else `/`. A deep link must not get the prerendered home screen.
+ * The cached page that answers a navigation offline (planning#244): the page's own when the shell has one (a trailing
+ * slash does not matter), else `/fare` for a fare pair's page, which is never precached (planning#306), else `/`. A deep link must not get the prerendered home screen.
  */
 export function pageKey(path: string, shell: ReadonlySet<string>): string {
   const page = path.replace(/\/+$/u, "");
-  return shell.has(page) ? page : SHELL_KEY;
+  if (shell.has(page)) return page;
+  return /^\/fare\/[^/]+\/[^/]+$/u.test(page) && shell.has("/fare") ? "/fare" : SHELL_KEY;
 }
 
 /**

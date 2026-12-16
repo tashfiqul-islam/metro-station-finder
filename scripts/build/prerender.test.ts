@@ -2,6 +2,8 @@ import { join } from "node:path";
 
 import { baselineDataset } from "../../packages/core/src/stations/dataset.ts";
 import {
+  pagesOf,
+  missingFarePages,
   missingStationPages,
   pageFile,
   pageProblems,
@@ -87,7 +89,18 @@ describe("planning#244 planning#300 routePage", () => {
     expect(() => routePage(SHELL, FARE, { ...PRELOADS, styles: [] })).toThrow(
       "links no stylesheet",
     );
-    for (const path of ["/a/b/c", "/station/Farmgate", "/station/", "fare", "/Fare", "/../x"])
+    for (const path of [
+      "/a/b/c",
+      "/station/Farmgate",
+      "/station/",
+      "fare",
+      "/Fare",
+      "/../x",
+      "/fare/a/b/c",
+      "/fare/A/b",
+      "/fare/a/",
+      "/line/a/b",
+    ])
       expect(() => routePage(SHELL, { ...FARE, path }, PRELOADS)).toThrow(path);
   });
 });
@@ -105,6 +118,29 @@ test("planning#305 a station's page gets its own URL, title and file under its r
   expect(page).toContain("<title>Farmgate station</title>");
   expect(page).toContain('<div id="root" data-page="/station/farmgate">');
   expect(pageFile("/station/farmgate")).toBe("station/farmgate.html");
+});
+
+test("planning#306 a fare pair's page gets its own URL and file under its route's folder", () => {
+  const page = routePage(
+    SHELL,
+    { path: "/fare/alder-gate/birch-row", title: "Route and fare", html: MARKUP },
+    PRELOADS,
+  );
+  expect(page).toContain(
+    '<link rel="canonical" href="https://example.test/fare/alder-gate/birch-row" />',
+  );
+  expect(page).toContain('<div id="root" data-page="/fare/alder-gate/birch-row">');
+  expect(pageFile("/fare/alder-gate/birch-row")).toBe("fare/alder-gate/birch-row.html");
+});
+
+test("planning#306 missingFarePages names each ordered pair of two stations with no page", () => {
+  const stations = [{ id: "alder-gate" }, { id: "birch-row" }];
+  const pages = new Map([["/fare/alder-gate/birch-row", ""]]);
+  expect(missingFarePages(pages, stations)).toEqual([
+    "fare/birch-row/alder-gate.html is missing: every pair of stations has a fare page",
+  ]);
+  pages.set("/fare/birch-row/alder-gate", "");
+  expect(missingFarePages(pages, stations)).toEqual([]);
 });
 
 test("planning#305 missingStationPages names each station with no page of its own", () => {
@@ -244,10 +280,40 @@ describe("planning#300 prerenderPlugin", () => {
       await failure(plugin.generateBundle.handler.call({ emitFile: () => "" }, {}, bundle())),
     ).toContain("station/alder-gate.html is missing");
   });
+
+  test("planning#306 fails the build when a pair of stations has no fare page", async () => {
+    const plugin = prerenderPlugin(async () => [HOME], [{ id: "alder-gate" }, { id: "birch-row" }]);
+    expect(
+      await failure(plugin.generateBundle.handler.call({ emitFile: () => "" }, {}, bundle())),
+    ).toContain("fare/alder-gate/birch-row.html is missing");
+  });
 });
 
-// The real prerender: a server build of `apps/web/src/prerender.tsx`, run in a process of its own per route on a
-// happy-dom document at its path, so this test never loads the built bundle or the document's globals.
+test("planning#306 pagesOf reads one process's pages in the order asked, and refuses any other shape", () => {
+  const page = { html: "<main></main>", title: "Route and fare", paths: [] };
+  const out = JSON.stringify([
+    { path: "/fare/a/b", page },
+    { path: "/fare/b/a", page },
+  ]);
+  expect(pagesOf(out, ["/fare/a/b", "/fare/b/a"])).toEqual([
+    { path: "/fare/a/b", ...page },
+    { path: "/fare/b/a", ...page },
+  ]);
+  expect(() => pagesOf(out, ["/fare/b/a", "/fare/a/b"])).toThrow("in the order asked");
+  expect(() => pagesOf(out, ["/fare/a/b"])).toThrow("in the order asked");
+  for (const bad of [
+    "{}",
+    "[1]",
+    JSON.stringify([{ path: "/fare/a/b" }]),
+    JSON.stringify([{ path: 1, page }]),
+    JSON.stringify([{ path: "/fare/a/b", page: { html: "" } }]),
+  ])
+    expect(() => pagesOf(bad, ["/fare/a/b"]), bad).toThrow("unexpected shape");
+});
+
+// The real prerender: a server build of `apps/web/src/prerender.tsx`, run in processes of their own on a happy-dom
+// document at each page's path (all pages but `/` in one, planning#306), so this test never loads the built bundle or
+// the document's globals.
 test("planning#244 planning#300 renderInNode draws every route's screen without a Suspense boundary and leaves this process's globals alone", async () => {
   const before = Object.getOwnPropertyDescriptor(globalThis, "document");
   const pages = await renderInNode(join(import.meta.dir, "..", "..", "apps", "web"));
@@ -259,6 +325,12 @@ test("planning#244 planning#300 renderInNode draws every route's screen without 
     ["/station", "Station"],
     // planning#305: every station's own page, titled with its name.
     ...baselineDataset.stations.map(({ id, name }) => [`/station/${id}`, `${name} station`]),
+    // planning#306: every ordered pair's fare page, under the route's title.
+    ...baselineDataset.stations.flatMap((from) =>
+      baselineDataset.stations
+        .filter((to) => to !== from)
+        .map((to) => [`/fare/${from.id}/${to.id}`, "Route and fare"]),
+    ),
   ]);
   for (const { path, html } of pages) {
     expect(html, path).toMatch(/<h1 class="[a-z_-]+"( id="[^"]+")?>/u);
@@ -268,5 +340,8 @@ test("planning#244 planning#300 renderInNode draws every route's screen without 
   expect(pages.find(({ path }) => path === "/station/farmgate")?.html).toContain(
     '<h1 class="detail-head__name">Farmgate</h1>',
   );
+  const pair = pages.find(({ path }) => path === "/fare/uttara-north/motijheel")?.html ?? "";
+  expect(pair).toContain('<span class="ticket__end-name">Uttara North</span>');
+  expect(pair).toContain('<span class="ticket__end-name">Motijheel</span>');
   expect(Object.getOwnPropertyDescriptor(globalThis, "document")).toEqual(before);
 }, 120_000);

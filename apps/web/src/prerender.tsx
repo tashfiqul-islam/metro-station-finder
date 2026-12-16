@@ -4,7 +4,7 @@ import { renderToString } from "react-dom/server";
 import { app } from "./app";
 import { loadRouteTable, startRouteTable } from "./AppRoutes";
 import { stationCopy } from "./features/station/copy";
-import { stationHref } from "./features/station/href";
+import { fareHref, stationHref } from "./features/station/href";
 import { matchRoute } from "./navigation";
 
 /** What the build writes for the prerendered page at the document's path (planning#244, planning#300). */
@@ -15,7 +15,8 @@ export interface Prerendered {
   readonly title: string;
   /**
    * The paths of every page but `/`, each prerendered to a page of its own (`scripts/build/prerender.ts`): every
-   * other route, then each station's page, `/station/<id>` (planning#305).
+   * other route, then each station's page, `/station/<id>` (planning#305), then each fare pair's page,
+   * `/fare/<from>/<to>` (planning#306).
    */
   readonly paths: readonly string[];
 }
@@ -41,6 +42,10 @@ export async function prerender(): Promise<Prerendered> {
     paths: [
       ...table.routes.flatMap(({ path }) => (path === "/" ? [] : [path])),
       ...stations.map(({ id }) => stationHref(id)),
+      // planning#306: every ordered pair of two stations, so a shared fare link paints its fare.
+      ...stations.flatMap((from) =>
+        stations.flatMap((to) => (to === from ? [] : [fareHref({ from: from.id, to: to.id })])),
+      ),
     ],
   };
 }

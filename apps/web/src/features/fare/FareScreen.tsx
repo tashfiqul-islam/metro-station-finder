@@ -12,6 +12,7 @@ import { useSheet } from "../../shell/AppShell";
 import { useMapOverlay } from "../../shell/map/overlay";
 import { mounted } from "../../shell/mounted";
 import { useToast } from "../../shell/toast";
+import { fareHref } from "../station/href";
 import { fareCopy } from "./copy";
 import { fareCell } from "./fare-bands";
 import { FareMap } from "./FareMap";
@@ -37,6 +38,8 @@ import "../../styles/components/scrubber.css";
 import "../../styles/components/fare-map.css";
 
 const PATH = "/fare";
+/** The route's own path or a pair's page under it (planning#306), a trailing slash allowed. */
+const FARE_ENTRY = /^\/fare(?:\/[^/]+\/[^/]+)?\/?$/u;
 
 type End = "from" | "to";
 
@@ -62,8 +65,12 @@ interface FareScreenProps {
   readonly dataset?: StationDataset;
 }
 
-/** The URL of a pair of ends: only station ids ever reach it (ADR-0009). */
+/**
+ * The URL of a pair of ends: only station ids ever reach it (ADR-0009). Two different stations: the pair's own
+ * prerendered page, `/fare/<from>/<to>` (planning#306); else the route with its query.
+ */
 function urlOf({ from, to }: Ends): string {
+  if (from !== null && to !== null && from !== to) return fareHref({ from, to });
   const query = new URLSearchParams();
   if (from !== null) query.set("from", from);
   if (to !== null) query.set("to", to);
@@ -154,8 +161,9 @@ export default function FareScreen({
     written.current = pair;
     const url = urlOf(pair);
     const { pathname, search } = window.location;
-    // Only over this route's own entry: a Back can land on another route before this effect runs (planning#279).
-    if (pathname.replace(/\/+$/u, "") !== PATH) return;
+    // Only over this route's own entry, its pair pages included: a Back can land on another route before this effect
+    // runs (planning#279). An old query link with both ends becomes the pair's page here, with no new history entry.
+    if (!FARE_ENTRY.test(pathname)) return;
     if (pathname + search !== url) navigate(url, { replace: true });
   }, [fromId, toId]);
 

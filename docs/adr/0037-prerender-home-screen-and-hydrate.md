@@ -134,3 +134,27 @@ Decision, extending the planning#300 amendment and amending [ADR-0028](0028-scre
 Results, same method as the planning#300 amendment (Lighthouse 13.8.0 mobile, brotli quality 11, build with `VITE_GOOGLE_MAPS_API_KEY=fake-key-for-tests`), performance / LCP: `/station/farmgate` 100 / 1,055 ms in both runs (FCP 1,055 ms, TBT 0 ms, CLS 0.0008); Accessibility, Best Practices and SEO 100. The old link `/station?station=farmgate` is unchanged at 95 / 2,856 ms and ends at `/station/farmgate`. First-visit JS 249,412 raw / 79,477 gzip (249,131 / 79,358 before; limits unchanged at 250,000 / 80,000). Worker 5,417 / 2,418 (5,081 / 2,286 before), for the longer precache list.
 
 Consequences: a station page is 15.4 to 16.0 KB raw; the offline precache grows by 16 such pages. An unknown path now renders afresh rather than hydrating, a later first paint only on a URL no link makes.
+
+## Amendment: fare pair pages (planning#306, 2026-12-17)
+
+Context, Repo-verified at 7f04d15: a shared fare link, `/fare?from=uttara-north&to=motijheel`, painted the bare Route and fare screen, then React replaced it: Lighthouse 13.8 mobile 95 / LCP 2,855 ms. The planning#305 amendment kept fare links in query form because 16 × 15 pairs seemed too many to prerender. Measured here (fake-key build, this machine), with a pair page at 26.5 to 27.4 KB raw (3.8 KB gzip, 3.2 KB brotli):
+
+| Option                                                          | Pages | Added size  | `bun run build` |
+| --------------------------------------------------------------- | ----- | ----------- | --------------- |
+| Base                                                            | none  | none        | 7.1 s           |
+| One page per pair, `/fare/<from>/<to>`                          | 240   | 6.49 MB raw | 15.8 to 22.4 s  |
+| One page per origin, `/fare/<from>`, To filled in on the client | 16    | 0.40 MB raw | 9.3 s           |
+
+A pair link on a per-origin page would draw its ticket only once the screen's chunk has run, the same moment the query link's replacement happens now (Inferred, not measured). Only the pair pages put the fare in the first paint. Routing `/fare?…` through the Worker to pick a page was rejected by the CTO: `_headers`, which carries the CSP, does not apply to Worker-generated responses (Context7-verified, Cloudflare Workers static assets), so the CSP would need a second copy (ADR-0011), and the Worker would read every shared fare link (ADR-0009).
+
+Decision, CTO ruling on planning#306, extending the planning#305 amendment and amending [ADR-0028](0028-screen-composition.md):
+
+- A fare between two different stations has its own page, `/fare/<from>/<to>`. Route and fare writes it once both ends are set, and Station detail's fare rows link it (`fareHref`). One end alone, and the same station twice, keep the query form; neither has a page.
+- `navigation.tsx` reads the page as its route's form, `/fare?from=<from>&to=<to>`, through one pattern shared with station pages. The route table, `stationEndParam`, refused queries and `looksLikePosition` then see one form. `navigate` refuses a decoded path segment that looks like a position (both directions, as for station pages). The reader adds 67 raw bytes to first-visit JS.
+- The prerender lists every ordered pair of two stations after the station pages. The build writes `fare/<from>/<to>.html` with the pair's markup, the route's title, its own canonical URL and `og:url`, and fails when a pair has no page (`missingFarePages`). The pages after `/` render in one process that moves its happy-dom document to each path in turn (`prerender-run.ts`), instead of a process per page. With a process per page the prerender took 60 to 62 s on the 2-core CI runners, longer than the 60 s the smoke webServer allows for build and preview (hosted run 49902569239). One process renders all 260 in about 2 s on this machine, and all 261 pages came out byte for byte the same as with a process per page. The module state a run keeps, the route table and each screen's import, is the same for every page.
+- An old link, `/fare?from=<a>&to=<b>`, renders afresh as before, then Route and fare replaces the URL with the pair's page (no new history entry).
+- The offline worker does not precache the pair pages (about 6.5 MB). Offline, `pageKey` answers a pair's page with the `/fare` page, whose `data-page` differs, so the app draws the pair afresh.
+
+Results, same method as the planning#300 amendment: see the planning#306 pull request for Lighthouse and budget figures.
+
+Consequences: a shared fare link paints its ticket in the HTML; the deploy carries 240 more HTML files. A station added to the dataset adds 2 × 16 fare pages, and the build fails until they exist. The build takes about 9 s longer on this machine.

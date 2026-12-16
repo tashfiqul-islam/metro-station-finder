@@ -532,7 +532,9 @@ test.describe("station picker", () => {
     // index.html), so each page is held to the same rule as index.html.
     const ALLOWED_SENTENCE = "Stations and fares work offline.";
     const pages = claims.filter((entry) => entry.name.endsWith(".html"));
-    // planning#305: and each station's page (`station/<id>.html`).
+    // planning#305: and each station's page (`station/<id>.html`). planning#306: and each fare pair's page
+    // (`fare/<from>/<to>.html`, named by its To station here).
+    const { stations } = baselineDataset;
     expect(pages.map(({ name }) => name).toSorted()).toEqual(
       [
         "fare.html",
@@ -540,9 +542,15 @@ test.describe("station picker", () => {
         "line.html",
         "settings.html",
         "station.html",
-        ...baselineDataset.stations.map(({ id }) => `${id}.html`),
+        ...stations.map(({ id }) => `${id}.html`),
+        ...stations.flatMap((from) =>
+          stations.filter((to) => to !== from).map((to) => `${to.id}.html`),
+        ),
       ].toSorted(),
     );
+    expect(
+      pages.filter(({ parentPath }) => /[\\/]fare[\\/][a-z0-9-]+$/u.test(parentPath)),
+    ).toHaveLength(240);
     for (const page of pages) {
       const pageText = read(page);
       expect(pageText.match(/offline/giu), page.name).toHaveLength(2);

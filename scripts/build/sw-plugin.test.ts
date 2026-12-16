@@ -97,6 +97,7 @@ test("planning#244 a route's own page is precached by the path that serves it, a
   const root = await fixture(MANIFEST, {
     "fare.html": "<html>fare</html>",
     "station/farmgate.html": "<html>farmgate</html>",
+    "fare/farmgate/agargaon.html": "<html>pair</html>",
   });
   try {
     expect(shellPaths(await listFiles(root))).toContain("/fare");
@@ -105,6 +106,10 @@ test("planning#244 a route's own page is precached by the path that serves it, a
     expect(shellPaths(await listFiles(root))).toContain("/station/farmgate");
     expect(shellPaths(await listFiles(root))).not.toContain("/station/farmgate.html");
     expect(shellFile("/station/farmgate")).toBe("station/farmgate.html");
+    // planning#306: a fare pair's page is never precached; offline, `/fare` answers it (`pageKey`).
+    expect(shellPaths(await listFiles(root)).filter((path) => path.startsWith("/fare/"))).toEqual(
+      [],
+    );
     expect(shellFile("/icons/icon-192.png")).toBe("icons/icon-192.png");
     expect(shellFile("/")).toBe("index.html");
     expect(shellFile("/fare")).toBe("fare.html");

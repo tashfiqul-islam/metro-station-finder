@@ -81,12 +81,24 @@ export const shellFile = (path: string): string =>
       : path.slice(1);
 
 /**
+ * A fare pair's page (`fare/uttara-north/motijheel.html`, planning#306): 240 of them, about 6.5 MB, never precached.
+ * Offline, a pair's link gets the `/fare` page (`pageKey`), which draws the pair afresh.
+ */
+const FARE_PAIR_PAGE = /^fare\/[^/]+\/[^/]+\.html$/u;
+
+/**
  * URL paths of the shell: "/" first (index.html), then every other file, sorted; a route's page (`fare.html`) by the
- * path that serves it (`/fare`). No source maps.
+ * path that serves it (`/fare`). No source maps and no fare pair pages.
  */
 export function shellPaths(files: readonly string[]): string[] {
   const paths = files
-    .filter((file) => !NOT_SHELL.has(file) && !file.endsWith(".map") && file !== "index.html")
+    .filter(
+      (file) =>
+        !NOT_SHELL.has(file) &&
+        !file.endsWith(".map") &&
+        file !== "index.html" &&
+        !FARE_PAIR_PAGE.test(file),
+    )
     .map((file) => `/${file.replace(ROUTE_PAGE, "$1")}`);
   paths.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   return files.includes("index.html") ? ["/", ...paths] : paths;

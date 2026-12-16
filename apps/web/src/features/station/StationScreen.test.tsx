@@ -177,15 +177,13 @@ test("planning#194 AC4 Fares from here lists the 15 other stations in line order
     expect(row.querySelector(".fares__name")?.textContent).toBe(other.name);
     expect(row.querySelector(".fares__bar")?.getAttribute("data-fare")).toBe(String(amount));
     expect(row.querySelector(".fares__value")?.textContent).toBe(`৳${amount} ${amount} taka`);
-    expect(row.getAttribute("href")).toBe(`/fare?from=agargaon&to=${other.id}`);
+    expect(row.getAttribute("href")).toBe(`/fare/agargaon/${other.id}`);
   });
   expect(document.querySelector(".along .footnote")?.textContent).toMatch(
     /^Fares as of: DTCA notice dated /u,
   );
   fireEvent.click(rows[0] ?? document.body);
-  expect(window.location.pathname + window.location.search).toBe(
-    "/fare?from=agargaon&to=uttara-north",
-  );
+  expect(window.location.pathname + window.location.search).toBe("/fare/agargaon/uttara-north");
 });
 
 /** The bundled data with one fare missing (`-1` is a malformed cell) and one cell set to zero. */

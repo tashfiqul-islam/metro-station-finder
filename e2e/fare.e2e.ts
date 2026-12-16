@@ -19,7 +19,8 @@ import { expectNoCoordinateInApi, installMapsStub, trackApiRequests } from "./ma
  * planning#190: Route and fare in the real build with the enforced CSP and the Maps stub. The screen asks Google
  * nothing and calls no `/api`: stations and fares are bundled. Only station ids reach the URL.
  */
-const TRIP = "/fare?from=mirpur-11&to=shahbagh";
+/** A shared trip link: the pair's own prerendered page (planning#306). */
+const TRIP = "/fare/mirpur-11/shahbagh";
 
 async function open(page: Page, path = "/fare"): Promise<void> {
   await installMapsStub(page);
@@ -124,7 +125,10 @@ test("planning#190 AC1 AC8 a linked trip shows the ticket; swap exchanges the en
   await expect(ticket(page)).toContainText("Towards Uttara North");
   const turn = await swap(page).evaluate((node) => getComputedStyle(node).transitionDuration);
   expect(turn).toBe("0.26s");
-  expect(new URL(page.url()).search).toBe("?from=shahbagh&to=mirpur-11");
+  // Both ends set: the pair's own page (planning#306).
+  expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe(
+    "/fare/shahbagh/mirpur-11",
+  );
 });
 
 test("planning#190 AC8 under reduced motion the swap icon does not animate", async ({ page }) => {
@@ -162,7 +166,7 @@ test("planning#190 AC10 picking, swapping and unfolding ask no Google host and n
   const paths = api.map(({ url }) => new URL(url).pathname);
   expect(paths.filter((path) => path !== "/api/vitals")).toEqual([]);
   await expectNoCoordinateInApi(page, api);
-  expect(new URL(page.url()).search).toBe("?from=motijheel&to=uttara-north");
+  expect(new URL(page.url()).pathname).toBe("/fare/motijheel/uttara-north");
 });
 
 test("planning#190 AC6 the same station twice warns and offers the destination picker", async ({
@@ -281,7 +285,10 @@ test("planning#191 AC1 AC4 on the empty screen a tap at stop 5 then at stop 13 s
   await expect(ticket(page)).toContainText("8 stops");
   const to = await slider(page, "To").getAttribute("aria-valuetext");
   await expect(page.locator(".toast")).toContainText(`Destination set to ${to ?? ""}`);
-  expect(new URL(page.url()).search).toMatch(/^\?from=[a-z0-9-]+&to=[a-z0-9-]+$/u);
+  // Both ends set: the pair's own page, two station ids and no query (planning#306).
+  const url = new URL(page.url());
+  expect(url.pathname).toMatch(/^\/fare\/[a-z0-9-]+\/[a-z0-9-]+$/u);
+  expect(url.search).toBe("");
 });
 
 test("planning#191 AC2 slider keys move a handle one stop, one stop back, to stop 1 and to the last stop", async ({
@@ -443,9 +450,9 @@ for (const width of [320, 390, 1280]) {
   }) => {
     await page.setViewportSize({ width, height: 844 });
     for (const trip of [
-      "/fare?from=uttara-north&to=motijheel",
-      "/fare?from=motijheel&to=uttara-north",
-      "/fare?from=pallabi&to=bangladesh-secretariat",
+      "/fare/uttara-north/motijheel",
+      "/fare/motijheel/uttara-north",
+      "/fare/pallabi/bangladesh-secretariat",
     ]) {
       await open(page, trip);
       await area(page).scrollIntoViewIfNeeded();

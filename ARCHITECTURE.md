@@ -73,7 +73,7 @@ The React app, built with Vite.
 
 - `main.tsx` starts and hydrates the app. `routes.tsx` is the route table (`routes`, `defineRoute`,
   `parseSearch`): Nearby at `/`, Route and fare at `/fare`, Line at `/line`, Settings at `/settings` and Station
-  detail at `/station`, each station at its own `/station/<id>` (`navigation.tsx` reads it as the route's query). `AppRoutes.tsx` draws the current screen and keeps visited ones alive.
+  detail at `/station`, each station at its own `/station/<id>` and each fare pair at `/fare/<from>/<to>` (`navigation.tsx` reads both as the route's query). `AppRoutes.tsx` draws the current screen and keeps visited ones alive.
 - `features/`: one folder per screen or part of one: `nearby`, `nearest-station`, `place-search`,
   `station-picker`, `fare`, `line`, `station` and `settings`.
 - `shell/`: the frame every screen shares: `AppShell`, the map layer in `shell/map`, the command palette in

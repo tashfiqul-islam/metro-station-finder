@@ -71,6 +71,66 @@ test("planning#305 every station has its own prerendered page with its name, tit
   }
 });
 
+test("planning#306 fare pair pages are served prerendered with their ticket and URL: each station once as From and once as To", async ({
+  page,
+}) => {
+  // The build fails when any of the 240 pages is missing (`missingFarePages`), and the built-files check in
+  // `station-picker.e2e.ts` reads every one. Served, 16 pairs here: each station to the next one along the line and
+  // the last back to the first, so each station is a From and a To once, and one pair spans the whole line.
+  const { stations } = baselineDataset;
+  const pairs = stations.flatMap((from, index) => {
+    const to = stations[(index + 1) % stations.length];
+    return to === undefined ? [] : [[from, to] as const];
+  });
+  expect(pairs).toHaveLength(16);
+  for (const [from, to] of pairs) {
+    const path = `/fare/${from.id}/${to.id}`;
+    const response = await page.request.get(path);
+    expect(response.status(), path).toBe(200);
+    const html = await response.text();
+    expect(html, path).toContain("<title>Route and fare</title>");
+    expect(html, path).toMatch(
+      new RegExp(`<link rel="canonical" href="https?://[^"/]+${path}" />`, "u"),
+    );
+    expect(html, path).toContain(`<div id="root" data-page="${path}">`);
+    expect(html, path).toContain(`<span class="ticket__end-name">${from.name}</span>`);
+    expect(html, path).toContain(`<span class="ticket__end-name">${to.name}</span>`);
+  }
+});
+
+test("planning#306 a fare pair's page hydrates without a mismatch and keeps its painted ticket", async ({
+  page,
+}) => {
+  await installMapsStub(page);
+  await page.goto("/fare/uttara-north/motijheel");
+  const painted = await page.locator(".ticket").elementHandle();
+  await screenReady(page);
+  await expect(page.getByRole("button", { name: "From: Uttara North" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "To: Motijheel" })).toBeVisible();
+  // Hydration adopts the painted node; a render afresh would have replaced it. The URL stays the pair's page.
+  expect(await page.evaluate((node) => node?.isConnected, painted)).toBe(true);
+  expect(new URL(page.url()).pathname).toBe("/fare/uttara-north/motijheel");
+});
+
+test("planning#306 an old fare link with both ends becomes the pair's own page in place, with no new history entry", async ({
+  page,
+}) => {
+  await installMapsStub(page);
+  // A page before it, so Back has a known place to land: `history.length` is no baseline, because Firefox still counts
+  // the tab's initial about:blank at document start and drops it later.
+  await page.goto("/");
+  await screenReady(page);
+  await page.goto("/fare?from=uttara-north&to=motijheel");
+  await screenReady(page);
+  await expect(page.locator(".ticket")).toBeVisible();
+  await expect
+    .poll(() => new URL(page.url()).pathname + new URL(page.url()).search)
+    .toBe("/fare/uttara-north/motijheel");
+  // The old link's entry was replaced, not followed by a new one: Back leaves it for the page before.
+  await page.goBack();
+  await expect.poll(() => new URL(page.url()).pathname + new URL(page.url()).search).toBe("/");
+});
+
 test("planning#305 a station's page hydrates without a mismatch and keeps its painted heading", async ({
   page,
 }) => {

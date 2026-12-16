@@ -13,10 +13,11 @@ const EXPECTED = {
 } as const;
 
 /**
- * A page whose route takes this query (planning#190), so the app never drops it from the URL. Not a station's: its
- * old query link becomes its own page, `/station/<id>`, at once (planning#305).
+ * A page whose route takes this query (planning#190), so the app never drops it from the URL. Not a station's, nor a
+ * fare with both ends: those old query links become their own pages, `/station/<id>` (planning#305) and
+ * `/fare/<from>/<to>` (planning#306), at once. One end keeps the query form.
  */
-const PAGE = "/fare?from=uttara-north&to=motijheel";
+const PAGE = "/fare?from=uttara-north";
 
 test.describe("real-user web vitals beacon (METRO-44)", () => {
   test("METRO-44 the built app sends contract-valid, position-free beacons to /api/vitals and the Worker accepts them", async ({

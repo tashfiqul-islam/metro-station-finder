@@ -11,7 +11,8 @@
  *   too. Every other route gets `<path>.html`: Cloudflare serves `/fare` from `fare.html` (`html_handling`
  *   "auto-trailing-slash", the default). planning#305: each station gets `station/<id>.html`, served at
  *   `/station/<id>`. The root carries the URL its markup is for (`data-page`); `main.tsx` hydrates only there, so
- *   the SPA page at an unknown path renders afresh.
+ *   the SPA page at an unknown path renders afresh. planning#306: each ordered pair of two stations gets
+ *   `fare/<from>/<to>.html`, served at `/fare/<from>/<to>`.
  * - The pages are written in `generateBundle`, from the `index.html` Vite has finished (its asset placeholders, such
  *   as the font preload's, resolved). Each page links the route table's and its own screen's chunks as module
  *   preloads and the screen's stylesheets as stylesheets (`route-table-preload.ts`), so its markup paints styled and
@@ -47,8 +48,12 @@ export interface RenderedPage {
 }
 
 const EMPTY_ROOT = '<div id="root"></div>';
-/** `/` aside, one lowercase segment (a route), or a station's page under its route (`/station/farmgate`, planning#305). */
-const ROUTE_PATH = /^\/[a-z][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)?$/u;
+/**
+ * `/` aside, one lowercase segment (a route), a station's page under its route (`/station/farmgate`, planning#305), or
+ * a fare pair's page (`/fare/uttara-north/motijheel`, planning#306).
+ */
+const ROUTE_PATH =
+  /^(?:\/[a-z][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)?|\/fare\/[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*)$/u;
 const TITLE = /<title>[^<]*<\/title>/gu;
 /** The canonical link and `og:url`, both at the site root in the source `index.html` (`%SITE_ORIGIN%/`). */
 const PAGE_URL =
@@ -80,7 +85,7 @@ export function routePage(
   preloads: { readonly modules: readonly string[]; readonly styles: readonly string[] },
 ): string {
   if (path !== "/" && !ROUTE_PATH.test(path))
-    throw new Error(`Not a route or station page path: ${path}`);
+    throw new Error(`Not a route, station or fare page path: ${path}`);
   if (shell.split(EMPTY_ROOT).length !== 2) throw new Error("index.html has no single empty #root");
   if ((shell.match(TITLE) ?? []).length !== 1) throw new Error("index.html has no single <title>");
   if ((shell.match(PAGE_URL) ?? []).length !== 2)
@@ -154,13 +159,33 @@ export function missingStationPages(
     .map((path) => `${pageFile(path)} is missing: every station has a page of its own`);
 }
 
-/** The longest the prerender's own process may run before the build fails. */
+/**
+ * planning#306: every ordered pair of two stations has its own prerendered fare page, `/fare/<from>/<to>`. The pages
+ * the build lacks, each named; the dataset is the source, so a station added without its pairs fails the build.
+ */
+export function missingFarePages(
+  pages: ReadonlyMap<string, string>,
+  stations: readonly { readonly id: string }[],
+): string[] {
+  return stations
+    .flatMap(({ id: from }) =>
+      stations.flatMap(({ id: to }) => (to === from ? [] : [`/fare/${from}/${to}`])),
+    )
+    .filter((path) => !pages.has(path))
+    .map((path) => `${pageFile(path)} is missing: every pair of stations has a fare page`);
+}
+
+/** The longest one prerender process may run before the build fails. */
 const RUN_TIMEOUT_MS = 60_000;
 
 /**
  * Builds `src/prerender.tsx` for Node, every dependency bundled, into a scratch folder of `dist/` (removed afterwards),
- * and runs it at `/`, then at every route path that run lists, each in a process of its own (`prerender-run.ts`) on a
- * happy-dom document at that path. A process per path, so each starts with fresh module state, as a page load does.
+ * and runs it at `/`, then at every page path that run lists, on a happy-dom document moved to each path in turn
+ * (`prerender-run.ts`). Each run is a process of its own, so the document's globals never reach this one.
+ * planning#306: the other pages render in one process, not one each: a process per page took about a minute for 260
+ * pages on a 2-core runner, one process about 2 s here. A page renders the same markup there as in a process of its
+ * own (all 261 pages compared byte for byte, planning#306): the module state the prerender keeps, the route table and
+ * each screen's import, is the same for every page.
  */
 export async function renderInNode(root: string): Promise<RenderedPage[]> {
   const outDir = join(root, "dist", ".prerender");
@@ -175,21 +200,20 @@ export async function renderInNode(root: string): Promise<RenderedPage[]> {
       ssr: { noExternal: true },
       build: { ssr: "src/prerender.tsx", outDir, emptyOutDir: true, minify: false },
     });
-    const renderAt = async (path: string): Promise<Prerendered> => {
+    const renderAll = async (
+      paths: readonly string[],
+    ): Promise<(Prerendered & { readonly path: string })[]> => {
       const { stdout } = await run(
         process.execPath,
-        [join(import.meta.dirname, "prerender-run.ts"), join(outDir, "prerender.js"), path],
-        { cwd: root, timeout: RUN_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
+        [join(import.meta.dirname, "prerender-run.ts"), join(outDir, "prerender.js"), ...paths],
+        { cwd: root, timeout: RUN_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 },
       );
-      const result: unknown = JSON.parse(stdout);
-      if (!isPrerendered(result)) throw new Error("The prerender returned an unexpected shape");
-      return result;
+      return pagesOf(stdout, paths);
     };
-    const home = await renderAt("/");
-    const others = await Promise.all(
-      home.paths.map(async (path) => ({ path, ...(await renderAt(path)) })),
-    );
-    return [{ path: "/", ...home }, ...others].map(({ path, title, html }) => ({
+    const [home] = await renderAll(["/"]);
+    if (home === undefined) throw new Error("The prerender returned an unexpected shape");
+    const others = await renderAll(home.paths);
+    return [home, ...others].map(({ path, title, html }) => ({
       path,
       title,
       html,
@@ -197,6 +221,33 @@ export async function renderInNode(root: string): Promise<RenderedPage[]> {
   } finally {
     await rm(outDir, { recursive: true, force: true });
   }
+}
+
+/**
+ * The pages `prerender-run.ts` printed for `paths`: a JSON array of `{ path, page }`, one per path asked, in that
+ * order. Throws on any other shape, so a page is never paired with another page's path.
+ */
+export function pagesOf(
+  stdout: string,
+  paths: readonly string[],
+): (Prerendered & { readonly path: string })[] {
+  const results: unknown = JSON.parse(stdout);
+  if (!Array.isArray(results)) throw new Error("The prerender returned an unexpected shape");
+  const pages = results.map(pageOf);
+  if (pages.map(({ path }) => path).join("\n") !== paths.join("\n"))
+    throw new Error("The prerender did not return its pages in the order asked");
+  return pages;
+}
+
+/** One page from `prerender-run.ts` (`{ path, page }`): its path and what the prerender returned there. */
+function pageOf(value: unknown): Prerendered & { readonly path: string } {
+  const field = (name: string): unknown =>
+    typeof value === "object" && value !== null ? Reflect.get(value, name) : undefined;
+  const path = field("path");
+  const page = field("page");
+  if (typeof path !== "string" || !isPrerendered(page))
+    throw new Error("The prerender returned an unexpected shape");
+  return { path, ...page };
 }
 
 function isPrerendered(value: unknown): value is Prerendered {
@@ -274,7 +325,11 @@ export function prerenderPlugin(
             routePage(source, page, routeTablePreloads(outputs, entry.fileName, page.path)),
           );
         }
-        const problems = [...pageProblems(pages, screens), ...missingStationPages(pages, stations)];
+        const problems = [
+          ...pageProblems(pages, screens),
+          ...missingStationPages(pages, stations),
+          ...missingFarePages(pages, stations),
+        ];
         if (problems.length > 0) throw new Error(`prerender: ${problems.join("; ")}`);
         for (const [path, page] of pages)
           if (path === "/") shell.source = page;

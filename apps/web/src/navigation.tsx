@@ -43,14 +43,18 @@ function subscribe(listener: () => void): () => void {
 /**
  * planning#305: a station's own page, `/station/<id>`, is read as its route's form, `/station?station=<id>`, so the
  * route table, its typed params and the privacy check see one form. A query after it joins the station's, so the
- * route refuses it as it refuses any query it does not take.
+ * route refuses it as it refuses any query it does not take. planning#306: a fare pair's page, `/fare/<from>/<to>`, is
+ * read as `/fare?from=<from>&to=<to>` the same way.
  */
-const STATION_PAGE = /^\/station\/([^/]+)\/?$/u;
-const pathname = (): string => window.location.pathname.replace(STATION_PAGE, "/station");
+const PAGE = /^\/(?:station\/([^/]+)|fare\/([^/]+)\/([^/]+))\/?$/u;
+/** A page path as its route's path; any other path as it is. */
+const pageRoute = (path: string): string =>
+  path.replace(PAGE, (_page, station?: string) => (station ? "/station" : "/fare"));
+const pathname = (): string => pageRoute(window.location.pathname);
 const search = (): string => {
-  const page = STATION_PAGE.exec(window.location.pathname);
+  const page = PAGE.exec(window.location.pathname);
   return page
-    ? `?station=${page[1]}${window.location.search.replace("?", "&")}`
+    ? `?${page[1] ? `station=${page[1]}` : `from=${page[2]}&to=${page[3]}`}${window.location.search.replace("?", "&")}`
     : window.location.search;
 };
 const count = (): number => navigations;
@@ -73,9 +77,9 @@ export function useNavigations(): number {
   return useSyncExternalStore(subscribe, count, count);
 }
 
-/** A pathname without its trailing slashes (the root stays `/`), as the route table writes paths; a station's page is its route's. */
+/** A pathname without its trailing slashes (the root stays `/`), as the route table writes paths; a page of its own is its route's. */
 const routePath = (path: string): string =>
-  path.length > 1 ? path.replace(STATION_PAGE, "/station").replace(/\/+$/u, "") : path;
+  path.length > 1 ? pageRoute(path).replace(/\/+$/u, "") : path;
 
 /** The route that owns `path` (a trailing slash does not matter), or the first route when none does. */
 export function matchRoute<T extends { readonly path: string }>(
