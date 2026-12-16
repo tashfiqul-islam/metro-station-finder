@@ -69,7 +69,7 @@ jobs:
       - name: Install pinned tools with mise
         uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          version: 2026.10.25
+          version: 2026.12.7
           install_args: node
       - name: Reject a body too large to pass safely
         # The body is passed to the next step as one environment string, which Linux limits to 128 KiB. A body
