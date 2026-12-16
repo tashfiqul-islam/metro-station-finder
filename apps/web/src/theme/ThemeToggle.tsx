@@ -48,6 +48,15 @@ async function reveal(
   }
 }
 
+/** Static, so module-level: the React Compiler adds no per-instance cache for them (first-visit budget, planning#294). */
+const themeIcons = (
+  <>
+    <Icon icon={monitor} />
+    <Icon icon={sun} />
+    <Icon icon={moon} />
+  </>
+);
+
 /**
  * Header button: System, Light, Dark, System. The preference is read once from storage (the boot script has
  * already applied it to `<html>`), saved on change, and revealed with a View Transition where available (loaded
@@ -65,15 +74,6 @@ async function reveal(
  * reveal's `finally` removes `html.vt-theme` while a second transition runs) is unreachable while presses
  * cannot get through.
  */
-/** Static, so module-level: the React Compiler adds no per-instance cache for them (first-visit budget, planning#294). */
-const themeIcons = (
-  <>
-    <Icon icon={monitor} />
-    <Icon icon={sun} />
-    <Icon icon={moon} />
-  </>
-);
-
 export function ThemeToggle(): ReactElement {
   const [preference, setPreference] = useState<ThemePreference>(() => readPreference());
   const latest = useRef(preference);

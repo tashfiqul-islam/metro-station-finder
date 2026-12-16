@@ -66,12 +66,6 @@ interface AppShellProps {
   readonly initialSnap?: Snap;
 }
 
-/**
- * The layout shell (METRO-105, ADR-0021 amendment 8, handoff revision 10): header (brand, offline chip and the
- * "App controls" cluster, with no header bar at any width), optional section nav, one `main` panel that is a bottom sheet
- * below 768 px and a sidebar above, a map slot and a toast region (METRO-158: one toast at a time, `useToast()`). DOM order is header, nav, main, then the map slot and the toast region,
- * which is also the focus order. It holds mechanism only; screens and their copy belong to the slices.
- */
 // Static, so module-level: the React Compiler adds no per-instance cache for them (first-visit budget, planning#294).
 const headerSpacer = <span className="app-header__spacer" />;
 const themeToggle = <ThemeToggle />;
@@ -84,6 +78,12 @@ const toasts = (
   </>
 );
 
+/**
+ * The layout shell (METRO-105, ADR-0021 amendment 8, handoff revision 10): header (brand, offline chip and the
+ * "App controls" cluster, with no header bar at any width), optional section nav, one `main` panel that is a bottom sheet
+ * below 768 px and a sidebar above, a map slot and a toast region (METRO-158: one toast at a time, `useToast()`). DOM order is header, nav, main, then the map slot and the toast region,
+ * which is also the focus order. It holds mechanism only; screens and their copy belong to the slices.
+ */
 export function AppShell({
   children,
   label,

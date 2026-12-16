@@ -38,7 +38,7 @@ const firstScreens = settledCache<RouteProps>();
 
 /** The first state of every mount: no route visited, no overlay. Read-only, so one shared value serves every mount. */
 const NONE_VISITED: ReadonlyMap<string, string> = new Map();
-const NO_OVERLAYS: Overlays = {};
+const NO_OVERLAYS: Readonly<Overlays> = {};
 
 /**
  * The app's own route table is a lazy chunk (planning#207): its titles, tabs, icons and screen loaders, with Vite's
