@@ -436,3 +436,30 @@ test("planning#191 AC7 under forced colours the handles differ by shape and the 
   expect(same).toBe("solid");
   expect((await axeBuilder(page).analyze()).violations).toEqual([]);
 });
+
+for (const width of [320, 390, 1280]) {
+  test(`planning#303 the scrubber flags stay inside the route card at both termini and between, at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    for (const trip of [
+      "/fare?from=uttara-north&to=motijheel",
+      "/fare?from=motijheel&to=uttara-north",
+      "/fare?from=pallabi&to=bangladesh-secretariat",
+    ]) {
+      await open(page, trip);
+      await area(page).scrollIntoViewIfNeeded();
+      await animationsSettled(page);
+      const card = await page.locator(".route").boundingBox();
+      if (card === null) throw new Error("the route card is not laid out");
+      const flags = page.locator(".scrub__flag");
+      await expect(flags).toHaveCount(2);
+      for (const flag of await flags.all()) {
+        const box = await flag.boundingBox();
+        if (box === null) throw new Error("a flag is not laid out");
+        expect(box.x, `${trip} left`).toBeGreaterThanOrEqual(card.x);
+        expect(box.x + box.width, `${trip} right`).toBeLessThanOrEqual(card.x + card.width);
+      }
+    }
+  });
+}

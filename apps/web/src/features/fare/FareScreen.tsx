@@ -45,9 +45,19 @@ interface Ends {
   readonly to: StationId | null;
 }
 
+/** An end the URL named: a station id, or "unknown" for an id the line lacks (planning#303). */
+type EndParam = StationId | "unknown";
+
+/** The ends a link named with an id the line lacks. */
+const unknownEnds = (from: EndParam | null, to: EndParam | null): readonly End[] =>
+  (["from", "to"] as const).filter((end) => (end === "from" ? from : to) === "unknown");
+
+/** An end param as a station id: "unknown" sets no station. */
+const known = (value: EndParam | null): StationId | null => (value === "unknown" ? null : value);
+
 interface FareScreenProps {
-  /** The route's typed query: station ids only (ADR-0028). */
-  readonly params: { readonly from?: StationId; readonly to?: StationId };
+  /** The route's typed query: station ids only (ADR-0028), or "unknown" for an id the line lacks. */
+  readonly params: { readonly from?: EndParam; readonly to?: EndParam };
   /** The stations and the fare table: the bundled dataset, or a test's table with a gap (planning#190 AC7). */
   readonly dataset?: StationDataset;
 }
@@ -109,9 +119,13 @@ export default function FareScreen({
   const toast = useToast();
   const fromButton = useRef<HTMLButtonElement>(null);
   const toButton = useRef<HTMLButtonElement>(null);
-  const [ends, setEnds] = useState<Ends>({ from: params.from ?? null, to: params.to ?? null });
+  const paramFrom = params.from ?? null;
+  const paramTo = params.to ?? null;
+  const [ends, setEnds] = useState<Ends>({ from: known(paramFrom), to: known(paramTo) });
+  /** The ends the last link named with an id the line lacks; each shows a notice until that end is set. */
+  const [unknown, setUnknown] = useState(() => unknownEnds(paramFrom, paramTo));
   /** The pair the screen itself last wrote to the URL; it starts as the pair the URL brought. */
-  const written = useRef<Ends>({ from: params.from ?? null, to: params.to ?? null });
+  const written = useRef<Ends>({ from: known(paramFrom), to: known(paramTo) });
   const [picking, setPicking] = useState<End | null>(null);
   const [flipped, setFlipped] = useState(false);
 
@@ -126,11 +140,13 @@ export default function FareScreen({
   // pair is never written over it. The echo of the screen's own last write is not news: it can arrive after a newer
   // pair is already set (a continuous-priority update shares a render with the flushed write), and must not bring
   // the old pair back.
-  const paramFrom = params.from ?? null;
-  const paramTo = params.to ?? null;
+  // An "unknown" end is never an echo (the screen writes only ids), so it clears that end and shows its notice.
   useEffect(() => {
     if (paramFrom === written.current.from && paramTo === written.current.to) return;
-    setEnds((now) => ({ from: paramFrom ?? now.from, to: paramTo ?? now.to }));
+    const pick = (param: EndParam | null, now: StationId | null) =>
+      param === null ? now : known(param);
+    setEnds((now) => ({ from: pick(paramFrom, now.from), to: pick(paramTo, now.to) }));
+    setUnknown(unknownEnds(paramFrom, paramTo));
   }, [paramFrom, paramTo]);
 
   useEffect(() => {
@@ -276,6 +292,22 @@ export default function FareScreen({
           }
         />
       </div>
+      {picking === null
+        ? unknown
+            .filter((end) => ends[end] === null)
+            .map((end) => (
+              <output key={end} className="notice" data-tone="warn">
+                <span className="notice__chip" aria-hidden="true">
+                  <Icon icon={alert} size={18} />
+                </span>
+                <span className="notice__body">
+                  <span className="notice__text">
+                    {fareCopy.unknownEnd(end === "from" ? fareCopy.from : fareCopy.to)}
+                  </span>
+                </span>
+              </output>
+            ))
+        : null}
       {picking === null ? (
         result
       ) : (

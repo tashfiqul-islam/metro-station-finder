@@ -44,7 +44,7 @@ const idOf = (name: string): StationId => {
   return found.id;
 };
 
-type Params = { readonly from?: StationId; readonly to?: StationId };
+type Params = { readonly from?: StationId | "unknown"; readonly to?: StationId | "unknown" };
 let lastOverlay: MapOverlay = NO_OVERLAY;
 
 function Harness({
@@ -346,4 +346,33 @@ test("planning#190 a station the dataset lacks reads as not chosen", () => {
   show({ from: idOf("Pallabi") }, short);
   expect(end("From: Choose station")).toBeTruthy();
   expect(window.location.search).toBe("");
+});
+
+test("planning#303 R6 an unknown end keeps the valid one and shows a notice naming the unknown end", () => {
+  show({ from: "unknown", to: idOf("Farmgate") });
+  expect(end("From: Choose station")).toBeTruthy();
+  expect(end("To: Farmgate")).toBeTruthy();
+  const notice = screen.getByText(fareCopy.unknownEnd(fareCopy.from)).closest(".notice");
+  expect(notice?.tagName).toBe("OUTPUT");
+  expect(screen.queryByText(fareCopy.unknownEnd(fareCopy.to))).toBeNull();
+  expect(window.location.search).toBe("?to=farmgate");
+});
+
+test("planning#303 R6 both ends unknown: one notice each; choosing an end removes its notice", async () => {
+  show({ from: "unknown", to: "unknown" });
+  expect(screen.getByText(fareCopy.unknownEnd(fareCopy.from))).toBeTruthy();
+  expect(screen.getByText(fareCopy.unknownEnd(fareCopy.to))).toBeTruthy();
+  expect(window.location.search).toBe("");
+  await pick("From: Choose station", "Pallabi");
+  expect(screen.queryByText(fareCopy.unknownEnd(fareCopy.from))).toBeNull();
+  expect(screen.getByText(fareCopy.unknownEnd(fareCopy.to))).toBeTruthy();
+});
+
+test("planning#303 R6 a later link with an unknown end clears that end and says so", () => {
+  const { rerender } = show({ from: idOf("Pallabi"), to: idOf("Farmgate") });
+  expect(document.querySelector(".notice")).toBeNull();
+  rerender(<Harness params={{ to: "unknown" }} />);
+  expect(end("From: Pallabi")).toBeTruthy();
+  expect(end("To: Choose station")).toBeTruthy();
+  expect(screen.getByText(fareCopy.unknownEnd(fareCopy.to))).toBeTruthy();
 });

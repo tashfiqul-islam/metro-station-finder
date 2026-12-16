@@ -47,5 +47,21 @@
       "type": "image/png",
       "purpose": "monochrome"
     }
+  ],
+  "screenshots": [
+    {
+      "src": "/screenshots/fare-narrow.png",
+      "sizes": "390x844",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Route and fare on a phone: the fare and stops from Uttara North to Motijheel"
+    },
+    {
+      "src": "/screenshots/fare-wide.png",
+      "sizes": "1280x800",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Route and fare on a desktop: the fare and stops from Uttara North to Motijheel"
+    }
   ]
 }

@@ -17,6 +17,9 @@ export const fareCopy = {
   pickerPlaceholder: "Search a station",
   listLabel: "Stations",
   noMatch: "No station matches that name.",
+  /** A link named a station id the line lacks for this end (planning#303, parity R6). */
+  unknownEnd: (label: string): string =>
+    `The link’s ${label} station isn’t on Line 6. Choose one instead.`,
   stop: stopText,
   single: "Single journey",
   stops: (count: number): string => (count === 1 ? "1 stop" : `${count} stops`),

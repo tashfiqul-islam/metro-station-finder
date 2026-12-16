@@ -9,6 +9,7 @@ import { chevronRight } from "../../icons/shapes/chevron-right";
 import { locate } from "../../icons/shapes/locate";
 import { mapPin } from "../../icons/shapes/map-pin";
 import { search } from "../../icons/shapes/search";
+import { wifiOff } from "../../icons/shapes/wifi-off";
 import { x } from "../../icons/shapes/x";
 import { splitName } from "../../stations/match";
 import { revealOption } from "../../ui/reveal-option";
@@ -137,6 +138,8 @@ export function PlaceSearch({
     rows: liveRows,
     view,
     noMatch: searching && liveRows.length === 0 && !suggestions.pending,
+    // planning#303 (parity R2): Places was asked and answered, so "no match" covers places too.
+    placesAsked: suggestions.wanted && view !== "unavailable",
     stationCount,
     placeCount: liveRows.length - stationCount,
     available,
@@ -170,7 +173,9 @@ export function PlaceSearch({
   const status = !searching
     ? ""
     : noMatch
-      ? searchCopy.noMatch
+      ? shown.placesAsked
+        ? searchCopy.noPlaceMatch
+        : searchCopy.noMatch
       : searchCopy.count(shown.stationCount, shown.placeCount);
 
   useEffect(() => {
@@ -517,7 +522,7 @@ export function PlaceSearch({
         {notice ? (
           <div className="notice" data-tone="warn" data-size="sm">
             <span className="notice__chip" aria-hidden="true">
-              <Icon icon={search} size={16} />
+              <Icon icon={shown.online ? search : wifiOff} size={16} />
             </span>
             <div className="notice__body">
               <p className="notice__text">

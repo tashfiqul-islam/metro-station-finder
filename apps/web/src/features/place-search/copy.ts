@@ -14,7 +14,10 @@ export const searchCopy = {
   // Google's attribution row, right after the list (ADR-0009 amendment 6, planning#243). A name, so never translated.
   attribution: "Google Maps",
   stop: stopText,
+  // Places was not asked (offline, unavailable, short text), so only stations were searched.
   noMatch: "No station matches that name.",
+  // Places answered too, and nothing matched (planning#303, parity R2).
+  noPlaceMatch: "No place or station matches that name.",
   noMatchHint: "Check the spelling, or browse the stations.",
   browse: (count: number): string => `Browse all ${count} stations`,
   // The one polite status after typing: how many stations and places the text matches.

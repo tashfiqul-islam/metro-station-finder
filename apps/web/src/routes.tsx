@@ -1,4 +1,4 @@
-import { isKnownStationId } from "@metro/core";
+import { isKnownStationId, isStationId } from "@metro/core";
 import type { StationId } from "@metro/core";
 
 import type { IconShapes } from "./icons/Icon";
@@ -24,6 +24,13 @@ export type ParamValues<S extends ParamSpec> = {
 
 /** A station on the line, by its public id. The one kind of place the URL may name (ADR-0028). */
 export const stationParam: Param<StationId> = (raw) => (isKnownStationId(raw) ? raw : null);
+
+/**
+ * A trip end (planning#303, parity R6): a station id, or "unknown" for an id-shaped slug the line lacks, so the
+ * screen keeps the other end and says which one was wrong. Any other text is refused, as `stationParam` does.
+ */
+export const stationEndParam: Param<StationId | "unknown"> = (raw) =>
+  isKnownStationId(raw) ? raw : isStationId(raw) ? "unknown" : null;
 
 /**
  * What a routed screen receives. A screen shows data on the shell's map with `useMapOverlay` (`shell/map/overlay.ts`,
@@ -136,7 +143,7 @@ export const routes: RouteTable = [
     path: "/fare",
     title: "Route and fare",
     nav: { label: "Fare", icon: ticket },
-    params: { from: stationParam, to: stationParam },
+    params: { from: stationEndParam, to: stationEndParam },
     load: () => import("./features/fare/FareScreen"),
   }),
   defineRoute({
