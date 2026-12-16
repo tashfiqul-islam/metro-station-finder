@@ -90,14 +90,17 @@ const MAP_LAYER_ROOT = /^src\/shell\/map\/MapLayer\.tsx$/u;
 /**
  * The command palette (planning#195, ADR-0029 amendment 2026-12-14, ADR-0034): its trigger, loaded after first paint,
  * and the dialog, loaded on its first opening, in a bucket of their own like the map layer, because the deferred shell
- * has no room left; the first visit keeps only the shortcut handler. It counts the full static closure of
- * `PALETTE_ROOTS`, shared chunks included. Measured 24,272 / 9,825; headroom only (ADR-0035).
+ * has no room left. Since planning#307 the shortcut handler (the launcher) is a root here too, loaded once the page is
+ * hydrated, so the first visit carries none of the palette; that root only classifies its chunk and changes no limit.
+ * It counts the full static closure of `PALETTE_ROOTS`, shared chunks included. Measured 24,272 / 9,825; headroom only
+ * (ADR-0035).
  */
 export const PALETTE_LIMIT = { raw: 28_000, gzip: 11_300 } as const;
 
 /** The palette's lazy roots, by exact manifest key. A lookalike key matches nothing and fails closed. */
 const PALETTE_ROOTS: readonly RegExp[] = [
   /^src\/shell\/palette\/CommandPalette\.tsx$/u,
+  /^src\/shell\/palette\/PaletteLauncher\.tsx$/u,
   /^src\/shell\/palette\/PaletteTrigger\.tsx$/u,
 ];
 

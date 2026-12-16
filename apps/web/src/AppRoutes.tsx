@@ -13,7 +13,10 @@ import {
 import type { Overlays, RouteProps } from "./route-screens";
 import type { Kept, RouteTable, routes } from "./routes";
 import { AppShell } from "./shell/AppShell";
-import { PaletteLauncher } from "./shell/palette/PaletteLauncher";
+import type { LauncherProps } from "./shell/palette/PaletteLauncher";
+
+// The trigger-hiding rules stay in the entry while the launcher is lazy (planning#195, planning#307).
+import "./styles/components/palette-launcher.css";
 
 interface AppRoutesProps {
   /** The route table; the app's own by default, loaded lazily. A test passes its own. */
@@ -83,6 +86,25 @@ const TableFailed = lazyFeature<Readonly<Record<string, never>>>(
  * screen announces the page's one status), with the fixed failure region when its chunk cannot be fetched.
  */
 const MapLayer = lazyFeature(() => import("./shell/map/MapLayer"), undefined, null);
+
+/** Draws nothing: what the palette launcher becomes when its chunk cannot be loaded. */
+const NoLauncher = (): null => null;
+
+/**
+ * The command palette's launcher (the Ctrl+K / Cmd+K handler, which lazily loads the trigger and the dialog) is a chunk
+ * of the palette bucket (planning#307): the shell mounts it only once the page is hydrated, so the entry need not carry
+ * it. Silent while it loads, and a launcher that cannot load draws nothing, like the offline chip: never a failure
+ * region in the header.
+ */
+const PaletteLauncher = lazyFeature<LauncherProps>(
+  () =>
+    import("./shell/palette/PaletteLauncher").then(
+      ({ PaletteLauncher: Launcher }) => ({ default: Launcher }),
+      () => ({ default: NoLauncher }),
+    ),
+  undefined,
+  null,
+);
 
 /** The section nav, a deferred shell part (ADR-0029): loaded after first paint, silent while it loads. */
 const SectionNav = lazyFeature(
