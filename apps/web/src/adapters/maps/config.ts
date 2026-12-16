@@ -11,8 +11,8 @@ export const MAPS_VERSION = "3.66";
  * secrecy. `null` when absent or blank; the key is never logged or returned in an error.
  */
 export function readMapsKey(
-  // Read statically, so the bundler inlines this one variable and not the whole environment object.
-  value: unknown = import.meta.env["VITE_GOOGLE_MAPS_API_KEY"],
+  // Dot access, declared in `vite-env.d.ts`: Vite inlines this one variable, not the whole environment object.
+  value: unknown = import.meta.env.VITE_GOOGLE_MAPS_API_KEY,
 ): string | null {
   return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
 }

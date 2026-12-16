@@ -92,14 +92,18 @@ describe("brand assets on disk (METRO-107)", () => {
     const text = readFileSync(join(publicDir, "manifest.webmanifest"), "utf8");
     expect(text.match(/offline/giu)).toHaveLength(1);
     // Backed by the worker, wired end to end: the build step is a Vite plugin, the app starts the registration (from
-    // its start-up chunk, which main.tsx loads after load and idle; planning#244).
+    // its start-up chunk, which app.tsx loads after its first commit, load and idle; planning#244, planning#294).
     // (The earlier version of this test only checked that the worker files exist, which proved nothing; the real
     // proof that the worker is built and registered is the built-output test in `e2e/station-picker.e2e.ts`.)
     expect(readFileSync(join(root, "apps/web/vite.config.ts"), "utf8")).toContain(
       "serviceWorkerPlugin({",
     );
-    expect(readFileSync(join(root, "apps/web/src/main.tsx"), "utf8")).toContain(
-      "startAfterIdle();",
+    expect(readFileSync(join(root, "apps/web/src/app.tsx"), "utf8")).toContain(
+      "useEffect(startAfterIdle, ONCE);",
+    );
+    // Never from the entry too: it would race hydration again (planning#294) and start the chunk twice.
+    expect(readFileSync(join(root, "apps/web/src/main.tsx"), "utf8")).not.toContain(
+      "startAfterIdle",
     );
     expect(readFileSync(join(root, "apps/web/src/deferred-start.ts"), "utf8")).toContain(
       'import("./startup")',
