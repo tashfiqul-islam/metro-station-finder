@@ -126,6 +126,7 @@ const FIRST_SCREEN_GROUPS = [
       "apps/web/src/features/station-picker/show-on-map.ts",
       "packages/core/src/geo/pace.ts",
       "apps/web/src/preferences/pace.ts",
+      "apps/web/src/features/place-search/recents.ts",
       "apps/web/src/styles/components/roundel.css",
       "apps/web/src/styles/components/fields.css",
       "apps/web/src/styles/components/result.css",
