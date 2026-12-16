@@ -166,3 +166,15 @@ test("planning#286 a Renovate body carries the template sections, pending, and r
     true,
   );
 });
+
+test("planning#304 a regex manager tracks the gcloud version setup-gcloud installs, from Docker Hub tags with release dates", async () => {
+  // setup-gcloud downloads the SDK without a lock checksum, so the pinned version is the only control: Renovate
+  // must see it. Docker Hub gives each google/cloud-sdk tag a push date, which the 3-day cooldown needs.
+  const { manager, hits } = await extract("google/cloud-sdk");
+  expect(manager["datasourceTemplate"]).toBe("docker");
+  expect(hits.map((hit) => hit.file)).toEqual([".github/workflows/google-quota-drift.yml"]);
+  const workflow = await readFile(resolve(".github/workflows/google-quota-drift.yml"), "utf8");
+  expect(workflow.split("google-github-actions/setup-gcloud@")).toHaveLength(2);
+  expect(hits[0]?.value).toMatch(/^\d+\.\d+\.\d+$/u);
+  expect(workflow).toContain(`version: ${hits[0]?.value ?? ""}`);
+});

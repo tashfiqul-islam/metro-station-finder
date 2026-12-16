@@ -43,6 +43,18 @@
       datasourceTemplate: "github-releases",
       extractVersionTemplate: "^v(?<version>.+)$",
     },
+    {
+      // planning#304: the gcloud version setup-gcloud installs (it downloads the SDK without a lock checksum). The
+      // google/cloud-sdk image on Docker Hub is tagged with each SDK release and carries the push date the cooldown
+      // needs; docker versioning skips the -slim, -alpine and -emulators variants.
+      customType: "regex",
+      managerFilePatterns: ["/^\\.github/workflows/google-quota-drift\\.yml$/"],
+      matchStrings: [
+        "google-github-actions/setup-gcloud@[^\\n]*\\n\\s+with:\\n\\s+version: (?<currentValue>\\d+\\.\\d+\\.\\d+)",
+      ],
+      depNameTemplate: "google/cloud-sdk",
+      datasourceTemplate: "docker",
+    },
   ],
   packageRules: [
     { groupName: "react", matchPackageNames: ["react", "react-dom", "@types/react", "@types/react-dom"] },

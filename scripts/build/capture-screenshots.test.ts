@@ -1,10 +1,11 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 
 import { expectRejection } from "../lib/test-support.ts";
 import { PUBLIC_DIR } from "./build-brand-assets.ts";
 import {
+  CLI_ROOT,
   TRIP_PATH,
   USAGE,
   captureMain,
@@ -149,5 +150,13 @@ describe("loadLauncher", () => {
 
   test("refuses a module that has no chromium.launch", async () => {
     await expectRejection(loadLauncher("node:path"), "node:path does not export chromium.launch");
+  });
+});
+
+describe("CLI_ROOT", () => {
+  test("planning#304 is the repository root found from the script's location, not the working directory", async () => {
+    expect(isAbsolute(CLI_ROOT)).toBe(true);
+    const manifest = await readFile(join(CLI_ROOT, PUBLIC_DIR, "manifest.webmanifest"), "utf8");
+    expect(manifest).toContain('"screenshots"');
   });
 });

@@ -10,6 +10,7 @@ import {
   prerenderPlugin,
   renderInNode,
   routePage,
+  runTimeoutMs,
   type RenderedPage,
 } from "./prerender.ts";
 
@@ -311,6 +312,14 @@ test("planning#306 pagesOf reads one process's pages in the order asked, and ref
     expect(() => pagesOf(bad, ["/fare/a/b"]), bad).toThrow("unexpected shape");
 });
 
+test("planning#304 a prerender run's timeout grows with the pages it renders", () => {
+  expect(runTimeoutMs(1)).toBe(30_200);
+  expect(runTimeoutMs(261)).toBe(82_200);
+});
+
+/** A fare page's end, as the ticket draws it. */
+const endName = (name: string): string => `<span class="ticket__end-name">${name}</span>`;
+
 // The real prerender: a server build of `apps/web/src/prerender.tsx`, run in processes of their own on a happy-dom
 // document at each page's path (all pages but `/` in one, planning#306), so this test never loads the built bundle or
 // the document's globals.
@@ -337,11 +346,17 @@ test("planning#244 planning#300 renderInNode draws every route's screen without 
     expect(html, path).not.toContain("<!--$");
   }
   expect(pages[0]?.html).toContain('class="consent"');
-  expect(pages.find(({ path }) => path === "/station/farmgate")?.html).toContain(
-    '<h1 class="detail-head__name">Farmgate</h1>',
-  );
-  const pair = pages.find(({ path }) => path === "/fare/uttara-north/motijheel")?.html ?? "";
-  expect(pair).toContain('<span class="ticket__end-name">Uttara North</span>');
-  expect(pair).toContain('<span class="ticket__end-name">Motijheel</span>');
+  // planning#304: every page shows its own station or pair, so no page leaks another's markup in the one process.
+  const html = new Map(pages.map(({ path, html: page }) => [path, page]));
+  for (const { id, name } of baselineDataset.stations)
+    expect(html.get(`/station/${id}`), id).toContain(`<h1 class="detail-head__name">${name}</h1>`);
+  for (const from of baselineDataset.stations) {
+    for (const to of baselineDataset.stations.filter((station) => station !== from)) {
+      const pair = html.get(`/fare/${from.id}/${to.id}`) ?? "";
+      const [start, end] = [pair.indexOf(endName(from.name)), pair.indexOf(endName(to.name))];
+      expect(start, `${from.id} to ${to.id}`).toBeGreaterThan(-1);
+      expect(end, `${from.id} to ${to.id}`).toBeGreaterThan(start);
+    }
+  }
   expect(Object.getOwnPropertyDescriptor(globalThis, "document")).toEqual(before);
 }, 120_000);

@@ -115,6 +115,8 @@ export async function captureMain(
   }
 }
 
-const cliDeps = { root: process.cwd(), log: console.log };
+/** The repository root, from this file's location, so a run from any working directory writes the same files. */
+export const CLI_ROOT = join(import.meta.dirname, "..", "..");
+const cliDeps = { root: CLI_ROOT, log: console.log };
 if (import.meta.main)
   process.exitCode = await captureMain(process.argv.slice(2), await loadLauncher(), cliDeps);
