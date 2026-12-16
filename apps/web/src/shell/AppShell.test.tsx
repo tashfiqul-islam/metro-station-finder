@@ -285,7 +285,8 @@ test("METRO-105 a slice can set the snap through useSheet and outside the shell 
   expect(() => render(<Typing />)).toThrow("useSheet needs AppShell");
 });
 
-test("planning#301 the shell loads the focus keeper after first paint and attaches it to the panel", async () => {
+/** The shell with one button in its content; scrollIntoView calls are recorded. */
+function sheetWithButton() {
   const seen: Element[] = [];
   vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(function record(
     this: HTMLElement,
@@ -297,14 +298,62 @@ test("planning#301 the shell loads the focus keeper after first paint and attach
       <button type="button">inside</button>
     </AppShell>,
   );
-  await act(() => import("./keep-focus-in-view"));
+  const panel = screen.getByRole("main");
+  const content = must(document.querySelector<HTMLElement>(".panel__scroll"));
   const button = screen.getByRole("button", { name: "inside" });
-  act(() => button.focus());
-  const end = new Event("transitionend");
-  Object.assign(end, { propertyName: "height" });
+  return { panel, content, button, seen };
+}
+
+/** The end of a transition of the target, as the browser fires it. */
+function transitionEnd(target: Element): void {
   act(() => {
-    screen.getByRole("main").dispatchEvent(end);
+    target.dispatchEvent(new Event("transitionend", { bubbles: true }));
   });
+}
+
+/** The rider scrolls the content so the element sits above the scroller's box (0 to 490). */
+function scrolledAway(content: HTMLElement, element: HTMLElement): void {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function rect(
+    this: HTMLElement,
+  ) {
+    return this === element ? new DOMRect(0, -300, 0, 40) : new DOMRect(0, 0, 0, 490);
+  });
+  fireEvent.scroll(content);
+}
+
+test("planning#301 when the sheet's height change ends, focused content in view is scrolled into its visible part", () => {
+  const { panel, button, seen } = sheetWithButton();
+  act(() => button.focus());
+  transitionEnd(panel);
+  expect(seen).toEqual([button]);
+});
+
+test("planning#301 a child's transition, focus on the scroller or outside the content scroll nothing", () => {
+  const { panel, content, button, seen } = sheetWithButton();
+  act(() => button.focus());
+  transitionEnd(button);
+  act(() => content.focus());
+  transitionEnd(panel);
+  act(() => button.focus());
+  act(() => grip().focus());
+  transitionEnd(panel);
+  expect(seen).toEqual([]);
+});
+
+test("planning#301 a rider who scrolled away from the focused element keeps their place when the sheet resizes", () => {
+  const { panel, content, button, seen } = sheetWithButton();
+  act(() => button.focus());
+  scrolledAway(content, button);
+  transitionEnd(panel);
+  expect(seen).toEqual([]);
+});
+
+test("planning#301 a scroll while the sheet's height is changing is the resize's, not the rider's", () => {
+  const { panel, content, button, seen } = sheetWithButton();
+  act(() => button.focus());
+  vi.spyOn(panel, "getAnimations").mockReturnValue([new Animation()]);
+  scrolledAway(content, button);
+  transitionEnd(panel);
   expect(seen).toEqual([button]);
 });
 test("METRO-105 the toast region is present and empty, and no element has a style attribute at rest", () => {

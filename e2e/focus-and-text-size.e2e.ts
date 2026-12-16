@@ -186,6 +186,9 @@ test.describe("text at 200 % (planning#301, WCAG 1.4.4)", () => {
     }) => {
       await open(page, path);
       const nav = page.getByRole("navigation", { name: "Sections" });
+      // The nav is a deferred shell chunk with no pending state (planning#255): wait for it as `mapReady` waits for
+      // the map, bounded by the test timeout, then assert. A failed chunk still fails the assertion.
+      await nav.waitFor();
       await expect(nav).toBeVisible();
       // 200 % text: every size is in rem, so the root size doubles them all (CSSOM, as the CSP allows).
       await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%"));

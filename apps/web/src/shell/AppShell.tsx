@@ -3,7 +3,6 @@ import type { PointerEvent, ReactElement, ReactNode } from "react";
 
 import { useHydrated } from "../hydrated";
 import { lazyFeature } from "../lazy-feature";
-import { reportError } from "../report-error";
 import { ThemeToggle } from "../theme/ThemeToggle";
 import { Brand } from "./Brand";
 import { shellCopy } from "./copy";
@@ -33,9 +32,6 @@ const OfflineChip = lazyFeature(
   undefined,
   null,
 );
-
-/** planning#301: the focus keeper's chunk. Module scope: the React Compiler does not lower `import()` in a component. */
-const loadFocusKeeper = () => import("./keep-focus-in-view");
 
 interface Sheet {
   readonly snap: Snap;
@@ -100,7 +96,8 @@ export function AppShell({
   const [snap, setSnap] = useState<Snap>(initialSnap);
   const app = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
-  const scroll = useRef<HTMLDivElement>(null);
+  /** planning#301: the element that took focus in the content, while the rider has it in view. */
+  const seen = useRef<Element | null>(null);
   const sheet = useMemo(() => ({ snap, setSnap }), [snap]);
   // The lazy parts (chip, palette trigger, nav, map) mount once the page is React's own: the prerender of `/` holds no
   // Suspense boundary, and they load after first paint anyway (planning#244, ADR-0037).
@@ -114,26 +111,6 @@ export function AppShell({
     if (shell.querySelector(".app__map")?.contains(document.activeElement))
       shell.querySelector<HTMLElement>(".panel__grip")?.focus();
   }, [snap]);
-
-  // planning#301 (WCAG 2.4.11): keyboard focus stays in view when the sheet resizes (`keep-focus-in-view.ts`). It
-  // loads after first paint, outside the entry (first-visit budget, ADR-0035).
-  useEffect(() => {
-    let detach: (() => void) | null = null;
-    let live = true;
-    async function attach(): Promise<void> {
-      try {
-        const { keepFocusInView } = await loadFocusKeeper();
-        if (live) detach = keepFocusInView(mounted(panel), mounted(scroll));
-      } catch (error) {
-        reportError(error, "Focus keeper");
-      }
-    }
-    void attach();
-    return () => {
-      live = false;
-      detach?.();
-    };
-  }, []);
 
   return (
     <SheetContext value={sheet}>
@@ -154,6 +131,15 @@ export function AppShell({
             id="panel"
             ref={panel}
             aria-label={label}
+            // planning#301 (WCAG 2.4.11): focus moved into the content while the sheet was taller (a result focuses
+            // its heading as the sheet settles from full to half) can end up under the tab bar once the sheet has
+            // shrunk. When the height change ends it is scrolled back into view, unless the rider scrolled it away.
+            // Under reduced motion there is no transition and the focus scroll already sees the new height.
+            onTransitionEnd={(event) => {
+              const focused = seen.current;
+              if (event.target === event.currentTarget && focused === document.activeElement)
+                focused?.scrollIntoView({ block: "nearest" });
+            }}
           >
             <PanelHandle
               snap={snap}
@@ -167,10 +153,20 @@ export function AppShell({
               slice rules (METRO-15) that call `useSheet().setSnap`. */}
             <div
               className="panel__scroll"
-              ref={scroll}
               tabIndex={-1}
-              onFocus={() => {
+              onFocus={(event) => {
                 if (snap === "peek") setSnap("half");
+                // Focus scrolls its element into view; the scroller itself is not content.
+                seen.current = event.target === event.currentTarget ? null : event.target;
+              }}
+              // A scroll while the sheet's height changes is the resize's, not the rider's.
+              // shortcut: an element scrolled out of view is not followed again until it takes focus again.
+              onScroll={(event) => {
+                const focused = seen.current;
+                if (focused === null || mounted(panel).getAnimations().length > 0) return;
+                const own = focused.getBoundingClientRect();
+                const box = event.currentTarget.getBoundingClientRect();
+                if (own.bottom <= box.top || own.top >= box.bottom) seen.current = null;
               }}
             >
               <div className="panel__body">{children}</div>
