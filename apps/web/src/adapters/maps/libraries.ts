@@ -31,7 +31,8 @@ export interface Loader<Places, Routes, Maps> {
  * version) and imports the `places`, `routes` and `maps` libraries
  * together (planning#197: `maps` for the base map), so one script request serves all three; every later call, a
  * StrictMode re-run or a remount returns the same promise. A failure is kept, not retried: a page reload is
- * the retry, because each attempt is another request to Google.
+ * the retry, because each attempt is another request to Google. While the browser reports itself offline, a load
+ * fails at once without a request (planning#302).
  */
 export function createLoader<Places, Routes, Maps>(
   deps: LoaderDeps<Places, Routes, Maps>,
@@ -41,6 +42,9 @@ export function createLoader<Places, Routes, Maps>(
   return {
     load: (apiKey) => {
       loading ??= (async () => {
+        // planning#302: offline, the script request is bound to fail, so none starts. The rejection is kept like any
+        // failure until `reset`, which `startMaps` calls when the browser reports the connection back.
+        if (!navigator.onLine) throw new Error("no network connection");
         if (!optionsSet) {
           optionsSet = true;
           deps.setOptions({ key: apiKey, v: MAPS_VERSION });

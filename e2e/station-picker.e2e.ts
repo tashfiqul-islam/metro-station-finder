@@ -452,6 +452,9 @@ test.describe("station picker", () => {
     // offline cache of METRO-106 holds the file; recorded in https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-112.md), then go offline.
     await pick(page, "motijheel");
     await expect(page.getByRole("article")).toBeVisible();
+    // planning#302: the first focus starts the Maps chain (adapter chunk, then script). The settled poll below can
+    // fall between the chunk's answer and the script request, so wait for the libraries before going offline.
+    await stub.loaded();
     await expect
       .poll(() => requests.some((url) => url.includes("jetbrains-mono")), { timeout: 10_000 })
       .toBe(true);
