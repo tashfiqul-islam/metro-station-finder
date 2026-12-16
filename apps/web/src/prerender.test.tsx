@@ -10,6 +10,7 @@ beforeAll(async () => {
   await preloadLazy(
     () => import("./features/nearby/Nearby"),
     () => import("./features/settings/SettingsScreen"),
+    () => import("./features/station/StationScreen"),
     () => import("./shell/map/MapLayer"),
     () => import("./shell/SectionNav"),
     () => import("./shell/OfflineChip"),
@@ -116,4 +117,36 @@ test("planning#300 the prerendered Settings page hydrates without a mismatch, th
     ).toBe(true);
   });
   expect(root.querySelector("main h1")).toBe(heading);
+});
+
+test("planning#300 a link with a query draws its screen afresh straight over the prerendered page, never a pending one", async () => {
+  window.history.replaceState(null, "", "/station");
+  vi.resetModules();
+  const { prerender } = await import("./prerender");
+  const { html } = await prerender();
+  window.history.replaceState(null, "", "/station?station=farmgate");
+  vi.resetModules();
+  const root = document.createElement("div");
+  mounted = root;
+  root.id = "root";
+  root.innerHTML = html;
+  document.body.append(root);
+  // Every state the root passes through: the bare page, then the station's, with no pending screen between.
+  const seen: string[] = [];
+  const observer = new MutationObserver(() => {
+    if (root.querySelector(".lazy") !== null) seen.push("pending");
+    const heading = root.querySelector("main h1")?.textContent;
+    if (heading !== undefined && seen.at(-1) !== heading) seen.push(heading);
+  });
+  observer.observe(root, { childList: true, subtree: true });
+  await act(async () => {
+    await import("./main");
+  });
+  await vi.waitFor(() => {
+    expect(root.querySelector("main h1")?.textContent).toBe("Farmgate");
+  });
+  observer.disconnect();
+  expect(seen).not.toContain("pending");
+  expect(seen.at(-1)).toBe("Farmgate");
+  expect(root.querySelector(".screen")?.hasAttribute("aria-busy")).toBe(false);
 });

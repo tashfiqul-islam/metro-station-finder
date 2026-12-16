@@ -57,7 +57,7 @@ export function loadRouteTable(): Promise<TableModule | null> {
 }
 
 /**
- * Called once by `main.tsx` at module evaluation (and by the build's prerender of `/`): starts the route table import
+ * Called once by `main.tsx` at module evaluation (and by the build's prerender of each route): starts the route table import
  * and, as soon as the table is in, the import of the screen at the current path, before React renders the route. Both
  * are the same module promises the lazy boundaries use later, so nothing loads twice. Settles with the screen, or null
  * when the table or the screen could not be loaded; a failed screen is reported by its own boundary when it renders.
@@ -106,7 +106,8 @@ const SectionNav = lazyFeature(
  */
 export function AppRoutes({ routes: given }: AppRoutesProps) {
   /** The route table module once loaded, `failed` when its chunk could not be fetched. */
-  // A table and first screen already in (the hydration of a prerendered `/`, planning#244) draw in the first render.
+  // A table and first screen already in (a prerendered route page, hydrated or drawn afresh, planning#244, planning#300)
+  // draw in the first render.
   const [table, setTable] = useState<TableModule | "failed" | null>(startedTable);
   /** This page's screen imports, each kept once settled, so `Kept` draws one without its lazy boundary (planning#259). */
   const [screens] = useState(() => (given ? settledCache<RouteProps>() : firstScreens));

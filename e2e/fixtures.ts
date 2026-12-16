@@ -472,10 +472,13 @@ export function mediaMatches(page: Page, query: string): Promise<boolean> {
 }
 
 /**
- * Waits for the first screen after a load (planning#249, planning#251). The screen is a lazy chunk (ADR-0020) that
- * `load` does not wait for: under CI load the local Worker took over 5 s to answer it while `main` correctly showed
- * its "Loading" status. `main` and its pending box are drawn by the entry, so the wait never passes before they
- * exist. Call it before the test's own h1 assertion: a failed chunk or an error screen still fails that assertion.
+ * Waits for the first screen after a load (planning#249, planning#251) to be React's and working. The screen is a lazy
+ * chunk (ADR-0020) that `load` does not wait for: under CI load the local Worker took over 5 s to answer it while
+ * `main` correctly showed its "Loading" status. Every route's page arrives prerendered (planning#244, planning#300,
+ * ADR-0037) with its screen `aria-busy`, so the wait never passes before React has committed the route's screen:
+ * hydrated on a page without a query, or drawn afresh over the painted page, once its chunk is in, on a page with one
+ * (the busy markup is then replaced). Call it before the test's own h1 assertion: a failed chunk or an error screen
+ * still fails that assertion.
  *
  * It covers the screen only (planning#255). The shell's map layer and palette trigger are lazy chunks with no pending
  * state, on purpose: they are silent while they load (ADR-0029, ADR-0030), and request order does not bound when
@@ -490,9 +493,10 @@ export async function screenReady(page: Page): Promise<void> {
 }
 
 /**
- * Waits until React has adopted the prerendered `/` (planning#244, ADR-0037). The page paints its first screen as HTML,
- * so a visible screen is not yet a working one: the screen is `aria-busy` until React has hydrated it, and a press
- * before then does nothing. A screen React draws itself is never busy, and this returns at once.
+ * Waits until React has adopted or replaced a prerendered route page (planning#244, planning#300, ADR-0037). The page
+ * paints its first screen as HTML, so a visible screen is not yet a working one: the screen is `aria-busy` until React
+ * has hydrated it (or, with a query, drawn the route afresh), and a press before then does nothing. A screen React
+ * draws itself is never busy, and this returns at once.
  */
 export async function hydrated(page: Page): Promise<void> {
   await page.locator(".screen[aria-busy]").waitFor({ state: "detached" });
