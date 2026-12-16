@@ -65,6 +65,15 @@ async function reveal(
  * reveal's `finally` removes `html.vt-theme` while a second transition runs) is unreachable while presses
  * cannot get through.
  */
+/** Static, so module-level: the React Compiler adds no per-instance cache for them (first-visit budget, planning#294). */
+const themeIcons = (
+  <>
+    <Icon icon={monitor} />
+    <Icon icon={sun} />
+    <Icon icon={moon} />
+  </>
+);
+
 export function ThemeToggle(): ReactElement {
   const [preference, setPreference] = useState<ThemePreference>(() => readPreference());
   const latest = useRef(preference);
@@ -121,9 +130,7 @@ export function ThemeToggle(): ReactElement {
       aria-label={shellCopy.themeButton(shellCopy.themeName[shown], shellCopy.themeName[next])}
       onClick={change}
     >
-      <Icon icon={monitor} />
-      <Icon icon={sun} />
-      <Icon icon={moon} />
+      {themeIcons}
     </button>
   );
 }

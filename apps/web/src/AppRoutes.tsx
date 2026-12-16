@@ -36,6 +36,10 @@ let startedTable: TableModule | null = null;
  */
 const firstScreens = settledCache<RouteProps>();
 
+/** The first state of every mount: no route visited, no overlay. Read-only, so one shared value serves every mount. */
+const NONE_VISITED: ReadonlyMap<string, string> = new Map();
+const NO_OVERLAYS: Overlays = {};
+
 /**
  * The app's own route table is a lazy chunk (planning#207): its titles, tabs, icons and screen loaders, with Vite's
  * preload list for each screen, and the code that draws a screen (`route-screens.tsx`) stay out of the entry, so a
@@ -137,9 +141,9 @@ export function AppRoutes({ routes: given }: AppRoutesProps) {
   const own = accepted ? search : "";
 
   /** The visited routes, by path, with the query string each was last shown with. */
-  const [visited, setVisited] = useState<ReadonlyMap<string, string>>(new Map());
+  const [visited, setVisited] = useState(NONE_VISITED);
   /** Each visited route's map overlay, by path (`useMapOverlay` sends only a changed one). */
-  const [overlays, setOverlays] = useState<Overlays>({});
+  const [overlays, setOverlays] = useState(NO_OVERLAYS);
 
   // Adjusting state during render, as React documents for this.
   if (route !== null && visited.get(route.path) !== own)

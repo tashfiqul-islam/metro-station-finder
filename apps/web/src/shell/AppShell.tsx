@@ -72,6 +72,18 @@ interface AppShellProps {
  * below 768 px and a sidebar above, a map slot and a toast region (METRO-158: one toast at a time, `useToast()`). DOM order is header, nav, main, then the map slot and the toast region,
  * which is also the focus order. It holds mechanism only; screens and their copy belong to the slices.
  */
+// Static, so module-level: the React Compiler adds no per-instance cache for them (first-visit budget, planning#294).
+const headerSpacer = <span className="app-header__spacer" />;
+const themeToggle = <ThemeToggle />;
+const toasts = (
+  <>
+    <section className="toast-region" aria-label={shellCopy.toastRegion}>
+      <ToastRegion />
+    </section>
+    <ToastLive />
+  </>
+);
+
 export function AppShell({
   children,
   label,
@@ -105,10 +117,10 @@ export function AppShell({
           <header className="app-header">
             {brand ?? <Brand />}
             {hydrated && <OfflineChip />}
-            <span className="app-header__spacer" />
+            {headerSpacer}
             <fieldset className="ctl-cluster" aria-label={shellCopy.controls}>
               {hydrated && actions}
-              <ThemeToggle />
+              {themeToggle}
             </fieldset>
           </header>
           {hydrated && nav}
@@ -144,10 +156,7 @@ export function AppShell({
           <div className="app__map">
             {map === undefined ? null : <div className="app__map-frame">{hydrated && map}</div>}
           </div>
-          <section className="toast-region" aria-label={shellCopy.toastRegion}>
-            <ToastRegion />
-          </section>
-          <ToastLive />
+          {toasts}
         </div>
       </ToastProvider>
     </SheetContext>
