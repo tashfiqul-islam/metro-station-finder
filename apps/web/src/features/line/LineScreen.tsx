@@ -72,6 +72,9 @@ export default function LineScreen({
               className="seg__input"
               type="radio"
               name="line-direction"
+              // planning#300: Firefox restores a radio's checked state across a reload, and hydration keeps the DOM's,
+              // so a restored choice would show while React draws another. `off` turns that restore off (MDN).
+              autoComplete="off"
               value={value}
               checked={direction === value}
               onChange={() => setDirection(value)}

@@ -8,7 +8,6 @@ import { mapsKeyPlugin, REQUIRE_MAPS_KEY_FLAG } from "../../scripts/build/maps-k
 import { preloadDeps } from "../../scripts/build/preload-deps.ts";
 import { prerenderPlugin } from "../../scripts/build/prerender.ts";
 import { reactCompilerGate } from "../../scripts/build/react-compiler-gate.ts";
-import { routeTablePreloadPlugin } from "../../scripts/build/route-table-preload.ts";
 import { siteOriginPlugin } from "../../scripts/build/site-origin.ts";
 import { serviceWorkerPlugin, type WorkerConfig } from "../../scripts/build/sw-plugin.ts";
 import { previewPort } from "../../scripts/smoke/smoke-port.ts";
@@ -152,9 +151,8 @@ export default defineConfig({
     // %SITE_ORIGIN% in index.html becomes the one origin constant (METRO-122).
     siteOriginPlugin(),
     react(),
-    // planning#207, planning#244: the lazy route table and the home screen download beside the entry, not after it.
-    routeTablePreloadPlugin(),
-    // planning#244 (ADR-0037): `/` ships its first screen as HTML, hydrated by main.tsx; after the preloads above.
+    // planning#244, planning#300 (ADR-0037): every route's page ships its first screen as HTML, hydrated by main.tsx,
+    // and preloads the lazy route table and its own screen (planning#207), so they download beside the entry.
     prerenderPlugin(),
     deps.plugin,
     babel({ presets: [reactCompilerPreset(compilerGate.options)] }),

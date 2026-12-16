@@ -1,4 +1,4 @@
-import { routeTablePreloadPlugin, routeTablePreloads } from "./route-table-preload.ts";
+import { routeTablePreloads, screenOf } from "./route-table-preload.ts";
 
 const chunk = (
   fileName: string,
@@ -45,16 +45,6 @@ const sorted = (files: readonly string[]) => {
   copy.sort((a, b) => a.localeCompare(b));
   return copy;
 };
-
-/** A link tag as the plugin writes it: a module preload, or a style preload for `style`. */
-const link = (rel: string, href: string) => ({
-  tag: "link",
-  attrs:
-    rel === "style"
-      ? { rel: "preload", as: "style", crossorigin: true, href }
-      : { rel, crossorigin: true, href },
-  injectTo: "head" as const,
-});
 
 test("planning#207 planning#244 the route table, the home screen, their static imports and stylesheets are preloaded, minus what the entry loads", () => {
   const { modules, styles } = routeTablePreloads(BUNDLE, "assets/index.js");
@@ -118,7 +108,7 @@ test("planning#244 a build without the home screen chunk, or with a lookalike, f
   ]) {
     const bundle = { ...BUNDLE, "assets/nearby.js": chunk("assets/nearby.js", facade) };
     expect(() => routeTablePreloads(bundle, "assets/index.js"), String(facade)).toThrow(
-      "The build has no home screen (src/features/nearby/Nearby.tsx) chunk",
+      "The build has no screen of / chunk",
     );
   }
 });
@@ -133,23 +123,22 @@ test("planning#207 an import the bundle lacks fails", () => {
   );
 });
 
-test("planning#207 planning#244 the plugin links chunks as module preloads and stylesheets as style preloads, and nothing in dev", () => {
-  const plugin = routeTablePreloadPlugin();
-  expect(plugin.name).toBe("metro-route-table-preload");
-  expect(plugin.apply).toBe("build");
-  expect(plugin.transformIndexHtml.order).toBe("post");
-  const tags = plugin.transformIndexHtml.handler("<html></html>", {
-    bundle: BUNDLE,
-    chunk: { fileName: "assets/index.js" },
-  });
-  tags.sort((a, b) => String(a.attrs["href"]).localeCompare(String(b.attrs["href"])));
-  expect(tags).toEqual([
-    link("style", "/assets/format.css"),
-    link("modulepreload", "/assets/format.js"),
-    link("modulepreload", "/assets/icon.js"),
-    link("style", "/assets/nearby.css"),
-    link("modulepreload", "/assets/nearby.js"),
-    link("modulepreload", "/assets/routes.js"),
-  ]);
-  expect(plugin.transformIndexHtml.handler("<html></html>", {})).toEqual([]);
+test("planning#300 a route page preloads the route table and its own screen only, and a route with no screen module fails", () => {
+  const fare = {
+    ...BUNDLE,
+    "assets/fare.js": chunk(
+      "assets/fare.js",
+      "D:\\app\\src\\features\\fare\\FareScreen.tsx",
+      ["assets/icon.js"],
+      ["assets/fare.css"],
+    ),
+  };
+  const { modules, styles } = routeTablePreloads(fare, "assets/index.js", "/fare");
+  expect(sorted(modules)).toEqual(["assets/fare.js", "assets/icon.js", "assets/routes.js"]);
+  expect(styles).toEqual(["assets/fare.css"]);
+  expect(() => routeTablePreloads(BUNDLE, "assets/index.js", "/line")).toThrow(
+    "The build has no screen of /line chunk",
+  );
+  for (const path of ["/new", "/toString", "fare"])
+    expect(() => screenOf(path)).toThrow(`No screen module for route ${path}`);
 });

@@ -41,7 +41,8 @@ function chooseTheme(preference: ThemePreference): void {
  * storage all agree.
  */
 export default function SettingsScreen(): ReactElement {
-  const theme = useSyncExternalStore(subscribePreference, appliedPreference);
+  // planning#300: the prerendered page draws System, as the header button does, until React has adopted it.
+  const theme = useSyncExternalStore(subscribePreference, appliedPreference, () => "system");
   const pace = usePace();
   return (
     <>
@@ -59,6 +60,9 @@ export default function SettingsScreen(): ReactElement {
                   className="theme-card__input"
                   type="radio"
                   name="theme"
+                  // planning#300: Firefox restores a radio's checked state across a reload, and hydration keeps the
+                  // DOM's, so a restored choice would hide the saved one. `off` turns that restore off (MDN).
+                  autoComplete="off"
                   value={value}
                   checked={theme === value}
                   onChange={() => chooseTheme(value)}
@@ -86,6 +90,7 @@ export default function SettingsScreen(): ReactElement {
                   className="seg__input"
                   type="radio"
                   name="pace"
+                  autoComplete="off"
                   value={value}
                   checked={pace === value}
                   onChange={() => setPace(value)}

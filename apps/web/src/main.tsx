@@ -12,11 +12,16 @@ const first = startRouteTable();
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing application root");
 
-// planning#244 (ADR-0037): `/` arrives prerendered. React adopts that markup once the table and the first screen are
-// in, so the painted nodes stay and the first paint stays the LCP. Any other page has an empty root and renders at
-// once; a table or screen that could not load renders afresh too, replacing the markup with its failure region.
+// planning#244, planning#300 (ADR-0037): every route's page arrives prerendered, as its screen draws with no query.
+// React adopts that markup once the table and the first screen are in, so the painted nodes stay and the first paint
+// stays the LCP. A query (a fare's stations, a station) draws other content, so that page renders afresh, but only
+// once the table and the screen are in: its first commit then draws the screen straight over the painted page, never
+// a pending one. A table or screen that could not load renders afresh too, replacing the markup with its failure
+// region. An empty root renders at once.
 const render = () => createRoot(root, rootErrorOptions).render(app);
 if (root.firstChild)
-  void first.then((screen) => (screen ? hydrateRoot(root, app, rootErrorOptions) : render()));
+  void first.then((screen) =>
+    screen && location.search === "" ? hydrateRoot(root, app, rootErrorOptions) : render(),
+  );
 else render();
 // Telemetry and the offline worker start from the app tree once React has committed the shell (`app.tsx`).
