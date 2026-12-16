@@ -34,6 +34,9 @@ const OfflineChip = lazyFeature(
   null,
 );
 
+/** planning#301: the focus keeper's chunk. Module scope: the React Compiler does not lower `import()` in a component. */
+const loadFocusKeeper = () => import("./keep-focus-in-view");
+
 interface Sheet {
   readonly snap: Snap;
   /**
@@ -119,7 +122,7 @@ export function AppShell({
     let live = true;
     async function attach(): Promise<void> {
       try {
-        const { keepFocusInView } = await import("./keep-focus-in-view");
+        const { keepFocusInView } = await loadFocusKeeper();
         if (live) detach = keepFocusInView(mounted(panel), mounted(scroll));
       } catch (error) {
         reportError(error, "Focus keeper");
