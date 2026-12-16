@@ -177,27 +177,33 @@ test.describe("focus rings (planning#301)", () => {
 test.describe("text at 200 % (planning#301, WCAG 1.4.4)", () => {
   test.use({ viewport: PHONE });
 
-  test("planning#301 the current tab's label is not clipped with text at 200 %", async ({
-    page,
-  }) => {
-    await open(page);
-    const nav = page.getByRole("navigation", { name: "Sections" });
-    await expect(nav).toBeVisible();
-    // 200 % text: every size is in rem, so the root size doubles them all (CSSOM, as the CSP allows).
-    await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%"));
-    await animationsSettled(page);
-    const label = nav.locator('[aria-current="page"] .tabs__label');
-    await expect(label).toHaveText("Nearby");
-    const fit = await label.evaluate((element) => {
-      const item = element.closest(".tabs__item");
-      if (item === null) throw new Error("no tab around the label");
-      const own = element.getBoundingClientRect();
-      const tab = item.getBoundingClientRect();
-      return {
-        whole: element.scrollWidth <= element.clientWidth,
-        insideTab: own.left >= tab.left - 0.5 && own.right <= tab.right + 0.5,
-      };
+  // Nearby is the first screen; Settings is the longest label.
+  for (const { path, name } of [
+    { path: "/", name: "Nearby" },
+    { path: "/settings", name: "Settings" },
+  ]) {
+    test(`planning#301 the current tab's label (${name}) is not clipped with text at 200 %`, async ({
+      page,
+    }) => {
+      await open(page, path);
+      const nav = page.getByRole("navigation", { name: "Sections" });
+      await expect(nav).toBeVisible();
+      // 200 % text: every size is in rem, so the root size doubles them all (CSSOM, as the CSP allows).
+      await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%"));
+      await animationsSettled(page);
+      const label = nav.locator('[aria-current="page"] .tabs__label');
+      await expect(label).toHaveText(name);
+      const fit = await label.evaluate((element) => {
+        const item = element.closest(".tabs__item");
+        if (item === null) throw new Error("no tab around the label");
+        const own = element.getBoundingClientRect();
+        const tab = item.getBoundingClientRect();
+        return {
+          whole: element.scrollWidth <= element.clientWidth,
+          insideTab: own.left >= tab.left - 0.5 && own.right <= tab.right + 0.5,
+        };
+      });
+      expect(fit).toEqual({ whole: true, insideTab: true });
     });
-    expect(fit).toEqual({ whole: true, insideTab: true });
-  });
+  }
 });

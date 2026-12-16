@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
-import type { PointerEvent, ReactElement, ReactNode } from "react";
+import type { PointerEvent, ReactElement, ReactNode, TransitionEvent } from "react";
 
 import { useHydrated } from "../hydrated";
 import { lazyFeature } from "../lazy-feature";
@@ -97,6 +97,8 @@ export function AppShell({
   const app = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
+  /** What held focus in the content as the sheet's height change began, and whether it was in view. */
+  const sheetStart = useRef<{ focused: HTMLElement | null; inView: boolean } | null>(null);
   const sheet = useMemo(() => ({ snap, setSnap }), [snap]);
   // The lazy parts (chip, palette trigger, nav, map) mount once the page is React's own: the prerender of `/` holds no
   // Suspense boundary, and they load after first paint anyway (planning#244, ADR-0037).
@@ -132,18 +134,24 @@ export function AppShell({
             aria-label={label}
             // planning#301 (WCAG 2.4.11): focus moved into the content while the sheet was taller (a result focuses
             // its heading as the sheet settles from full to half) can end up below the shrunk sheet, under the tab
-            // bar. When the height change ends the focused element is scrolled into the visible part. With no
-            // transition (reduced motion) the new height is laid out before focus moves, so the focus scroll suffices.
+            // bar. When the height change ends the focused element is scrolled into the visible part, but only if
+            // focus moved during the change or the element was in view when it began: a rider who scrolled away from
+            // a focused element keeps their place. With no transition (reduced motion) the new height is laid out
+            // before focus moves, so the focus scroll suffices.
+            onTransitionRun={(event) => {
+              if (!heightChange(event)) return;
+              const focused = focusedContent(mounted(scroll));
+              sheetStart.current = {
+                focused,
+                inView: focused !== null && inView(focused, mounted(scroll)),
+              };
+            }}
             onTransitionEnd={(event) => {
-              const content = mounted(scroll);
-              const focused = document.activeElement;
-              if (
-                event.target === event.currentTarget &&
-                event.propertyName === "height" &&
-                focused instanceof HTMLElement &&
-                focused !== content &&
-                content.contains(focused)
-              )
+              if (!heightChange(event)) return;
+              const start = sheetStart.current;
+              sheetStart.current = null;
+              const focused = focusedContent(mounted(scroll));
+              if (focused !== null && start !== null && (start.focused !== focused || start.inView))
                 focused.scrollIntoView({ block: "nearest" });
             }}
           >
@@ -179,6 +187,27 @@ export function AppShell({
       </ToastProvider>
     </SheetContext>
   );
+}
+
+/** The sheet's own height transition, not one of a child's that bubbled up. */
+function heightChange(event: TransitionEvent<HTMLElement>): boolean {
+  // The native event: React 19 gives `transitionrun` a plain synthetic event, without `propertyName`.
+  return event.target === event.currentTarget && event.nativeEvent.propertyName === "height";
+}
+
+/** The focused element when it is inside the content (not the scroller itself), else null. */
+function focusedContent(content: HTMLElement): HTMLElement | null {
+  const focused = document.activeElement;
+  return focused instanceof HTMLElement && focused !== content && content.contains(focused)
+    ? focused
+    : null;
+}
+
+/** At least part of the element shows in the scroller's box. */
+function inView(element: HTMLElement, content: HTMLElement): boolean {
+  const own = element.getBoundingClientRect();
+  const box = content.getBoundingClientRect();
+  return own.bottom > box.top && own.top < box.bottom;
 }
 
 interface HandleProps {

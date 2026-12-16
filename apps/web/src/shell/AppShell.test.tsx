@@ -285,21 +285,37 @@ test("METRO-105 a slice can set the snap through useSheet and outside the shell 
   expect(() => render(<Typing />)).toThrow("useSheet needs AppShell");
 });
 
-function heightEnd(target: Element, propertyName = "height"): void {
-  const event = new Event("transitionend", { bubbles: true });
+/** A transition event on the target, as the browser fires it. */
+function transition(
+  target: Element,
+  type: "transitionrun" | "transitionend",
+  propertyName = "height",
+): void {
+  const event = new Event(type, { bubbles: true });
   Object.assign(event, { propertyName });
   act(() => {
     target.dispatchEvent(event);
   });
 }
 
-test("planning#301 when the sheet's height change ends, the focused content is scrolled into its visible part", () => {
+/** One height change of the sheet: its start and its end. */
+function resize(panel: Element, propertyName = "height"): void {
+  transition(panel, "transitionrun", propertyName);
+  transition(panel, "transitionend", propertyName);
+}
+
+function recordScrolls(): Element[] {
   const seen: Element[] = [];
   vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(function record(
     this: HTMLElement,
   ) {
     seen.push(this);
   });
+  return seen;
+}
+
+test("planning#301 when the sheet's height change ends, focused content that was in view is scrolled into its visible part", () => {
+  const seen = recordScrolls();
   render(
     <AppShell>
       <button type="button">inside</button>
@@ -308,17 +324,53 @@ test("planning#301 when the sheet's height change ends, the focused content is s
   const panel = screen.getByRole("main");
   const button = screen.getByRole("button", { name: "inside" });
   act(() => button.focus());
-  seen.length = 0;
-  heightEnd(panel);
+  resize(panel);
   expect(seen).toEqual([button]);
-  // Another property, a transition of a child, focus on the scroller itself or outside the content: nothing.
+  // Another property, a transition of a child, an end with no start, focus on the scroller itself or outside the
+  // content: nothing.
   seen.length = 0;
-  heightEnd(panel, "box-shadow");
-  heightEnd(button);
+  resize(panel, "box-shadow");
+  resize(button);
+  transition(panel, "transitionend");
   act(() => must(document.querySelector<HTMLElement>(".panel__scroll")).focus());
-  heightEnd(panel);
+  resize(panel);
   act(() => grip().focus());
-  heightEnd(panel);
+  resize(panel);
+  expect(seen).toEqual([]);
+});
+
+test("planning#301 focus that moves into the content during the height change is scrolled into view", () => {
+  const seen = recordScrolls();
+  render(
+    <AppShell>
+      <button type="button">inside</button>
+    </AppShell>,
+  );
+  const panel = screen.getByRole("main");
+  const button = screen.getByRole("button", { name: "inside" });
+  transition(panel, "transitionrun");
+  act(() => button.focus());
+  transition(panel, "transitionend");
+  expect(seen).toEqual([button]);
+});
+
+test("planning#301 a rider who scrolled away from the focused element keeps their place when the sheet resizes", () => {
+  const seen = recordScrolls();
+  render(
+    <AppShell>
+      <button type="button">inside</button>
+    </AppShell>,
+  );
+  const panel = screen.getByRole("main");
+  const button = screen.getByRole("button", { name: "inside" });
+  act(() => button.focus());
+  // Scrolled away: the button sits above the scroller's box (0 to 490).
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function rect(
+    this: HTMLElement,
+  ) {
+    return this === button ? new DOMRect(0, -300, 0, 40) : new DOMRect(0, 0, 0, 490);
+  });
+  resize(panel);
   expect(seen).toEqual([]);
 });
 test("METRO-105 the toast region is present and empty, and no element has a style attribute at rest", () => {
