@@ -237,7 +237,7 @@ test.describe("station picker", () => {
     await combo(page).fill("mirpur 11");
     await expect(status).toHaveText("1 station");
     await combo(page).fill("Sadarghat");
-    await expect(status).toHaveText("No station matches that name.");
+    await expect(status).toHaveText("No place or station matches that name.");
     await expect(status.getByRole("button")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Browse all 16 stations" })).toBeVisible();
     await combo(page).fill("");
@@ -250,7 +250,7 @@ test.describe("station picker", () => {
     await open(page);
     const box = combo(page);
     await box.fill("Sadarghat");
-    await expect(page.getByText("No station matches that name.")).toBeVisible();
+    await expect(page.getByText("No place or station matches that name.")).toBeVisible();
     await expect(box).toHaveAttribute("aria-expanded", "false");
     // Tab leaves the field for its Clear button, then reaches Browse all (the locate button inside the field is no
     // Tab stop, planning#301).
@@ -259,7 +259,7 @@ test.describe("station picker", () => {
     await page.keyboard.press("Tab");
     const browse = page.getByRole("button", { name: "Browse all 16 stations" });
     await expect(browse).toBeFocused();
-    await expect(page.getByText("No station matches that name.")).toBeVisible();
+    await expect(page.getByText("No place or station matches that name.")).toBeVisible();
     await page.keyboard.press("Enter");
     await expect(box).toBeFocused();
     await expect(popup(page).getByRole("option")).toHaveCount(16);
@@ -388,7 +388,7 @@ test.describe("station picker", () => {
       await animationsEnded(page);
       expect((await axeBuilder(page).analyze()).violations.map((v) => v.id)).toEqual([]);
       await combo(page).fill("Sadarghat");
-      await expect(page.getByText("No station matches that name.")).toBeVisible();
+      await expect(page.getByText("No place or station matches that name.")).toBeVisible();
       expect((await axeBuilder(page).analyze()).violations.map((v) => v.id)).toEqual([]);
       await pick(page, "shahbagh");
       await expect(page.getByRole("heading", { level: 2, name: "Shahbag" })).toBeFocused();
@@ -454,6 +454,9 @@ test.describe("station picker", () => {
     // offline cache of METRO-106 holds the file; recorded in https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-112.md), then go offline.
     await pick(page, "motijheel");
     await expect(page.getByRole("article")).toBeVisible();
+    // planning#302: the first focus starts the Maps chain (adapter chunk, then script). The settled poll below can
+    // fall between the chunk's answer and the script request, so wait for the libraries before going offline.
+    await stub.loaded();
     await expect
       .poll(() => requests.some((url) => url.includes("jetbrains-mono")), { timeout: 10_000 })
       .toBe(true);

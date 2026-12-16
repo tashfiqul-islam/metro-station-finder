@@ -8,6 +8,8 @@ import { stopText } from "../../stations/stop";
 export const stationCopy = {
   /** The document title and the empty state's heading. */
   title: "Station",
+  /** The document title of one station's detail (planning#300): "Farmgate station". */
+  pageTitle: (name: string): string => `${name} station`,
   back: "Back",
   stop: stopText,
   position: "Position on the line",

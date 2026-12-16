@@ -2,7 +2,14 @@ import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
 
 import { sheetsApplied } from "./route-screens";
-import { defineRoute, matchRoute, parseSearch, routes, stationParam } from "./routes";
+import {
+  defineRoute,
+  matchRoute,
+  parseSearch,
+  routes,
+  stationEndParam,
+  stationParam,
+} from "./routes";
 import type { ParamValues, RouteTable, ScreenProps } from "./routes";
 
 afterEach(cleanup);
@@ -117,6 +124,21 @@ test("planning#190 Route and fare is the Fare tab and takes only station ids", (
   expect(fare?.accepts("?from=pallabi")).toBe(true);
   expect(fare?.accepts("?to=12.3%2C45.6")).toBe(false);
   expect(fare?.accepts("?via=pallabi")).toBe(false);
+});
+
+test("planning#303 R6 a slug that names no station is an unknown end, so the valid end stays; other text is still refused", () => {
+  expect(
+    parseSearch({ from: stationEndParam, to: stationEndParam }, "?from=bogus&to=farmgate"),
+  ).toEqual({
+    from: "unknown",
+    to: "farmgate",
+  });
+  const fare = routes[1];
+  expect(fare?.accepts("?from=bogus&to=farmgate")).toBe(true);
+  // Free text and position-like values are never a station id, so the whole query is refused as before (ADR-0009).
+  expect(fare?.accepts("?from=Sample%20Town&to=farmgate")).toBe(false);
+  expect(fare?.accepts("?from=23-8712-90-3671&to=farmgate")).toBe(false);
+  expect(fare?.accepts("?from=12.3%2C45.6")).toBe(false);
 });
 
 test("planning#194 Station detail takes one station id and nothing else", () => {

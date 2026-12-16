@@ -1,30 +1,58 @@
 import { join } from "node:path";
 
-import { prerenderPages, prerenderPlugin, renderInNode, type Prerendered } from "./prerender.ts";
+import {
+  pageProblems,
+  prerenderPlugin,
+  renderInNode,
+  routePage,
+  type RenderedPage,
+} from "./prerender.ts";
 
 const SHELL =
-  '<html><head><link rel="stylesheet" crossorigin href="/assets/index-a.css">' +
-  '<link rel="modulepreload" crossorigin href="/assets/Nearby-b.js">' +
-  '<link rel="preload" as="style" crossorigin href="/assets/home-c.css">' +
-  '<link rel="preload" as="style" crossorigin href="/assets/Nearby-d.css">' +
-  '<link rel="preload" href="/font.woff2" as="font" type="font/woff2" crossorigin></head>' +
-  '<body><div id="root"></div></body></html>';
-const MARKUP = '<div class="app"><main><h1>Nearest Metro station</h1></main></div>';
-const RENDERED: Prerendered = { html: MARKUP, paths: ["/fare", "/line"] };
+  '<html><head><link rel="canonical" href="https://example.test/" />' +
+  '<meta property="og:url" content="https://example.test/" />' +
+  '<link rel="preload" href="/assets/font.woff2" as="font" type="font/woff2" crossorigin />' +
+  "<title>Nearest Metro station</title>" +
+  '<link rel="stylesheet" crossorigin href="/assets/index-a.css">' +
+  '</head><body><div id="root"></div></body></html>';
+const MARKUP = '<div class="app"><main><h1>Route and fare</h1></main></div>';
+const FARE: RenderedPage = { path: "/fare", title: "Route and fare", html: MARKUP };
+const PRELOADS = {
+  modules: ["assets/routes-r.js", "assets/FareScreen-f.js"],
+  styles: ["assets/shared-s.css", "assets/FareScreen-g.css"],
+};
 
-describe("planning#244 prerenderPages", () => {
-  test("fills #root, links the preloaded stylesheets in order, and gives every other route the unrendered page", () => {
-    const { index, pages } = prerenderPages(SHELL, RENDERED);
-    expect(index).toContain(`<div id="root">${MARKUP}</div>`);
-    expect(index).toContain(
-      '<link rel="stylesheet" crossorigin href="/assets/home-c.css"><link rel="stylesheet" crossorigin href="/assets/Nearby-d.css">',
+const fails = (shell: string, message: string) =>
+  expect(() => routePage(shell, FARE, PRELOADS)).toThrow(message);
+
+describe("planning#244 planning#300 routePage", () => {
+  test("fills #root, links the route's chunks and stylesheets in order, and gives the page its own title and URL", () => {
+    const page = routePage(SHELL, FARE, PRELOADS);
+    expect(page).toContain(`<div id="root">${MARKUP}</div>`);
+    expect(page).toContain("<title>Route and fare</title>");
+    expect(page).not.toContain("Nearest Metro station");
+    expect(page).toContain('<link rel="canonical" href="https://example.test/fare" />');
+    expect(page).toContain('<meta property="og:url" content="https://example.test/fare" />');
+    expect(page).toContain(
+      '<link rel="modulepreload" crossorigin href="/assets/routes-r.js">\n' +
+        '    <link rel="modulepreload" crossorigin href="/assets/FareScreen-f.js">\n' +
+        '    <link rel="stylesheet" crossorigin href="/assets/shared-s.css">\n' +
+        '    <link rel="stylesheet" crossorigin href="/assets/FareScreen-g.css">\n  </head>',
     );
-    expect(index).not.toContain('as="style"');
-    // The font preload and the module preloads stay as they are.
-    expect(index).toContain('as="font"');
-    expect(index).toContain('<link rel="modulepreload" crossorigin href="/assets/Nearby-b.js">');
-    expect([...pages.keys()]).toEqual(["fare.html", "line.html"]);
-    expect(pages.get("fare.html")).toBe(SHELL);
+    // The font preload stays as it is.
+    expect(page).toContain('href="/assets/font.woff2" as="font"');
+  });
+
+  test("allows a control that turns the browser's restore off", () => {
+    const html = `${MARKUP}<input type="radio" name="a" autoComplete="off" value="b"/>`;
+    expect(routePage(SHELL, { ...FARE, html }, PRELOADS)).toContain(html);
+  });
+
+  test("keeps the root URL for / and escapes the title", () => {
+    const page = routePage(SHELL, { path: "/", title: 'A <b> & "c"', html: MARKUP }, PRELOADS);
+    expect(page).toContain('<link rel="canonical" href="https://example.test/" />');
+    expect(page).toContain('<meta property="og:url" content="https://example.test/" />');
+    expect(page).toContain("<title>A &lt;b&gt; &amp; &quot;c&quot;</title>");
   });
 
   test.each([
@@ -33,32 +61,115 @@ describe("planning#244 prerenderPages", () => {
     ["a script", `${MARKUP}<script>x()</script>`, "script"],
     ["a style element", `${MARKUP}<style>p{color:red}</style>`, "style element"],
     ["a style attribute", '<div style="color:red">x</div>', "style attribute"],
+    [
+      "a restorable radio",
+      '<input type="radio" name="a" value="b"/>',
+      'without autocomplete="off"',
+    ],
+    ["a restorable field", "<p><textarea></textarea></p>", 'without autocomplete="off"'],
     ["nothing", "", "drew nothing"],
   ])("refuses markup with %s", (_name, html, message) => {
-    expect(() => prerenderPages(SHELL, { html, paths: [] })).toThrow(message);
+    expect(() => routePage(SHELL, { ...FARE, html }, PRELOADS)).toThrow(message);
   });
 
-  test("refuses a page with no single empty root, no stylesheet preload, or a route path that is not one segment", () => {
-    expect(() => prerenderPages(SHELL.replace('<div id="root"></div>', ""), RENDERED)).toThrow(
-      "no single empty #root",
+  test("refuses a shell with no single empty root, title or page URL, a screen with no stylesheet, or a bad path", () => {
+    fails(SHELL.replace('<div id="root"></div>', ""), "no single empty #root");
+    fails(`${SHELL}<div id="root"></div>`, "no single empty #root");
+    fails(SHELL.replace(/<title>.*<\/title>/u, ""), "no single <title>");
+    fails(
+      SHELL.replace('href="https://example.test/"', 'href="https://example.test/x"'),
+      "canonical",
     );
-    expect(() => prerenderPages(`${SHELL}<div id="root"></div>`, RENDERED)).toThrow(
-      "no single empty #root",
-    );
-    expect(() => prerenderPages(SHELL.replaceAll('as="style"', 'as="script"'), RENDERED)).toThrow(
-      "no home screen stylesheet",
+    expect(() => routePage(SHELL, FARE, { ...PRELOADS, styles: [] })).toThrow(
+      "links no stylesheet",
     );
     for (const path of ["/a/b", "fare", "/Fare", "/../x"])
-      expect(() => prerenderPages(SHELL, { html: MARKUP, paths: [path] })).toThrow(path);
+      expect(() => routePage(SHELL, { ...FARE, path }, PRELOADS)).toThrow(path);
   });
 });
 
-describe("planning#244 prerenderPlugin", () => {
-  test("transforms index.html with the render it is given, then emits the route pages; never the other way round", async () => {
+describe("planning#300 pageProblems", () => {
+  const screens = new Map([
+    ["/", ["assets/Nearby-n.js", "assets/Nearby-m.css"]],
+    ["/fare", ["assets/FareScreen-f.js", "assets/FareScreen-g.css"]],
+  ]);
+  const good = routePage(SHELL, FARE, PRELOADS);
+
+  test("passes pages that link only their own screen", () => {
+    expect(pageProblems(new Map([["/fare", good]]), screens)).toEqual([]);
+  });
+
+  test("fails an unresolved asset placeholder in any page", () => {
+    const page = good.replace("/assets/font.woff2", "__VITE_ASSET__abc__");
+    expect(pageProblems(new Map([["/fare", page]]), screens)).toEqual([
+      "fare.html holds an unresolved asset placeholder (__VITE_ASSET__)",
+    ]);
+    expect(pageProblems(new Map([["/", page]]), screens)[0]).toContain("index.html");
+  });
+
+  test("fails a page that preloads or links another route's screen chunk or stylesheet", () => {
+    const page = routePage(SHELL, FARE, {
+      modules: [...PRELOADS.modules, "assets/Nearby-n.js"],
+      styles: [...PRELOADS.styles, "assets/Nearby-m.css"],
+    });
+    expect(pageProblems(new Map([["/fare", page]]), screens)).toEqual([
+      "fare.html links assets/Nearby-n.js, a file of the screen of /",
+      "fare.html links assets/Nearby-m.css, a file of the screen of /",
+    ]);
+  });
+});
+
+const chunk = (
+  fileName: string,
+  facadeModuleId: string | null,
+  imports: string[],
+  css: string[],
+  isEntry = false,
+) => ({
+  type: "chunk" as const,
+  fileName,
+  facadeModuleId,
+  imports,
+  isEntry,
+  viteMetadata: { importedCss: new Set(css) },
+});
+
+/** The message a promise rejects with; fails the test when it resolves. */
+async function failure(promise: Promise<unknown>): Promise<string> {
+  try {
+    await promise;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  throw new Error("expected a rejection");
+}
+
+const bundle = () => ({
+  "index.html": { type: "asset" as const, source: SHELL },
+  "assets/index.js": chunk("assets/index.js", "/app/index.html", [], ["assets/index-a.css"], true),
+  "assets/routes.js": chunk("assets/routes.js", "/app/src/routes.tsx", [], []),
+  "assets/nearby.js": chunk(
+    "assets/nearby.js",
+    "/app/src/features/nearby/Nearby.tsx",
+    [],
+    ["assets/nearby.css"],
+  ),
+  "assets/fare.js": chunk(
+    "assets/fare.js",
+    "/app/src/features/fare/FareScreen.tsx",
+    [],
+    ["assets/fare.css"],
+  ),
+});
+
+describe("planning#300 prerenderPlugin", () => {
+  const HOME: RenderedPage = { path: "/", title: "Nearest Metro station", html: MARKUP };
+
+  test("writes index.html in place and every other route's page, each with its own screen only", async () => {
     const roots: string[] = [];
     const plugin = prerenderPlugin(async (root) => {
       roots.push(root);
-      return RENDERED;
+      return [HOME, FARE];
     });
     const emitted: { fileName: string; source: string }[] = [];
     const emitter = {
@@ -67,27 +178,54 @@ describe("planning#244 prerenderPlugin", () => {
         return file.fileName;
       },
     };
-    expect(() => {
-      plugin.generateBundle.handler.call(emitter);
-    }).toThrow("index.html was not transformed first");
     plugin.configResolved({ root: "/app" });
-    expect(await plugin.transformIndexHtml.handler(SHELL)).toContain(MARKUP);
-    plugin.generateBundle.handler.call(emitter);
+    const built = bundle();
+    await plugin.generateBundle.handler.call(emitter, {}, built);
     expect(roots).toEqual(["/app"]);
-    expect(emitted.map(({ fileName }) => fileName)).toEqual(["fare.html", "line.html"]);
+    const index = built["index.html"].source;
+    expect(index).toContain('href="/assets/nearby.css"');
+    expect(index).not.toContain("assets/fare");
+    expect(emitted.map(({ fileName }) => fileName)).toEqual(["fare.html"]);
+    const fare = emitted[0]?.source ?? "";
+    expect(fare).toContain('<link rel="modulepreload" crossorigin href="/assets/fare.js">');
+    expect(fare).toContain('<link rel="stylesheet" crossorigin href="/assets/fare.css">');
+    expect(fare).not.toContain("assets/nearby");
+    expect(fare).toContain("<title>Route and fare</title>");
     expect(plugin.applyToEnvironment({ name: "client" })).toBe(true);
     expect(plugin.applyToEnvironment({ name: "metro_scaffold" })).toBe(false);
   });
+
+  test("fails the build on an unresolved asset placeholder, and with no index.html", async () => {
+    const plugin = prerenderPlugin(async () => [HOME]);
+    const emitter = { emitFile: () => "" };
+    const built = bundle();
+    built["index.html"].source = SHELL.replace("/assets/font.woff2", "__VITE_ASSET__x__");
+    expect(await failure(plugin.generateBundle.handler.call(emitter, {}, built))).toContain(
+      "__VITE_ASSET__",
+    );
+    const { "index.html": _gone, ...noHtml } = bundle();
+    expect(await failure(plugin.generateBundle.handler.call(emitter, {}, noHtml))).toContain(
+      "no index.html",
+    );
+  });
 });
 
-// The real prerender: a server build of `apps/web/src/prerender.tsx`, run in a process of its own on a happy-dom document
-// at `/`, so this test never loads the built bundle or the document's globals.
-test("planning#244 renderInNode draws the home screen at / without a Suspense boundary, lists the other routes and leaves this process's globals alone", async () => {
+// The real prerender: a server build of `apps/web/src/prerender.tsx`, run in a process of its own per route on a
+// happy-dom document at its path, so this test never loads the built bundle or the document's globals.
+test("planning#244 planning#300 renderInNode draws every route's screen without a Suspense boundary and leaves this process's globals alone", async () => {
   const before = Object.getOwnPropertyDescriptor(globalThis, "document");
-  const { html, paths } = await renderInNode(join(import.meta.dir, "..", "..", "apps", "web"));
-  expect(html).toContain('<h1 class="screen-title">Nearest Metro station</h1>');
-  expect(html).toContain('class="consent"');
-  expect(html).not.toContain("<!--$");
-  expect(paths).toEqual(["/fare", "/line", "/settings", "/station"]);
+  const pages = await renderInNode(join(import.meta.dir, "..", "..", "apps", "web"));
+  expect(pages.map(({ path, title }) => [path, title])).toEqual([
+    ["/", "Nearest Metro station"],
+    ["/fare", "Route and fare"],
+    ["/line", "Line 6"],
+    ["/settings", "Settings"],
+    ["/station", "Station"],
+  ]);
+  for (const { path, html } of pages) {
+    expect(html, path).toMatch(/<h1 class="[a-z_-]+"( id="[^"]+")?>/u);
+    expect(html, path).not.toContain("<!--$");
+  }
+  expect(pages[0]?.html).toContain('class="consent"');
   expect(Object.getOwnPropertyDescriptor(globalThis, "document")).toEqual(before);
-}, 60_000);
+}, 120_000);

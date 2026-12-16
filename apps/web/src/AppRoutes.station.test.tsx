@@ -43,12 +43,12 @@ const goTo = async (path: string): Promise<void> => {
   });
 };
 
-test("planning#194 AC1 an arrival at /station titles the page Station, focuses the station's h1 and highlights it", async () => {
+test("planning#194 AC1 planning#300 an arrival at /station titles the page with the station's name, focuses the station's h1 and highlights it", async () => {
   render(<AppRoutes />);
   await screen.findByRole("heading", { level: 1, name: "Nearest Metro station" });
   await goTo("/station?station=farmgate");
   const heading = await stationHeading("Farmgate");
-  expect(document.title).toBe("Station");
+  expect(document.title).toBe("Farmgate station");
   expect(document.activeElement).toBe(heading);
   await screen.findByRole("region", { name: "Line map" });
   expect(mapDesc()).toContain("Highlighted: Farmgate.");

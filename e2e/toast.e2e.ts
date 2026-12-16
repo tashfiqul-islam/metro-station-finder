@@ -66,8 +66,9 @@ const sent = (page: Page): Promise<unknown> =>
 
 test.describe("service-worker toast", () => {
   // The blocked chunk is logged by the browser as a failed resource and by the app's error boundary (fixed
-  // label, no message), on purpose. Since planning#244 the prerendered `/` links Nearby's stylesheet itself, so the
-  // failed import is the script's, a TypeError in every engine, rather than Vite's stylesheet preload (an Error).
+  // label, no message), on purpose. Since planning#244 the prerendered `/` links Nearby's stylesheet itself (each route
+  // page links its own screen's, planning#300), so the failed import is the script's, a TypeError in every engine,
+  // rather than Vite's stylesheet preload (an Error).
   test.describe("without the Nearby chunk", () => {
     test.use({
       allowedConsoleError:

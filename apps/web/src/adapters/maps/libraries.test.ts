@@ -88,6 +88,32 @@ test("METRO-114 reset forgets a failure so a later load tries again, with the op
   expect(setOptions).toHaveBeenCalledTimes(1);
 });
 
+test("planning#302 offline, a load starts no script request, and after reset it loads once online", async () => {
+  const setOptions = vi.fn<SetOptions>();
+  const places = vi.fn<() => Promise<string>>(() => Promise.resolve("places-library"));
+  const routes = vi.fn<() => Promise<string>>(() => Promise.resolve("routes-library"));
+  const maps = vi.fn<() => Promise<string>>(mapsLibrary);
+  const { load, reset } = createLoader({ setOptions, places, routes, maps });
+  Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+  try {
+    await expect(load("fake-key-for-tests")).rejects.toThrow("no network connection");
+    expect(setOptions).not.toHaveBeenCalled();
+    expect(places).not.toHaveBeenCalled();
+    expect(routes).not.toHaveBeenCalled();
+    expect(maps).not.toHaveBeenCalled();
+  } finally {
+    Reflect.deleteProperty(navigator, "onLine");
+  }
+  reset();
+  expect(await load("fake-key-for-tests")).toEqual({
+    places: "places-library",
+    routes: "routes-library",
+    maps: "maps-library",
+  });
+  expect(setOptions).toHaveBeenCalledTimes(1);
+  expect(places).toHaveBeenCalledTimes(1);
+});
+
 test("METRO-114 the real reset is exported for the provider", () => {
   expect(typeof resetLibraries).toBe("function");
 });

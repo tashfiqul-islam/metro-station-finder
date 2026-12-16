@@ -168,6 +168,12 @@ export default function StationScreen({
   // Each new station, and each show of the kept screen: a hidden `Activity` destroys effects and showing it
   // re-creates them.
   useEffect(() => arrive(id), [id]);
+  // planning#300: the document title names the station. `AppRoutes` sets the route's title in a layout effect, which
+  // runs before this one, so a station's name wins on each arrival and each show of the kept screen.
+  const title = station === null ? stationCopy.title : stationCopy.pageTitle(station.name);
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
 
   // `useMapOverlay` sends only an overlay that draws something new, so a fresh object per render costs nothing.
   useMapOverlay({ highlighted: id === null ? [] : [id], position: null, trip: null });

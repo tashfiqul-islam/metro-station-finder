@@ -94,3 +94,16 @@ test("planning#190 a station id in the URL sets that end and leaves the other as
   expect(screen.getByRole("button", { name: "To: Farmgate" })).toBeTruthy();
   expect(window.location.search).toBe("?from=motijheel&to=farmgate");
 });
+
+test("planning#303 R6 an unknown station id keeps the valid end, says which end it named, and leaves the URL", async () => {
+  window.history.replaceState(null, "", "/fare?from=bogus&to=farmgate");
+  render(<AppRoutes />);
+  await fareHeading();
+  expect(screen.getByRole("button", { name: "From: Choose station" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "To: Farmgate" })).toBeTruthy();
+  expect(
+    screen.getByText("The link’s From station isn’t on Line 6. Choose one instead."),
+  ).toBeTruthy();
+  expect(screen.queryByText(/To station isn’t on Line 6/u)).toBeNull();
+  expect(window.location.search).toBe("?to=farmgate");
+});

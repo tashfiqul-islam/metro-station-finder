@@ -44,11 +44,11 @@ const path = (page: Page): string => {
   return url.pathname + url.search;
 };
 
-test("planning#194 AC1 AC4 a linked station: its stop, neighbours, coordinates and 15 fare rows; the title is Station", async ({
+test("planning#194 AC1 AC4 a linked station: its stop, neighbours, coordinates and 15 fare rows; the title names the station (planning#300)", async ({
   page,
 }) => {
   await open(page);
-  await expect(page).toHaveTitle("Station");
+  await expect(page).toHaveTitle("Farmgate station");
   await expect(page.getByText("Stop 11 of 16", { exact: true })).toBeVisible();
   await expect(position(page).getByRole("link")).toHaveText(["Bijoy Sarani", "Karwan Bazar"]);
   // The coordinate shown is the station's own, the Directions destination, to five decimals.

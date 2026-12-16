@@ -80,9 +80,10 @@ test("planning#254 the Nearby screen is styled in the commit that draws it while
     observer.observe(document, { childList: true, subtree: true });
   });
   // The order that drew the field unstyled on WebKit, made certain: the map layer's stylesheet (requested with the
-  // shell) is still loading when the screen's own shared stylesheet loads. WebKit applies no newly loaded sheet while
+  // shell) is still loading when the screen's own stylesheet loads. WebKit applies no newly loaded sheet while
   // another is loading. The map's sheet is held until the screen shows or 2 s pass; the screen's waits for the map's
-  // request.
+  // request. planning#300: the screen's own sheet (`Nearby-*.css`), as every route's page already links the shared
+  // ones, so Nearby's import fetches no shared sheet.
   const h1 = page.getByRole("heading", { level: 1, name: "Nearest Metro station" });
   const { promise: mapRequest, resolve: mapRequested } = Promise.withResolvers<void>();
   let mapHeld = 0;
@@ -92,15 +93,15 @@ test("planning#254 the Nearby screen is styled in the commit that draws it while
     await Promise.race([h1.waitFor(), new Promise((resolve) => setTimeout(resolve, 2000))]);
     await route.continue();
   });
-  let sharedHeld = 0;
-  await page.route(/\/assets\/home-shared-[^/]+\.css$/u, async (route) => {
-    sharedHeld += 1;
+  let screenHeld = 0;
+  await page.route(/\/assets\/Nearby-[^/]+\.css$/u, async (route) => {
+    screenHeld += 1;
     await mapRequest;
     await route.continue();
   });
   // planning#244 (ADR-0037): `/` arrives prerendered, its stylesheets block the first paint and React draws no Nearby
   // commit there. React draws Nearby when a rider goes to it from another screen, so the journey starts on Line, whose
-  // page is not prerendered, and goes to Nearby with the map's stylesheet still held.
+  // page links none of Nearby's own stylesheets, and goes to Nearby with the map's stylesheet still held.
   await installMapsStub(page);
   await page.goto("/line");
   await screenReady(page);
@@ -109,7 +110,7 @@ test("planning#254 the Nearby screen is styled in the commit that draws it while
   await expect(h1).toBeVisible();
   // Both handlers ran: a renamed stylesheet would leave the order to chance and the test passing vacuously.
   expect(mapHeld).toBeGreaterThan(0);
-  expect(sharedHeld).toBeGreaterThan(0);
+  expect(screenHeld).toBeGreaterThan(0);
   const field = page.locator("#place-search-input");
   const styled = await field.evaluate((element) => element.getBoundingClientRect().height);
   expect(styled).toBeGreaterThanOrEqual(44);

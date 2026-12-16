@@ -54,6 +54,9 @@ const CAPS: Record<string, number> = {
   // METRO-122: the 1200 x 630 share image (503,569 bytes committed; a link preview needs well under 5 MB).
   "og/og-default.png": 600_000,
   "robots.txt": 200,
+  // planning#303: the manifest screenshots, captured from the built app by scripts/build/capture-screenshots.ts.
+  "screenshots/fare-narrow.png": 72_000,
+  "screenshots/fare-wide.png": 160_000,
   "theme-boot.js": 600,
 };
 
@@ -73,7 +76,8 @@ describe("brand assets on disk (METRO-107)", () => {
 
   test("every file the manifest names exists with the type and the pixel size it declares", () => {
     const files = manifestFiles(manifest);
-    expect(files).toHaveLength(5);
+    // Five icons and two screenshots (planning#303).
+    expect(files).toHaveLength(7);
     for (const file of files) {
       const size = imageSize(bytes(file.src.slice(1)));
       const declared = /^(\d+)x(\d+)$/u.exec(file.sizes);

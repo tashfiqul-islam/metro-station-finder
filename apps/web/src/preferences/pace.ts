@@ -32,7 +32,10 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-/** The current pace; a change re-renders every reader in place. */
+/**
+ * The current pace; a change re-renders every reader in place. A prerendered page (planning#300) draws Normal until
+ * React has adopted it, then the saved one.
+ */
 export function usePace(): WalkingPace {
-  return useSyncExternalStore(subscribe, readPace);
+  return useSyncExternalStore(subscribe, readPace, () => "normal");
 }

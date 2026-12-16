@@ -257,10 +257,60 @@ describe("the manifest", () => {
     ]);
   });
 
-  test("rejects a screenshots member (they wait for the screens they show)", () => {
-    expect(manifestProblems(mutated((draft) => (draft["screenshots"] = [])))).toEqual([
-      "manifest has screenshots, which wait for the screens they show",
+  test("planning#303 the manifest has a narrow and a wide screenshot, each labelled", () => {
+    expect(MANIFEST.screenshots.map(({ form_factor, sizes }) => `${form_factor} ${sizes}`)).toEqual(
+      ["narrow 390x844", "wide 1280x800"],
+    );
+    for (const shot of MANIFEST.screenshots) expect(shot.label).not.toBe("");
+  });
+
+  test("planning#303 rejects screenshots Chrome's richer install UI would skip, and requires both form factors", () => {
+    const problems = manifestProblems(
+      mutated((draft) => {
+        draft["screenshots"] = [
+          { src: "s/a.webp", sizes: "300x900", type: "image/webp", form_factor: "tall", label: "" },
+          {
+            src: "/s/b.png",
+            sizes: "4000x2000",
+            type: "image/png",
+            form_factor: "narrow",
+            label: "B",
+          },
+        ];
+      }),
+    );
+    expect(problems).toEqual([
+      "screenshot src is not a root path",
+      "screenshot s/a.webp is not image/png or image/jpeg",
+      "screenshot s/a.webp sizes is not within 320 to 3840 px with sides at most 2.3 apart",
+      "screenshot s/a.webp form_factor is not narrow or wide",
+      "screenshot s/a.webp has no label",
+      "screenshot /s/b.png sizes is not within 320 to 3840 px with sides at most 2.3 apart",
+      "no narrow screenshot",
+      "no wide screenshot",
     ]);
+    expect(manifestProblems(mutated((draft) => delete draft["screenshots"]))).toEqual([
+      "no narrow screenshot",
+      "no wide screenshot",
+    ]);
+  });
+
+  test("planning#303 rejects two screenshots of one form factor with different aspect ratios", () => {
+    const problems = manifestProblems(
+      mutated((draft) => {
+        draft["screenshots"] = [
+          ...MANIFEST.screenshots,
+          {
+            src: "/s/c.png",
+            sizes: "400x800",
+            type: "image/png",
+            form_factor: "narrow",
+            label: "C",
+          },
+        ];
+      }),
+    );
+    expect(problems).toEqual(["narrow screenshots differ in aspect ratio"]);
   });
 });
 

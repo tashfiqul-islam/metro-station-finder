@@ -86,3 +86,35 @@ Computed style, Repo-verified: `/` from the base build and from this build, ever
 - `apps/web/src/sw/worker.test.ts` and `scripts/build/sw-plugin.test.ts`: route pages precached by path and served offline by `pageKey`.
 - `e2e/web-vitals-lab.e2e.ts` and `scripts/smoke/vitals-lab.test.ts`: the throttled check at 2,500 ms (`LCP_LIMIT_MS`, pinned at 2,500; 1,956 ms passes, the base's 3,256 ms fails) and the changed METRO-44 control. `e2e/stylesheets.ts` through the journeys that read it. `e2e/offline-shell.e2e.ts`: offline pages.
 - `apps/web/src/startup.test.ts`, `apps/web/src/deferred-start.test.ts`, `apps/web/src/app.test.tsx`, `scripts/build/brand-assets.test.ts`: the start-up chunk and its wiring.
+
+## Amendment: every route is prerendered (planning#300, 2026-12-16)
+
+Context, Repo-verified at cbf7b19: decision 2 gave every other route the unrendered page. Its LCP `h1` waited for the entry and a late-discovered screen chunk, so Lighthouse 13.8 mobile scored `/fare` 99, `/line` 94, `/settings` 94 and `/station` 95 (LCP 1.6 to 3.0 s, below). That page also preloaded the home screen's chunks and stylesheets on every route, and, captured in `transformIndexHtml` before Vite resolved its asset placeholders, preloaded `__VITE_ASSET__…` instead of the font. Every page carried the `/` title, canonical URL and `og:url`.
+
+Decision, replacing decision 2 and extending decisions 1 and 3:
+
+- The prerender runs once per route, each in its own process on a document at the route's path (`renderInNode`). `prerender()` also returns the route's title.
+- The pages are written in `generateBundle` from the finished `index.html`, so every asset placeholder is resolved. Each page modulepreloads the route table and its own screen's chunks and links its screen's stylesheets as stylesheets (`routeTablePreloads(bundle, entry, path)`, `ROUTE_SCREENS` in `scripts/build/route-table-preload.ts`). It has its route's `<title>`, canonical URL and `og:url`. `index.html` keeps the same links as before, so no first-visit bucket changes.
+- The build fails (`pageProblems`) when a page holds `__VITE_ASSET__` or links another route's screen chunk or stylesheet, and when a prerendered route has no entry in `ROUTE_SCREENS`.
+- `main.tsx` hydrates only when the URL has no query. A query (a fare's stations, a station) draws other content than the page's markup, so that page renders afresh with `createRoot`, as a failed table does. It renders only once the route table and the screen are in, so its first commit draws the screen straight over the painted page, never a pending one, and `screenReady` (`e2e/fixtures.ts`) holds until that commit.
+- Settings reads the theme and pace with server snapshots (System, Normal) and shows the saved ones after hydration.
+- Station detail titles the document with the station's name ("Farmgate station"). `AppRoutes` sets the route's title in a layout effect, so the screen's own effect runs after it.
+- No page load shows a pending screen now, so the lazy pending state (`lazy-section.e2e.ts`) is checked on an in-app move from Nearby to Line, Line's chunk parked. The planning#254 commit check holds Nearby's own stylesheet, since every page already links the shared ones.
+
+Results, Lighthouse 13.8.0 mobile (default Slow 4G simulation), `bunx lighthouse` against the built client served brotli-compressed (quality 11) by a throwaway local server that serves `/x` from `x.html` like Cloudflare; build with `VITE_GOOGLE_MAPS_API_KEY=fake-key-for-tests`. Performance / LCP:
+
+| Route       | Before (cbf7b19) | After, two runs                |
+| ----------- | ---------------- | ------------------------------ |
+| `/`         | 100 / 933 ms     | 100 / 903 ms; 100 / 903 ms     |
+| `/fare`     | 99 / 1,561 ms    | 100 / 1,056 ms; 100 / 1,053 ms |
+| `/line`     | 94 / 3,026 ms    | 100 / 957 ms; 100 / 904 ms     |
+| `/settings` | 94 / 3,019 ms    | 100 / 1,055 ms; 100 / 1,054 ms |
+| `/station`  | 95 / 2,858 ms    | 100 / 1,054 ms; 100 / 1,055 ms |
+
+The "Before" column is this change's own base and method: main at cbf7b19, measured with the server above. The ticket's audit figures (91 to 94, LCP 3.2 to 3.5 s on 13846c1) came from an earlier base and the audit's own brotli emulation, so the two do not compare one to one.
+
+A link with a query, which renders afresh (two runs each, same method): `/station?station=farmgate` 95 / 2,856 ms both runs, and `/fare?from=uttara-north&to=motijheel` 95 / 2,858 ms and 2,857 ms. The base scored 94 / 3,055 ms and 94 / 3,051 ms. The painted bare screen is replaced once the screen's chunk has run, and the replacement is the LCP. Hydrating these links would need the query in the build's markup; that is not done here.
+
+Accessibility, Best Practices and SEO were 100 on every route in every run. A first run after the server started scored `/` 85 (TBT 597 ms) and `/line` 98 while the server compressed each file on first request; the two runs above followed it. First-visit JS 249,131 raw / 79,358 gzip (249,103 / 79,348 before; limits unchanged at 250,000 / 80,000).
+
+Consequences: a deep link with a query paints the route's bare screen first, then React replaces it with the real screen in one commit; its LCP is that replacement. A route page grows to between 7.5 and 23.5 KB raw, the size of its screen's markup. A new route needs a line in `ROUTE_SCREENS`, or the build fails.

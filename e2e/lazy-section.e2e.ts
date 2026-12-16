@@ -20,23 +20,32 @@ test.describe("lazy section states (METRO-159)", () => {
   test.use({ allowedConsoleError: EXPECTED_ERRORS });
 
   for (const theme of ["light", "dark"] as const) {
-    test(`METRO-159 while the screen chunk is pending the status shows "Loading", then the screen replaces it in ${theme}`, async ({
+    test(`METRO-159 while the screen chunk is pending the screen shows "Loading", announced once by the route status, then the screen replaces it in ${theme}`, async ({
       page,
     }) => {
       await open(page, theme);
       const gate = Promise.withResolvers<void>();
-      // planning#244 (ADR-0037): `/` arrives with its screen prerendered and never shows a pending screen, so the
-      // pending state is checked on a route whose page React draws: Line, with its chunk parked.
+      // planning#244, planning#300 (ADR-0037): every route's page arrives with its screen prerendered, and a link with
+      // a query renders once its screen is in, so no page load shows a pending screen. The pending state is checked
+      // where a rider meets it: an in-app move to a screen not visited yet (Line from Nearby), its chunk parked. After
+      // a navigation the route status names the screen and the pending box is silent, one announcement per navigation
+      // (planning#160); the first load's speaking pending status is `AppRoutes.loading.test.tsx`'s to check.
       await page.route(PENDING_CHUNK, async (route) => {
         await gate.promise;
         await route.continue();
       });
       try {
-        // `commit`: the parked chunk must not be something the `load` event waits for.
-        await page.goto("/line", { waitUntil: "commit" });
-        const pending = page.locator("output.lazy");
+        await page.goto("/");
+        await screenReady(page);
+        await page
+          .getByRole("navigation", { name: "Sections" })
+          .getByRole("link", { name: "Line", exact: true })
+          .click();
+        const pending = page.getByRole("main").locator(".lazy");
         await expect(pending).toHaveText("Loading");
-        await expect(pending).toHaveRole("status");
+        await expect(pending).not.toHaveRole("status");
+        await expect(page.locator("output.route-status")).toHaveRole("status");
+        await expect(page.locator("output.route-status")).toHaveText("Line 6");
         await expect(pending.locator(".lazy__bars")).toHaveAttribute("aria-hidden", "true");
         expect((await axeBuilder(page).analyze()).violations.map((v) => v.id)).toEqual([]);
         gate.resolve();

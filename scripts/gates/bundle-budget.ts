@@ -31,8 +31,9 @@ export const FIRST_VISIT_PRELOAD_LIMIT = { raw: 6_200, gzip: 3_000 } as const;
  * The home screen preload (planning#244, ADR-0036): the files `index.html` preloads, as `modulepreload` or as
  * `preload` of a script or stylesheet, or links as a stylesheet (the prerendered `/` links the home screen's
  * stylesheets, ADR-0037), that belong to the home screen (`HOME_SCREEN`) and not to the route table. They
- * download on every first visit, a deep link to another screen included, so they have a first-visit bucket of their
- * own; they also still count in the home screen's lazy bucket. A preload of neither fails closed (`PRELOAD_OUTSIDE`).
+ * download on every first visit to `/` and every unknown path, so they have a first-visit bucket of their own; they
+ * also still count in the home screen's lazy bucket. Another route's page (planning#300) preloads its own screen
+ * instead, which counts in that screen's lazy bucket, the limit on its deep link. A preload of neither fails closed (`PRELOAD_OUTSIDE`).
  * Its performance reason is ADR-0036's measured LCP gain. Limit: measured 79,764 / 26,727 at the ADR-0036 head plus 15 percent, rounded up to
  * the next hundred.
  */

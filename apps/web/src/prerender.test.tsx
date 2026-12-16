@@ -9,6 +9,8 @@ beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   await preloadLazy(
     () => import("./features/nearby/Nearby"),
+    () => import("./features/settings/SettingsScreen"),
+    () => import("./features/station/StationScreen"),
     () => import("./shell/map/MapLayer"),
     () => import("./shell/SectionNav"),
     () => import("./shell/OfflineChip"),
@@ -17,6 +19,7 @@ beforeAll(async () => {
 }, COLD_GRAPH_MS);
 afterEach(() => {
   mounted?.remove();
+  window.history.replaceState(null, "", "/");
   document.documentElement.removeAttribute("data-theme");
   localStorage.clear();
 });
@@ -27,7 +30,8 @@ afterAll(() => {
 test("planning#244 the prerender draws the home screen with no Suspense boundary and lists every other route", async () => {
   vi.resetModules();
   const { prerender } = await import("./prerender");
-  const { html, paths } = await prerender();
+  const { html, title, paths } = await prerender();
+  expect(title).toBe("Nearest Metro station");
   const page = document.createElement("div");
   page.innerHTML = html;
   expect(page.querySelector("main h1")?.textContent).toBe("Nearest Metro station");
@@ -73,4 +77,79 @@ test("planning#244 main.tsx hydrates the prerendered markup without a mismatch: 
   expect(root.querySelector(".theme-btn")?.getAttribute("aria-label")).toBe(
     "Theme: Dark. Switch to System",
   );
+});
+
+test("planning#300 the prerendered Settings page hydrates without a mismatch, then shows the saved theme and pace", async () => {
+  window.history.replaceState(null, "", "/settings");
+  vi.resetModules();
+  const { prerender } = await import("./prerender");
+  const { html, title } = await prerender();
+  expect(title).toBe("Settings");
+  const page = document.createElement("div");
+  page.innerHTML = html;
+  // Firefox would restore a reloaded page's choice over the saved one, which hydration keeps: no control lets it.
+  for (const radio of page.querySelectorAll("input"))
+    expect(radio.getAttribute("autocomplete")).toBe("off");
+  // The build cannot know the rider's choices: the markup checks System and Normal.
+  expect(page.querySelector<HTMLInputElement>('input[name="theme"][value="system"]')?.checked).toBe(
+    true,
+  );
+  expect(page.querySelector<HTMLInputElement>('input[name="pace"][value="normal"]')?.checked).toBe(
+    true,
+  );
+  localStorage.setItem("msf:v1:theme", "dark");
+  localStorage.setItem("msf:v1:pace", "slower");
+  document.documentElement.setAttribute("data-theme", "dark");
+  const root = document.createElement("div");
+  mounted = root;
+  root.id = "root";
+  root.innerHTML = html;
+  document.body.append(root);
+  const heading = root.querySelector("main h1");
+  await act(async () => {
+    await import("./main");
+  });
+  // A mismatch would have logged a recoverable error, which fails the test (console guard).
+  await vi.waitFor(() => {
+    expect(root.querySelector(".screen")?.hasAttribute("aria-busy")).toBe(false);
+    expect(root.querySelector<HTMLInputElement>('input[name="theme"][value="dark"]')?.checked).toBe(
+      true,
+    );
+    expect(
+      root.querySelector<HTMLInputElement>('input[name="pace"][value="slower"]')?.checked,
+    ).toBe(true);
+  });
+  expect(root.querySelector("main h1")).toBe(heading);
+});
+
+test("planning#300 a link with a query draws its screen afresh straight over the prerendered page, never a pending one", async () => {
+  window.history.replaceState(null, "", "/station");
+  vi.resetModules();
+  const { prerender } = await import("./prerender");
+  const { html } = await prerender();
+  window.history.replaceState(null, "", "/station?station=farmgate");
+  vi.resetModules();
+  const root = document.createElement("div");
+  mounted = root;
+  root.id = "root";
+  root.innerHTML = html;
+  document.body.append(root);
+  // Every state the root passes through: the bare page, then the station's, with no pending screen between.
+  const seen: string[] = [];
+  const observer = new MutationObserver(() => {
+    if (root.querySelector(".lazy") !== null) seen.push("pending");
+    const heading = root.querySelector("main h1")?.textContent;
+    if (heading !== undefined && seen.at(-1) !== heading) seen.push(heading);
+  });
+  observer.observe(root, { childList: true, subtree: true });
+  await act(async () => {
+    await import("./main");
+  });
+  await vi.waitFor(() => {
+    expect(root.querySelector("main h1")?.textContent).toBe("Farmgate");
+  });
+  observer.disconnect();
+  expect(seen).not.toContain("pending");
+  expect(seen.at(-1)).toBe("Farmgate");
+  expect(root.querySelector(".screen")?.hasAttribute("aria-busy")).toBe(false);
 });

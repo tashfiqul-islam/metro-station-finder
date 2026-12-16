@@ -7,6 +7,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 
 import { MapsContext } from "../../adapters/maps/context";
 import type { MapsState, PlaceSearchService, PlaceSuggestion } from "../../adapters/maps/context";
+import { search } from "../../icons/shapes/search";
+import { wifiOff } from "../../icons/shapes/wifi-off";
 import { copy } from "../nearest-station/copy";
 import { DEBOUNCE_MS } from "./model";
 import { PlaceSearch, SEARCH_INPUT_ID } from "./PlaceSearch";
@@ -571,7 +573,7 @@ test("METRO-163 no match: the empty state names it, Browse all stays after blur,
   setup({ service: fakeService([]) });
   await typeAndWait("Nowhere Town");
   const status = feedback();
-  expect(status.textContent).toBe("No station matches that name.");
+  expect(status.textContent).toBe("No place or station matches that name.");
   expect(status.querySelector("button")).toBeNull();
   expect(box().getAttribute("aria-expanded")).toBe("false");
   fireEvent.blur(box());
@@ -624,7 +626,7 @@ test("METRO-163 with no match and no places the empty state shows once the answe
   setup({ service: fakeService([]) });
   type("Nowhere Town");
   await pause();
-  expect(feedback().textContent).toBe("No station matches that name.");
+  expect(feedback().textContent).toBe("No place or station matches that name.");
   expect(screen.getByRole("button", { name: "Browse all 16 stations" })).toBeTruthy();
 });
 
@@ -808,6 +810,38 @@ test("METRO-163 under three characters nothing says places are unavailable insid
   setup({ status: "unavailable" });
   type("mi");
   expect(within(listbox()).queryByText(copy.searchUnavailable)).toBeNull();
+});
+
+test("planning#303 R2 Places answered and nothing matched: the empty state says no place or station matches", async () => {
+  setup({ service: fakeService([]) });
+  await typeAndWait("Nowhere Town");
+  expect(document.querySelector(".empty__title")?.textContent).toBe(
+    "No place or station matches that name.",
+  );
+});
+
+test("planning#303 R2 with Places not asked (offline) the empty state names stations only, and the notice shows the offline icon", () => {
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  setup({ service: fakeService([]) });
+  type("Nowhere Town");
+  expect(document.querySelector(".empty__title")?.textContent).toBe(
+    "No station matches that name.",
+  );
+  const chip = must(document.querySelector("output .notice .notice__chip svg"));
+  expect([...chip.querySelectorAll("path")].map((path) => path.getAttribute("d"))).toEqual(
+    wifiOff.map(([, attributes]) => attributes["d"]),
+  );
+});
+
+test("planning#303 online but Places unavailable: the notice keeps the search icon", async () => {
+  const service = fakeService();
+  service.suggest.mockRejectedValueOnce(new Error("failed"));
+  setup({ service });
+  await typeAndWait("Nowhere Town");
+  const chip = must(document.querySelector("output .notice .notice__chip svg"));
+  expect([...chip.querySelectorAll("path")].map((path) => path.getAttribute("d"))).toEqual(
+    search.filter(([tag]) => tag === "path").map(([, attributes]) => attributes["d"]),
+  );
 });
 
 test("METRO-163 offline: the offline notice stands, and it is the connection's words", () => {
@@ -1157,7 +1191,9 @@ test("METRO-124 an empty answer that arrives during a press shows its empty stat
   expect(document.querySelector(".empty")).toBeNull();
   expect(feedback().textContent).toBe("0 stations");
   mouseRelease(document.body);
-  expect(document.querySelector(".empty")?.textContent).toContain("No station matches that name.");
+  expect(document.querySelector(".empty")?.textContent).toContain(
+    "No place or station matches that name.",
+  );
 });
 
 test("METRO-124 the real order pointerdown, pointerup, mouseup, click: nothing moves until the click has run its handlers, then the list goes", async () => {

@@ -395,7 +395,7 @@ test.describe("the list and the keys (METRO-163)", () => {
     await field.fill("Nowhere Town");
     await stub.loaded();
     const empty = page.locator(".empty");
-    await expect(empty).toContainText("No station matches that name.");
+    await expect(empty).toContainText("No place or station matches that name.");
     await expect(field).toHaveAttribute("aria-expanded", "false");
     // Still there after the field loses focus, so its button can be reached with Tab.
     await page.getByRole("heading", { level: 1 }).click();
