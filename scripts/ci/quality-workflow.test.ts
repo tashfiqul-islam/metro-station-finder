@@ -14,7 +14,10 @@ import {
   credentialedMiseRetryViolations,
   installBudgetSeconds,
   installBudgetViolations,
+  PROJECT_BROWSER,
   setupDriftViolations,
+  SMOKE_BROWSERS,
+  smokeBrowser,
   smokeProjectViolations,
   smokeShards,
   toParsedWorkflow,
@@ -516,18 +519,33 @@ test("METRO-90 the smoke check flags a dropped project, an unknown one and a wro
   expect(smokeProjectViolations(dropped, config)).toEqual([
     "quality.yml: project mobile-chrome is not smoked",
   ]);
-  include.push({ project: "opera", browsers: "chromium" });
+  include.push({ project: "opera" });
   expect(smokeProjectViolations(dropped, config)).toContain("quality.yml: unknown project opera");
-  const wrong = cloneQuality();
-  const entry = matrixInclude(wrong)[0];
+  const keyed = cloneQuality();
+  const entry = matrixInclude(keyed)[0];
   if (!isRecord(entry)) throw new Error("matrix entry is not an object");
-  entry["browsers"] = "webkit";
-  expect(smokeProjectViolations(wrong, config)).toEqual([
-    'quality.yml: smoke matrix project firefox installs "webkit", needs firefox',
+  entry["browsers"] = "firefox";
+  expect(smokeProjectViolations(keyed, config)).toEqual([
+    "quality.yml: smoke matrix project firefox sets browsers; derive it from the project",
   ]);
 });
 
-test("METRO-90 the smoke check flags a run step that ignores the matrix project or browsers", () => {
+test("planning#292 the browser derived from the project is the one each project needs, in every keyed step", () => {
+  for (const [project, browser] of Object.entries(PROJECT_BROWSER))
+    expect(smokeBrowser(project), project).toBe(browser);
+  // The two cache keys and the install env all use the derived browser, so each project restores its own browser.
+  const smoke = job(quality, "smoke");
+  const keyed = ["Restore the system package cache", "Restore the Playwright browser cache"].map(
+    (name) => stepNamed(quality, "smoke", name),
+  );
+  for (const step of keyed)
+    expect(textOf(isRecord(step["with"]) ? step["with"]["key"] : undefined)).toEndWith(
+      `-${SMOKE_BROWSERS}`,
+    );
+  expect(JSON.stringify(smoke)).not.toContain("matrix.browsers");
+});
+
+test("METRO-90 the smoke check flags a run step that ignores the matrix project or the derived browser", () => {
   const fixed = cloneQuality();
   stepNamed(fixed, "smoke", "Run browser smoke tests")["run"] = "bun run smoke -- --shuffle";
   expect(smokeProjectViolations(fixed, config)).toEqual([
@@ -546,7 +564,7 @@ test("METRO-90 the smoke check flags a run step that ignores the matrix project 
   install["env"] = { BROWSERS: "chromium" };
   expect(smokeProjectViolations(browsers, config)).toEqual([
     'quality.yml: smoke install step does not install "$BROWSERS"',
-    "quality.yml: smoke install step BROWSERS is not the matrix browsers",
+    "quality.yml: smoke install step BROWSERS is not the project's browser",
   ]);
 });
 
