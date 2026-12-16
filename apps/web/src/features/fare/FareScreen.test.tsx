@@ -106,7 +106,7 @@ test("planning#190 AC1 two different stations show the ticket with the fare, sto
   );
   expect(screen.getByRole("region", { name: "Single journey" })).toBe(card);
   // The ids are written back to the URL in place.
-  expect(window.location.search).toBe("?from=mirpur-11&to=shahbagh");
+  expect(window.location.pathname + window.location.search).toBe("/fare/mirpur-11/shahbagh");
 });
 
 test("planning#190 AC1 a one-stop southbound trip says 1 stop and runs towards Motijheel; a northbound trip runs towards Uttara North and lists its stations in travel order", () => {
@@ -206,7 +206,7 @@ test("planning#190 AC4 a click on an option chooses it; the To toast names the d
   });
   expect(end("To: Motijheel")).toBeTruthy();
   await waitFor(() => expect(toastText()).toContain("Destination set to Motijheel"));
-  expect(window.location.search).toBe("?from=pallabi&to=motijheel");
+  expect(window.location.pathname + window.location.search).toBe("/fare/pallabi/motijheel");
 });
 
 test("planning#190 AC5 Undo restores the previous end and shows Change undone for 2.5 s", async () => {
@@ -324,7 +324,7 @@ test("planning#190 AC8 swap exchanges the ends, flips the icon once each press a
   expect(end("To: Mirpur 11")).toBeTruthy();
   expect(swapButton().hasAttribute("data-flipped")).toBe(true);
   expect(ticket()?.querySelector(".ticket__toward")?.textContent).toBe("Towards Uttara North");
-  expect(window.location.search).toBe("?from=shahbagh&to=mirpur-11");
+  expect(window.location.pathname + window.location.search).toBe("/fare/shahbagh/mirpur-11");
   expect(lastOverlay.trip).toEqual({ from: idOf("Shahbag"), to: idOf("Mirpur 11") });
   fireEvent.click(swapButton());
   expect(swapButton().hasAttribute("data-flipped")).toBe(false);
@@ -335,7 +335,7 @@ test("planning#190 a new id in the params sets that end and keeps the other", ()
   rerender(<Harness params={{ from: idOf("Motijheel") }} />);
   expect(end("From: Motijheel")).toBeTruthy();
   expect(end("To: Farmgate")).toBeTruthy();
-  expect(window.location.search).toBe("?from=motijheel&to=farmgate");
+  expect(window.location.pathname + window.location.search).toBe("/fare/motijheel/farmgate");
 });
 
 test("planning#190 a station the dataset lacks reads as not chosen", () => {

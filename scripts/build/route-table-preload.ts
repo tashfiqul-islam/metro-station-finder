@@ -31,9 +31,12 @@ export const ROUTE_SCREENS: Readonly<Record<string, RegExp>> = {
   "/station": feature("station", "StationScreen"),
 };
 
-/** The screen module of a page path (a station's page, `/station/<id>`, is its route's, planning#305), or a thrown error naming the path. */
+/**
+ * The screen module of a page path, or a thrown error naming the path. A station's page, `/station/<id>`, is its
+ * route's (planning#305), and so is a fare pair's page, `/fare/<from>/<to>` (planning#306).
+ */
 export function screenOf(path: string): RegExp {
-  const route = path.replace(/^(\/[^/]+)\/[^/]+$/u, "$1");
+  const route = path.replace(/^(\/[^/]+)\/[^/]+$|^(\/fare)\/[^/]+\/[^/]+$/u, "$1$2");
   const screen = Object.hasOwn(ROUTE_SCREENS, route) ? ROUTE_SCREENS[route] : undefined;
   if (screen === undefined)
     throw new Error(`No screen module for route ${path} (scripts/build/route-table-preload.ts)`);

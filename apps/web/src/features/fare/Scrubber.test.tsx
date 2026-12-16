@@ -246,13 +246,13 @@ test("planning#191 a stale echo of the screen's own URL write does not bring bac
   );
   const to = slider("To");
   fireEvent.keyDown(to, { key: "ArrowRight" });
-  expect(window.location.search).toBe("?from=stop-5&to=stop-14");
+  expect(window.location.pathname + window.location.search).toBe("/fare/stop-5/stop-14");
   // The echo of that write arrives only with the next key, after the screen has moved To on to stop 15.
   echo.current = { from: stop(5), to: stop(14) };
   fireEvent.keyDown(to, { key: "ArrowRight" });
   expect(to.getAttribute("aria-valuenow")).toBe("15");
   expect(screen.getByRole("button", { name: "To: Station 15" })).toBeTruthy();
-  expect(window.location.search).toBe("?from=stop-5&to=stop-15");
+  expect(window.location.pathname + window.location.search).toBe("/fare/stop-5/stop-15");
   // A pair the screen did not write is still news: an incoming id sets its end.
   echo.current = { from: stop(2), to: stop(15) };
   fireEvent.keyDown(to, { key: "a" });

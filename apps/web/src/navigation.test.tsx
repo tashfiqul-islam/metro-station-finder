@@ -128,6 +128,33 @@ test("planning#305 a station's page reads as its route's form, and navigate take
   expect(window.location.pathname).toBe("/station/motijheel");
 });
 
+test("planning#306 a fare pair's page reads as its route's form, and navigate takes it but never a position in the path", () => {
+  setRoutePaths(["/", "/fare", "/station"]);
+  window.history.replaceState(null, "", "/fare/uttara-north/motijheel");
+  render(<Where />);
+  expect(place()).toBe("/fare|?from=uttara-north&to=motijheel");
+  act(() => {
+    goTo("/fare/uttara-north/motijheel/?place=x");
+  });
+  // A query after the page joins the pair's, so the route refuses it as any query it does not take.
+  expect(place()).toBe("/fare|?from=uttara-north&to=motijheel&place=x");
+  act(() => {
+    navigate("/fare/farmgate/agargaon");
+  });
+  expect(place()).toBe("/fare|?from=farmgate&to=agargaon");
+  expect(window.location.pathname).toBe("/fare/farmgate/agargaon");
+  for (const to of [
+    "/fare/23.8,90.4/motijheel",
+    "/fare/motijheel/23.8,90.4",
+    "/fare/23%2E8%2C90%2E4/motijheel",
+  ])
+    expect(() => navigate(to), to).toThrow("A position never goes into the URL");
+  // One end alone, or three segments, is no page: those paths are no route's.
+  expect(() => navigate("/fare/farmgate")).toThrow("navigate() takes the path of a route");
+  expect(() => navigate("/fare/a/b/c")).toThrow("navigate() takes the path of a route");
+  expect(window.location.pathname).toBe("/fare/farmgate/agargaon");
+});
+
 test("METRO-169 with no route table registered, navigate refuses every path", () => {
   setRoutePaths([]);
   expect(() => navigate("/")).toThrow("navigate() takes the path of a route");

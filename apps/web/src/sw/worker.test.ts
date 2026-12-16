@@ -159,6 +159,17 @@ describe("route", () => {
     expect(pageKey("/unknown", routed)).toBe("/");
     expect(pageKey("/fare", shell)).toBe("/");
   });
+
+  test("planning#306 a fare pair's page, never precached, is answered offline by the /fare page; other deep paths by /", () => {
+    const routed = new Set([...config.precache, "/fare", "/station/farmgate"]);
+    expect(pageKey("/fare/uttara-north/motijheel", routed)).toBe("/fare");
+    expect(pageKey("/fare/uttara-north/motijheel/", routed)).toBe("/fare");
+    expect(pageKey("/station/farmgate", routed)).toBe("/station/farmgate");
+    expect(pageKey("/fare/uttara-north", routed)).toBe("/");
+    expect(pageKey("/fare/a/b/c", routed)).toBe("/");
+    expect(pageKey("/line/x", routed)).toBe("/");
+    expect(pageKey("/fare/uttara-north/motijheel", shell)).toBe("/");
+  });
 });
 
 describe("installShell", () => {

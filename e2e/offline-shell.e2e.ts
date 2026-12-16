@@ -248,6 +248,34 @@ test.describe("offline shell on the real server", () => {
     await expect(page).toHaveTitle("Farmgate station");
   });
 
+  test("planning#306 offline, a fare pair's link opens the cached /fare page, which draws the pair; no pair page is precached", async ({
+    page,
+    context,
+    browserName,
+  }) => {
+    test.skip(browserName === "firefox", FIREFOX_OFFLINE);
+    await open(page);
+    await shellReady(page);
+    const keys = await page.evaluate(async (prefix) => {
+      const names = (await caches.keys()).filter((name) => name.startsWith(prefix));
+      const all = await Promise.all(
+        names.map(async (name) => (await (await caches.open(name)).keys()).map(({ url }) => url)),
+      );
+      return all.flat().map((url) => new URL(url).pathname);
+    }, CACHE_PREFIX);
+    expect(keys).toContain("/fare");
+    expect(keys.filter((key) => key.startsWith("/fare/"))).toEqual([]);
+    await context.setOffline(true);
+    await page.goto("/fare/uttara-north/motijheel");
+    // The painted page is the route's (pageKey), never the home screen; the app then draws the pair afresh.
+    await expect(page.locator("main h1")).toHaveText("Route and fare");
+    await screenReady(page);
+    await expect(page.getByRole("button", { name: "From: Uttara North" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "To: Motijheel" })).toBeVisible();
+    await expect(page.locator(".ticket")).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe("/fare/uttara-north/motijheel");
+  });
+
   // WebKit logs the refused navigation to /robots.txt as a console error of its own; nothing else is allowed.
   test.describe("file paths offline", () => {
     test.use({

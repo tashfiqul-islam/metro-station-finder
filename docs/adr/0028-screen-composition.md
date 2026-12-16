@@ -8,6 +8,8 @@
 
 > Amendment 2026-12-17 (planning#305, [ADR-0037](0037-prerender-home-screen-and-hydrate.md) amendment). A station has its own URL, `/station/<id>`, prerendered at build time; every in-app link uses it. `navigation.tsx` reads it as `/station?station=<id>`, so the typed params and the privacy rule below apply unchanged, and `navigate` also refuses a path segment that looks like a position. The old query link becomes the station's URL in place.
 
+> Amendment 2026-12-17 (planning#306, [ADR-0037](0037-prerender-home-screen-and-hydrate.md) amendment). A fare between two different stations has its own URL, `/fare/<from>/<to>`, prerendered at build time; Route and fare writes it and Station detail links it. `navigation.tsx` reads it as `/fare?from=<from>&to=<to>`, so the typed params, `stationEndParam` and the privacy rule below apply unchanged, and `navigate` refuses a path segment that looks like a position. One end alone, or the same station twice, keeps the query form. The old query link becomes the pair's URL in place.
+
 > Amendment 2026-12-16 (planning#303, parity R6). Route and fare's `from` and `to` use `stationEndParam`: an id-shaped slug the line lacks becomes `"unknown"` instead of refusing the query, so the valid end stays and the screen shows a notice for the unknown one; it writes back only the valid id. Any text that is not id-shaped, and any position-like value, is still refused as below.
 
 ## Context

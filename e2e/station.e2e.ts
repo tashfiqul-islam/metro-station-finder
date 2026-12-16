@@ -61,7 +61,7 @@ test("planning#194 AC1 AC4 a linked station: its stop, neighbours, coordinates a
   await expect(page.locator("dl.info dd")).toHaveText(`${lat?.toFixed(5)}, ${lng?.toFixed(5)}`);
   const rows = page.locator(".fares__row");
   await expect(rows).toHaveCount(15);
-  await expect(rows.first()).toHaveAttribute("href", "/fare?from=farmgate&to=uttara-north");
+  await expect(rows.first()).toHaveAttribute("href", "/fare/farmgate/uttara-north");
   await expect(rows.first()).toHaveAccessibleName("Uttara North 70 taka");
   await expect(page.getByRole("list", { name: /^Stations on MRT Line 6/u })).toContainText(
     "Farmgate, highlighted",
@@ -91,7 +91,7 @@ test("planning#194 AC3 Set as origin opens Route and fare with this station as F
   await button(page, "Set as origin").click();
   await expect(button(page, "From: Karwan Bazar")).toBeVisible();
   await expect(button(page, "To: Shahbag")).toBeVisible();
-  expect(path(page)).toBe("/fare?from=karwan-bazar&to=shahbagh");
+  expect(path(page)).toBe("/fare/karwan-bazar/shahbagh");
 });
 
 test("planning#194 AC8 Back returns to the trip it came from; on a first load it goes to Nearby", async ({
@@ -103,7 +103,7 @@ test("planning#194 AC8 Back returns to the trip it came from; on a first load it
   expect(path(page)).toBe("/station/mirpur-11");
   await page.getByRole("link", { name: "Back", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Route and fare" })).toBeFocused();
-  expect(path(page)).toBe("/fare?from=mirpur-11&to=shahbagh");
+  expect(path(page)).toBe("/fare/mirpur-11/shahbagh");
   // A first load: Back is a link to Nearby, never a step out of the app.
   await page.goto(FARMGATE);
   await screenReady(page);
@@ -182,7 +182,7 @@ test("planning#194 the screen asks no Google host and no /api, and the URL holds
   const paths = api.map(({ url }) => new URL(url).pathname);
   expect(paths.filter((each) => each !== "/api/vitals")).toEqual([]);
   await expectNoCoordinateInApi(page, api);
-  expect(path(page)).toBe("/fare?from=bangladesh-secretariat&to=uttara-north");
+  expect(path(page)).toBe("/fare/bangladesh-secretariat/uttara-north");
 });
 
 test("planning#305 an old link, /station?station=<id>, becomes the station's own page in place; an unknown station's page shows the empty state", async ({

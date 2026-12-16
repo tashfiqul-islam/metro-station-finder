@@ -46,14 +46,19 @@ test("planning#244 the prerender draws the home screen with no Suspense boundary
   expect(theme?.querySelectorAll("svg")).toHaveLength(3);
   // The screen is busy until React has adopted it: its controls do not respond before then.
   expect(page.querySelector(".screen")?.getAttribute("aria-busy")).toBe("true");
-  // planning#305: then every station's own page.
+  // planning#305: then every station's own page. planning#306: then every ordered pair's fare page, 16 x 15.
+  const { stations } = baselineDataset;
   expect(paths).toEqual([
     "/fare",
     "/line",
     "/settings",
     "/station",
-    ...baselineDataset.stations.map(({ id }) => `/station/${id}`),
+    ...stations.map(({ id }) => `/station/${id}`),
+    ...stations.flatMap((from) =>
+      stations.filter((to) => to !== from).map((to) => `/fare/${from.id}/${to.id}`),
+    ),
   ]);
+  expect(paths.filter((path) => path.startsWith("/fare/"))).toHaveLength(240);
 });
 
 test("planning#244 main.tsx hydrates the prerendered markup without a mismatch: the painted nodes stay, a saved theme and the lazy parts follow", async () => {
@@ -192,6 +197,60 @@ test("planning#305 a station's own page is prerendered with its name and title, 
   });
   expect(root.querySelector("main h1")).toBe(heading);
   expect(window.location.pathname + window.location.search).toBe("/station/farmgate");
+});
+
+test("planning#306 a fare pair's own page is prerendered with its ticket, and hydrates without a mismatch", async () => {
+  window.history.replaceState(null, "", "/fare/uttara-north/motijheel");
+  vi.resetModules();
+  const { prerender } = await import("./prerender");
+  const { html, title } = await prerender();
+  expect(title).toBe("Route and fare");
+  const root = document.createElement("div");
+  mounted = root;
+  root.id = "root";
+  root.dataset["page"] = "/fare/uttara-north/motijheel";
+  root.innerHTML = html;
+  document.body.append(root);
+  const ticket = root.querySelector(".ticket");
+  expect(
+    [...(ticket?.querySelectorAll(".ticket__end-name") ?? [])].map((end) => end.textContent),
+  ).toEqual(["Uttara North", "Motijheel"]);
+  await act(async () => {
+    await import("./main");
+  });
+  // A mismatch would have logged a recoverable error, which fails the test (console guard).
+  await vi.waitFor(() => {
+    expect(root.querySelector(".screen")?.hasAttribute("aria-busy")).toBe(false);
+  });
+  // Hydration adopted the painted ticket; the screen wrote nothing back over the pair's page.
+  expect(root.querySelector(".ticket")).toBe(ticket);
+  expect(window.location.pathname + window.location.search).toBe("/fare/uttara-north/motijheel");
+});
+
+test("planning#306 an old fare link with both ends renders afresh, then becomes the pair's own page with no new history entry", async () => {
+  vi.resetModules();
+  window.history.replaceState(null, "", "/fare");
+  const { prerender } = await import("./prerender");
+  const { html } = await prerender();
+  window.history.replaceState(null, "", "/fare?from=uttara-north&to=motijheel");
+  const entries = window.history.length;
+  vi.resetModules();
+  const root = document.createElement("div");
+  mounted = root;
+  root.id = "root";
+  root.dataset["page"] = "/fare";
+  root.innerHTML = html;
+  document.body.append(root);
+  await act(async () => {
+    await import("./main");
+  });
+  await vi.waitFor(() => {
+    expect(root.querySelector(".ticket")).not.toBeNull();
+  });
+  await vi.waitFor(() => {
+    expect(window.location.pathname + window.location.search).toBe("/fare/uttara-north/motijheel");
+  });
+  expect(window.history.length).toBe(entries);
 });
 
 test("planning#305 a page served at a URL it was not built for renders afresh, never hydrates", async () => {

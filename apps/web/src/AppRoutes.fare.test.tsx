@@ -78,7 +78,7 @@ test("planning#190 AC9 both ends set draw the trip on the shell map, and another
   await goTo("/fare");
   await fareHeading();
   expect(mapDesc()).toContain("Trip from Mirpur 11 to Shahbag.");
-  expect(window.location.search).toBe("?from=mirpur-11&to=shahbagh");
+  expect(window.location.pathname + window.location.search).toBe("/fare/mirpur-11/shahbagh");
 });
 
 test("planning#190 a station id in the URL sets that end and leaves the other as it is", async () => {
@@ -92,7 +92,7 @@ test("planning#190 a station id in the URL sets that end and leaves the other as
   await fareHeading();
   expect(screen.getByRole("button", { name: "From: Motijheel" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "To: Farmgate" })).toBeTruthy();
-  expect(window.location.search).toBe("?from=motijheel&to=farmgate");
+  expect(window.location.pathname + window.location.search).toBe("/fare/motijheel/farmgate");
 });
 
 test("planning#303 R6 an unknown station id keeps the valid end, says which end it named, and leaves the URL", async () => {
@@ -106,4 +106,44 @@ test("planning#303 R6 an unknown station id keeps the valid end, says which end 
   ).toBeTruthy();
   expect(screen.queryByText(/To station isn’t on Line 6/u)).toBeNull();
   expect(window.location.search).toBe("?to=farmgate");
+});
+
+test("planning#306 a fare pair's own page, /fare/<from>/<to>, draws the pair and keeps its URL", async () => {
+  window.history.replaceState(null, "", "/fare/mirpur-11/shahbagh");
+  render(<AppRoutes />);
+  await fareHeading();
+  expect(screen.getByRole("button", { name: "From: Mirpur 11" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "To: Shahbag" })).toBeTruthy();
+  expect(document.querySelector(".ticket")).not.toBeNull();
+  expect(window.location.pathname + window.location.search).toBe("/fare/mirpur-11/shahbagh");
+});
+
+test.each([
+  ["a position-like From", "/fare/23.8,90.4/motijheel"],
+  ["a position-like To", "/fare/motijheel/23.8,90.4"],
+  ["an encoded position-like From", "/fare/23%2E8%2C90%2E4/motijheel"],
+  ["a pair's page with an end in the query too", "/fare/mirpur-11/shahbagh?from=pallabi"],
+  ["a pair's page with a query the route does not take", "/fare/mirpur-11/shahbagh?place=x"],
+])(
+  "planning#306 %s is refused: the URL becomes /fare and the screen is empty",
+  async (_name, path) => {
+    window.history.replaceState(null, "", path);
+    render(<AppRoutes />);
+    await fareHeading();
+    expect(window.location.pathname + window.location.search).toBe("/fare");
+    expect(screen.getByRole("button", { name: "From: Choose station" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "To: Choose station" })).toBeTruthy();
+    expect(document.querySelector(".ticket")).toBeNull();
+  },
+);
+
+test("planning#306 an unknown station in a pair's page keeps the valid end and writes back only its id", async () => {
+  window.history.replaceState(null, "", "/fare/bogus/farmgate");
+  render(<AppRoutes />);
+  await fareHeading();
+  expect(screen.getByRole("button", { name: "To: Farmgate" })).toBeTruthy();
+  expect(
+    screen.getByText("The link’s From station isn’t on Line 6. Choose one instead."),
+  ).toBeTruthy();
+  expect(window.location.pathname + window.location.search).toBe("/fare?to=farmgate");
 });
