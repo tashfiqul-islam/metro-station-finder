@@ -135,7 +135,7 @@ test.describe("focus rings (planning#301)", () => {
     expect(await ringClippedBy(input)).toEqual([]);
   });
 
-  test("planning#301 the search field draws one focus ring, on the field's own outline", async ({
+  test("planning#301 the search field draws one focus ring, pill-shaped like the field, inside it", async ({
     page,
   }) => {
     await open(page);
@@ -154,21 +154,20 @@ test.describe("focus rings (planning#301)", () => {
         outline: own.outlineStyle !== "none" && Number.parseFloat(own.outlineWidth) > 0,
         // The field draws no second ring in the focus colour.
         fieldRingInFocusColour: box.boxShadow.includes(own.outlineColor),
-        // The ring follows the field's shape: the input covers the field and has its corners.
-        sameBox:
-          Math.abs(a.top - b.top) < 1 &&
-          Math.abs(a.left - b.left) < 1 &&
-          Math.abs(a.width - b.width) < 1 &&
-          Math.abs(a.height - b.height) < 1,
+        // The ring (inset, so the input's own box) lies inside the field, with the field's pill corners.
+        insideField:
+          a.top >= b.top && a.left >= b.left && a.bottom <= b.bottom && a.right <= b.right,
         sameCorners: own.borderTopLeftRadius === box.borderTopLeftRadius,
+        inset: own.outlineOffset === `-${own.outlineWidth}`,
       };
     });
     expect(look).toEqual({
       focusVisible: true,
       outline: true,
       fieldRingInFocusColour: false,
-      sameBox: true,
+      insideField: true,
       sameCorners: true,
+      inset: true,
     });
     expect(await ringClippedBy(input)).toEqual([]);
   });
