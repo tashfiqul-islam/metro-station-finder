@@ -75,29 +75,46 @@ export async function captureScreenshots(
   return out;
 }
 
-async function launch(specifier = "@playwright/test"): Promise<CaptureBrowser> {
-  // Loaded by a variable name, as brand-chromium.ts does: Playwright's typings need the DOM lib.
+/** Finds `chromium.launch` in Playwright, loaded by a variable name as brand-chromium.ts does (its typings need the DOM lib). Nothing is launched here. */
+export async function loadLauncher(
+  specifier = "@playwright/test",
+): Promise<() => Promise<CaptureBrowser>> {
   const loaded: unknown = await import(specifier);
   const chromium = isRecord(loaded) ? loaded["chromium"] : undefined;
-  if (!isRecord(chromium) || typeof chromium["launch"] !== "function")
-    throw new TypeError("@playwright/test does not export chromium.launch");
+  const launch = isRecord(chromium) ? chromium["launch"] : undefined;
+  if (typeof launch !== "function")
+    throw new TypeError(`${specifier} does not export chromium.launch`);
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- checked above; the slice used is CaptureBrowser
-  return (chromium["launch"] as () => Promise<CaptureBrowser>)();
+  return () => (launch as () => Promise<CaptureBrowser>).call(chromium);
 }
 
-if (import.meta.main) {
-  const origin = process.argv[2];
-  if (origin === undefined)
-    throw new Error("Usage: capture-screenshots.ts <origin of a served build>");
-  const browser = await launch();
+export const USAGE = "Usage: capture-screenshots.ts <origin of a served build>";
+
+/** The command line: opens the browser, writes each screenshot under public/ and always closes it. Returns the exit code. */
+export async function captureMain(
+  args: readonly string[],
+  open: () => Promise<CaptureBrowser>,
+  deps: { readonly root: string; readonly log: (line: string) => void },
+): Promise<number> {
+  const origin = args[0];
+  if (origin === undefined) {
+    deps.log(USAGE);
+    return 2;
+  }
+  const browser = await open();
   try {
     for (const [name, bytes] of await captureScreenshots(browser, origin)) {
-      const path = join(resolve(process.cwd()), PUBLIC_DIR, name);
+      const path = join(resolve(deps.root), PUBLIC_DIR, name);
       await mkdir(dirname(path), { recursive: true });
       await writeFile(path, bytes);
-      console.log(`Wrote ${PUBLIC_DIR}/${name}`);
+      deps.log(`Wrote ${PUBLIC_DIR}/${name}`);
     }
+    return 0;
   } finally {
     await browser.close();
   }
 }
+
+const cliDeps = { root: process.cwd(), log: console.log };
+if (import.meta.main)
+  process.exitCode = await captureMain(process.argv.slice(2), await loadLauncher(), cliDeps);
