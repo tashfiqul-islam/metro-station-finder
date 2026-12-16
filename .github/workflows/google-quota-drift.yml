@@ -1,0 +1,64 @@
+name: Google quota drift
+on:
+  workflow_dispatch:
+  # planning#299: the console can loosen a cap with no pull request (ADR-0039). Daily, so a loosened cap is seen
+  # within a day; GitHub runs schedules from the default branch only.
+  schedule:
+    - cron: "23 5 * * *"
+permissions: {}
+env:
+  # METRO-45: install tools only from mise.lock URLs and checksums.
+  MISE_LOCKED: "1"
+concurrency:
+  group: google-quota-drift
+  cancel-in-progress: false
+jobs:
+  check:
+    name: Check the Google daily quota caps
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # No secret and no environment: Workload Identity Federation exchanges this job's OIDC token for a service
+    # account that holds roles/cloudquotas.viewer only; the provider accepts this repository's main branch only
+    # (scripts/release/google-quota-wizard.sh). A failed run is announced by GitHub's workflow-failure notifications.
+    permissions:
+      contents: read
+      id-token: write # Workload Identity Federation exchanges the OIDC token for a quota-viewer credential
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # METRO-99: 2 attempts of at most 4 minutes, each only after a failed one; the last fails the job.
+      - name: Install pinned tools with mise
+        id: mise1
+        continue-on-error: true
+        timeout-minutes: 4
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.7
+          install_args: node
+          cache: false # this job can mint a Google credential; never restore a cache into it
+      - name: Wait before the second tool install
+        if: ${{ steps.mise1.outcome == 'failure' }}
+        run: sleep 30
+      - name: Install pinned tools with mise (second attempt)
+        id: mise2
+        if: ${{ steps.mise1.outcome == 'failure' }}
+        timeout-minutes: 4
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          version: 2026.12.7
+          install_args: node
+          cache: false # this job can mint a Google credential; never restore a cache into it
+      - name: Authenticate to Google Cloud with Workload Identity Federation
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_QUOTA_SERVICE_ACCOUNT }}
+      - name: Install the Google Cloud CLI
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          version: 592.0.0
+      - name: Compare the live caps with the expected caps
+        timeout-minutes: 3 # three gcloud list calls take seconds
+        run: node scripts/release/google-quota-check.ts

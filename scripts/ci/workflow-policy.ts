@@ -74,12 +74,14 @@ function onPullRequest(doc: Record<string, unknown>): boolean {
 /**
  * Structural test for "this job can see a credential": a Cloudflare name, any read of the secrets
  * context, workflow or job `env` holding either, a GitHub `environment:`, `secrets:` (including
- * `secrets: inherit`), a local reusable workflow or composite action (`uses: ./...`), or a job in a
- * `workflow_call` workflow (it can be handed secrets by any caller).
+ * `secrets: inherit`), a local reusable workflow or composite action (`uses: ./...`), a job in a
+ * `workflow_call` workflow (it can be handed secrets by any caller), or a job with `id-token: write` (it can mint
+ * an OIDC token and exchange it for a cloud credential, planning#299).
  */
 export function isCredentialed(workflow: ParsedWorkflow, job: Record<string, unknown>): boolean {
   if (holdsCredential(workflow.doc["env"])) return true;
   if (holdsCredential(job)) return true;
+  if (isRecord(job["permissions"]) && job["permissions"]["id-token"] === "write") return true;
   if (job["environment"] !== undefined || job["secrets"] !== undefined) return true;
   if (triggersOf(workflow.doc).includes("workflow_call")) return true;
   if (localUses(job["uses"]) !== undefined) return true;
@@ -1076,6 +1078,8 @@ export function secretViolations(
  */
 export const JOB_PERMISSIONS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "codeql.yml/analyze": { "security-events": "write" },
+  // planning#299: mints the OIDC token that Workload Identity Federation exchanges for a quota-viewer credential.
+  "google-quota-drift.yml/check": { "id-token": "write" },
   // planning#260: reads the last successful push run of this workflow (scripts/ci/changed-files.ts).
   "quality.yml/changes": { actions: "read" },
   "quality.yml/preview": { "pull-requests": "read" },

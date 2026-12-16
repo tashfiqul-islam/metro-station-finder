@@ -54,6 +54,11 @@ test("METRO-48, METRO-175, METRO-33 each workflow runs on exactly its triggers",
     schedule: [{ cron: "29 4 * * 2" }],
   });
   expect(on("dependency-review.yml")).toEqual({ pull_request: BRANCHES });
+  // planning#299: never on pull requests, whose code would then hold the Google credential.
+  expect(on("google-quota-drift.yml")).toEqual({
+    workflow_dispatch: null,
+    schedule: [{ cron: "23 5 * * *" }],
+  });
   // planning#223: integration pushes only, so pull request time is unchanged. planning#282: main only.
   expect(on("windows.yml")).toEqual({ push: BRANCHES });
 });
