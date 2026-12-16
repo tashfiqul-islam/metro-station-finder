@@ -110,3 +110,52 @@ function must<T>(value: T | undefined): T {
   if (value === undefined) throw new Error("value missing");
   return value;
 }
+
+/** Another tab writes the key: its `localStorage` changes and this page gets a `storage` event. */
+function otherTabWrites(key: string, value: string): void {
+  localStorage.setItem(key, value);
+  window.dispatchEvent(new StorageEvent("storage", { key, newValue: value }));
+}
+
+test("planning#308 a clear in another tab stays cleared: this page's next pick does not bring the old list back", async () => {
+  const { addRecent, readRecents, RECENTS_KEY } = await fresh();
+  addRecent(must(first));
+  addRecent(must(second));
+  otherTabWrites(RECENTS_KEY, "");
+  expect(readRecents()).toEqual([]);
+  addRecent(must(third));
+  expect(readRecents()).toEqual([third]);
+  expect(localStorage.getItem(RECENTS_KEY)).toBe(third);
+});
+
+test("planning#308 a change in another tab tells this page's subscribers; another key does not", async () => {
+  const { RECENTS_KEY, subscribeRecents } = await fresh();
+  const listener = vi.fn<() => void>();
+  const stop = subscribeRecents(listener);
+  otherTabWrites("msf:v1:pace", "slower");
+  expect(listener).not.toHaveBeenCalled();
+  otherTabWrites(RECENTS_KEY, must(first));
+  expect(listener).toHaveBeenCalledTimes(1);
+  window.dispatchEvent(new StorageEvent("storage", { key: null }));
+  expect(listener).toHaveBeenCalledTimes(2);
+  stop();
+  otherTabWrites(RECENTS_KEY, "");
+  expect(listener).toHaveBeenCalledTimes(2);
+});
+
+test("planning#308 full storage: the list still applies for this page", async () => {
+  vi.spyOn(window, "localStorage", "get").mockReturnValue({
+    length: 0,
+    key: () => null,
+    clear: () => {},
+    getItem: () => null,
+    setItem: () => {
+      throw new DOMException("full", "QuotaExceededError");
+    },
+    removeItem: () => {},
+  });
+  const { addRecent, readRecents } = await fresh();
+  addRecent(must(first));
+  addRecent(must(second));
+  expect(readRecents()).toEqual([second, first]);
+});

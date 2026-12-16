@@ -156,6 +156,8 @@ beforeAll(() => {
 });
 afterEach(() => {
   cleanup();
+  // A station picked in one test would be a recent station of the next (planning#308).
+  localStorage.clear();
   world.status = "ready";
   world.load = vi.fn<() => void>();
   world.service = null;

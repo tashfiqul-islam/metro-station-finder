@@ -1457,7 +1457,7 @@ test("planning#308 focus on the empty field lists the recent stations, newest fi
   setup();
   fireEvent.focus(box());
   expect(box().getAttribute("aria-expanded")).toBe("true");
-  expect(groupLabels()).toEqual(["Recent"]);
+  expect(groupLabels()).toEqual(["Recent stations"]);
   expect(names()).toEqual(["Agargaon", "Motijheel"]);
   expect(options()[0]?.textContent).toContain("Stop 9 of 16");
   expect(active()).toBeNull();
@@ -1508,10 +1508,10 @@ test("planning#308 typing replaces recents with matches; emptying the text, or t
   type("mir");
   expect(groupLabels()).toEqual(["Stations"]);
   type("");
-  expect(groupLabels()).toEqual(["Recent"]);
+  expect(groupLabels()).toEqual(["Recent stations"]);
   type("mir");
   fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
-  expect(groupLabels()).toEqual(["Recent"]);
+  expect(groupLabels()).toEqual(["Recent stations"]);
   expect(names()).toEqual(["Agargaon"]);
 });
 
@@ -1522,4 +1522,26 @@ test("planning#308 a recent cleared elsewhere on this page leaves the open list"
   expect(names()).toEqual(["Agargaon"]);
   act(() => setRecents([]));
   expect(box().getAttribute("aria-expanded")).toBe("false");
+});
+
+test("planning#308 focus that opens the recents opens the sheet as typing does; no recents, no change", () => {
+  setup();
+  fireEvent.focus(box());
+  expect(callbacks.onEngage).not.toHaveBeenCalled();
+  fireEvent.blur(box());
+  act(() => setRecents([stationId("agargaon")]));
+  fireEvent.focus(box());
+  expect(callbacks.onEngage).toHaveBeenCalledTimes(1);
+});
+
+test("planning#308 leaving ends Browse all: the next focus shows the recents, not every station", async () => {
+  setRecents([stationId("agargaon")]);
+  setup({ service: fakeService([]) });
+  await typeAndWait("Nowhere Town");
+  fireEvent.click(screen.getByRole("button", { name: "Browse all 16 stations" }));
+  expect(options()).toHaveLength(16);
+  fireEvent.blur(box());
+  fireEvent.focus(box());
+  expect(groupLabels()).toEqual(["Recent stations"]);
+  expect(names()).toEqual(["Agargaon"]);
 });

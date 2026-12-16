@@ -23,7 +23,10 @@ function isRecentList(value: unknown): value is string {
 const recentsStore = stored("recents", isRecentList);
 export const RECENTS_KEY = recentsStore.key;
 
-/** This page's list, so blocked or full storage still keeps recents for this visit. */
+/**
+ * This page's list when storage refused it (blocked or full), so recents still work for this visit. Null while
+ * storage holds the list: storage is then the one list for every tab, so a clear in another tab stays cleared.
+ */
 let kept: string | null = null;
 const listeners = new Set<() => void>();
 
@@ -42,8 +45,9 @@ export function readRecents(): readonly StationId[] {
 
 /** Replaces the list (Clear writes none, Undo writes the old list back) and tells every reader on this page. */
 export function setRecents(ids: readonly StationId[]): void {
-  kept = ids.join(" ");
-  writeStored(recentsStore, kept);
+  const value = ids.join(" ");
+  writeStored(recentsStore, value);
+  kept = readStored(recentsStore) === value ? null : value;
   for (const listener of listeners) listener();
 }
 
@@ -52,9 +56,18 @@ export function addRecent(id: StationId): void {
   setRecents([id, ...readRecents().filter((other) => other !== id)].slice(0, MAX_RECENTS));
 }
 
+/** Calls `listener` after a change on this page, or in another tab of this device (the `storage` event). */
 export function subscribeRecents(listener: () => void): () => void {
+  const fromOtherTab = (event: StorageEvent): void => {
+    // A null key is another tab clearing all of storage.
+    if (event.key === RECENTS_KEY || event.key === null) listener();
+  };
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  window.addEventListener("storage", fromOtherTab);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener("storage", fromOtherTab);
+  };
 }
 
 /** The recent station ids; a prerendered page (planning#300) has none until React has adopted it. */

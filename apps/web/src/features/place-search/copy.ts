@@ -12,7 +12,7 @@ export const searchCopy = {
   stationsGroup: "Stations",
   placesGroup: "Places",
   // The focused empty field lists the stations picked here before (planning#308).
-  recentGroup: "Recent",
+  recentGroup: "Recent stations",
   // Google's attribution row, right after the list (ADR-0009 amendment 6, planning#243). A name, so never translated.
   attribution: "Google Maps",
   stop: stopText,

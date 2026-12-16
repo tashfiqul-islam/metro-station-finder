@@ -10,7 +10,7 @@ import { installMapsStub, placeSearch, searchForPlace } from "./maps-stub";
  */
 const KEY = "msf:v1:recents";
 const recentOptions = (page: Page): Locator =>
-  page.getByRole("group", { name: "Recent", exact: true }).getByRole("option");
+  page.getByRole("group", { name: "Recent stations", exact: true }).getByRole("option");
 const stored = (page: Page): Promise<string | null> =>
   page.evaluate((key) => localStorage.getItem(key), KEY);
 
@@ -82,7 +82,7 @@ test("planning#308 Settings clears the recents, Undo puts them back, and Tab rea
   await open(page);
   await pickStation(page, "farm", "Farmgate");
   await page.getByRole("navigation").getByRole("link", { name: "Settings", exact: true }).click();
-  const clear = page.getByRole("button", { name: "Clear recent places", exact: true });
+  const clear = page.getByRole("button", { name: "Clear recent stations", exact: true });
   await expect(clear).toBeVisible();
   // Arrival by a link focuses the h1; wait for it, so that focus cannot land after the one set below.
   await expect(
@@ -95,7 +95,7 @@ test("planning#308 Settings clears the recents, Undo puts them back, and Tab rea
   await expect(clear).toBeFocused();
   expect(await clear.evaluate((node) => getComputedStyle(node).outlineStyle)).toBe("solid");
   await page.keyboard.press("Enter");
-  await expect(page.locator(".toast")).toContainText("Recent searches cleared");
+  await expect(page.locator(".toast")).toContainText("Recent stations cleared");
   expect(await stored(page)).toBe("");
   await page.locator(".toast").getByRole("button", { name: "Undo", exact: true }).click();
   await expect.poll(() => stored(page)).toBe("farmgate");
@@ -107,4 +107,18 @@ test("planning#308 Settings clears the recents, Undo puts them back, and Tab rea
   await field.focus();
   await expect(recentOptions(page)).toHaveCount(0);
   await expect(field).toHaveAttribute("aria-expanded", "false");
+});
+
+test("planning#308 on a phone, focus that opens the recents opens the sheet to full, with the first recent in view", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript((key) => localStorage.setItem(key, "motijheel agargaon"), KEY);
+  await open(page);
+  const field = placeSearch(page);
+  await field.focus();
+  await expect(field).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator(".app")).toHaveAttribute("data-snap", "full");
+  await expect(recentOptions(page).first()).toContainText("Motijheel");
+  await expect(recentOptions(page).first()).toBeInViewport({ ratio: 1 });
 });

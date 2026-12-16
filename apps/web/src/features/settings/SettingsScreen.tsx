@@ -117,20 +117,15 @@ export default function SettingsScreen(): ReactElement {
             {settingsCopy.paceHint}
           </p>
         </fieldset>
-        <div className="choice-group">
-          <h2 className="choice-group__legend">{settingsCopy.recents}</h2>
+        <fieldset className="choice-group" aria-describedby="recents-hint">
+          <legend className="choice-group__legend">{settingsCopy.recents}</legend>
+          <button type="button" className="btn btn--quiet btn--sm" onClick={clearRecents}>
+            {settingsCopy.clearRecents}
+          </button>
           <p className="field__hint" id="recents-hint">
             {settingsCopy.recentsHint}
           </p>
-          <button
-            type="button"
-            className="btn btn--quiet btn--sm"
-            aria-describedby="recents-hint"
-            onClick={clearRecents}
-          >
-            {settingsCopy.clearRecents}
-          </button>
-        </div>
+        </fieldset>
         <div>
           <p className="footnote">
             {copy.faresAsOf(

@@ -22,6 +22,8 @@ beforeAll(async () => {
 }, COLD_GRAPH_MS);
 afterEach(() => {
   cleanup();
+  // A station picked in one test would be a recent station of the next (planning#308).
+  localStorage.clear();
   Reflect.deleteProperty(navigator, "geolocation");
 });
 afterAll(() => {

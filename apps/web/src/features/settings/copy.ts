@@ -11,11 +11,11 @@ export const settingsCopy = {
   pace: "Walking pace",
   paceName: { normal: "Normal", slower: "Slower" } as const satisfies Record<WalkingPace, string>,
   paceHint: "Slower adds about 60% to walking times.",
-  // planning#308: recent places in search; the toast is handoff.md's fixed string.
-  recents: "Recent places",
-  clearRecents: "Clear recent places",
-  recentsHint: "Stations you pick in search are kept on this device. Places are never kept.",
-  recentsCleared: "Recent searches cleared",
+  // planning#308: the stations picked in search ("Recent stations" everywhere, CTO ruling); the toast is handoff.md's.
+  recents: "Recent stations",
+  clearRecents: "Clear recent stations",
+  recentsHint: "Stations you pick in search are kept on this device only.",
+  recentsCleared: "Recent stations cleared",
   // handoff.md, Data sources: "About line (rev 3)".
   about:
     "Station positions and the fare table are bundled with the app. Routes, place search and the base map come from Google.",

@@ -159,6 +159,7 @@ export function PlaceSearch({
   const hold = usePressHold(live, () => {
     setOpen(false);
     setActiveKey(null);
+    setBrowsing(false);
   });
   const { shown } = hold;
   const { rows } = shown;
@@ -433,8 +434,11 @@ export function PlaceSearch({
           onKeyDown={onKeyDown}
           onFocus={() => {
             hold.cancelClose();
-            // planning#308: the focused empty field shows the recents.
-            if (text === "") setOpen(true);
+            // planning#308: the focused empty field shows the recents, with room for them, as typing does.
+            if (recent) {
+              setOpen(true);
+              if (stationMatches.length > 0) onEngage();
+            }
             // The first focus of the search field loads Google (ADR-0009 amendment 3); idempotent. Offline it
             // asks nothing, so nothing loads without an interaction made online (planning#197 AC7).
             if (online) load();
@@ -446,6 +450,8 @@ export function PlaceSearch({
             }
             setOpen(false);
             setActiveKey(null);
+            // Leaving ends Browse all: a later focus shows the recents again (planning#308).
+            setBrowsing(false);
           }}
         />
         {text === "" ? null : (
