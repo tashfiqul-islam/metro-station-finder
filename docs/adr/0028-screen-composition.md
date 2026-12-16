@@ -6,6 +6,8 @@
 
 > Amendment 2026-12-13 (planning#177, [ADR-0030](0030-persistent-map-layer-and-app-maps-provider.md)). Supersedes "and gives each its own stable `setMap`", "(and so its map in the shell slot)" and "`setMap` semantics are otherwise unchanged" (Decision), and the Consequences line that Nearby's Maps provider and Places session live inside the screen. Each visited route now gets its own stable overlay setter through `MapOverlayContext`; only the shown route's overlay is drawn on the shell's one map, which stays mounted. One Maps provider sits above every screen. The rest of this record stands.
 
+> Amendment 2026-12-16 (planning#303, parity R6). Route and fare's `from` and `to` use `stationEndParam`: an id-shaped slug the line lacks becomes `"unknown"` instead of refusing the query, so the valid end stays and the screen shows a notice for the unknown one; it writes back only the valid id. Any text that is not id-shaped, and any position-like value, is still refused as below.
+
 ## Context
 
 - Repo-verified (base `73b762b`): `navigation.ts` read only `location.pathname`; `routes.tsx` was an exact-match table of `{ path, load }`; `AppRoutes.tsx` remounted the screen with `key={path}`, so a route change threw away typed text and results; `index.html` had one static title and no navigation moved focus. Theme was the one stored value, as the raw string `localStorage["msf-theme"]`.

@@ -36,6 +36,8 @@ async function fixture(
     "icons/icon-maskable-512.png": "m2",
     "icons/icon-monochrome-512.png": "mono",
     "og/og-default.png": "share",
+    "screenshots/fare-narrow.png": "shot1",
+    "screenshots/fare-wide.png": "shot2",
     "theme-boot.js": "f",
     "favicon.ico": "i",
     "manifest.webmanifest": "{}",
@@ -69,7 +71,8 @@ const changedLogic = (config: WorkerConfig): Promise<string> =>
 const bundle = (config: WorkerConfig): Promise<string> =>
   Promise.resolve(`// worker\nconst SW_CONFIG=${JSON.stringify(config)};`);
 
-// METRO-106 and METRO-122: the large, maskable and monochrome icons and the share image are never precached.
+// METRO-106, METRO-122 and planning#303: the large, maskable and monochrome icons, the share image and the manifest
+// screenshots are never precached.
 test("METRO-106 shellPaths: the page first as /, then built and public files, never the rest", async () => {
   const root = await fixture();
   try {

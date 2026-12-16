@@ -237,7 +237,7 @@ test.describe("station picker", () => {
     await combo(page).fill("mirpur 11");
     await expect(status).toHaveText("1 station");
     await combo(page).fill("Sadarghat");
-    await expect(status).toHaveText("No station matches that name.");
+    await expect(status).toHaveText("No place or station matches that name.");
     await expect(status.getByRole("button")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Browse all 16 stations" })).toBeVisible();
     await combo(page).fill("");
@@ -250,7 +250,7 @@ test.describe("station picker", () => {
     await open(page);
     const box = combo(page);
     await box.fill("Sadarghat");
-    await expect(page.getByText("No station matches that name.")).toBeVisible();
+    await expect(page.getByText("No place or station matches that name.")).toBeVisible();
     await expect(box).toHaveAttribute("aria-expanded", "false");
     // Tab leaves the field for its Clear button and its locate button, then reaches Browse all.
     await page.keyboard.press("Tab");
@@ -260,7 +260,7 @@ test.describe("station picker", () => {
     await page.keyboard.press("Tab");
     const browse = page.getByRole("button", { name: "Browse all 16 stations" });
     await expect(browse).toBeFocused();
-    await expect(page.getByText("No station matches that name.")).toBeVisible();
+    await expect(page.getByText("No place or station matches that name.")).toBeVisible();
     await page.keyboard.press("Enter");
     await expect(box).toBeFocused();
     await expect(popup(page).getByRole("option")).toHaveCount(16);
@@ -386,7 +386,7 @@ test.describe("station picker", () => {
       await animationsEnded(page);
       expect((await axeBuilder(page).analyze()).violations.map((v) => v.id)).toEqual([]);
       await combo(page).fill("Sadarghat");
-      await expect(page.getByText("No station matches that name.")).toBeVisible();
+      await expect(page.getByText("No place or station matches that name.")).toBeVisible();
       expect((await axeBuilder(page).analyze()).violations.map((v) => v.id)).toEqual([]);
       await pick(page, "shahbagh");
       await expect(page.getByRole("heading", { level: 2, name: "Shahbag" })).toBeFocused();

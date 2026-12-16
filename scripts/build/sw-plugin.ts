@@ -31,6 +31,9 @@ const NOT_SHELL = new Set([
   // The share image is fetched by link-preview crawlers, never by the app: about 0.5 MB the shell must not
   // download or serve from a worker (METRO-122).
   "og/og-default.png",
+  // The manifest screenshots are read only by an install prompt, online (planning#303).
+  "screenshots/fare-narrow.png",
+  "screenshots/fare-wide.png",
   "_headers",
   ".assetsignore",
   "robots.txt",

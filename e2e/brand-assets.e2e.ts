@@ -27,6 +27,8 @@ const TYPES: Record<string, RegExp> = {
   "/icons/icon-maskable-512.png": /^image\/png/u,
   "/icons/icon-monochrome-512.png": /^image\/png/u,
   "/og/og-default.png": /^image\/png/u,
+  "/screenshots/fare-narrow.png": /^image\/png/u,
+  "/screenshots/fare-wide.png": /^image\/png/u,
   "/robots.txt": /^text\/plain/u,
 };
 

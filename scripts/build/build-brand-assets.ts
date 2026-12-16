@@ -79,8 +79,8 @@ export const ROBOTS_TXT =
 /**
  * The web app manifest. No `serviceworker` member (the manifest has none). One offline claim, in `description`
  * and exactly `MANIFEST_OFFLINE_CLAIM`: the offline shell worker of METRO-106 (ADR-0024) now backs it; before
- * that the manifest made none. No `screenshots` member: the handoff screenshots
- * show screens that do not exist yet, so they return after METRO-105 and the first slices. `theme_color`
+ * that the manifest made none. `screenshots` (planning#303): one narrow and one wide capture of Route and fare from
+ * the built app (`capture-screenshots.ts`), station ids only, no position. `theme_color`
  * (#0B7A84, the brand teal, for the installed app's chrome) and `background_color` (#F2F6F6, the light page
  * colour, for the splash) come from the approved handoff; they differ from the page `theme-color` tags in
  * index.html, which follow the page background tokens (#F2F6F6 light, #060A0A dark).
@@ -122,6 +122,22 @@ export const MANIFEST = {
       sizes: "512x512",
       type: "image/png",
       purpose: "monochrome",
+    },
+  ],
+  screenshots: [
+    {
+      src: "/screenshots/fare-narrow.png",
+      sizes: "390x844",
+      type: "image/png",
+      form_factor: "narrow",
+      label: "Route and fare on a phone: the fare and stops from Uttara North to Motijheel",
+    },
+    {
+      src: "/screenshots/fare-wide.png",
+      sizes: "1280x800",
+      type: "image/png",
+      form_factor: "wide",
+      label: "Route and fare on a desktop: the fare and stops from Uttara North to Motijheel",
     },
   ],
 } as const;
@@ -441,15 +457,54 @@ export function manifestProblems(data: unknown): string[] {
   for (const [size, purpose] of REQUIRED_ICONS) {
     if (!seen.has(`${size} ${purpose}`)) problems.push(`no ${purpose} icon at ${size}`);
   }
-  if ("screenshots" in data)
-    problems.push("manifest has screenshots, which wait for the screens they show");
+  problems.push(...screenshotProblems(members(data, "screenshots")));
   return problems;
 }
 
-/** Every icon a manifest names with the size and type it declares. */
+const SCREENSHOT_TYPES = new Set(["image/png", "image/jpeg"]);
+
+/**
+ * planning#303: what Chrome's richer install UI shows (web.dev "How to add Richer Install UI"): PNG or JPEG, each
+ * side 320 to 3840 px, the long side at most 2.3 times the short, one aspect ratio per form factor; desktop shows
+ * only `wide` and Android ignores `wide`, so one of each. `label` is the accessible name (W3C Manifest App Information).
+ */
+function screenshotProblems(shots: readonly Record<string, unknown>[]): string[] {
+  const problems: string[] = [];
+  const ratios = new Map<string, Set<number>>();
+  for (const shot of shots) {
+    const before = problems.length;
+    const src = String(shot["src"]);
+    const size = typeof shot["sizes"] === "string" ? ICON_SIZES.exec(shot["sizes"]) : null;
+    const [width, height] = [Number(size?.[1]), Number(size?.[2])];
+    const form = shot["form_factor"];
+    if (!src.startsWith("/")) problems.push("screenshot src is not a root path");
+    if (typeof shot["type"] !== "string" || !SCREENSHOT_TYPES.has(shot["type"]))
+      problems.push(`screenshot ${src} is not image/png or image/jpeg`);
+    const fits = [width, height].every((side) => side >= 320 && side <= 3840);
+    if (!fits || Math.max(width, height) > 2.3 * Math.min(width, height))
+      problems.push(
+        `screenshot ${src} sizes is not within 320 to 3840 px with sides at most 2.3 apart`,
+      );
+    if (form !== "narrow" && form !== "wide")
+      problems.push(`screenshot ${src} form_factor is not narrow or wide`);
+    if (typeof shot["label"] !== "string" || shot["label"] === "")
+      problems.push(`screenshot ${src} has no label`);
+    // Only a screenshot Chrome would show counts towards its form factor.
+    if (problems.length === before && typeof form === "string")
+      ratios.set(form, (ratios.get(form) ?? new Set()).add(width / height));
+  }
+  for (const form of ["narrow", "wide"]) {
+    const seen = ratios.get(form);
+    if (seen === undefined) problems.push(`no ${form} screenshot`);
+    else if (seen.size > 1) problems.push(`${form} screenshots differ in aspect ratio`);
+  }
+  return problems;
+}
+
+/** Every icon and screenshot a manifest names with the size and type it declares. */
 export function manifestFiles(data: unknown): ManifestFile[] {
   if (!isRecord(data)) return [];
-  return members(data, "icons").map((entry) => ({
+  return [...members(data, "icons"), ...members(data, "screenshots")].map((entry) => ({
     src: String(entry["src"]),
     sizes: String(entry["sizes"]),
     type: String(entry["type"]),
