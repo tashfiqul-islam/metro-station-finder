@@ -77,6 +77,14 @@
       allowedVersions: "<8",
     },
     {
+      description: [
+        "planning#314 (ADR-0002 amendment 2026-12-17): hold @cloudflare/vite-plugin on 1. v2 reads only cloudflare.config.ts and no Wrangler configuration, needs the new cf package, writes .cloudflare/output instead of apps/web/dist, and Cloudflare's v2 guide says Wrangler cannot deploy what it builds, while the preview and production jobs deploy and roll back with Wrangler and the Vitest plugin reads apps/api/wrangler.jsonc (Renovate PR #330).",
+        "Exit condition: remove this rule in the ticket that approves the cf dependency and moves the preview and production deploys to the v2 Build Output, then upgrade on that branch.",
+      ],
+      matchPackageNames: ["@cloudflare/vite-plugin"],
+      allowedVersions: "<2",
+    },
+    {
       description: "planning#297: embed no release notes for mise. A bump that skips several mise releases gave a 49,290-character body (Renovate PR #324), over the 32,768-character Reviewer record limit.",
       matchPackageNames: ["jdx/mise", "jdx/mise-action"],
       fetchChangeLogs: "off",

@@ -52,3 +52,14 @@ Before this change the web app and the Worker ran as separate servers (Vite on 5
 ## Amendment 2026-12-13 (planning#182): compatibility date 2026-12-01
 
 `compatibility_date` moves from `2026-10-30` to `2026-12-01`, the build date of the oldest workerd that `bun.lock` installs (1.20261201.1, nested under the Cloudflare Vite plugin's wrangler; wrangler and the Vitest plugin resolve 1.20261207.1). It supersedes only the sentence "`compatibility_date` is `2026-10-30`" above. A policy test now fails when the date is newer than the oldest installed workerd, the case that crashed the plugin on `2026-11-02`. The nine flags that become default in that window were read from Cloudflare's compatibility-flags source (Web-verified 2026-12-13); none changes a behaviour this Worker relies on, and the flag table is in the pull request that made the change. Re-do that review at the next bump.
+
+## Amendment 2026-12-17 (planning#314): `@cloudflare/vite-plugin` held on 1.x
+
+Renovate PR #330 bumped the plugin from 1.72.2 to 2.0.3, and its build and every smoke shard failed. This note keeps the decision above and holds the plugin on 1.x.
+
+- v2 reads only `cloudflare.config.ts`. It ignores the `configPath` option and does not read `wrangler.jsonc`. With no config in `apps/web`, PR #330 built an assets-only app with no Worker. Repo-verified in the 2.0.3 package, Web-verified in the [v2 guide](https://developers.cloudflare.com/workers/vite-plugin/v2-beta/).
+- v2 writes the Build Output to `.cloudflare/output`, not `apps/web/dist`, so `apps/web/dist/metro_scaffold/wrangler.json` no longer exists. The Worker dry run, the bundle gate, the smoke tests and both deploy workflows read that path.
+- The guide says to install the new `cf` package and deploy with `cf deploy`, and states "Wrangler cannot deploy applications built with Vite plugin v2". The preview and production jobs deploy, stage and roll back with Wrangler. Whether `cf deploy` can stage a version at 0 percent is Unknown.
+- Each environment needs a Vite `--mode` instead of `CLOUDFLARE_ENV`, and the Worker environment is renamed `ssr`. The `cloudflare.config.ts` loader refuses to run on Bun. `@cloudflare/vitest-plugin` 1.11.3 and `wrangler types` still read `apps/api/wrangler.jsonc`, so two Worker configs would have to stay in step.
+
+The move needs a new dependency and a change to the credentialed deploy jobs. Both need the owner's approval first. A `.github/renovate.json5` rule (`allowedVersions: "<2"`) holds the plugin, and the planning#314 test in `scripts/policy/renovate-config.test.ts` fails if the rule is removed or loosened. Remove the rule in the ticket that approves `cf` and moves the deploys to the v2 Build Output.

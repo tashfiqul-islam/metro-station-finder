@@ -129,6 +129,25 @@ test("planning#296 Renovate holds @babel/core below 8 until a stable React Compi
   expect(hold["allowedVersions"]).toBe("<8");
 });
 
+test("planning#314 Renovate holds @cloudflare/vite-plugin below 2 while the deploys use Wrangler (ADR-0002)", async () => {
+  const rules: unknown = (await renovate())["packageRules"];
+  if (!Array.isArray(rules)) throw new Error(`${RENOVATE}: packageRules is not an array`);
+  // v2 reads no Wrangler configuration and its builds cannot be deployed by Wrangler (Renovate PR #330).
+  const hold = (rules as unknown[]).find(
+    (rule) =>
+      isRecord(rule) &&
+      JSON.stringify(rule["matchPackageNames"]) === JSON.stringify(["@cloudflare/vite-plugin"]),
+  );
+  if (!isRecord(hold))
+    throw new Error(`${RENOVATE}: no packageRules entry for @cloudflare/vite-plugin`);
+  expect(hold["allowedVersions"]).toBe("<2");
+  expect(strings(hold["description"]).join(" ")).toContain("planning#314");
+  // The pin the hold protects: still a 1.x release, so the hold matches what is installed.
+  const manifest: unknown = JSON.parse(await readFile(resolve("package.json"), "utf8"));
+  const dev = isRecord(manifest) ? manifest["devDependencies"] : undefined;
+  expect(isRecord(dev) ? dev["@cloudflare/vite-plugin"] : undefined).toMatch(/^1\.\d+\.\d+$/u);
+});
+
 test("planning#297 Renovate embeds no release notes for mise, so its PR body stays under the Reviewer record limit", async () => {
   const rules: unknown = (await renovate())["packageRules"];
   if (!Array.isArray(rules)) throw new Error(`${RENOVATE}: packageRules is not an array`);
