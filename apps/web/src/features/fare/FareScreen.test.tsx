@@ -368,6 +368,26 @@ test("planning#303 R6 both ends unknown: one notice each; choosing an end remove
   expect(screen.getByText(fareCopy.unknownEnd(fareCopy.to))).toBeTruthy();
 });
 
+test("planning#304 a pick settles the unknown end: its Undo clears the end but brings no notice back", async () => {
+  show({ from: "unknown", to: idOf("Farmgate") });
+  await pick("From: Choose station", "Pallabi");
+  expect(screen.queryByText(fareCopy.unknownEnd(fareCopy.from))).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+  expect(end("From: Choose station")).toBeTruthy();
+  expect(screen.queryByText(fareCopy.unknownEnd(fareCopy.from))).toBeNull();
+});
+
+test("planning#304 an id the dataset lacks shows the unknown-end notice, as an unknown slug does", () => {
+  const short: StationDataset = {
+    ...baselineDataset,
+    stations: stations.filter((station) => station.name !== "Pallabi"),
+  };
+  show({ from: idOf("Pallabi"), to: idOf("Farmgate") }, short);
+  expect(end("From: Choose station")).toBeTruthy();
+  expect(screen.getByText(fareCopy.unknownEnd(fareCopy.from))).toBeTruthy();
+  expect(screen.queryByText(fareCopy.unknownEnd(fareCopy.to))).toBeNull();
+});
+
 test("planning#303 R6 a later link with an unknown end clears that end and says so", () => {
   const { rerender } = show({ from: idOf("Pallabi"), to: idOf("Farmgate") });
   expect(document.querySelector(".notice")).toBeNull();

@@ -53,9 +53,13 @@ const pageRoute = (path: string): string =>
 const pathname = (): string => pageRoute(window.location.pathname);
 const search = (): string => {
   const page = PAGE.exec(window.location.pathname);
-  return page
-    ? `?${page[1] ? `station=${page[1]}` : `from=${page[2]}&to=${page[3]}`}${window.location.search.replace("?", "&")}`
-    : window.location.search;
+  if (!page) return window.location.search;
+  // planning#304: each segment is one encoded value, so an `&` or `=` in it adds no parameter.
+  const [, station, from = "", to = ""] = page;
+  const query = new URLSearchParams(station ? { station } : { from, to });
+  for (const [name, value] of new URLSearchParams(window.location.search))
+    query.append(name, value);
+  return `?${query}`;
 };
 const count = (): number => navigations;
 
@@ -132,7 +136,8 @@ export const canGoBackInApp = (): boolean => depth() > 0;
  * and no arrival, so focus stays. Checks the path, the query values and the fragment before the URL changes, and
  * throws on another origin, a path that is not a route's, a fragment that is not a lowercase slug, or a query value
  * that looks like a position: the user's position never goes into the URL (ADR-0009), and a caller that tries is a
- * bug. `focus` names a selector in the arriving screen that takes focus instead of its `h1`.
+ * bug. Each of those is a `RangeError`; a path with a malformed percent escape throws `decodeURIComponent`'s `URIError`,
+ * also before the URL changes (planning#304). `focus` names a selector in the arriving screen that takes focus instead of its `h1`.
  */
 export function navigate(
   to: string,

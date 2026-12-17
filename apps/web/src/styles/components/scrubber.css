@@ -111,6 +111,9 @@
   line-height: 16px;
   pointer-events: none;
   box-shadow: var(--shadow-1);
+  /* planning#304: glides with the handle's `left`, so the flag never jumps ahead of it; base.css drops it under
+     reduced motion. */
+  transition: transform var(--dur-base) var(--ease-out);
 }
 .scrub__handle--from .scrub__flag {
   bottom: 40px;
@@ -274,7 +277,8 @@
   --b: 100%;
 }
 /* While a handle is dragged it follows the pointer with no transition; the resting handles still glide. */
-.scrub__area[data-dragging] .scrub__handle {
+.scrub__area[data-dragging] .scrub__handle,
+.scrub__area[data-dragging] .scrub__flag {
   transition: none;
   cursor: grabbing;
 }

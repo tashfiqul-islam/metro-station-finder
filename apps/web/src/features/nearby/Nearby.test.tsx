@@ -183,6 +183,9 @@ function must<T>(value: T | null | undefined): T {
 }
 /** The page's own "Use my location" button; the field has a twin inside it (`.search__locate`). */
 const locate = (): HTMLElement => must(document.querySelector<HTMLElement>("button.locate"));
+/** The twin inside the field: hidden from assistive technology, so it is found by its class (planning#304). */
+const inFieldLocate = (): HTMLElement =>
+  must(document.querySelector<HTMLElement>("button.search__locate"));
 const mapDesc = (): string => document.querySelector(".line-map svg desc")?.textContent ?? "";
 const resultHeadings = (): string[] =>
   screen
@@ -296,7 +299,7 @@ test("METRO-113 a rough fix leaves a picked station as the current result", asyn
 test("METRO-163 the page order is the search field, its locate button, Use my location, then the result", async () => {
   geolocation(20);
   render(<Harness Maps={ReadyMaps} />);
-  const inField = screen.getAllByRole("button", { name: "Use my location" })[0];
+  const inField = inFieldLocate();
   fireEvent.click(locate());
   const result = await screen.findByRole("heading", { level: 2, name: "Uttara North" });
   expect(follows(combo(), must(inField))).toBe(true);
@@ -311,7 +314,7 @@ test("METRO-163 the page order is the search field, its locate button, Use my lo
 test("METRO-163 the locate button in the field finds the nearest station like Use my location", async () => {
   geolocation(20);
   render(<Harness Maps={ReadyMaps} />);
-  fireEvent.click(must(screen.getAllByRole("button", { name: "Use my location" })[0]));
+  fireEvent.click(inFieldLocate());
   await screen.findByRole("heading", { level: 2, name: "Uttara North" });
   expect(resultHeadings()).toEqual(["Uttara North"]);
 });

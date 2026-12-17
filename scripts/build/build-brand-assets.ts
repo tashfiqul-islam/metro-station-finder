@@ -412,10 +412,18 @@ export interface ManifestFile {
   readonly type: string;
 }
 
-function members(data: Record<string, unknown>, key: string): Record<string, unknown>[] {
+/** The object entries of `data[key]`; each entry that is not an object is reported in `problems`. */
+function members(
+  data: Record<string, unknown>,
+  key: string,
+  problems: string[],
+): Record<string, unknown>[] {
   const value = data[key];
   if (!Array.isArray(value)) return [];
   const items: unknown[] = value;
+  items.forEach((item, index) => {
+    if (!isRecord(item)) problems.push(`${key}[${index}] is not an object`);
+  });
   return items.filter(isRecord);
 }
 
@@ -438,7 +446,7 @@ export function manifestProblems(data: unknown): string[] {
   const description = typeof data["description"] === "string" ? data["description"] : "";
   if (mentions > 1 || (mentions === 1 && !description.includes(MANIFEST_OFFLINE_CLAIM)))
     problems.push("manifest makes an offline claim other than its description sentence");
-  const icons = members(data, "icons");
+  const icons = members(data, "icons", problems);
   const seen = new Set<string>();
   for (const icon of icons) {
     const size = typeof icon["sizes"] === "string" ? ICON_SIZES.exec(icon["sizes"]) : null;
@@ -457,7 +465,7 @@ export function manifestProblems(data: unknown): string[] {
   for (const [size, purpose] of REQUIRED_ICONS) {
     if (!seen.has(`${size} ${purpose}`)) problems.push(`no ${purpose} icon at ${size}`);
   }
-  problems.push(...screenshotProblems(members(data, "screenshots")));
+  problems.push(...screenshotProblems(members(data, "screenshots", problems)));
   return problems;
 }
 
@@ -504,11 +512,15 @@ function screenshotProblems(shots: readonly Record<string, unknown>[]): string[]
 /** Every icon and screenshot a manifest names with the size and type it declares. */
 export function manifestFiles(data: unknown): ManifestFile[] {
   if (!isRecord(data)) return [];
-  return [...members(data, "icons"), ...members(data, "screenshots")].map((entry) => ({
-    src: String(entry["src"]),
-    sizes: String(entry["sizes"]),
-    type: String(entry["type"]),
-  }));
+  // A non-object entry is `manifestProblems`'s to report; here it names no file.
+  const ignored: string[] = [];
+  return [...members(data, "icons", ignored), ...members(data, "screenshots", ignored)].map(
+    (entry) => ({
+      src: String(entry["src"]),
+      sizes: String(entry["sizes"]),
+      type: String(entry["type"]),
+    }),
+  );
 }
 
 const args = process.argv.slice(2);

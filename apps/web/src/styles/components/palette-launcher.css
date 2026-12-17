@@ -1,4 +1,5 @@
-/* palette-launcher.css: in the entry, with the palette's shortcut handler (planning#195). The trigger chunk's
+/* palette-launcher.css: in the entry, imported by AppRoutes (planning#195); the shortcut handler is a lazy chunk since
+   planning#307, and these rules must apply before any of the palette's chunks. The trigger chunk's
    header-extras.css picks which trigger shows at each width; WebKit can draw the chunk's buttons before it applies
    that stylesheet while another one is still loading, which showed both triggers unstyled for a moment. These two
    rules repeat its hiding rules, so before it applies the narrow page shows only the icon button (styled by

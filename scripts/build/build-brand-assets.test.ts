@@ -312,6 +312,36 @@ describe("the manifest", () => {
     );
     expect(problems).toEqual(["narrow screenshots differ in aspect ratio"]);
   });
+
+  test("planning#304 rejects a screenshot whose sides fit but are more than 2.3 apart", () => {
+    const problems = manifestProblems(
+      mutated((draft) => {
+        draft["screenshots"] = [
+          ...MANIFEST.screenshots,
+          {
+            src: "/s/d.png",
+            sizes: "320x800",
+            type: "image/png",
+            form_factor: "narrow",
+            label: "D",
+          },
+        ];
+      }),
+    );
+    expect(problems).toEqual([
+      "screenshot /s/d.png sizes is not within 320 to 3840 px with sides at most 2.3 apart",
+    ]);
+  });
+
+  test("planning#304 reports a non-object entry in icons or screenshots instead of dropping it", () => {
+    const problems = manifestProblems(
+      mutated((draft) => {
+        draft["icons"] = [...MANIFEST.icons, "/icons/x.png"];
+        draft["screenshots"] = [null, ...MANIFEST.screenshots];
+      }),
+    );
+    expect(problems).toEqual(["icons[5] is not an object", "screenshots[0] is not an object"]);
+  });
 });
 
 describe("the lock", () => {

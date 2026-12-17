@@ -27,10 +27,11 @@ export const stationParam: Param<StationId> = (raw) => (isKnownStationId(raw) ? 
 
 /**
  * A trip end (planning#303, parity R6): a station id, or "unknown" for an id-shaped slug the line lacks, so the
- * screen keeps the other end and says which one was wrong. Any other text is refused, as `stationParam` does.
+ * screen keeps the other end and says which one was wrong. Any other text is refused, as `stationParam` does, and so
+ * is a slug with no letter (planning#304): it names no station and could carry a number `looksLikePosition` misses.
  */
 export const stationEndParam: Param<StationId | "unknown"> = (raw) =>
-  isKnownStationId(raw) ? raw : isStationId(raw) ? "unknown" : null;
+  isKnownStationId(raw) ? raw : isStationId(raw) && /[a-z]/u.test(raw) ? "unknown" : null;
 
 /**
  * What a routed screen receives. A screen shows data on the shell's map with `useMapOverlay` (`shell/map/overlay.ts`,

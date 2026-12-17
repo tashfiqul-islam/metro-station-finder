@@ -78,7 +78,9 @@ export function quotaProblems(
           found.push(`${here}: a dimension has no details`);
           continue;
         }
-        const value = details["value"] ?? "0";
+        // gcloud prints the int64 as a string; a number is read the same way, as its decimal text.
+        const raw = details["value"] ?? "0";
+        const value = typeof raw === "number" ? String(raw) : raw;
         if (typeof value !== "string" || !WHOLE.test(value)) {
           found.push(`${here}: a dimension's value is not a whole number`);
           continue;

@@ -277,6 +277,14 @@ pause
 
 stage "Create the Workload Identity pool"
 if exists gcloud iam workload-identity-pools describe "$POOL" --project="$PROJECT" --location=global; then
+  # A deleted pool is kept for about 30 days and still answers describe; its ID cannot be reused until then.
+  POOL_STATE=$(gcloud iam workload-identity-pools describe "$POOL" --project="$PROJECT" --location=global \
+    --format="value(state)")
+  if [[ "$POOL_STATE" == "DELETED" ]]; then
+    warn "Pool $POOL is deleted (kept about 30 days). Restore it, then run this wizard again:"
+    printf '  gcloud iam workload-identity-pools undelete %q --project=%q --location=global\n' "$POOL" "$PROJECT"
+    exit 1
+  fi
   note "Pool $POOL already exists; skipped."
 else
   run gcloud iam workload-identity-pools create "$POOL" --project="$PROJECT" --location=global \

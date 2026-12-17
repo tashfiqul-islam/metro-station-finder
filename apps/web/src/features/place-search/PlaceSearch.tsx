@@ -178,8 +178,16 @@ export function PlaceSearch({
   const notice = !shown.available || shown.view === "unavailable";
   const stationRows = rows.filter((row) => row.kind === "station");
   const placeRows = rows.filter((row) => row.kind === "place");
-  const status = !searching
+  // planning#304: the list focus opens (the recents) or Browse all opens is announced as typing's list is.
+  const opened = !expanded
     ? ""
+    : shown.recent
+      ? searchCopy.recentCount(shown.stationCount)
+      : browsing
+        ? searchCopy.allCount(shown.stationCount)
+        : "";
+  const status = !searching
+    ? opened
     : noMatch
       ? shown.placesAsked
         ? searchCopy.noPlaceMatch
@@ -470,8 +478,9 @@ export function PlaceSearch({
           className="search__locate"
           aria-label={searchCopy.locate}
           // The pointer twin of the page's own "Use my location" button, which follows it: one Tab stop for the
-          // action, not two in a row with one name (planning#301).
+          // action, not two in a row with one name (planning#301), and one button for a screen reader (planning#304).
           tabIndex={-1}
+          aria-hidden="true"
           onClick={() => {
             suggestions.abandon();
             onLocate();

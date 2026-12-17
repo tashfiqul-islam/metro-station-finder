@@ -69,6 +69,20 @@ test("planning#299 an unlimited cap fails", () => {
   ]);
 });
 
+/** One live entry whose value gcloud printed as a JSON number, not a string. */
+const numeric = (value: number) => [{ quotaId: "A", dimensionsInfos: [{ details: { value } }] }];
+
+test("planning#304 a value printed as a JSON number reads like the same value as a string", () => {
+  expect(quotaProblems("s", { A: 32 }, numeric(32))).toEqual([]);
+  expect(quotaProblems("s", { A: 32 }, numeric(33))).toEqual([
+    "s A: live cap 33 is above the expected 32",
+  ]);
+  for (const value of [-1, 1.5, Number.NaN])
+    expect(quotaProblems("s", { A: 32 }, numeric(value)), String(value)).toEqual([
+      "s A: a dimension's value is not a whole number",
+    ]);
+});
+
 test("planning#299 a missing metric, a missing dimension and an unreadable value each fail", () => {
   expect(quotaProblems("s", { A: 1, B: 1 }, [entry("A", 1)])).toEqual([
     "s B: missing from the live quotas",

@@ -135,10 +135,19 @@ test("planning#303 R6 a slug that names no station is an unknown end, so the val
   });
   const fare = routes[1];
   expect(fare?.accepts("?from=bogus&to=farmgate")).toBe(true);
-  // Free text and position-like values are never a station id, so the whole query is refused as before (ADR-0009).
+  // Free text is not id-shaped and position-like values are refused before parsing, so the whole query is refused as
+  // before (ADR-0009).
   expect(fare?.accepts("?from=Sample%20Town&to=farmgate")).toBe(false);
   expect(fare?.accepts("?from=23-8712-90-3671&to=farmgate")).toBe(false);
   expect(fare?.accepts("?from=12.3%2C45.6")).toBe(false);
+});
+
+test("planning#304 a digit-only slug is id-shaped but names no station and may carry a number, so it is refused", () => {
+  // `looksLikePosition` needs a separator between digits; a bare run of digits passes it and `isStationId`.
+  expect(stationEndParam("238712903671")).toBeNull();
+  expect(stationEndParam("23-8712")).toBeNull();
+  expect(stationEndParam("mirpur-99")).toBe("unknown");
+  expect(routes[1]?.accepts("?from=238712903671&to=farmgate")).toBe(false);
 });
 
 test("planning#194 Station detail takes one station id and nothing else", () => {

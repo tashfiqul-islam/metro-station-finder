@@ -175,8 +175,11 @@ export function missingFarePages(
     .map((path) => `${pageFile(path)} is missing: every pair of stations has a fare page`);
 }
 
-/** The longest one prerender process may run before the build fails. */
-const RUN_TIMEOUT_MS = 60_000;
+/**
+ * The longest one prerender process may run before the build fails: a fixed allowance for the start, plus a share for
+ * each page it renders, so a dataset with more stations (pairs grow as its square) does not outgrow it.
+ */
+export const runTimeoutMs = (pages: number): number => 30_000 + 200 * pages;
 
 /**
  * Builds `src/prerender.tsx` for Node, every dependency bundled, into a scratch folder of `dist/` (removed afterwards),
@@ -206,7 +209,7 @@ export async function renderInNode(root: string): Promise<RenderedPage[]> {
       const { stdout } = await run(
         process.execPath,
         [join(import.meta.dirname, "prerender-run.ts"), join(outDir, "prerender.js"), ...paths],
-        { cwd: root, timeout: RUN_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 },
+        { cwd: root, timeout: runTimeoutMs(paths.length), maxBuffer: 64 * 1024 * 1024 },
       );
       return pagesOf(stdout, paths);
     };

@@ -82,11 +82,11 @@ Where the first visit grows, measured by building without each part (`vite build
 
 ## Amendment 2026-12-17 (planning#307): the launcher is a lazy chunk
 
-Context, Repo-verified at 7f04d15: since ADR-0037 the shell mounts the launcher only once the page is hydrated (`hydrated && actions` in `AppShell`), so Ctrl+K has not worked "from the first render" since then. Before hydration a press does nothing. The launcher was still 1,480 raw bytes of the entry, and first-visit JS had 588 raw bytes left.
+Context, Repo-verified at 7f04d15: since ADR-0037 the shell mounts the launcher only once the page is hydrated (`hydrated && actions` in `AppShell`), so Ctrl+K has not worked "from the first render" since then. Before hydration a press does nothing. The launcher was still 1,488 raw bytes of the entry (the measured fall below), and first-visit JS had 588 raw bytes left.
 
 Decision, CTO ruling on planning#307, replacing "First visit: `src/shell/palette/PaletteLauncher.tsx` ... statically imported by `AppRoutes`":
 
-- `AppRoutes` loads the launcher with `lazyFeature`, silent while it loads. A launcher that cannot load draws nothing, like the offline chip: never a failure region in the header. The trigger and the dialog stay lazy chunks of their own, loaded by the launcher.
+- `AppRoutes` loads the launcher with `lazyFeature`, silent while it loads. A launcher that cannot load draws nothing, like the offline chip: never a failure region in the header. The palette is then unreachable until a reload: no trigger and no shortcut. The section nav still reaches every screen. The trigger and the dialog stay lazy chunks of their own, loaded by the launcher.
 - `PaletteLauncher.tsx` is a palette root (`PALETTE_ROOTS` in `scripts/gates/bundle-budget.ts`). The line only classifies its chunk, which would otherwise fail closed as unclassified; no limit changes.
 - The two trigger-hiding rules (`palette-launcher.css`) stay in the entry, now imported by `AppRoutes`, so first-visit CSS is unchanged.
 
