@@ -81,5 +81,10 @@
       matchPackageNames: ["jdx/mise", "jdx/mise-action"],
       fetchChangeLogs: "off",
     },
+    {
+      description: "planning#313: embed no release notes for the Renovate CLI (mise.toml npm:renovate; the mise manager gives it packageName renovate). The 44.264.1 to 45.32.5 bump gave a 49,729-character body (Renovate PR #331), over the 32,768-character Reviewer record limit.",
+      matchPackageNames: ["renovate"],
+      fetchChangeLogs: "off",
+    },
   ],
 }
