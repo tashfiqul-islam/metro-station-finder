@@ -64,12 +64,12 @@ test("planning#188 every workspace project pattern marks production code with !"
   }
 });
 
-// Each exclusion is a whole file or folder that no production code imports yet, with the reason it stays.
-test("planning#188 the only files kept out of the web production set are the three agreed ones", () => {
+// Each exclusion is a whole file or folder that no production code imports yet, with the reason it stays. planning#311:
+// the icon shapes are no longer one: production code imports every shape, and orphan-assets.test.ts fails one it does not.
+test("planning#188 the only files kept out of the web production set are the two agreed ones", () => {
   const project = workspace("apps/web")["project"];
   expect(Array.isArray(project) ? project.filter((p) => String(p).startsWith("!")) : null).toEqual([
     "!src/**/*-fakes.ts!", // test helper that only tests import
-    "!src/icons/shapes/**!", // the handoff icon set, pinned by Icon.test.tsx; screens add icons as they land
     "!src/shell/SectionNav.tsx!", // the handoff section nav; planning#160 wires it next
   ]);
 });
