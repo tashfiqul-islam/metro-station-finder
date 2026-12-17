@@ -146,7 +146,12 @@ const CASES: readonly (readonly [
     {},
     "npm:renovate digest",
     async (root) => {
-      const sidecar = join(root, ".mise/locks/npm-renovate/44.264.1~aa673d8d/aube-lock.yaml");
+      // planning#313: read the sidecar folder from the lock, so a Renovate bump does not break the fixture.
+      const dir = /aube = \{ path = "([^"]+)"/u.exec(
+        await readFile(join(root, "mise.lock"), "utf8"),
+      )?.[1];
+      if (dir === undefined) throw new Error("mise.lock records no npm:renovate sidecar path");
+      const sidecar = join(root, dir, "aube-lock.yaml");
       await writeFile(sidecar, (await readFile(sidecar, "utf8")) + "# tampered\n");
     },
   ],

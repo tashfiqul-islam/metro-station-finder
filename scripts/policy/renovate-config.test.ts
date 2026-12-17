@@ -148,6 +148,25 @@ test("planning#312 Renovate holds the ubuntu runner below 26 until WebKit passes
   for (const version of ["26.04", "28.04"]) expect(pattern.test(version), version).toBe(false);
 });
 
+test("planning#314 Renovate holds @cloudflare/vite-plugin below 2 while the deploys use Wrangler (ADR-0002)", async () => {
+  const rules: unknown = (await renovate())["packageRules"];
+  if (!Array.isArray(rules)) throw new Error(`${RENOVATE}: packageRules is not an array`);
+  // v2 reads no Wrangler configuration and its builds cannot be deployed by Wrangler (Renovate PR #330).
+  const hold = (rules as unknown[]).find(
+    (rule) =>
+      isRecord(rule) &&
+      JSON.stringify(rule["matchPackageNames"]) === JSON.stringify(["@cloudflare/vite-plugin"]),
+  );
+  if (!isRecord(hold))
+    throw new Error(`${RENOVATE}: no packageRules entry for @cloudflare/vite-plugin`);
+  expect(hold["allowedVersions"]).toBe("<2");
+  expect(strings(hold["description"]).join(" ")).toContain("planning#314");
+  // The pin the hold protects: still a 1.x release, so the hold matches what is installed.
+  const manifest: unknown = JSON.parse(await readFile(resolve("package.json"), "utf8"));
+  const dev = isRecord(manifest) ? manifest["devDependencies"] : undefined;
+  expect(isRecord(dev) ? dev["@cloudflare/vite-plugin"] : undefined).toMatch(/^1\.\d+\.\d+$/u);
+});
+
 test("planning#297 Renovate embeds no release notes for mise, so its PR body stays under the Reviewer record limit", async () => {
   const rules: unknown = (await renovate())["packageRules"];
   if (!Array.isArray(rules)) throw new Error(`${RENOVATE}: packageRules is not an array`);
@@ -164,6 +183,21 @@ test("planning#297 Renovate embeds no release notes for mise, so its PR body sta
   // The custom manager names the mise tool dependency, so the rule must match that exact name.
   const { manager } = await extract("jdx/mise");
   expect(manager["depNameTemplate"]).toBe("jdx/mise");
+});
+
+test("planning#313 Renovate embeds no release notes for its own CLI, so its PR body stays under the Reviewer record limit", async () => {
+  const rules: unknown = (await renovate())["packageRules"];
+  if (!Array.isArray(rules)) throw new Error(`${RENOVATE}: packageRules is not an array`);
+  // PR #331 (renovate 44.264.1 to 45.32.5) carried 49,729 characters against the 32,768 guard.
+  const cli = (rules as unknown[]).find(
+    (rule) =>
+      isRecord(rule) && JSON.stringify(rule["matchPackageNames"]) === JSON.stringify(["renovate"]),
+  );
+  if (!isRecord(cli)) throw new Error(`${RENOVATE}: no packageRules entry for renovate`);
+  expect(cli["fetchChangeLogs"]).toBe("off");
+  expect(String(cli["description"])).toContain("planning#313");
+  // The mise manager turns `npm:renovate` into packageName `renovate`, the name matchPackageNames compares.
+  expect(await readFile(resolve("mise.toml"), "utf8")).toMatch(/^"npm:renovate" = /mu);
 });
 
 test("planning#286 a Renovate body carries the template sections, pending, and review:post rewrites only the Reviewer", async () => {

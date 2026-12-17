@@ -1,7 +1,7 @@
 # Locked installs (METRO-45): mise.lock records per-platform URLs and checksums; locked mode fails when a
 # download differs from the lock or a tool is missing from it. scripts/gates/configuration.ts enforces these.
 # The oldest mise that reads this file: the version the workflows install (tool_config needs it).
-min_version = "2026.12.7"
+min_version = "2026.12.8"
 
 [settings]
 lockfile = true
@@ -24,7 +24,7 @@ shellcheck = "0.12.0"
 zizmor = "1.33.1"
 # Owner-approved 2026-11-03 (option A): the only trust-policy exception. @yarnpkg/libzip 3.2.2 has no
 # provenance although 3.2.0 had; reviewed and limited to this exact transitive version.
-"npm:renovate" = { version = "44.264.1", trust_policy_excludes = ["@yarnpkg/libzip@3.2.2"] }
+"npm:renovate" = { version = "45.32.5", trust_policy_excludes = ["@yarnpkg/libzip@3.2.2"] }
 
 [tasks.bootstrap]
 description = "Verify tools and install the frozen dependency graph"
