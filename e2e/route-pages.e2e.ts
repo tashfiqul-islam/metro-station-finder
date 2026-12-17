@@ -131,6 +131,30 @@ test("planning#306 an old fare link with both ends becomes the pair's own page i
   await expect.poll(() => new URL(page.url()).pathname + new URL(page.url()).search).toBe("/");
 });
 
+test("planning#311 a Back or Forward to an old fare link of the pair already shown becomes the pair's page in place", async ({
+  page,
+}) => {
+  await installMapsStub(page);
+  const place = () => new URL(page.url()).pathname + new URL(page.url()).search;
+  await page.goto("/fare/uttara-north/motijheel");
+  await screenReady(page);
+  await expect(page.locator(".ticket")).toBeVisible();
+  // Two entries the app did not make: the same pair's old query link, as a session from before planning#306 holds it,
+  // then the pair's page again. `pushState` fires no popstate, so the screen sees neither until Back.
+  await page.evaluate(() => {
+    window.history.pushState(null, "", "/fare?from=uttara-north&to=motijheel");
+    window.history.pushState(null, "", "/fare/uttara-north/motijheel");
+  });
+  await page.goBack();
+  await expect.poll(place).toBe("/fare/uttara-north/motijheel");
+  await expect(page.getByRole("button", { name: "To: Motijheel" })).toBeVisible();
+  // The old entry was replaced in place: Forward and Back again land on the pair's page, never on the query link.
+  await page.goForward();
+  await expect.poll(place).toBe("/fare/uttara-north/motijheel");
+  await page.goBack();
+  await expect.poll(place).toBe("/fare/uttara-north/motijheel");
+});
+
 test("planning#305 a station's page hydrates without a mismatch and keeps its painted heading", async ({
   page,
 }) => {

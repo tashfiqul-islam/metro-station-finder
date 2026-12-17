@@ -1,13 +1,13 @@
 import { baselineDataset } from "@metro/core";
 import type { Station, StationDataset, StationId } from "@metro/core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { ReactElement, RefObject } from "react";
 
 import { Icon } from "../../icons/Icon";
 import { alert } from "../../icons/shapes/alert";
 import { info } from "../../icons/shapes/info";
 import { swap } from "../../icons/shapes/swap";
-import { navigate } from "../../navigation";
+import { navigate, useNavigations } from "../../navigation";
 import { useSheet } from "../../shell/AppShell";
 import { useMapOverlay } from "../../shell/map/overlay";
 import { mounted } from "../../shell/mounted";
@@ -40,6 +40,8 @@ import "../../styles/components/fare-map.css";
 const PATH = "/fare";
 /** The route's own path or a pair's page under it (planning#306), a trailing slash allowed. */
 const FARE_ENTRY = /^\/fare(?:\/[^/]+\/[^/]+)?\/?$/u;
+/** The route's own path, where an old query link lands; a pair's page is not one. */
+const OLD_LINK = /^\/fare\/?$/u;
 
 type End = "from" | "to";
 
@@ -176,6 +178,20 @@ export default function FareScreen({
     if (!FARE_ENTRY.test(pathname)) return;
     if (pathname + search !== url) navigate(url, { replace: true });
   }, [fromId, toId]);
+  // planning#311: a Back or Forward to an old query link of the pair already shown keeps the same ids, so the write
+  // above does not run; this one does, on each navigation, as Station detail does (planning#304). Only over the bare
+  // route path, and only when every end the link names is the one shown: a link naming a new end is the write's, once
+  // that end is set. The pair's page it writes is not the bare path, so it cannot run again.
+  const navigations = useNavigations();
+  /** Replaces an old link of the shown ends with their URL; `_navigation` only names the navigation that runs it. */
+  const toPage = useEffectEvent((_navigation: number): void => {
+    const { pathname, search } = window.location;
+    const shown = (param: EndParam | null, id: StationId | null) => param === null || param === id;
+    if (!OLD_LINK.test(pathname) || !shown(paramFrom, fromId) || !shown(paramTo, toId)) return;
+    const url = urlOf({ from: fromId, to: toId });
+    if (pathname + search !== url) navigate(url, { replace: true });
+  });
+  useEffect(() => toPage(navigations), [navigations]);
 
   // `useMapOverlay` sends only an overlay that draws something new, so a fresh object per render costs nothing.
   useMapOverlay({
