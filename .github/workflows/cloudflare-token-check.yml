@@ -15,7 +15,7 @@ concurrency:
 jobs:
   check:
     name: Check the Cloudflare API token
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 12
     # The environment holds the Cloudflare deploy token. A failed run is announced only by GitHub's
     # normal workflow-failure notifications (docs/runbooks/maintenance-runbook.md, open decision).

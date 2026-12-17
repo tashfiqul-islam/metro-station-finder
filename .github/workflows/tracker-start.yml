@@ -16,7 +16,7 @@ jobs:
     # Only a branch named ticket/metro-*, never created by a bot. A create event is always in this repository.
     # Skipped, not failed, until the owner has set up the App (docs/runbooks/maintenance-runbook.md).
     if: ${{ vars.TRACKER_APP_CLIENT_ID != '' && github.event.ref_type == 'branch' && startsWith(github.event.ref, 'ticket/metro-') && !endsWith(github.actor, '[bot]') && github.event.sender.type != 'Bot' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 12
     concurrency:
       group: tracker-start-${{ github.event.ref }}

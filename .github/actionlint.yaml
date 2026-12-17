@@ -1,0 +1,6 @@
+# planning#312: actionlint 1.7.12, the latest release, does not know the GitHub-hosted ubuntu-26.04 label yet and
+# reports it as unknown. Declaring it here only teaches actionlint the label; every other check still runs.
+# Remove this file once a pinned actionlint release lists ubuntu-26.04 among its hosted runner labels.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04
