@@ -19,10 +19,11 @@ const icons = Object.entries(modules).flatMap(([file, exports]) =>
   Object.entries(exports).map(([name, shapes]) => ({ file, name, shapes })),
 );
 
-// planning#310: 38, the handoff's 39 without `car`; the owner ruled Car mode out (ADR-0009 amendment).
-test("METRO-105 the handoff icon set has 38 icons, one module each, with at least one shape", () => {
-  expect(Object.keys(modules)).toHaveLength(38);
-  expect(icons).toHaveLength(38);
+// planning#311: 28 shape modules, the ones the app imports; `scripts/gates/orphan-assets.ts` fails a shape module that
+// no production import reaches, so an unused one is deleted rather than counted here.
+test("METRO-105 the icon set has 28 shape modules, one icon each, with at least one shape", () => {
+  expect(Object.keys(modules)).toHaveLength(28);
+  expect(icons).toHaveLength(28);
   for (const { file, name, shapes } of icons) {
     // The file name is the export name in kebab case: `locate-off.ts` exports `locateOff`.
     const kebab = name.replaceAll(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`);

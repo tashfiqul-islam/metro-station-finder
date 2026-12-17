@@ -226,7 +226,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ==============================================================================
 
 The MIT License (MIT), for the icons below that Lucide derives from Feather:
-alert (alert-triangle), arrow-down, arrow-right, arrow-up, check, chevron-left, chevron-right, crosshair,
+alert (alert-triangle), arrow-down, arrow-right, arrow-up, check, chevron-left, chevron-right,
 external-link, info, maximize, minus, monitor, moon, navigation, plus, search, x.
 
 Copyright (c) 2013-present Cole Bemis
