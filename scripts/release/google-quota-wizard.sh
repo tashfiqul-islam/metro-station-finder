@@ -262,6 +262,24 @@ stage "Check the tools and who is signed in"
 say "This needs gcloud signed in as a project owner (IAM admin) and gh signed in as the repository owner."
 command -v gcloud >/dev/null 2>&1 || { warn "gcloud is not on PATH; install the Google Cloud CLI first."; exit 1; }
 command -v gh >/dev/null 2>&1 || { warn "gh is not on PATH; install the GitHub CLI first."; exit 1; }
+# planning#311: with impersonation on, every gcloud call below runs as that service account, not as you. The
+# environment variable overrides the configuration property, so each is read on its own and each gets its own fix.
+IMPERSONATE_CONFIG=$(env -u CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT \
+  gcloud config get auth/impersonate_service_account 2>/dev/null || true)
+IMPERSONATE_ENV="${CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT:-}"
+if [[ -n "$IMPERSONATE_CONFIG" || -n "$IMPERSONATE_ENV" ]]; then
+  warn "gcloud impersonates a service account, so this wizard would act as it, not as you. Stopping."
+  say "Turn impersonation off, run this wizard again, then turn it back on:"
+  if [[ -n "$IMPERSONATE_CONFIG" ]]; then
+    note "  off:   gcloud config unset auth/impersonate_service_account"
+    note "  after: gcloud config set auth/impersonate_service_account $(printf '%q' "$IMPERSONATE_CONFIG")"
+  fi
+  if [[ -n "$IMPERSONATE_ENV" ]]; then
+    note "  off:   unset CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT"
+    note "  after: export CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT=$(printf '%q' "$IMPERSONATE_ENV")"
+  fi
+  exit 1
+fi
 run gcloud auth list --filter=status:ACTIVE --format="value(account)"
 run gh auth status
 PROJECT_NUMBER=$(gcloud projects describe "$PROJECT" --format="value(projectNumber)")
