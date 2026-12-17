@@ -129,6 +129,25 @@ test("planning#296 Renovate holds @babel/core below 8 until a stable React Compi
   expect(hold["allowedVersions"]).toBe("<8");
 });
 
+test("planning#312 Renovate holds the ubuntu runner below 26 until WebKit passes the smoke on 26.04", async () => {
+  const rules: unknown = (await renovate())["packageRules"];
+  if (!Array.isArray(rules)) throw new Error(`${RENOVATE}: packageRules is not an array`);
+  // On ubuntu-26.04 one theme-change WebKit test failed in four of five smoke shards (PR #351).
+  const hold = (rules as unknown[]).find(
+    (rule) =>
+      isRecord(rule) && JSON.stringify(rule["matchPackageNames"]) === JSON.stringify(["ubuntu"]),
+  );
+  if (!isRecord(hold)) throw new Error(`${RENOVATE}: no packageRules entry for ubuntu`);
+  expect(hold["matchDepTypes"]).toEqual(["github-runner"]);
+  const allowed = hold["allowedVersions"];
+  if (typeof allowed !== "string")
+    throw new Error(`${RENOVATE}: ubuntu allowedVersions is not a string`);
+  expect(allowed).toMatch(/^\/.*\/$/u);
+  const pattern = new RegExp(allowed.slice(1, -1), "u");
+  for (const version of ["22.04", "24.04"]) expect(pattern.test(version), version).toBe(true);
+  for (const version of ["26.04", "28.04"]) expect(pattern.test(version), version).toBe(false);
+});
+
 test("planning#297 Renovate embeds no release notes for mise, so its PR body stays under the Reviewer record limit", async () => {
   const rules: unknown = (await renovate())["packageRules"];
   if (!Array.isArray(rules)) throw new Error(`${RENOVATE}: packageRules is not an array`);

@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { isRecord } from "../lib/guards.ts";
 
-/** Platforms every tool must be locked for: the maintainer's Windows machine and the ubuntu-26.04 runner. */
+/** Platforms every tool must be locked for: the maintainer's Windows machine and the ubuntu-24.04 runner. */
 const PLATFORMS = ["windows-x64", "linux-x64"] as const;
 
 /** Download hosts the lock may name. Every URL must be https and contain the pinned version. */

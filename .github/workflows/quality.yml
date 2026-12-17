@@ -27,7 +27,7 @@ jobs:
     # Decides whether build, smoke and the preview may be skipped (METRO-62). A workflow-level paths filter
     # would leave the required "Quality gates" check pending forever, so the decision lives in a job and
     # every other job keeps running. Anything but docs_only=true runs everything.
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -63,7 +63,7 @@ jobs:
         run: node scripts/ci/changed-files.ts
   checks:
     name: Checks
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -116,7 +116,7 @@ jobs:
     # planning#260, planning#282: a push to main is filtered the same way; a docs-only one skips this job too.
     needs: [changes]
     if: ${{ needs.changes.outputs.docs_only != 'true' }}
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     # 15: the browser install step may use 10 (planning#209), and a persistent failure must end in that step, not in the job limit.
     timeout-minutes: 15
     permissions:
@@ -243,7 +243,7 @@ jobs:
     # follows the same rule. `Quality gates` accepts a skip on those two only when `web` is exactly "false"
     # (scripts/ci/ci-results.ts); on workflow_dispatch a skipped or failed job fails it.
     if: ${{ needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.web == 'true' }}
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -365,7 +365,7 @@ jobs:
     name: Quality gates
     if: ${{ always() }}
     needs: [changes, checks, build, smoke]
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -394,7 +394,7 @@ jobs:
     if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !endsWith(github.actor, '[bot]') && !endsWith(github.event.pull_request.user.login, '[bot]') && github.event.pull_request.user.type != 'Bot' && github.event.sender.type != 'Bot' && needs.changes.outputs.docs_only != 'true' }}
     # Not `smoke`: a pull request skips it (planning#203), and a skipped need would skip this job.
     needs: [changes, checks, build]
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     # 20 minutes: the mise install retry chain may use 13.5 (3 attempts of 4, pauses of 30 s and 60 s) and at least 6 remain for the rest of the job.
     timeout-minutes: 20
     concurrency:

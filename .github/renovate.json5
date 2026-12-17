@@ -77,6 +77,16 @@
       allowedVersions: "<8",
     },
     {
+      description: [
+        "planning#312: hold the GitHub-hosted ubuntu runner below 26. On ubuntu-26.04 (Renovate PR #334, PR #351 run 49999945739) Playwright 1.66's WebKit build for 26.04 failed one theme-change test in four of five smoke shards (a View Transition that finishes but stays listed, a theme the page does not show), while every WebKit shard on ubuntu-24.04 passes.",
+        "Exit condition: remove this rule when a Playwright release with a newer WebKit build passes all WebKit smoke shards on ubuntu-26.04 twice in a row, then move every workflow to ubuntu-26.04 on one branch with a .github/actionlint.yaml label entry while the pinned actionlint does not know the label.",
+      ],
+      matchDepTypes: ["github-runner"],
+      matchPackageNames: ["ubuntu"],
+      // Docker versioning, the github-runners default, has no ranges, so the hold is a pattern.
+      allowedVersions: "/^2[0-5]\\./",
+    },
+    {
       description: "planning#297: embed no release notes for mise. A bump that skips several mise releases gave a 49,290-character body (Renovate PR #324), over the 32,768-character Reviewer record limit.",
       matchPackageNames: ["jdx/mise", "jdx/mise-action"],
       fetchChangeLogs: "off",

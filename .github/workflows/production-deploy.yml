@@ -21,7 +21,7 @@ jobs:
     # the `production` environment is never referenced (a workflow that names a missing environment
     # creates it unprotected on its first run). The guard step checks the same variable again.
     if: ${{ vars.PRODUCTION_DEPLOY_ENABLED == 'true' }}
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     # The environment requires the owner's approval and holds the Cloudflare token. A job-level
     # environment makes GitHub record a `production` deployment for the commit, which the owner checks
