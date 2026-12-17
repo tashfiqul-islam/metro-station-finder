@@ -264,8 +264,12 @@ command -v gcloud >/dev/null 2>&1 || { warn "gcloud is not on PATH; install the 
 command -v gh >/dev/null 2>&1 || { warn "gh is not on PATH; install the GitHub CLI first."; exit 1; }
 # planning#311: with impersonation on, every gcloud call below runs as that service account, not as you. The
 # environment variable overrides the configuration property, so each is read on its own and each gets its own fix.
-IMPERSONATE_CONFIG=$(env -u CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT \
-  gcloud config get auth/impersonate_service_account 2>/dev/null || true)
+# An unset property prints nothing on stdout ("(unset)" on stderr) and exits 0; any failure of the read stops here.
+if ! IMPERSONATE_CONFIG=$(env -u CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT \
+  gcloud config get auth/impersonate_service_account 2>/dev/null); then
+  warn "Could not read gcloud's auth/impersonate_service_account setting. Fix gcloud, then run this wizard again."
+  exit 1
+fi
 IMPERSONATE_ENV="${CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT:-}"
 if [[ -n "$IMPERSONATE_CONFIG" || -n "$IMPERSONATE_ENV" ]]; then
   warn "gcloud impersonates a service account, so this wizard would act as it, not as you. Stopping."
