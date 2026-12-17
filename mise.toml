@@ -24,7 +24,7 @@ shellcheck = "0.12.0"
 zizmor = "1.33.1"
 # Owner-approved 2026-11-03 (option A): the only trust-policy exception. @yarnpkg/libzip 3.2.2 has no
 # provenance although 3.2.0 had; reviewed and limited to this exact transitive version.
-"npm:renovate" = { version = "44.264.1", trust_policy_excludes = ["@yarnpkg/libzip@3.2.2"] }
+"npm:renovate" = { version = "45.32.5", trust_policy_excludes = ["@yarnpkg/libzip@3.2.2"] }
 
 [tasks.bootstrap]
 description = "Verify tools and install the frozen dependency graph"
