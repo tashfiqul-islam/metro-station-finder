@@ -9,12 +9,7 @@
     },
     "apps/web": {
       "entry": ["src/main.tsx!", "src/sw/sw.ts!", "src/prerender.tsx!"],
-      "project": [
-        "src/**/*.{ts,tsx}!",
-        "!src/**/*-fakes.ts!",
-        "!src/icons/shapes/**!",
-        "!src/shell/SectionNav.tsx!"
-      ]
+      "project": ["src/**/*.{ts,tsx}!", "!src/**/*-fakes.ts!", "!src/shell/SectionNav.tsx!"]
     },
     "apps/api": {
       "project": ["src/**/*.ts!"]

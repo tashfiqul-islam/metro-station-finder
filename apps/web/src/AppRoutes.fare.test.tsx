@@ -1,5 +1,5 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { settleImports } from "../test-support/lazy";
 import { AppRoutes } from "./AppRoutes";
@@ -93,6 +93,26 @@ test("planning#190 a station id in the URL sets that end and leaves the other as
   expect(screen.getByRole("button", { name: "From: Motijheel" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "To: Farmgate" })).toBeTruthy();
   expect(window.location.pathname + window.location.search).toBe("/fare/motijheel/farmgate");
+});
+
+test("planning#311 a Back or Forward to an old query link of the pair already shown also becomes its page", async () => {
+  window.history.replaceState(null, "", "/fare/mirpur-11/shahbagh");
+  render(<AppRoutes />);
+  await fareHeading();
+  // The same pair by its old query link, as a Back or Forward to an entry made before planning#306 brings it.
+  await goTo("/fare?from=mirpur-11&to=shahbagh");
+  await vi.waitFor(() => {
+    expect(window.location.pathname + window.location.search).toBe("/fare/mirpur-11/shahbagh");
+  });
+  // A link naming one end of the pair shown keeps the other end, so it too becomes the pair's page, replaced once.
+  const replace = vi.spyOn(window.history, "replaceState");
+  await goTo("/fare?from=mirpur-11");
+  await vi.waitFor(() => {
+    expect(window.location.pathname + window.location.search).toBe("/fare/mirpur-11/shahbagh");
+  });
+  expect(screen.getByRole("button", { name: "To: Shahbag" })).toBeTruthy();
+  expect(replace).toHaveBeenCalledTimes(1);
+  replace.mockRestore();
 });
 
 test("planning#303 R6 an unknown station id keeps the valid end, says which end it named, and leaves the URL", async () => {
