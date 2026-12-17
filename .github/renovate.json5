@@ -78,6 +78,16 @@
     },
     {
       description: [
+        "planning#312: hold the GitHub-hosted ubuntu runner below 26. On ubuntu-26.04 (Renovate PR #334, PR #351 run 49999945739) Playwright 1.66's WebKit build for 26.04 failed one theme-change test in four of five smoke shards (a View Transition that finishes but stays listed, a theme the page does not show), while every WebKit shard on ubuntu-24.04 passes.",
+        "Exit condition: remove this rule when a Playwright release with a newer WebKit build passes all WebKit smoke shards on ubuntu-26.04 twice in a row, then move every workflow to ubuntu-26.04 on one branch with a .github/actionlint.yaml label entry while the pinned actionlint does not know the label.",
+      ],
+      matchDepTypes: ["github-runner"],
+      matchPackageNames: ["ubuntu"],
+      // Docker versioning, the github-runners default, has no ranges, so the hold is a pattern.
+      allowedVersions: "/^2[0-5]\\./",
+    },
+    {
+      description: [
         "planning#314 (ADR-0002 amendment 2026-12-17): hold @cloudflare/vite-plugin on 1. v2 reads only cloudflare.config.ts and no Wrangler configuration, needs the new cf package, writes .cloudflare/output instead of apps/web/dist, and Cloudflare's v2 guide says Wrangler cannot deploy what it builds, while the preview and production jobs deploy and roll back with Wrangler and the Vitest plugin reads apps/api/wrangler.jsonc (Renovate PR #330).",
         "Exit condition: remove this rule in the ticket that approves the cf dependency and moves the preview and production deploys to the v2 Build Output, then upgrade on that branch.",
       ],

@@ -717,6 +717,16 @@ test("METRO-90 the caches are restored before the install and saved right after 
     const key = textOf(isRecord(inputs) ? inputs["key"] : undefined);
     expect(key, id).toContain("steps.playwright.outputs.image");
     expect(key, id).toContain("steps.playwright.outputs.version");
+    // planning#312: a WebKit build from one Ubuntu release fails to start on another, so both caches key on the image OS.
+    for (const name of [
+      "Restore the system package cache",
+      "Restore the Playwright browser cache",
+    ]) {
+      const restoreInputs = stepNamed(quality, id, name)["with"];
+      expect(textOf(isRecord(restoreInputs) ? restoreInputs["key"] : undefined), id).toContain(
+        "steps.playwright.outputs.os",
+      );
+    }
   }
 });
 
@@ -802,24 +812,32 @@ if (process.platform === "linux")
     try {
       const output = join(dir, "output");
       // GitHub's default shell for run steps on Linux.
-      const shell = (image: string | undefined) =>
+      const shell = (image: string | undefined, os: string | undefined) =>
         spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", run], {
           encoding: "utf8",
-          env: { ...process.env, GITHUB_OUTPUT: output, ImageVersion: image },
+          env: { ...process.env, GITHUB_OUTPUT: output, ImageVersion: image, ImageOS: os },
         });
       for (const image of [undefined, ""]) {
         writeFileSync(output, "");
-        const result = shell(image);
+        const result = shell(image, "ubuntu26");
         expect(result.status, String(image)).toBe(1);
         expect(result.stderr).toContain("ImageVersion is empty");
         expect(readFileSync(output, "utf8")).toBe("");
       }
+      for (const os of [undefined, ""]) {
+        writeFileSync(output, "");
+        const result = shell("20261129.29", os);
+        expect(result.status, String(os)).toBe(1);
+        expect(result.stderr).toContain("ImageOS is empty");
+        expect(readFileSync(output, "utf8")).toBe("");
+      }
       writeFileSync(output, "");
-      expect(shell("20261129.29").status).toBe(0);
+      expect(shell("20261129.29", "ubuntu26").status).toBe(0);
       const lines = readFileSync(output, "utf8").trim().split("\n");
-      expect(lines).toHaveLength(2);
+      expect(lines).toHaveLength(3);
       expect(lines[0]).toMatch(/^version=\d+\.\d+\.\d+$/u);
       expect(lines[1]).toBe("image=20261129.29");
+      expect(lines[2]).toBe("os=ubuntu26");
     } finally {
       rmSync(dir, { recursive: true });
     }

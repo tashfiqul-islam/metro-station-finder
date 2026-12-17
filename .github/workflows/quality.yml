@@ -137,10 +137,16 @@ jobs:
       - name: Resolve Playwright version and runner image
         id: playwright
         # planning#222: the image version keys the system package cache; an empty one would share a key across images.
+        # planning#312: the image OS (ubuntu24, ubuntu26) keys both caches. Each Ubuntu release has its own WebKit build under
+        # one folder name, so a 24.04 build restored on 26.04 failed to start (libicudata.so.74 missing).
         run: |
           if [ -z "${ImageVersion:-}" ]; then echo "::error::ImageVersion is empty: the system package cache key needs the runner image version" >&2; exit 1; fi
-          echo "version=$(node -p 'require("./package.json").devDependencies["@playwright/test"]')" >> "$GITHUB_OUTPUT"
-          echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
+          if [ -z "${ImageOS:-}" ]; then echo "::error::ImageOS is empty: the cache keys need the runner image OS" >&2; exit 1; fi
+          {
+            echo "version=$(node -p 'require("./package.json").devDependencies["@playwright/test"]')"
+            echo "image=$ImageVersion"
+            echo "os=$ImageOS"
+          } >> "$GITHUB_OUTPUT"
       - name: Keep downloaded system packages in a cacheable directory
         # Playwright's --with-deps runs apt-get as root; its ~100 MB download from the Ubuntu mirror stalled or crawled
         # in seven hosted installs (https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-90.md). planning#222: apt checks the packages against the signed
@@ -153,13 +159,13 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/apt-archives
-          key: apt-${{ steps.playwright.outputs.image }}-${{ steps.playwright.outputs.version }}-chromium
+          key: apt-${{ steps.playwright.outputs.os }}-${{ steps.playwright.outputs.image }}-${{ steps.playwright.outputs.version }}-chromium
       - name: Restore the Playwright browser cache
         id: browser-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
+          key: playwright-${{ steps.playwright.outputs.os }}-${{ steps.playwright.outputs.version }}-chromium
       # planning#222: the locked packages without their lifecycle scripts, so the Playwright CLI is on disk before the
       # caches are saved and no repository or dependency script has run yet (bootstrap runs after the save).
       - name: Install the locked packages without scripts
@@ -272,10 +278,16 @@ jobs:
       - name: Resolve Playwright version and runner image
         id: playwright
         # planning#222: the image version keys the system package cache; an empty one would share a key across images.
+        # planning#312: the image OS (ubuntu24, ubuntu26) keys both caches. Each Ubuntu release has its own WebKit build under
+        # one folder name, so a 24.04 build restored on 26.04 failed to start (libicudata.so.74 missing).
         run: |
           if [ -z "${ImageVersion:-}" ]; then echo "::error::ImageVersion is empty: the system package cache key needs the runner image version" >&2; exit 1; fi
-          echo "version=$(node -p 'require("./package.json").devDependencies["@playwright/test"]')" >> "$GITHUB_OUTPUT"
-          echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
+          if [ -z "${ImageOS:-}" ]; then echo "::error::ImageOS is empty: the cache keys need the runner image OS" >&2; exit 1; fi
+          {
+            echo "version=$(node -p 'require("./package.json").devDependencies["@playwright/test"]')"
+            echo "image=$ImageVersion"
+            echo "os=$ImageOS"
+          } >> "$GITHUB_OUTPUT"
       - name: Keep downloaded system packages in a cacheable directory
         # Playwright's --with-deps runs apt-get as root; its ~100 MB download from the Ubuntu mirror stalled or crawled
         # in seven hosted installs (https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-90.md). planning#222: apt checks the packages against the signed
@@ -288,13 +300,13 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/apt-archives
-          key: apt-${{ steps.playwright.outputs.image }}-${{ steps.playwright.outputs.version }}-${{ matrix.project == 'mobile-chrome' && 'chromium' || matrix.project }}
+          key: apt-${{ steps.playwright.outputs.os }}-${{ steps.playwright.outputs.image }}-${{ steps.playwright.outputs.version }}-${{ matrix.project == 'mobile-chrome' && 'chromium' || matrix.project }}
       - name: Restore the Playwright browser cache
         id: browser-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-${{ matrix.project == 'mobile-chrome' && 'chromium' || matrix.project }}
+          key: playwright-${{ steps.playwright.outputs.os }}-${{ steps.playwright.outputs.version }}-${{ matrix.project == 'mobile-chrome' && 'chromium' || matrix.project }}
       # planning#222: the locked packages without their lifecycle scripts, so the Playwright CLI is on disk before the
       # caches are saved and no repository or dependency script has run yet (bootstrap runs after the save).
       - name: Install the locked packages without scripts
