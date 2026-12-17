@@ -36,7 +36,7 @@ concurrency:
 jobs:
   start:
     name: Start the Reviewer record
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 2
     permissions:
       statuses: write # set the "Reviewer record" commit status pending (planning#256)
@@ -52,7 +52,7 @@ jobs:
           gh api --method POST "repos/$REPOSITORY/statuses/$HEAD_SHA" -f state=pending -f context="Reviewer record" -f "description=Waiting for the independent review record." -f "target_url=$RUN_URL"
   evaluate:
     name: Evaluate the Reviewer record
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -104,7 +104,7 @@ jobs:
     # Runs after a failed or cancelled evaluate too, so the status never stays pending for a broken evaluator.
     # Without a pending status (start failed, for example a read-only fork token) there is nothing to finish.
     if: ${{ always() && needs.start.result == 'success' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 2
     permissions:
       statuses: write # set the "Reviewer record" commit status to the result (planning#256)

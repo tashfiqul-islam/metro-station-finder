@@ -28,7 +28,7 @@ jobs:
     # run then SKIPS the whole job (shown as Skipped, not green, no notification, not counted by the SLO) instead of
     # failing every 30 minutes. A dispatch with no URL, and a variable that is set but invalid, still fail in the script.
     if: ${{ github.event_name != 'schedule' || vars.PRODUCTION_URL != '' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 8
     # No secret, no environment: the target is a public URL taken from a repository variable.
     # A failed run is announced by GitHub's workflow-failure notifications (docs/runbooks/uptime-runbook.md).
