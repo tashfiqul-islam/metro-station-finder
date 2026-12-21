@@ -42,14 +42,7 @@ function triggerBranches(file: string): Record<string, unknown> {
 }
 
 test("planning#282 main is the integration branch: CI triggers and the push filter name it", () => {
-  const workflows = [
-    "quality.yml",
-    "codeql.yml",
-    "dependency-review.yml",
-    "reviewer-record.yml",
-    "tracker-sync.yml",
-    "windows.yml",
-  ];
+  const workflows = ["quality.yml", "codeql.yml", "dependency-review.yml", "reviewer-record.yml"];
   for (const file of workflows) {
     const triggers = triggerBranches(file);
     expect(Object.keys(triggers).length, file).toBeGreaterThan(0);

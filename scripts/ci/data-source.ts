@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import { isRecord } from "../lib/guards.ts";
-import { gitChangedPaths, stripComments } from "./reviewer-record.ts";
+import { gitChangedPaths } from "./changed-files.ts";
 
 /**
  * METRO-201: a pull request that changes the station and fare dataset must cite where the data came from,
@@ -18,6 +18,20 @@ const SOURCE_LINE =
   /^ {0,3}(?:>[ \t]?)*(?:[-*+][ \t]+)?(?:\*\*Source(?::\*\*|\*\*:)|Source:)[ \t]*<?(https?:\/\/[^\s<>]+)/iu;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/u;
 const SHA = /^[0-9a-f]{40}$/u;
+
+/** Removes HTML comments (GitHub hides them); an unterminated comment hides the rest, as it renders. */
+function stripComments(text: string): string {
+  let result = "";
+  let position = 0;
+  for (;;) {
+    const start = text.indexOf("<!--", position);
+    if (start === -1) return result + text.slice(position);
+    result += text.slice(position, start);
+    const end = text.indexOf("-->", start + 4);
+    if (end === -1) return result;
+    position = end + 3;
+  }
+}
 
 /** Body lines outside HTML comments and fenced code, which GitHub does not show as prose. */
 function visibleLines(body: string): string[] {

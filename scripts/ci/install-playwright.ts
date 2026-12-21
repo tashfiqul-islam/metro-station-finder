@@ -16,7 +16,7 @@ import { join } from "node:path";
  * cannot fail the step. A hit that does not install fails the step: the cache entry is broken and must be deleted
  * (`gh cache delete <key>`), not hidden behind a download. Only a miss fetches from the mirror, with the retries above.
  *
- * The step budget is in this file (`INSTALL_BUDGET_SECONDS`); workflow-policy checks it against the step limit.
+ * The step budget is in this file (`INSTALL_BUDGET_SECONDS`); its test keeps it under the 10 minute step limit.
  */
 
 export const BROWSER_SETS = ["chromium", "firefox", "webkit"] as const;

@@ -19,10 +19,10 @@ Read when: preparing or implementing a ticket, opening or reviewing a PR, commit
 
 ### Independent review
 
-- Review tier comes from changed paths, never labels or body (ADR-0038). A (docs, tests, no record): markdown under `docs/` or at the root, `e2e/`, `apps/web/test-support/`, `apps/` or `packages/` `*.test.ts(x)`, minus gate files. B: A paths plus `bun.lock` with `package.json` changing only versions, to plain semver. CLAUDE.md, AGENTS.md or any other path makes the PR C. B and C get an independent review; all need green `Quality gates`. The owner's merge is the owner review.
+- Docs-only changes (markdown under `docs/` or at the root), editor-only changes (`.vscode/settings.json`, `.vscode/extensions.json`, `.editorconfig`) and Renovate PRs that change only Renovate-managed files (lockfile, manifests, mise, hk, workflow pins) need no record. Every other PR gets an independent review; all need green `Quality gates`. The owner's merge is the owner review.
 - The reviewer works in a fresh, different session with read-only tools and follows the [checklist](review-checklist.md), which sets its inputs.
 - Reports are leads. Verify each finding, then record one disposition: fixed (commit), disproved (evidence), accepted (reason, who) or deferred (ticket). Fix or disprove Critical findings. Important ones may be accepted or deferred with a reason. Merge only with dispositions recorded and hosted checks green. After each merge, read the `main` push run of `Quality gates`: a PR with no web path runs Chromium only.
-- `Reviewer` names the agent or person and links a comment or review on this PR holding `Reviewed-head: <40-char SHA>` and, for C, a `Dispositions` section with real content (clean: `None: no findings.`); for B, a `Verdict: approve` line. The coordinator posts it with `bun run review:post`; never hand-edit the section. On Renovate PRs the owner comment counts; on a conflict tick the rebase checkbox and review the new head, never the web editor (its merge keeps the old record on new content). Edit a PR body only with `bun run pr:body <pr> <file>`, which keeps the record. Until then the section says `pending` (or a `## Reviewer pending` heading): the status stays pending, blocking merge. Another placeholder, a stale head, malformed record or second Reviewer section fails. The owner reviews fork PRs by hand (read-only token).
+- The record is a PR review the coordinator posts with `bun run review:post <pr> <reviewed-head> <report file> <agent>`: the report, which must hold the line `Verdict: approve`, then `Reviewed-head: <40-char SHA>`. The check reads the owner's newest review whose head line names the PR head, or a commit followed only by base merges ("Update branch"): approve passes, another verdict fails, none keeps the status pending, blocking merge. A new content commit needs a new review. The owner reviews fork PRs by hand (read-only token).
 
 ### Attribution
 
@@ -39,7 +39,7 @@ Read when: preparing or implementing a ticket, opening or reviewing a PR, commit
 
 ## Enforced by
 
-- `scripts/ci/reviewer-record.ts`: picks the tier, keeps the `Reviewer record` status pending until a record exists and fails an invalid one.
+- `scripts/ci/reviewer-record.ts`: exempts docs-only, editor-only and Renovate-managed-files-only Renovate PRs, keeps the `Reviewer record` status pending until an approving record bound to the head exists, and fails another verdict.
 - `scripts/ci/commit-message.ts`: rejects non-Conventional subjects and an AI-agent `Signed-off-by`. Extend its identity list only with a test.
 - `validateTag` (`scripts/release/cutover-preflight.ts`): fails a tag that breaks the grammar.
 

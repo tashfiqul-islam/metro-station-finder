@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { withFakeGh } from "../lib/fake-gh";
+import { cleanGitEnv } from "../lib/git-env";
 import {
   changedFilesMain,
   docsOnlyFor,
@@ -11,7 +12,10 @@ import {
   FALLBACK,
   ghGreenPushRuns,
   ghLastGreenPush,
+  gitChangedPaths,
   gitIsAncestor,
+  gitProcessEnv,
+  isDocsOnly,
   type RangeDeps,
   webFor,
 } from "./changed-files";
@@ -458,3 +462,58 @@ test("METRO-62 with no GITHUB_OUTPUT the default reader fails safe on missing co
     spy.mockRestore();
   }
 });
+
+test("METRO-36 only markdown under docs/ and at the root counts as documentation", () => {
+  expect(isDocsOnly(["docs/a.md", "docs/x/y/b.md", "README.md", "AGENTS.md"])).toBe(true);
+  for (const path of [
+    ".claude/agents/independent-reviewer.md",
+    ".github/pull_request_template.md",
+    "docs/agents/skills.lock.json",
+    "packages/a/README.md",
+    "scripts/x.ts",
+    "docs/../scripts/x.md",
+    "docs\\a.md",
+  ])
+    expect(isDocsOnly([path]), path).toBe(false);
+  expect(isDocsOnly([])).toBe(false);
+});
+
+test("METRO-134 the git subprocess never receives the GitHub token or GIT_* redirects", () => {
+  expect(
+    gitProcessEnv({
+      GH_TOKEN: "secret",
+      GITHUB_TOKEN: "secret",
+      GIT_DIR: "x",
+      PATH: "p",
+      HOME: "h",
+      EMPTY: undefined,
+    }),
+  ).toEqual({ PATH: "p", HOME: "h" });
+});
+
+test("METRO-36 a rename from code to docs lists both paths, so the deletion counts; a bad range fails", () => {
+  expect(() => gitChangedPaths(BASE, BASE)).toThrow("git diff failed");
+  const dir = mkdtempSync(join(tmpdir(), "metro-rename-"));
+  try {
+    const git = (...args: string[]): string =>
+      execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", env: cleanGitEnv() }).trim();
+    git("init", "-q");
+    git("config", "user.email", "test@example.com");
+    git("config", "user.name", "Test");
+    git("config", "commit.gpgsign", "false");
+    mkdirSync(join(dir, "scripts"));
+    writeFileSync(join(dir, "scripts", "x.ts"), "export const answer = 42;\n".repeat(20));
+    git("add", "scripts/x.ts");
+    git("commit", "-q", "-m", "base");
+    const base = git("rev-parse", "HEAD");
+    mkdirSync(join(dir, "docs"));
+    git("mv", "scripts/x.ts", "docs/x.md");
+    git("commit", "-q", "-m", "rename");
+    const head = git("rev-parse", "HEAD");
+    const paths = gitChangedPaths(base, head, dir);
+    expect(new Set(paths)).toEqual(new Set(["docs/x.md", "scripts/x.ts"]));
+    expect(isDocsOnly(paths)).toBe(false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 30000);

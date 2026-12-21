@@ -7,7 +7,7 @@ import {
   type RasterPage,
 } from "./brand-chromium.ts";
 
-/** A page that records what the rasteriser asked of it; the real browser run is `e2e/brand-assets.e2e.ts`. */
+/** A page that records what the rasteriser asked of it; the real browser runs only in the local --write and --check. */
 function fakeBrowser(answer: unknown) {
   const calls: string[] = [];
   const page: RasterPage = {
