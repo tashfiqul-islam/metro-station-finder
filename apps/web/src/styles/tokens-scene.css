@@ -1,0 +1,30 @@
+/* tokens-scene.css: the 404 page's map scene (planning#324, the owner's design), the colours tokens.css has no
+   token for. Imported by not-found/not-found.css only, so the app never loads it. Same three theme blocks as tokens.css
+   (light, dark, OS dark). */
+:root {
+  --color-scene-wall: #b6d7da;
+  --color-scene-disk-top: #ffffff;
+  --color-scene-disk-base: #e9f0f0;
+  --color-scene-under: #c3d2d4;
+  --color-scene-hole: #ffffff;
+  --color-scene-glow: rgb(11 122 132 / 0.16);
+  --color-scene-shine: #ffffff;
+}
+:root[data-theme="dark"] {
+  --color-scene-wall: #075760;
+  --color-scene-disk-top: #1a1d21;
+  --color-scene-disk-base: #060a0a;
+  --color-scene-under: #020404;
+  --color-scene-hole: #101215;
+  --color-scene-glow: rgb(63 213 200 / 0.2);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --color-scene-wall: #075760;
+    --color-scene-disk-top: #1a1d21;
+    --color-scene-disk-base: #060a0a;
+    --color-scene-under: #020404;
+    --color-scene-hole: #101215;
+    --color-scene-glow: rgb(63 213 200 / 0.2);
+  }
+}

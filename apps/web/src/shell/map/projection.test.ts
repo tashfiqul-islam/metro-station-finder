@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import { FIT_VIEW, VIEW_HEIGHT, VIEW_WIDTH, lineStops, project, round1 } from "./projection";
 
-/** The handoff's table (docs/design/handoff/handoff.md, Map), rounded to one decimal in the design. */
+/** The handoff's table (the design handoff's Map section), rounded to one decimal in the design. */
 const HANDOFF: readonly (readonly [string, number, number])[] = [
   ["Uttara North", 190.2, 116.2],
   ["Uttara Center", 180.4, 167.2],

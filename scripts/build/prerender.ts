@@ -7,8 +7,10 @@
  * - The prerender renders `apps/web/src/prerender.tsx` at build time: a separate server build of the same source, run
  *   once per route in a process of its own on a happy-dom document at that path (`prerender-run.ts`), through
  *   `react-dom/server`.
- * - `index.html` serves `/` and every unknown path (the SPA fallback), where the route table draws the home screen
- *   too. Every other route gets `<path>.html`: Cloudflare serves `/fare` from `fare.html` (`html_handling`
+ * - `index.html` serves `/`. An unknown path under `station/` or `fare/` gets `station/404.html` or `fare/404.html`,
+ *   copies of `station.html` and `fare.html` (planning#324, `not-found-page.ts`), where the route table draws the
+ *   screen afresh.
+ *   Every other route gets `<path>.html`: Cloudflare serves `/fare` from `fare.html` (`html_handling`
  *   "auto-trailing-slash", the default). planning#305: each station gets `station/<id>.html`, served at
  *   `/station/<id>`. The root carries the URL its markup is for (`data-page`); `main.tsx` hydrates only there, so
  *   the SPA page at an unknown path renders afresh. planning#306: each ordered pair of two stations gets

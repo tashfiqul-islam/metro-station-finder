@@ -88,6 +88,18 @@ test("METRO-106 shellPaths: the page first as /, then built and public files, ne
       "/theme-boot.js",
     ]);
     expect(shellPaths(["sw.js", "a.txt"])).toEqual(["/a.txt"]);
+    // planning#324: the 404 pages and the 404 page's own files are never precached.
+    expect(
+      shellPaths([
+        "index.html",
+        "404.html",
+        "station/404.html",
+        "fare/404.html",
+        "assets/not-found-a1.js",
+        "assets/not-found-b2.css",
+        "assets/index-a1.js",
+      ]),
+    ).toEqual(["/", "/assets/index-a1.js"]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

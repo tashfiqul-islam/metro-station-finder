@@ -25,10 +25,12 @@
   ],
   // `directory` is supplied by @cloudflare/vite-plugin (the client build output).
   "assets": {
-    "not_found_handling": "single-page-application",
+    // planning#324 (ADR-0040): a path that matches no file gets the nearest 404.html with a 404: the 404 page, or under
+    // station/ and fare/ a copy of that route's page (scripts/build/not-found-page.ts).
+    "not_found_handling": "404-page",
     "binding": "ASSETS",
-    // /assets/* and /sw.js go through the Worker only so a missing file is a 404, not the SPA index.html
-    // (ADR-0011, ADR-0024).
+    // /assets/* and /sw.js go through the Worker only so a missing file is a JSON 404 that is never marked immutable,
+    // not an HTML page (ADR-0011, ADR-0024).
     "run_worker_first": ["/api/*", "/assets/*", "/sw.js"],
   },
   // Per-pull-request preview Workers: build with CLOUDFLARE_ENV=preview and deploy with --name

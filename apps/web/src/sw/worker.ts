@@ -9,9 +9,10 @@ import { SKIP_WAITING } from "./message";
 
 export const CACHE_PREFIX = "metro-shell-";
 /**
- * The cached page for a navigation to a page path that has no page of its own: the app draws its home screen at every
- * unknown path (AppRoutes). Since planning#244 `/` holds the prerendered home screen, and each other route has its own
- * unrendered page (`/fare` is `fare.html`), precached under its path (`pageKey`).
+ * The cached page for an offline navigation to a page path the shell has no page for (`pageKey`): `/`, the prerendered
+ * home screen (planning#244), which the app draws afresh at a path its route table lacks. Each route's own page (`/fare`
+ * is `fare.html`) is precached under its path. Online, such a path is the 404 page or, under `station/` and `fare/`, a
+ * copy of that route's page (planning#324, ADR-0040); the 404 pages are never precached.
  */
 const SHELL_KEY = "/";
 /** Written into every cache: when its install finished, so the newest older cache can be kept. */

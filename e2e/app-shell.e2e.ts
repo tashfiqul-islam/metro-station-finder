@@ -42,13 +42,12 @@ test.describe("page", () => {
     expect(failed).toEqual([]);
   });
 
-  test("FND-T3 a deep link serves the SPA shell and shows the slice", async ({ page }) => {
+  // planning#324: a deep link is a route's own page; an unknown path is the 404 page (e2e/not-found.e2e.ts).
+  test("FND-T3 a deep link serves the app and shows the slice", async ({ page }) => {
     await installMapsStub(page);
-    const response = await page.goto("/deep/link");
+    const response = await page.goto("/fare");
     expect(response?.status()).toBe(200);
     await screenReady(page);
-    await expect(
-      page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Route and fare" })).toBeVisible();
   });
 });

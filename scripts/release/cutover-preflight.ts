@@ -217,7 +217,7 @@ const MANUAL: readonly Omit<Finding, "status">[] = [
     id: "ready-tickets",
     title: "Every ticket in the release scope is Done or listed as Deferred",
     detail:
-      "Check in the Metro project: every planning issue whose Release field is the release tag, including METRO-57 (production deploy), METRO-31 (security headers) and METRO-15 (web rebuild and parity), and the checklist in docs/adr/0008-default-branch-switch.md.",
+      "Check in the Metro project: every planning issue whose Release field is the release tag, including METRO-57 (production deploy), METRO-31 (security headers) and METRO-15 (web rebuild and parity), and the v1.0.0 gate in docs/adr/0008-default-branch-switch.md.",
   },
   {
     id: "parity-and-smoke",
@@ -456,7 +456,7 @@ export async function runPreflight(gh: Gh, options: PreflightOptions): Promise<F
       const pages = asRecord(await json(gh, ["api", `repos/${repo}/pages`]), "pages");
       return {
         status: "info",
-        detail: `Pages is enabled (build_type ${text(pages["build_type"])}, ${text(pages["html_url"])}); the owner decided to unpublish it after production is live (cutover runbook step 3.5)`,
+        detail: `Pages is enabled (build_type ${text(pages["build_type"])}, ${text(pages["html_url"])}); the owner decided to unpublish it after production is live (docs/runbooks/cutover-runbook.md, unpublish step)`,
       };
     } catch (error) {
       if (isNotFound(error)) return { status: "info", detail: "Pages is not enabled" };

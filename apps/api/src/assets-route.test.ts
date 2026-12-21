@@ -75,6 +75,18 @@ test("METRO-31 /assets/* turns the SPA index.html fallback into an uncached 404 
   expect(parseErrorEnvelope(await response.json()).error.code).toBe("not_found");
 });
 
+test("planning#324 /assets/* turns a bare 404 (no 404.html to serve) into the uncached 404 envelope", async () => {
+  const response = await createApp().request(
+    "/assets/missing-abc.js",
+    {},
+    envWith(() => new Response(null, { status: 404 })),
+  );
+  expect(response.status).toBe(404);
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expectSecurityHeaders(response);
+  expect(parseErrorEnvelope(await response.json()).error.code).toBe("not_found");
+});
+
 test("METRO-31 the HTML check ignores the case of the content type", async () => {
   const response = await createApp().request(
     "/assets/missing.js",

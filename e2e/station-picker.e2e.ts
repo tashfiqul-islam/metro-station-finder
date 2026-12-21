@@ -537,6 +537,9 @@ test.describe("station picker", () => {
     const { stations } = baselineDataset;
     expect(pages.map(({ name }) => name).toSorted()).toEqual(
       [
+        // planning#324: `station/404.html` and `fare/404.html` are copies of station.html and fare.html.
+        "404.html",
+        "404.html",
         "fare.html",
         "index.html",
         "line.html",

@@ -127,16 +127,18 @@ export function createApp(log: Logger = consoleLogger, register: (app: ApiApp) =
   });
   app.route("/", vitalsRoutes);
   register(app);
-  // Worker-first for /assets/* (see wrangler.jsonc). With run_worker_first patterns Cloudflare answers a
-  // missing file with the SPA's index.html (200), and _headers would mark that immutable. Only a real
-  // asset may pass; an HTML answer under /assets/ is a miss. That includes any .html or .htm file
-  // placed under /assets/ on purpose: it is indistinguishable from the SPA fallback and is a 404.
-  // `/sw.js` follows the same rule (METRO-106, ADR-0024): were it missing, the SPA fallback would answer with
-  // index.html as a 200, and a browser must see a miss, not HTML, when it checks for a new worker.
+  // Worker-first for /assets/* (see wrangler.jsonc). Cloudflare answers a missing file with an HTML page (the
+  // 404 page since planning#324, ADR-0040; the SPA's index.html as a 200 before), and _headers would mark that
+  // immutable. Only a real asset may pass; an HTML answer under /assets/ is a miss. That includes any .html or
+  // .htm file placed under /assets/ on purpose: it is indistinguishable from the fallback page and is a 404.
+  // `/sw.js` follows the same rule (METRO-106, ADR-0024): were it missing, the fallback page would answer with
+  // HTML, and a browser must see a miss, not HTML, when it checks for a new worker.
   for (const path of WORKER_FIRST_ASSETS) {
     app.get(path, async (context) => {
       const asset = await context.env.ASSETS.fetch(context.req.raw);
-      if (!(asset.headers.get("content-type") ?? "").toLowerCase().startsWith("text/html")) {
+      // A 404 is a miss too: with "404-page" handling and no 404.html to serve, the fetcher answers a bare 404.
+      const html = (asset.headers.get("content-type") ?? "").toLowerCase().startsWith("text/html");
+      if (!html && asset.status !== 404) {
         // The fetcher's response has immutable headers; copy it so secureHeaders can add its own.
         return new Response(asset.body, asset);
       }
