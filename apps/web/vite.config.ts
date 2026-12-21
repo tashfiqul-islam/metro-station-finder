@@ -5,6 +5,7 @@ import { build, defineConfig } from "vite";
 
 import { BROWSER_TARGETS } from "../../scripts/build/browser-targets.ts";
 import { mapsKeyPlugin, REQUIRE_MAPS_KEY_FLAG } from "../../scripts/build/maps-key.ts";
+import { notFoundPagePlugin } from "../../scripts/build/not-found-page.ts";
 import { preloadDeps } from "../../scripts/build/preload-deps.ts";
 import { prerenderPlugin } from "../../scripts/build/prerender.ts";
 import { reactCompilerGate } from "../../scripts/build/react-compiler-gate.ts";
@@ -155,6 +156,9 @@ export default defineConfig({
     // planning#244, planning#300 (ADR-0037): every route's page ships its first screen as HTML, hydrated by main.tsx,
     // and preloads the lazy route table and its own screen (planning#207), so they download beside the entry.
     prerenderPlugin(),
+    // planning#324 (ADR-0040): the 404 page, built apart from the app, and the route pages' copies for `station/` and
+    // `fare/`. After the prerender: it copies the prerendered station.html and fare.html.
+    notFoundPagePlugin(),
     deps.plugin,
     babel({ presets: [reactCompilerPreset(compilerGate.options)] }),
     compilerGate.plugin,

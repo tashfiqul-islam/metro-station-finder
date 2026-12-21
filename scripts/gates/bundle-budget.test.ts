@@ -8,6 +8,7 @@ import {
   HEAD_SCRIPT_MISSING,
   WORKER_MISSING,
   MANIFEST_FAILURE,
+  NOT_FOUND_PAGE_MISSING,
   TOTAL_JS_BUDGET,
   evaluateBundle,
   firstVisitFiles,
@@ -144,6 +145,7 @@ test("bundleMain reads a real build folder and fails when a chunk registers a wo
     );
     await writeFile(join(root, "index.html"), '<script src="/assets/entry.js"></script>');
     await writeFile(join(root, "assets", "entry.js"), "console.log(1);\n");
+    await writeFile(join(root, "404.html"), "<!doctype html><title>Page not found</title>");
     expect(await bundleMain([root])).toBe(0);
     await writeFile(
       join(root, "assets", "entry.js"),
@@ -152,6 +154,17 @@ test("bundleMain reads a real build folder and fails when a chunk registers a wo
     expect(await bundleMain([root])).toBe(1);
     await writeFile(join(root, "sw.js"), "self;\n");
     expect(await bundleMain([root])).toBe(0);
+    // planning#324: a build without its 404 page fails with the fixed message.
+    await rm(join(root, "404.html"));
+    const error = console.error;
+    const errors: string[] = [];
+    console.error = (text: string) => void errors.push(text);
+    try {
+      expect(await bundleMain([root])).toBe(1);
+    } finally {
+      console.error = error;
+    }
+    expect(errors).toEqual([NOT_FOUND_PAGE_MISSING]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

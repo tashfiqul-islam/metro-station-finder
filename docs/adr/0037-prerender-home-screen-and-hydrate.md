@@ -21,5 +21,6 @@ Every first paint waited for the entry, the route table and the screen chunk to 
 
 - Every prerendered component must draw the same at build and hydration; a mismatch fails smoke. A press before hydration does nothing.
 - A new route needs a `ROUTE_SCREENS` line. Revisit on a React or Rolldown upgrade.
+- `index.html` no longer answers unknown paths: they get the 404 page, and under `station/` and `fare/` copies of `station.html` and `fare.html` with a 404 ([ADR-0040](0040-real-404-page.md)).
 
 Enforced by: `scripts/build/prerender.test.ts`, `apps/web/src/prerender.test.tsx`, `apps/web/src/sw/worker.test.ts`, `e2e/web-vitals-lab.e2e.ts`, `scripts/smoke/vitals-lab.test.ts`.

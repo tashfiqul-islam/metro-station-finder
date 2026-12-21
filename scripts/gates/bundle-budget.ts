@@ -41,6 +41,13 @@ export const WORKER_MISSING = "The app registers /sw.js but the build has no sw.
 export const WORKER_REGISTRATION_MODULE = '"src/sw/register.ts"';
 export const WORKER_REGISTRATION = /register\(\s*[`"']\/sw\.js[`"']/u;
 
+/**
+ * planning#324 (ADR-0040): every build has the 404 page; without it an unknown path would get a bare 404. Its own
+ * script is a `.js` file of the build, so the total JS counts it.
+ */
+export const NOT_FOUND_PAGE = "404.html";
+export const NOT_FOUND_PAGE_MISSING = "The build has no 404.html (planning#324, ADR-0040)";
+
 export const MANIFEST_PATH = ".vite/manifest.json";
 /** One fixed message for every way the first-visit set cannot be computed. */
 export const MANIFEST_FAILURE =
@@ -228,6 +235,7 @@ export async function bundleMain(args: readonly string[]): Promise<number> {
   const root = resolve(args[0] ?? "apps/web/dist/client");
   const manifest = await readFile(join(root, MANIFEST_PATH), "utf8").catch(() => null);
   const indexHtml = await readFile(join(root, "index.html"), "utf8").catch(() => null);
+  const notFoundPage = await readFile(join(root, NOT_FOUND_PAGE), "utf8").catch(() => null);
   const assets = await collectAssets(root);
   const sources = await Promise.all(
     assets
@@ -240,9 +248,11 @@ export async function bundleMain(args: readonly string[]): Promise<number> {
     (manifest?.includes(WORKER_REGISTRATION_MODULE) ?? false) ||
     sources.some((source) => WORKER_REGISTRATION.test(source));
   const report = evaluateBundle(assets, manifest, indexHtml, registersWorker);
+  // The missing 404 page is reported after the budget's own problems, so each failure names its cause.
+  const problems = [...report.problems, ...(notFoundPage === null ? [NOT_FOUND_PAGE_MISSING] : [])];
   for (const text of report.lines) console.log(text);
-  for (const problem of report.problems) console.error(problem);
+  for (const problem of problems) console.error(problem);
   // Limits are checked only once the first-visit set is known, which is when the report has lines.
   if (report.lines.length > 0 && report.problems.length > 0) console.error(CUT_BYTES_FIRST);
-  return report.problems.length === 0 ? 0 : 1;
+  return problems.length === 0 ? 0 : 1;
 }

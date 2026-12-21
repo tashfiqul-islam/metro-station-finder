@@ -1,0 +1,400 @@
+/* not-found.css: the 404 page (planning#324), from the owner's design. The page loads only this stylesheet: the app's
+   fonts, tokens and base rules (focus ring, reduced motion, forced colours), the scene's own tokens, then the page. */
+@import "../styles/fonts.css";
+@import "../styles/tokens.css";
+@import "../styles/tokens-scene.css";
+@import "../styles/base.css";
+
+body {
+  font-size: var(--fs-16);
+  line-height: 1.55;
+  overflow-x: clip;
+}
+.page {
+  position: relative;
+  min-height: 100%;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--color-bg);
+}
+.wrap {
+  width: min(1280px, 100%);
+  margin: 0 auto;
+  padding-inline: max(24px, 4vw);
+}
+.top {
+  position: relative;
+  z-index: 2;
+  padding-block: 22px;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--color-fg);
+  text-decoration: none;
+  font-size: 17px;
+  letter-spacing: -0.01em;
+  border-radius: 12px;
+  padding: 6px 8px;
+  margin: -6px -8px;
+}
+.brand b {
+  font-weight: var(--fw-bold);
+}
+.brand__b {
+  color: var(--color-muted-fg);
+  font-weight: var(--fw-medium);
+}
+.brand svg {
+  width: 30px;
+  height: 30px;
+}
+/* Wide: the scene fills the page behind the copy; the main element only holds the copy's row. */
+main {
+  display: grid;
+}
+.art {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+.art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, var(--color-bg) 0%, var(--color-bg) 22%, transparent 58%),
+    linear-gradient(180deg, var(--color-bg), transparent 14%, transparent 86%, var(--color-bg));
+}
+.scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.body {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+}
+.copy {
+  max-width: 600px;
+  padding-block: 24px 96px;
+}
+.code {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-15);
+  font-weight: var(--fw-semibold);
+  color: var(--color-accent);
+  margin: 0 0 18px;
+}
+.code::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  box-shadow: 0 0 0 4px var(--color-scene-glow);
+}
+h1 {
+  font-size: clamp(40px, 5.4vw, 78px);
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-weight: var(--fw-bold);
+  margin: 0 0 20px;
+}
+.lede {
+  font-size: clamp(17px, 1.35vw, 20px);
+  color: var(--color-muted-fg);
+  margin: 0 0 32px;
+  max-width: 28em;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 24px;
+  border-radius: var(--radius-pill);
+  font-family: inherit;
+  font-size: var(--fs-16);
+  font-weight: var(--fw-semibold);
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+  border: 0;
+  transition:
+    background-color 0.15s,
+    transform 0.15s,
+    box-shadow 0.15s;
+}
+.btn svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.primary {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  box-shadow: 0 10px 30px -12px var(--color-accent);
+}
+.primary:hover {
+  background: var(--color-accent-hover);
+}
+.ghost {
+  background: var(--color-card);
+  color: var(--color-fg);
+  box-shadow: inset 0 0 0 1px var(--color-hair);
+}
+.ghost:hover {
+  box-shadow: inset 0 0 0 1px var(--color-muted-fg);
+}
+.btn:active {
+  transform: scale(0.98);
+}
+.help {
+  margin: 32px 0 0;
+  font-size: var(--fs-14);
+  color: var(--color-muted-fg);
+}
+/* The link never breaks across lines, so its whole box is the link (a broken one leaves gaps a tap can miss). */
+.help a {
+  white-space: nowrap;
+  color: var(--color-fg);
+  text-underline-offset: 3px;
+  text-decoration-color: var(--color-hair);
+}
+/* Narrow: the scene sits above the copy, cropped to the pin and the nearest station (not-found/page.ts sets the view
+   box; hidden until then so the uncropped scene never shows), and the tag is hidden. */
+@media (max-width: 879px) {
+  main {
+    grid-template-rows: auto 1fr;
+  }
+  .art {
+    position: relative;
+    inset: auto;
+    grid-row: 1;
+    height: min(46vh, 420px);
+    margin-top: -70px;
+  }
+  .art::after {
+    background: linear-gradient(
+      180deg,
+      var(--color-bg),
+      transparent 18%,
+      transparent 62%,
+      var(--color-bg)
+    );
+  }
+  .scene:not([data-fit]) {
+    visibility: hidden;
+  }
+  .body {
+    grid-row: 2;
+    align-items: flex-start;
+  }
+  .copy {
+    padding-block: 0 48px;
+    margin-top: -24px;
+  }
+  .tag {
+    display: none;
+  }
+}
+
+/* The scene's paint. */
+.sa {
+  stop-color: var(--color-accent);
+}
+.sb {
+  stop-color: var(--color-accent-2);
+}
+.g0 {
+  stop-color: var(--color-fg);
+  stop-opacity: 0.11;
+}
+.g1 {
+  stop-color: var(--color-fg);
+  stop-opacity: 0.035;
+}
+.g2 {
+  stop-color: var(--color-fg);
+  stop-opacity: 0;
+}
+.b0 {
+  stop-color: var(--color-accent);
+  stop-opacity: 0.55;
+}
+.b1 {
+  stop-color: var(--color-accent);
+  stop-opacity: 0;
+}
+.w0 {
+  stop-color: var(--color-accent);
+  stop-opacity: 0.22;
+}
+.w1 {
+  stop-color: var(--color-accent);
+  stop-opacity: 0;
+}
+.d0 {
+  stop-color: var(--color-scene-disk-top);
+}
+.d1 {
+  stop-color: var(--color-scene-disk-base);
+}
+.r0 {
+  stop-color: var(--color-scene-shine);
+  stop-opacity: 0.4;
+}
+.r1 {
+  stop-color: var(--color-scene-shine);
+  stop-opacity: 0.04;
+}
+.halo {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 2;
+}
+.wall {
+  fill: none;
+  stroke: var(--color-scene-wall);
+  stroke-width: 13;
+  stroke-linejoin: round;
+}
+.casing {
+  fill: none;
+  stroke: var(--color-card);
+  stroke-width: 17;
+}
+.shine {
+  fill: none;
+  stroke: var(--color-scene-shine);
+  stroke-opacity: 0.3;
+  stroke-width: 1.6;
+}
+.stop {
+  fill: var(--color-card);
+  stroke: var(--color-accent);
+  stroke-width: 3;
+}
+.near-ring {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-opacity: 0.6;
+  stroke-width: 2;
+}
+.near {
+  fill: var(--color-card);
+  stroke: var(--color-fg);
+  stroke-width: 5;
+}
+.gap {
+  fill: none;
+  stroke: var(--color-fg);
+  stroke-opacity: 0.55;
+  stroke-width: 2.5;
+  stroke-dasharray: 5 6;
+}
+.walk {
+  fill: none;
+  stroke: var(--color-fg);
+  stroke-opacity: 0.6;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 0 9;
+  animation: march 1.2s linear infinite;
+}
+.drop {
+  stroke: var(--color-fg);
+  stroke-opacity: 0.45;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 0 7;
+}
+.under {
+  fill: var(--color-scene-under);
+}
+.mk {
+  fill: none;
+  stroke: url(#mk);
+  stroke-linecap: round;
+}
+.ring {
+  fill: var(--color-scene-hole);
+  stroke: var(--color-fg);
+}
+.tag rect {
+  fill: var(--color-card);
+  stroke: var(--color-hair);
+}
+.tag text {
+  fill: var(--color-fg);
+  font: var(--fw-semibold) 13px var(--font-sans);
+}
+.pin {
+  animation: bob 4.2s ease-in-out infinite;
+}
+.ping {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 2;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ping 2.8s ease-out infinite;
+}
+@keyframes bob {
+  50% {
+    transform: translateY(-7px);
+  }
+}
+@keyframes ping {
+  from {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  to {
+    transform: scale(4.2);
+    opacity: 0;
+  }
+}
+@keyframes march {
+  to {
+    stroke-dashoffset: 18;
+  }
+}
+@media (forced-colors: active) {
+  .halo,
+  .ping,
+  .walk,
+  .gap,
+  .drop,
+  .near,
+  .ring {
+    stroke: CanvasText;
+  }
+}
+/* base.css already stops every animation; the ping ring would then stay drawn at full size, so it is hidden. */
+@media (prefers-reduced-motion: reduce) {
+  .pin,
+  .ping,
+  .walk {
+    animation: none;
+  }
+  .ping {
+    opacity: 0;
+  }
+}

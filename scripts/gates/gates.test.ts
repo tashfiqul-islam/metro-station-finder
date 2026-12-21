@@ -54,7 +54,9 @@ for (const kind of ["cycle", "unresolved"]) {
 const runBundle = (root: string) =>
   Bun.spawnSync(["node", resolve("scripts/gates/bundle.ts"), root]);
 
+/** A build's manifest, and its 404 page (planning#324), which every build must have. */
 async function writeManifest(root: string, entry: string) {
+  await writeFile(join(root, "404.html"), "<!doctype html><title>Page not found</title>");
   await mkdir(join(root, ".vite"), { recursive: true });
   await writeFile(
     join(root, ".vite", "manifest.json"),

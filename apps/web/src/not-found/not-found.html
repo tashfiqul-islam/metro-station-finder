@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="description"
+      content="This page is not on Metro Station Finder. Find the nearest Dhaka MRT Line 6 station and see the fare."
+    />
+    <meta
+      name="theme-color"
+      content="#F2F6F6"
+      media="(prefers-color-scheme: light)"
+      data-scheme="light"
+      data-system="#F2F6F6"
+    />
+    <meta
+      name="theme-color"
+      content="#060A0A"
+      media="(prefers-color-scheme: dark)"
+      data-scheme="dark"
+      data-system="#060A0A"
+    />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <script src="/theme-boot.js"></script>
+    <!-- not-found:head -->
+    <title>Page not found</title>
+  </head>
+  <body>
+    <div class="page">
+      <header class="top wrap">
+        <a class="brand" href="/" aria-label="Metro Station Finder, home">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+            <defs>
+              <linearGradient
+                id="hm"
+                gradientUnits="userSpaceOnUse"
+                x1="5.5"
+                y1="18.5"
+                x2="18.5"
+                y2="5.5"
+              >
+                <stop offset="0" class="sa" />
+                <stop offset="1" class="sb" />
+              </linearGradient>
+            </defs>
+            <path
+              d="M3.72 10.09A8.5 8.5 0 0 1 10.09 3.72M20.28 13.91A8.5 8.5 0 0 1 13.91 20.28"
+              stroke="url(#hm)"
+              stroke-width="2.25"
+              stroke-linecap="round"
+            />
+            <path
+              d="M5.5 18.5 9.17 14.83M14.83 9.17 18.5 5.5"
+              stroke="url(#hm)"
+              stroke-width="3"
+              stroke-linecap="round"
+            />
+            <circle cx="12" cy="12" r="3.5" stroke="currentColor" stroke-width="3" />
+          </svg>
+          <span aria-hidden="true"><b>Metro</b> <span class="brand__b">Station Finder</span></span>
+        </a>
+      </header>
+      <main>
+        <div class="body wrap">
+          <div class="copy">
+            <p class="code">Error 404 · Page not found</p>
+            <h1>This stop isn’t on the line.</h1>
+            <p class="lede">
+              The link may be old, or the address may have a typo. Every Line 6 station is still
+              here, and the nearest one is a tap away.
+            </p>
+            <div class="actions">
+              <a class="btn primary" href="/">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path d="M2 12h3M19 12h3M12 2v3M12 19v3" />
+                  <circle cx="12" cy="12" r="7" />
+                  <circle cx="12" cy="12" r="2.5" /></svg
+                >Find your nearest station</a
+              >
+              <button class="btn ghost" id="back" type="button">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path d="M19 12H5M12 19l-7-7 7-7" /></svg
+                >Go back
+              </button>
+            </div>
+            <p class="help">
+              Followed a link from somewhere else?
+              <a href="https://github.com/tashfiqul-islam/metro-station-finder/issues"
+                >Tell us it’s broken</a
+              >.
+            </p>
+          </div>
+        </div>
+        <div class="art">
+          <svg
+            class="scene"
+            id="scene"
+            viewBox="0 0 1600 1000"
+            preserveAspectRatio="xMidYMid slice"
+            role="img"
+            aria-labelledby="st"
+          >
+            <title id="st">
+              A metro line on a tilted map. The logo hovers over an empty spot where no station
+              exists, and a dotted path leads to the nearest station on the line.
+            </title>
+            <defs>
+              <linearGradient
+                id="ln"
+                gradientUnits="userSpaceOnUse"
+                x1="170"
+                y1="700"
+                x2="0"
+                y2="-600"
+              >
+                <stop offset="0" class="sa" />
+                <stop offset="1" class="sb" />
+              </linearGradient>
+              <linearGradient
+                id="mk"
+                gradientUnits="userSpaceOnUse"
+                x1="5.5"
+                y1="18.5"
+                x2="18.5"
+                y2="5.5"
+              >
+                <stop offset="0" class="sa" />
+                <stop offset="1" class="sb" />
+              </linearGradient>
+              <radialGradient id="gf" gradientUnits="userSpaceOnUse" cx="150" cy="-60" r="700">
+                <stop offset="0" class="g0" />
+                <stop offset=".55" class="g1" />
+                <stop offset="1" class="g2" />
+              </radialGradient>
+              <linearGradient
+                id="beam"
+                gradientUnits="userSpaceOnUse"
+                x1="0"
+                y1="380.3"
+                x2="0"
+                y2="0"
+              >
+                <stop offset="0" class="b0" />
+                <stop offset="1" class="b1" />
+              </linearGradient>
+              <radialGradient
+                id="glow"
+                gradientUnits="userSpaceOnUse"
+                cx="360.3"
+                cy="274.2"
+                r="300"
+              >
+                <stop offset="0" class="w0" />
+                <stop offset="1" class="w1" />
+              </radialGradient>
+              <radialGradient id="pg" gradientUnits="userSpaceOnUse" cx="360.3" cy="168" r="86">
+                <stop offset=".55" class="w0" />
+                <stop offset="1" class="w1" />
+              </radialGradient>
+              <linearGradient id="dk" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" class="d0" />
+                <stop offset="1" class="d1" />
+              </linearGradient>
+              <linearGradient id="rim" x1="0" y1="0" x2=".6" y2="1">
+                <stop offset="0" class="r0" />
+                <stop offset="1" class="r1" />
+              </linearGradient>
+            </defs>
+            <g transform="translate(880 210)">
+              <rect x="-900" y="-300" width="1700" height="1300" fill="url(#glow)" />
+              <g transform="matrix(1.0825 0.625 -1.0825 0.625 133 324)">
+                <path
+                  d="M-1500 -1500V1500M-1500 -1500H1500M-1450 -1500V1500M-1500 -1450H1500M-1400 -1500V1500M-1500 -1400H1500M-1350 -1500V1500M-1500 -1350H1500M-1300 -1500V1500M-1500 -1300H1500M-1250 -1500V1500M-1500 -1250H1500M-1200 -1500V1500M-1500 -1200H1500M-1150 -1500V1500M-1500 -1150H1500M-1100 -1500V1500M-1500 -1100H1500M-1050 -1500V1500M-1500 -1050H1500M-1000 -1500V1500M-1500 -1000H1500M-950 -1500V1500M-1500 -950H1500M-900 -1500V1500M-1500 -900H1500M-850 -1500V1500M-1500 -850H1500M-800 -1500V1500M-1500 -800H1500M-750 -1500V1500M-1500 -750H1500M-700 -1500V1500M-1500 -700H1500M-650 -1500V1500M-1500 -650H1500M-600 -1500V1500M-1500 -600H1500M-550 -1500V1500M-1500 -550H1500M-500 -1500V1500M-1500 -500H1500M-450 -1500V1500M-1500 -450H1500M-400 -1500V1500M-1500 -400H1500M-350 -1500V1500M-1500 -350H1500M-300 -1500V1500M-1500 -300H1500M-250 -1500V1500M-1500 -250H1500M-200 -1500V1500M-1500 -200H1500M-150 -1500V1500M-1500 -150H1500M-100 -1500V1500M-1500 -100H1500M-50 -1500V1500M-1500 -50H1500M0 -1500V1500M-1500 0H1500M50 -1500V1500M-1500 50H1500M100 -1500V1500M-1500 100H1500M150 -1500V1500M-1500 150H1500M200 -1500V1500M-1500 200H1500M250 -1500V1500M-1500 250H1500M300 -1500V1500M-1500 300H1500M350 -1500V1500M-1500 350H1500M400 -1500V1500M-1500 400H1500M450 -1500V1500M-1500 450H1500M500 -1500V1500M-1500 500H1500M550 -1500V1500M-1500 550H1500M600 -1500V1500M-1500 600H1500M650 -1500V1500M-1500 650H1500M700 -1500V1500M-1500 700H1500M750 -1500V1500M-1500 750H1500M800 -1500V1500M-1500 800H1500M850 -1500V1500M-1500 850H1500M900 -1500V1500M-1500 900H1500M950 -1500V1500M-1500 950H1500M1000 -1500V1500M-1500 1000H1500M1050 -1500V1500M-1500 1050H1500M1100 -1500V1500M-1500 1100H1500M1150 -1500V1500M-1500 1150H1500M1200 -1500V1500M-1500 1200H1500M1250 -1500V1500M-1500 1250H1500M1300 -1500V1500M-1500 1300H1500M1350 -1500V1500M-1500 1350H1500M1400 -1500V1500M-1500 1400H1500M1450 -1500V1500M-1500 1450H1500M1500 -1500V1500M-1500 1500H1500"
+                  stroke="url(#gf)"
+                  stroke-width="1"
+                  fill="none"
+                />
+                <circle cx="150" cy="-60" r="60" class="halo" stroke-opacity="0.32" />
+                <circle cx="150" cy="-60" r="105" class="halo" stroke-opacity="0.16" />
+                <circle cx="150" cy="-60" r="160" class="halo" stroke-opacity="0.07" />
+                <circle cx="150" cy="-60" r="30" class="ping" />
+              </g>
+              <g transform="translate(0 8)">
+                <path
+                  transform="matrix(1.0825 0.625 -1.0825 0.625 133 324)"
+                  d="M0 -1600V-29A70 70 0 0 0 20.5 20.5L149.5 149.5A70 70 0 0 1 170 199V1600"
+                  class="wall"
+                />
+              </g>
+              <g transform="matrix(1.0825 0.625 -1.0825 0.625 133 324)">
+                <path
+                  d="M0 -1600V-29A70 70 0 0 0 20.5 20.5L149.5 149.5A70 70 0 0 1 170 199V1600"
+                  class="casing"
+                />
+                <path
+                  d="M0 -1600V-29A70 70 0 0 0 20.5 20.5L149.5 149.5A70 70 0 0 1 170 199V1600"
+                  stroke="url(#ln)"
+                  stroke-width="9"
+                  fill="none"
+                />
+                <path
+                  d="M0 -1600V-29A70 70 0 0 0 20.5 20.5L149.5 149.5A70 70 0 0 1 170 199V1600"
+                  class="shine"
+                />
+                <circle cx="0" cy="-330" r="6.5" class="stop" />
+                <circle cx="85" cy="85" r="6.5" class="stop" />
+                <path d="M126 -60H20" class="walk" />
+                <circle cx="0" cy="-60" r="20" class="near-ring" />
+                <circle cx="0" cy="-60" r="11.5" class="near" />
+                <circle cx="150" cy="-60" r="17" class="gap" />
+              </g>
+              <g>
+                <path
+                  d="M322.3 380.3L338.3 0H382.3L398.3 380.3Z"
+                  fill="url(#beam)"
+                  fill-opacity=".2"
+                />
+                <path
+                  d="M330.3 380.3L343.3 0H377.3L390.3 380.3Z"
+                  fill="url(#beam)"
+                  fill-opacity=".2"
+                />
+                <path
+                  d="M337.3 380.3L348.3 0H372.3L383.3 380.3Z"
+                  fill="url(#beam)"
+                  fill-opacity=".2"
+                />
+                <path
+                  d="M344.3 380.3L352.3 0H368.3L376.3 380.3Z"
+                  fill="url(#beam)"
+                  fill-opacity=".2"
+                />
+                <path
+                  d="M350.3 380.3L355.3 0H365.3L370.3 380.3Z"
+                  fill="url(#beam)"
+                  fill-opacity=".2"
+                />
+                <path
+                  d="M355.3 380.3L357.8 0H362.8L365.3 380.3Z"
+                  fill="url(#beam)"
+                  fill-opacity=".2"
+                />
+              </g>
+              <g class="tag">
+                <rect x="44" y="258" width="132" height="30" rx="15" />
+                <text x="110" y="278" text-anchor="middle">Nearest station</text>
+              </g>
+              <g class="pin">
+                <circle cx="360.3" cy="168" r="86" fill="url(#pg)" />
+                <circle cx="360.3" cy="172" r="46" class="under" />
+                <circle cx="360.3" cy="168" r="46" fill="url(#dk)" />
+                <circle
+                  cx="360.3"
+                  cy="168"
+                  r="45.25"
+                  stroke="url(#rim)"
+                  stroke-width="1.5"
+                  fill="none"
+                />
+                <g transform="translate(318.3 126) scale(3.5)">
+                  <path
+                    class="mk"
+                    d="M3.72 10.09A8.5 8.5 0 0 1 10.09 3.72M20.28 13.91A8.5 8.5 0 0 1 13.91 20.28"
+                    stroke-width="2.25"
+                  />
+                  <path class="mk" d="M5.5 18.5 9.17 14.83M14.83 9.17 18.5 5.5" stroke-width="3" />
+                  <circle cx="12" cy="12" r="3.5" class="ring" stroke-width="3" />
+                </g>
+              </g>
+              <path d="M360.3 358.3V224" class="drop" />
+            </g>
+          </svg>
+        </div>
+      </main>
+    </div>
+    <!-- not-found:script -->
+  </body>
+</html>

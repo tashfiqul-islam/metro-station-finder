@@ -10,14 +10,19 @@ import { installMapsStub, placeQuery, searchForPlace, stubGeolocation } from "./
  */
 const TITLE = "Nearest Metro station";
 const heading = (page: Page) => page.getByRole("heading", { level: 1, name: TITLE });
+// planning#324: the deep link is a real route's page; an unknown path is the 404 page now (e2e/not-found.e2e.ts).
+const DEEP_LINK = "/line";
+const DEEP_TITLE = "Line 6";
+const deepHeading = (page: Page) =>
+  page.getByRole("heading", { level: 1, name: DEEP_TITLE, exact: true });
 const home = (page: Page) => page.getByRole("link", { name: "Metro Station Finder, home" });
 const announcement = (page: Page) => page.locator("output.route-status");
 
 async function openDeepLink(page: Page): Promise<void> {
   await installMapsStub(page);
-  await page.goto("/deep/link");
+  await page.goto(DEEP_LINK);
   await screenReady(page);
-  await expect(heading(page)).toBeVisible();
+  await expect(deepHeading(page)).toBeVisible();
   await page.evaluate(() => Reflect.set(window, "metroKept", true));
 }
 
@@ -25,8 +30,8 @@ const kept = (page: Page) => page.evaluate(() => Reflect.get(window, "metroKept"
 
 test("METRO-169 AC2 a first load sets the title and moves no focus", async ({ page }) => {
   await openDeepLink(page);
-  await expect(page).toHaveTitle(TITLE);
-  await expect(heading(page)).not.toBeFocused();
+  await expect(page).toHaveTitle(DEEP_TITLE);
+  await expect(deepHeading(page)).not.toBeFocused();
   await expect(announcement(page)).toHaveText("");
 });
 
@@ -42,9 +47,9 @@ test("METRO-169 AC2 the Home link navigates in the page: the route's title, focu
   expect(await kept(page)).toBe(true);
 
   await page.goBack();
-  await expect(page).toHaveURL(/\/deep\/link$/u);
-  await expect(heading(page)).toBeFocused();
-  await expect(page).toHaveTitle(TITLE);
+  await expect(page).toHaveURL(/\/line$/u);
+  await expect(deepHeading(page)).toBeFocused();
+  await expect(page).toHaveTitle(DEEP_TITLE);
   expect(await kept(page)).toBe(true);
 });
 

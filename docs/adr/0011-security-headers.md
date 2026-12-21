@@ -14,7 +14,7 @@ Workers Static Assets apply a `_headers` file only to static responses, never to
 - `'unsafe-inline'` on `style-src` exists only for the styles Google's map code injects at run time; no hash or nonce sits beside it, because browsers then ignore it. Refused everywhere: `'unsafe-inline'` on `script-src`, `'unsafe-eval'`, `'unsafe-hashes'`, `blob:`, nonces, hashes, `'strict-dynamic'`, wildcards, workers and frames.
 - Our own code ships no inline style, inline script or `style` attribute; dynamic values go through CSSOM `setProperty` or data attributes ([ADR-0021](0021-design-foundation-styling.md)).
 - **API.** `secureHeaders` from `hono/secure-headers` covers `/api/*` and the Worker's `/assets/*` and `/sw.js` responses with the same non-CSP values, HSTS set explicitly as `"max-age=31536000; includeSubDomains"`. Hono's other defaults stay on, including `Cross-Origin-Resource-Policy: same-origin`; `Cross-Origin-Embedder-Policy` stays off; JSON gets no CSP.
-- **Missing assets.** `run_worker_first` includes `/assets/*` and `/sw.js`. An HTML answer there becomes a 404 envelope with `Cache-Control: no-store`; another method gets a 405 envelope with `Allow: GET, HEAD`.
+- **Missing assets.** `run_worker_first` includes `/assets/*` and `/sw.js`. An HTML answer or a bare 404 there becomes a 404 envelope with `Cache-Control: no-store`; another method gets a 405 envelope with `Allow: GET, HEAD`. Unknown page paths get the 404 page ([ADR-0040](0040-real-404-page.md)).
 - **Browser checks.** The e2e fixture fails a test on any console error it does not allow, in every browser.
 - A future popup flow (OAuth, payment) needs `same-origin-allow-popups` and a new amendment. HSTS `preload` stays rejected.
 

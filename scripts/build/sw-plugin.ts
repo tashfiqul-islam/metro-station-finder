@@ -40,7 +40,14 @@ const NOT_SHELL = new Set([
   "licenses.txt",
   "wrangler.json",
   ".dev.vars",
+  // planning#324 (`not-found-page.ts`): the 404 pages answer only online misses, with a 404 (`/404.html` itself
+  // redirects, so it could not be precached). Offline, an unknown path gets `/` as before (`pageKey`).
+  "404.html",
+  "station/404.html",
+  "fare/404.html",
 ]);
+/** The 404 page's own script and stylesheet (planning#324): never needed offline. */
+const NOT_FOUND_FILE = /^assets\/not-found-[^/]+\.(?:js|css)$/u;
 const NOT_SHELL_DIRECTORIES = new Set([".vite"]);
 
 const PLACEHOLDER_VERSION = "000000000000";
@@ -97,7 +104,8 @@ export function shellPaths(files: readonly string[]): string[] {
         !NOT_SHELL.has(file) &&
         !file.endsWith(".map") &&
         file !== "index.html" &&
-        !FARE_PAIR_PAGE.test(file),
+        !FARE_PAIR_PAGE.test(file) &&
+        !NOT_FOUND_FILE.test(file),
     )
     .map((file) => `/${file.replace(ROUTE_PAGE, "$1")}`);
   paths.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
