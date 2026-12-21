@@ -44,13 +44,9 @@ const DRIFT_IDENTICAL = [
 const DRIFT: DriftOptions = {
   identical: DRIFT_IDENTICAL,
   // The bundle budget is checked once, by the Chromium job, because the bundle does not depend on the browser.
-  // METRO-128: the lab spec runs once per CI run, in one build shard; so does the route-cost check (planning#207).
+  // METRO-128: the lab spec runs once per CI run, in one build shard.
   onlyIn: {
-    build: [
-      "Check the bundle budget",
-      "Run the web-vitals lab spec alone",
-      "Check that a new route does not grow the first visit",
-    ],
+    build: ["Check the bundle budget", "Run the web-vitals lab spec alone"],
   },
 };
 
@@ -595,7 +591,6 @@ test("METRO-90 the setup check flags a changed pin, changed run text and an unli
   ]);
   // The bundle check is allowed only in build; without the allow-list it is a drift.
   expect(setupDriftViolations(quality, "build", "smoke", { identical: DRIFT_IDENTICAL })).toEqual([
-    'quality.yml: step "Check that a new route does not grow the first visit" is only in build',
     'quality.yml: step "Run the web-vitals lab spec alone" is only in build',
     'quality.yml: step "Check the bundle budget" is only in build',
   ]);

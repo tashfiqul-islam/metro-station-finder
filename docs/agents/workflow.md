@@ -41,7 +41,6 @@ Read when: preparing or implementing a ticket, opening or reviewing a PR, commit
 
 - `scripts/ci/reviewer-record.ts`: picks the tier, keeps the `Reviewer record` status pending until a record exists and fails an invalid one.
 - `scripts/ci/commit-message.ts`: rejects non-Conventional subjects and an AI-agent `Signed-off-by`. Extend its identity list only with a test.
-- `scripts/gates/base-branch.ts` (`branches:check`): fails when CONTRIBUTING.md, this file and tracker.md name different bases.
 - `validateTag` (`scripts/release/cutover-preflight.ts`): fails a tag that breaks the grammar.
 
 ## Read more

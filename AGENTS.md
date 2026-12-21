@@ -106,7 +106,7 @@ importing core's public entry.
 ## Upkeep
 
 Update this file or the relevant guide in the same PR that makes it wrong. This file is at most
-8,192 bytes and each guide at most 6,144 bytes (tested; runbooks are exempt). The owner approves
+8,192 bytes and each guide at most 6,144 bytes (runbooks are exempt). The owner approves
 changes to this file by merging.
 
 ## Agent skills

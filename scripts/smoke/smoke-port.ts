@@ -19,7 +19,7 @@ export function parsePort(raw: string): number {
 /**
  * The smoke origin's port: SMOKE_PORT, else 4173. Without an explicit SMOKE_PORT the Playwright main process sees
  * 4173 here, and its workers see the port the preview server bound, which `webServer.wait` stored in SMOKE_PORT
- * (planning#278). `smoke:live` sets SMOKE_PORT, so it always gets that exact port.
+ * (planning#278).
  */
 export function smokePort(env: Env): number {
   const raw = env["SMOKE_PORT"];

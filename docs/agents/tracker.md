@@ -21,7 +21,6 @@ Read when: reading, preparing, creating or changing tickets, specs, labels, fiel
 ## Enforced by
 
 - `scripts/ci/tracker-sync.ts` (`tracker-start.yml` for branch creation, `tracker-sync.yml` for pull requests): Status moves; tested in `tracker-sync.test.ts`.
-- `scripts/gates/base-branch.ts` (`branches:check`): fails when this file, workflow.md and CONTRIBUTING.md name different base branches. Change them together.
 
 ## Read more
 

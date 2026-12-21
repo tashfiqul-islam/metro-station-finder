@@ -1,7 +1,7 @@
 /**
  * Maps JavaScript API version, pinned (ADR-0009). Web-verified 2026-11-07: a numeric version stays
- * available for about a year and a deleted one silently falls back to the default channel, so the live
- * check (`bun run smoke:live`) prints `google.maps.version`. Bump quarterly with `@types/google.maps`.
+ * available for about a year and a deleted one silently falls back to the default channel. Bump quarterly
+ * with `@types/google.maps`.
  */
 export const MAPS_VERSION = "3.66";
 

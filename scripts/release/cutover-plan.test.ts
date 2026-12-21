@@ -41,7 +41,7 @@ function triggerBranches(file: string): Record<string, unknown> {
   );
 }
 
-test("planning#282 main is the integration branch: CI triggers, the push filter and the base-branch documents name it", () => {
+test("planning#282 main is the integration branch: CI triggers and the push filter name it", () => {
   const workflows = [
     "quality.yml",
     "codeql.yml",
@@ -57,5 +57,4 @@ test("planning#282 main is the integration branch: CI triggers, the push filter 
       expect(branches, `${file} ${event}`).toEqual(["main"]);
   }
   expect(FILTERED_PUSH_REF).toBe("refs/heads/main");
-  expect(read("CONTRIBUTING.md")).toContain("Open pull requests against `main`");
 });
