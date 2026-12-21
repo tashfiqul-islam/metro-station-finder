@@ -10,7 +10,7 @@ const origin = `http://127.0.0.1:${smokePort(process.env)}`;
 // The lab web-vitals spec runs on Chromium only (METRO-44 part C): see docs/evidence/metro-44c.md. It measures LCP,
 // so no other test may share its CPU (METRO-128): it is the `vitals-lab` project below, in its own invocation
 // (`SMOKE_VITALS_LAB=1`, set by scripts/smoke/smoke-port.ts), and every other project ignores it.
-// The brand-asset regeneration check needs Chromium to rasterise (METRO-107).
+// The brand-asset spec has run on Chromium only since METRO-107; other browsers serve the same files.
 const vitalsLabSpec = "**/web-vitals-lab.e2e.ts";
 const chromiumOnly = [vitalsLabSpec, "**/brand-assets.e2e.ts"];
 const projects = [
