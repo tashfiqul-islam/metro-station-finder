@@ -1,5 +1,5 @@
 import { cleanup, render } from "@testing-library/react";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { sheetsApplied } from "./route-screens";
 import {
@@ -215,6 +215,29 @@ test("planning#254 a stylesheet still loading holds no screen back while every l
     expect(await settledYet(table[0].load())).toBe(true);
   } finally {
     loading.remove();
+  }
+});
+
+test("planning#319 the wait still ends once every loaded sheet applies when the page draws no frames", async () => {
+  // WebKit renders no frame for a page another page has covered, so an animation-frame check alone never runs again.
+  const frames = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 0);
+  const loaded = linkWith({});
+  const style = document.createElement("style");
+  document.head.append(style);
+  try {
+    const waiting = sheetsApplied();
+    Object.defineProperty(loaded, "sheet", { configurable: true, value: style.sheet });
+    let settled = false;
+    void waiting.then(() => {
+      settled = true;
+      return settled;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(settled).toBe(true);
+  } finally {
+    frames.mockRestore();
+    loaded.remove();
+    style.remove();
   }
 });
 

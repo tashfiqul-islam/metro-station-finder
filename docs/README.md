@@ -1,81 +1,56 @@
 # Documentation map
 
-Every file under `docs/` has exactly one kind. The Kinds table defines the kinds and the Map table assigns files to them. The map, the kinds and the naming rules are advisory and enforced only by review. Agents start from the root `CLAUDE.md`, which routes to the guides.
+Every file under `docs/` has one kind, assigned by the Map table. The map, the kinds and the rules below are enforced by review only. Agents start from the root `AGENTS.md`, which routes to the guides.
 
 ## Kinds
 
-| Kind      | What it is                                                          | Owner (who may change it)                                | Must never contain                                            |
-| --------- | ------------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------- |
-| index     | this map                                                            | repository owner; changes need a ticket                  | rules or content that belong to another kind                  |
-| guide     | standing rules, policies and how-tos for agents and contributors    | repository owner; changes need a ticket                  | per-ticket status, secrets, copied code                       |
-| runbook   | an operational procedure run by a person at a known moment          | repository owner                                         | undated claims that it was run; secrets                       |
-| contract  | current settled specification of behavior (`docs/specifications/`)  | the ticket that settles it; later tickets amend in place | copied exact types, implementation checklists, history        |
-| decision  | an ADR in MADR form: one decision, its context and alternatives     | accepted ADRs change only by a new superseding ADR       | work tracking, edits that rewrite the decision after the fact |
-| evidence  | dated record of what was checked, with commands, results and limits | the ticket that produced it; frozen afterwards           | policy, or claims without a revision and a label              |
-| history   | dated plans and baselines kept for traceability                     | nobody; frozen. Corrections go in a new document         | anything presented as current                                 |
-| reference | product facts and local-development facts that code does not state  | repository owner                                         | rules for agents (those are guides)                           |
-| template  | a form copied to start a spec, ticket or ADR                        | repository owner                                         | real content for one ticket                                   |
-| example   | synthetic fixtures that demonstrate a template or protocol          | repository owner                                         | real tracker entities or credentials                          |
-| data      | machine-read JSON/lock files that a script or test checks           | the script or test that reads it                         | prose rules                                                   |
-| asset     | an image the root README shows, in a light and a dark file          | repository owner                                         | text found only in the image; real locations or keys          |
+| Kind      | What it is                                                        | Must never contain                                 |
+| --------- | ----------------------------------------------------------------- | -------------------------------------------------- |
+| index     | this map                                                          | rules or content that belong to another kind       |
+| guide     | standing rules and how-tos for agents and contributors            | per-ticket status, secrets, copied code            |
+| runbook   | an operational procedure the owner runs at a known moment         | undated claims that it was run; secrets            |
+| contract  | current settled behavior (`docs/specifications/`)                 | copied exact types, implementation checklists      |
+| decision  | an ADR: one decision, its context and consequences, one page      | work tracking, history                             |
+| evidence  | the sourced record behind data the code ships                     | policy                                             |
+| reference | product facts and local-development facts the code does not state | rules for agents (those are guides)                |
+| template  | a form copied to start a spec, ticket or ADR                      | real content for one ticket                        |
+| example   | synthetic fixtures that demonstrate a template or protocol        | real tracker entities or credentials               |
+| data      | machine-read files that a script or test checks                   | prose rules                                        |
+| asset     | an image the root README shows, in a light and a dark file        | text found only in the image; real locations, keys |
 
 ## Map
 
 First cell is a path: a trailing `/` covers a directory, otherwise it is one file. An exact file row beats a directory row.
 
-| Path                           | Kind      | Note                                                                                      |
-| ------------------------------ | --------- | ----------------------------------------------------------------------------------------- |
-| `docs/README.md`               | index     | this file                                                                                 |
-| `docs/agents/`                 | guide     | policies and how-tos routed from `CLAUDE.md`                                              |
-| `docs/runbooks/`               | runbook   | operational procedures run by the owner, linked from the guides; split by task into parts |
-| `docs/agents/skills.lock.json` | data      | pinned skill hashes, checked by the preparation scripts and tests                         |
-| `docs/adr/`                    | decision  | MADR, numbered `NNNN-title.md`; `0000-template.md` is the form                            |
-| `docs/adr/0000-template.md`    | template  | the ADR form                                                                              |
-| `docs/specifications/`         | contract  | one settled specification per ticket slice                                                |
-| `docs/evidence/`               | evidence  | ticket evidence and dated audits; see Naming                                              |
-| `docs/product/`                | reference | legacy parity, glossary and the brand and install assets note                             |
-| `docs/development.md`          | reference | local workspace facts                                                                     |
-| `docs/design/handoff/`         | reference | owner design handoff, reference only, never shipped or imported                           |
-| `docs/templates/`              | template  | specification and ticket forms                                                            |
-| `docs/examples/`               | example   | synthetic untrusted-input fixtures                                                        |
-| `docs/assets/readme/`          | asset     | SVGs for `README.md`: the owner's hero banner, the How it works diagram, the divider      |
-
-## Ownership: code, docs, tracker, git
-
-- **Code owns exact shapes.** Types, schemas, error codes and route tables live in `packages/` and `apps/` (for example `@metro/contracts`). A contract says what must hold and links the file; it does not copy the type. A copy drifts, the code does not.
-- **Docs own intent and rules.** Contracts: what behavior is settled. Decisions: why. Guides: how to work. Evidence: what was observed on which revision.
-- **The tracker owns work tracking** (issues in `metro-station-finder/planning`). Status, task breakdown, blockers and acceptance progress live in the ticket, not in a document.
-- **Git owns history.** Superseded text is removed from current documents; the old text stays in git. A decision is superseded by a new ADR, never silently edited.
-- **Root `CLAUDE.md` owns routing and guardrails.** Only the repository owner changes it, and it is not described further here.
+| Path                           | Kind      | Note                                                                    |
+| ------------------------------ | --------- | ----------------------------------------------------------------------- |
+| `docs/README.md`               | index     | this file                                                               |
+| `docs/agents/`                 | guide     | policies and how-tos routed from `AGENTS.md`                            |
+| `docs/agents/skills.lock.json` | data      | pinned skill hashes, checked by the preparation scripts and tests       |
+| `docs/runbooks/`               | runbook   | owner procedures: deploy, release, uptime, tokens, GitHub settings      |
+| `docs/adr/`                    | decision  | numbered `NNNN-title.md`; `0000-template.md` is the form                |
+| `docs/adr/0000-template.md`    | template  | the ADR form                                                            |
+| `docs/specifications/`         | contract  | settled behavior that code and tests do not state on their own          |
+| `docs/evidence/`               | evidence  | the station and fare data sources; files the quality-gates guide cites  |
+| `docs/product/`                | reference | legacy parity, glossary and the brand note                              |
+| `docs/development.md`          | reference | local workspace facts                                                   |
+| `docs/templates/`              | template  | specification and ticket forms                                          |
+| `docs/examples/`               | example   | synthetic untrusted-input fixtures                                      |
+| `docs/assets/readme/`          | asset     | SVGs for `README.md`: the banner, the How it works diagram, the divider |
 
 ## Rules
 
-1. **No copied exact types in specifications.** Name the type or schema and link its file. Write the contract in terms of observable behavior and failure cases.
-2. **No implementation checklists in specifications.** Markdown task-list items (`- [ ]`) are rejected by the check in `docs/specifications/`, including inside blockquotes, but not inside fenced code. Limits: an indented task item (four or more spaces) and one inside an HTML comment are still counted, and an unclosed fence is reported. Work tracking lives in the tracker. Templates, ticket forms and frozen `history` plans may contain checklists because they are forms or frozen records, not current contracts.
-
-## Naming
-
-- ADR: `docs/adr/NNNN-short-title.md`, number never reused. ADR-0010 is unused and stays unused; the next ADR takes the next number after the highest in `docs/adr/`.
-- A dated amendment note on an accepted ADR is allowed when it does not change the decision (ADR-0002 already has one). A note that changes the decision needs a superseding ADR.
-- Evidence: `metro-<ticket-or-topic>.md` for ticket evidence (for example `metro-12.md`, `metro-release-sync.md`), `<topic>-YYYY-MM.md` for dated audits and measurements (for example `ci-timings-2026-11.md`). One file, `dhaka-mrt-line-6.md`, fits neither pattern. Naming is a convention; it is not machine-checked.
-- Plans: `YYYY-MM-DD-topic.md`.
-- Specifications: lower-case topic name; the ticket and revision are in the header.
-
-## Status vocabulary
-
-- ADR: `Proposed`, `Accepted`, `Rejected`, `Deprecated`, `Superseded by ADR-NNNN`. A new ADR is `Accepted` in its own pull request, because merging is the owner's acceptance; `Proposed` only while a separate decision is pending, never with "accepts by merging" wording.
-- Runbooks may open with `Status: plan` until run. Evidence and plans carry a date instead of a status.
-- Content that describes only the legacy baseline carries the `Historical baseline` banner.
-- No other status words are enforced; do not invent new ones without extending this section.
-
-## Guide template and size caps
-
-Every guide under `docs/agents/` uses one shape: `# <Area>`, a `Read when:` line, then `## Rules` (one imperative rule per line, reason where not obvious), `## Enforced by` (script, what it fails on, fix the code not the check) and `## Read more` (ADR, evidence). History, measurements, rejected options and run IDs go to the ADR or evidence file they came from, with a link back. The root `AGENTS.md` is at most 8,192 bytes and each guide at most 6,144 bytes; runbooks (map kind `runbook`, under `docs/runbooks/`) are exempt from that per-guide cap. All `docs/agents/*.md` files together are at most 80,000 bytes, and each runbook is at most 12,288 bytes: split a longer one by task into parts with a short index at the original path. The caps are kept by review, not by a test. Guidance, not checked: aim for 5,500 bytes or less per guide so rules can be added without trimming. The `docs/runbooks/` row covers every part.
+- **Code owns exact shapes.** Types, schemas, error codes and routes live in `packages/` and `apps/`. A doc links the file; it does not copy the type.
+- **The tracker owns work** (issues in `metro-station-finder/planning`). Status and task lists live in the ticket, not in a document.
+- **Git owns history.** Superseded text is deleted, not kept; old text stays in git. An ADR whose decision is fully replaced becomes a three-line stub naming its successor, so numbers stay stable. ADR-0010 is unused and stays unused; a new ADR takes the next number.
+- **No task lists in specifications.** Work tracking lives in the tracker.
+- **Size caps.** `AGENTS.md` is at most 8,192 bytes, each guide at most 6,144 bytes, all `docs/agents/*.md` together at most 80,000 bytes, and each runbook at most 12,288 bytes.
+- **ADR status words:** `Accepted`, `Superseded by ADR-NNNN`, `Deprecated`, `Rejected`. Merging the pull request is the owner's acceptance.
 
 ## Archive
 
-Dated evidence that no ADR, guide, gate or test cites, the `metro-86-moved-*` detail files and the dated plans (`docs/superpowers/plans/`) were removed from the head and stay readable at the signed tag `docs-archive-2026-12`. Remaining links to them are permalinks of the form `https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/<path>`. planning#261 archived the evidence whose last commit was more than 30 days old the same way, including files an ADR or source comment cites, except `dhaka-mrt-line-6.md`, the live source for station and fare data. New evidence is written under `docs/evidence/` only; `AGENTS.md` and the guides under `docs/agents/` never link the archive tag.
+Older evidence and plans were removed in planning#213 and planning#261 and stay readable at the signed tag `docs-archive-2026-12`. Links to them are permalinks `https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/<path>`. `AGENTS.md` and the guides never link the archive tag. Everything deleted later (planning#323) is in git history only.
 
 ## Adding a document
 
-Pick the kind first. If none fits, change this README (new kind, owner and prohibition) in the same pull request; the check then covers the new file. A file whose row is missing fails `bun test`.
+Pick the kind first. If none fits, add the kind here in the same pull request. Add its row to the Map.

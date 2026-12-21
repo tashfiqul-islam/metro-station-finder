@@ -1,6 +1,6 @@
-# Maintenance runbook, part 1: tokens
+# Maintenance runbook: tokens
 
-Part 1 of the [maintenance runbook](maintenance-runbook.md). Operator procedures run by the owner or on a trigger. The standing rules are in [maintenance](../agents/maintenance.md).
+Part of the [maintenance runbook](maintenance-runbook.md). Operator procedures run by the owner or on a trigger. The standing rules are in [maintenance](../agents/maintenance.md).
 
 ## Cloudflare token rotation and expiry alarm (METRO-33)
 
@@ -26,7 +26,7 @@ Accepted checks for this procedure are in `scripts/release/cloudflare-token-chec
 
 ## Local tokens outside the repository (METRO-85)
 
-`CLOUDFLARE_API_TOKEN` must not live in the repository folder. Scripts read it from the process environment only and fail naming the variable when it is missing; CI supplies it from GitHub environment secrets. The Plane key is retired with Plane (planning#172, [ADR-0027](../adr/0027-github-native-releases.md)): no script reads it; the owner removes it from the user environment, `~/.metro-tokens` and the `plane` MCP server entry. Moving the tokens out is the real fix. `.claude/settings.json` is a second layer.
+`CLOUDFLARE_API_TOKEN` must not live in the repository folder. Scripts read it from the process environment only and fail naming the variable when it is missing; CI supplies it from GitHub environment secrets. Moving the tokens out is the real fix. `.claude/settings.json` is a second layer.
 
 **Deny rules.** `permissions.deny` holds `Read(./.env)`, `Read(./.env.*)`, `Read(/.env)` and `Read(/.env.*)`. Anchoring (official docs, code.claude.com/docs/en/permissions, Read and Edit rule table, checked 2026-11-06): `./path` and `path` are relative to the current directory, so they miss the root `.env` when an agent runs in a subdirectory; `/path` is relative to the settings source, which for project settings is the project root; `//path` is absolute. The `/` pair covers the root file from any directory. The `.env.*` pattern also blocks `.env.example`. These rules cover Claude's file tools only, not a shell `cat .env`.
 
@@ -44,4 +44,3 @@ Accepted checks for this procedure are in `scripts/release/cloudflare-token-chec
    - Add `[ -f ~/.metro-tokens ] && . ~/.metro-tokens` to `~/.profile` (read by login shells). For interactive non-login shells also add it to `~/.bashrc`, above the guard near the top that returns early for non-interactive shells (a line after the guard never runs for them). A GUI-launched editor may not inherit the variables until the desktop session restarts; otherwise start the editor from a terminal that has them.
    - Check: `test -n "$CLOUDFLARE_API_TOKEN" && echo set`.
 3. Delete the token line from the root `.env`, then check (a missing file counts as absent). Windows: `if (Test-Path .env) { Select-String -Path .env -Pattern '^CLOUDFLARE_API_TOKEN=' -Quiet } else { $false }` must print `False`. Ubuntu: `[ -f .env ] && grep -qE '^CLOUDFLARE_API_TOKEN=' .env && echo present || echo absent` must print `absent`. The check covers only the `.env` in the directory where it runs; other `.env` files (for example inside a worktree) are not covered.
-4. MCP servers, observed by key name in the owner's `~/.claude.json` on 2026-11-06 (values not read); not verifiable from the repo. `plane` (stdio) had the Plane key and workspace slug in its own `env` block; with Plane retired the owner removes that server entry from `~/.claude.json` (outside the repository). `cloudflare-api` (HTTP, mcp.cloudflare.com) has no `env` or `headers` keys. Neither reads the repository `.env`. The session also exposes claude.ai-hosted connectors whose authentication lives in the owner's claude.ai account, not in any file read here (Unverified).

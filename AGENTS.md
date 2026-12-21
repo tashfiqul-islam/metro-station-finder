@@ -2,8 +2,8 @@
 
 Finds the nearest Dhaka MRT Line 6 station and quotes fares. React SPA and Hono API in one
 Cloudflare Worker. Pure domain in `@metro/core` (runs in the browser through its public entry);
-wire shapes in `@metro/contracts`. Phase: foundation rebuild on `main`, the default branch. The legacy app
-on `legacy-master` (`af903d7`) is evidence of old behavior for [parity](docs/product/feature-parity.md) only.
+wire shapes in `@metro/contracts`. Phase: the rebuild is `main`, the default branch; v1.0.0 is next. The legacy
+app on `legacy-master` (`af903d7`) is evidence of old behavior for [parity](docs/product/feature-parity.md) only.
 
 Read this file, the applicable ancestor or scoped instructions, [workflow](docs/agents/workflow.md),
 the ticket specification and its acceptance checks before work. Read only the guide a trigger below
@@ -35,8 +35,8 @@ differ and cannot be linted, without copying root policy.
 
 - Setup, once per worktree: `mise install --locked`, `mise exec -- bun run bootstrap`,
   `mise exec -- hk install --mise`. A personal global mise config that pins `latest` makes
-  `--locked` fail; set `MISE_GLOBAL_CONFIG_FILE` to an empty file and `MISE_CEILING_PATHS` to the
-  checkout's parent folder (`bun run setup` does both).
+  `--locked` fail; set `MISE_GLOBAL_CONFIG_FILE` to an empty file whose name ends in `.toml` and
+  `MISE_CEILING_PATHS` to the checkout's parent folder (`bun run setup` does both).
 - Fast loop: `bun run check:fast`
 - Bun tests (scripts): `bun test path/to/file.test.ts`
 - Vitest (packages in node, apps/api in workerd, apps/web in happy-dom): `bun run test:vitest`
@@ -88,8 +88,6 @@ the PR, and write an ADR for a new pattern ([template](docs/adr/0000-template.md
 | Completion, gates, CI                     | [Quality gates](docs/agents/quality-gates.md)                                  |
 | Domain terms, legacy behavior             | [Glossary](docs/product/glossary.md), [parity](docs/product/feature-parity.md) |
 | Adding a document or ADR                  | [Docs map](docs/README.md)                                                     |
-
-Routing evidence and current gaps: [METRO-8 evidence](docs/evidence/metro-8.md).
 
 ## Done
 

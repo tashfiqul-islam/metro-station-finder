@@ -4,19 +4,19 @@ Read when: reviewing a committed diff as the independent reviewer, or disposing 
 
 ## Rules
 
-- Tool-neutral source of truth for the reviewer in [independent review](workflow.md#independent-review). `.claude/agents/independent-reviewer.md` refers here; any other tool or a human follows the same list.
-- Inputs: the ticket or specification (acceptance checks and exclusions), base and head commit ids, and the committed diff. Nothing else: no implementer reasoning, summary of intent or earlier conversation.
+- This list is the reviewer's source of truth for any tool or person; `.claude/agents/independent-reviewer.md` refers here.
+- Inputs: the ticket or specification, the base and head commit ids, and the committed diff. No implementer reasoning or earlier conversation.
 - Checks:
-  1. Scope: every changed file belongs to the ticket; flag unrelated cleanup and anything in an excluded area.
-  2. Acceptance: each acceptance check is met by something in the diff and could fail on base; name any that is not met or not testable.
-  3. Tests: new behavior has a test that fails without the change; assertions, thresholds, gates and suppressions are not weakened or removed.
-  4. Correctness: logic errors, unhandled failure paths and boundary values; failures are visible, not swallowed.
-  5. Security: untrusted input (PR text, external data) is never interpolated into code or shell; secrets, permissions and workflow privileges are not widened.
-  6. Repository rules: `AGENTS.md` and the guidance it triggers are followed; claims are labelled Confirmed, Inferred or Unknown.
-  7. Evidence: reported commands and results are plausible for the diff; external facts cite sources with dates.
-- Report findings ranked Critical (breaks correctness, security or a gate; blocks merge), Important (fix before merge) or Minor (optional). Each has file and line, quoted or described evidence and why it matters. State Verified (what and how) and Could not verify (what and why). Never claim a check that was not performed.
-- Reviewer record: end the report with the line `Verdict: approve` when no Critical finding stands. Subagents are read-only, so the coordinator posts it as a PR review with `bun run review:post <pr> <reviewed-head> <report file> <agent>`, which adds `Reviewed-head: <SHA>` and refuses a report without that verdict ([workflow](workflow.md#independent-review)). The check cannot tell who ran the review: it proves an approving record bound to the reviewed head exists, not that a review ran.
-- Disposition: a report is a set of leads. The orchestrator verifies each finding against the code and records one disposition per finding, as the [workflow](workflow.md#independent-review) defines.
+  1. Scope: every changed file belongs to the ticket; flag unrelated cleanup.
+  2. Acceptance: each acceptance check is met by the diff and could fail on base.
+  3. Tests: new behavior has a test that fails without it; no assertion, threshold, gate or suppression is weakened.
+  4. Correctness: logic errors, unhandled failure paths, boundary values; failures are visible.
+  5. Security: untrusted input never reaches code or a shell; secrets, permissions and workflow privileges are not widened.
+  6. Repository rules: `AGENTS.md` and the guides it triggers are followed.
+  7. Evidence: reported commands and results fit the diff; external facts cite sources.
+- Rank findings Critical (blocks merge), Important (fix before merge) or Minor (optional), each with file, line, evidence and why it matters. State what was verified and what could not be. Never claim an unperformed check.
+- Record: end the report with the line `Verdict: approve` when no Critical finding stands. Subagents are read-only, so the coordinator posts it as a PR review with `bun run review:post <pr> <reviewed-head> <report file> <agent>`, which adds `Reviewed-head: <SHA>` and refuses a report without that verdict ([workflow](workflow.md#independent-review)). The check proves an approving record bound to the reviewed head exists, not that a review ran.
+- A report is a set of leads: verify each finding against the code and record one disposition per finding ([workflow](workflow.md)).
 
 ## Enforced by
 
@@ -25,4 +25,4 @@ Read when: reviewing a committed diff as the independent reviewer, or disposing 
 
 ## Read more
 
-- [Workflow](workflow.md#independent-review), [untrusted input](untrusted-input.md).
+- [Workflow](workflow.md), [ADR-0038](../adr/0038-right-sized-pr-workflow.md), [untrusted input](untrusted-input.md).

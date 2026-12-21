@@ -4,31 +4,26 @@ Read when: choosing a process skill, preparing a specification or tickets, or ch
 
 ## Rules
 
-- Select process first (`superpowers:using-superpowers`), then inspect this repository's instructions. Read the actual installed skill files before relying on them; passing hashes does not prove a process was followed. Superpowers selects process; reviewed Pocock skills deepen it.
-- `to-spec` and `to-tickets` are conceptual stages, not installed skills. Use `to-prd` for specification synthesis and `to-issues` for slicing, with the [tracker](tracker.md). Tickets are issues in `metro-station-finder/planning`, never in this repo; Ready is the canonical Status, not a `ready-for-agent` label. A prepared AFK slice still needs implementation authorization and never launches agents by itself.
-- Triggers and Metro boundaries:
-
-  - Creative feature or design: `brainstorming`. Settle design before implementation; preparation is not approval.
-  - Isolation: `using-git-worktrees`. Reuse a suitable checkout; keep independent rebuild lineage.
-  - Approved multi-step spec: `writing-plans`. Record a bounded plan and verification.
-  - Authorized plan execution: `subagent-driven-development`. The controller dispatches implementer, spec review and quality review; the implementer does not spawn. No dispatch from ticket preparation.
-  - Behavior work: `test-driven-development`. Failing behavior check first; keep agreed seams.
-  - Failure or bug: `systematic-debugging`. Establish cause before patching.
-  - Completion or review: `verification-before-completion`, `requesting-code-review`, `receiving-code-review`, `finishing-a-development-branch`. Fresh evidence, [independent review](workflow.md#independent-review), authorized integration only.
-  - Requirements unclear: `grill-me`. Explore evidence, one question at a time, no implicit edit.
-  - Domain language or decisions: `grill-with-docs`. Use the [glossary](../product/glossary.md), [parity](../product/feature-parity.md) and ADRs. Create no competing `CONTEXT.md`; the glossary is canonical. Write nothing during read-only discussion.
-  - Research into spec: `to-prd`. [Specification template](../templates/specification.md).
-  - Slice preparation: `to-issues`. [Ticket template](../templates/ticket.md); keep HITL or AFK, vertical outcomes and blockers; local draft until publishing is authorized.
-  - Readiness: `triage`. Tracker Status and blocker rules; keep any AI-authorship disclosure on posted content.
-
-- Domain docs are single-context: skills read the glossary, parity doc and the ADRs that touch the area. A missing optional file is not reported. Use glossary terms in names, titles and tests. If a needed term is missing, report the gap rather than coining one. If output contradicts an ADR, say so explicitly.
-- `docs/agents/skills.lock.json` pins 35 reviewed files by SHA256 for `claude-code`. Installing or updating skills is a separate authorized environment change; never overwrite shared skills to pass the lock. Read changed instructions and supporting files, compare process ownership, tracker publication rules and vocabulary, update the lock only after review (uppercase SHA256 from `Get-FileHash -Algorithm SHA256`), review the lock diff with the behavior change, and never auto-regenerate pins to silence drift. A newly required supporting file is read, reviewed and pinned first. Before any install or update, inventory existing locations and metadata and save the reviewed files and metadata outside the product tree for rollback. Record commands and results; restore the saved content if adoption fails and rerun the hashes. Do not claim a rollback was tested unless it was.
-- Verify by hand: hash each pinned file with `Get-FileHash -Algorithm SHA256` and compare with the lock. No script checks it (planning#320 deleted the PowerShell checks).
+- Pick the process first (`superpowers:using-superpowers`), then read this repository's instructions and the installed skill files themselves. Passing hashes do not prove a process was followed.
+- Triggers:
+  - Creative feature or design: `brainstorming`. Preparation is not approval.
+  - Isolation: `using-git-worktrees`.
+  - Approved multi-step spec: `writing-plans`, with bounded verification.
+  - Authorized plan execution: `subagent-driven-development`. The controller dispatches; the implementer does not spawn.
+  - Behavior work: `test-driven-development`. Failing check first.
+  - Failure or bug: `systematic-debugging`. Cause before patch.
+  - Completion: `verification-before-completion`, `requesting-code-review`, `receiving-code-review`, `finishing-a-development-branch`.
+  - Unclear requirements: `grill-me`. Domain language or decisions: `grill-with-docs`, against the [glossary](../product/glossary.md), [parity](../product/feature-parity.md) and ADRs; write nothing during read-only discussion.
+  - Specification: `to-prd` with the [specification template](../templates/specification.md). Slicing: `to-issues` with the [ticket template](../templates/ticket.md) and the [tracker](tracker.md); a local draft until publishing is authorized. Readiness: `triage`.
+- Tickets are issues in `metro-station-finder/planning`, never in this repo. A prepared slice still needs implementation authorization and launches no agents by itself.
+- The glossary is canonical: use its terms, report a missing term instead of coining one, create no competing `CONTEXT.md`, and say so when output contradicts an ADR.
+- `docs/agents/skills.lock.json` pins the reviewed skill files by SHA256 for `claude-code`. Installing or updating skills is a separate authorized change: save the current files outside the product tree first, read and review every changed file, update the lock only after review (uppercase SHA256 from `Get-FileHash -Algorithm SHA256`), and never regenerate pins to silence drift or overwrite shared skills to pass. Restore the saved files if adoption fails.
+- Verify by hand: hash each pinned file with `Get-FileHash -Algorithm SHA256` and compare with the lock. No script checks the installed files.
 
 ## Enforced by
 
-- `scripts/policy/skills-lock.test.ts`: fails if the lock records a user home path.
+- `scripts/policy/skills-lock.test.ts`: the lock records no home path.
 
 ## Read more
 
-- [agent-skills-setup](../specifications/agent-skills-setup.md).
+- [Workflow](workflow.md), [tracker](tracker.md).
