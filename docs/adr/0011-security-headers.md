@@ -22,7 +22,7 @@ Workers Static Assets apply a `_headers` file only to static responses, never to
 
 - The shared values live in `_headers` and `apps/api/src/app.ts`; keep them identical.
 - `'unsafe-inline'` on `style-src` lets an injection bug restyle the page or leak attribute values through CSS selectors. It does not allow scripts.
-- Each Maps version bump needs an owner-run live check of the CSP.
+- After a Maps version bump, the owner loads the deployed site and checks the map, search and walking route by hand, which shows a CSP block.
 - An HSTS mistake is cached by browsers for a year; every subdomain of `metro-station-finder.com` must serve HTTPS.
 - Every `/assets/*` request invokes the Worker. Revisit at 50 percent of the plan's request allowance: drop `/assets/*` from `run_worker_first` and the `immutable` rule.
 

@@ -9,7 +9,8 @@ import { GOOGLE_HOSTS, expect } from "./fixtures";
  * enforced `script-src`. Every other Google host is aborted and recorded: a test run never reaches Google.
  * Since METRO-163 the app draws its own search field, so the stub serves `AutocompleteSuggestion` and
  * `AutocompleteSessionToken` and records every request (input, region, restriction box, token) and every
- * `fetchFields`; what Google itself answers is verified only by the owner-run `smoke:live`. Synthetic
+ * `fetchFields`; what Google itself answers is checked only by hand: after a Maps version bump, the owner
+ * loads the deployed site and checks the map, search and walking route. Synthetic
  * coordinates only; the key the app sends is the fake `fake-key-for-tests`.
  */
 
@@ -181,7 +182,7 @@ const STUB_SCRIPT = `
         ["stub-attribution stub-terms", "Terms", "right"],
       ]) {
         // Text, not links: Google's own logo and terms links add tab stops on the live map, which only the owner's
-        // smoke:live run can count.
+        // manual check of the deployed site can count.
         const mark = document.createElement("span");
         mark.className = name;
         mark.textContent = text;

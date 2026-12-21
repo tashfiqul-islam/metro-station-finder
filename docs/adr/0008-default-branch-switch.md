@@ -14,7 +14,7 @@ The default branch was `master`, the legacy app, while the rebuild lived on `fea
 - **Legacy archive.** The legacy app stays on GitHub as the branch `legacy-master` at `af903d7a2c1bf08165cfcf4a00ca0c0d73eedead`, protected by ruleset 29609628 (no deletion, no force-push). Tags `v0.0.1` and `v0.0.2` remain.
 - **v1.0.0 stays gated.** It ships only when the owner says go and: `bun run check`, build, smoke, `bundle:check` and the scans pass on the release commit; a production deployment of that exact commit works with smoke evidence ([ADR-0012](0012-production-deploy.md)); [feature parity](../product/feature-parity.md) has no gap the owner has not accepted; and every planning issue whose Release field is `v1.0.0` is Done or listed under `Deferred`. The owner then pushes the signed tag and publishes the release as [ADR-0027](0027-github-native-releases.md) describes. The legacy Pages site is unpublished after production is live.
 - **Versions** follow SemVer; the owner picks the number ([workflow](../agents/workflow.md)).
-- **Rollback** is fix-forward on `main` by pull request. To restore the legacy default, recreate `master` from `legacy-master`, recreate its ruleset 29558729 from the saved JSON, then set the default back. Steps are in the [cutover runbook](../runbooks/cutover-runbook.md) and the [release runbook](../runbooks/cutover-runbook-release.md).
+- **Rollback** is fix-forward on `main` by pull request. To restore the legacy default, recreate `master` from `legacy-master`, recreate its ruleset 29558729 from the saved JSON, then set the default back. A faulty release is rolled back as the [release runbook](../runbooks/cutover-runbook-release.md) says.
 
 ## Consequences
 
