@@ -35,13 +35,16 @@ test("planning#211 the workflow is named Reviewer record and has the start, eval
   expect(job["if"]).toBeUndefined();
 });
 
-test("METRO-36 it runs only on pull_request, including body edits", () => {
+test("planning#322 it runs on pull_request, including body edits, and when a review is submitted", () => {
   const { doc } = parsed();
   const on = record(doc["on"], "on");
-  expect(Object.keys(on)).toEqual(["pull_request"]);
+  expect(Object.keys(on)).toEqual(["pull_request", "pull_request_review"]);
   const pr = record(on["pull_request"], "on.pull_request");
   expect(pr["types"]).toEqual(["opened", "edited", "synchronize", "reopened"]);
   expect(pr["branches"]).toEqual(["main"]);
+  expect(record(on["pull_request_review"], "on.pull_request_review")).toEqual({
+    types: ["submitted"],
+  });
 });
 
 test("METRO-36 it has its own per-pull-request concurrency group, not the Quality one", () => {
@@ -271,31 +274,19 @@ test("planning#256 a re-run of an older run's finish never overwrites a newer ru
   ).toEqual(["pending", "failure", "success"]);
 });
 
-test("METRO-36 the untrusted body reaches the script only through an environment variable", () => {
+test("planning#322 no step puts the untrusted body in its environment or script text", () => {
   const { steps } = parsed();
-  const check = steps.find((step) => step["run"] === "node scripts/ci/reviewer-record.ts");
-  expect(isRecord(check?.["env"]) ? check["env"]["PR_BODY"] : undefined).toBe(
-    "${{ github.event.pull_request.body }}",
-  );
   const runs = steps.flatMap((step) => (typeof step["run"] === "string" ? [step["run"]] : []));
   expect(runs.length).toBeGreaterThan(0);
   for (const run of runs) expect(run).not.toContain("${{");
-  expect(text.match(/pull_request\.body/gu)).toHaveLength(2);
+  expect(text).not.toContain("pull_request.body");
 });
 
-test("planning#226 planning#286 the evaluator gets no label or title; the author only picks where a Renovate record is read", () => {
+test("planning#322 the evaluator gets no label, title or body; the author only exempts Renovate", () => {
   const { steps } = parsed();
   const check = steps.find((step) => step["run"] === "node scripts/ci/reviewer-record.ts");
   expect(new Set(Object.keys(isRecord(check?.["env"]) ? check["env"] : {}))).toEqual(
-    new Set([
-      "BASE_SHA",
-      "GH_TOKEN",
-      "HEAD_SHA",
-      "PR_AUTHOR",
-      "PR_BODY",
-      "PR_NUMBER",
-      "REPOSITORY",
-    ]),
+    new Set(["BASE_SHA", "GH_TOKEN", "HEAD_SHA", "PR_AUTHOR", "PR_NUMBER", "REPOSITORY"]),
   );
   expect(isRecord(check?.["env"]) ? check["env"]["PR_AUTHOR"] : undefined).toBe(
     "${{ github.event.pull_request.user.login }}",
@@ -304,29 +295,11 @@ test("planning#226 planning#286 the evaluator gets no label or title; the author
   expect(text).not.toMatch(/labels|labeled|\.title|github\.actor/u);
 });
 
-test("METRO-36 an oversized body fails with a clear message before the body is passed on", () => {
-  const { steps } = parsed();
-  const index = steps.findIndex(
-    (step) => step["name"] === "Reject a body too large to pass safely",
-  );
-  const check = steps.findIndex((step) => step["run"] === "node scripts/ci/reviewer-record.ts");
-  expect(index).toBeGreaterThan(-1);
-  expect(index).toBeLessThan(check);
-  const guard = steps[index] ?? {};
-  expect(guard["env"]).toBeUndefined();
-  expect(String(guard["run"])).toContain("$GITHUB_EVENT_PATH");
-  expect(String(guard["run"])).toContain("32768");
-  expect(String(guard["run"])).toContain("exit 1");
-});
-
 test("METRO-201 the data source check is a step before the reviewer check and takes no body or token", () => {
   const { steps } = parsed();
   const source = steps.findIndex((step) => step["run"] === "node scripts/ci/data-source.ts");
-  const guard = steps.findIndex(
-    (step) => step["name"] === "Reject a body too large to pass safely",
-  );
   const check = steps.findIndex((step) => step["run"] === "node scripts/ci/reviewer-record.ts");
-  expect(source).toBeGreaterThan(guard);
+  expect(source).toBeGreaterThan(-1);
   expect(source).toBeLessThan(check);
   expect(steps[source]?.["env"]).toBeUndefined();
   expect(steps[source]?.["if"]).toBeUndefined();
