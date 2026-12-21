@@ -47,8 +47,8 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@babel/core": "7.29.20",
-    "@cloudflare/vite-plugin": "1.72.2",
-    "@cloudflare/vitest-plugin": "1.11.3",
+    "@cloudflare/vite-plugin": "1.72.3",
+    "@cloudflare/vitest-plugin": "1.13.0",
     "@metro/contracts": "workspace:*",
     "@playwright/test": "1.66.0",
     "@rolldown/plugin-babel": "0.3.2",
@@ -74,7 +74,7 @@
     "typescript": "7.0.2",
     "vite": "8.4.3",
     "vitest": "5.1.2",
-    "wrangler": "4.173.1"
+    "wrangler": "4.176.0"
   },
   "overrides": {
     "ws": "8.23.2"
