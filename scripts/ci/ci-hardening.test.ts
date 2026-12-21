@@ -3,11 +3,14 @@ import { readdirSync, readFileSync } from "node:fs";
 import {
   BOT_TERMS,
   botExclusionViolations,
+  cancelViolations,
   credentialedCacheViolations,
+  isCredentialed,
   PULL_REQUEST_EVENT_TERM,
   permissionViolations,
   SAME_REPOSITORY_TERM,
   secretViolations,
+  statusWriteViolations,
   toParsedWorkflow,
 } from "./workflow-policy";
 
@@ -49,6 +52,8 @@ test("every real workflow passes every policy rule", () => {
     ...botExclusionViolations(real),
     ...secretViolations(real),
     ...permissionViolations(real),
+    ...cancelViolations(real),
+    ...statusWriteViolations(real),
   ]).toEqual([]);
 });
 
@@ -132,4 +137,58 @@ test("planning#214 workflow permissions are {} and each job holds only its liste
   const top = withPermissions("{}");
   top.doc["permissions"] = { contents: "read" };
   expect(permissionViolations([top])).toEqual(["fixture.yml: workflow permissions must be {}"]);
+});
+
+const cancel = (value: string) =>
+  `    concurrency:\n      group: g\n      cancel-in-progress: ${value}\n`;
+const statusJob = (steps: string) =>
+  fixture(`    permissions:\n      statuses: write\n    steps:\n${steps}`);
+
+test("METRO-47 every way a job can see a credential makes it credentialed", () => {
+  const plain = "    steps:\n      - name: Say\n        run: echo\n";
+  for (const [job, on, expected] of [
+    [plain, undefined, false],
+    [`    environment: production\n${plain}`, undefined, true],
+    ["    uses: ./.github/workflows/deploy.yml\n    secrets: inherit\n", undefined, true],
+    ["    uses: ./.github/workflows/deploy.yml\n", undefined, true],
+    [plain, "  workflow_call:\n", true],
+    [`    permissions:\n      id-token: write\n${plain}`, undefined, true],
+    [`    permissions:\n      id-token: none\n${plain}`, undefined, false],
+    [`${plain}        env:\n          ALL: \${{ toJSON(secrets) }}\n`, undefined, true],
+    [`    env:\n      T: \${{ secrets.ANY }}\n${plain}`, undefined, true],
+    [`    env:\n      T: \${{ github.token }}\n${plain}`, undefined, false],
+  ] as const) {
+    const parsed = fixture(job, on);
+    expect(isCredentialed(parsed, parsed.jobs["one"] ?? {}), job).toBe(expected);
+  }
+});
+
+test("METRO-59 credentialed work never cancels in progress", () => {
+  expect(cancelViolations([fixture(cancel("false") + deploy(), "  push:\n")])).toEqual([]);
+  expect(cancelViolations([fixture(cancel("true") + deploy(), "  push:\n")])).toEqual([
+    "fixture.yml job one: credentialed work must never cancel in progress",
+  ]);
+  const workflowLevel = fixture(deploy(), "  workflow_dispatch:\n");
+  workflowLevel.doc["concurrency"] = { group: "g", "cancel-in-progress": true };
+  expect(cancelViolations([workflowLevel])).toEqual([
+    "fixture.yml: credentialed work must never cancel in progress",
+  ]);
+  // A job without a credential may cancel.
+  expect(cancelViolations([fixture(`${cancel("true")}    steps: []\n`, "  push:\n")])).toEqual([]);
+});
+
+test("planning#211 a job that can write statuses or checks runs only run steps", () => {
+  expect(statusWriteViolations([statusJob("      - name: Post\n        run: gh api x\n")])).toEqual(
+    [],
+  );
+  expect(
+    statusWriteViolations([
+      statusJob("      - name: Check out\n        uses: actions/checkout@x\n"),
+    ]),
+  ).toEqual(["fixture.yml/one/Check out: must be a run step with no uses"]);
+  expect(
+    statusWriteViolations([
+      fixture("    permissions: write-all\n    uses: ./.github/workflows/x.yml\n"),
+    ]),
+  ).toEqual(["fixture.yml/one: must not call a reusable workflow"]);
 });

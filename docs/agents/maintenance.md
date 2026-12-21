@@ -23,7 +23,7 @@ Read when: changing tools, dependencies, pins, hooks, CI credentials, deploys, r
 ## Enforced by
 
 - `scripts/gates/{configuration,mise-lock}.ts` (in `check` and bootstrap): fail when the lock and `mise.toml` disagree, `minimumReleaseAge` values differ or `trustedDependencies` drifts. Fix the pin, not the check.
-- `lint:workflows` (actionlint, zizmor): fails an unpinned action, persisted checkout credentials or template injection. `scripts/ci/ci-hardening.test.ts`: fails a credentialed-cache or bot-check violation, a secret read outside a listed step, an unlisted environment or permission scope. `scripts/policy/lint-config.test.ts`: fails when `bun-types` and `@types/bun` differ.
+- `lint:workflows` (actionlint, zizmor): fails an unpinned action, persisted checkout credentials or template injection. `scripts/ci/ci-hardening.test.ts`: fails a credentialed-cache, bot-check or `cancel-in-progress` violation, a secret read outside a listed step, an unlisted environment or permission scope. `scripts/policy/lint-config.test.ts`: fails when `bun-types` and `@types/bun` differ.
 - `scripts/release/cloudflare-token-check.ts`: fails on an inactive or soon-expiring token.
 
 ## Read more

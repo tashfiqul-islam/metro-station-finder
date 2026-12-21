@@ -299,3 +299,59 @@ export function permissionViolations(
   }
   return found;
 }
+
+/** Whether a `concurrency` block may cancel a run in progress (anything but absent or `false`). */
+function cancels(concurrency: unknown): boolean {
+  return (
+    isRecord(concurrency) &&
+    concurrency["cancel-in-progress"] !== undefined &&
+    concurrency["cancel-in-progress"] !== false
+  );
+}
+
+/**
+ * METRO-59: credentialed work never cancels in progress, since a cancelled deploy or cleanup can leave a half-done
+ * state. A credentialed job's own `concurrency`, and the workflow's when the workflow is not triggered by pull
+ * requests, sets `cancel-in-progress` absent or `false`.
+ */
+export function cancelViolations(workflows: ParsedWorkflow[]): string[] {
+  const found: string[] = [];
+  for (const workflow of workflows) {
+    const credentialed = Object.entries(workflow.jobs).filter(([, job]) =>
+      isCredentialed(workflow, job),
+    );
+    if (
+      credentialed.length > 0 &&
+      !triggersOf(workflow.doc).includes("pull_request") &&
+      cancels(workflow.doc["concurrency"])
+    )
+      found.push(`${workflow.file}: credentialed work must never cancel in progress`);
+    for (const [id, job] of credentialed)
+      if (cancels(job["concurrency"]))
+        found.push(`${workflow.file} job ${id}: credentialed work must never cancel in progress`);
+  }
+  return found;
+}
+
+/**
+ * planning#211: a job granted `statuses: write` or `checks: write` (or `write-all`) can make a required check pass,
+ * so it runs no checkout, no action and no reusable workflow: only `run` steps.
+ */
+export function statusWriteViolations(workflows: ParsedWorkflow[]): string[] {
+  const found: string[] = [];
+  for (const workflow of workflows)
+    for (const [id, job] of Object.entries(workflow.jobs)) {
+      const permissions = job["permissions"];
+      const grants =
+        permissions === "write-all" ||
+        (isRecord(permissions) &&
+          (permissions["statuses"] === "write" || permissions["checks"] === "write"));
+      if (!grants) continue;
+      const key = `${workflow.file}/${id}`;
+      if (job["uses"] !== undefined) found.push(`${key}: must not call a reusable workflow`);
+      for (const step of stepsOf(job))
+        if (step["uses"] !== undefined || typeof step["run"] !== "string")
+          found.push(`${key}/${String(step["name"])}: must be a run step with no uses`);
+    }
+  return found;
+}
