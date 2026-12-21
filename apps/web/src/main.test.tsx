@@ -2,7 +2,7 @@ import { waitFor } from "@testing-library/react";
 import { act } from "react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
-import { COLD_GRAPH_MS, preloadLazy } from "../test-support/lazy";
+import { COLD_GRAPH_MS, preloadLazy, settleImports } from "../test-support/lazy";
 
 let mounted: HTMLElement | undefined;
 
@@ -16,7 +16,10 @@ beforeAll(async () => {
     () => import("./shell/SectionNav"),
   );
 }, COLD_GRAPH_MS);
-afterEach(() => {
+afterEach(async () => {
+  // The shell's other lazy parts (the palette trigger, the toast view) may still be loading when the test has seen the
+  // screen; settled after it, they land outside act (planning#319).
+  await settleImports();
   mounted?.remove(); // leave no rendered app behind for the next test file
 });
 afterAll(() => {

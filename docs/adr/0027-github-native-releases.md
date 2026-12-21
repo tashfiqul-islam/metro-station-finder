@@ -27,4 +27,4 @@ Releases use GitHub alone, by hand, with no release automation:
 - Notes are not checked against the tracker; a mismatch is caught by reviewing the draft.
 - Revisit `.github/release.yml` when bot or labelled pull requests start merging.
 
-Enforced by: `scripts/policy/no-plane.test.ts`, `scripts/release/production-workflow.test.ts` (the tag deploy has only the `deploy` job), `scripts/ci/ci-hardening.test.ts`, `scripts/release/cutover-preflight.test.ts`. Who writes releases is review only.
+Enforced by: `scripts/release/production-workflow.test.ts` (the tag deploy has only the `deploy` job), `scripts/ci/ci-hardening.test.ts`, `scripts/release/cutover-preflight.test.ts`. Who writes releases is review only.

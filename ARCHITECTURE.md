@@ -153,9 +153,9 @@ web app in happy-dom, and Playwright runs the browser journeys
 routes, `MapsProvider` takes a key and loader fakes, and the browser journeys stub Google so no automated run
 reaches it. Coverage floors are in [ADR-0033](docs/adr/0033-coverage-domain-full-floor-elsewhere.md).
 
-**Performance budgets.** `bun run bundle:check` holds the first-visit and lazy bundles to limits derived from a
-2,500 ms LCP on a slow 4G phone ([ADR-0029](docs/adr/0029-bundle-budget-model-v2.md),
-[ADR-0035](docs/adr/0035-bundle-limits-from-a-performance-target.md)). Screens load lazily
+**Performance budgets.** `bun run bundle:check` holds the first-visit JS and the total JS to two budgets; the
+first-visit one comes from a 2,500 ms LCP on a slow 4G phone
+([ADR-0035](docs/adr/0035-bundle-limits-from-a-performance-target.md), planning#321). Screens load lazily
 ([ADR-0020](docs/adr/0020-first-visit-budget-and-lazy-features.md)), and `/` is prerendered and hydrated
 ([ADR-0037](docs/adr/0037-prerender-home-screen-and-hydrate.md)). Supported browsers are in
 [ADR-0031](docs/adr/0031-browser-support-matrix.md).

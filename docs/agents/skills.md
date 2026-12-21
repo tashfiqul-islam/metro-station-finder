@@ -18,12 +18,11 @@ Read when: choosing a process skill, preparing a specification or tickets, or ch
 - Tickets are issues in `metro-station-finder/planning`, never in this repo. A prepared slice still needs implementation authorization and launches no agents by itself.
 - The glossary is canonical: use its terms, report a missing term instead of coining one, create no competing `CONTEXT.md`, and say so when output contradicts an ADR.
 - `docs/agents/skills.lock.json` pins the reviewed skill files by SHA256 for `claude-code`. Installing or updating skills is a separate authorized change: save the current files outside the product tree first, read and review every changed file, update the lock only after review (uppercase SHA256 from `Get-FileHash -Algorithm SHA256`), and never regenerate pins to silence drift or overwrite shared skills to pass. Restore the saved files if adoption fails.
-- Verify with `scripts/windows/verify-metro-preparation.ps1 -SkillRoots $roots` and `scripts/windows/test-metro-preparation.ps1 -SkillRoots $roots` (PowerShell 7, real roots for `superpowers`, `pocock` and `tooling`).
+- Verify by hand: hash each pinned file with `Get-FileHash -Algorithm SHA256` and compare with the lock. No script checks the installed files.
 
 ## Enforced by
 
-- `scripts/policy/agent-docs.test.ts`: the lock keeps `agent: claude-code` and records no home path.
-- `scripts/windows/verify-metro-preparation.ps1`: a missing, escaped or changed file. Fix the install or re-pin after review; do not edit the check.
+- `scripts/policy/skills-lock.test.ts`: the lock records no home path.
 
 ## Read more
 

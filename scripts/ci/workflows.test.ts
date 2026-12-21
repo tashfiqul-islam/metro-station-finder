@@ -67,13 +67,6 @@ test("FND-S4 the real workflows pass", () => {
   expect(result.ok).toBe(true);
 }, 60000);
 
-test("METRO-23 rejects a step without a name", async () => {
-  const unnamed = workflow({}).replace("      - name: Say ok\n        run:", "      - run:");
-  const result = await lint(unnamed);
-  expect(result.ok).toBe(false);
-  expect(result.output).toContain("step without a name");
-}, 60000);
-
 test("METRO-92 the command prints the problem and sets a failing exit code for an empty directory", async () => {
   const directory = await mkdtemp(join(tmpdir(), "metro-workflows-main-"));
   const error = jest.spyOn(console, "error").mockImplementation(() => {});

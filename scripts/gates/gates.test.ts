@@ -65,7 +65,7 @@ async function writeManifest(root: string, entry: string) {
 test("bundle gate CLI rejects absent artifacts and a missing manifest", () =>
   fixture(async (root) => {
     const empty = runBundle(root);
-    expect(empty.stderr.toString()).toContain("No production JS/CSS artifacts found");
+    expect(empty.stderr.toString()).toContain("No production JS artifacts found");
     expect(empty.exitCode).not.toBe(0);
     await writeFile(join(root, "small.js"), "console.log(1);\n");
     const noManifest = runBundle(root);

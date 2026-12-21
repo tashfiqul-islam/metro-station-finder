@@ -15,12 +15,12 @@ Read when: reviewing a committed diff as the independent reviewer, or disposing 
   6. Repository rules: `AGENTS.md` and the guides it triggers are followed.
   7. Evidence: reported commands and results fit the diff; external facts cite sources.
 - Rank findings Critical (blocks merge), Important (fix before merge) or Minor (optional), each with file, line, evidence and why it matters. State what was verified and what could not be. Never claim an unperformed check.
-- Record: the PR's `Reviewer` section links a comment holding `Reviewed-head: <40-char SHA>` (the PR head, or a commit followed only by base merges) plus, by tier, a `Dispositions` section of real lines or `None: no findings.` (Tier C, including gate test files) or a `Verdict: approve` line (Tier B). The coordinator posts it with `bun run review:post <pr> <reviewed-head> <report file> <agent>`; never hand-edit the section. A Renovate-only PR may carry the record as an owner comment.
+- Record: end the report with the line `Verdict: approve` when no Critical finding stands. Subagents are read-only, so the coordinator posts it as a PR review with `bun run review:post <pr> <reviewed-head> <report file> <agent>`, which adds `Reviewed-head: <SHA>` and refuses a report without that verdict ([workflow](workflow.md#independent-review)). The check proves an approving record bound to the reviewed head exists, not that a review ran.
 - A report is a set of leads: verify each finding against the code and record one disposition per finding ([workflow](workflow.md)).
 
 ## Enforced by
 
-- `scripts/ci/reviewer-record.ts`: fails a placeholder, stale or unlinked record and keeps merge blocked while the section is `pending`; Tier A (docs or tests only) passes. Fix the body, not the check.
+- `scripts/ci/reviewer-record.ts`: keeps the status pending (merge blocked) until the owner's approving review record names the head, and fails another verdict; docs-only, editor-only and Renovate PRs changing only Renovate-managed files pass.
 - `scripts/ci/independent-review.test.ts`: fails if the reviewer definition gains write tools.
 
 ## Read more

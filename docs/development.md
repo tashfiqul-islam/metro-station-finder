@@ -19,7 +19,7 @@ Playwright browsers are not part of bootstrap. Install Chromium once with `mise 
 ## Commands
 
 - `bun run check:fast`: runtime pins, Oxfmt format check, type-aware Oxlint and the fixture-coordinate check. The Claude Code Stop hook runs it.
-- `bun run check`: `check:fast`, then the dependency-cruiser layering gate, Knip (`unused` and `unused:production`), the Markdown link gate, `branches:check`, Worker binding type freshness, actionlint with shellcheck and zizmor, the Renovate config check, the Bun suite for `scripts` with coverage, the Vitest suites with coverage, and `tsc -b` over every TypeScript project.
+- `bun run check`: `check:fast`, then the dependency-cruiser layering gate, Knip (`unused` and `unused:production`), the Markdown link gate, Worker binding type freshness, actionlint with shellcheck and zizmor, the Renovate config check, the Bun suite for `scripts` with coverage, the Vitest suites with coverage, and `tsc -b` over every TypeScript project.
 - `bun run build`: `vite build` (client in `apps/web/dist/client`, Worker bundle in `apps/web/dist/metro_scaffold`), then a Wrangler dry run into `apps/api/dist`. It deploys nothing.
 - `bun run dev`: Vite with `@cloudflare/vite-plugin` serves the SPA and the Worker on one origin, `http://127.0.0.1:5173`, with the Worker in workerd. The port must be free.
 - `bun run smoke`: after `build`, Playwright runs `e2e/*.e2e.ts` against `vite preview` on the first free port from 4173 (`SMOKE_PORT` fixes it). It checks the API envelopes and a deep link, drives each journey, and fails a test on a console error, a page error or an axe violation. No retries; failures keep a trace, a screenshot and `playwright-report/`. The lab web-vitals spec runs last, alone.

@@ -94,7 +94,7 @@ the PR, and write an ADR for a new pattern ([template](docs/adr/0000-template.md
 Run `bun run check` once locally before opening the PR; green hosted `Quality gates` on the final
 head prove build, smoke, `bundle:check` and the scans. The PR lists commands run and not run, has a Reviewer record
 bound to the reviewed head ([workflow](docs/agents/workflow.md#independent-review); not needed for
-docs-only changes), and the diff matches the ticket.
+docs-only, editor-only or Renovate changes), and the diff matches the ticket.
 
 ## Reviewers: not findings here
 
@@ -104,7 +104,7 @@ importing core's public entry.
 ## Upkeep
 
 Update this file or the relevant guide in the same PR that makes it wrong. This file is at most
-8,192 bytes and each guide at most 6,144 bytes (tested; runbooks are exempt). The owner approves
+8,192 bytes and each guide at most 6,144 bytes (runbooks are exempt). The owner approves
 changes to this file by merging.
 
 ## Agent skills

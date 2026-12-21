@@ -1,6 +1,6 @@
 # ADR-0026: GitHub issues and the Metro project as the tracker
 
-- Status: Accepted; supersedes decision 6 of ADR-0001
+- Status: Accepted; supersedes decision 6 of ADR-0001; amended 2026-12-22 (planning#320)
 - Date: 2026-11-15
 
 ## Context
@@ -11,7 +11,7 @@
 
 - Tickets are GitHub issues in the private repository `metro-station-finder/planning` in the free organization `metro-station-finder`, with issue types Initiative, Epic, Task and Bug, sub-issues, native blocked-by links, and the organization issue fields Initiative, Module, Release, Mode, Spec, Priority, Effort, Start date and Target date.
 - They are tracked in the organization project Metro (number 1), whose Status is the workflow state. The code repository holds code only.
-- Pull requests move Status through `.github/workflows/tracker-sync.yml` and the GitHub App `metro-tracker-sync`, because closing keywords do not act across repositories.
+- Status moves by hand; the project's built-in close automation sets Done when an issue closes. The tracker workflows, the GitHub App `metro-tracker-sync` and its secrets are retired (planning#320).
 - The [tracker guide](../agents/tracker.md) is the operating manual. Releases are GitHub-native ([ADR-0027](0027-github-native-releases.md)).
 
 ## Consequences
@@ -20,4 +20,4 @@
 - The connector has no project tools, so Status writes go through `gh`.
 - Linear, Jira or a paid Plane plan would add a second host or a cost for no gain.
 
-Enforced by: `scripts/gates/base-branch.ts` (`branches:check`, reads the tracker guide), `scripts/ci/tracker-sync.test.ts`, `scripts/ci/tracker-sync-workflow.test.ts`; the rest is review only.
+Enforced by: review only.
