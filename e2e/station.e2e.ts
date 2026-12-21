@@ -5,6 +5,7 @@ import {
   axeBuilder,
   emulateMedia,
   expect,
+  fontsLoaded,
   mediaMatches,
   mapReady,
   screenReady,
@@ -31,18 +32,6 @@ async function open(page: Page, path = FARMGATE, heading = "Farmgate"): Promise<
   await expect(
     page.getByRole("application", { name: "Schematic map of MRT Line 6", exact: true }),
   ).toBeVisible();
-}
-
-/**
- * Waits until the page's fonts have loaded, before a test leaves the page with `page.goto` (planning#319). The mono
- * face (fares, coordinates) is fetched once its text is laid out; a navigation while it is in flight makes Firefox
- * abort the fetch (NS_BINDING_ABORTED) and log "downloadable font: download failed" as a console error.
- */
-async function fontsLoaded(page: Page): Promise<void> {
-  await page.evaluate(async () => {
-    await document.fonts.load('600 1em "JetBrains Mono"');
-    await document.fonts.ready;
-  });
 }
 
 const position = (page: Page): Locator =>
