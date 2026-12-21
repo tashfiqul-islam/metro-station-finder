@@ -76,10 +76,12 @@ function sheetsSettled(links: readonly HTMLLinkElement[]): Promise<unknown> {
  * that never settles cannot leave the rider on "Loading".
  */
 const APPLY_WAIT_MS = 5000;
+/** How long the applied-sheet check waits for a frame before it checks again anyway. */
+const FRAME_FALLBACK_MS = 100;
 
 /**
- * Settles once every stylesheet that has loaded applies, checked each frame, or after `APPLY_WAIT_MS`
- * (planning#254). Vite resolves a screen's import after its stylesheets' `load` events, but WebKit applies no newly
+ * Settles once every stylesheet that has loaded applies, checked each frame (each 100 ms without frames), or after
+ * `APPLY_WAIT_MS` (planning#254). Vite resolves a screen's import after its stylesheets' `load` events, but WebKit applies no newly
  * loaded sheet while another stylesheet link is still loading (a deferred shell part's): it keeps it out of
  * `document.styleSheets`, and a screen drawn then shows unstyled until the last one settles. Elsewhere a loaded sheet
  * is already applied and nothing waits.
@@ -90,7 +92,12 @@ export async function sheetsApplied(until = performance.now() + APPLY_WAIT_MS): 
     ({ sheet }) => sheet !== null && !applied.has(sheet),
   );
   if (pending && performance.now() <= until) {
-    await new Promise(requestAnimationFrame);
+    // The next frame, or a timer when no frame comes: WebKit draws no frame for a page another page has covered,
+    // and a check left waiting for one held a deferred shell part back past the cap (planning#319).
+    await new Promise((resolve) => {
+      requestAnimationFrame(resolve);
+      setTimeout(resolve, FRAME_FALLBACK_MS);
+    });
     await sheetsApplied(until);
   }
 }
