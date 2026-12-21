@@ -17,9 +17,7 @@
 
 ## Reviewer
 
-<!-- Leave "pending" until the coordinator posts the record with `bun run review:post` (docs/agents/workflow.md#independent-review): the Reviewer record check stays pending, not failed, and blocks the merge until then. The record names the reviewer agent or person and links an issue comment or PR review ON THIS PR holding the report, the dispositions and one line "Reviewed-head: <40-character commit SHA>"; a new content commit needs a new review. Any other placeholder, a #<number> or another PR's link fails. A pull request that changes only docs or tests (Tier A) needs no record and passes whatever this section says. -->
-
-pending
+<!-- The coordinator posts the independent review as a PR review with `bun run review:post` (docs/agents/workflow.md#independent-review); the Reviewer record check reads that review, not this section. Docs-only, editor-only and Renovate-managed-files-only Renovate PRs need none. -->
 
 ## Review disposition
 

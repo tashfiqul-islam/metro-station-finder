@@ -1,13 +1,13 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 
+import { cleanGitEnv } from "../lib/git-env.ts";
 import { isRecord } from "../lib/guards.ts";
-import { gitChangedPaths, gitProcessEnv, isDocsOnly } from "./reviewer-record.ts";
 
 /**
  * Decides whether a change touches only documentation (METRO-62), so `quality.yml` can skip the
- * browser build, smoke and Cloudflare preview. The allow-list is the one `reviewer-record.ts` already uses
- * for its docs-only marker (`*.md` at the repository root, `docs/**` markdown), so both checks agree.
+ * browser build, smoke and Cloudflare preview. `reviewer-record.ts` uses the same docs-only and editor-only
+ * classifiers (`*.md` at the repository root, `docs/**` markdown; `EDITOR_PATHS`), so both checks agree.
  *
  * Fail safe: the answer is `true` only for a filtered range (see `filteredRange`) with a non-empty change list
  * that git produced without error and that is entirely on the allow-list. Anything else is `false`, which runs
@@ -15,6 +15,35 @@ import { gitChangedPaths, gitProcessEnv, isDocsOnly } from "./reviewer-record.ts
  */
 
 const SHA = /^(?!0{40}$)[0-9a-f]{40}$/u;
+const DOCS_PATH = /^(?:docs\/(?:[^/\\]+\/)*[^/\\]+\.md|[^/\\]+\.md)$/u;
+
+/** True only for markdown under `docs/` or at the repository root; an empty change is never docs-only. */
+export function isDocsOnly(paths: readonly string[]): boolean {
+  return paths.length > 0 && paths.every((path) => DOCS_PATH.test(path) && !path.includes(".."));
+}
+
+/** The environment for a git subprocess: no GIT_* redirects and never a GitHub token (GH_TOKEN or GITHUB_TOKEN). */
+export function gitProcessEnv(
+  base: Readonly<Record<string, string | undefined>> = process.env,
+): Record<string, string> {
+  const env = cleanGitEnv(base);
+  delete env["GH_TOKEN"];
+  delete env["GITHUB_TOKEN"];
+  return env;
+}
+
+/** Changed paths from the merge base to the head; fails visibly when git cannot answer. */
+export function gitChangedPaths(base: string, head: string, cwd?: string): string[] {
+  // --no-renames lists the old path of a move too, so a code file renamed into docs/ still counts as code.
+  const result = spawnSync(
+    "git",
+    ["diff", "--name-only", "--no-renames", "-z", `${base}...${head}`, "--"],
+    { encoding: "utf8", shell: false, env: gitProcessEnv(), ...(cwd === undefined ? {} : { cwd }) },
+  );
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`git diff failed: ${result.stderr.trim()}`);
+  return result.stdout.split("\0").filter((path) => path !== "");
+}
 /**
  * planning#260: pushes to this ref are path-filtered like pull requests. planning#282: `main` is the integration branch
  * since the early default-branch switch, so its pushes are filtered; a push to any other ref and a manual run still run
@@ -119,20 +148,22 @@ const EDITOR_PATHS: ReadonlySet<string> = new Set([
   ".editorconfig",
 ]);
 
+/** planning#318: true only for a non-empty change list entirely on `EDITOR_PATHS`. */
+export function isEditorOnly(paths: readonly string[]): boolean {
+  return paths.length > 0 && paths.every((path) => EDITOR_PATHS.has(path));
+}
+
 /**
  * planning#318: `true` only for a filtered range with a non-empty change list, read without error, that is entirely on
  * `EDITOR_PATHS`; `quality.yml` then runs `check:fast` and the scans in `Checks` and skips the build, the full check
- * and the preview. Every other case is `false`, which runs everything. The Reviewer record is unaffected.
+ * and the preview. Every other case is `false`, which runs everything. planning#322: the Reviewer record exempts the
+ * same changes through `isEditorOnly`.
  */
 export function editorOnlyFor(
   env: Readonly<Record<string, string | undefined>>,
   deps: RangeDeps,
 ): boolean {
-  return rangeAccepted(
-    env,
-    deps,
-    (paths) => paths.length > 0 && paths.every((path) => EDITOR_PATHS.has(path)),
-  );
+  return rangeAccepted(env, deps, isEditorOnly);
 }
 
 /**
