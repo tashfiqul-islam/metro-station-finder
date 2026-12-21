@@ -15,7 +15,7 @@ import type { MapRecord, MapsStub, StubOptions } from "./maps-stub";
 /**
  * planning#197: the Google base map under our own marks, with the Maps stub in place of Google (no test reaches
  * Google). The stub records each `Map` made, its options and `setOptions` calls; what Google itself draws with our
- * styler arrays, and how a hit map-load cap shows, only the owner-run `bun run smoke:live` can show.
+ * styler arrays, and how a hit map-load cap shows, only a check by hand against real Google can show.
  */
 
 const mapSvg = (page: Page) => page.locator(".line-map svg.map");

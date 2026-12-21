@@ -1,6 +1,6 @@
 # Documentation map
 
-Every file under `docs/` has exactly one kind. The Kinds table defines the kinds and the Map table assigns files to them. Machine-checked by `scripts/gates/docs-structure.test.ts`: a docs file with no map row, or a map row that matches no file. The byte-cap check (`scripts/gates/agent-docs-size.ts`) reads the Map to tell a capped guide from an exempt runbook. The Kinds table, every "must never contain" entry and every naming rule is advisory and enforced only by review. Agents start from the root `CLAUDE.md`, which routes to the guides.
+Every file under `docs/` has exactly one kind. The Kinds table defines the kinds and the Map table assigns files to them. The map, the kinds and the naming rules are advisory and enforced only by review. Agents start from the root `CLAUDE.md`, which routes to the guides.
 
 ## Kinds
 
@@ -34,7 +34,6 @@ First cell is a path: a trailing `/` covers a directory, otherwise it is one fil
 | `docs/specifications/`         | contract  | one settled specification per ticket slice                                                |
 | `docs/evidence/`               | evidence  | ticket evidence and dated audits; see Naming                                              |
 | `docs/product/`                | reference | legacy parity, glossary and the brand and install assets note                             |
-| `docs/archive-2026-12.txt`     | data      | paths archived to tag `docs-archive-2026-12`, checked by the permalink test               |
 | `docs/development.md`          | reference | local workspace facts                                                                     |
 | `docs/design/handoff/`         | reference | owner design handoff, reference only, never shipped or imported                           |
 | `docs/templates/`              | template  | specification and ticket forms                                                            |
@@ -71,11 +70,11 @@ First cell is a path: a trailing `/` covers a directory, otherwise it is one fil
 
 ## Guide template and size caps
 
-Every guide under `docs/agents/` uses one shape: `# <Area>`, a `Read when:` line, then `## Rules` (one imperative rule per line, reason where not obvious), `## Enforced by` (script, what it fails on, fix the code not the check) and `## Read more` (ADR, evidence). History, measurements, rejected options and run IDs go to the ADR or evidence file they came from, with a link back. The root `AGENTS.md` is at most 8,192 bytes and each guide at most 6,144 bytes; runbooks (map kind `runbook`, under `docs/runbooks/`) are exempt from that per-guide cap. All `docs/agents/*.md` files together are at most 80,000 bytes, and each runbook is at most 12,288 bytes: split a longer one by task into parts with a short index at the original path. `scripts/gates/agent-docs-size.test.ts` checks all four caps. Guidance, not checked: aim for 5,500 bytes or less per guide so rules can be added without trimming. The `docs/runbooks/` row covers every part.
+Every guide under `docs/agents/` uses one shape: `# <Area>`, a `Read when:` line, then `## Rules` (one imperative rule per line, reason where not obvious), `## Enforced by` (script, what it fails on, fix the code not the check) and `## Read more` (ADR, evidence). History, measurements, rejected options and run IDs go to the ADR or evidence file they came from, with a link back. The root `AGENTS.md` is at most 8,192 bytes and each guide at most 6,144 bytes; runbooks (map kind `runbook`, under `docs/runbooks/`) are exempt from that per-guide cap. All `docs/agents/*.md` files together are at most 80,000 bytes, and each runbook is at most 12,288 bytes: split a longer one by task into parts with a short index at the original path. The caps are kept by review, not by a test. Guidance, not checked: aim for 5,500 bytes or less per guide so rules can be added without trimming. The `docs/runbooks/` row covers every part.
 
 ## Archive
 
-Dated evidence that no ADR, guide, gate or test cites, the `metro-86-moved-*` detail files and the dated plans (`docs/superpowers/plans/`) were removed from the head and stay readable at the signed tag `docs-archive-2026-12`. Remaining links to them are permalinks of the form `https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/<path>`; the list of archived paths is `docs/archive-2026-12.txt`. planning#261 archived the evidence whose last commit was more than 30 days old the same way, including files an ADR or source comment cites, except `dhaka-mrt-line-6.md`, the live source for station and fare data. New evidence is written under `docs/evidence/` only; `AGENTS.md` and the guides under `docs/agents/` never link the archive tag (checked by `scripts/gates/archive-links.test.ts`). To archive more, add the paths to the list and delete them only when the tag already holds them unchanged.
+Dated evidence that no ADR, guide, gate or test cites, the `metro-86-moved-*` detail files and the dated plans (`docs/superpowers/plans/`) were removed from the head and stay readable at the signed tag `docs-archive-2026-12`. Remaining links to them are permalinks of the form `https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/<path>`. planning#261 archived the evidence whose last commit was more than 30 days old the same way, including files an ADR or source comment cites, except `dhaka-mrt-line-6.md`, the live source for station and fare data. New evidence is written under `docs/evidence/` only; `AGENTS.md` and the guides under `docs/agents/` never link the archive tag.
 
 ## Adding a document
 

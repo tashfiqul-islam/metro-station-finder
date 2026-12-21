@@ -20,7 +20,7 @@ Read when: reading, preparing, creating or changing tickets, specs, labels, fiel
 
 ## Enforced by
 
-- `scripts/gates/base-branch.ts` (`branches:check`): fails when this file, workflow.md and CONTRIBUTING.md name different base branches. Change them together.
+- Nothing automated: Status, links and base branch are kept by hand and by review.
 
 ## Read more
 

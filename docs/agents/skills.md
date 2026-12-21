@@ -27,7 +27,7 @@ Read when: choosing a process skill, preparing a specification or tickets, or ch
 
 ## Enforced by
 
-- `scripts/policy/agent-docs.test.ts`: fails if the lock loses `agent: claude-code` or records a user home path.
+- `scripts/policy/skills-lock.test.ts`: fails if the lock records a user home path.
 
 ## Read more
 

@@ -2,10 +2,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 /**
- * METRO-102: repository scripts run in Node/Bun and never reach into app internals. There was one reviewed
- * exception (`smoke-live.ts` read the visible hint from the feature's `copy.ts`); METRO-163 removed the hint
- * with Google's widget, so the allowlist is empty. Any script import under `apps/` fails here; widen the
- * allowlist only with a reason recorded in the runbook.
+ * METRO-102: repository scripts run in Node/Bun and never reach into app internals. The allowlist is empty: any
+ * script import under `apps/` fails here; widen it only with a reason recorded in the pull request.
  */
 const ALLOWED: Record<string, string[]> = {};
 
