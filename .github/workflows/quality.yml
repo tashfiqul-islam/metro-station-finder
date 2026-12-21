@@ -26,7 +26,9 @@ jobs:
     name: Changes
     # Decides whether build, smoke and the preview may be skipped (METRO-62). A workflow-level paths filter
     # would leave the required "Quality gates" check pending forever, so the decision lives in a job and
-    # every other job keeps running. Anything but docs_only=true runs everything.
+    # every other job keeps running. Anything but docs_only=true runs everything. planning#318: editor_only=true
+    # (only .vscode/settings.json, .vscode/extensions.json or .editorconfig changed) also skips build and the
+    # preview, and `checks` then runs check:fast and the scans instead of the full check.
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -39,6 +41,7 @@ jobs:
       # planning#260, planning#282: a push to main is classified the same way, from the head of the last successful
       # push run to `after` (not from `before`, so a red web push stays unverified).
       web: ${{ steps.docs.outputs.web }}
+      editor_only: ${{ steps.docs.outputs.editor_only }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -63,6 +66,9 @@ jobs:
         run: node scripts/ci/changed-files.ts
   checks:
     name: Checks
+    # planning#318: waits for `changes` only to pick the full check or check:fast; a failed or skipped `changes`
+    # skips this job, and `Quality gates` fails a skipped `checks`.
+    needs: [changes]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -86,13 +92,19 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node scripts/ci/commit-message.ts --range "$BASE_SHA..$HEAD_SHA"
       - name: Run all checks with per-command timing
+        if: ${{ needs.changes.outputs.editor_only != 'true' }}
         run: bun run check:timed
+      - name: Run the fast checks for an editor-only change
+        if: ${{ needs.changes.outputs.editor_only == 'true' }}
+        run: bun run check:fast
       # planning#222: the scans were the `security` job (0.4 min); they run here, on this job's full-history checkout.
       - name: Scan dependencies and the working tree
         run: bun run scan
       - name: Scan full Git history for secrets
         run: bun run scan:history
       - name: Upload lcov coverage
+        # check:fast writes no coverage.
+        if: ${{ needs.changes.outputs.editor_only != 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-lcov
@@ -114,8 +126,9 @@ jobs:
     # planning#203: a pull request runs only this Chromium job (3 shards); the other 12 run on push and workflow_dispatch.
     # planning#212: and on a pull request that touches apps/web, e2e, packages, the Playwright config or the dependencies.
     # planning#260, planning#282: a push to main is filtered the same way; a docs-only one skips this job too.
+    # planning#318: and an editor-only one.
     needs: [changes]
-    if: ${{ needs.changes.outputs.docs_only != 'true' }}
+    if: ${{ needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.editor_only != 'true' }}
     runs-on: ubuntu-24.04
     # 15: the browser install step may use 10 (planning#209), and a persistent failure must end in that step, not in the job limit.
     timeout-minutes: 15
@@ -391,7 +404,7 @@ jobs:
     # Dependabot) runs this job, by actor or by pull request author: an unreviewed bump would execute with the
     # token (METRO-47). This job is deliberately outside the "Quality gates" aggregate so Cloudflare
     # availability cannot block merges.
-    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !endsWith(github.actor, '[bot]') && !endsWith(github.event.pull_request.user.login, '[bot]') && github.event.pull_request.user.type != 'Bot' && github.event.sender.type != 'Bot' && needs.changes.outputs.docs_only != 'true' }}
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !endsWith(github.actor, '[bot]') && !endsWith(github.event.pull_request.user.login, '[bot]') && github.event.pull_request.user.type != 'Bot' && github.event.sender.type != 'Bot' && needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.editor_only != 'true' }}
     # Not `smoke`: a pull request skips it (planning#203), and a skipped need would skip this job.
     needs: [changes, checks, build]
     runs-on: ubuntu-24.04

@@ -84,19 +84,55 @@ function filteredRange(
   return undefined;
 }
 
+/** `true` only when a filtered range's change list was read without error and `accept` takes it; never throws. */
+function rangeAccepted(
+  env: Readonly<Record<string, string | undefined>>,
+  deps: RangeDeps,
+  accept: (paths: readonly string[]) => boolean,
+): boolean {
+  const range = filteredRange(env, deps);
+  if (range === undefined) return false;
+  try {
+    return accept(deps.changedPaths(range.base, range.head));
+  } catch {
+    deps.log(FALLBACK.diffFailed);
+    return false;
+  }
+}
+
 /** `true` only when it is provably safe to skip the build jobs; never throws. */
 export function docsOnlyFor(
   env: Readonly<Record<string, string | undefined>>,
   deps: RangeDeps,
 ): boolean {
-  const range = filteredRange(env, deps);
-  if (range === undefined) return false;
-  try {
-    return isDocsOnly(deps.changedPaths(range.base, range.head));
-  } catch {
-    deps.log(FALLBACK.diffFailed);
-    return false;
-  }
+  return rangeAccepted(env, deps, isDocsOnly);
+}
+
+/**
+ * planning#318: editor settings that never reach the build, the tests or the runtime. `.vscode/tasks.json` and
+ * `.vscode/launch.json` run commands, so they are not on the list. `.editorconfig` can change formatting, which
+ * `check:fast` (still run for an editor-only change) checks.
+ */
+const EDITOR_PATHS: ReadonlySet<string> = new Set([
+  ".vscode/settings.json",
+  ".vscode/extensions.json",
+  ".editorconfig",
+]);
+
+/**
+ * planning#318: `true` only for a filtered range with a non-empty change list, read without error, that is entirely on
+ * `EDITOR_PATHS`; `quality.yml` then runs `check:fast` and the scans in `Checks` and skips the build, the full check
+ * and the preview. Every other case is `false`, which runs everything. The Reviewer record is unaffected.
+ */
+export function editorOnlyFor(
+  env: Readonly<Record<string, string | undefined>>,
+  deps: RangeDeps,
+): boolean {
+  return rangeAccepted(
+    env,
+    deps,
+    (paths) => paths.length > 0 && paths.every((path) => EDITOR_PATHS.has(path)),
+  );
 }
 
 /**
@@ -199,7 +235,9 @@ export function gitIsAncestor(ancestor: string, head: string): boolean {
   throw new Error(`git merge-base failed: ${result.stderr.trim()}`);
 }
 
-/** Process entry: writes `docs_only` and `web` (`true|false`) to `GITHUB_OUTPUT` (or stdout when unset). */
+/**
+ * Process entry: writes `docs_only`, `web` and `editor_only` (`true|false`) to `GITHUB_OUTPUT` (or stdout when unset).
+ */
 export function changedFilesMain(
   env: Readonly<Record<string, string | undefined>>,
   deps: Deps = {
@@ -209,7 +247,7 @@ export function changedFilesMain(
     log: console.log,
   },
 ): void {
-  // One lookup per run, so both outputs classify the same range (a thrown lookup is replayed, not retried).
+  // One lookup per run, so all outputs classify the same range (a thrown lookup is replayed, not retried).
   let green: { value: string } | { error: unknown } | undefined;
   const lastGreenPush = (): string => {
     if (green === undefined) {
@@ -222,7 +260,7 @@ export function changedFilesMain(
     if ("error" in green) throw green.error;
     return green.value;
   };
-  // Both outputs classify the same range, so each fallback reason is logged once, not once per output.
+  // All outputs classify the same range, so each fallback reason is logged once, not once per output.
   const logged = new Set<string>();
   const log = (message: string): void => {
     if (logged.has(message)) return;
@@ -233,6 +271,7 @@ export function changedFilesMain(
   const lines = [
     `docs_only=${String(docsOnlyFor(env, range))}`,
     `web=${String(webFor(env, range))}`,
+    `editor_only=${String(editorOnlyFor(env, range))}`,
   ];
   const file = env["GITHUB_OUTPUT"];
   if (file) appendFileSync(file, `${lines.join("\n")}\n`);
