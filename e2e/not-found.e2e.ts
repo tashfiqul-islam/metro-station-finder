@@ -185,6 +185,7 @@ test.describe("the 404 allowance on a real page", () => {
 
   test("planning#324 a missing subresource on the 404 page is still a console problem", async ({
     page,
+    browserName,
   }) => {
     const entries: { type: string; text: string; url: string }[] = [];
     page.on("console", (message) =>
@@ -193,16 +194,32 @@ test.describe("the 404 allowance on a real page", () => {
     await openMissing(page);
     const documentUrl = page.url();
     const missing = new URL("/missing.png", documentUrl).href;
-    const logged = page.waitForEvent("console", {
-      predicate: (message) => message.location().url === missing,
-    });
-    await page.evaluate(() => {
-      const image = document.createElement("img");
-      image.alt = "";
-      image.src = "/missing.png";
-      document.body.append(image);
-    });
-    await logged;
+    // Firefox logs no console line for a failed load (below), so only the other engines wait for one.
+    const logged =
+      browserName === "firefox"
+        ? null
+        : page.waitForEvent("console", {
+            predicate: (message) => message.location().url === missing,
+          });
+    // Resolves once the image has failed to load.
+    const failed = page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          const image = document.createElement("img");
+          image.alt = "";
+          image.addEventListener("error", () => resolve(), { once: true });
+          image.src = "/missing.png";
+          document.body.append(image);
+        }),
+    );
+    if (browserName === "firefox") {
+      // Firefox logs no console line for a failed load, the 404 page's own or the image's, so there is nothing to
+      // allow and nothing that could hide: the fixture sees no 404 line at all there.
+      await failed;
+      expect(entries.filter(({ text }) => text.includes("404"))).toEqual([]);
+      return;
+    }
+    await Promise.all([failed, logged]);
     expect(consoleProblems(entries, null, [documentUrl])).toEqual([`console.error: ${NOT_FOUND}`]);
   });
 });

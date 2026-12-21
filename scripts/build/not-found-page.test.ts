@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { Window } from "happy-dom";
+
 import {
   APP_NOT_FOUND_PAGES,
   NOT_FOUND_PAGE,
@@ -39,8 +41,14 @@ test("planning#324 the page links its font, stylesheet and script, and keeps the
   expect(page).toContain('<link rel="stylesheet" href="/assets/not-found-c3.css">');
   expect(page).toContain('<script src="/assets/not-found-b2.js"></script>\n  </body>');
   expect(page).not.toContain("not-found:");
-  // The owner's copy, as the page's text reads (markup and line breaks aside).
-  const text = page.replaceAll(/<[^>]+>/gu, "").replaceAll(/\s+/gu, " ");
+  // The owner's copy, as the page's text reads: the parsed document's text, line breaks aside.
+  const window = new Window();
+  window.document.write(page);
+  const text = `${window.document.title} ${window.document.body.textContent}`.replaceAll(
+    /\s+/gu,
+    " ",
+  );
+  void window.happyDOM.close();
   for (const copy of [
     "Page not found",
     "Error 404 · Page not found",

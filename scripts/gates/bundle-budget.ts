@@ -236,10 +236,6 @@ export async function bundleMain(args: readonly string[]): Promise<number> {
   const manifest = await readFile(join(root, MANIFEST_PATH), "utf8").catch(() => null);
   const indexHtml = await readFile(join(root, "index.html"), "utf8").catch(() => null);
   const notFoundPage = await readFile(join(root, NOT_FOUND_PAGE), "utf8").catch(() => null);
-  if (notFoundPage === null) {
-    console.error(NOT_FOUND_PAGE_MISSING);
-    return 1;
-  }
   const assets = await collectAssets(root);
   const sources = await Promise.all(
     assets
@@ -252,9 +248,11 @@ export async function bundleMain(args: readonly string[]): Promise<number> {
     (manifest?.includes(WORKER_REGISTRATION_MODULE) ?? false) ||
     sources.some((source) => WORKER_REGISTRATION.test(source));
   const report = evaluateBundle(assets, manifest, indexHtml, registersWorker);
+  // The missing 404 page is reported after the budget's own problems, so each failure names its cause.
+  const problems = [...report.problems, ...(notFoundPage === null ? [NOT_FOUND_PAGE_MISSING] : [])];
   for (const text of report.lines) console.log(text);
-  for (const problem of report.problems) console.error(problem);
+  for (const problem of problems) console.error(problem);
   // Limits are checked only once the first-visit set is known, which is when the report has lines.
   if (report.lines.length > 0 && report.problems.length > 0) console.error(CUT_BYTES_FIRST);
-  return report.problems.length === 0 ? 0 : 1;
+  return problems.length === 0 ? 0 : 1;
 }
