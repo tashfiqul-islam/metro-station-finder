@@ -1,6 +1,7 @@
 # ADR-0038: Right-size the pull request workflow for one maintainer
 
-- Status: Accepted
+- Status: Accepted; the tiers, placeholder rules and body record are superseded by planning#322 (one record
+  format, docs-only, editor-only and Renovate pull requests exempt; see [workflow](../agents/workflow.md#independent-review))
 - Date: 2026-12-16
 - Ticket and specification: metro-station-finder/planning#286, no separate specification (the ticket is the scope)
 

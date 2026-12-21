@@ -19,9 +19,9 @@
   // each package's source and releases.
   fetchChangeLogs: "off",
   lockFileMaintenance: { enabled: true, schedule: ["before 5am on monday"] },
-  // planning#286 (ADR-0038): the pull request template sections, placed last so `bun run review:post` can rewrite the
-  // Reviewer section without touching Renovate's own body. The Review disposition heading closes that section.
-  prFooter: "## Ticket\n\n- Ticket ID: metro-station-finder/planning#289\n- Closes ticket: no\n\n## Checks run\n\nHosted `Quality gates` on the head; Renovate runs no local checks.\n\n## Checks not run\n\nLocal checks (Renovate bot).\n\n## Reviewer\n\npending\n\n## Review disposition\n\nIn the linked review record.",
+  // planning#286 (ADR-0038): the pull request template's Ticket and Checks sections, placed after Renovate's own body.
+  // planning#322: Renovate pull requests need no Reviewer record, so the footer has no Reviewer section.
+  prFooter: "## Ticket\n\n- Ticket ID: metro-station-finder/planning#289\n- Closes ticket: no\n\n## Checks run\n\nHosted `Quality gates` on the head; Renovate runs no local checks.\n\n## Checks not run\n\nLocal checks (Renovate bot).",
   customManagers: [
     {
       // hk.pkl names the hook manager version twice in its amends URL; mise.toml pins the same one (hooks test).
