@@ -1,4 +1,4 @@
-import { createElement } from "react";
+import { createElement, Fragment } from "react";
 import type { ReactElement } from "react";
 
 /** One SVG shape: its element name and attributes. */
@@ -44,7 +44,12 @@ export function Icon({ icon, size = 20, label }: IconProps): ReactElement {
       focusable="false"
       {...(label === undefined ? { "aria-hidden": true } : { role: "img", "aria-label": label })}
     >
-      {icon.map(([tag, attributes], index) => createElement(tag, { ...attributes, key: index }))}
+      {/* Variadic children need no keys; the shapes never reorder. */}
+      {createElement(
+        Fragment,
+        null,
+        ...icon.map(([tag, attributes]) => createElement(tag, attributes)),
+      )}
     </svg>
   );
 }
