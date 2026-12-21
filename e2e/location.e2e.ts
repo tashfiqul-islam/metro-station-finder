@@ -9,6 +9,7 @@ import {
   mapReady,
   screenReady,
   test,
+  triggerReady,
 } from "./fixtures";
 import { linksAreTabbable } from "./keyboard";
 import { MAPS_SCRIPT, installMapsStub, placeSearch, stubGeolocation } from "./maps-stub";
@@ -339,6 +340,9 @@ test.describe("use my location (METRO-113)", () => {
     await page.goto("/");
     await screenReady(page);
     await expect(locate(page)).toBeVisible();
+    // planning#319: the palette trigger is a lazy chunk the launcher chunk loads once mounted (its script, stylesheet
+    // and copy chunk); a slow WebKit run saw it requested after the press.
+    await triggerReady(page);
     // Let the first load settle before the press: the chunks, including the two loaded after load and idle
     // (web-vitals and the service worker registration, which a slow run can see arrive after the press).
     await expect
