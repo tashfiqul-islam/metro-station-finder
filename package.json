@@ -50,7 +50,7 @@
     "@cloudflare/vite-plugin": "1.72.3",
     "@cloudflare/vitest-plugin": "1.13.0",
     "@metro/contracts": "workspace:*",
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@rolldown/plugin-babel": "0.3.2",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",
