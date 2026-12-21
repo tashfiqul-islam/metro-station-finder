@@ -17,7 +17,7 @@
 
 ## Reviewer
 
-<!-- The coordinator posts the independent review as a PR review with `bun run review:post` (docs/agents/workflow.md#independent-review); the Reviewer record check reads that review, not this section. Docs-only, editor-only and Renovate PRs need none. -->
+<!-- The coordinator posts the independent review as a PR review with `bun run review:post` (docs/agents/workflow.md#independent-review); the Reviewer record check reads that review, not this section. Docs-only, editor-only and Renovate-managed-files-only Renovate PRs need none. -->
 
 ## Review disposition
 

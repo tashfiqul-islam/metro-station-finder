@@ -7,9 +7,10 @@ import { gitChangedPaths, gitProcessEnv, isDocsOnly, isEditorOnly } from "./chan
 /**
  * Decides the required `Reviewer record` status of a pull request (docs/agents/workflow.md#independent-review).
  *
- * planning#322: a change that is docs-only or editor-only, or a pull request Renovate opened, needs no record. Any
+ * planning#322: a change that is docs-only or editor-only, or a Renovate pull request that changes only files Renovate
+ * manages, needs no record. Any
  * other pull request needs a review that `bun run review:post` posted: a pull request review by the repository owner
- * whose text has one `Reviewed-head: <7 to 40 hex characters>` line naming the head (or a commit followed only by
+ * whose text has one `Reviewed-head: <40 hex characters>` line naming the head (or a commit followed only by
  * merges of base commits, so "Update branch" keeps the record) and the line `Verdict: approve`. The newest such review
  * bound to the head decides: approve passes, anything else fails. No bound review leaves the status pending, which
  * blocks the merge without showing the pull request as failed. Any lookup error fails closed.
@@ -27,8 +28,20 @@ export interface ReviewerDecision {
 
 /** The login the event payload gives a pull request Renovate opened (`app/renovate` in `gh`). */
 const RENOVATE = "renovate[bot]";
+/** The files Renovate manages: the lockfile, package manifests, mise and hk files, and workflow pins. */
+const RENOVATE_PATH =
+  /^(?:bun\.lock|(?:(?:apps|packages)\/[\w.-]+\/)?package\.json|mise\.toml|mise\.lock|hk\.pkl|\.github\/workflows\/[\w.-]+\.ya?ml)$/u;
+
+/** A Renovate pull request that changes only files Renovate manages; any other path needs a record. */
+export function isRenovateUpdate(author: string, paths: readonly string[]): boolean {
+  return (
+    author === RENOVATE &&
+    paths.length > 0 &&
+    paths.every((path) => RENOVATE_PATH.test(path) && !path.includes(".."))
+  );
+}
 const HEAD_LINE_START = /^Reviewed-head:/u;
-const HEAD_LINE = /^Reviewed-head: ([0-9a-f]{7,40})$/u;
+const HEAD_LINE = /^Reviewed-head: ([0-9a-f]{40})$/u;
 const VERDICT_LINE_START = /^Verdict:/u;
 export const APPROVE = "Verdict: approve";
 
@@ -73,7 +86,7 @@ export interface ReviewContext {
   readonly paths: readonly string[];
   /** The owner's review records, newest first (see `ownerRecords`); may throw. */
   readonly records: () => string[];
-  /** Whether a reviewed commit (7 to 40 hex characters) binds to the head (see `gitBinds`); may throw. */
+  /** Whether a reviewed commit (40 hex characters) binds to the head (see `gitBinds`); may throw. */
   readonly binds: (reviewed: string) => boolean;
 }
 
@@ -82,7 +95,7 @@ export function evaluateReviewer(context: ReviewContext): ReviewerDecision {
     return { decision: "pass", reason: "Docs only; no review record needed." };
   if (isEditorOnly(context.paths))
     return { decision: "pass", reason: "Editor settings only; no review record needed." };
-  if (context.author === RENOVATE)
+  if (isRenovateUpdate(context.author, context.paths))
     return { decision: "pass", reason: "Renovate pull request; no review record needed." };
   for (const text of context.records()) {
     const reviewed = reviewedHead(text);
@@ -103,8 +116,8 @@ export function evaluateReviewer(context: ReviewContext): ReviewerDecision {
 
 /**
  * Whether `reviewed` names the head, or a commit of the head's history after which only merges of base commits
- * came (GitHub's "Update branch"). A merge's own content is not inspected. An unknown or ambiguous prefix does not
- * bind. Throws when git fails in any other way.
+ * came (GitHub's "Update branch"). A merge's own content is not inspected. Only a full commit id binds, never a short
+ * name, which could resolve to a tag or branch. Throws when git fails in any other way.
  */
 export function gitBinds(base: string, head: string, reviewed: string, cwd?: string): boolean {
   const git = (...args: string[]) =>
@@ -114,7 +127,7 @@ export function gitBinds(base: string, head: string, reviewed: string, cwd?: str
       env: gitProcessEnv(),
       ...(cwd === undefined ? {} : { cwd }),
     });
-  if (!/^[0-9a-f]{7,40}$/u.test(reviewed)) return false;
+  if (!/^[0-9a-f]{40}$/u.test(reviewed)) return false;
   const resolved = git("rev-parse", "--verify", "--quiet", `${reviewed}^{commit}`);
   if (resolved.status !== 0) return false;
   const sha = resolved.stdout.trim();

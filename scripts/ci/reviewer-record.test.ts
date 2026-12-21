@@ -41,7 +41,11 @@ test("planning#322 docs-only, editor-only and Renovate pull requests pass with n
   for (const patch of [
     { paths: ["docs/a.md", "README.md"] },
     { paths: [".vscode/settings.json", ".editorconfig"] },
-    { author: "renovate[bot]", paths: ["bun.lock", ".github/workflows/x.yml"] },
+    {
+      author: "renovate[bot]",
+      paths: ["bun.lock", "apps/web/package.json", ".github/workflows/x.yml"],
+    },
+    { author: "renovate[bot]", paths: ["mise.toml", "mise.lock", "hk.pkl"] },
   ]) {
     const result = decide(patch);
     expect(result.decision, JSON.stringify(patch)).toBe("pass");
@@ -54,13 +58,18 @@ test("planning#322 docs-only, editor-only and Renovate pull requests pass with n
     { paths: [] },
     { author: "renovate" },
     { author: "dependabot[bot]" },
+    // A Renovate pull request touching any file Renovate does not manage needs a normal record.
+    { author: "renovate[bot]" },
+    { author: "renovate[bot]", paths: ["bun.lock", "apps/api/src/app.ts"] },
+    { author: "renovate[bot]", paths: [".github/workflows/../x.yml"] },
+    { author: "renovate[bot]", paths: [] },
   ])
     expect(decide({ ...patch, records: () => [] }).decision, JSON.stringify(patch)).toBe("pending");
 });
 
-test("planning#322 a bound approving record passes; a short SHA of the head counts", () => {
+test("planning#322 a bound approving record passes; a short SHA never counts", () => {
   expect(decide().decision).toBe("pass");
-  expect(decide({ records: () => [record(HEAD.slice(0, 7))] }).decision).toBe("pass");
+  expect(decide({ records: () => [record(HEAD.slice(0, 7))] }).decision).toBe("pending");
 });
 
 test("planning#322 no record, or none bound to the head, is pending", () => {
@@ -86,10 +95,10 @@ test("planning#322 the newest bound record decides: a missing or other verdict f
 
 test("planning#322 a record names its head on exactly one well-formed line", () => {
   expect(reviewedHead(`Reviewed-head: ${HEAD}`)).toBe(HEAD);
-  expect(reviewedHead("x\r\nReviewed-head: abcdef1\r\n")).toBe("abcdef1");
+  expect(reviewedHead(`x\r\nReviewed-head: ${BASE}\r\n`)).toBe(BASE);
   for (const text of [
     "",
-    "Reviewed-head: abcdef",
+    "Reviewed-head: abcdef1",
     `Reviewed-head: ${HEAD.toUpperCase()}`,
     `Reviewed-head:  ${HEAD}`,
     `Reviewed-head: ${HEAD} `,
@@ -112,15 +121,18 @@ test("planning#322 only the owner's reviews with a head line count, newest first
   const owner = { login: "O", type: "User" };
   const pages = [
     [
-      { user: owner, body: "Reviewed-head: 1111111" },
-      { user: { login: "o", type: "Bot" }, body: "Reviewed-head: 2222222" },
-      { user: { login: "someone", type: "User" }, body: "Reviewed-head: 3333333" },
+      { user: owner, body: `Reviewed-head: ${"1".repeat(40)}` },
+      { user: { login: "o", type: "Bot" }, body: `Reviewed-head: ${"2".repeat(40)}` },
+      { user: { login: "someone", type: "User" }, body: `Reviewed-head: ${"3".repeat(40)}` },
       { user: owner, body: "no head line" },
       { user: owner, body: null },
     ],
-    [{ user: owner, body: "x\nReviewed-head: 4444444" }],
+    [{ user: owner, body: `x\nReviewed-head: ${"4".repeat(40)}` }],
   ];
-  expect(ownerRecords(pages, "o")).toEqual(["x\nReviewed-head: 4444444", "Reviewed-head: 1111111"]);
+  expect(ownerRecords(pages, "o")).toEqual([
+    `x\nReviewed-head: ${"4".repeat(40)}`,
+    `Reviewed-head: ${"1".repeat(40)}`,
+  ]);
   for (const bad of [
     {},
     [{}],
@@ -170,11 +182,14 @@ test("planning#322 a reviewed commit binds when it is the head or only base merg
     const updated = git("rev-parse", "HEAD");
     const binds = (sha: string, head: string): boolean => gitBinds(base, head, sha, dir);
     expect(binds(reviewed, reviewed)).toBe(true);
-    expect(binds(reviewed.slice(0, 7), updated)).toBe(true);
+    expect(binds(updated, updated)).toBe(true);
+    expect(binds(reviewed, updated)).toBe(true);
+    // A short name never binds: it could resolve to a tag or a branch.
+    expect(binds(reviewed.slice(0, 7), updated)).toBe(false);
     const content = await commit("topic-2");
     expect(binds(reviewed, content)).toBe(false);
     expect(binds(content, reviewed)).toBe(false);
-    expect(binds("1234567", content)).toBe(false);
+    expect(binds("1".repeat(40), content)).toBe(false);
     expect(binds("--all", content)).toBe(false);
     expect(() => gitBinds(base, "c".repeat(40), reviewed, dir)).toThrow("git merge-base failed");
   } finally {

@@ -100,7 +100,7 @@ Open pull requests against `main`, the default branch, using the
 - **The pull request body is the record.** List the commands you ran with their results, and the checks you did not
   run and why. Outside contributors can leave the Ticket and Reviewer sections to the maintainer.
 - **Review.** A pull request that changes only docs (Markdown under `docs/` or at the root) or editor settings, or
-  that Renovate opened, needs no review record. Any other pull request from this repository needs an approving
+  that Renovate opened and that changes only the files Renovate manages, needs no review record. Any other pull request from this repository needs an approving
   independent review record, bound to the reviewed commit, before it can merge
   ([workflow](docs/agents/workflow.md#independent-review)); until then the check stays pending, not failed. The owner
   reviews outside (fork) pull requests by hand. Reviews follow the [review checklist](docs/agents/review-checklist.md).
