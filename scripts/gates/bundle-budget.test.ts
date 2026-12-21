@@ -1,5 +1,12 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import {
+  bundleMain,
   FIRST_VISIT_JS_BUDGET,
+  HEAD_SCRIPT_MISSING,
+  WORKER_MISSING,
   MANIFEST_FAILURE,
   TOTAL_JS_BUDGET,
   evaluateBundle,
@@ -110,4 +117,42 @@ test("no JS, no manifest or an unbuilt first-visit file fails closed", () => {
   const some = [asset("assets/entry.js", 1, 1)];
   expect(evaluateBundle(some, null).problems).toEqual([MANIFEST_FAILURE]);
   expect(evaluateBundle(some, MANIFEST).problems).toEqual([MANIFEST_FAILURE]);
+});
+
+test("a head script index.html loads but the build lacks fails closed", () => {
+  const built = [asset("assets/entry.js", 1, 1), asset("assets/shared.js", 1, 1)];
+  const html = '<script src="/theme-boot.js"></script>';
+  expect(evaluateBundle(built, MANIFEST, html).problems).toEqual([HEAD_SCRIPT_MISSING]);
+  expect(evaluateBundle(built, MANIFEST, "<p></p>").problems).toEqual([]);
+});
+
+test("a registered worker the build lacks fails closed", () => {
+  const built = [asset("assets/entry.js", 1, 1), asset("assets/shared.js", 1, 1)];
+  expect(evaluateBundle(built, MANIFEST, null, true).problems).toEqual([WORKER_MISSING]);
+  const withWorker = [...built, asset("sw.js", 1, 1)];
+  expect(evaluateBundle(withWorker, MANIFEST, null, true).problems).toEqual([]);
+});
+
+test("bundleMain reads a real build folder and fails when a chunk registers a worker the build lacks", async () => {
+  const root = await mkdtemp(join(tmpdir(), "metro-bundle-"));
+  try {
+    await mkdir(join(root, ".vite"), { recursive: true });
+    await mkdir(join(root, "assets"), { recursive: true });
+    await writeFile(
+      join(root, ".vite", "manifest.json"),
+      JSON.stringify({ "index.html": { file: "assets/entry.js", isEntry: true } }),
+    );
+    await writeFile(join(root, "index.html"), '<script src="/assets/entry.js"></script>');
+    await writeFile(join(root, "assets", "entry.js"), "console.log(1);\n");
+    expect(await bundleMain([root])).toBe(0);
+    await writeFile(
+      join(root, "assets", "entry.js"),
+      'navigator.serviceWorker.register("/sw.js");\n',
+    );
+    expect(await bundleMain([root])).toBe(1);
+    await writeFile(join(root, "sw.js"), "self;\n");
+    expect(await bundleMain([root])).toBe(0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

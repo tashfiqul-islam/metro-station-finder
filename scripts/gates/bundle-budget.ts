@@ -27,6 +27,20 @@ export const CUT_BYTES_FIRST =
  */
 export const HEAD_SCRIPTS = ["theme-boot.js"] as const;
 
+/** One fixed message when `index.html` loads a head script that is not in the build (it would go uncounted). */
+export const HEAD_SCRIPT_MISSING =
+  "A script that index.html loads from public/ is missing from the build";
+
+/** The offline shell worker, written beside `index.html` by `scripts/build/sw-plugin.ts` (METRO-106, ADR-0024). */
+export const WORKER_SCRIPT = "sw.js";
+
+/** One fixed message when the built app registers `/sw.js` but the build has no such file. */
+export const WORKER_MISSING = "The app registers /sw.js but the build has no sw.js";
+
+/** The registration module's manifest key, and the registration call as it appears in a minified chunk. */
+export const WORKER_REGISTRATION_MODULE = '"src/sw/register.ts"';
+export const WORKER_REGISTRATION = /register\(\s*[`"']\/sw\.js[`"']/u;
+
 export const MANIFEST_PATH = ".vite/manifest.json";
 /** One fixed message for every way the first-visit set cannot be computed. */
 export const MANIFEST_FAILURE =
@@ -167,15 +181,24 @@ const over = (used: Size, limit: Size) => used.raw > limit.raw || used.gzip > li
 const line = (label: string, used: Size, limit: Size) =>
   `${label}: ${used.raw} bytes raw; ${used.gzip} bytes gzip (budget ${limit.raw} / ${limit.gzip})`;
 
-/** Checks the built JS against the two budgets. `assets` are the build's `.js` files. */
+/**
+ * Checks the built JS against the two budgets. `assets` are the build's `.js` files. Fails closed when `index.html`
+ * loads a head script the build lacks, or the app registers the worker and the build has no `sw.js`.
+ */
 export function evaluateBundle(
   assets: readonly Asset[],
   manifestText: string | null,
+  indexHtml: string | null = null,
+  registersWorker = false,
 ): BudgetReport {
   if (assets.length === 0) return { lines: [], problems: ["No production JS artifacts found"] };
+  const onDisk = new Set(assets.map((asset) => asset.path));
+  if (HEAD_SCRIPTS.some((script) => !onDisk.has(script) && indexHtml?.includes(`src="/${script}"`)))
+    return { lines: [], problems: [HEAD_SCRIPT_MISSING] };
+  if (registersWorker && !onDisk.has(WORKER_SCRIPT))
+    return { lines: [], problems: [WORKER_MISSING] };
   const manifest = parseManifest(manifestText);
   const chunks = manifest === null ? null : firstVisitFiles(manifest);
-  const onDisk = new Set(assets.map((asset) => asset.path));
   // The entry and its static imports must be built; a head script is counted when present.
   if (chunks === null || [...chunks].some((file) => file.endsWith(".js") && !onDisk.has(file)))
     return { lines: [], problems: [MANIFEST_FAILURE] };
@@ -204,7 +227,19 @@ export function evaluateBundle(
 export async function bundleMain(args: readonly string[]): Promise<number> {
   const root = resolve(args[0] ?? "apps/web/dist/client");
   const manifest = await readFile(join(root, MANIFEST_PATH), "utf8").catch(() => null);
-  const report = evaluateBundle(await collectAssets(root), manifest);
+  const indexHtml = await readFile(join(root, "index.html"), "utf8").catch(() => null);
+  const assets = await collectAssets(root);
+  const sources = await Promise.all(
+    assets
+      .filter((asset) => asset.path !== WORKER_SCRIPT)
+      .map(async (asset) => readFile(join(root, asset.path), "utf8")),
+  );
+  // Fail closed: the registration module being built at all means the app registers a worker, however the minifier
+  // wrote the call, so a text match is only the second signal.
+  const registersWorker =
+    (manifest?.includes(WORKER_REGISTRATION_MODULE) ?? false) ||
+    sources.some((source) => WORKER_REGISTRATION.test(source));
+  const report = evaluateBundle(assets, manifest, indexHtml, registersWorker);
   for (const text of report.lines) console.log(text);
   for (const problem of report.problems) console.error(problem);
   // Limits are checked only once the first-visit set is known, which is when the report has lines.
