@@ -30,6 +30,13 @@ export function consoleProblems(
 }
 
 /**
+ * planning#324: the console line Chromium and WebKit log for a document answered with a 404, which a test of the 404
+ * page, or of a page the app answers under a 404 (`/station/<id>` the line lacks), loads on purpose (ADR-0040).
+ */
+export const NOT_FOUND_DOCUMENT =
+  /^Failed to load resource: the server responded with a status of 404 \(Not Found\)$/u;
+
+/**
  * Every Google host. No test may reach one: the shared fixture aborts and reports any request that no
  * test stub took, so a test that forgets `installMapsStub` fails closed instead of calling Google with
  * the fake key.

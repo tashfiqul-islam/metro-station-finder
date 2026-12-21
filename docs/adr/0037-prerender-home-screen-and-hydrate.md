@@ -158,3 +158,7 @@ Decision, CTO ruling on planning#306, extending the planning#305 amendment and a
 Results, same method as the planning#300 amendment: see the planning#306 pull request for Lighthouse and budget figures.
 
 Consequences: a shared fare link paints its ticket in the HTML; the deploy carries 240 more HTML files. A station added to the dataset adds 2 × 16 fare pages, and the build fails until they exist. The build takes about 9 s longer on this machine.
+
+## Amendment 2026-12-22 (planning#324): unknown paths
+
+`index.html` no longer serves every unknown path. A path that matches no file gets the 404 page with a 404, except under `station/` and `fare/`, where `station/404.html` and `fare/404.html`, copies of the prerendered `index.html`, answer with a 404 and the app draws the screen afresh as before. See [ADR-0040](0040-real-404-page.md).

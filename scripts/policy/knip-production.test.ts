@@ -34,12 +34,14 @@ test("planning#188 check runs Knip in production mode for files and dependencies
 });
 
 // planning#244: the build's prerender of `/` (`src/prerender.tsx`, run by `scripts/build/prerender.ts`) is production code
-// too: its markup ships in index.html.
-test("planning#188 the web production entries are the app, the offline shell worker and the prerender of /", () => {
+// too: its markup ships in index.html. planning#324: so is the 404 page's own build (`src/not-found/not-found.ts`, run by
+// `scripts/build/not-found-page.ts`).
+test("planning#188 the web production entries are the app, the offline shell worker, the prerender of / and the 404 page", () => {
   expect(workspace("apps/web")["entry"]).toEqual([
     "src/main.tsx!",
     "src/sw/sw.ts!",
     "src/prerender.tsx!",
+    "src/not-found/not-found.ts!",
   ]);
 });
 

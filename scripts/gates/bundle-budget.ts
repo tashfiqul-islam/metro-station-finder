@@ -184,6 +184,27 @@ export const WORKER_MISSING = "The app registers /sw.js but the build has no sw.
 export const WORKER_REGISTRATION_MODULE = '"src/sw/register.ts"';
 export const WORKER_REGISTRATION = /register\(\s*[`"']\/sw\.js[`"']/u;
 
+/**
+ * planning#324 (ADR-0040): the 404 page's own script and stylesheet, a build of their own outside the Vite manifest
+ * (`scripts/build/not-found-page.ts`), read from what `404.html` loads. Never on the app's first visit; their own
+ * bucket and limit (headroom only: measured 15,114 / 4,567 plus 15 percent, rounded up to the next hundred). A file
+ * `404.html` loads but the build lacks fails closed (`NOT_FOUND_MISSING`).
+ */
+export const NOT_FOUND_PAGE_LIMIT = { raw: 17_400, gzip: 5_300 } as const;
+
+/** One fixed message when `404.html` loads a script or stylesheet the build lacks. */
+export const NOT_FOUND_MISSING = "404.html loads a script or stylesheet that is not in the build";
+
+/** The JS and CSS files `404.html` loads (stylesheets and scripts), less the shared head scripts. */
+export function notFoundFiles(html: string | null): string[] {
+  const loaded = (html ?? "").matchAll(
+    /<(?:link\b[^>]*\brel="stylesheet"[^>]*\bhref|script\b[^>]*\bsrc)="\/([^"]+)"/gu,
+  );
+  return [...loaded]
+    .map(([, file = ""]) => file)
+    .filter((file) => isCode(file) && !HEAD_SCRIPTS.some((script) => script === file));
+}
+
 export const MANIFEST_PATH = ".vite/manifest.json";
 /** One fixed message for every way the first-visit set cannot be computed. */
 export const MANIFEST_FAILURE =
@@ -433,6 +454,7 @@ export function evaluateBundle(
   indexHtml: string | null = null,
   model: LazyModel = LAZY_MODEL,
   registersWorker = false,
+  notFoundHtml: string | null = null,
 ): BudgetReport {
   if (total(assets).raw === 0)
     return { lines: [], problems: ["No production JS/CSS artifacts found"] };
@@ -444,6 +466,9 @@ export function evaluateBundle(
     return { lines: [], problems: [HEAD_SCRIPT_MISSING] };
   const workers = WORKER_SCRIPTS.filter((script) => onDisk.has(script));
   if (registersWorker && workers.length === 0) return { lines: [], problems: [WORKER_MISSING] };
+  const notFound = new Set(notFoundFiles(notFoundHtml));
+  if ([...notFound].some((file) => !onDisk.has(file)))
+    return { lines: [], problems: [NOT_FOUND_MISSING] };
   const files = chunks === null ? null : new Set([...chunks, ...heads]);
   if (manifest === null || files === null || [...files].some((file) => !onDisk.has(file)))
     return { lines: [], problems: [MANIFEST_FAILURE] };
@@ -451,7 +476,7 @@ export function evaluateBundle(
   if ([...preloaded].some((file) => !onDisk.has(file)))
     return { lines: [], problems: [PRELOAD_MISSING] };
   // Every emitted file must be known to the manifest, as a chunk `file` or in a `css` list.
-  const listed = new Set<string>([...heads, ...workers]);
+  const listed = new Set<string>([...heads, ...workers, ...notFound]);
   for (const chunk of manifest.values()) {
     listed.add(chunk.file);
     for (const file of chunk.css) listed.add(file);
@@ -480,7 +505,9 @@ export function evaluateBundle(
       ? "first-visit"
       : workers.some((worker) => worker === path)
         ? "worker"
-        : `lazy (${bucketNames(buckets.get(path))})`;
+        : notFound.has(path)
+          ? "404 page"
+          : `lazy (${bucketNames(buckets.get(path))})`;
     lines.push(`  ${path}: ${raw} raw; ${gzip} gzip; ${kind}`);
   }
   const first = assets.filter((asset) => files.has(asset.path));
@@ -555,6 +582,14 @@ export function evaluateBundle(
         `Worker limit exceeded: ${WORKER_LIMIT.raw} raw / ${WORKER_LIMIT.gzip} gzip bytes`,
       );
   }
+  if (notFound.size > 0) {
+    const page = total(sorted.filter((asset) => notFound.has(asset.path)));
+    lines.push(bucketLine("404 page", "limit", page, NOT_FOUND_PAGE_LIMIT));
+    if (page.raw > NOT_FOUND_PAGE_LIMIT.raw || page.gzip > NOT_FOUND_PAGE_LIMIT.gzip)
+      problems.push(
+        `404 page limit exceeded: ${NOT_FOUND_PAGE_LIMIT.raw} raw / ${NOT_FOUND_PAGE_LIMIT.gzip} gzip bytes`,
+      );
+  }
   return { lines, problems };
 }
 
@@ -562,6 +597,7 @@ export async function bundleMain(args: readonly string[]): Promise<number> {
   const root = resolve(args[0] ?? "apps/web/dist/client");
   const manifest = await readFile(join(root, MANIFEST_PATH), "utf8").catch(() => null);
   const indexHtml = await readFile(join(root, "index.html"), "utf8").catch(() => null);
+  const notFoundHtml = await readFile(join(root, "404.html"), "utf8").catch(() => null);
   const assets = await collectAssets(root);
   // The app registers the worker if any built chunk (not the worker itself) makes the registration call.
   const scripts = assets.filter(
@@ -575,7 +611,14 @@ export async function bundleMain(args: readonly string[]): Promise<number> {
   const registersWorker =
     (manifest?.includes(WORKER_REGISTRATION_MODULE) ?? false) ||
     sources.some((source) => WORKER_REGISTRATION.test(source));
-  const report = evaluateBundle(assets, manifest, indexHtml, LAZY_MODEL, registersWorker);
+  const report = evaluateBundle(
+    assets,
+    manifest,
+    indexHtml,
+    LAZY_MODEL,
+    registersWorker,
+    notFoundHtml,
+  );
   for (const line of report.lines) console.log(line);
   for (const problem of report.problems) console.error(problem);
   // Limits are checked only once the build is classified, which is when the report has lines; a fail-closed error has none.

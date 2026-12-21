@@ -2,6 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import {
   GOOGLE_HOSTS,
+  NOT_FOUND_DOCUMENT,
   axeBuilder,
   emulateMedia,
   expect,
@@ -185,25 +186,32 @@ test("planning#194 the screen asks no Google host and no /api, and the URL holds
   expect(path(page)).toBe("/fare/bangladesh-secretariat/uttara-north");
 });
 
-test("planning#305 an old link, /station?station=<id>, becomes the station's own page in place; an unknown station's page shows the empty state", async ({
-  page,
-}) => {
-  await open(page, "/line", "Line 6");
-  const entries = await page.evaluate(() => window.history.length);
-  await page.goto("/station?station=farmgate");
-  await screenReady(page);
-  await expect(
-    page.getByRole("heading", { level: 1, name: "Farmgate", exact: true }),
-  ).toBeVisible();
-  await expect(page).toHaveTitle("Farmgate station");
-  await expect.poll(() => path(page)).toBe("/station/farmgate");
-  // In place: the load is the one new entry.
-  expect(await page.evaluate(() => window.history.length)).toBe(entries + 1);
-  await page.goto("/station/nowhere");
-  await screenReady(page);
-  await expect(page.getByRole("heading", { level: 1, name: "Station", exact: true })).toBeVisible();
-  await expect.poll(() => path(page)).toBe("/station");
-  await expect(page.getByText("Choose a station on the line")).toBeVisible();
+test.describe("an unknown station's page, answered with a 404 (planning#324)", () => {
+  // The browser logs the 404 of `/station/nowhere`; the app's page still answers it.
+  test.use({ allowedConsoleError: NOT_FOUND_DOCUMENT });
+
+  test("planning#305 an old link, /station?station=<id>, becomes the station's own page in place; an unknown station's page shows the empty state", async ({
+    page,
+  }) => {
+    await open(page, "/line", "Line 6");
+    const entries = await page.evaluate(() => window.history.length);
+    await page.goto("/station?station=farmgate");
+    await screenReady(page);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Farmgate", exact: true }),
+    ).toBeVisible();
+    await expect(page).toHaveTitle("Farmgate station");
+    await expect.poll(() => path(page)).toBe("/station/farmgate");
+    // In place: the load is the one new entry.
+    expect(await page.evaluate(() => window.history.length)).toBe(entries + 1);
+    expect((await page.goto("/station/nowhere"))?.status()).toBe(404);
+    await screenReady(page);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Station", exact: true }),
+    ).toBeVisible();
+    await expect.poll(() => path(page)).toBe("/station");
+    await expect(page.getByText("Choose a station on the line")).toBeVisible();
+  });
 });
 
 /**

@@ -18,6 +18,9 @@ import {
   MAP_LAYER_LIMIT,
   PALETTE_LIMIT,
   MANIFEST_STALE,
+  NOT_FOUND_MISSING,
+  NOT_FOUND_PAGE_LIMIT,
+  notFoundFiles,
   DEFERRED_SHELL_LIMIT,
   TOTAL_LAZY_CEILING,
   WORKER_LIMIT,
@@ -1795,6 +1798,58 @@ async function runGate(root: string) {
     console.error = error;
   }
 }
+
+/** The base build plus the 404 page's two files (planning#324). */
+const notFoundBuild = (css: number, cssGzip: number) => [
+  ...build(),
+  asset("assets/not-found-b.css", css, cssGzip),
+  asset("assets/not-found-c.js", 400, 300),
+];
+
+describe("the 404 page bucket (planning#324)", () => {
+  const PAGE =
+    '<script src="/theme-boot.js"></script><link rel="preload" href="/assets/font-a.woff2" as="font">' +
+    '<link rel="stylesheet" href="/assets/not-found-b.css"><script src="/assets/not-found-c.js"></script>';
+  const OVER = `404 page limit exceeded: ${NOT_FOUND_PAGE_LIMIT.raw} raw / ${NOT_FOUND_PAGE_LIMIT.gzip} gzip bytes`;
+  const run = (assets: readonly Asset[], html: string | null = PAGE) =>
+    evaluateBundle(assets, SPLIT, null, LAZY_MODEL, false, html);
+
+  test("the 404 page limit is pinned: 17400 raw / 5300 gzip", () => {
+    expect(NOT_FOUND_PAGE_LIMIT).toEqual({ raw: 17_400, gzip: 5_300 });
+  });
+
+  test("notFoundFiles: the stylesheets and scripts 404.html loads, not the shared head script or the font", () => {
+    expect(notFoundFiles(PAGE)).toEqual(["assets/not-found-b.css", "assets/not-found-c.js"]);
+    expect(notFoundFiles(null)).toEqual([]);
+  });
+
+  test("its files are not orphans, are labelled, are never first-visit and print their own line", () => {
+    const base = run(build(), null);
+    const report = run(notFoundBuild(1000, 500));
+    expect(report.problems).toEqual([]);
+    expect(report.lines).toContain("  assets/not-found-b.css: 1000 raw; 500 gzip; 404 page");
+    expect(report.lines.at(-1)).toBe(
+      "404 page: 1400 bytes raw (limit 17400; 8.0 percent used); 800 bytes gzip (limit 5300; 15.1 percent used)",
+    );
+    expect(
+      report.lines.filter((line) => !line.includes("not-found") && !line.startsWith("404 page")),
+    ).toEqual(base.lines);
+    // Without 404.html the same files are orphans.
+    expect(run(notFoundBuild(1000, 500), null)).toEqual({ lines: [], problems: [MANIFEST_STALE] });
+  });
+
+  test("over the raw or the gzip limit fails with the 404 page message alone", () => {
+    expect(run(notFoundBuild(NOT_FOUND_PAGE_LIMIT.raw, 10)).problems).toEqual([OVER]);
+    expect(run(notFoundBuild(10, NOT_FOUND_PAGE_LIMIT.gzip)).problems).toEqual([OVER]);
+    expect(
+      run(notFoundBuild(NOT_FOUND_PAGE_LIMIT.raw - 400, NOT_FOUND_PAGE_LIMIT.gzip - 300)).problems,
+    ).toEqual([]);
+  });
+
+  test("a file 404.html loads that the build lacks fails closed", () => {
+    expect(run(build())).toEqual({ lines: [], problems: [NOT_FOUND_MISSING] });
+  });
+});
 
 describe("the offline shell worker bucket (METRO-106)", () => {
   const WORKER_OVER = `Worker limit exceeded: ${WORKER_LIMIT.raw} raw / ${WORKER_LIMIT.gzip} gzip bytes`;

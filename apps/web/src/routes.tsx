@@ -125,7 +125,8 @@ export function defineRoute<S extends ParamSpec>({
 startLazyHooks(); // planning#268: with the route table, before the deferred shell parts load
 
 /**
- * Nearby is the app at every unknown path (a deep link gets the SPA shell and this screen). One lazy boundary loads
+ * Nearby is the app at every path the table lacks (only under station/ and fare/ since planning#324; elsewhere such a
+ * path is the 404 page). One lazy boundary loads
  * the whole screen: the nearest-station page and the station picker (METRO-112, ADR-0022). Route and fare takes a
  * From and a To station id (planning#190). Line lists the line's stations and takes no query (planning#192). Station
  * detail takes one station id and is no tab (planning#194). The Maps provider and the map layer are the shell's
