@@ -1,6 +1,4 @@
-// Note (METRO-102): scripts/ is not a layer here. The one script-to-app import, scripts/smoke/smoke-live.ts reading
-// apps/web/src/features/nearest-station/copy.ts (no imports of its own), is pinned by an allowlist test in
-// scripts/policy/script-imports.test.ts so the hint text lives once. No rule below was changed for it.
+// Note (METRO-102): scripts/ is not a layer here; scripts/policy/script-imports.test.ts keeps scripts out of apps/.
 export default {
   forbidden: [
     { name: "no-cycles", severity: "error", from: {}, to: { circular: true } },

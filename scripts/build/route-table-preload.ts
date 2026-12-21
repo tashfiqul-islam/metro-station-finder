@@ -3,11 +3,11 @@
  * entry. Loaded only by the entry's `import()`, it would add a serial network step before the first screen: the
  * entry, then the table, then the screen. Each built page links the table chunk and the chunks it statically imports
  * as `<link rel="modulepreload">` (`prerender.ts` writes them, planning#300), so they download while the entry does. It adds HTML bytes,
- * no entry JS. The table's bytes count in every screen's bucket (`scripts/gates/bundle-budget.ts`).
+ * no entry JS.
  *
  * planning#244 (ADR-0036): the home screen, the route at `/`, is preloaded the same way, its chunks as module preloads
  * and its stylesheets as style preloads, so the first screen arrives in the entry's request wave instead of one wave
- * after the entry has run. Its bytes count in the "Home screen preload" first-visit bucket and in its screen bucket.
+ * after the entry has run. Its bytes count in the total JS budget, not the first-visit one (`scripts/gates/bundle-budget.ts`).
  * planning#300: every other route's page does the same for its own screen only (`ROUTE_SCREENS`).
  */
 

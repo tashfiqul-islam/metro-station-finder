@@ -83,10 +83,10 @@ test("planning#223 planning#239 bootstrap fails with the fix when a global mise 
   }
 });
 
-test("planning#239 the tools check for dev, build, smoke, smoke:live and check:fast passes with a personal mise config", async () => {
+test("planning#239 the tools check for dev, build, smoke and check:fast passes with a personal mise config", async () => {
   const manifest: unknown = JSON.parse(await readFile(resolve("package.json"), "utf8"));
   const scripts = isRecord(manifest) ? manifest["scripts"] : undefined;
-  for (const name of ["dev", "build", "smoke", "smoke:live", "check:fast"]) {
+  for (const name of ["dev", "build", "smoke", "check:fast"]) {
     const script = isRecord(scripts) ? scripts[name] : undefined;
     expect(
       typeof script === "string" && script.startsWith("bun run scripts/gates/tools.ts && "),

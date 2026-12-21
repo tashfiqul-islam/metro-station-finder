@@ -27,6 +27,8 @@ Pull requests move Status through `.github/workflows/tracker-sync.yml` and the G
 
 > Amended 2026-12-13 (planning#172): the release flow was decided in [ADR-0027](0027-github-native-releases.md) (GitHub-native releases); the Plane-based workflows were removed.
 
+> Amended 2026-12-22 (planning#320): the tracker workflows, their script and their tests were deleted; the owner removes the GitHub App and its secrets. Status moves by hand, and the project's built-in close automation sets Done when an issue closes.
+
 ## Alternatives considered
 
 - Stay on Plane on a paid plan. Rejected for cost; the owner wants no new paid service.
@@ -36,5 +38,4 @@ Pull requests move Status through `.github/workflows/tracker-sync.yml` and the G
 ## Confirmation
 
 - `scripts/gates/base-branch.ts` (`branches:check`) reads `docs/agents/tracker.md`.
-- `scripts/ci/tracker-sync.test.ts` and `scripts/ci/tracker-sync-workflow.test.ts` test the status sync.
 - The rest is `None (policy)`.

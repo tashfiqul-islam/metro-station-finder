@@ -5,7 +5,7 @@
 - Specification identity and revision:
 - Criterion IDs covered:
 
-<!-- Write "no" on the Closes ticket line when this pull request is one step of the ticket: the merge then sets In Progress and leaves the ticket open (docs/agents/tracker.md). Only "yes" or "no"; anything else fails the tracker sync. -->
+<!-- "yes": close the ticket after the merge (the project then sets Done). "no": this pull request is one step of the ticket, which stays open. Nothing automates either (docs/agents/tracker.md). -->
 
 ## Checks run
 

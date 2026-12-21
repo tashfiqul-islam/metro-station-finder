@@ -16,7 +16,7 @@ import { imageSize } from "./image-size.ts";
 
 /**
  * METRO-107: the committed brand and install assets, checked as the repository holds them. These tests read
- * files only (no browser). The regeneration drift check, which needs Chromium, is `e2e/brand-assets.e2e.ts`.
+ * files only (no browser). The pixel comparison, which needs Chromium, is the local `build-brand-assets.ts --check`.
  */
 const root = join(import.meta.dir, "..", "..");
 const publicDir = join(root, PUBLIC_DIR);
@@ -124,8 +124,8 @@ describe("brand assets on disk (METRO-107)", () => {
    * What each layer catches. This lock (masters and text outputs, by SHA-256) catches a master edited
    * without regenerating and a hand-edited svg, manifest or robots.txt. It cannot see PNG or ICO bytes
    * (they differ between Chromium builds and operating systems), so for those this file checks existence,
-   * decoded size and size cap, and `e2e/brand-assets.e2e.ts` regenerates them in Chromium and compares
-   * decoded pixels: that is the layer that catches a swapped or hand-edited icon.
+   * decoded size and size cap. The local `build-brand-assets.ts --check` regenerates them in Chromium and
+   * compares decoded pixels; CI does not run it (planning#320), so a swapped icon of the right size passes CI.
    */
   const masters = readdirSync(brandDir).filter((name) => name.endsWith(".svg"));
   const textOutputs = ["favicon.svg", "robots.txt", "manifest.webmanifest"];

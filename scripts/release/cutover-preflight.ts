@@ -14,9 +14,6 @@ import { isRecord } from "../lib/guards.ts";
  * `gh pr list` with only a fixed set of value flags. Any other argument that starts with `-`
  * (attached forms such as `-fa=b`, `-XDELETE`, `-H`, `--header=...` included) is rejected before a
  * process starts. A pass is not authorization to release; the owner decides.
- *
- * Limitation: the docs gate (`branches:check`) proves only that the three documents agree with
- * each other, not that they match GitHub's actual default branch; the runbook's readback does that.
  */
 
 export type Status = "pass" | "fail" | "info" | "manual";

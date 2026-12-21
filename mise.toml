@@ -1,7 +1,7 @@
 # Locked installs (METRO-45): mise.lock records per-platform URLs and checksums; locked mode fails when a
 # download differs from the lock or a tool is missing from it. scripts/gates/configuration.ts enforces these.
 # The oldest mise that reads this file: the version the workflows install (tool_config needs it).
-min_version = "2026.12.11"
+min_version = "2026.12.12"
 
 [settings]
 lockfile = true

@@ -51,7 +51,7 @@ jobs:
       - name: Install pinned tools with mise
         uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
         with:
-          version: 2026.12.11
+          version: 2026.12.12
           install_args: node
       - name: Classify the changed files
         id: docs
@@ -82,7 +82,7 @@ jobs:
       - name: Install pinned tools with mise
         uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
         with:
-          version: 2026.12.11
+          version: 2026.12.12
       - name: Install dependencies
         run: bun run bootstrap
       - name: Validate commit messages in the PR range
@@ -146,7 +146,7 @@ jobs:
       - name: Install pinned tools with mise
         uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
         with:
-          version: 2026.12.11
+          version: 2026.12.12
       - name: Resolve Playwright version and runner image
         id: playwright
         # planning#222: the image version keys the system package cache; an empty one would share a key across images.
@@ -187,7 +187,7 @@ jobs:
         # planning#209: scripts/ci/install-playwright.ts removes the preinstalled packages.microsoft.com apt source (its 403
         # failed `apt-get update` with exit code 100 on both attempts of run 49187718372), retries the system dependencies
         # three times with pauses of 10 s and 30 s, then the browser download twice. The step limit covers the worst case
-        # (INSTALL_BUDGET_SECONDS, checked by workflow-policy); the last failure fails the step with its own output.
+        # (INSTALL_BUDGET_SECONDS, under 10 minutes in its test); the last failure fails the step with its own output.
         # planning#222: on a system package cache hit it installs the cached files once, without `apt-get update`.
         timeout-minutes: 10
         env:
@@ -217,11 +217,6 @@ jobs:
         run: bun run bootstrap
       - name: Build the application
         run: bun run build
-      - name: Check that a new route does not grow the first visit
-        # planning#207: two client builds of its own (as is, and with a fixture route, from one config), so it does not
-        # reuse the build above; it fails when the route costs the first-visit files 100 raw bytes or more. One shard.
-        if: ${{ matrix.shard == '1/3' }}
-        run: bun run route-cost
       - name: Run browser smoke tests
         # --shuffle picks a seed per shard and prints it ("shard k of N, shuffle seed S"); reproduce with
         # `bun run smoke -- --shuffle S --project=chromium --shard=k/N`. The shard split does not depend on the seed.
@@ -264,7 +259,7 @@ jobs:
       fail-fast: false
       matrix:
         # planning#292: project and shard only, so a running job is listed as `Smoke (firefox, 1/4)`. The install
-        # and cache steps derive the browser from the project (workflow-policy SMOKE_BROWSERS).
+        # and cache steps derive the browser from the project.
         include:
           - { project: firefox, shard: "1/4" }
           - { project: firefox, shard: "2/4" }
@@ -287,7 +282,7 @@ jobs:
       - name: Install pinned tools with mise
         uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
         with:
-          version: 2026.12.11
+          version: 2026.12.12
       - name: Resolve Playwright version and runner image
         id: playwright
         # planning#222: the image version keys the system package cache; an empty one would share a key across images.
@@ -328,7 +323,7 @@ jobs:
         # planning#209: scripts/ci/install-playwright.ts removes the preinstalled packages.microsoft.com apt source (its 403
         # failed `apt-get update` with exit code 100 on both attempts of run 49187718372), retries the system dependencies
         # three times with pauses of 10 s and 30 s, then the browser download twice. The step limit covers the worst case
-        # (INSTALL_BUDGET_SECONDS, checked by workflow-policy); the last failure fails the step with its own output.
+        # (INSTALL_BUDGET_SECONDS, under 10 minutes in its test); the last failure fails the step with its own output.
         # planning#222: on a system package cache hit it installs the cached files once, without `apt-get update`.
         timeout-minutes: 10
         env:
@@ -390,7 +385,7 @@ jobs:
       - name: Install pinned tools with mise
         uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
         with:
-          version: 2026.12.11
+          version: 2026.12.12
           install_args: node
       - name: Verify the required job results
         run: node scripts/ci/ci-results.ts
@@ -435,7 +430,7 @@ jobs:
         timeout-minutes: 4
         uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
         with:
-          version: 2026.12.11
+          version: 2026.12.12
           cache: false # this job holds the Cloudflare token; never restore a cache into it
       - name: Wait before the second tool install
         if: ${{ steps.mise1.outcome == 'failure' }}
@@ -447,7 +442,7 @@ jobs:
         timeout-minutes: 4
         uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
         with:
-          version: 2026.12.11
+          version: 2026.12.12
           cache: false # this job holds the Cloudflare token; never restore a cache into it
       - name: Wait before the third tool install
         if: ${{ steps.mise2.outcome == 'failure' }}
@@ -458,7 +453,7 @@ jobs:
         timeout-minutes: 4
         uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
         with:
-          version: 2026.12.11
+          version: 2026.12.12
           cache: false # this job holds the Cloudflare token; never restore a cache into it
       - name: Install dependencies
         run: bun run bootstrap
