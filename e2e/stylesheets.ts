@@ -42,25 +42,61 @@ export interface Styling {
 /**
  * The page's stylesheets as `stylesheetProblems` reads them, once each linked stylesheet has loaded or failed. A lazy
  * chunk's `<link>` is in the DOM before its sheet loads (planning#183); one that failed earlier fires nothing more, so
- * the wait ends after 2 s at most and the rules then report it.
+ * the wait ends after 2 s at most and the rules then report it. A silent lazy chunk (the palette trigger) can add its
+ * link at any moment (planning#319), so the wait repeats until no link is pending, and the DOM is read in that same
+ * task: a link added between the wait and the read would be reported as never loaded.
  */
 export async function readStyling(page: Page): Promise<Styling> {
-  await page.evaluate(async () =>
-    Promise.race([
-      Promise.all(
-        [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')]
-          .filter((link) => link.sheet === null)
-          .map(
+  const dom = await page.evaluate(async () => {
+    const deadline = performance.now() + 2000;
+    const settled = new WeakSet<HTMLLinkElement>();
+    const pending = (): HTMLLinkElement[] =>
+      [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].filter(
+        (link) => link.sheet === null && !settled.has(link),
+      );
+    for (let waiting = pending(); waiting.length > 0; waiting = pending()) {
+      const left = deadline - performance.now();
+      if (left <= 0) break;
+      await Promise.race([
+        Promise.all(
+          waiting.map(
             async (link) =>
               new Promise((resolve) => {
-                link.addEventListener("load", resolve, { once: true });
-                link.addEventListener("error", resolve, { once: true });
+                const done = (): void => {
+                  settled.add(link);
+                  resolve(null);
+                };
+                link.addEventListener("load", done, { once: true });
+                link.addEventListener("error", done, { once: true });
               }),
           ),
+        ),
+        new Promise((resolve) => setTimeout(resolve, left)),
+      ]);
+    }
+    return {
+      linked: [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].map(
+        (link) => link.href,
       ),
-      new Promise((resolve) => setTimeout(resolve, 2000)),
-    ]),
-  );
+      // A sheet whose rules cannot be read, or that has none, did not load: Chromium keeps a sheet for a file it
+      // refused (a 404, a wrong MIME type) and throws on reading its rules. Every stylesheet of the app has rules.
+      sheets: [...document.styleSheets]
+        .filter((sheet) => {
+          try {
+            return sheet.cssRules.length > 0;
+          } catch {
+            return false;
+          }
+        })
+        .map((sheet) => sheet.href),
+      styleElements: document.querySelectorAll("style").length,
+      // Google's map element (`.gmap`) writes inline styles through the CSSOM, as the stub does; ours never do
+      // (planning#197). Our own marks svg sits inside it, in Google's pane, and is still counted.
+      styleAttributes: document.querySelectorAll(
+        "[style]:not(.gmap, .gmap *), .map__marks[style], .map__marks [style]",
+      ).length,
+    };
+  });
   // The HTML this document was loaded from, not the current route's: each route has its own prerendered page
   // (planning#244, planning#300), and an in-page navigation keeps the document it started with.
   const loadedFrom = await page.evaluate(
@@ -71,28 +107,6 @@ export async function readStyling(page: Page): Promise<Styling> {
     const href = /\bhref="([^"]+)"/u.exec(match[0])?.[1] ?? "";
     return new URL(href, page.url()).pathname;
   });
-  const dom = await page.evaluate(() => ({
-    linked: [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].map(
-      (link) => link.href,
-    ),
-    // A sheet whose rules cannot be read, or that has none, did not load: Chromium keeps a sheet for a file it
-    // refused (a 404, a wrong MIME type) and throws on reading its rules. Every stylesheet of the app has rules.
-    sheets: [...document.styleSheets]
-      .filter((sheet) => {
-        try {
-          return sheet.cssRules.length > 0;
-        } catch {
-          return false;
-        }
-      })
-      .map((sheet) => sheet.href),
-    styleElements: document.querySelectorAll("style").length,
-    // Google's map element (`.gmap`) writes inline styles through the CSSOM, as the stub does; ours never do
-    // (planning#197). Our own marks svg sits inside it, in Google's pane, and is still counted.
-    styleAttributes: document.querySelectorAll(
-      "[style]:not(.gmap, .gmap *), .map__marks[style], .map__marks [style]",
-    ).length,
-  }));
   const origin = new URL(page.url()).origin;
   const own = (href: string): string => {
     const url = new URL(href);

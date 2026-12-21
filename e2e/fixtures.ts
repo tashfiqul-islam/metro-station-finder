@@ -533,4 +533,17 @@ export async function triggerReady(page: Page): Promise<void> {
     .waitFor();
 }
 
+/**
+ * Waits until the page's fonts have loaded, before a test leaves a page that shows mono text (fares, coordinates) with
+ * `page.goto` (planning#319). The mono face is fetched once its text is laid out; a navigation while it is in flight
+ * makes Firefox abort the fetch (NS_BINDING_ABORTED) and log "downloadable font: download failed" as a console error.
+ * Only for such a page: on one without mono text it would start the fetch itself.
+ */
+export async function fontsLoaded(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    await document.fonts.load('600 1em "JetBrains Mono"');
+    await document.fonts.ready;
+  });
+}
+
 export { expect };

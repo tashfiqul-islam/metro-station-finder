@@ -65,7 +65,7 @@ git diff --stat origin/main origin/feature/metro-rebuild   # must print nothing:
 git rev-parse origin/main                                   # MAIN_SHA, record it
 ```
 
-`cutover-pr.md` follows [the pull request template](../../.github/pull_request_template.md) with a real `Reviewer` section (the cutover-prep review); `none (docs only)` is not allowed because the diff contains code. GitHub signs its own merge commits; that this satisfies `required_signatures` on `main` specifically is Unverified (it works on `feature/metro-rebuild`, Repo-verified by earlier ticket merges). The preflight lists every commit in the range that GitHub does not mark verified.
+`cutover-pr.md` follows [the pull request template](../../.github/pull_request_template.md) and needs an approving review record (the cutover-prep review, posted with `bun run review:post`) because the diff contains code. GitHub signs its own merge commits; that this satisfies `required_signatures` on `main` specifically is Unverified (it works on `feature/metro-rebuild`, Repo-verified by earlier ticket merges). The preflight lists every commit in the range that GitHub does not mark verified.
 
 ## 3. Switch the default
 

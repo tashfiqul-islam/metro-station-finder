@@ -1,8 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
-import { rewriteReviewerSection } from "../ci/post-review";
-import { isPendingValue, readReviewerValue, reviewerHeadings } from "../ci/reviewer-record";
 import { isRecord } from "../lib/guards";
 
 // METRO-182: Renovate has no built-in manager for the hk version in hk.pkl or for the mise version the
@@ -172,24 +170,15 @@ test("planning#316 Renovate embeds no release notes in any PR, so bodies stay un
   expect((await renovate())["fetchChangeLogs"]).toBe("off");
 });
 
-test("planning#286 a Renovate body carries the template sections, pending, and review:post rewrites only the Reviewer", async () => {
+test("planning#286 planning#322 a Renovate body carries the Ticket and Checks sections and no Reviewer section", async () => {
   const footer = (await renovate())["prFooter"];
   if (typeof footer !== "string") throw new Error(`${RENOVATE}: prFooter is not a string`);
-  // Renovate's own body comes first; its debug comment follows the footer (PR #307).
-  const head =
-    "This PR contains the following updates:\n\n### Release Notes\n\n---\n\n - [ ] <!-- rebase-check -->rebase\n\n---\n\n";
-  const tail = "\n<!--renovate-debug:abc-->";
-  const prBody = `${head}${footer}${tail}`;
-  expect(prBody).toContain("- Ticket ID: metro-station-finder/planning#289\n- Closes ticket: no\n");
-  expect(reviewerHeadings(prBody)).toEqual({ total: 1, pending: false });
-  expect(isPendingValue(readReviewerValue(prBody))).toBe(true);
-  const record = "independent-reviewer: https://github.com/o/r/pull/1#issuecomment-1";
-  const rewritten = rewriteReviewerSection(prBody, record);
-  expect(readReviewerValue(rewritten)).toBe(record);
-  expect(rewritten.startsWith(head)).toBe(true);
-  expect(rewritten.endsWith(`## Review disposition\n\nIn the linked review record.${tail}`)).toBe(
-    true,
+  expect(footer).toStartWith(
+    "## Ticket\n\n- Ticket ID: metro-station-finder/planning#289\n- Closes ticket: no\n",
   );
+  expect(footer).toContain("## Checks run\n");
+  expect(footer).toContain("## Checks not run\n");
+  expect(footer).not.toContain("## Reviewer");
 });
 
 test("planning#304 a regex manager tracks the gcloud version setup-gcloud installs, from Docker Hub tags with release dates", async () => {

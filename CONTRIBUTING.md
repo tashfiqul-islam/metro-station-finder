@@ -99,12 +99,11 @@ Open pull requests against `main`, the default branch, using the
 - **One change per pull request.** No unrelated clean-up. Never weaken a test, threshold or gate to get a pass.
 - **The pull request body is the record.** List the commands you ran with their results, and the checks you did not
   run and why. Outside contributors can leave the Ticket and Reviewer sections to the maintainer.
-- **Review.** The paths a pull request changes set its
-  [review tier](docs/agents/workflow.md#independent-review), never its labels or body. A pull request that changes
-  only docs (Markdown under `docs/` or at the root) or tests needs no review record. Any other pull request from this
-  repository needs an independent reviewer's record, bound to the reviewed commit, before it can merge; until then
-  its Reviewer section says `pending` and the check stays pending, not failed. The owner reviews outside (fork)
-  pull requests by hand. Reviews follow the [review checklist](docs/agents/review-checklist.md).
+- **Review.** A pull request that changes only docs (Markdown under `docs/` or at the root) or editor settings, or
+  that Renovate opened and that changes only the files Renovate manages, needs no review record. Any other pull request from this repository needs an approving
+  independent review record, bound to the reviewed commit, before it can merge
+  ([workflow](docs/agents/workflow.md#independent-review)); until then the check stays pending, not failed. The owner
+  reviews outside (fork) pull requests by hand. Reviews follow the [review checklist](docs/agents/review-checklist.md).
 - **Merging** is the maintainer's. Pull requests land as merge commits once the required checks are green.
 
 Ticket work uses branches named `ticket/metro-NN-slug`. Task flow, ticket states and releases are in the
