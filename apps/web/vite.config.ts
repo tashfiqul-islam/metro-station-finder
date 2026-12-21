@@ -156,8 +156,8 @@ export default defineConfig({
     // planning#244, planning#300 (ADR-0037): every route's page ships its first screen as HTML, hydrated by main.tsx,
     // and preloads the lazy route table and its own screen (planning#207), so they download beside the entry.
     prerenderPlugin(),
-    // planning#324 (ADR-0040): the 404 page, built apart from the app, and the app's page for `station/` and `fare/`.
-    // After the prerender: it copies the prerendered index.html.
+    // planning#324 (ADR-0040): the 404 page, built apart from the app, and the route pages' copies for `station/` and
+    // `fare/`. After the prerender: it copies the prerendered station.html and fare.html.
     notFoundPagePlugin(),
     deps.plugin,
     babel({ presets: [reactCompilerPreset(compilerGate.options)] }),

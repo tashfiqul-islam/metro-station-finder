@@ -9,6 +9,8 @@ interface Options {
 export interface ConsoleEntry {
   readonly type: string;
   readonly text: string;
+  /** The URL the browser names for the line (for a failed load, the resource's), when it names one. */
+  readonly url?: string;
 }
 
 /**
@@ -20,20 +22,29 @@ export interface ConsoleEntry {
 export function consoleProblems(
   entries: readonly ConsoleEntry[],
   allowed: RegExp | null,
+  notFoundDocuments: readonly string[] = [],
 ): string[] {
   const problems: string[] = [];
-  for (const { type, text } of entries) {
+  // planning#324: each page load answered with a 404 allows one 404 line, and only for that document's own URL.
+  const documents = [...notFoundDocuments];
+  for (const { type, text, url } of entries) {
     if (type !== "error" || allowed?.test(text) === true) continue;
+    const document = NOT_FOUND_LINE.test(text) && url !== undefined ? documents.indexOf(url) : -1;
+    if (document >= 0) {
+      documents.splice(document, 1);
+      continue;
+    }
     problems.push(`console.error: ${text}`);
   }
   return problems;
 }
 
 /**
- * planning#324: the console line Chromium and WebKit log for a document answered with a 404, which a test of the 404
- * page, or of a page the app answers under a 404 (`/station/<id>` the line lacks), loads on purpose (ADR-0040).
+ * planning#324: the console line Chromium and WebKit log for a load answered with a 404. A test of the 404 page, or of
+ * a page the app answers under a 404 (`/station/<id>` the line lacks), loads such a document on purpose (ADR-0040);
+ * the fixture allows the line for that document only, never for a missing script, stylesheet, image or font.
  */
-export const NOT_FOUND_DOCUMENT =
+const NOT_FOUND_LINE =
   /^Failed to load resource: the server responded with a status of 404 \(Not Found\)$/u;
 
 /**
@@ -430,7 +441,20 @@ export const test = base.extend<{ guards: void } & Options>({
         }
       });
       page.on("pageerror", (error) => pageErrors.push(`pageerror: ${error.message}`));
-      page.on("console", (message) => entries.push({ type: message.type(), text: message.text() }));
+      page.on("console", (message) =>
+        entries.push({ type: message.type(), text: message.text(), url: message.location().url }),
+      );
+      // planning#324: main-frame documents answered with a 404, one entry per load.
+      const notFoundDocuments: string[] = [];
+      page.on("response", (response) => {
+        const request = response.request();
+        if (
+          response.status() === 404 &&
+          request.isNavigationRequest() &&
+          request.frame() === page.mainFrame()
+        )
+          notFoundDocuments.push(response.url());
+      });
       // Registered first, so a test's own route (the Maps stub) takes precedence over it.
       await page.route(GOOGLE_HOSTS, async (route) => {
         unstubbed.push(`unstubbed Google request to ${new URL(route.request().url()).host}`);
@@ -439,7 +463,7 @@ export const test = base.extend<{ guards: void } & Options>({
       await use();
       const problems = [
         ...pageErrors,
-        ...consoleProblems(entries, allowedConsoleError),
+        ...consoleProblems(entries, allowedConsoleError, notFoundDocuments),
         ...unstubbed,
         ...positions,
       ];

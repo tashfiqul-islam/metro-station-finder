@@ -26,7 +26,7 @@
   // `directory` is supplied by @cloudflare/vite-plugin (the client build output).
   "assets": {
     // planning#324 (ADR-0040): a path that matches no file gets the nearest 404.html with a 404: the 404 page, or under
-    // station/ and fare/ the app's own page (scripts/build/not-found-page.ts).
+    // station/ and fare/ a copy of that route's page (scripts/build/not-found-page.ts).
     "not_found_handling": "404-page",
     "binding": "ASSETS",
     // /assets/* and /sw.js go through the Worker only so a missing file is a JSON 404 that is never marked immutable,

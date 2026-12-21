@@ -1,15 +1,12 @@
 import type { Page } from "@playwright/test";
 
-import { NOT_FOUND_DOCUMENT, emulateMedia, expect, mediaMatches, test } from "./fixtures";
+import { consoleProblems, emulateMedia, expect, mediaMatches, test } from "./fixtures";
 import { expectTabReachesEveryControl, linksAreTabbable } from "./keyboard";
 
 /**
  * planning#324: an unknown page path answers 404 with the owner's 404 page (ADR-0040), in both themes and with reduced
  * motion, axe clean (the fixture scans every page a test leaves open). The page loads none of the app.
  */
-
-// Each test loads a 404 document on purpose; the browser logs it.
-test.use({ allowedConsoleError: NOT_FOUND_DOCUMENT });
 
 const HEADING = "This stop isn’t on the line.";
 const MISSING = "/no/such/page";
@@ -157,17 +154,73 @@ test("planning#324 the 404 page loads nothing of the app and nothing from anothe
   expect(requests.filter((url) => url.origin !== origin)).toEqual([]);
 });
 
+const NOT_FOUND = "Failed to load resource: the server responded with a status of 404 (Not Found)";
+
+test("planning#324 the fixture allows one 404 line per 404 document, for that document's URL only", () => {
+  const page = "http://127.0.0.1/no/such/page";
+  const line = (url?: string) => ({
+    type: "error",
+    text: NOT_FOUND,
+    ...(url === undefined ? {} : { url }),
+  });
+  expect(consoleProblems([line(page)], null, [page])).toEqual([]);
+  // A missing subresource, a second line for the same load, or a line naming no URL still fails.
+  expect(consoleProblems([line("http://127.0.0.1/assets/missing.woff2")], null, [page])).toEqual([
+    `console.error: ${NOT_FOUND}`,
+  ]);
+  expect(consoleProblems([line(page), line(page)], null, [page])).toEqual([
+    `console.error: ${NOT_FOUND}`,
+  ]);
+  expect(consoleProblems([line()], null, [page])).toEqual([`console.error: ${NOT_FOUND}`]);
+  expect(consoleProblems([line(page)], null, [])).toEqual([`console.error: ${NOT_FOUND}`]);
+});
+
+// The same rule on the browser's own lines: the 404 page's own load is allowed, a missing image on it is not. This test
+// provokes the image's line on purpose and checks it itself, so here alone the fixture lets 404 lines pass.
+test.describe("the 404 allowance on a real page", () => {
+  test.use({
+    allowedConsoleError:
+      /^Failed to load resource: the server responded with a status of 404 \(Not Found\)$/u,
+  });
+
+  test("planning#324 a missing subresource on the 404 page is still a console problem", async ({
+    page,
+  }) => {
+    const entries: { type: string; text: string; url: string }[] = [];
+    page.on("console", (message) =>
+      entries.push({ type: message.type(), text: message.text(), url: message.location().url }),
+    );
+    await openMissing(page);
+    const documentUrl = page.url();
+    const missing = new URL("/missing.png", documentUrl).href;
+    const logged = page.waitForEvent("console", {
+      predicate: (message) => message.location().url === missing,
+    });
+    await page.evaluate(() => {
+      const image = document.createElement("img");
+      image.alt = "";
+      image.src = "/missing.png";
+      document.body.append(image);
+    });
+    await logged;
+    expect(consoleProblems(entries, null, [documentUrl])).toEqual([`console.error: ${NOT_FOUND}`]);
+  });
+});
+
 test("planning#324 the API, the station and fare subtrees and the legacy station link keep their answers", async ({
   request,
 }) => {
   const api = await request.get("/api/no-such-route");
   expect(api.status()).toBe(404);
   expect(await api.json()).toEqual({ error: { code: "not_found", message: "No such API route" } });
-  // A station the line lacks and a fare pair with an unknown end: the app's own page, which answers them.
-  for (const path of ["/station/nowhere", "/fare/nowhere/motijheel"]) {
+  // A station the line lacks and a fare pair with an unknown end: the app's page of that route, which answers them.
+  for (const [path, page] of [
+    ["/station/nowhere", "/station"],
+    ["/fare/nowhere/motijheel", "/fare"],
+  ] as const) {
     const response = await request.get(path);
     expect(response.status(), path).toBe(404);
-    expect(await response.text(), path).toContain('<div id="root" data-page="/">');
+    expect(await response.text(), path).toContain(`<div id="root" data-page="${page}">`);
   }
   // Every real page is unchanged.
   for (const path of [

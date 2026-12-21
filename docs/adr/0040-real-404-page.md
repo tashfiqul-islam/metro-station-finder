@@ -13,7 +13,7 @@ Context7-verified (Cloudflare Workers static assets, 2026-12-22): with `not_foun
 ## Decision
 
 - `apps/api/wrangler.jsonc` sets `not_found_handling` to `"404-page"`. `run_worker_first` and the Worker are unchanged: `/api/*` keeps its JSON 404 and `/assets/*` and `/sw.js` their JSON 404.
-- The build (`scripts/build/not-found-page.ts`, after the prerender) writes `404.html`, the owner's design, from `apps/web/src/not-found/not-found.html`, and copies the prerendered `index.html` to `station/404.html` and `fare/404.html`, so the app answers those subtrees as before, now with a 404.
+- The build (`scripts/build/not-found-page.ts`, after the prerender) writes `404.html`, the owner's design, from `apps/web/src/not-found/not-found.html`, and copies the prerendered `station.html` and `fare.html` to `station/404.html` and `fare/404.html`, so the app answers those subtrees as before, now with a 404, and the page first paints that route's screen.
 - The 404 page loads none of the app. Its stylesheet (fonts, `tokens.css`, `tokens-scene.css`, `base.css`, the page) and its classic script (`src/not-found/page.ts`: the narrow crop of the scene and "Go back") are a separate Vite build, like the offline worker's, so the app's chunks, manifest, code-splitting groups and first visit do not change. The font keeps the app's file name. There is no inline script or style.
 - `bundle:check` counts the files `404.html` loads in a bucket of their own (`NOT_FOUND_PAGE_LIMIT`, headroom only, ADR-0035). The offline shell never precaches the 404 pages or their files; offline, an unknown path still gets `/`.
 

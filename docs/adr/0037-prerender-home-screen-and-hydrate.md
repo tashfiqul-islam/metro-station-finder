@@ -161,4 +161,4 @@ Consequences: a shared fare link paints its ticket in the HTML; the deploy carri
 
 ## Amendment 2026-12-22 (planning#324): unknown paths
 
-`index.html` no longer serves every unknown path. A path that matches no file gets the 404 page with a 404, except under `station/` and `fare/`, where `station/404.html` and `fare/404.html`, copies of the prerendered `index.html`, answer with a 404 and the app draws the screen afresh as before. See [ADR-0040](0040-real-404-page.md).
+`index.html` no longer serves every unknown path. A path that matches no file gets the 404 page with a 404, except under `station/` and `fare/`, where `station/404.html` and `fare/404.html`, copies of the prerendered `station.html` and `fare.html`, answer with a 404: they paint that route's screen first and the app draws it afresh, as `data-page` differs from the path. See [ADR-0040](0040-real-404-page.md).

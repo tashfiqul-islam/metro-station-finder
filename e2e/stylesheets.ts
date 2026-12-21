@@ -35,7 +35,7 @@ export interface Styling {
   readonly htmlLinked: readonly string[];
   /** The served HTML carries prerendered markup in `#root` (every route's page, planning#244, planning#300). */
   readonly prerendered: boolean;
-  /** The pathname of the HTML this document was loaded from. */
+  /** The route the served HTML was prerendered for (its `data-page`), else the pathname it was loaded from. */
   readonly page: string;
 }
 
@@ -119,7 +119,8 @@ export async function readStyling(page: Page): Promise<Styling> {
     styleAttributes: dom.styleAttributes,
     htmlLinked,
     prerendered: !html.includes('<div id="root"></div>'),
-    page: loadedFrom,
+    // planning#324: a 404 under `station/` or `fare/` is that route's page, whose root names the route it was built for.
+    page: /<div id="root" data-page="([^"?]+)"/u.exec(html)?.[1] ?? loadedFrom,
   };
 }
 
@@ -180,8 +181,7 @@ export function stylesheetProblems(
   // The app's entry has its own stylesheet; without one, the HTML and entry rules below would pass vacuously.
   if (entryCss.length === 0) problems.push("The entry has no stylesheet");
   const screens = manifest.get("src/routes.tsx")?.dynamicImports ?? [];
-  // The screen the served page prerenders: its route's, or the home screen's for `/` and the copies of it that answer
-  // unknown paths under `station/` and `fare/` (planning#324).
+  // The screen the served page prerenders: its route's, or the home screen's for `/`.
   const pageRoute = Object.hasOwn(ROUTE_SCREENS, styling.page) ? styling.page : "/";
   const pageScreen = screens.find((key) => ROUTE_SCREENS[pageRoute]?.test(key) === true);
   if (pageScreen === undefined) throw new Error(`No screen of this build for ${pageRoute}`);

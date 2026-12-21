@@ -19,6 +19,7 @@ import {
   PALETTE_LIMIT,
   MANIFEST_STALE,
   NOT_FOUND_MISSING,
+  NOT_FOUND_PAGE_MISSING,
   NOT_FOUND_PAGE_LIMIT,
   notFoundFiles,
   DEFERRED_SHELL_LIMIT,
@@ -107,6 +108,8 @@ async function fixture(run: (root: string) => Promise<void>) {
   const root = await mkdtemp(join(tmpdir(), "metro-bundle-"));
   try {
     await mkdir(join(root, "assets"));
+    // planning#324: every build has its 404 page; a test that needs it missing removes it.
+    await writeFile(join(root, "404.html"), "<!doctype html><title>Page not found</title>");
     await run(root);
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -1849,6 +1852,16 @@ describe("the 404 page bucket (planning#324)", () => {
   test("a file 404.html loads that the build lacks fails closed", () => {
     expect(run(build())).toEqual({ lines: [], problems: [NOT_FOUND_MISSING] });
   });
+
+  test("bundleMain: a build without 404.html exits 1 with the fixed message", () =>
+    fixture(async (root) => {
+      await disk(root, "console.log(1);\n", false);
+      expect((await runGate(root)).code).toBe(0);
+      await rm(join(root, "404.html"));
+      const result = await runGate(root);
+      expect(result.code).toBe(1);
+      expect(result.errors).toEqual([NOT_FOUND_PAGE_MISSING]);
+    }));
 });
 
 describe("the offline shell worker bucket (METRO-106)", () => {

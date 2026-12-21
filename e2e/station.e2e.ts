@@ -2,7 +2,6 @@ import type { Locator, Page } from "@playwright/test";
 
 import {
   GOOGLE_HOSTS,
-  NOT_FOUND_DOCUMENT,
   axeBuilder,
   emulateMedia,
   expect,
@@ -188,10 +187,8 @@ test("planning#194 the screen asks no Google host and no /api, and the URL holds
   expect(path(page)).toBe("/fare/bangladesh-secretariat/uttara-north");
 });
 
+// planning#324: `/station/nowhere` answers 404 with the app's page; the fixture allows the browser's line for that load.
 test.describe("an unknown station's page, answered with a 404 (planning#324)", () => {
-  // The browser logs the 404 of `/station/nowhere`; the app's page still answers it.
-  test.use({ allowedConsoleError: NOT_FOUND_DOCUMENT });
-
   test("planning#305 an old link, /station?station=<id>, becomes the station's own page in place; an unknown station's page shows the empty state", async ({
     page,
   }) => {

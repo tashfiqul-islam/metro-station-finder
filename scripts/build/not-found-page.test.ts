@@ -24,7 +24,12 @@ const ASSETS: NotFoundAssets = {
     { fileName: FONT, source: new Uint8Array([1, 2, 3]) },
   ],
 };
-const SHELL = '<html><body><div id="root" data-page="/"><main></main></div></body></html>';
+const routePage = (route: string) => ({
+  type: "asset",
+  source: `<html><body><div id="root" data-page="${route}"><main></main></div></body></html>`,
+});
+/** The route pages the prerender wrote, as the plugin finds them in the bundle. */
+const ROUTES = { "station.html": routePage("/station"), "fare.html": routePage("/fare") };
 
 test("planning#324 the page links its font, stylesheet and script, and keeps the owner's copy", () => {
   const page = notFoundPage(template, ASSETS);
@@ -86,22 +91,21 @@ async function generate(
   return emitted;
 }
 
-test("planning#324 the plugin writes the page, its own files once, and the app's page for station/ and fare/", async () => {
-  const index = { type: "asset", source: SHELL };
+test("planning#324 the plugin writes the page, its own files once, and the route pages for station/ and fare/", async () => {
   const emitted = await generate({
-    "index.html": index,
+    ...ROUTES,
     [FONT]: { type: "asset", source: new Uint8Array([1, 2, 3]) },
   });
   expect(emitted.map(({ fileName }) => fileName)).toEqual([
     "assets/not-found-b2.js",
     "assets/not-found-c3.css",
     NOT_FOUND_PAGE,
-    ...APP_NOT_FOUND_PAGES,
+    ...APP_NOT_FOUND_PAGES.map(([fileName]) => fileName),
   ]);
-  expect(emitted.at(-1)?.source).toBe(SHELL);
-  expect(emitted.at(-2)?.source).toBe(SHELL);
+  expect(emitted.at(-2)?.source).toBe(ROUTES["station.html"].source);
+  expect(emitted.at(-1)?.source).toBe(ROUTES["fare.html"].source);
   // A font the app lacks is written too.
-  expect((await generate({ "index.html": index })).map(({ fileName }) => fileName)).toContain(FONT);
+  expect((await generate(ROUTES)).map(({ fileName }) => fileName)).toContain(FONT);
 });
 
 /** The message a run failed with, or "resolved". */
@@ -111,15 +115,15 @@ const failure = (run: Promise<unknown>): Promise<string> =>
     (error: unknown) => (error instanceof Error ? error.message : "not an Error"),
   );
 
-test("planning#324 the plugin fails on a missing or unprerendered index.html and on a clashing file", async () => {
-  expect(await failure(generate({}))).toContain("no index.html");
-  expect(
-    await failure(generate({ "index.html": { type: "asset", source: "<html></html>" } })),
-  ).toContain("not prerendered yet");
+test("planning#324 the plugin fails on a missing or unprerendered route page and on a clashing file", async () => {
+  expect(await failure(generate({ "fare.html": routePage("/fare") }))).toContain("no station.html");
+  expect(await failure(generate({ ...ROUTES, "fare.html": routePage("/") }))).toContain(
+    "fare.html is not prerendered",
+  );
   expect(
     await failure(
       generate({
-        "index.html": { type: "asset", source: SHELL },
+        ...ROUTES,
         [FONT]: { type: "asset", source: new Uint8Array([9]) },
       }),
     ),

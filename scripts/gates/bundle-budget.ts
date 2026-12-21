@@ -31,7 +31,7 @@ export const FIRST_VISIT_PRELOAD_LIMIT = { raw: 6_200, gzip: 3_000 } as const;
  * The home screen preload (planning#244, ADR-0036): the files `index.html` preloads, as `modulepreload` or as
  * `preload` of a script or stylesheet, or links as a stylesheet (the prerendered `/` links the home screen's
  * stylesheets, ADR-0037), that belong to the home screen (`HOME_SCREEN`) and not to the route table. They
- * download on every first visit to `/` and every unknown path, so they have a first-visit bucket of their own; they
+ * download on every first visit to `/`, so they have a first-visit bucket of their own; they
  * also still count in the home screen's lazy bucket. Another route's page (planning#300) preloads its own screen
  * instead, which counts in that screen's lazy bucket, the limit on its deep link. A preload of neither fails closed (`PRELOAD_OUTSIDE`).
  * Its performance reason is ADR-0036's measured LCP gain. Limit: measured 79,764 / 26,727 at the ADR-0036 head plus 15 percent, rounded up to
@@ -191,6 +191,9 @@ export const WORKER_REGISTRATION = /register\(\s*[`"']\/sw\.js[`"']/u;
  * `404.html` loads but the build lacks fails closed (`NOT_FOUND_MISSING`).
  */
 export const NOT_FOUND_PAGE_LIMIT = { raw: 17_400, gzip: 5_300 } as const;
+
+/** One fixed message when the build has no `404.html`. */
+export const NOT_FOUND_PAGE_MISSING = "The build has no 404.html (planning#324, ADR-0040)";
 
 /** One fixed message when `404.html` loads a script or stylesheet the build lacks. */
 export const NOT_FOUND_MISSING = "404.html loads a script or stylesheet that is not in the build";
@@ -597,7 +600,12 @@ export async function bundleMain(args: readonly string[]): Promise<number> {
   const root = resolve(args[0] ?? "apps/web/dist/client");
   const manifest = await readFile(join(root, MANIFEST_PATH), "utf8").catch(() => null);
   const indexHtml = await readFile(join(root, "index.html"), "utf8").catch(() => null);
+  // planning#324: every build has the 404 page; without it, an unknown path would get a bare 404.
   const notFoundHtml = await readFile(join(root, "404.html"), "utf8").catch(() => null);
+  if (notFoundHtml === null) {
+    console.error(NOT_FOUND_PAGE_MISSING);
+    return 1;
+  }
   const assets = await collectAssets(root);
   // The app registers the worker if any built chunk (not the worker itself) makes the registration call.
   const scripts = assets.filter(

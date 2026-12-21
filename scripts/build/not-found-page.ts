@@ -4,9 +4,10 @@
  * - Cloudflare serves the nearest `404.html` with a 404 for a path that matches no file (`not_found_handling`
  *   "404-page" in `apps/api/wrangler.jsonc`). The build writes three:
  *   - `404.html`, the 404 page, from `apps/web/src/not-found/not-found.html`;
- *   - `station/404.html` and `fare/404.html`, the app's own page, as `/` (`index.html`) was for every unknown path
- *     before: the app still answers a station page the line lacks (`/station/<id>`, it moves to the picker) and a
- *     fare page with an unknown end (`/fare/<from>/<to>`, it says which end), now with a 404 status.
+ *   - `station/404.html` and `fare/404.html`, copies of the prerendered `station.html` and `fare.html`: the app still
+ *     answers a station page the line lacks (`/station/<id>`, it moves to the picker) and a fare page with an unknown
+ *     end (`/fare/<from>/<to>`, it says which end), now with a 404 status, and the page paints that route's screen
+ *     first (`main.tsx` then draws it afresh, as `data-page` differs from the path).
  * - The 404 page loads none of the app. Its stylesheet and script (`src/not-found/not-found.ts`) are a build of
  *   their own, like the offline worker's, so they are not in the app's chunks, manifest or code-splitting groups and
  *   the app's first visit does not change. The script is a classic one at the end of the body (CSP: `script-src
@@ -24,9 +25,12 @@ import { BROWSER_TARGETS } from "./browser-targets.ts";
 /** The page's template and entry, under `apps/web`. */
 export const NOT_FOUND_TEMPLATE = "src/not-found/not-found.html";
 export const NOT_FOUND_ENTRY = "src/not-found/not-found.ts";
-/** The 404 page, and the copies of the app's page for the subtrees the app answers itself. */
+/** The 404 page, and the copies of the route pages for the subtrees the app answers itself (copy, source, route). */
 export const NOT_FOUND_PAGE = "404.html";
-export const APP_NOT_FOUND_PAGES = ["station/404.html", "fare/404.html"] as const;
+export const APP_NOT_FOUND_PAGES = [
+  ["station/404.html", "station.html", "/station"],
+  ["fare/404.html", "fare.html", "/fare"],
+] as const;
 
 const HEAD = "<!-- not-found:head -->";
 const SCRIPT = "<!-- not-found:script -->";
@@ -133,9 +137,9 @@ const sameBytes = (a: string | Uint8Array, b: string | Uint8Array): boolean =>
   Buffer.from(a).equals(Buffer.from(b));
 
 /**
- * The Vite plugin, client build only, after the prerender (it copies the finished `index.html`). It writes the 404
- * page, its own files (a file the app's build already has, the font, must have the same bytes) and the app's page
- * for `station/` and `fare/`. `assets` is injectable for tests.
+ * The Vite plugin, client build only, after the prerender (it copies the route pages the prerender wrote). It writes
+ * the 404 page, its own files (a file the app's build already has, the font, must have the same bytes) and the route
+ * pages for `station/` and `fare/`. `assets` is injectable for tests.
  */
 export function notFoundPagePlugin(
   assets: (root: string) => Promise<NotFoundAssets> = buildNotFoundAssets,
@@ -151,11 +155,14 @@ export function notFoundPagePlugin(
     generateBundle: {
       order: "post" as const,
       async handler(this: Emitter, _options: unknown, bundle: Record<string, Item>) {
-        const shell = bundle["index.html"]?.source;
-        if (typeof shell !== "string") throw new Error("not-found: the bundle has no index.html");
-        // The copies must be the prerendered page, so this plugin runs after the prerender's.
-        if (!shell.includes('<div id="root" data-page="/">'))
-          throw new Error("not-found: index.html is not prerendered yet");
+        // The copies must be the prerendered pages, so this plugin runs after the prerender's.
+        const copies = APP_NOT_FOUND_PAGES.map(([fileName, from, route]) => {
+          const page = bundle[from]?.source;
+          if (typeof page !== "string") throw new Error(`not-found: the bundle has no ${from}`);
+          if (!page.includes(`<div id="root" data-page="${route}">`))
+            throw new Error(`not-found: ${from} is not prerendered`);
+          return { fileName, source: page };
+        });
         const built = await assets(root);
         const template = await readFile(join(root, NOT_FOUND_TEMPLATE), "utf8");
         for (const { fileName, source } of built.files) {
@@ -169,8 +176,8 @@ export function notFoundPagePlugin(
           fileName: NOT_FOUND_PAGE,
           source: notFoundPage(template, built),
         });
-        for (const fileName of APP_NOT_FOUND_PAGES)
-          this.emitFile({ type: "asset", fileName, source: shell });
+        for (const { fileName, source } of copies)
+          this.emitFile({ type: "asset", fileName, source });
       },
     },
   };

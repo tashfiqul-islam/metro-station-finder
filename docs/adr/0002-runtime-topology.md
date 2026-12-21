@@ -19,7 +19,7 @@ Recorded by planning#227. This section restates the decision as the dated amendm
 
 Before this change the web app and the Worker ran as separate servers (Vite on 5173, a Wrangler Node API on 8787 through the unstable `unstable_startWorker`), with no same-origin integration and no React Fast Refresh. See [ADR-0001](0001-foundation-baseline.md) and the [METRO-21 evidence](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-foundation-dev-runtime.md). `@cloudflare/vite-plugin` 1.66.0 and `@vitejs/plugin-react` 6.1.2 both declare Vite 8 support in their peer dependencies (Repo-verified, registry), matching the pinned Vite 8.3.5.
 
-> Amendment 2026-12-22 (planning#324): `not_found_handling` is now `"404-page"`: a path that matches no file gets the nearest `404.html` with a 404, the 404 page or, under `station/` and `fare/`, the app's page. See [ADR-0040](0040-real-404-page.md).
+> Amendment 2026-12-22 (planning#324): `not_found_handling` is now `"404-page"`: a path that matches no file gets the nearest `404.html` with a 404, the 404 page or, under `station/` and `fare/`, a copy of that route's prerendered page. See [ADR-0040](0040-real-404-page.md).
 
 > Amendment 2026-11-05 (METRO-31): `run_worker_first` is now `["/api/*", "/assets/*"]`, so `/assets/*` requests also reach Worker code (a missing asset becomes a 404 instead of the SPA shell). The Decision text below is left as written. See [ADR-0011](0011-security-headers.md).
 
