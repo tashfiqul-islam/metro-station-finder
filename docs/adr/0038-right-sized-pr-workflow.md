@@ -50,6 +50,8 @@ We will make seven changes and no new gate.
    pull request workflow to AND `github.event_name == 'pull_request'` when the workflow has other triggers, so the
    `create` job could not hold the App token without weakening that security check. The two files also check out
    different commits on purpose: the new branch tip for `create`, the base commit for pull requests.
+   Amended 2026-12-22 (planning#320): both tracker workflows and the PowerShell preparation checks were deleted;
+   Status moves by hand ([tracker](../agents/tracker.md)).
 5. **Renovate pull requests carry the template sections, and their record lives in a comment.** Renovate opens pull
    requests without the template, so `review:post` refused PR #307 ("no Reviewer section") until the coordinator
    edited the body by hand. We set `prFooter` in `.github/renovate.json5` to the sections the tracker and the check

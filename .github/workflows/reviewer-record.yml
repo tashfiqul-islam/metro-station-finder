@@ -22,7 +22,7 @@ concurrency:
 # suite on the commit, and a required check then ignores it (GitHub docs, accessed 2026-12-15:
 # https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
 # Live API reads on 12 heads (2026-12-15): it landed in the oldest Actions suite, which on a new ticket branch is the `create` suite
-# of tracker-start.yml (Unverified as a GitHub rule). A commit status belongs to no suite, and the latest status for
+# of a branch-creation workflow, since deleted (Unverified as a GitHub rule). A commit status belongs to no suite, and the latest status for
 # the context wins. GitHub keeps at most 1000 statuses per commit and context; each run posts two.
 # Only `start` and `finish` hold `statuses: write`, and neither checks out code or runs a third-party action.
 # `evaluate` runs repository code and third-party actions with read-only permissions. A skipped or neutral job would

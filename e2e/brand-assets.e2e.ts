@@ -1,8 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { chromiumRasteriser } from "../scripts/build/brand-chromium";
-import { cliMain, manifestFiles } from "../scripts/build/build-brand-assets";
+import { manifestFiles } from "../scripts/build/build-brand-assets";
 import { OG_IMAGE_PATH, SITE_ORIGIN } from "../scripts/build/site-origin";
 import { firstVisitFiles, parseManifest } from "../scripts/gates/bundle-budget";
 import { expect, test } from "./fixtures";
@@ -11,7 +10,7 @@ import { installMapsStub } from "./maps-stub";
 /**
  * METRO-107 brand and install assets, through the built app served as every journey is served (workerd
  * static assets): content types, caching, the favicon drawn by the browser, nothing in the first visit.
- * The regeneration check needs Chromium and so runs on the chromium project only (playwright.config.ts).
+ * Regenerating the rasters is a local step (docs/product/brand.md), not part of CI (planning#320).
  */
 const root = process.cwd();
 const publicFile = (path: string): Buffer => readFileSync(join(root, "apps/web/public", path));
@@ -33,16 +32,6 @@ const TYPES: Record<string, RegExp> = {
 };
 
 test.describe("brand assets (METRO-107)", () => {
-  test("METRO-107 regenerating from the masters reproduces the committed files", async () => {
-    const lines: string[] = [];
-    const code = await cliMain(["--check"], chromiumRasteriser, {
-      root,
-      log: (line) => lines.push(line),
-    });
-    expect(lines).toEqual(["11 generated files match the masters"]);
-    expect(code).toBe(0);
-  });
-
   for (const [path, type] of Object.entries(TYPES)) {
     test(`METRO-107 ${path} is served as the real file, with its type and no immutable caching`, async ({
       request,

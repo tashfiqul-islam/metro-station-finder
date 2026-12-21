@@ -12,8 +12,8 @@ import { imageSize } from "./image-size.ts";
  * in `apps/web/public/`. The generated files are committed, so a deploy never needs a browser.
  *
  * The pure parts (plan, ICO packing, manifest, lock) are tested with a fake rasteriser. The real one is
- * `brand-chromium.ts` (the repository's Playwright and Chromium, no new dependency); it is exercised by
- * `e2e/brand-assets.e2e.ts`, which regenerates everything and compares decoded pixels with the committed files.
+ * `brand-chromium.ts` (the repository's Playwright and Chromium, no new dependency); `--check` regenerates
+ * everything and compares decoded pixels with the committed files. CI does not run it (planning#320).
  * Usage: `bun run scripts/build/build-brand-assets.ts --write | --check` (needs `playwright install chromium`).
  */
 export const BRAND_DIR = "apps/web/brand";

@@ -187,7 +187,7 @@ jobs:
         # planning#209: scripts/ci/install-playwright.ts removes the preinstalled packages.microsoft.com apt source (its 403
         # failed `apt-get update` with exit code 100 on both attempts of run 49187718372), retries the system dependencies
         # three times with pauses of 10 s and 30 s, then the browser download twice. The step limit covers the worst case
-        # (INSTALL_BUDGET_SECONDS, checked by workflow-policy); the last failure fails the step with its own output.
+        # (INSTALL_BUDGET_SECONDS, under 10 minutes in its test); the last failure fails the step with its own output.
         # planning#222: on a system package cache hit it installs the cached files once, without `apt-get update`.
         timeout-minutes: 10
         env:
@@ -264,7 +264,7 @@ jobs:
       fail-fast: false
       matrix:
         # planning#292: project and shard only, so a running job is listed as `Smoke (firefox, 1/4)`. The install
-        # and cache steps derive the browser from the project (workflow-policy SMOKE_BROWSERS).
+        # and cache steps derive the browser from the project.
         include:
           - { project: firefox, shard: "1/4" }
           - { project: firefox, shard: "2/4" }
@@ -328,7 +328,7 @@ jobs:
         # planning#209: scripts/ci/install-playwright.ts removes the preinstalled packages.microsoft.com apt source (its 403
         # failed `apt-get update` with exit code 100 on both attempts of run 49187718372), retries the system dependencies
         # three times with pauses of 10 s and 30 s, then the browser download twice. The step limit covers the worst case
-        # (INSTALL_BUDGET_SECONDS, checked by workflow-policy); the last failure fails the step with its own output.
+        # (INSTALL_BUDGET_SECONDS, under 10 minutes in its test); the last failure fails the step with its own output.
         # planning#222: on a system package cache hit it installs the cached files once, without `apt-get update`.
         timeout-minutes: 10
         env:
