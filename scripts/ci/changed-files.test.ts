@@ -7,6 +7,7 @@ import { withFakeGh } from "../lib/fake-gh";
 import {
   changedFilesMain,
   docsOnlyFor,
+  editorOnlyFor,
   FALLBACK,
   ghGreenPushRuns,
   ghLastGreenPush,
@@ -95,6 +96,48 @@ test("METRO-62 any code, config, nested README, hidden or odd path makes the cha
 test("METRO-62 anything but a readable filtered range fails safe as not docs-only", () => {
   for (const env of unsafe) expect(decide(["README.md"], env), JSON.stringify(env)).toBe(false);
   expect(docsOnlyFor(pr, deps([], { changedPaths: fails("git diff") }))).toBe(false);
+});
+
+function editor(paths: readonly string[], env: Record<string, string | undefined> = pr) {
+  return editorOnlyFor(env, deps(paths));
+}
+
+test("planning#318 a change only to VS Code settings, VS Code extensions or .editorconfig is editor-only", () => {
+  expect(editor([".vscode/settings.json"])).toBe(true);
+  expect(editor([".vscode/settings.json", ".vscode/extensions.json", ".editorconfig"])).toBe(true);
+  expect(editor([".vscode/extensions.json"], push)).toBe(true);
+});
+test("planning#318 a mixed change, tasks.json, launch.json or a look-alike path is not editor-only", () => {
+  for (const path of [
+    ".vscode/tasks.json",
+    ".vscode/launch.json",
+    ".vscode/settings.json.bak",
+    ".vscode/settings.jsonc",
+    ".vscode/x/settings.json",
+    "apps/web/.vscode/settings.json",
+    "apps/web/.editorconfig",
+    ".editorconfig.bak",
+    "../.vscode/settings.json",
+    ".vscode\\settings.json",
+    "README.md",
+    "package.json",
+  ])
+    expect(editor([".vscode/settings.json", path]), path).toBe(false);
+  expect(editor([])).toBe(false);
+});
+test("planning#318 anything but a readable filtered range fails safe as not editor-only", () => {
+  for (const env of unsafe)
+    expect(editor([".vscode/settings.json"], env), JSON.stringify(env)).toBe(false);
+  const logs: string[] = [];
+  const failing = deps([], {
+    changedPaths: fails("git diff"),
+    log: (message) => logs.push(message),
+  });
+  expect(editorOnlyFor(pr, failing)).toBe(false);
+  expect(logs).toEqual([FALLBACK.diffFailed]);
+  expect(
+    editorOnlyFor(push, deps([".vscode/settings.json"], { lastGreenPush: fails("gh api") })),
+  ).toBe(false);
 });
 
 function web(paths: readonly string[], env: Record<string, string | undefined> = pr) {
@@ -356,13 +399,18 @@ function run(
   }
 }
 test("METRO-62 main appends docs_only and web to GITHUB_OUTPUT", () => {
-  expect(run(["README.md"])).toBe("docs_only=true\nweb=false\n");
-  expect(run(["README.md", "package.json"])).toBe("docs_only=false\nweb=true\n");
-  expect(run(["scripts/ci/ci-results.ts"])).toBe("docs_only=false\nweb=false\n");
+  expect(run(["README.md"])).toBe("docs_only=true\nweb=false\neditor_only=false\n");
+  expect(run(["README.md", "package.json"])).toBe("docs_only=false\nweb=true\neditor_only=false\n");
+  expect(run(["scripts/ci/ci-results.ts"])).toBe("docs_only=false\nweb=false\neditor_only=false\n");
+  // planning#318: an editor-only change skips the build like docs, and the browser matrix like scripts.
+  expect(run([".vscode/settings.json"])).toBe("docs_only=false\nweb=false\neditor_only=true\n");
+  expect(run([".vscode/settings.json"], push)).toBe(
+    "docs_only=false\nweb=false\neditor_only=true\n",
+  );
   // planning#260, planning#282: a push to the integration branch main is filtered; any other push is not.
-  expect(run(["README.md"], push)).toBe("docs_only=true\nweb=false\n");
-  expect(run(["README.md"], { ...push, REF: "refs/heads/feature/metro-rebuild" })).toBe(
-    "docs_only=false\nweb=true\n",
+  expect(run(["README.md"], push)).toBe("docs_only=true\nweb=false\neditor_only=false\n");
+  expect(run([".vscode/settings.json"], { ...push, REF: "refs/heads/feature/metro-rebuild" })).toBe(
+    "docs_only=false\nweb=true\neditor_only=false\n",
   );
 });
 test("planning#260 main looks the green run up once, so both outputs classify the same range", () => {
@@ -371,14 +419,16 @@ test("planning#260 main looks the green run up once, so both outputs classify th
     calls++;
     return GREEN;
   };
-  expect(run(["README.md"], push, once)).toBe("docs_only=true\nweb=false\n");
+  expect(run(["README.md"], push, once)).toBe("docs_only=true\nweb=false\neditor_only=false\n");
   expect(calls).toBe(1);
   let failures = 0;
   const failing = () => {
     failures++;
     throw new Error("gh api failed");
   };
-  expect(run(["README.md"], push, failing)).toBe("docs_only=false\nweb=true\n");
+  expect(run([".vscode/settings.json"], push, failing)).toBe(
+    "docs_only=false\nweb=true\neditor_only=false\n",
+  );
   expect(failures).toBe(1);
 });
 test("planning#271 main logs a fallback reason once, before the outputs", () => {
@@ -389,7 +439,7 @@ test("planning#271 main logs a fallback reason once, before the outputs", () => 
     isAncestor: () => true,
     log: (message) => logs.push(message),
   });
-  expect(logs).toEqual([FALLBACK.lookupFailed, "docs_only=false", "web=true"]);
+  expect(logs).toEqual([FALLBACK.lookupFailed, "docs_only=false", "web=true", "editor_only=false"]);
 });
 test("METRO-62 with no GITHUB_OUTPUT the default reader fails safe on missing commits and prints the values", () => {
   const spy = jest.spyOn(console, "log").mockImplementation(() => {});
@@ -397,11 +447,13 @@ test("METRO-62 with no GITHUB_OUTPUT the default reader fails safe on missing co
     changedFilesMain(pr);
     expect(spy).toHaveBeenCalledWith("docs_only=false");
     expect(spy).toHaveBeenCalledWith("web=true");
+    expect(spy).toHaveBeenCalledWith("editor_only=false");
     spy.mockClear();
     // planning#260: the default push lookup refuses a missing REPOSITORY before calling gh, so everything runs.
     changedFilesMain(push);
     expect(spy).toHaveBeenCalledWith("docs_only=false");
     expect(spy).toHaveBeenCalledWith("web=true");
+    expect(spy).toHaveBeenCalledWith("editor_only=false");
   } finally {
     spy.mockRestore();
   }

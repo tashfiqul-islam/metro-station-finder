@@ -33,6 +33,48 @@ test("aggregate accepts all required successes, an extra successful job, and the
   expect(requiredJobsSucceeded({ ...docsOnly, smoke: skipped }, "pull_request")).toBe(true);
 });
 
+/** planning#318: an editor-only pull request; `changes` reports web "false" because no web path changed. */
+const editorOnly = {
+  ...passing,
+  changes: {
+    result: "success",
+    outputs: { docs_only: "false", web: "false", editor_only: "true" },
+  },
+};
+
+test("planning#318 an editor-only change passes with build and smoke skipped and fails if a job that ran failed", () => {
+  const editorRun = { ...editorOnly, build: skipped, smoke: skipped };
+  expect(requiredJobsSucceeded(editorRun, "pull_request")).toBe(true);
+  expect(requiredJobsSucceeded(editorRun, "push", "refs/heads/main")).toBe(true);
+  for (const result of ["failure", "cancelled", "skipped"]) {
+    const changes = { ...editorRun.changes, result };
+    expect(requiredJobsSucceeded({ ...editorRun, changes }, "pull_request"), result).toBe(false);
+    expect(
+      requiredJobsSucceeded({ ...editorRun, checks: { result } }, "pull_request"),
+      result,
+    ).toBe(false);
+  }
+  for (const result of ["failure", "cancelled"])
+    expect(requiredJobsSucceeded({ ...editorRun, build: { result } }, "pull_request"), result).toBe(
+      false,
+    );
+  // Only exactly "true" from a successful `changes` lets the build skip.
+  for (const editor_only of ["false", "", "TRUE", "1", undefined])
+    expect(
+      requiredJobsSucceeded(
+        {
+          ...editorRun,
+          changes: {
+            result: "success",
+            outputs: { docs_only: "false", web: "false", editor_only },
+          },
+        },
+        "pull_request",
+      ),
+      String(editor_only),
+    ).toBe(false);
+});
+
 test("aggregate rejects any required job that failed, was cancelled, skipped, unknown or missing", () => {
   for (const job of Object.keys(passing)) {
     for (const result of ["failure", "cancelled", "skipped", "", "unknown"])

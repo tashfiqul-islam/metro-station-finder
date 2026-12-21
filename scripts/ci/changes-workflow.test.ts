@@ -20,14 +20,17 @@ function stepsOf(entry: Record<string, unknown>): Record<string, unknown>[] {
   return (steps as unknown[]).map((step, i) => record(step, `step ${i}`));
 }
 
-const SKIP_GUARD = "${{ needs.changes.outputs.docs_only != 'true' }}";
+const SKIP_GUARD =
+  "${{ needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.editor_only != 'true' }}";
 
-test("METRO-62 the changes job outputs docs_only and web and runs only the repo script", () => {
+test("METRO-62 the changes job outputs docs_only, web and editor_only and runs only the repo script", () => {
   const changes = job("changes");
   // planning#212: and `web`, which decides whether a pull request runs the Firefox, WebKit and mobile matrices.
   expect(changes["outputs"]).toEqual({
     docs_only: "${{ steps.docs.outputs.docs_only }}",
     web: "${{ steps.docs.outputs.web }}",
+    // planning#318: whether only editor settings changed (build, full check and preview skipped).
+    editor_only: "${{ steps.docs.outputs.editor_only }}",
   });
   expect(changes["if"]).toBeUndefined();
   const steps = stepsOf(changes);
@@ -51,7 +54,7 @@ test("METRO-62 the changes job outputs docs_only and web and runs only the repo 
   expect(record(checkout?.["with"], "with")["fetch-depth"]).toBe(0);
 });
 
-test("METRO-62 build waits for changes and is skipped unless docs_only is exactly true", () => {
+test("METRO-62 build waits for changes and is skipped unless docs_only or editor_only is exactly true", () => {
   const build = job("build");
   expect(build["needs"]).toEqual(["changes"]);
   expect(build["if"]).toBe(SKIP_GUARD);
@@ -69,6 +72,7 @@ test("METRO-62 the preview waits for changes and is skipped on docs-only changes
   // planning#203: not `smoke`, which pull requests skip (a skipped need would skip the preview).
   expect(preview["needs"]).toEqual(["changes", "checks", "build"]);
   expect(String(preview["if"])).toContain("needs.changes.outputs.docs_only != 'true'");
+  expect(String(preview["if"])).toContain("needs.changes.outputs.editor_only != 'true'");
   expect(String(preview["if"])).toContain("github.event_name == 'pull_request'");
 });
 
@@ -86,10 +90,24 @@ test("METRO-62 Quality gates always runs, needs all four jobs and keeps its name
   expect(record(verify?.["env"], "env")["REF"]).toBe("${{ github.ref }}");
 });
 
-test("METRO-62 checks never depends on the docs-only decision", () => {
+test("planning#318 checks always runs; only an exactly editor-only change swaps the full check for check:fast", () => {
   const entry = job("checks");
+  // No job `if`: docs-only changes still run the full check. A failed `changes` skips it and the gate fails.
   expect(entry["if"]).toBeUndefined();
-  expect(entry["needs"]).toBeUndefined();
+  expect(entry["needs"]).toEqual(["changes"]);
+  const steps = stepsOf(entry);
+  const conditionOf = (run: string) => steps.find((step) => step["run"] === run)?.["if"];
+  expect(conditionOf("bun run check:timed")).toBe(
+    "${{ needs.changes.outputs.editor_only != 'true' }}",
+  );
+  expect(conditionOf("bun run check:fast")).toBe(
+    "${{ needs.changes.outputs.editor_only == 'true' }}",
+  );
+  const upload = steps.find((step) => String(step["uses"]).startsWith("actions/upload-artifact@"));
+  expect(upload?.["if"]).toBe("${{ needs.changes.outputs.editor_only != 'true' }}");
+  // Every other step (checkout, tools, install, commit messages, scans) keeps its own condition.
+  const gated = steps.filter((step) => String(step["if"]).includes("editor_only"));
+  expect(gated).toHaveLength(3);
 });
 
 test("planning#222 checks runs both scans on a full-history checkout, unconditionally, after the checks", () => {

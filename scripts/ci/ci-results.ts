@@ -26,11 +26,11 @@ function succeeded(entry: unknown): boolean {
   return resultOf(entry) === "success";
 }
 
-/** True only when the `changes` job succeeded and reported exactly `docs_only=true`. */
-function docsOnly(changes: unknown): boolean {
+/** True only when the `changes` job succeeded and reported `output` as exactly "true". */
+function reportedTrue(changes: unknown, output: "docs_only" | "editor_only"): boolean {
   if (!succeeded(changes) || !isRecord(changes)) return false;
   const outputs = changes["outputs"];
-  return isRecord(outputs) && outputs["docs_only"] === "true";
+  return isRecord(outputs) && outputs[output] === "true";
 }
 
 /** True only when the `changes` job succeeded and reported exactly `web=false` (planning#212). */
@@ -45,7 +45,8 @@ function webUnchanged(changes: unknown): boolean {
  * Checking all entries means a job added to the workflow `needs` list cannot fail silently;
  * the required list is a floor that stops a gate being dropped from `needs`.
  *
- * Exceptions: (METRO-62) `build` may be skipped when `changes` succeeded and reported `docs_only` as exactly "true";
+ * Exceptions: (METRO-62) `build` may be skipped when `changes` succeeded and reported `docs_only` (or, planning#318,
+ * `editor_only`) as exactly "true";
  * (planning#203, planning#212) `smoke` may be skipped when `event` is exactly "pull_request" (or, planning#260,
  * "push" to `FILTERED_PUSH_REF`) and `changes` succeeded and reported `web` as exactly "false", so a change that
  * touches the web app can never skip the browser matrix.
@@ -58,7 +59,11 @@ export function requiredJobsSucceeded(needs: unknown, event?: string, ref?: stri
   return Object.entries(needs).every(
     ([job, entry]) =>
       succeeded(entry) ||
-      (job === "build" && resultOf(entry) === "skipped" && docsOnly(needs["changes"])) ||
+      // planning#318: an editor-only change skips the build too.
+      (job === "build" &&
+        resultOf(entry) === "skipped" &&
+        (reportedTrue(needs["changes"], "docs_only") ||
+          reportedTrue(needs["changes"], "editor_only"))) ||
       // planning#203: only a pull request skips the non-Chromium matrix; on dispatch it must succeed.
       // planning#212: and only when `changes` said the web app was untouched (web is exactly "false").
       // planning#260, planning#282: a push to the integration branch `main` is filtered the same way.
