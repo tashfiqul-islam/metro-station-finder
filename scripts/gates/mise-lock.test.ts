@@ -22,7 +22,10 @@ async function withFixture(
     await cp(resolve(".github/renovate.json5"), join(root, ".github/renovate.json5"));
     for (const [file, edit] of Object.entries(edits)) {
       const path = join(root, file);
-      const next = edit(await readFile(path, "utf8"));
+      const before = await readFile(path, "utf8");
+      const next = edit(before);
+      // A stale literal makes the edit a no-op, and the case then fails on an unrelated check.
+      if (next === before) throw new Error(`${file}: the fixture edit changed nothing`);
       await writeFile(path, next);
     }
     await prepare?.(root);
@@ -83,8 +86,19 @@ test("METRO-45 CODEOWNERS covers the lock and its sidecar", async () => {
 
 const lock = (edit: (s: string) => string): Edits => ({ "mise.lock": edit });
 const toml = (edit: (s: string) => string): Edits => ({ "mise.toml": edit });
-const NODE_URL = "https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-x64";
-const SYFT = (s: string) => s.replace('pkl = "0.33.1"', 'pkl = "0.33.1"\nsyft = "1.44.0"');
+// Versions come from the tracked mise.toml, so a Renovate bump does not turn the fixture edits into no-ops.
+const MISE_TOML = await readFile(resolve("mise.toml"), "utf8");
+function pin(tool: string): string {
+  const version = new RegExp(`^${tool} = "([^"]+)"`, "mu").exec(MISE_TOML)?.[1];
+  if (version === undefined) throw new Error(`mise.toml pins no ${tool}`);
+  return version;
+}
+const PKL = pin("pkl");
+const GITLEAKS = pin("gitleaks");
+const NODE = pin("node");
+const NODE_URL = `https://nodejs.org/dist/v${NODE}/node-v${NODE}-linux-x64`;
+const GITLEAKS_URL = `https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS}/gitleaks_${GITLEAKS}_linux_x64`;
+const SYFT = (s: string) => s.replace(`pkl = "${PKL}"`, `pkl = "${PKL}"\nsyft = "1.44.0"`);
 
 const CASES: readonly (readonly [
   name: string,
@@ -96,8 +110,8 @@ const CASES: readonly (readonly [
     "METRO-45 a platform URL without the pinned version",
     lock((s) =>
       s.replace(
-        "releases/download/v8.30.1/gitleaks_8.30.1_linux_x64",
-        "releases/download/latest/gitleaks_linux_x64",
+        GITLEAKS_URL,
+        "https://github.com/gitleaks/gitleaks/releases/download/latest/gitleaks_linux_x64",
       ),
     ),
     "gitleaks linux-x64 url",
@@ -114,12 +128,7 @@ const CASES: readonly (readonly [
   ],
   [
     "METRO-92 a platform URL that cannot be parsed",
-    lock((s) =>
-      s.replace(
-        "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64",
-        "not a url",
-      ),
-    ),
+    lock((s) => s.replace(GITLEAKS_URL, "not a url")),
     "gitleaks linux-x64 url: not a URL",
   ],
   [
@@ -138,7 +147,7 @@ const CASES: readonly (readonly [
   ],
   [
     "METRO-45 a specifier that differs from the mise.toml pin",
-    lock((s) => s.replace('specifiers = ["0.33.1"]', 'specifiers = ["latest"]')),
+    lock((s) => s.replace(`specifiers = ["${PKL}"]`, 'specifiers = ["latest"]')),
     "pkl specifiers",
   ],
   [
@@ -198,8 +207,8 @@ const CASES: readonly (readonly [
     "METRO-45 a duplicate tool entry in mise.lock",
     lock((s) =>
       s.replace(
-        '[[tools.pkl]]\nversion = "0.33.1"',
-        '[[tools.pkl]]\nversion = "0.33.1"\nbackend = "aqua:apple/pkl"\nspecifiers = ["0.33.1"]\n\n[[tools.pkl]]\nversion = "0.33.1"',
+        `[[tools.pkl]]\nversion = "${PKL}"`,
+        `[[tools.pkl]]\nversion = "${PKL}"\nbackend = "aqua:apple/pkl"\nspecifiers = ["${PKL}"]\n\n[[tools.pkl]]\nversion = "${PKL}"`,
       ),
     ),
     "pkl",
@@ -217,7 +226,7 @@ const CASES: readonly (readonly [
   ["METRO-45 a missing mise.lock", {}, "mise.lock", (root) => rm(join(root, "mise.lock"))],
   [
     "METRO-45 a mise.lock version that differs from mise.toml",
-    lock((s) => s.replace(/^version = "0\.33\.1"/mu, 'version = "0.33.0"')),
+    lock((s) => s.replace(`[[tools.pkl]]\nversion = "${PKL}"`, '[[tools.pkl]]\nversion = "0.0.0"')),
     "pkl",
   ],
   ["METRO-45 a tool in mise.toml that mise.lock does not record", toml(SYFT), "syft"],
