@@ -167,37 +167,9 @@ test("planning#314 Renovate holds @cloudflare/vite-plugin below 2 while the depl
   expect(isRecord(dev) ? dev["@cloudflare/vite-plugin"] : undefined).toMatch(/^1\.\d+\.\d+$/u);
 });
 
-test("planning#297 Renovate embeds no release notes for mise, so its PR body stays under the Reviewer record limit", async () => {
-  const rules: unknown = (await renovate())["packageRules"];
-  if (!Array.isArray(rules)) throw new Error(`${RENOVATE}: packageRules is not an array`);
-  // PR #324 (mise 2026.12.7) carried notes for eight releases: 49,290 characters against the 32,768 guard.
-  const mise = (rules as unknown[]).find(
-    (rule) =>
-      isRecord(rule) &&
-      JSON.stringify(rule["matchPackageNames"]) === JSON.stringify(["jdx/mise", "jdx/mise-action"]),
-  );
-  if (!isRecord(mise))
-    throw new Error(`${RENOVATE}: no packageRules entry for jdx/mise and jdx/mise-action`);
-  expect(mise["fetchChangeLogs"]).toBe("off");
-  expect(String(mise["description"])).toContain("planning#297");
-  // The custom manager names the mise tool dependency, so the rule must match that exact name.
-  const { manager } = await extract("jdx/mise");
-  expect(manager["depNameTemplate"]).toBe("jdx/mise");
-});
-
-test("planning#313 Renovate embeds no release notes for its own CLI, so its PR body stays under the Reviewer record limit", async () => {
-  const rules: unknown = (await renovate())["packageRules"];
-  if (!Array.isArray(rules)) throw new Error(`${RENOVATE}: packageRules is not an array`);
-  // PR #331 (renovate 44.264.1 to 45.32.5) carried 49,729 characters against the 32,768 guard.
-  const cli = (rules as unknown[]).find(
-    (rule) =>
-      isRecord(rule) && JSON.stringify(rule["matchPackageNames"]) === JSON.stringify(["renovate"]),
-  );
-  if (!isRecord(cli)) throw new Error(`${RENOVATE}: no packageRules entry for renovate`);
-  expect(cli["fetchChangeLogs"]).toBe("off");
-  expect(String(cli["description"])).toContain("planning#313");
-  // The mise manager turns `npm:renovate` into packageName `renovate`, the name matchPackageNames compares.
-  expect(await readFile(resolve("mise.toml"), "utf8")).toMatch(/^"npm:renovate" = /mu);
+test("planning#316 Renovate embeds no release notes in any PR, so bodies stay under the Reviewer record limit", async () => {
+  // Release notes took PR #324, #331 and #361 past the 32,768 guard; one root setting replaces the per-package rules.
+  expect((await renovate())["fetchChangeLogs"]).toBe("off");
 });
 
 test("planning#286 a Renovate body carries the template sections, pending, and review:post rewrites only the Reviewer", async () => {

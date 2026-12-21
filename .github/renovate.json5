@@ -13,6 +13,11 @@
   // brings the branch up to date with a base merge, which the record still binds to.
   rebaseWhen: "conflicted",
   prConcurrentLimit: 5,
+  // planning#316: embed no release notes in any PR. Notes pushed bodies over the 32,768-character Reviewer record limit
+  // three times: mise #324 (49,290 characters, planning#297), renovate #331 (49,729, planning#313) and the cloudflare
+  // group #361 (49,697). This replaces the per-package rules those two tickets added. The dependency table still links
+  // each package's source and releases.
+  fetchChangeLogs: "off",
   lockFileMaintenance: { enabled: true, schedule: ["before 5am on monday"] },
   // planning#286 (ADR-0038): the pull request template sections, placed last so `bun run review:post` can rewrite the
   // Reviewer section without touching Renovate's own body. The Review disposition heading closes that section.
@@ -93,16 +98,6 @@
       ],
       matchPackageNames: ["@cloudflare/vite-plugin"],
       allowedVersions: "<2",
-    },
-    {
-      description: "planning#297: embed no release notes for mise. A bump that skips several mise releases gave a 49,290-character body (Renovate PR #324), over the 32,768-character Reviewer record limit.",
-      matchPackageNames: ["jdx/mise", "jdx/mise-action"],
-      fetchChangeLogs: "off",
-    },
-    {
-      description: "planning#313: embed no release notes for the Renovate CLI (mise.toml npm:renovate; the mise manager gives it packageName renovate). The 44.264.1 to 45.32.5 bump gave a 49,729-character body (Renovate PR #331), over the 32,768-character Reviewer record limit.",
-      matchPackageNames: ["renovate"],
-      fetchChangeLogs: "off",
     },
   ],
 }
