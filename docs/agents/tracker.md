@@ -4,25 +4,24 @@ Read when: reading, preparing, creating or changing tickets, specs, labels, fiel
 
 ## Rules
 
-- Tickets live in the private repo `metro-station-finder/planning` as GitHub issues, tracked in the org project **Metro** (`github.com/orgs/metro-station-finder/projects/1`). This public repo holds code only; never open tickets here. Use `gh` (2.94 or later) or the GitHub MCP connector; the connector has no project tools, so project Status changes go through `gh`. This guide authorizes no writes: research, settled spec, approved slices, authorized creation, readiness review, then separately authorized implementation.
-- Keys: `METRO-NN` is `metro-station-finder/planning#NN`. Issues 1-137 were migrated from Plane, which is retired: never write to it. In this repo, reference a ticket as `metro-station-finder/planning#NN`; a bare `#NN` here means a pull request in this repo.
-- Issue types: Initiative, Epic, Task, Bug. Hierarchy is sub-issues: Initiative → Epic → Task or Bug (an umbrella Task may hold slice Tasks). Every Task or Bug has exactly one parent; read the tree with `gh issue view NN --json parent,subIssues`.
-- Project Status is the workflow state: Backlog, Ready, In Progress, In Review, Done, Cancelled. The project still holds a retired `Specifying` option: never use it (the owner removes it in project settings, planning#202). Do not add options or duplicate a state as a label. A new ticket starts in Backlog. Close Done issues as completed and Cancelled ones as not planned with a reason comment, then set Status (the project's close automation sets Done, so a Cancelled item needs Status set after closing).
-- Triage roles map to Status, not labels: `needs-triage` is Backlog; `needs-info` is Backlog plus `blocked`; `ready-for-agent` and `ready-for-human` are Ready with field Mode `AFK` or `HITL`; `wontfix` is Cancelled.
-- Labels classify. Exactly one `area:*`: `agents`, `api`, `delivery`, `docs`, `domain`, `tooling`, `web`. Zero or more `quality:*`: `accessibility`, `maintainability`, `observability`, `performance`, `security`, `testing`. Status flags only while true: `needs-decision`, `needs-owner-action`, `blocked` (needs a blocked-by link and an explanation). Remove a flag when resolved or when the item closes. New labels need owner approval and a one-line description.
-- Org issue fields (visible to members only): Initiative, Module, Release, Mode, Spec, Priority, Effort, Start date, Target date. Every field is optional ([ADR-0038](../adr/0038-right-sized-pr-workflow.md)); set one when it helps. Release means intended shipping, not shipped. Spec holds the spec ID and immutable revision (path@SHA); a link to a mutable page is not provenance.
-- Milestones are optional acceptance checkpoints in the planning repo. What a pull request must carry is the Ticket line.
-- Dependencies are native blocked-by links on the dependent issue (`gh issue edit NN --add-blocked-by MM`); read back both ends. Never use body text instead, and never remove a dependency just to reach Ready.
-- Create with the planning repo's issue forms (Task, Bug, Epic, Initiative) or `gh issue create --type`; the body follows the [ticket template](../templates/ticket.md). Create blockers before dependents. Look up an existing issue before creating (`gh issue list --search`); never retry a create blindly or delete duplicates automatically.
-- Branches: create the work branch from the ticket so its pull request shows in the issue's Development section: `gh issue develop NN --repo metro-station-finder/planning --branch-repo tashfiqul-islam/metro-station-finder --base BASE --name ticket/metro-NN-slug`, where BASE is the branch named in "Ticket merges target" below. The PR body's Ticket line names `metro-station-finder/planning#NN`. No workflow moves Status (planning#320 deleted the tracker workflows): set In Progress and In Review by hand. The template carries `- Closes ticket: yes`; after the merge, close the issue as completed and the project's close automation sets Done. Write `no` for a pull request that is one step of a ticket, or leaves acceptance checks for after merge, and leave the issue open. A merge counts as the authorized merge.
-- Move to Ready only when authorized and the readiness review passes. Done needs fresh acceptance evidence, resolved review, green CI and an authorized merge ([workflow](workflow.md)). Ticket merges target `main`, the default branch ([workflow](workflow.md#execution)).
-- A missing tool capability is a stop condition: report the limit and get an authorized route.
+- Tickets are GitHub issues in the private repo `metro-station-finder/planning`, tracked in the org project **Metro**. This repo holds code only; never open tickets here. Use `gh` or the GitHub MCP connector; Status changes go through `gh`, because the connector has no project tools. This guide authorizes no writes.
+- `METRO-NN` is `metro-station-finder/planning#NN`; write it that way here, because a bare `#NN` means a pull request in this repo.
+- Issue types are Initiative, Epic, Task and Bug, nested as sub-issues. Every Task or Bug has exactly one parent.
+- Project Status is the workflow state: Backlog, Ready, In Progress, In Review, Done, Cancelled. Never use the retired `Specifying` option, add options or mirror a state as a label. A new ticket starts in Backlog. Close Done issues as completed; close Cancelled ones as not planned with a reason comment, then set Status.
+- Triage roles map to Status: `needs-triage` is Backlog, `needs-info` is Backlog plus `blocked`, `ready-for-agent` and `ready-for-human` are Ready with Mode `AFK` or `HITL`, `wontfix` is Cancelled.
+- Labels: exactly one `area:*` (`agents`, `api`, `delivery`, `docs`, `domain`, `tooling`, `web`), any `quality:*` (`accessibility`, `maintainability`, `observability`, `performance`, `security`, `testing`), and the flags `needs-decision`, `needs-owner-action` and `blocked` only while true (`blocked` needs a blocked-by link). New labels need owner approval.
+- Issue fields are optional; set one when it helps. Spec holds an immutable `path@SHA`, not a mutable link.
+- Dependencies are native blocked-by links (`gh issue edit NN --add-blocked-by MM`), never body text; never remove one just to reach Ready.
+- Create with the planning repo's issue forms or `gh issue create --type`, following the [ticket template](../templates/ticket.md). Search for an existing issue first; create blockers before dependents; never retry a create blindly.
+- Create the branch from the ticket: `gh issue develop NN --repo metro-station-finder/planning --branch-repo tashfiqul-islam/metro-station-finder --base main --name ticket/metro-NN-slug`. The PR body's Ticket line names `metro-station-finder/planning#NN`.
+- Status moves by hand: set In Progress when work starts and In Review when the PR opens. After the merge, close the issue as completed; the project's close automation sets Done. Done and Cancelled never move back. The template carries `- Closes ticket: yes`; write `no` for a PR that is one step of a ticket, and leave the issue open.
+- Move to Ready only when authorized and the readiness review passes. Done needs fresh acceptance evidence, resolved review, green CI and an authorized merge ([workflow](workflow.md)). Ticket merges target `main`, the default branch.
+- A missing tool capability is a stop condition: report it and get an authorized route.
 
 ## Enforced by
 
-- Nothing automated: Status, links and base branch are kept by hand and by review.
+- Nothing automated: Status, links and the base branch are kept by hand and by review. Change this file, workflow.md and CONTRIBUTING.md together when the base branch changes.
 
 ## Read more
 
-- Migration tools and the Plane-to-GitHub mapping: `tools/migration/` in the planning repo.
-- [Glossary](../product/glossary.md).
+- [Workflow](workflow.md), [glossary](../product/glossary.md).

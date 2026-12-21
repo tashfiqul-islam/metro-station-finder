@@ -1,19 +1,3 @@
-<!--
-  Style notes (planning#283). Section headings are plain text, not image bands, so GitHub's outline menu lists
-  every section. The badges and the nav row are Markdown inside a centred <div>, so the links gate checks them;
-  the gate reads Markdown links only, so the HTML src and srcset paths below were checked by hand. The hero banner is the owner's artwork in docs/assets/readme/
-  (readme-banner-light.svg and readme-banner-dark.svg, planning#288), used as it is; its alt text repeats the
-  SVG title, and the text it shows (name, tagline, offline line) is not repeated below it. The How it works
-  diagram and the divider are hand-written SVGs in docs/assets/readme/, drawn with the brand tokens of
-  apps/web/src/styles/tokens.css; edit them by hand, there is no generator. Each <picture>
-  follows the reader's colour scheme, and its <img> is the light file and carries the alt text. Decorative
-  images have alt="". Header badges are live and meaningful, at most four (the owner's ghostframe README is the
-  precedent). The Tech stack badges read their versions live from package.json and mise.toml on main, so they
-  never drift. The Tech stack is an HTML table (planning#284): a Markdown table of badges gets padded by oxfmt to
-  about 1,300 characters a row. Its links are all external, so the links gate has nothing to check there. One
-  alert only.
--->
-
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/readme-banner-dark.svg">
