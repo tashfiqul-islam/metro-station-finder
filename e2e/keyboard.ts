@@ -48,6 +48,9 @@ export async function linksAreTabbable(page: Page): Promise<boolean> {
     return await probe.evaluate(() => document.activeElement?.tagName === "A");
   } finally {
     await probe.close();
+    // The page under test goes back to the front: WebKit on Linux draws no frames for a page left behind it
+    // (planning#319), and the app's frame-paced work stalls until one comes.
+    await page.bringToFront();
   }
 }
 
