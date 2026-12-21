@@ -4,18 +4,12 @@ Read when: preparing or implementing a ticket, opening or reviewing a PR, commit
 
 ## Rules
 
-### Preparation
+### Tickets and PRs
 
-- Keep research, settled specification, ticket preparation and implementation separate. Settle terms, spec and test seams first, then create bounded tickets with [skills](skills.md), the [tracker](tracker.md) and the [specification](../templates/specification.md) and [ticket](../templates/ticket.md) templates.
-- Ready needs a linked settled spec or decision, a bounded independently verifiable slice, failure and boundary acceptance checks that can fail on base, blocker relations, required tools and data, a check plan and no material unknowns. Open blockers keep a ticket in Backlog.
-
-### Execution
-
-- Backlog captures scope. Ready records readiness. Explicit authorization starts work. In Progress is implementation. In Review carries the PR and evidence. Done needs fresh acceptance evidence, resolved review, green CI and an authorized, verified merge. Cancelled gives a reason and a replacement.
-- One fresh-session outcome per ticket and PR, in an isolated worktree. Keep explicit exclusions; no unrelated cleanup. Record base, head, commands, results, unrun checks, dispositions and gaps.
-- Owner rule: ticket PRs target `main`. Merge only under explicit ticket authorization. Done follows a verified merge there. Flag a premature automatic Done. `main` is the default and the only integration branch; the legacy app is on `legacy-master` ([ADR-0008](../adr/0008-default-branch-switch.md), planning#282). Done is not released: a release needs a tag, its SHA and deployment smoke evidence.
-- Never merge the base into an open PR speculatively: update only when GitHub reports it behind and you are about to merge, via "Update branch".
-- The PR body is the record. Write a `docs/evidence/` file only for investigations, measurements or decisions that later docs cite.
+- A ticket is Ready when it links its spec or decision, is one verifiable slice, and has acceptance checks that fail on base. Prepare tickets with [skills](skills.md), the [tracker](tracker.md) and the [ticket template](../templates/ticket.md).
+- One ticket, one PR, one isolated worktree. No unrelated cleanup. The PR body is the record: base, head, commands run and not run, results, gaps.
+- Owner rule: ticket PRs target `main`, the only integration branch; the legacy app is on `legacy-master` ([ADR-0008](../adr/0008-default-branch-switch.md)). Merge only under explicit ticket authorization. Done needs a verified merge; a release needs a tag and deployment smoke.
+- Update an open PR from its base only when GitHub reports it behind and you are about to merge.
 
 ### Independent review
 
@@ -26,16 +20,14 @@ Read when: preparing or implementing a ticket, opening or reviewing a PR, commit
 
 ### Attribution
 
-- Agent commits end with a blank line and one trailer: `Co-Authored-By: <agent name and model> <noreply@anthropic.com>`. Agent PR bodies end with `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
-- Agents never add `Signed-off-by`. Human-only commits carry no trailer; a person may sign off their own.
-- Merge commits are the default. If a PR with agent commits is squash-merged, the merger checks that the final message ends with the trailer.
+- Agent commits end with a blank line and `Co-Authored-By: <agent name and model> <noreply@anthropic.com>`; agent PR bodies end with `🤖 Generated with [Claude Code](https://claude.com/claude-code)`. Agents never add `Signed-off-by`.
+- Merge commits are the default; a squash merge of agent commits must keep the trailer.
 
 ### Releases
 
-- Tags follow SemVer `v<major>.<minor>.<patch>[-<prerelease>]` (no leading zeros or `+build`). The git tag and the GitHub release share one string. `package.json` versions stay `0.0.0`. `v0.0.1` and `v0.0.2` are legacy; the first rebuild release is `v1.0.0`. An HTTP contract or documented behavior change is MAJOR.
-- A stable tag points at a default-branch commit that passed `Quality gates`. Never move, reuse or delete a published tag, except to retract a faulty release: `gh release delete <tag> --cleanup-tag`, then release the next number. Dry runs use `v0.0.0-<name>-test` only while immutable releases (no tag reuse) are off.
-- The owner chooses the version and does every release write. Agents and automation never choose one, create a tag, or create, edit or publish a release. Scope: planning issues whose Release field is the tag, each Done or under `Deferred`.
-- Procedure ([ADR-0027](../adr/0027-github-native-releases.md)): push a signed tag (`git tag -s`), which runs `production-deploy`. Only after it succeeds, draft from the existing tag with `gh release create --verify-tag --generate-notes`, edit, publish. Commands: [runbook](../runbooks/cutover-runbook-release.md) steps 4.3 to 4.5.
+- Tags are SemVer `v<major>.<minor>.<patch>[-<prerelease>]`, no leading zeros, no `+build`; the tag and the GitHub release share the string. `package.json` versions stay `0.0.0`. The first rebuild release is `v1.0.0`. An HTTP contract or documented behavior change is MAJOR.
+- A stable tag points at a `main` commit that passed `Quality gates`. Never move or reuse a published tag; retract a faulty release with `gh release delete <tag> --cleanup-tag` and release the next number.
+- The owner chooses the version and does every release write; agents never tag or release. Procedure ([ADR-0027](../adr/0027-github-native-releases.md)): signed tag, `production-deploy` green, then draft from the tag with `--verify-tag --generate-notes`, edit, publish ([runbook](../runbooks/cutover-runbook-release.md) steps 4.3 to 4.5).
 
 ## Enforced by
 
@@ -46,4 +38,4 @@ Read when: preparing or implementing a ticket, opening or reviewing a PR, commit
 
 ## Read more
 
-- [ADR-0027](../adr/0027-github-native-releases.md) releases.
+- [ADR-0027](../adr/0027-github-native-releases.md) releases; [ADR-0038](../adr/0038-right-sized-pr-workflow.md) review tiers.

@@ -1,7 +1,7 @@
 # METRO-40: station domain model and nearest-station specification
 
 - Identity: METRO-40; revision 1, 2026-11-05.
-- Source: Plane work item fd4e032f-19aa-4e38-89f2-87307ff45fe7 (read as data; Plane was not written).
+- Source: Plane work item fd4e032f-19aa-4e38-89f2-87307ff45fe7.
 - Decision owner and approval: the owner delegated the station ID scheme and alias list to the implementing agent ("decide and justify in the spec"). Display-name choices below were proposals; the owner confirmed them on 2026-11-05 (see H1).
 - Baseline: legacy commit `af903d7a2c1bf08165cfcf4a00ca0c0d73eedead`, read with `git show` only (`src/utils/constants.ts`, `src/services/fareCalculation.ts`, `src/services/metroServices.ts`); no legacy code was run.
 - Research: **Repo-verified** legacy behavior is recorded in [feature parity](../product/feature-parity.md) and the [glossary](../product/glossary.md). Haversine on a 6371 km sphere and WGS84 latitude/longitude ranges are standard definitions needing no library (**Unverified** against a current official source; no dependency was added, so nothing in the lockfile depends on them). Datum, coordinate accuracy, fare publisher and effective date remain **Unknown**.

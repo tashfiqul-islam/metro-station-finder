@@ -24,7 +24,7 @@ import { installMapsStub, workerMayControl } from "./maps-stub";
 /**
  * Lab web-vitals check (METRO-44 part C): the built app, served as every other journey is served, with the
  * Maps script stubbed (no Google request), must paint its largest element within 2500 ms and shift at most
- * 0.1. Chromium only (playwright.config.ts): see docs/evidence/metro-44c.md for the browsers' support.
+ * 0.1. Chromium only (playwright.config.ts).
  *
  * Collection: an init script starts two PerformanceObservers before any page script runs
  * (`largest-contentful-paint` and `layout-shift`, both `buffered: true`) and records the entries.

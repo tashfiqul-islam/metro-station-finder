@@ -1,35 +1,25 @@
 # ADR-0001: Foundation baseline
 
-- Status: Accepted (decision 6 superseded by ADR-0026)
+- Status: Accepted; decision 6 (issue tracker) superseded by ADR-0026
 - Date: 2026-11-03
-- Ticket and specification: METRO-19, `metro-foundation-completion` revision `2026-11-03-r1`
 
 ## Context
 
-The independent Metro rebuild started with a scaffold whose decisions were recorded only in guidance and evidence documents. This ADR records the decisions that already exist, with their evidence. It introduces no new decision. Later decisions (runtime topology, contracts) get their own ADRs.
+The rebuild started from a scaffold whose choices lived only in guides and evidence notes. This record writes down the baseline those choices form, so later ADRs can build on it. It introduces no new decision of its own.
 
 ## Decision
 
-1. **Bun and mise.** Bun installs, tests and orchestrates; mise pins every tool (Bun, Node, Gitleaks, hk, Pkl). Exact pins and one text lockfile; frozen bootstrap. See [development](../development.md#bootstrap-and-commands) and [configuration ownership](../development.md#configuration-ownership).
-2. **TypeScript 7 compiler with a TypeScript 6 API seam.** `tsc` is TypeScript 7. `@typescript/typescript6` supplies only the JavaScript compiler API used by the core import guard and dependency-cruiser. See [METRO-16 evidence](https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-16.md).
-3. **Hono on a Cloudflare Worker.** `apps/api` is a Hono application with a Worker default export, run locally in workerd. See [workspace boundaries](../development.md#boundaries-and-choices).
-4. **React and Vite.** `apps/web` is a React DOM application built with Vite. Frontend stack choices beyond this (router, styling, data fetching, internationalisation) are not decided here.
-5. **Core purity.** `packages/core` is dependency-free and uses ES types only; `scripts/gates/boundaries.ts` enforces it. See [architecture](../agents/architecture.md).
-6. **Plane as issue tracker.** Tickets, specifications and readiness live in Plane; GitHub is the code host only. See the Plane adapter.
-
-> Superseded 2026-11-15 by [ADR-0026](0026-github-tracker.md) (planning#152): tracking moved to GitHub issues in metro-station-finder/planning. The text above is left as written.
+1. **Bun and mise.** Bun installs, tests and runs scripts. mise pins every tool (Bun, Node, Gitleaks, hk, Pkl and the linters) exactly, with one text lockfile and a frozen bootstrap. See [development](../development.md).
+2. **TypeScript 7 with a TypeScript 6 API seam.** `tsc` is TypeScript 7. `@typescript/typescript6` supplies only the JavaScript compiler API that the import parser (`scripts/gates/dependency-parser.ts`) and dependency-cruiser need.
+3. **Hono on a Cloudflare Worker.** `apps/api` is a Hono application with a Worker default export, run locally in workerd.
+4. **React and Vite.** `apps/web` is a React DOM application built with Vite. Router, styling and data fetching are decided in later ADRs.
+5. **Core purity.** `packages/core` has no dependencies and uses ES types only. See [architecture](../agents/architecture.md).
+6. **Issue tracker.** Tickets live in GitHub issues in `metro-station-finder/planning`, as [ADR-0026](0026-github-tracker.md) decides.
 
 ## Consequences
 
 - Upgrades to the compiler, Wrangler or Vite must recheck the TypeScript 6 seam and the runtime smoke.
-- Core cannot import frameworks or other packages; shared contracts need a separate package (decided in a later ADR).
-- Work tracking depends on the Plane connector; its limits are documented in the adapter (superseded, see ADR-0026).
+- Core cannot import frameworks or other packages, so shared wire shapes need their own package ([ADR-0003](0003-contracts.md)).
+- Decisions 3 and 4 have no dedicated test beyond the build and the smoke suite.
 
-## Alternatives considered
-
-Alternatives were not recorded when these decisions were made; they are not reconstructed here. Evidence for each decision is linked above.
-
-## Confirmation
-
-- `scripts/gates/configuration.ts` (pins, cooldown, trusted dependencies), `scripts/gates/tools.ts` and `scripts/gates/boundaries.ts` (core purity), all run by `bun run check`.
-- Decisions 3 to 6 (Hono Worker, React and Vite, Plane) have no dedicated test beyond the build, smoke and the documents they link: `None (policy)` for those.
+Enforced by: `scripts/gates/configuration.ts` and `scripts/gates/tools.ts` (pins, cooldown, trusted dependencies), `scripts/policy/core-purity.test.ts` and the `core-imports-only-core` rule in `.dependency-cruiser.mts`, all run by `bun run check`.

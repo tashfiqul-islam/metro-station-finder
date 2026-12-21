@@ -1,6 +1,6 @@
-# Default-branch cutover runbook, part 2: production, release, soak, rollback
+# Release runbook, part 2: production, release, soak, rollback
 
-Part 2 of the [cutover runbook](cutover-runbook.md). It holds steps 4 and 5 and the rollback. Step 6 was done in the switch of 2026-12-15 (planning#282); planning#285 removed its commands and the branch rollback stages, which assumed `master` and the integration branch still existed. They are in git history before that change. Set `$R` and `$TAG` as in [part 1](cutover-runbook-switch.md). Every command below is text for the repository owner to run after saying go; an agent runs only the read-only preflight. Stop at the first unexpected output. Never force-push, never move a tag, never skip a step to save time.
+Part 2 of the [release runbook](cutover-runbook.md). It holds steps 4 and 5 and the rollback. Set `$R` and `$TAG` as in the [release runbook](cutover-runbook.md). Every command below is text for the repository owner to run after saying go; an agent runs only the read-only preflight. Stop at the first unexpected output. Never force-push, never move a tag, never skip a step to save time.
 
 ## 4. Production, then the release
 
