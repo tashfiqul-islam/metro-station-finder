@@ -33,6 +33,18 @@ async function open(page: Page, path = FARMGATE, heading = "Farmgate"): Promise<
   ).toBeVisible();
 }
 
+/**
+ * Waits until the page's fonts have loaded, before a test leaves the page with `page.goto` (planning#319). The mono
+ * face (fares, coordinates) is fetched once its text is laid out; a navigation while it is in flight makes Firefox
+ * abort the fetch (NS_BINDING_ABORTED) and log "downloadable font: download failed" as a console error.
+ */
+async function fontsLoaded(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    await document.fonts.load('600 1em "JetBrains Mono"');
+    await document.fonts.ready;
+  });
+}
+
 const position = (page: Page): Locator =>
   page.getByRole("group", { name: "Position on the line", exact: true });
 const button = (page: Page, name: string): Locator =>
@@ -105,6 +117,7 @@ test("planning#194 AC8 Back returns to the trip it came from; on a first load it
   await expect(page.getByRole("heading", { level: 1, name: "Route and fare" })).toBeFocused();
   expect(path(page)).toBe("/fare/mirpur-11/shahbagh");
   // A first load: Back is a link to Nearby, never a step out of the app.
+  await fontsLoaded(page);
   await page.goto(FARMGATE);
   await screenReady(page);
   await expect(page.getByRole("heading", { level: 1, name: "Farmgate" })).toBeVisible();
@@ -190,6 +203,7 @@ test("planning#305 an old link, /station?station=<id>, becomes the station's own
 }) => {
   await open(page, "/line", "Line 6");
   const entries = await page.evaluate(() => window.history.length);
+  await fontsLoaded(page);
   await page.goto("/station?station=farmgate");
   await screenReady(page);
   await expect(
@@ -199,6 +213,7 @@ test("planning#305 an old link, /station?station=<id>, becomes the station's own
   await expect.poll(() => path(page)).toBe("/station/farmgate");
   // In place: the load is the one new entry.
   expect(await page.evaluate(() => window.history.length)).toBe(entries + 1);
+  await fontsLoaded(page);
   await page.goto("/station/nowhere");
   await screenReady(page);
   await expect(page.getByRole("heading", { level: 1, name: "Station", exact: true })).toBeVisible();
@@ -271,6 +286,7 @@ test("planning#194 AC9 reduced motion stops the current stop's pop; forced colou
     .evaluate((node) => getComputedStyle(node).animationName);
   expect(animation).toBe("none");
   expect((await axeBuilder(page).analyze()).violations).toEqual([]);
+  await fontsLoaded(page);
   await page.goto("/station");
   await screenReady(page);
   await expect(page.getByText("Choose a station on the line")).toBeVisible();
