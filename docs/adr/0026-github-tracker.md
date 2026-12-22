@@ -1,7 +1,8 @@
 # ADR-0026: GitHub issues and the Metro project as the tracker
 
-- Status: Accepted; supersedes decision 6 of ADR-0001; amended 2026-12-22 (planning#320)
+- Status: Accepted
 - Date: 2026-11-15
+- Supersedes: ADR-0001 (decision 6, the issue tracker)
 
 ## Context
 
@@ -21,3 +22,7 @@
 - Linear, Jira or a paid Plane plan would add a second host or a cost for no gain.
 
 Enforced by: review only.
+
+## Amendments
+
+- 2026-12-22, planning#320: the tracker workflows, the GitHub App `metro-tracker-sync` and its secrets were deleted; Status moves by hand.

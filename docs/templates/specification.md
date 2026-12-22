@@ -12,7 +12,7 @@ Preparation only. Approval of this document does not authorize tracker writes, d
 - Scope: [explicit included behavior]
 - Exclusions: [explicit excluded behavior]
 - Constraints and contracts: [inputs, outputs, permissions, data and failure behavior]
-- Grouping: module [URL/UUID]; milestone [URL/UUID]; release [URL/UUID or explicit unassigned decision]
+- Grouping: Module, milestone and Release field values [or an explicit unassigned decision]
 - Open decisions: [resolve material unknowns before Ready]
 
 ## Slice [stable slice ID]

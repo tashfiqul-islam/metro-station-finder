@@ -18,7 +18,7 @@ bun run setup
 mise exec -- bun run playwright install chromium
 ```
 
-`setup` runs `mise install --locked`, the frozen `bootstrap` and `hk install --mise`, and isolates mise from your personal config ([local workspace](../development.md)).
+What `setup` does: [local workspace](../development.md).
 
 ## 2. Check
 

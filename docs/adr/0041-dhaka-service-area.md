@@ -2,11 +2,11 @@
 
 - Status: Accepted
 - Date: 2026-12-23
-- Ticket: [metro-station-finder/planning#336](https://github.com/metro-station-finder/planning/issues/336)
+- Amends: ADR-0009 (place search is restricted to the Dhaka area)
 
 ## Context
 
-Release QA gave a synthetic point far outside Dhaka the result "Uttara North, about 13093.3 km" and a Google walking-route request. Place search was restricted to a box around the line with a 0.05 degree margin, which is not a defined area, and nothing checked a device position or a chosen place. The owner decided (2026-12-23) that place autocomplete works only within Dhaka city and that any position or place outside it shows an out-of-area notice.
+Ticket [metro-station-finder/planning#336](https://github.com/metro-station-finder/planning/issues/336). Release QA gave a synthetic point far outside Dhaka the result "Uttara North, about 13093.3 km" and a Google walking-route request. Place search was restricted to a box around the line with a 0.05 degree margin, which is not a defined area, and nothing checked a device position or a chosen place. The owner decided (2026-12-23) that place autocomplete works only within Dhaka city and that any position or place outside it shows an out-of-area notice.
 
 ## Decision
 

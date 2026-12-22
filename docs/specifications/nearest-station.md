@@ -4,7 +4,7 @@ Settled behavior of `packages/core` stations, distances and fares (METRO-40, MET
 
 - Domain: [glossary](../product/glossary.md) (Station, Station identifier, Nearest, Geographic distance, Walking distance, Fare, Same station); parity requirements R2, R6, R7 and R8.
 - Exclusions: database, map or UI code, walking-route computation, geocoding or provider calls, API contracts, unit formatting (km versus miles), correcting any legacy value except the three documented deviations (METRO-67).
-- Constraints and contracts: core stays dependency-free and the domain layer imports only itself (dependency-cruiser rule `core-domain-imports-only-domain`, plus the existing `core-imports-only-core`). Fixtures are synthetic or the legacy baseline; no personal location.
+- Constraints and contracts: core stays dependency-free and the domain layer imports only itself (dependency-cruiser rule `core-imports-only-core`). Fixtures are synthetic or the legacy baseline; no personal location.
 
 ## Decision: station ID scheme
 

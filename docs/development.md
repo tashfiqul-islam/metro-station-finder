@@ -38,6 +38,6 @@ mise exec -- bun run playwright install chromium   # add firefox webkit for the 
 
 ## Configuration
 
-`package.json` holds exact pins; `mise.toml` mirrors runtime versions; `bunfig.toml` enforces exact additions and a frozen text lockfile. Update pins and the lock together. Committed `.env.example` and `.dev.vars.example` hold dummy values only.
+`package.json` holds exact pins; `mise.toml` mirrors runtime versions; `bunfig.toml` enforces exact additions and a frozen text lockfile. Update pins and the lock together.
 
 See [architecture](agents/architecture.md) and [quality gates](agents/quality-gates.md).
