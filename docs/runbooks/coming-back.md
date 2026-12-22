@@ -32,7 +32,7 @@ mise exec -- bun run build; mise exec -- bun run smoke
 
 ## 3. Deploy
 
-Push a stable tag `vX.Y.Z` on a merged `main` commit, or run `gh workflow run production-deploy.yml --repo tashfiqul-islam/metro-station-finder --ref main`, then approve the `production` prompt. Details and rollback: [deploy runbook](deploy-runbook.md). The first release: [release runbook](cutover-runbook.md).
+Push a stable tag `vX.Y.Z` on a merged `main` commit, or run `gh workflow run production-deploy.yml --repo tashfiqul-islam/metro-station-finder --ref main`, then approve the `production` prompt. The workflow is skipped unless the repository variable `PRODUCTION_DEPLOY_ENABLED` is `true`. Details and rollback: [deploy runbook](deploy-runbook.md). The first release: [release runbook](cutover-runbook.md).
 
 ## What usually breaks
 
@@ -41,7 +41,7 @@ Push a stable tag `vX.Y.Z` on a merged `main` commit, or run `gh workflow run pr
 - **Expired Cloudflare token.** Preview deploys and Scheduled checks fail with a token error. Check the expiry table and rotate ([tokens runbook](maintenance-runbook.md)). The production token is checked before every deploy.
 - **Maps key quota.** The map or search stops working by the end of the day: the daily caps of [ADR-0039](../adr/0039-zero-cost-guardrails.md) are reached, or a key's restrictions changed. Check the quota page and the key restrictions in the Google console. Raise a cap only by that ADR's rule.
 - **Disabled schedules.** GitHub turns off scheduled workflows after 60 days without activity. In Actions, re-enable Uptime probe and Scheduled checks, then dispatch each once ([uptime runbook](uptime-runbook.md)).
-- **GitHub settings drift.** `mise exec -- bun run github:settings -- check tashfiqul-islam/metro-station-finder` ([runbook](github-settings.md)).
+- **GitHub settings drift.** Check in repository Settings that secret scanning, push protection, private vulnerability reporting, immutable releases, Dependabot alerts and SHA-pinned Actions are on, and that CodeQL default setup is off (`codeql.yml` owns scanning).
 
 ## Where to read next
 

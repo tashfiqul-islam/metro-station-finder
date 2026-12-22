@@ -8,13 +8,16 @@ $R = "tashfiqul-islam/metro-station-finder"
 
 ## Deploy
 
-1. Run the read-only settings check. It must print only `PASS` lines and exit 0:
+1. Read the settings back (read-only). The Cloudflare names must exist only in the `production` environment: a repository-level one would let a run in an unprotected, auto-created environment proceed.
 
    ```powershell
-   mise exec -- node scripts/release/production.ts check-settings $R
+   gh api repos/$R/environments/production --jq '.protection_rules[] | select(.type == "required_reviewers") | .reviewers[].reviewer.login'   # exactly your login
+   gh api repos/$R/environments/production/deployment-branch-policies --jq '.branch_policies[] | "\(.type) \(.name)"'   # branch main and tag v*
+   gh secret list --repo $R; gh variable list --repo $R                     # no CLOUDFLARE_* name at repository level
+   gh secret list --repo $R --env production; gh variable list --repo $R --env production   # CLOUDFLARE_API_TOKEN secret, CLOUDFLARE_ACCOUNT_ID variable
    ```
 
-   It checks that `production` has exactly one required reviewer (the owner), custom policies `v*` (tag) and `main` (branch), the environment secret `CLOUDFLARE_API_TOKEN` and variable `CLOUDFLARE_ACCOUNT_ID`, and no Cloudflare secret or variable at repository or organization level. Each `FAIL` line names what to fix.
+   Do not deploy until every line matches.
 
 2. Start a run. Push a stable tag `vX.Y.Z` on a commit already merged to `main` (any other commit fails the guard step), or dispatch from `main`:
 
@@ -74,4 +77,4 @@ Share image: `https://metro-station-finder.com/og/og-default.png` must answer 20
 
 ## Rebuild from nothing
 
-Only if the environment or Worker is lost: create the `production` environment with the owner as the only reviewer and the `v*` tag and `main` branch policies; create a dedicated Cloudflare token for this account only (template "Edit Cloudflare Workers"; never the `preview` token) and set it as the environment secret; bootstrap the Worker once with a plain `wrangler deploy` of a built commit (`versions upload` fails for a Worker that does not exist); connect the domain; set `PRODUCTION_URL` (origin only) and `PRODUCTION_DEPLOY_ENABLED=true` last, after the settings check passes.
+Only if the environment or Worker is lost: create the `production` environment with the owner as the only reviewer and the `v*` tag and `main` branch policies; create a dedicated Cloudflare token for this account only (template "Edit Cloudflare Workers"; never the `preview` token) and set it as the environment secret; bootstrap the Worker once with a plain `wrangler deploy` of a built commit (`versions upload` fails for a Worker that does not exist); connect the domain; set `PRODUCTION_URL` (origin only) and `PRODUCTION_DEPLOY_ENABLED=true` last, after the settings read-back matches.

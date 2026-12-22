@@ -23,4 +23,4 @@
 - Nobody checks a fare against a server; the domain runs in every browser engine riders use, so tests prove it there.
 - Revisit through a new ADR when: a second consumer cannot run core; the bundle runs short of its limits ([ADR-0035](0035-bundle-limits-from-a-performance-target.md)); fares or stations change often enough that stale tabs show wrong fares (then fares through the API come first); Routes rejects a browser key; or nearest selection differs between browsers.
 
-Enforced by: `.dependency-cruiser.mts` rule `web-imports-core-public-entry-only`, tested with violating fixtures in `scripts/policy/layering.test.ts`.
+Enforced by: `.dependency-cruiser.mts` rule `web-imports-core-public-entry-only`, run by `bun run imports:check`.

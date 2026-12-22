@@ -22,4 +22,4 @@ The default branch was `master`, the legacy app, while the rebuild lived on `fea
 - The state of the published legacy Pages site after `master` was deleted is unverified.
 - Deleting `legacy-master` would lose the only online copy of the post-`v0.0.2` legacy history; the ruleset blocks it.
 
-Enforced by: `scripts/release/cutover-plan.test.ts` and `scripts/release/cutover-preflight.test.ts` (`bun run cutover:preflight`); the switch itself was an owner action.
+Enforced by: the switch was an owner action, done 2026-12-15; its checks were removed in planning#329.

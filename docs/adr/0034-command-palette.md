@@ -20,4 +20,4 @@ Riders open a command palette with Ctrl+K (Cmd+K on Apple platforms) or a search
 - Ctrl+K works once the launcher chunk has run, a moment after hydration; keys typed before the dialog chunk first arrives are lost.
 - Cost if wrong: a browser mishandling `inert` could reach the page behind the dialog.
 
-Enforced by: `apps/web/src/shell/palette/` tests, `apps/web/src/AppRoutes.launcher.test.tsx`, `scripts/policy/layering.test.ts`, `e2e/palette.e2e.ts`, `scripts/gates/bundle-budget.test.ts`.
+Enforced by: `apps/web/src/shell/palette/` tests, `apps/web/src/AppRoutes.launcher.test.tsx`, `bun run imports:check`, `e2e/palette.e2e.ts`, `scripts/gates/bundle-budget.test.ts`.

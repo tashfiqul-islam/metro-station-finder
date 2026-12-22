@@ -26,4 +26,4 @@ Workers Static Assets apply a `_headers` file only to static responses, never to
 - An HSTS mistake is cached by browsers for a year; every subdomain of `metro-station-finder.com` must serve HTTPS.
 - Every `/assets/*` request invokes the Worker. Revisit at 50 percent of the plan's request allowance: drop `/assets/*` from `run_worker_first` and the `immutable` rule.
 
-Enforced by: `apps/web/src/headers.test.ts`, `apps/api/src/security-headers.test.ts`, `apps/api/src/assets-route.test.ts`, `scripts/gates/css-rules.ts`, `e2e/headers.e2e.ts`, and the production uptime probe ([uptime runbook](../runbooks/uptime-runbook.md)).
+Enforced by: `apps/web/src/headers.test.ts`, `apps/api/src/security-headers.test.ts`, `apps/api/src/assets-route.test.ts`, `e2e/headers.e2e.ts` (and the `e2e/fixtures.ts` console guard, which fails on a CSP violation), and the production uptime probe ([uptime runbook](../runbooks/uptime-runbook.md)).

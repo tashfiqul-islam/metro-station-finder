@@ -2,19 +2,19 @@
 
 A document stays only if an agent or the owner reads it before a task. Agents start from the root `AGENTS.md`, which routes to the guides. Back after a long break? Start with [coming back](runbooks/coming-back.md).
 
-| Path                           | What it is                                                                      |
-| ------------------------------ | ------------------------------------------------------------------------------- |
-| `docs/agents/`                 | guides: standing rules routed from `AGENTS.md`                                  |
-| `docs/agents/skills.lock.json` | pinned skill hashes, checked by scripts and tests                               |
-| `docs/runbooks/`               | owner procedures: coming back, deploy, release, uptime, tokens, GitHub settings |
-| `docs/adr/`                    | decisions, `NNNN-title.md`; `0000-template.md` is the form                      |
-| `docs/specifications/`         | settled product behavior that code and tests do not state                       |
-| `docs/evidence/`               | the station and fare data sources                                               |
-| `docs/product/`                | legacy parity, glossary, brand                                                  |
-| `docs/development.md`          | local workspace facts                                                           |
-| `docs/templates/`              | specification and ticket forms                                                  |
-| `docs/examples/`               | synthetic untrusted-input fixture                                               |
-| `docs/assets/readme/`          | SVGs for the root `README.md`, light and dark                                   |
+| Path                           | What it is                                                     |
+| ------------------------------ | -------------------------------------------------------------- |
+| `docs/agents/`                 | guides: standing rules routed from `AGENTS.md`                 |
+| `docs/agents/skills.lock.json` | pinned skill hashes, checked by scripts and tests              |
+| `docs/runbooks/`               | owner procedures: coming back, deploy, release, uptime, tokens |
+| `docs/adr/`                    | decisions, `NNNN-title.md`; `0000-template.md` is the form     |
+| `docs/specifications/`         | settled product behavior that code and tests do not state      |
+| `docs/evidence/`               | the station and fare data sources                              |
+| `docs/product/`                | legacy parity, glossary, brand                                 |
+| `docs/development.md`          | local workspace facts                                          |
+| `docs/templates/`              | specification and ticket forms                                 |
+| `docs/examples/`               | synthetic untrusted-input fixture                              |
+| `docs/assets/readme/`          | SVGs for the root `README.md`, light and dark                  |
 
 ## Rules
 

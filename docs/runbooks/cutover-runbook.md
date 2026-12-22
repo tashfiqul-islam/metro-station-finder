@@ -1,6 +1,6 @@
 # Release runbook (v1.0.0)
 
-The first production release. Every command is for the owner to run; an agent runs only the read-only preflight. Stop at the first unexpected output. Never force-push, move a tag or skip a step. Naming and release-note rules: [workflow](../agents/workflow.md#releases).
+The first production release. Every command is for the owner to run; an agent runs only the read-only checks. Stop at the first unexpected output. Never force-push, move a tag or skip a step. Naming and release-note rules: [workflow](../agents/workflow.md#releases).
 
 ```powershell
 $R = "tashfiqul-islam/metro-station-finder"
@@ -13,10 +13,12 @@ Until the tag exists, merge nothing into `main` and do not press "Update branch"
 
 ```powershell
 $MAIN_SHA = gh api repos/$R/branches/main --jq .commit.sha
-mise exec -- bun run cutover:preflight -- --repo $R --tag $TAG
+gh run list --repo $R --workflow quality.yml --commit $MAIN_SHA --json conclusion --jq '.[].conclusion'   # must include success
+gh api repos/$R/git/ref/tags/$TAG                                              # must fail with HTTP 404: the tag is free
+gh api repos/$R/git/ref/tags/v0.0.2 --jq .ref                                  # must print refs/tags/v0.0.2 (the notes start tag)
 ```
 
-The `main-exists` line must show `MAIN_SHA` and the report must end `Result: no failures`. Its `MANUAL` lines are for the owner.
+The ruleset enforces branch protection and required checks on `main`, so they need no check here. Any other output: stop, no deploy, no tag.
 
 ## 2. Deploy `MAIN_SHA`
 
