@@ -1,6 +1,6 @@
 # ADR-0038: Right-size the pull request workflow for one maintainer
 
-- Status: Accepted; amended 2026-12-22 by planning#320 (tracker workflows deleted) and planning#322 (one record format)
+- Status: Accepted; amended 2026-12-22 by planning#320 (tracker workflows deleted), planning#322 (one record format) and planning#326 (Renovate automerge)
 - Date: 2026-12-16
 
 ## Context
@@ -12,7 +12,7 @@ The project has one maintainer, and the review process had outgrown that: placeh
 1. **Who needs a record.** Amended by planning#328: only a pull request that touches `apps/`, `packages/` or `e2e/` gets an independent review, unless Renovate opened it and it changes only Renovate-managed files. Docs, scripts, workflows and tool config need none.
 2. **One record format.** The record is a pull request review posted with `bun run review:post`: the report with `Verdict: approve`, then `Reviewed-head: <40-char SHA>`. An approving review bound to the head passes, another verdict fails, none keeps the status pending, which blocks the merge. The rules are in the [workflow guide](../agents/workflow.md#independent-review).
 3. **Tracker fields and milestones are optional.** A pull request still names its ticket; Status moves by hand ([tracker](../agents/tracker.md)).
-4. **Renovate.** `.github/renovate.json5` sets `prFooter` to the template sections. `rebaseWhen: "conflicted"` keeps the reviewed head stable; update a behind branch with `gh pr update-branch` just before merging. No automerge.
+4. **Renovate.** `.github/renovate.json5` sets `prFooter` to the template sections. `rebaseWhen: "conflicted"` keeps the reviewed head stable; update a behind branch with `gh pr update-branch` just before merging. Amended by planning#326: patch and minor updates of devDependencies, Actions and tools, and lockfile maintenance, automerge through GitHub auto-merge once the required checks pass. The ruleset no longer requires branches to be up to date, so `conflicted` does not stall them, and these pull requests need no record.
 
 ## Consequences
 

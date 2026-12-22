@@ -99,7 +99,7 @@ test("planning#293 Renovate rebases only a conflicted branch, so a base merge ke
   // The default `auto` resolves to `behind-base-branch` under the strict ruleset: every push to main gave a new
   // head and voided the record. `gh pr update-branch` at merge time makes the branch current with a base merge.
   expect(config["rebaseWhen"]).toBe("conflicted");
-  // Renovate docs: `conflicted` with automerge can break main or stall on the up-to-date rule.
+  // Automerge lives only in the bounded planning#326 rules, never at the root.
   expect(config["automerge"]).toBeUndefined();
   // A base merge marks the branch modified; ignoring its author would let Renovate overwrite the owner's own fixes.
   expect(config["gitIgnoredAuthors"]).toBeUndefined();
@@ -110,8 +110,32 @@ test("planning#293 Renovate rebases only a conflicted branch, so a base merge ke
   for (const rule of rules) {
     if (!isRecord(rule)) throw new Error(`${RENOVATE}: a packageRules entry is not an object`);
     expect(rule["rebaseWhen"]).toBeUndefined();
-    expect(rule["automerge"]).toBeUndefined();
   }
+});
+
+test("planning#326 Renovate automerges only non-major devDependency, Actions, tool and lockfile updates, through GitHub auto-merge", async () => {
+  const config = await renovate();
+  // GitHub auto-merge waits for the ruleset's required checks; Renovate's own branch automerge would not.
+  expect(config["automergeType"]).toBe("pr");
+  expect(config["platformAutomerge"]).toBe(true);
+  const rules: unknown = config["packageRules"];
+  if (!Array.isArray(rules)) throw new Error(`${RENOVATE}: packageRules is not an array`);
+  const automerging = (rules as unknown[]).filter(
+    (rule): rule is Record<string, unknown> => isRecord(rule) && rule["automerge"] !== undefined,
+  );
+  expect(automerging.map((rule) => [rule["matchManagers"], rule["matchDepTypes"]])).toEqual([
+    [["bun"], ["devDependencies"]],
+    [["github-actions", "mise", "custom.regex"], undefined],
+    [undefined, undefined],
+  ]);
+  for (const rule of automerging) {
+    expect(rule["automerge"]).toBe(true);
+    const types = strings(rule["matchUpdateTypes"]);
+    // A rule with no update types would match majors too.
+    expect(types.length).toBeGreaterThan(0);
+    expect(types).not.toContain("major");
+  }
+  expect(strings(automerging[2]?.["matchUpdateTypes"])).toEqual(["lockFileMaintenance"]);
 });
 
 test("planning#296 Renovate holds @babel/core below 8 until a stable React Compiler supports Babel 8 (ADR-0032)", async () => {
