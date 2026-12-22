@@ -60,7 +60,11 @@ interface PaletteProps {
   readonly tabs: readonly PaletteTab[];
   /** The line's stations; the bundled dataset by default. */
   readonly stations?: readonly Station[];
+  /** The keys typed while the palette's chunk loaded (planning#335): the query it starts with. Read once. */
+  readonly typed?: () => string;
 }
+
+const NO_KEYS = (): string => "";
 
 type Row =
   | { readonly kind: "action"; readonly action: PaletteAction }
@@ -80,12 +84,13 @@ export default function CommandPalette({
   onClose,
   tabs,
   stations = baselineDataset.stations,
+  typed = NO_KEYS,
 }: PaletteProps): ReactElement {
   const base = useId();
   const scrim = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const { snap, setSnap } = useSheet();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(typed);
   const [active, setActive] = useState(0);
   // Read once on opening: the theme does not change while the palette is open.
   const [dark] = useState(showsDark);

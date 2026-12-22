@@ -136,6 +136,32 @@ test("planning#195 AC1 Ctrl+K opens the modal palette with focus in its input an
   expect(document.activeElement).toBe(themeButton());
 });
 
+test("planning#335 keys typed before the palette is drawn become its query; Enter and the keys never reach the page", async () => {
+  await show();
+  themeButton().focus();
+  const passed: boolean[] = [];
+  await act(async () => {
+    // One task: the palette is not drawn until the act ends, as while its chunk loads.
+    fireEvent.keyDown(themeButton(), { key: "k", ctrlKey: true });
+    for (const name of ["f", "a", "x", "Backspace", "r", "m", "Enter"])
+      passed.push(fireEvent.keyDown(themeButton(), { key: name }));
+    // A shortcut chord and a key that prints nothing are left alone.
+    passed.push(fireEvent.keyDown(themeButton(), { key: "c", ctrlKey: true }));
+    passed.push(fireEvent.keyDown(themeButton(), { key: "Tab" }));
+  });
+  expect(passed).toEqual([false, false, false, false, false, false, false, true, true]);
+  expect(input().value).toBe("farm");
+  expect(document.activeElement).toBe(input());
+  expectActive("Farmgate");
+  // Drawn: the input takes keys itself, and the launcher holds nothing back.
+  expect(fireEvent.keyDown(input(), { key: "g" })).toBe(true);
+  await key("Escape");
+  expect(document.activeElement).toBe(themeButton());
+  // The next opening starts empty.
+  await shortcut();
+  expect(input().value).toBe("");
+});
+
 test("planning#195 AC1 Cmd+K opens it too; Escape and a click on the scrim close it and return focus", async () => {
   await show();
   themeButton().focus();
