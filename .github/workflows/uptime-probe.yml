@@ -25,10 +25,9 @@ jobs:
     if: ${{ github.event_name != 'schedule' || vars.PRODUCTION_URL != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 8
-    # No secret, no environment: the target is a public URL taken from a repository variable.
+    # No secret, no environment, no checkout: the target is a public URL taken from a repository variable.
     # A failed run is announced by GitHub's workflow-failure notifications (docs/runbooks/uptime-runbook.md).
-    permissions:
-      contents: read
+    permissions: {}
     steps:
       # planning#340: two curl requests replace the TypeScript probe; no checkout, no tools. A dispatch with no URL
       # fails on purpose: a silent green run would look like a healthy site. Fixed messages only: never a body or
@@ -43,9 +42,19 @@ jobs:
             echo "::error::Uptime probe base URL must be a bare https origin: set PRODUCTION_URL or pass base-url."
             exit 1
           fi
-          page=$(curl --silent --max-time 10 --output /dev/null --write-out '%{http_code} %{content_type}' "$BASE_URL/" || true)
+          headers="$RUNNER_TEMP/page-headers"
+          page=$(curl --silent --max-time 10 --output /dev/null --dump-header "$headers" \
+            --write-out '%{http_code} %{content_type}' "$BASE_URL/" || true)
           if [[ $page != "200 text/html"* ]]; then
             echo "::error::GET / did not return 200 text/html (timeout, connection failure, redirect or error)."
+            exit 1
+          fi
+          # The live security headers of apps/web/public/_headers (ADR-0011); never print a value.
+          sed -i 's/\r$//' "$headers"
+          if ! grep -qiE '^content-security-policy: *[^[:space:]]' "$headers" ||
+            ! grep -qiE '^x-content-type-options: *nosniff$' "$headers" ||
+            ! grep -qiE '^strict-transport-security: *max-age=31536000; includeSubDomains$' "$headers"; then
+            echo "::error::GET / is missing the CSP, nosniff or HSTS header, or has a wrong value."
             exit 1
           fi
           echo "x-request-id sent to the API route: $REQUEST_ID"
