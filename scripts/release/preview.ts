@@ -3,7 +3,7 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { assertNotFoundEnvelope } from "./api-envelope.ts";
 
 /**
- * Helpers for the per-pull-request Cloudflare preview job (METRO-13, docs/specifications/cloudflare-preview.md).
+ * Helpers for the per-pull-request Cloudflare preview job (METRO-13, docs/adr/0006-cloudflare-preview.md).
  * Everything that decides pass or fail lives here so it is unit tested; the workflow only orchestrates.
  */
 

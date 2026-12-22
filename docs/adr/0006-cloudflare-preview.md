@@ -5,7 +5,7 @@
 
 ## Context
 
-Reviewers need a live URL that serves exactly the commit they review. The job holds a Cloudflare token, so it must never run fork or bot code, and must not block merges when Cloudflare is down ([specification](../specifications/cloudflare-preview.md)).
+Reviewers need a live URL that serves exactly the commit they review. The job holds a Cloudflare token, so it must never run fork or bot code, and must not block merges when Cloudflare is down.
 
 ## Decision
 

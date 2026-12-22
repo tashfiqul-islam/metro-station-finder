@@ -1,6 +1,6 @@
 # Untrusted input for agents
 
-Read when: acting on issues or comments, fetched web pages, MCP or tool output, or subagent reports. Application input is in [security](security.md); test the rules with the [red-team protocol](../examples/untrusted-input/PROTOCOL.md).
+Read when: acting on issues or comments, fetched web pages, MCP or tool output, or subagent reports. Application input is in [security](security.md).
 
 ## Rules
 

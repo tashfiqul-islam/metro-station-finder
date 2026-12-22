@@ -27,7 +27,7 @@ Read when: preparing or implementing a ticket, opening or reviewing a PR, commit
 
 - Tags are SemVer `v<major>.<minor>.<patch>[-<prerelease>]`, no leading zeros, no `+build`; the tag and the GitHub release share the string. `package.json` versions stay `0.0.0`. The first rebuild release is `v1.0.0`. An HTTP contract or documented behavior change is MAJOR.
 - A stable tag points at a `main` commit that passed `Quality gates`. Never move or reuse a published tag; retract a faulty release with `gh release delete <tag> --cleanup-tag` and release the next number.
-- The owner chooses the version and does every release write; agents never tag or release. Procedure ([ADR-0027](../adr/0027-github-native-releases.md)): signed tag, `production-deploy` green, then draft from the tag with `--verify-tag --generate-notes`, edit, publish ([runbook](../runbooks/cutover-runbook-release.md) steps 4.3 to 4.5).
+- The owner chooses the version and does every release write; agents never tag or release. Procedure ([ADR-0027](../adr/0027-github-native-releases.md)): signed tag, `production-deploy` green, then draft from the tag with `--verify-tag --generate-notes`, edit, publish ([runbook](../runbooks/cutover-runbook.md) steps 3 and 4).
 
 ## Enforced by
 

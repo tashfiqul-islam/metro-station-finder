@@ -15,7 +15,7 @@ A release counts as shipped only when GitHub records a successful `production` d
 4. **Automatic rollback.** Any failure, cancellation or timeout after staging runs `wrangler rollback <previous-version-id>` and a smoke. The run stays red. An already split deployment or an unreadable `deployments status` answer stops the run before any change.
 5. **Smoke.** Reuses `smokePreview` from `scripts/release/preview.ts`; also fails when the served scripts hold no Maps key.
 6. **Deployment record.** The job-level `environment: production` creates the GitHub deployment of the commit, `success` only if every step passed.
-7. **Off switch.** The job runs only when the repository variable `PRODUCTION_DEPLOY_ENABLED` is `true`, set last, after the owner checks the `production` environment ([deploy runbook](../runbooks/deploy-runbook-setup.md) section 5). Cloudflare credentials exist only as `production` environment secrets, never at repository or organization level.
+7. **Off switch.** The job runs only when the repository variable `PRODUCTION_DEPLOY_ENABLED` is `true`, set last, after the owner checks the `production` environment ([deploy runbook](../runbooks/deploy-runbook.md#deploy)). Cloudflare credentials exist only as `production` environment secrets, never at repository or organization level.
 8. **Credentials.** A dedicated, account-scoped production Cloudflare token. It reaches only the Wrangler steps, one inline `test -n` step, and `scripts/release/cloudflare-token-check.ts`, which fails when the token is inactive or expires within 14 days. The Maps key `VITE_GOOGLE_MAPS_API_KEY` reaches only the build step, run with `METRO_REQUIRE_MAPS_KEY=1`. No other script step holds a secret, and the job restores no cache.
 
 ## Consequences

@@ -6,7 +6,7 @@ import { vitalsRoutes, type LoggedVital } from "./vitals";
 
 /**
  * One structured log line. Only these fields exist, so nothing else (query string, headers, bodies,
- * error messages) can be logged by accident. See docs/specifications/cloudflare-preview.md.
+ * error messages) can be logged by accident. See docs/agents/observability.md.
  */
 export type LogLine =
   | {
