@@ -2,15 +2,11 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 import { isRecord } from "../lib/guards";
-import { checkAgentEntry } from "./agent-entry";
 import { validateConfiguration, validateRuntimes } from "./configuration";
 import { hookWarning } from "./hooks-status";
 import { miseConfigProblem } from "./mise-config";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
-// First, so a broken CLAUDE.md import gets the fix instead of an unexplained later failure (planning#218).
-const entryProblem = checkAgentEntry(root);
-if (entryProblem !== undefined) throw new Error(entryProblem);
 // Only `bootstrap` passes --mise-config: it follows `mise install --locked`, the one command a personal mise config
 // breaks; dev, build, smoke and check:fast must not fail on it (planning#239).
 const args = process.argv.slice(2);

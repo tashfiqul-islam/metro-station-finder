@@ -1,4 +1,4 @@
-// Note (METRO-102): scripts/ is not a layer here; scripts/policy/script-imports.test.ts keeps scripts out of apps/.
+// Note (METRO-102): scripts/ is not a layer here.
 export default {
   forbidden: [
     { name: "no-cycles", severity: "error", from: {}, to: { circular: true } },

@@ -1,7 +1,7 @@
 # scripts
 
 Repository tooling, one folder per concern. Each script sits next to its test (`name.ts`, `name.test.ts`).
-Tests that pin one rule across the repository, with no single script, live in `policy/`. A layout test (`policy/script-layout.test.ts`) keeps every `.ts` file in `scripts/<folder>/`.
+Every `.ts` file sits in `scripts/<folder>/`.
 Run scripts from the repository root (`node scripts/gates/links.ts`); most are wired in `package.json`,
 `hk.pkl` or `.github/workflows/`. Folders are one level deep.
 
@@ -13,6 +13,5 @@ Run scripts from the repository root (`node scripts/gates/links.ts`); most are w
 | Browser checks     | `smoke/`   | `bun run smoke`, the owner-run live check, its report, the smoke port and the lab web-vitals rules.                                                                                                                            |
 | Build steps        | `build/`   | Brand assets, image size, site origin and the offline shell worker plugin used by the web build.                                                                                                                               |
 | Shared helpers     | `lib/`     | Type guards, clean Git environment, test support, the `gh` stand-in and test timing.                                                                                                                                           |
-| Repository rules   | `policy/`  | Repo-wide tests with no single script: type and tsc projects, layering, hooks, test order, lint and ignore rules, docs and design rules.                                                                                       |
 
 `tsconfig.json` here is the scripts project (see ADR-0015); it covers every folder.

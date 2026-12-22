@@ -17,8 +17,8 @@ Read when: building or changing components in `apps/web/src`, interaction, focus
 
 ## Enforced by
 
-- `e2e/fixtures.ts` fails a test on a console or page error or an axe violation; `scripts/policy/ui-docs.test.ts` fails a scan that bypasses `AXE_TAGS`. Fix the page, not the fixture.
-- `e2e/{error-fallback,accessibility,design-foundation}.e2e.ts` and `scripts/gates/{design-contrast,css-rules,orphan-assets}.test.ts`. Fix the token or rule, not the test.
+- `e2e/fixtures.ts` fails a test on a console or page error (a CSP violation included) or an axe violation; `scripts/gates/e2e-fixtures.test.ts` fails a spec that does not take `test` from it. Fix the page, not the fixture.
+- `e2e/{error-fallback,accessibility,design-foundation}.e2e.ts` and `scripts/gates/design-contrast.test.ts`. Fix the token or rule, not the test.
 
 ## Read more
 

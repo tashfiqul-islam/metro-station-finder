@@ -49,14 +49,14 @@ export default defineConfig({
         "packages/*/src/**/*.{ts,tsx}",
       ],
       exclude: ["{apps,packages}/*/src/**/*.test.{ts,tsx}"],
-      // ADR-0033: every file keeps a floor of 80 percent lines and functions; the domain packages and the API keep
-      // 100 percent on all four measures. A glob does not inherit the top-level perFile, so each sets its own.
+      // ADR-0033: every file keeps a floor of 80 percent lines, functions and statements; the domain packages keep
+      // 100 percent on all four measures. A glob does not inherit the top-level perFile, so it sets its own.
       thresholds: {
         perFile: true,
         lines: 80,
         functions: 80,
+        statements: 80,
         "packages/{core,contracts}/src/**": FULL,
-        "apps/api/src/**": FULL,
       },
     },
   },

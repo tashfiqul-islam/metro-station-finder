@@ -5,10 +5,9 @@ on:
   push:
     # planning#282: main is the only integration branch since the default-branch switch of 2026-12-15.
     branches: [main]
-  # planning#203: pull requests run the Chromium shards only; a manual run also runs Firefox, WebKit and the
-  # mobile viewport (job `smoke`), as does a pull request that touches the web app (planning#212). planning#260, planning#282: a push to
-  # main is path-filtered like a pull request. `Quality gates` fails a manual run on any ref but main
-  # (scripts/ci/ci-results.ts), so a dispatch cannot put a green gate on a pull request commit.
+  # planning#328: a pull request or a push to main that cannot change the shipped app (`product` false) runs `Checks`
+  # only; any other change, and a manual run, runs every browser job. `Quality gates` fails a manual run on any ref
+  # but main (scripts/ci/ci-results.ts), so a dispatch cannot put a green gate on a pull request commit.
   workflow_dispatch:
 permissions: {}
 env:
@@ -26,22 +25,18 @@ jobs:
     name: Changes
     # Decides whether build, smoke and the preview may be skipped (METRO-62). A workflow-level paths filter
     # would leave the required "Quality gates" check pending forever, so the decision lives in a job and
-    # every other job keeps running. Anything but docs_only=true runs everything. planning#318: editor_only=true
-    # (only .vscode/settings.json, .vscode/extensions.json or .editorconfig changed) also skips build and the
-    # preview, and `checks` then runs check:fast and the scans instead of the full check.
+    # every other job keeps running. planning#328: anything but product=false runs everything.
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
       actions: read # planning#260: find the last successful push run, the start of a push's range
     outputs:
-      docs_only: ${{ steps.docs.outputs.docs_only }}
-      # planning#212: "false" only for a pull request that touches none of apps/web, e2e, packages, the Playwright
-      # config or the root dependency files; dispatch and any doubt give "true" (scripts/ci/changed-files.ts).
-      # planning#260, planning#282: a push to main is classified the same way, from the head of the last successful
-      # push run to `after` (not from `before`, so a red web push stays unverified).
-      web: ${{ steps.docs.outputs.web }}
-      editor_only: ${{ steps.docs.outputs.editor_only }}
+      # planning#328: "false" only when every changed path is docs, scripts, GitHub or agent settings or tool config
+      # and none can change what ships or what the browser jobs run; dispatch and any doubt give "true"
+      # (scripts/ci/changed-files.ts). planning#260, planning#282: a push to main is classified from the head of the
+      # last successful push run to `after` (not from `before`, so a red product push stays unverified).
+      product: ${{ steps.docs.outputs.product }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -66,8 +61,8 @@ jobs:
         run: node scripts/ci/changed-files.ts
   checks:
     name: Checks
-    # planning#318: waits for `changes` only to pick the full check or check:fast; a failed or skipped `changes`
-    # skips this job, and `Quality gates` fails a skipped `checks`.
+    # The full check runs on every change (about 80 s); a failed or skipped `changes` skips this job, and
+    # `Quality gates` fails a skipped `checks`.
     needs: [changes]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -92,19 +87,13 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node scripts/ci/commit-message.ts --range "$BASE_SHA..$HEAD_SHA"
       - name: Run all checks with per-command timing
-        if: ${{ needs.changes.outputs.editor_only != 'true' }}
         run: bun run check:timed
-      - name: Run the fast checks for an editor-only change
-        if: ${{ needs.changes.outputs.editor_only == 'true' }}
-        run: bun run check:fast
       # planning#222: the scans were the `security` job (0.4 min); they run here, on this job's full-history checkout.
       - name: Scan dependencies and the working tree
         run: bun run scan
       - name: Scan full Git history for secrets
         run: bun run scan:history
       - name: Upload lcov coverage
-        # check:fast writes no coverage.
-        if: ${{ needs.changes.outputs.editor_only != 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-lcov
@@ -116,19 +105,14 @@ jobs:
           if-no-files-found: error
   build:
     name: Build and smoke
-    # METRO-90: the four Playwright projects run in parallel, one runner each (this job is Chromium; `smoke`
-    # below is Firefox, WebKit and the mobile viewport). Its setup steps must match `smoke`: a test compares them.
-    # METRO-168: each project is split into Playwright shards (`--shard k/N`), one runner per shard; a test checks
-    # that every project's shards are exactly 1/N to N/N. Shard counts follow the measured smoke time per project.
-    # planning#183: each shard runs one Playwright worker (playwright.config.ts), so the counts were raised to keep the
-    # wall time. planning#222: Chromium 3, Firefox 4, WebKit 5, mobile 3 (15 browser jobs; with Checks 16 run at once),
-    # the fewest that keep the push wall time within 10% of the 17-shard layout (measured in the planning#222 PR).
-    # planning#203: a pull request runs only this Chromium job (3 shards); the other 12 run on push and workflow_dispatch.
-    # planning#212: and on a pull request that touches apps/web, e2e, packages, the Playwright config or the dependencies.
-    # planning#260, planning#282: a push to main is filtered the same way; a docs-only one skips this job too.
-    # planning#318: and an editor-only one.
+    # METRO-90: the four Playwright projects run in parallel (this job is Chromium; `smoke` below is Firefox, WebKit
+    # and the mobile viewport). Its setup steps must match `smoke`. planning#183: each runner runs one Playwright
+    # worker (playwright.config.ts). planning#222: Chromium 3, Firefox 4, WebKit 5, mobile 3 (15 browser jobs), the
+    # fewest that keep the wall time within 10% of the 17-shard layout. planning#328: kept, because wall time matters
+    # more than runner-minutes (a 6-shard layout made product changes about 20 minutes). Runs only when `changes`
+    # reported product=true.
     needs: [changes]
-    if: ${{ needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.editor_only != 'true' }}
+    if: ${{ needs.changes.outputs.product == 'true' }}
     runs-on: ubuntu-24.04
     # 15: the browser install step may use 10 (planning#209), and a persistent failure must end in that step, not in the job limit.
     timeout-minutes: 15
@@ -246,11 +230,10 @@ jobs:
     # expression text; GitHub appends the matrix values to a static name, as for `build`.
     name: Smoke
     needs: [changes]
-    # planning#203, planning#212: a pull request runs only the Chromium job above, unless it touches the web app, e2e
-    # or web dependencies (`web` is "true"): then this matrix runs too. planning#260, planning#282: a push to main
-    # follows the same rule. `Quality gates` accepts a skip on those two only when `web` is exactly "false"
-    # (scripts/ci/ci-results.ts); on workflow_dispatch a skipped or failed job fails it.
-    if: ${{ needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.web == 'true' }}
+    # planning#328: runs with `build`, whenever `changes` reported product=true. `Quality gates` accepts a skip only on
+    # a pull request or a push to main when `product` is exactly "false" (scripts/ci/ci-results.ts); on
+    # workflow_dispatch a skipped or failed job fails it.
+    if: ${{ needs.changes.outputs.product == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -399,8 +382,8 @@ jobs:
     # Dependabot) runs this job, by actor or by pull request author: an unreviewed bump would execute with the
     # token (METRO-47). This job is deliberately outside the "Quality gates" aggregate so Cloudflare
     # availability cannot block merges.
-    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !endsWith(github.actor, '[bot]') && !endsWith(github.event.pull_request.user.login, '[bot]') && github.event.pull_request.user.type != 'Bot' && github.event.sender.type != 'Bot' && needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.editor_only != 'true' }}
-    # Not `smoke`: a pull request skips it (planning#203), and a skipped need would skip this job.
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !endsWith(github.actor, '[bot]') && !endsWith(github.event.pull_request.user.login, '[bot]') && github.event.pull_request.user.type != 'Bot' && github.event.sender.type != 'Bot' && needs.changes.outputs.product == 'true' }}
+    # Not `smoke`: the preview does not wait for the other browsers.
     needs: [changes, checks, build]
     runs-on: ubuntu-24.04
     # 20 minutes: the mise install retry chain may use 13.5 (3 attempts of 4, pauses of 30 s and 60 s) and at least 6 remain for the rest of the job.

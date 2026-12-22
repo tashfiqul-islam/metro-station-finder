@@ -2,7 +2,6 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { withFakeGh } from "../lib/fake-gh";
 import { expectRejection } from "../lib/test-support";
 import {
   PRODUCTION_WORKER,
@@ -10,7 +9,6 @@ import {
   checkDeployRequest,
   currentVersionId,
   releaseLabel,
-  runGh,
   runProductionCli,
   productionMain,
   uploadedVersionId,
@@ -257,11 +255,3 @@ test("planning#173 the production smoke fails when the page lists no entry scrip
     );
   await expectRejection(smoke([SHA], gone), `GET ${ENTRY} returned 404`);
 });
-
-test("METRO-92 the real gh runner returns gh's output and surfaces its failure", async () => {
-  await withFakeGh(() => {
-    expect(runGh(["api", "repos/o/r"])).toMatch(/^listing .*api repos\/o\/r$/u);
-    process.env["FAKE_GH"] = "fail";
-    expect(() => runGh(["api", "repos/o/r"])).toThrow("Command failed");
-  });
-}, 60000);

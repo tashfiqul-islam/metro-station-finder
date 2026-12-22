@@ -5,22 +5,16 @@ import { cleanGitEnv } from "../lib/git-env.ts";
 import { isRecord } from "../lib/guards.ts";
 
 /**
- * Decides whether a change touches only documentation (METRO-62), so `quality.yml` can skip the
- * browser build, smoke and Cloudflare preview. `reviewer-record.ts` uses the same docs-only and editor-only
- * classifiers (`*.md` at the repository root, `docs/**` markdown; `EDITOR_PATHS`), so both checks agree.
+ * planning#328: decides whether a change can affect the shipped app (`product`), so `quality.yml` can skip the browser
+ * build, smoke and Cloudflare preview for docs, scripts, workflows and tool config. `reviewer-record.ts` uses
+ * `touchesProductCode` from here, so the Reviewer record is required only for the apps, the packages and e2e.
  *
- * Fail safe: the answer is `true` only for a filtered range (see `filteredRange`) with a non-empty change list
- * that git produced without error and that is entirely on the allow-list. Anything else is `false`, which runs
+ * Fail safe: `product` is `false` only for a filtered range (see `filteredRange`) with a non-empty change list that
+ * git produced without error and that is entirely on the non-product allow-list. Anything else is `true`, which runs
  * every job.
  */
 
 const SHA = /^(?!0{40}$)[0-9a-f]{40}$/u;
-const DOCS_PATH = /^(?:docs\/(?:[^/\\]+\/)*[^/\\]+\.md|[^/\\]+\.md)$/u;
-
-/** True only for markdown under `docs/` or at the repository root; an empty change is never docs-only. */
-export function isDocsOnly(paths: readonly string[]): boolean {
-  return paths.length > 0 && paths.every((path) => DOCS_PATH.test(path) && !path.includes(".."));
-}
 
 /** The environment for a git subprocess: no GIT_* redirects and never a GitHub token (GH_TOKEN or GITHUB_TOKEN). */
 export function gitProcessEnv(
@@ -113,96 +107,84 @@ function filteredRange(
   return undefined;
 }
 
-/** `true` only when a filtered range's change list was read without error and `accept` takes it; never throws. */
-function rangeAccepted(
-  env: Readonly<Record<string, string | undefined>>,
-  deps: RangeDeps,
-  accept: (paths: readonly string[]) => boolean,
-): boolean {
-  const range = filteredRange(env, deps);
-  if (range === undefined) return false;
-  try {
-    return accept(deps.changedPaths(range.base, range.head));
-  } catch {
-    deps.log(FALLBACK.diffFailed);
-    return false;
-  }
-}
-
-/** `true` only when it is provably safe to skip the build jobs; never throws. */
-export function docsOnlyFor(
-  env: Readonly<Record<string, string | undefined>>,
-  deps: RangeDeps,
-): boolean {
-  return rangeAccepted(env, deps, isDocsOnly);
-}
-
 /**
- * planning#318: editor settings that never reach the build, the tests or the runtime. `.vscode/tasks.json` and
- * `.vscode/launch.json` run commands, so they are not on the list. `.editorconfig` can change formatting, which
- * `check:fast` (still run for an editor-only change) checks.
+ * planning#328: paths that can change what ships or what the browser jobs run: the apps, the packages, e2e, the build
+ * and smoke code they import (`scripts/build`, `scripts/smoke`, `scripts/lib`), the browser install and bundle budget
+ * scripts, the Quality workflow that defines the browser jobs, the Playwright config, dependencies and tool versions,
+ * and any `package.json`, `tsconfig*.json`, Vite or Wrangler config. Wins over `NON_PRODUCT_PATH`.
  */
-const EDITOR_PATHS: ReadonlySet<string> = new Set([
-  ".vscode/settings.json",
-  ".vscode/extensions.json",
-  ".editorconfig",
-]);
-
-/** planning#318: true only for a non-empty change list entirely on `EDITOR_PATHS`. */
-export function isEditorOnly(paths: readonly string[]): boolean {
-  return paths.length > 0 && paths.every((path) => EDITOR_PATHS.has(path));
-}
-
-/**
- * planning#318: `true` only for a filtered range with a non-empty change list, read without error, that is entirely on
- * `EDITOR_PATHS`; `quality.yml` then runs `check:fast` and the scans in `Checks` and skips the build, the full check
- * and the preview. Every other case is `false`, which runs everything. planning#322: the Reviewer record exempts the
- * same changes through `isEditorOnly`.
- */
-export function editorOnlyFor(
-  env: Readonly<Record<string, string | undefined>>,
-  deps: RangeDeps,
-): boolean {
-  return rangeAccepted(env, deps, isEditorOnly);
-}
-
-/**
- * planning#212: paths the browser matrices test or run through: the web app, the API Worker that serves the built
- * app (headers, routes), e2e, the Playwright config, packages, dependencies, the TypeScript base config, and the
- * smoke job's own code (the browser install script, the smoke runner scripts and the workflow).
- */
-const WEB_PATH = new RegExp(
+const PRODUCT_PATH = new RegExp(
   `^(?:${[
-    String.raw`apps/web(?:/|$)`,
-    "apps/api/",
-    "e2e/",
+    "apps/",
     "packages/",
-    String.raw`playwright\.config\.ts$`,
-    String.raw`package\.json$`,
-    String.raw`bun\.lock$`,
-    String.raw`tsconfig\.base\.json$`,
+    "e2e/",
+    "scripts/(?:build|smoke|lib)/",
     String.raw`scripts/ci/install-playwright\.ts$`,
-    "scripts/smoke/",
+    String.raw`scripts/gates/bundle(?:-budget)?\.ts$`,
     String.raw`\.github/workflows/quality\.yml$`,
+    String.raw`playwright\.config\.ts$`,
+    String.raw`bun\.lock$`,
+    String.raw`bunfig\.toml$`,
+    String.raw`mise\.(?:toml|lock)$`,
+    String.raw`\.mise/`,
+    String.raw`(?:.*/)?package\.json$`,
+    String.raw`(?:.*/)?tsconfig[\w.-]*\.json$`,
+    String.raw`(?:.*/)?(?:vite|wrangler)\.config\.[cm]?[jt]s$`,
+    String.raw`(?:.*/)?wrangler\.jsonc?$`,
   ].join("|")})`,
   "u",
 );
 
 /**
- * planning#212: `false` only when it is provably safe to run Chromium alone: a filtered range (a pull request or,
- * planning#260, a push to `FILTERED_PUSH_REF`) with a non-empty change list that git produced without error and that
- * touches no web path. Every other case (another event or ref, an unreadable range, an empty diff) is `true`, so the
- * full browser matrix runs.
+ * planning#328: the allow-list of paths that never reach the shipped app or the browser jobs: docs, repository scripts
+ * and GitHub settings outside `PRODUCT_PATH`, agent settings, root markdown and the linters' and editors' config. A
+ * change entirely on it runs the full check and scans in `Checks` and skips the build, smoke and preview.
  */
-export function webFor(
+const NON_PRODUCT_PATH = new RegExp(
+  `^(?:${[
+    "docs/",
+    "scripts/",
+    String.raw`\.github/`,
+    String.raw`\.claude/`,
+    String.raw`\.vscode/(?:settings|extensions)\.json$`,
+    String.raw`[^/]+\.md$`,
+    String.raw`(?:\.editorconfig|\.gitignore|\.gitleaksignore|\.oxfmtrc\.json|\.oxlintrc\.json)$`,
+    String.raw`(?:\.dependency-cruiser\.mts|knip\.json|hk\.pkl|LICENSE|vitest\.(?:config|shared)\.ts)$`,
+  ].join("|")})`,
+  "u",
+);
+
+/** planning#328: true unless every path is on `NON_PRODUCT_PATH` and off `PRODUCT_PATH`; an empty change is product. */
+export function isProductChange(paths: readonly string[]): boolean {
+  return (
+    paths.length === 0 ||
+    paths.some(
+      (path) => path.includes("..") || PRODUCT_PATH.test(path) || !NON_PRODUCT_PATH.test(path),
+    )
+  );
+}
+
+/** planning#328: the code a Reviewer record is required for: the apps, the packages and e2e; an empty change counts. */
+export function touchesProductCode(paths: readonly string[]): boolean {
+  return (
+    paths.length === 0 ||
+    paths.some((path) => /^(?:apps|packages|e2e)\//u.test(path) || path.includes(".."))
+  );
+}
+
+/**
+ * planning#328: `false` only when it is provably safe to skip build, smoke and preview: a filtered range (a pull
+ * request or, planning#260, a push to `FILTERED_PUSH_REF`) whose change list git produced without error and that
+ * `isProductChange` rejects. Every other case is `true`, so the full browser matrix runs.
+ */
+export function productFor(
   env: Readonly<Record<string, string | undefined>>,
   deps: RangeDeps,
 ): boolean {
   const range = filteredRange(env, deps);
   if (range === undefined) return true;
   try {
-    const paths = deps.changedPaths(range.base, range.head);
-    return paths.length === 0 || paths.some((path) => WEB_PATH.test(path));
+    return isProductChange(deps.changedPaths(range.base, range.head));
   } catch {
     deps.log(FALLBACK.diffFailed);
     return true;
@@ -266,9 +248,7 @@ export function gitIsAncestor(ancestor: string, head: string): boolean {
   throw new Error(`git merge-base failed: ${result.stderr.trim()}`);
 }
 
-/**
- * Process entry: writes `docs_only`, `web` and `editor_only` (`true|false`) to `GITHUB_OUTPUT` (or stdout when unset).
- */
+/** Process entry: writes `product` (`true|false`) to `GITHUB_OUTPUT` (or stdout when unset). */
 export function changedFilesMain(
   env: Readonly<Record<string, string | undefined>>,
   deps: Deps = {
@@ -278,35 +258,10 @@ export function changedFilesMain(
     log: console.log,
   },
 ): void {
-  // One lookup per run, so all outputs classify the same range (a thrown lookup is replayed, not retried).
-  let green: { value: string } | { error: unknown } | undefined;
-  const lastGreenPush = (): string => {
-    if (green === undefined) {
-      try {
-        green = { value: deps.lastGreenPush() };
-      } catch (error) {
-        green = { error };
-      }
-    }
-    if ("error" in green) throw green.error;
-    return green.value;
-  };
-  // All outputs classify the same range, so each fallback reason is logged once, not once per output.
-  const logged = new Set<string>();
-  const log = (message: string): void => {
-    if (logged.has(message)) return;
-    logged.add(message);
-    deps.log(message);
-  };
-  const range = { ...deps, lastGreenPush, log };
-  const lines = [
-    `docs_only=${String(docsOnlyFor(env, range))}`,
-    `web=${String(webFor(env, range))}`,
-    `editor_only=${String(editorOnlyFor(env, range))}`,
-  ];
+  const line = `product=${String(productFor(env, deps))}`;
   const file = env["GITHUB_OUTPUT"];
-  if (file) appendFileSync(file, `${lines.join("\n")}\n`);
-  for (const line of lines) deps.log(line);
+  if (file) appendFileSync(file, `${line}\n`);
+  deps.log(line);
 }
 
 if (import.meta.main) changedFilesMain(process.env);
