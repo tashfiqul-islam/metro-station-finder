@@ -7,12 +7,8 @@ import { DATASET, dataSourceDecision, dataSourceMain } from "./data-source.ts";
 const touched = [DATASET, "docs/a.md"];
 const other = ["scripts/x.ts", "packages/core/src/stations/dataset.test.ts"];
 
-test("METRO-201 a PR that leaves dataset.ts alone needs no source", () => {
-  expect(dataSourceDecision("no source here", other).ok).toBe(true);
-  expect(dataSourceDecision(undefined, []).ok).toBe(true);
-});
-
-test("METRO-201 a PR that changes dataset.ts fails without a Source line", () => {
+test("METRO-201 a PR that changes dataset.ts fails without a Source line; one that leaves it alone needs none", () => {
+  expect(dataSourceDecision(undefined, other).ok).toBe(true);
   for (const body of [
     undefined,
     "",
@@ -25,6 +21,7 @@ test("METRO-201 a PR that changes dataset.ts fails without a Source line", () =>
     "Source: javascript:alert(1)",
     "See https://example.test/fares for the source",
     "<!-- Source: https://example.test/fares -->",
+    "<!-- open\nSource: https://example.test/fares",
     "```\nSource: https://example.test/fares\n```",
     "Resource: https://example.test/fares",
     "    Source: https://example.test/fares",

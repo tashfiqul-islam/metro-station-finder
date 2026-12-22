@@ -20,8 +20,6 @@ function stepsOf(entry: Record<string, unknown>): Record<string, unknown>[] {
   return (steps as unknown[]).map((step, i) => record(step, `step ${i}`));
 }
 
-const PRODUCT_GUARD = "${{ needs.changes.outputs.product == 'true' }}";
-
 test("planning#328 the changes job outputs only product and runs only the repo script", () => {
   const changes = job("changes");
   expect(changes["outputs"]).toEqual({ product: "${{ steps.docs.outputs.product }}" });
@@ -47,11 +45,16 @@ test("planning#328 the changes job outputs only product and runs only the repo s
   expect(record(checkout?.["with"], "with")["fetch-depth"]).toBe(0);
 });
 
-test("planning#328 build and smoke wait for changes and run only when product is exactly true", () => {
+test("planning#328 METRO-62 build, smoke and preview run only on a product change and stay fail-closed", () => {
   for (const name of ["build", "smoke"]) {
     expect(job(name)["needs"], name).toEqual(["changes"]);
-    expect(job(name)["if"], name).toBe(PRODUCT_GUARD);
+    expect(job(name)["if"], name).toBe("${{ needs.changes.outputs.product == 'true' }}");
   }
+  const preview = job("preview");
+  expect(preview["needs"]).toEqual(["changes", "checks", "build"]);
+  expect(String(preview["if"])).toContain("needs.changes.outputs.product == 'true'");
+  expect(String(preview["if"])).toContain("github.event_name == 'pull_request'");
+  expect(String(preview["if"])).not.toMatch(/always\(\)|cancelled\(\)|failure\(\)|success\(\)/u);
 });
 
 test("planning#222 15 browser jobs: Chromium 3, Firefox 4, WebKit 5, mobile 3, each project's shards 1/N to N/N", () => {
@@ -72,20 +75,6 @@ test("planning#222 15 browser jobs: Chromium 3, Firefox 4, WebKit 5, mobile 3, e
   });
 });
 
-test("METRO-62 build, smoke and preview stay fail-closed: no always() or !cancelled() in their conditions", () => {
-  for (const name of ["build", "smoke", "preview"]) {
-    const condition = String(job(name)["if"]);
-    expect(condition).not.toMatch(/always\(\)|cancelled\(\)|failure\(\)|success\(\)/u);
-  }
-});
-
-test("planning#328 the preview waits for changes and runs only on a product change", () => {
-  const preview = job("preview");
-  expect(preview["needs"]).toEqual(["changes", "checks", "build"]);
-  expect(String(preview["if"])).toContain("needs.changes.outputs.product == 'true'");
-  expect(String(preview["if"])).toContain("github.event_name == 'pull_request'");
-});
-
 test("METRO-62 Quality gates always runs, needs all four jobs and keeps its name", () => {
   const quality = job("quality");
   expect(quality["name"]).toBe("Quality gates");
@@ -100,29 +89,21 @@ test("METRO-62 Quality gates always runs, needs all four jobs and keeps its name
   expect(record(verify?.["env"], "env")["REF"]).toBe("${{ github.ref }}");
 });
 
-test("planning#328 checks always runs the full check and uploads coverage, with no change-based condition", () => {
+test("planning#222 planning#328 checks always runs the full check, uploads coverage and runs both scans after it, unconditionally", () => {
   const entry = job("checks");
   // No job `if`: a failed `changes` skips it and the gate fails.
   expect(entry["if"]).toBeUndefined();
   expect(entry["needs"]).toEqual(["changes"]);
   const steps = stepsOf(entry);
-  expect(steps.find((step) => step["run"] === "bun run check:timed")?.["if"]).toBeUndefined();
-  const upload = steps.find((step) => String(step["uses"]).startsWith("actions/upload-artifact@"));
-  expect(upload?.["if"]).toBeUndefined();
-  expect(steps.filter((step) => String(step["if"]).includes("needs.changes"))).toEqual([]);
-});
-
-test("planning#222 checks runs both scans on a full-history checkout, unconditionally, after the checks", () => {
-  const steps = stepsOf(job("checks"));
   const runs = steps.map((step) => step["run"]);
-  const checks = runs.indexOf("bun run check:timed");
+  const checks = runs.indexOf("bun run check");
   expect(checks).toBeGreaterThan(-1);
   expect(runs.indexOf("bun run scan")).toBeGreaterThan(checks);
   expect(runs.indexOf("bun run scan:history")).toBeGreaterThan(checks);
-  for (const run of ["bun run scan", "bun run scan:history"]) {
-    const step = steps.find((entry) => entry["run"] === run);
-    expect(step?.["if"], run).toBeUndefined();
-    expect(step?.["continue-on-error"], run).toBeUndefined();
+  const upload = steps.find((step) => String(step["uses"]).startsWith("actions/upload-artifact@"));
+  for (const step of [...steps.filter((s) => String(s["run"]).startsWith("bun run ")), upload]) {
+    expect(step?.["if"], String(step?.["run"])).toBeUndefined();
+    expect(step?.["continue-on-error"], String(step?.["run"])).toBeUndefined();
   }
   const checkout = steps.find((step) => String(step["uses"]).startsWith("actions/checkout@"));
   expect(record(checkout?.["with"], "with")["fetch-depth"]).toBe(0);

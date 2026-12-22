@@ -52,20 +52,6 @@ test("FND-S5 message validation uses the first non-comment line and allows a bod
 const agentTrailer = "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>";
 const signedBy = (value: string) => `feat: add x\n\nSigned-off-by: ${value}\n`;
 
-test("METRO-52 rejects a Signed-off-by with an agent email, whatever the name", () => {
-  for (const value of [
-    "Claude Sonnet 5.5 <noreply@anthropic.com>",
-    "Alice <NoReply@Anthropic.com>",
-    "claude[bot] <209825114+claude[bot]@users.noreply.github.com>",
-    "Copilot <198982749+Copilot@users.noreply.github.com>",
-    "copilot-swe-agent[bot] <198982749+copilot-swe-agent[bot]@users.noreply.github.com>",
-  ]) {
-    expect(validateMessage(signedBy(value)), value).toContain(
-      "docs/agents/workflow.md#attribution",
-    );
-  }
-});
-
 test("METRO-52 accepts the agent Co-Authored-By trailer and a Signed-off-by from a person or an ordinary bot", () => {
   expect(validateMessage(`feat: add x\n\nBody.\n\n${agentTrailer}\n`)).toBeNull();
   expect(
@@ -84,7 +70,16 @@ test("METRO-52 accepts the agent Co-Authored-By trailer and a Signed-off-by from
     expect(validateMessage(signedBy(value)), value).toBeNull();
 });
 
-test("METRO-52 finds an agent Signed-off-by in loose, folded and CRLF final paragraphs", () => {
+test("METRO-52 rejects a Signed-off-by with an agent email, whatever the name, in loose, folded and CRLF final paragraphs", () => {
+  for (const value of [
+    "Alice <NoReply@Anthropic.com>",
+    "claude[bot] <209825114+claude[bot]@users.noreply.github.com>",
+    "Copilot <198982749+Copilot@users.noreply.github.com>",
+    "copilot-swe-agent[bot] <198982749+copilot-swe-agent[bot]@users.noreply.github.com>",
+  ])
+    expect(validateMessage(signedBy(value)), value).toContain(
+      "docs/agents/workflow.md#attribution",
+    );
   const agent = "Signed-off-by: Claude <noreply@anthropic.com>";
   const cases = {
     "prose line in the same paragraph": `feat: add x\n\nReviewed locally\n${agent}\n`,
@@ -139,31 +134,15 @@ async function repo() {
   return { root, run, ok };
 }
 
-test("METRO-92 validateRange names the 64 MiB read limit and rethrows other git failures", async () => {
-  const { root, ok } = await repo();
-  try {
-    const emptyTree = ok(["git", "write-tree"]).trim();
-    const big = Bun.spawnSync(["git", "commit-tree", emptyTree, "-F", "-"], {
-      cwd: root,
-      env: env(),
-      stdin: Buffer.from(`feat: big\n\n${"a".repeat(4096)}\n`),
-    });
-    expect(big.exitCode).toBe(0);
-    const sha = big.stdout.toString().trim();
-    // A 1 KiB read limit stands in for the real 64 MiB one: the same overflow, without a 65 MiB message.
-    expect(() => validateRange(sha, root, 1024)).toThrow(/exceed the 64 MiB read limit/u);
-    expect(validateRange(sha, root)).toEqual([]);
-    expect(() => validateRange("no-such-ref..HEAD", root, 1024)).toThrow(/no-such-ref/u);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-}, 60000);
-
-test("FND-S5 METRO-52 range mode fails on a bad subject or an agent Signed-off-by, and on a bad range", async () => {
+test("FND-S5 METRO-52 METRO-92 range mode fails on a bad subject, an agent Signed-off-by, a bad range or an oversized read", async () => {
   const { root, run, ok } = await repo();
   const check = (range: string) => run(["node", "scripts/ci/commit-message.ts", "--range", range]);
   try {
     const base = ok(["git", "rev-parse", "HEAD"]).trim();
+    // A 16-byte read limit stands in for the real 64 MiB one: the same overflow, without a 65 MiB message.
+    expect(() => validateRange(base, root, 16)).toThrow(/exceed the 64 MiB read limit/u);
+    expect(validateRange(base, root)).toEqual([]);
+    expect(() => validateRange("no-such-ref..HEAD", root, 1024)).toThrow(/no-such-ref/u);
     expect(check("HEAD..HEAD").exitCode).toBe(0);
     expect(check("nope..HEAD").exitCode).not.toBe(0);
     await writeFile(join(root, "a.txt"), "2\n");

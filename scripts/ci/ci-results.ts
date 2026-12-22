@@ -1,48 +1,29 @@
-import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-
 import { isRecord } from "../lib/guards.ts";
 import { FILTERED_PUSH_REF } from "./changed-files.ts";
 
 // planning#222: the `security` scans run inside `checks`.
 const REQUIRED_JOBS = ["changes", "checks", "build", "smoke"] as const;
 /**
- * planning#203: a manual run (`workflow_dispatch`) is only valid on the integration ref. On any other ref it would put a
- * green `Quality gates` on a branch commit without the pull request checks (commit messages).
- * planning#282: `main` is the only integration branch since the default-branch switch.
+ * planning#203, planning#282: a manual run counts only on `main`; on any other ref it would put a green `Quality gates`
+ * on a branch commit without the pull request checks.
  */
-const DISPATCH_REFS = new Set(["refs/heads/main"]);
 export const DISPATCH_REF_MESSAGE = "A manual Quality run is allowed only on main";
 
-function dispatchAllowed(event: string | undefined, ref: string | undefined): boolean {
-  return event !== "workflow_dispatch" || (ref !== undefined && DISPATCH_REFS.has(ref));
-}
+const dispatchAllowed = (event: string | undefined, ref: string | undefined) =>
+  event !== "workflow_dispatch" || ref === "refs/heads/main";
 
-function resultOf(entry: unknown): unknown {
-  return isRecord(entry) ? entry["result"] : undefined;
-}
-
-function succeeded(entry: unknown): boolean {
-  return resultOf(entry) === "success";
-}
+const resultOf = (entry: unknown): unknown => (isRecord(entry) ? entry["result"] : undefined);
 
 /** True only when the `changes` job succeeded and reported exactly `product=false` (planning#328). */
 function productUnchanged(changes: unknown): boolean {
-  if (!succeeded(changes) || !isRecord(changes)) return false;
-  const outputs = changes["outputs"];
-  return isRecord(outputs) && outputs["product"] === "false";
+  const outputs = isRecord(changes) ? changes["outputs"] : undefined;
+  return resultOf(changes) === "success" && isRecord(outputs) && outputs["product"] === "false";
 }
 
 /**
- * Every job in `needs` must succeed, and the known required jobs must be present.
- * Checking all entries means a job added to the workflow `needs` list cannot fail silently;
- * the required list is a floor that stops a gate being dropped from `needs`.
- *
- * Exception (planning#328): `build` and `smoke` may be skipped when `event` is exactly "pull_request" (or,
- * planning#260, "push" to `FILTERED_PUSH_REF`) and `changes` succeeded and reported `product` as exactly "false", so a
- * change that can affect the shipped app can never skip the browser jobs.
- * Any other skip is a failure, so a mis-wired condition cannot pass. A `workflow_dispatch` on a ref outside
- * `DISPATCH_REFS` fails whatever the jobs did.
+ * Every job in `needs` must succeed (so an added job cannot fail silently), and the required jobs must be present.
+ * planning#328: only `build` and `smoke` may be skipped, and only on a pull request or (planning#260) a push to
+ * `FILTERED_PUSH_REF` whose `changes` succeeded with `product` exactly "false". A dispatch off `main` always fails.
  */
 export function requiredJobsSucceeded(needs: unknown, event?: string, ref?: string): boolean {
   if (!isRecord(needs) || !dispatchAllowed(event, ref)) return false;
@@ -50,7 +31,7 @@ export function requiredJobsSucceeded(needs: unknown, event?: string, ref?: stri
   const filtered = event === "pull_request" || (event === "push" && ref === FILTERED_PUSH_REF);
   return Object.entries(needs).every(
     ([job, entry]) =>
-      succeeded(entry) ||
+      resultOf(entry) === "success" ||
       ((job === "build" || job === "smoke") &&
         resultOf(entry) === "skipped" &&
         filtered &&
@@ -67,5 +48,4 @@ export function runCiResults(env: NodeJS.ProcessEnv): void {
   console.log("All required quality jobs succeeded");
 }
 
-const isEntry = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isEntry) runCiResults(process.env);
+if (import.meta.main) runCiResults(process.env);

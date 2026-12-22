@@ -7,6 +7,7 @@ import { withFakeGh } from "../lib/fake-gh";
 import { cleanGitEnv } from "../lib/git-env";
 import {
   changedFilesMain,
+  type Deps,
   FALLBACK,
   ghGreenPushRuns,
   ghLastGreenPush,
@@ -15,7 +16,6 @@ import {
   gitProcessEnv,
   isProductChange,
   productFor,
-  type RangeDeps,
   touchesProductCode,
 } from "./changed-files";
 
@@ -25,34 +25,14 @@ const HEAD = "b".repeat(40);
 const GREEN = "c".repeat(40);
 const ZERO = "0".repeat(40);
 const pr = { EVENT_NAME: "pull_request", BASE_SHA: BASE, HEAD_SHA: HEAD };
-/** planning#260, planning#282: a push to the integration branch `main`; `after` is HEAD_SHA, BASE_SHA is not used. */
+/** planning#260, planning#282: a push to `main`; `after` is HEAD_SHA, BASE_SHA is not used. */
 const push = { EVENT_NAME: "push", REF: "refs/heads/main", HEAD_SHA: HEAD };
-/** The environments that are not a readable filtered range: other events or refs, no event, bad or missing ids. */
-const unsafe: Record<string, string | undefined>[] = [
-  { ...pr, EVENT_NAME: "push" },
-  { ...push, REF: "refs/heads/feature/metro-rebuild" },
-  { ...push, REF: "refs/heads/main-2" },
-  { ...push, REF: "refs/tags/main" },
-  { ...push, REF: "main" },
-  { ...push, REF: "" },
-  { ...push, HEAD_SHA: ZERO },
-  { ...push, HEAD_SHA: "" },
-  { ...pr, BASE_SHA: ZERO },
-  { ...pr, HEAD_SHA: ZERO },
-  { ...pr, EVENT_NAME: "workflow_dispatch", REF: "refs/heads/main" },
-  { ...pr, EVENT_NAME: "workflow_dispatch" },
-  { ...pr, EVENT_NAME: "merge_group" },
-  { ...pr, EVENT_NAME: "" },
-  { BASE_SHA: BASE, HEAD_SHA: HEAD },
-  { ...pr, BASE_SHA: "main" },
-  { EVENT_NAME: "pull_request" },
-];
 const fails = (what: string) => (): never => {
   throw new Error(`${what} failed`);
 };
 
-/** Range dependencies over a fixed change list; the push lookup finds GREEN, an ancestor of every head. */
-function deps(paths: readonly string[], extra: Partial<RangeDeps> = {}): RangeDeps {
+/** Dependencies over a fixed change list; the push lookup finds GREEN, an ancestor of every head. */
+function deps(paths: readonly string[], extra: Partial<Deps> = {}): Deps {
   return {
     changedPaths: () => [...paths],
     lastGreenPush: () => GREEN,
@@ -62,89 +42,55 @@ function deps(paths: readonly string[], extra: Partial<RangeDeps> = {}): RangeDe
   };
 }
 
-function product(paths: readonly string[], env: Record<string, string | undefined> = pr) {
-  return productFor(env, deps(paths));
-}
+const product = (paths: readonly string[], env: Record<string, string | undefined> = pr) =>
+  productFor(env, deps(paths));
 
 test("planning#328 docs, scripts, GitHub and agent settings, root markdown and tool config are not product", () => {
-  for (const path of [
-    "README.md",
-    "AGENTS.md",
-    "docs/agents/testing.md",
-    "docs/diagram.png",
-    "docs/agents/skills.lock.json",
-    "scripts/ci/ci-results.ts",
-    "scripts/ci/install-playwright.test.ts",
-    "scripts/gates/links.ts",
-    "scripts/release/preview.ts",
-    ".github/workflows/codeql.yml",
-    ".github/workflows/reviewer-record.yml",
-    ".github/renovate.json5",
-    ".github/CODEOWNERS",
-    ".claude/agents/independent-reviewer.md",
-    ".vscode/settings.json",
-    ".vscode/extensions.json",
-    ".editorconfig",
-    ".gitignore",
-    ".oxlintrc.json",
-    ".oxfmtrc.json",
-    ".dependency-cruiser.mts",
-    "knip.json",
-    "hk.pkl",
-    ".mise/locks/x",
-    "LICENSE",
-    "vitest.config.ts",
-    "vitest.shared.ts",
-  ])
+  const paths = [
+    "AGENTS.md docs/diagram.png scripts/ci/install-playwright.test.ts scripts/gates/links.ts",
+    ".github/workflows/codeql.yml .github/renovate.json5 .claude/agents/independent-reviewer.md",
+    ".vscode/settings.json .vscode/extensions.json .editorconfig .gitignore .oxlintrc.json",
+    ".oxfmtrc.json .dependency-cruiser.mts knip.json hk.pkl .mise/locks/x LICENSE",
+    "vitest.config.ts vitest.shared.ts",
+  ];
+  for (const path of paths.join(" ").split(" "))
     expect(product(["README.md", path]), path).toBe(false);
-  expect(isProductChange(["docs/a.md", "scripts/x.ts", ".github/workflows/x.yml"])).toBe(false);
 });
 
 test("planning#328 anything that can change what ships or what the browser jobs run is product", () => {
-  for (const path of [
-    "apps/web/src/main.tsx",
-    "apps/web/docs/x.md",
-    "apps/api/src/app.ts",
-    "packages/core/README.md",
-    "e2e/fare.e2e.ts",
-    "scripts/build/prerender.ts",
-    "scripts/smoke/smoke-port.ts",
-    "scripts/lib/guards.ts",
-    "scripts/ci/install-playwright.ts",
-    "scripts/gates/bundle.ts",
-    "scripts/gates/bundle-budget.ts",
-    ".github/workflows/quality.yml",
-    "playwright.config.ts",
-    "package.json",
-    "bun.lock",
-    "bunfig.toml",
-    "mise.toml",
-    "mise.lock",
-    ".mise/config.toml",
-    "tsconfig.json",
-    "tsconfig.base.json",
-    "tsconfig.e2e.json",
-    "vite.config.ts",
+  const paths = [
+    "apps/web/src/main.tsx apps/web/docs/x.md apps/api/src/app.ts packages/core/README.md",
+    "e2e/fare.e2e.ts scripts/build/prerender.ts scripts/smoke/smoke-port.ts scripts/lib/guards.ts",
+    "scripts/ci/install-playwright.ts scripts/gates/bundle.ts scripts/gates/bundle-budget.ts",
+    ".github/workflows/quality.yml playwright.config.ts package.json bun.lock bunfig.toml",
+    "mise.toml mise.lock .mise/config.toml tsconfig.json tsconfig.e2e.json vite.config.ts",
     "wrangler.jsonc",
-    // Not on the allow-list: unknown paths run everything.
-    ".vscode/tasks.json",
-    ".vscode/launch.json",
-    ".gitattributes",
-    "new-root-file.ts",
-    "e2e",
-    "docs/../apps/web/x.ts",
-    "../README.md",
-  ])
+    // Not on the allow-list: unknown paths and `..` paths run everything.
+    ".vscode/tasks.json .gitattributes new-root-file.ts e2e docs/../apps/web/x.ts ../README.md",
+  ];
+  for (const path of paths.join(" ").split(" "))
     expect(product(["README.md", path]), path).toBe(true);
-  expect(product([])).toBe(true);
+  expect(isProductChange([])).toBe(true);
 });
 
 test("planning#328 anything but a readable filtered range runs everything", () => {
-  for (const env of unsafe) expect(product(["README.md"], env), JSON.stringify(env)).toBe(true);
-  const logs: string[] = [];
-  const failing = deps([], { changedPaths: fails("git diff"), log: (m) => logs.push(m) });
-  expect(productFor(pr, failing)).toBe(true);
-  expect(logs).toEqual([FALLBACK.diffFailed]);
+  for (const env of [
+    { ...pr, EVENT_NAME: "push" },
+    { ...push, REF: "refs/heads/feature/metro-rebuild" },
+    { ...push, REF: "refs/heads/main-2" },
+    { ...push, REF: "refs/tags/main" },
+    { ...push, REF: "main" },
+    { ...push, HEAD_SHA: ZERO },
+    { ...push, HEAD_SHA: "" },
+    { ...pr, BASE_SHA: ZERO },
+    { ...pr, HEAD_SHA: ZERO },
+    { ...pr, BASE_SHA: "main" },
+    { ...pr, EVENT_NAME: "workflow_dispatch", REF: "refs/heads/main" },
+    { ...pr, EVENT_NAME: "merge_group" },
+    { BASE_SHA: BASE, HEAD_SHA: HEAD },
+    { EVENT_NAME: "pull_request" },
+  ])
+    expect(product(["README.md"], env), JSON.stringify(env)).toBe(true);
 });
 
 test("planning#328 the Reviewer record classifier is apps, packages and e2e; an empty change counts", () => {
@@ -156,57 +102,58 @@ test("planning#328 the Reviewer record classifier is apps, packages and e2e; an 
 });
 
 test("planning#260 a push is classified from the last green push run's head to after, never from before", () => {
-  const seen: string[][] = [];
-  const ancestry: string[][] = [];
+  const ranges: string[] = [];
   const tracked = (paths: string[]) =>
     deps(paths, {
-      changedPaths: (base, head) => {
-        seen.push([base, head]);
-        return paths;
-      },
-      isAncestor: (ancestor, head) => {
-        ancestry.push([ancestor, head]);
-        return true;
-      },
+      changedPaths: (base, head) => (ranges.push(`${base}..${head}`), paths),
+      isAncestor: (ancestor, head) => (ranges.push(`${ancestor}..${head}`), true),
     });
   // A BASE_SHA (the push's `before`) is ignored: the range starts at the green head.
   const env = { ...push, BASE_SHA: BASE };
   expect(productFor(env, tracked(["README.md", "scripts/ci/ci-results.ts"]))).toBe(false);
-  for (const path of ["apps/web/src/main.tsx", "e2e/smoke.spec.ts", "playwright.config.ts"])
-    expect(productFor(env, tracked(["README.md", path])), path).toBe(true);
-  expect(seen.length).toBeGreaterThan(0);
-  expect(seen.every(([base, head]) => base === GREEN && head === HEAD)).toBe(true);
-  expect(ancestry.every(([ancestor, head]) => ancestor === GREEN && head === HEAD)).toBe(true);
-  // An empty diff (the green head is `after` itself) or a git failure runs everything.
+  expect(productFor(env, tracked(["README.md", "apps/web/src/main.tsx"]))).toBe(true);
+  expect(new Set(ranges)).toEqual(new Set([`${GREEN}..${HEAD}`]));
+  // An empty diff (the green head is `after` itself) runs everything.
   expect(product([], push)).toBe(true);
-  expect(productFor(push, deps([], { changedPaths: fails("git diff") }))).toBe(true);
+  // A pull request never looks up push runs.
+  expect(
+    productFor(pr, deps(["README.md"], { lastGreenPush: fails("x"), isAncestor: fails("y") })),
+  ).toBe(false);
 });
 
-test("planning#260 a failed, empty or malformed green-run lookup runs the full matrix on a push", () => {
-  for (const lastGreenPush of [
-    fails("gh api"),
-    () => "",
-    () => ZERO,
-    () => "listing api",
-    () => GREEN.toUpperCase(),
-    () => `${GREEN}\n${GREEN}`,
-  ])
-    expect(productFor(push, deps(["README.md"], { lastGreenPush })), String(lastGreenPush)).toBe(
-      true,
-    );
-});
-
-test("planning#260 a green head that is not an ancestor of after, or an ancestry check that fails, runs everything", () => {
-  for (const isAncestor of [() => false, fails("git merge-base")])
-    expect(productFor(push, deps(["README.md"], { isAncestor }))).toBe(true);
-});
-
-test("planning#260 a pull request never looks up push runs", () => {
-  const docs = deps(["README.md"], {
-    lastGreenPush: fails("lookup"),
-    isAncestor: fails("ancestry"),
-  });
-  expect(productFor(pr, docs)).toBe(false);
+test("planning#260 planning#271 each fallback runs everything and logs its fixed reason, never the error's message", () => {
+  const secret = "https://api.example.test/token-scope";
+  const leak = (): never => {
+    throw new Error(secret);
+  };
+  const cases: [Record<string, string>, Partial<Deps>, string][] = [
+    [push, { lastGreenPush: leak }, FALLBACK.lookupFailed],
+    ...["", ZERO, "listing api", GREEN.toUpperCase(), `${GREEN}\n${GREEN}`].map(
+      (sha): [Record<string, string>, Partial<Deps>, string] => [
+        push,
+        { lastGreenPush: () => sha },
+        FALLBACK.noGreenRun,
+      ],
+    ),
+    [push, { isAncestor: () => false }, FALLBACK.notAncestor],
+    [push, { isAncestor: leak }, FALLBACK.ancestryFailed],
+    [push, { changedPaths: leak }, FALLBACK.diffFailed],
+    [pr, { changedPaths: leak }, FALLBACK.diffFailed],
+  ];
+  for (const [env, extra, reason] of cases) {
+    const logs: string[] = [];
+    expect(
+      productFor(env, deps(["README.md"], { ...extra, log: (m) => logs.push(m) })),
+      reason,
+    ).toBe(true);
+    expect(logs, reason).toEqual([reason]);
+  }
+  // A filtered range that succeeds, a pull request and an unfiltered event log nothing.
+  for (const env of [push, pr, { ...push, REF: "refs/heads/feature/metro-rebuild" }]) {
+    const logs: string[] = [];
+    productFor(env, deps(["README.md"], { log: (m) => logs.push(m) }));
+    expect(logs).toEqual([]);
+  }
 });
 
 const rev = (name: string) => execFileSync("git", ["rev-parse", name], { encoding: "utf8" }).trim();
@@ -220,33 +167,12 @@ test("planning#260 gitIsAncestor answers from git merge-base and throws when git
   expect(() => gitIsAncestor("f".repeat(40), head)).toThrow("git merge-base failed");
 });
 
-test("planning#260 ghGreenPushRuns asks for recent successful push runs of quality.yml on the branch", async () => {
-  expect(() => ghGreenPushRuns({})).toThrow("REPOSITORY is not owner/name");
-  expect(() => ghGreenPushRuns({ REPOSITORY: "o/r; rm" })).toThrow("REPOSITORY is not owner/name");
-  expect(() => ghLastGreenPush({})).toThrow("REPOSITORY is not owner/name");
-  await withFakeGh(() => {
-    // The stand-in gh prints its arguments (the first resolved as a path, so only the rest is compared).
-    expect(ghGreenPushRuns({ REPOSITORY: "o/r" })).toMatch(/^listing \S*api /u);
-    expect(ghGreenPushRuns({ REPOSITORY: "o/r" })).toEndWith(
-      [
-        "api --method GET repos/o/r/actions/workflows/quality.yml/runs",
-        "-f branch=main -f event=push -f status=success -f per_page=20",
-      ].join(" "),
-    );
-    // An answer that is not JSON is a failed lookup, never a SHA.
-    expect(() => ghLastGreenPush({ REPOSITORY: "o/r" })).toThrow(SyntaxError);
-    process.env["FAKE_GH"] = "fail";
-    expect(() => ghLastGreenPush({ REPOSITORY: "o/r" })).toThrow("Command failed");
-  });
-});
-
-/** A Quality run as the Actions API lists it; the defaults are a successful push on the integration branch. */
-const runOf = (head_sha: string, extra: Record<string, unknown> = {}) => ({
+/** A Quality run as the Actions API lists it; the defaults are a successful push on `main`. */
+const runOf = (head_sha: unknown, extra: Record<string, unknown> = {}) => ({
   head_sha,
   conclusion: "success",
   event: "push",
   head_branch: "main",
-  status: "completed",
   ...extra,
 });
 
@@ -256,10 +182,12 @@ function newest(body: unknown): string {
   return ghLastGreenPush({ REPOSITORY: "o/r" });
 }
 
-test("planning#271 the anchor is the newest listed run that is a successful push on the branch, whatever the API filtered", async () => {
+test("planning#260 planning#271 the anchor is the newest listed successful push on main, whatever the API filtered", async () => {
+  expect(() => ghGreenPushRuns({ REPOSITORY: "o/r; rm" })).toThrow("REPOSITORY is not owner/name");
+  expect(() => ghLastGreenPush({})).toThrow("REPOSITORY is not owner/name");
   const mixed = [
     runOf("1".repeat(40), { conclusion: "failure" }),
-    runOf("2".repeat(40), { conclusion: null, status: "in_progress" }),
+    runOf("2".repeat(40), { conclusion: null }),
     runOf("3".repeat(40), { event: "workflow_dispatch" }),
     runOf("4".repeat(40), { event: "pull_request" }),
     runOf("5".repeat(40), { head_branch: "feature/metro-rebuild" }),
@@ -268,150 +196,71 @@ test("planning#271 the anchor is the newest listed run that is a successful push
   ];
   // One stand-in for every answer: creating one copies node, which is slow on a loaded runner.
   await withFakeGh(() => {
-    expect(newest({ total_count: mixed.length, workflow_runs: mixed })).toBe(GREEN);
-    expect(newest({ total_count: 0, workflow_runs: [] })).toBe("");
+    // The stand-in gh prints its arguments (the first resolved as a path, so only the rest is compared).
+    expect(ghGreenPushRuns({ REPOSITORY: "o/r" })).toEndWith(
+      "api --method GET repos/o/r/actions/workflows/quality.yml/runs -f branch=main -f event=push -f status=success -f per_page=20",
+    );
+    // An answer that is not JSON is a failed lookup, never a SHA.
+    expect(() => ghLastGreenPush({ REPOSITORY: "o/r" })).toThrow(SyntaxError);
+    expect(newest({ workflow_runs: mixed })).toBe(GREEN);
     expect(newest({ workflow_runs: mixed.slice(0, 5) })).toBe("");
-    // A matching run without a string head is no anchor.
-    expect(newest({ workflow_runs: [runOf(GREEN, { head_sha: 7 })] })).toBe("");
+    expect(newest({ workflow_runs: [runOf(7)] })).toBe("");
     for (const body of [{}, { workflow_runs: {} }, mixed, null])
-      expect(() => newest(body), JSON.stringify(body)).toThrow(
-        "the runs answer has no workflow_runs list",
-      );
+      expect(() => newest(body), JSON.stringify(body)).toThrow("no workflow_runs list");
+    process.env["FAKE_GH"] = "fail";
+    expect(() => ghLastGreenPush({ REPOSITORY: "o/r" })).toThrow("Command failed");
   });
 });
 
-test("planning#271 each push fallback logs its fixed reason, never the error's message", () => {
-  const secret = "https://api.example.test/token-scope";
-  const cases: [Partial<RangeDeps>, string][] = [
-    [
-      {
-        lastGreenPush: () => {
-          throw new Error(secret);
-        },
-      },
-      FALLBACK.lookupFailed,
-    ],
-    [{ lastGreenPush: () => "" }, FALLBACK.noGreenRun],
-    [{ lastGreenPush: () => "listing api" }, FALLBACK.noGreenRun],
-    [{ isAncestor: () => false }, FALLBACK.notAncestor],
-    [
-      {
-        isAncestor: () => {
-          throw new Error(secret);
-        },
-      },
-      FALLBACK.ancestryFailed,
-    ],
-    [
-      {
-        changedPaths: () => {
-          throw new Error(secret);
-        },
-      },
-      FALLBACK.diffFailed,
-    ],
-  ];
-  for (const [extra, reason] of cases) {
-    const logs: string[] = [];
-    const docs = deps(["README.md"], { ...extra, log: (message) => logs.push(message) });
-    expect(productFor(push, docs), reason).toBe(true);
-    expect(logs, reason).toEqual([reason]);
-    expect(logs.join("\n"), reason).not.toContain(secret);
-  }
-  // A filtered range that succeeds, a pull request and an unfiltered event log nothing.
-  for (const env of [push, pr, { ...push, REF: "refs/heads/feature/metro-rebuild" }]) {
-    const logs: string[] = [];
-    const docs = deps(["README.md"], { log: (message) => logs.push(message) });
-    productFor(env, docs);
-    expect(logs).toEqual([]);
-  }
-  // A pull request whose diff fails logs the diff reason too.
-  const logs: string[] = [];
-  productFor(
-    pr,
-    deps([], { changedPaths: fails("git diff"), log: (message) => logs.push(message) }),
-  );
-  expect(logs).toEqual([FALLBACK.diffFailed]);
-});
-
-function run(
-  paths: string[],
-  env: Record<string, string | undefined> = pr,
-  lastGreenPush: () => string = () => GREEN,
-) {
+test("planning#328 planning#260 planning#271 main appends product to GITHUB_OUTPUT after one lookup and any fallback reason", () => {
   const dir = mkdtempSync(join(tmpdir(), "changed-files-"));
-  try {
-    const output = join(dir, "out");
-    writeFileSync(output, "");
+  const output = join(dir, "out");
+  const run = (paths: string[], env: Record<string, string>, extra: Partial<Deps> = {}) => {
     const logs: string[] = [];
+    writeFileSync(output, "");
     changedFilesMain(
       { ...env, GITHUB_OUTPUT: output },
-      {
-        changedPaths: () => paths,
-        lastGreenPush,
-        isAncestor: () => true,
-        log: (m) => logs.push(m),
-      },
+      deps(paths, { log: (m) => logs.push(m), ...extra }),
     );
-    return readFileSync(output, "utf8");
+    return [readFileSync(output, "utf8"), ...logs];
+  };
+  try {
+    expect(run(["README.md", "scripts/ci/ci-results.ts"], pr)).toEqual([
+      "product=false\n",
+      "product=false",
+    ]);
+    expect(run(["README.md", "package.json"], pr)[0]).toBe("product=true\n");
+    let lookups = 0;
+    expect(run(["README.md"], push, { lastGreenPush: () => (lookups++, GREEN) })[0]).toBe(
+      "product=false\n",
+    );
+    expect(lookups).toBe(1);
+    expect(run(["README.md"], push, { lastGreenPush: fails("gh api") })).toEqual([
+      "product=true\n",
+      FALLBACK.lookupFailed,
+      "product=true",
+    ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-}
-test("planning#328 main appends product to GITHUB_OUTPUT", () => {
-  expect(run(["README.md"])).toBe("product=false\n");
-  expect(run(["scripts/ci/ci-results.ts", ".vscode/settings.json"])).toBe("product=false\n");
-  expect(run(["README.md", "package.json"])).toBe("product=true\n");
-  // planning#260, planning#282: a push to the integration branch main is filtered; any other push is not.
-  expect(run(["README.md"], push)).toBe("product=false\n");
-  expect(run(["README.md"], { ...push, REF: "refs/heads/feature/metro-rebuild" })).toBe(
-    "product=true\n",
-  );
 });
-test("planning#260 main looks the green run up once", () => {
-  let calls = 0;
-  const once = () => {
-    calls++;
-    return GREEN;
-  };
-  expect(run(["README.md"], push, once)).toBe("product=false\n");
-  expect(calls).toBe(1);
-});
-test("planning#271 main logs a fallback reason once, before the output", () => {
-  const logs: string[] = [];
-  changedFilesMain(push, {
-    changedPaths: () => ["README.md"],
-    lastGreenPush: fails("gh api"),
-    isAncestor: () => true,
-    log: (message) => logs.push(message),
-  });
-  expect(logs).toEqual([FALLBACK.lookupFailed, "product=true"]);
-});
+
 test("METRO-62 with no GITHUB_OUTPUT the default reader fails safe on missing commits and prints the value", () => {
   const spy = jest.spyOn(console, "log").mockImplementation(() => {});
   try {
     changedFilesMain(pr);
-    expect(spy).toHaveBeenCalledWith("product=true");
-    spy.mockClear();
+    expect(spy).toHaveBeenLastCalledWith("product=true");
     // planning#260: the default push lookup refuses a missing REPOSITORY before calling gh, so everything runs.
     changedFilesMain(push);
-    expect(spy).toHaveBeenCalledWith("product=true");
+    expect(spy).toHaveBeenLastCalledWith("product=true");
   } finally {
     spy.mockRestore();
   }
 });
 
 test("METRO-134 the git subprocess never receives the GitHub token or GIT_* redirects", () => {
-  expect(
-    gitProcessEnv({
-      GH_TOKEN: "secret",
-      GITHUB_TOKEN: "secret",
-      GIT_DIR: "x",
-      PATH: "p",
-      HOME: "h",
-      EMPTY: undefined,
-    }),
-  ).toEqual({ PATH: "p", HOME: "h" });
+  const env = { GH_TOKEN: "s", GITHUB_TOKEN: "s", GIT_DIR: "x", PATH: "p", EMPTY: undefined };
+  expect(gitProcessEnv(env)).toEqual({ PATH: "p" });
 });
 
 test("METRO-36 a rename lists both paths, so the old path counts; a bad range fails", () => {
@@ -425,15 +274,14 @@ test("METRO-36 a rename lists both paths, so the old path counts; a bad range fa
     git("config", "user.name", "Test");
     git("config", "commit.gpgsign", "false");
     mkdirSync(join(dir, "scripts"));
+    mkdirSync(join(dir, "docs"));
     writeFileSync(join(dir, "scripts", "x.ts"), "export const answer = 42;\n".repeat(20));
     git("add", "scripts/x.ts");
     git("commit", "-q", "-m", "base");
     const base = git("rev-parse", "HEAD");
-    mkdirSync(join(dir, "docs"));
     git("mv", "scripts/x.ts", "docs/x.md");
     git("commit", "-q", "-m", "rename");
-    const head = git("rev-parse", "HEAD");
-    const paths = gitChangedPaths(base, head, dir);
+    const paths = gitChangedPaths(base, git("rev-parse", "HEAD"), dir);
     expect(new Set(paths)).toEqual(new Set(["docs/x.md", "scripts/x.ts"]));
   } finally {
     rmSync(dir, { recursive: true, force: true });

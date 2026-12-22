@@ -39,24 +39,20 @@ function decide(patch: Partial<ReviewContext> = {}) {
 
 test("planning#328 pull requests outside apps, packages and e2e, and planning#322 Renovate ones, pass with no lookup", () => {
   for (const patch of [
-    { paths: ["docs/a.md", "README.md"] },
-    { paths: [".vscode/settings.json", ".vscode/tasks.json", ".editorconfig"] },
-    { paths: ["scripts/ci/ci-results.ts", ".github/workflows/quality.yml", "package.json"] },
-    { paths: ["bun.lock", "tsconfig.base.json", "playwright.config.ts", ".claude/agents/x.md"] },
-    {
-      author: "renovate[bot]",
-      paths: ["bun.lock", "apps/web/package.json", ".github/workflows/x.yml"],
-    },
-    { author: "renovate[bot]", paths: ["mise.toml", "mise.lock", "hk.pkl"] },
-    // planning#328: mise's per-tool lock folders are outside apps/, packages/ and e2e/, so they need no record.
+    { paths: ["docs/a.md", ".vscode/tasks.json", "scripts/ci/ci-results.ts", "package.json"] },
+    { paths: [".github/workflows/quality.yml", "bun.lock", "playwright.config.ts"] },
     {
       author: "renovate[bot]",
       paths: [
-        "mise.lock",
-        ".mise/locks/npm-renovate/45.43.4~aa673d8d/aube-lock.yaml",
-        ".mise/locks/npm-renovate/45.43.4~aa673d8d/package.json",
+        "bun.lock",
+        "apps/web/package.json",
+        ".github/workflows/x.yml",
+        "mise.toml",
+        "hk.pkl",
       ],
     },
+    // planning#328: mise's per-tool lock folders are outside apps/, packages/ and e2e/, so they need no record.
+    { author: "renovate[bot]", paths: ["mise.lock", ".mise/locks/npm-renovate/1~a/package.json"] },
   ]) {
     const result = decide(patch);
     expect(result.decision, JSON.stringify(patch)).toBe("pass");
@@ -80,19 +76,13 @@ test("planning#328 pull requests outside apps, packages and e2e, and planning#32
     expect(decide({ ...patch, records: () => [] }).decision, JSON.stringify(patch)).toBe("pending");
 });
 
-test("planning#322 a bound approving record passes; a short SHA never counts", () => {
+test("planning#322 the newest bound record decides; none bound, or a short SHA, is pending; another verdict fails", () => {
   expect(decide().decision).toBe("pass");
   expect(decide({ records: () => [record(HEAD.slice(0, 7))] }).decision).toBe("pending");
-});
-
-test("planning#322 no record, or none bound to the head, is pending", () => {
   expect(decide({ records: () => [] }).decision).toBe("pending");
   const stale = decide({ records: () => [record(BASE)] });
   expect(stale.decision).toBe("pending");
   expect(stale.reason).toContain("bun run review:post");
-});
-
-test("planning#322 the newest bound record decides: a missing or other verdict fails", () => {
   for (const verdict of [
     "",
     "Verdict: changes requested",

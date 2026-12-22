@@ -3,37 +3,29 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 /**
- * planning#209: install the Playwright browser set of one CI job. `playwright install --with-deps` ran
- * `apt-get update` as root and one hosted run failed on both attempts with `exited with code: 100` because the
- * runner's preinstalled packages.microsoft.com source answered 403 (runs 49187718372 and two earlier). Playwright's
- * browser dependencies are Ubuntu packages, so that source is removed first; the dependency step then gets a bounded
- * retry with backoff on its own (`install-deps`, apt only), and the browser download its own shorter retry. After the
- * last attempt the exit code of the last attempt is returned and its output is already in the log: no
- * continue-on-error, no skipped browser.
- *
- * planning#222: on a hit of the system package cache (keyed by runner image, Playwright version and browser set) the
- * cached `.deb` files are installed with apt from disk, once, with no `apt-get update`, so an Ubuntu mirror outage
- * cannot fail the step. A hit that does not install fails the step: the cache entry is broken and must be deleted
- * (`gh cache delete <key>`), not hidden behind a download. Only a miss fetches from the mirror, with the retries above.
- *
- * The step budget is in this file (`INSTALL_BUDGET_SECONDS`); its test keeps it under the 10 minute step limit.
+ * planning#209: installs the Playwright browser set of one CI job. The runner's packages.microsoft.com apt source
+ * answered 403 and failed `apt-get update` (run 49187718372), so it is removed first; the dependency step and the
+ * browser download then each get a bounded retry, and the last attempt's exit code is returned (no continue-on-error).
+ * planning#222: a system package cache hit installs the cached `.deb` files from disk once; a hit that fails the
+ * install fails the step (delete the cache entry), never falls back to the mirror.
+ * `INSTALL_BUDGET_SECONDS` stays under the 10 minute step limit (tested).
  */
 
-export const BROWSER_SETS = ["chromium", "firefox", "webkit"] as const;
-export const KILL_AFTER_SECONDS = 5;
+const BROWSER_SETS = ["chromium", "firefox", "webkit"] as const;
+const KILL_AFTER_SECONDS = 5;
 /** Seconds one attempt may run before `timeout` stops it; a stalled apt fetch took 13 to 20 minutes (METRO-90). */
 export const DEPS_ATTEMPT_SECONDS = 100;
 export const BROWSER_ATTEMPT_SECONDS = 75;
 /** The one install from cached packages: local files only, so no network wait; WebKit's set is the largest. */
 export const OFFLINE_ATTEMPT_SECONDS = 90;
 /** Pauses between attempts, so the attempt count is one more: dependencies 3 attempts, browsers 2. */
-export const DEPS_PAUSES = [10, 30] as const;
-export const BROWSER_PAUSES = [5] as const;
-/** Allowance for the work between two dependency attempts (stop apt, `dpkg --configure -a`, mirror switch) and before the first. */
+const DEPS_PAUSES = [10, 30] as const;
+const BROWSER_PAUSES = [5] as const;
 /** `dpkg --configure -a` gets its own bound inside the recovery allowance. */
-export const DPKG_SECONDS = 10;
-export const RECOVERY_SECONDS = 20;
-export const PREPARE_SECONDS = 15;
+const DPKG_SECONDS = 10;
+/** Allowance for the work between two dependency attempts (stop apt, dpkg, mirror switch) and before the first. */
+const RECOVERY_SECONDS = 20;
+const PREPARE_SECONDS = 15;
 
 const sum = (values: readonly number[]): number => values.reduce((a, b) => a + b, 0);
 
@@ -166,8 +158,8 @@ export function cachedDebs(dir: string): string[] {
 }
 
 const MICROSOFT_HOST = "packages.microsoft.com";
-export const MIRROR_LIST = "mirror+file:/etc/apt/apt-mirrors.txt";
-export const CANONICAL_ARCHIVE = "http://archive.ubuntu.com/ubuntu/";
+const MIRROR_LIST = "mirror+file:/etc/apt/apt-mirrors.txt";
+const CANONICAL_ARCHIVE = "http://archive.ubuntu.com/ubuntu/";
 
 /** Runs a command with its output in the log and returns its exit code. */
 export function runCommand(argv: readonly string[]): number {
