@@ -37,24 +37,37 @@ function decide(patch: Partial<ReviewContext> = {}) {
   return { ...evaluateReviewer(context), reads };
 }
 
-test("planning#322 docs-only, editor-only and Renovate pull requests pass with no lookup", () => {
+test("planning#328 pull requests outside apps, packages and e2e, and planning#322 Renovate ones, pass with no lookup", () => {
   for (const patch of [
     { paths: ["docs/a.md", "README.md"] },
-    { paths: [".vscode/settings.json", ".editorconfig"] },
+    { paths: [".vscode/settings.json", ".vscode/tasks.json", ".editorconfig"] },
+    { paths: ["scripts/ci/ci-results.ts", ".github/workflows/quality.yml", "package.json"] },
+    { paths: ["bun.lock", "tsconfig.base.json", "playwright.config.ts", ".claude/agents/x.md"] },
     {
       author: "renovate[bot]",
       paths: ["bun.lock", "apps/web/package.json", ".github/workflows/x.yml"],
     },
     { author: "renovate[bot]", paths: ["mise.toml", "mise.lock", "hk.pkl"] },
+    // planning#328: mise's per-tool lock folders are outside apps/, packages/ and e2e/, so they need no record.
+    {
+      author: "renovate[bot]",
+      paths: [
+        "mise.lock",
+        ".mise/locks/npm-renovate/45.43.4~aa673d8d/aube-lock.yaml",
+        ".mise/locks/npm-renovate/45.43.4~aa673d8d/package.json",
+      ],
+    },
   ]) {
     const result = decide(patch);
     expect(result.decision, JSON.stringify(patch)).toBe("pass");
     expect(result.reads).toEqual([]);
   }
-  // A mix with code, another bot or an empty change still needs a record.
+  // Any path under apps/, packages/ or e2e/, a `..` path, another bot or an empty change still needs a record.
   for (const patch of [
     { paths: ["docs/a.md", "apps/api/src/app.ts"] },
-    { paths: [".vscode/settings.json", ".vscode/tasks.json"] },
+    { paths: ["scripts/x.ts", "packages/core/README.md"] },
+    { paths: ["e2e/fare.e2e.ts"] },
+    { paths: ["docs/../apps/web/x.ts"] },
     { paths: [] },
     { author: "renovate" },
     { author: "dependabot[bot]" },
@@ -326,7 +339,7 @@ test("planning#322 the default dependencies use real git, gh and the output file
       });
     });
     expect(currentExit() ?? 0).toBe(0);
-    // An empty diff is neither docs-only nor editor-only, so the record decides.
+    // An empty diff counts as product code, so the record decides.
     expect(await readFile(outputFile, "utf8")).toBe(
       "decision=pass\nsummary=Review record bound to the head approves it.\n",
     );
