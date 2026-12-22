@@ -254,3 +254,22 @@ test("planning#324 the API, the station and fare subtrees and the legacy station
     expect(await response.text(), path).not.toContain(HEADING);
   }
 });
+
+for (const path of ["/fare/uttara-north/motijheel/extra", "/station/farmgate/extra/more"]) {
+  test(`planning#335 ${path}, deeper than any page, is the 404 page and stays it`, async ({
+    page,
+  }) => {
+    const headers = page.waitForResponse((response) => new URL(response.url()).pathname === path);
+    await openMissing(page, path);
+    // The Worker answers these paths: the page keeps the static pages' headers (`_headers`).
+    const answer = (await headers).headers();
+    expect(answer["content-security-policy"]).toContain("script-src 'self'");
+    expect(answer["x-content-type-options"]).toBe("nosniff");
+    expect(answer["cache-control"]).not.toContain("immutable");
+    // Not the route's page: none of the app is there to draw another screen after load.
+    await page.waitForLoadState("load");
+    await expect(page.locator("#root")).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1, name: HEADING, exact: true })).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe(path);
+  });
+}

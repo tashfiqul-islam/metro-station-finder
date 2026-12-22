@@ -38,6 +38,17 @@ const consoleLogger: Logger = (line) => {
 /** Static files the Worker answers first (wrangler.jsonc `run_worker_first`) so a miss is a 404, not index.html. */
 const WORKER_FIRST_ASSETS = ["/assets/*", "/sw.js"] as const;
 
+/**
+ * planning#335: page paths the Worker answers first (wrangler.jsonc `run_worker_first` has `/station/*\/*` and
+ * `/fare/*\/*\/*`), because the nearest `404.html` under `station/` and `fare/` is that route's page (ADR-0040). A path
+ * of a page's own shape (`PAGE_SHAPE`) goes on to the assets as before; a deeper one gets the 404 page.
+ */
+const DEEP_PAGES = ["/station/*", "/fare/*"] as const;
+/** A station's page or a fare pair's page, with or without a trailing slash. */
+const PAGE_SHAPE = /^\/(?:station\/[^/]+|fare\/[^/]+\/[^/]+)\/?$/u;
+/** Where the assets serve the 404 page with a 200 (Cloudflare serves `404.html` at its own path, ADR-0040). */
+const NOT_FOUND_PAGE = "/404";
+
 const REQUEST_ID = /^[A-Za-z0-9_-]{8,64}$/u;
 const GIT_SHA = /^[0-9a-f]{40}$/u;
 
@@ -148,6 +159,13 @@ export function createApp(log: Logger = consoleLogger, register: (app: ApiApp) =
     app.all(path, (context) => {
       context.header("Allow", "GET, HEAD");
       return context.json(envelope("method_not_allowed", "Use GET"), 405);
+    });
+  }
+  for (const path of DEEP_PAGES) {
+    app.all(path, async (context) => {
+      if (PAGE_SHAPE.test(context.req.path)) return context.env.ASSETS.fetch(context.req.raw);
+      const page = await context.env.ASSETS.fetch(new URL(NOT_FOUND_PAGE, context.req.url));
+      return new Response(page.body, { status: 404, headers: page.headers });
     });
   }
   app.all("/api/*", (context) => context.json(envelope("not_found", "No such API route"), 404));

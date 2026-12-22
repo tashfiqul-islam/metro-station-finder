@@ -183,3 +183,57 @@ test("METRO-106 other methods on /sw.js return a 405 envelope and never reach th
   expect(response.headers.get("allow")).toBe("GET, HEAD");
   expect(called).toBe(false);
 });
+
+/** The ASSETS fetcher as the deep-page route sees it: `/404` is the 404 page (200), any other path a page of its own. */
+function pages(seen: string[]): Env {
+  return envWith((request) => {
+    const { pathname } = new URL(request.url);
+    seen.push(`${request.method} ${pathname}`);
+    const page = pathname === "/404" ? "<h1>404 page</h1>" : `<h1>page ${pathname}</h1>`;
+    return new Response(page, {
+      headers: { "content-type": "text/html", "content-security-policy": "default-src 'self'" },
+    });
+  });
+}
+
+test.each([
+  "/fare/uttara-north/motijheel/extra",
+  "/fare/a/b/c/d",
+  "/fare/a//b",
+  "/station/farmgate/extra",
+  "/station/nowhere/a/b",
+  "/station//farmgate",
+])(
+  "planning#335 %s, deeper than any page, is the 404 page with a 404, never a route's page",
+  async (path) => {
+    const seen: string[] = [];
+    const response = await createApp().request(path, {}, pages(seen));
+    expect(response.status).toBe(404);
+    expect(await response.text()).toBe("<h1>404 page</h1>");
+    expect(response.headers.get("content-type")).toBe("text/html");
+    expect(response.headers.get("content-security-policy")).toBe("default-src 'self'");
+    expect(seen).toEqual(["GET /404"]);
+  },
+);
+
+test.each([
+  "/station/farmgate",
+  "/station/farmgate/",
+  "/station/nowhere",
+  "/fare/uttara-north/motijheel",
+  "/fare/uttara-north/motijheel/",
+  "/fare/nowhere/motijheel",
+])("planning#335 %s, a page's own shape, is answered by the assets as before", async (path) => {
+  const seen: string[] = [];
+  const response = await createApp().request(path, {}, pages(seen));
+  expect(response.status).toBe(200);
+  expect(await response.text()).toBe(`<h1>page ${path}</h1>`);
+  expect(seen).toEqual([`GET ${path}`]);
+});
+
+test("planning#335 a page's own shape keeps its method on the way to the assets", async () => {
+  const seen: string[] = [];
+  const response = await createApp().request("/station/farmgate", { method: "HEAD" }, pages(seen));
+  expect(seen).toEqual(["HEAD /station/farmgate"]);
+  expect(response.status).toBe(200);
+});
