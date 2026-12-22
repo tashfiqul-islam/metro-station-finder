@@ -22,10 +22,10 @@ test("METRO-103 formatAccuracy: approximate, metres below 1 km, else km, capped 
   expect(formatAccuracy(1000)).toBe("about 1 km");
   expect(formatAccuracy(1540)).toBe("about 1.5 km");
   expect(formatAccuracy(25_000)).toBe("about 25 km");
-  expect(formatAccuracy(999_999)).toBe("about 1000 km");
-  expect(formatAccuracy(1_000_000)).toBe("more than 1000 km");
-  expect(formatAccuracy(1e308)).toBe("more than 1000 km");
-  expect(formatAccuracy(Number.MAX_VALUE)).toBe("more than 1000 km");
+  expect(formatAccuracy(999_999)).toBe("about 1,000 km");
+  expect(formatAccuracy(1_000_000)).toBe("more than 1,000 km");
+  expect(formatAccuracy(1e308)).toBe("more than 1,000 km");
+  expect(formatAccuracy(Number.MAX_VALUE)).toBe("more than 1,000 km");
 });
 
 test("METRO-113 an estimated distance is rounded: tens of metres under 1 km, one decimal of km above", () => {
@@ -36,6 +36,12 @@ test("METRO-113 an estimated distance is rounded: tens of metres under 1 km, one
   expect(formatEstimate(1.1)).toBe("1.1 km");
   expect(formatEstimate(1.234)).toBe("1.2 km");
   expect(formatEstimate(18.26)).toBe("18.3 km");
+});
+
+test("planning#336 a distance of a thousand km or more keeps a thousands separator", () => {
+  expect(formatEstimate(13_093.3)).toBe("13,093.3 km");
+  expect(formatEstimate(1000)).toBe("1,000.0 km");
+  expect(formatEstimate(999.96)).toBe("1,000.0 km");
 });
 
 test("METRO-113 a distance that rounds up to 1 km reads as kilometres, never 1000 m", () => {

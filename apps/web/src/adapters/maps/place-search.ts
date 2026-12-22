@@ -1,6 +1,6 @@
-import type { Coordinate } from "@metro/core";
+import type { AreaBox, Coordinate } from "@metro/core";
 
-import type { LinePoints, PlaceSearchService, PlaceSuggestion } from "./context";
+import type { PlaceSearchService, PlaceSuggestion } from "./context";
 import { createSession } from "./session";
 
 /** The only field requested for a chosen place: Essentials tier, no displayName, no address (ADR-0009). */
@@ -14,29 +14,6 @@ const MAX_KEPT = 12;
 
 /** At most this many place suggestions are listed (the handoff). */
 export const MAX_PLACES = 4;
-
-/** A box in degrees, as Google's `locationRestriction` takes it. */
-export interface Bounds {
-  readonly north: number;
-  readonly south: number;
-  readonly east: number;
-  readonly west: number;
-}
-
-/** About 5.5 km of margin around the line, so a place just beyond a terminus still suggests. */
-const MARGIN_DEGREES = 0.05;
-
-/** The box around the stations, grown by a margin: a restriction, not a bias (the handoff). */
-export function lineBounds(line: LinePoints, margin = MARGIN_DEGREES): Bounds {
-  const lats = line.map((point) => point.lat);
-  const lngs = line.map((point) => point.lng);
-  return {
-    north: Math.max(...lats) + margin,
-    south: Math.min(...lats) - margin,
-    east: Math.max(...lngs) + margin,
-    west: Math.min(...lngs) - margin,
-  };
-}
 
 /** Google's formatted text as we read it: the text and the ranges the input matched. */
 interface FormattableLike {
@@ -63,7 +40,8 @@ export interface PredictionLike {
 export interface SuggestRequest {
   readonly input: string;
   readonly includedRegionCodes: string[];
-  readonly locationRestriction: Bounds;
+  /** Google's strict boundary (`LocationRestriction`): no place outside the box is suggested (planning#336). */
+  readonly locationRestriction: AreaBox;
   readonly sessionToken: object;
 }
 
@@ -121,12 +99,12 @@ export function createPlaceSearch(api: PlacesApi): PlaceSearchService {
     }
   }
   return {
-    suggest: async (text, line) => {
+    suggest: async (text, area) => {
       const token = session.token();
       const { suggestions } = await api.AutocompleteSuggestion.fetchAutocompleteSuggestions({
         input: text,
         includedRegionCodes: REGION_CODES,
-        locationRestriction: lineBounds(line),
+        locationRestriction: area,
         sessionToken: token,
       });
       const found = new Set<string>();

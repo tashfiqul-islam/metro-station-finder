@@ -12,6 +12,8 @@ test("the package entry exposes the domain, lookups and the baseline dataset", (
   expect(core.isStationId("pallabi")).toBe(true);
   expect(core.walkingSeconds(600, "slower")).toBe(600 * core.SLOWER_PACE_FACTOR);
   expect(core.isWalkingPace("slower")).toBe(true);
+  expect(core.isInDhakaArea({ lat: 23.73, lng: 90.4 })).toBe(true);
+  expect(core.DHAKA_AREA.north).toBeGreaterThan(core.DHAKA_AREA.south);
 });
 
 test("the package entry exposes the dataset provenance for the fare notice and last-checked dates", () => {

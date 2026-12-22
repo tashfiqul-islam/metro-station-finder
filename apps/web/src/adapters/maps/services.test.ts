@@ -38,6 +38,9 @@ const fakeLibraries = {
   },
 };
 
+/** A fictional area the caller passes (planning#336). */
+const AREA = { north: 12.5, south: 12.3, east: 56.9, west: 56.7 };
+
 /** A fictional line the caller passes (planning#265). */
 const line = [
   { lat: 12.34, lng: 56.78 },
@@ -51,7 +54,7 @@ beforeEach(() => {
 test("METRO-177 loadMaps loads the libraries with the key and wraps them in the adapter's services", async () => {
   const { places, routes } = await loadMaps("fake-key-for-tests");
   expect(libraries.loadLibraries).toHaveBeenCalledExactlyOnceWith("fake-key-for-tests");
-  await expect(places.suggest("Fictional Lane", line)).resolves.toEqual([]);
+  await expect(places.suggest("Fictional Lane", AREA)).resolves.toEqual([]);
   expect(
     fakeLibraries.places.AutocompleteSuggestion.fetchAutocompleteSuggestions,
   ).toHaveBeenCalledWith(expect.objectContaining({ input: "Fictional Lane" }));
