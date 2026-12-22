@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -88,13 +89,6 @@ function stripComments(source: string): string {
   return source.replaceAll(/(^|\s)\/\*[\s\S]*?\*\//gu, "$1").replaceAll(/(^|\s)\/\/.*$/gmu, "$1");
 }
 
-async function exists(path: string): Promise<boolean> {
-  return readFile(path, "utf8").then(
-    () => true,
-    () => false,
-  );
-}
-
 /** Project Vitest config files under apps/*, packages/* and scripts, as repository-relative POSIX paths. */
 async function projectVitestConfigs(root: string): Promise<string[]> {
   const directories = ["scripts"];
@@ -107,18 +101,15 @@ async function projectVitestConfigs(root: string): Promise<string[]> {
   for (const directory of directories)
     for (const name of VITEST_CONFIG_NAMES) {
       const path = `${directory}/${name}`;
-      if (await exists(join(root, path))) found.push(path);
+      if (existsSync(join(root, path))) found.push(path);
     }
   return found;
 }
 
 /**
- * ADR-0016: Vitest runs beside Bun, so its order is held to the same rule as bunfig.toml (METRO-35).
- * A Vitest project does not inherit the root `test.sequence` (measured in workerd: with `shuffle` only in
- * the root config the tests inside a project's files kept their source order), so the rule lives in
- * vitest.shared.ts. That file must turn `sequence.shuffle` on, every Vitest config must spread
- * `sharedTestOptions`, and no config may set a fixed `seed` or switch shuffle off. The configs are
- * TypeScript, so this reads the text with comments removed.
+ * ADR-0016: Vitest order follows the bunfig.toml rule (METRO-35). A project does not inherit the root
+ * `test.sequence` (measured in workerd), so vitest.shared.ts turns `shuffle` on and every config must spread
+ * `sharedTestOptions`, with no fixed `seed` and no shuffle off. The configs are TypeScript, so this reads text.
  */
 async function validateVitestConfigs(root: string): Promise<void> {
   const read = async (file: string): Promise<string> =>
@@ -161,10 +152,8 @@ async function validateVitestConfigs(root: string): Promise<void> {
 const SPREAD = /\.\.\.\s*sharedTestOptions\b/u;
 
 /**
- * Splits a Vitest config into the text outside its `projects: [...]` array and the object entries inside it
- * (string entries name a directory with its own config, which is checked as its own file; any other entry is reported as unsupported). Quoted text is skipped
- * so brackets and commas inside it cannot confuse the depth count; the config is TypeScript, so this stays textual
- * like the rest of this check.
+ * Splits a Vitest config into the text outside its `projects: [...]` array and the inline object entries; a string
+ * entry names a directory checked as its own file, any other entry is unsupported. Quoted text is skipped.
  */
 function splitInlineProjects(source: string): {
   outside: string;

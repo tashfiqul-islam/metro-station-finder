@@ -3,16 +3,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { cleanGitEnv } from "../lib/git-env.ts";
-import { checkLinks, formatProblem, githubSlugs, linkCheckMain } from "./links";
+import { checkLinks, githubSlugs, linkCheckMain } from "./links";
 
 const roots: string[] = [];
-
-/** The first element of `items`; fails the test when there is none. */
-function first<T>(items: readonly T[]): T {
-  const [item] = items;
-  if (item === undefined) throw new Error("expected at least one item");
-  return item;
-}
 
 async function fixture(files: Record<string, string>): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "metro-links-"));
@@ -42,103 +35,69 @@ test("METRO-92 the process entry checks the repository given as its first argume
   try {
     await linkCheckMain([root]);
     expect(process.exitCode).toBe(1);
-    expect(String(error.mock.calls[0]?.[0])).toContain("a.md:1 missing link target: missing.md");
+    expect(error.mock.calls).toEqual([["a.md:1 missing link target: missing.md"]]);
   } finally {
     error.mockRestore();
     process.exitCode = previous ?? 0;
   }
 });
 
-test("FND-H1 passes when relative links, directories, anchors (duplicates suffixed) and non-Markdown targets resolve", async () => {
-  const root = await fixture({
-    "README.md":
-      "# Title\n\n# Title\n\n[doc](docs/a.md) [anchor](docs/a.md#second-part) [dir](docs/) [self](#title) [dup](#title-1) [line](src.ts#L10)\n",
-    "docs/a.md": "# A\n\n## Second part\n",
-    "src.ts": "export {};\n",
-  });
-  expect(await checkLinks(root, ["README.md", "docs/a.md"])).toEqual([]);
-});
-
-test("FND-H1 reports a missing target file with file:line", async () => {
-  const root = await fixture({ "README.md": "# T\n\ntext\n[gone](docs/missing.md)\n" });
-  const problems = await checkLinks(root, ["README.md"]);
-  expect(problems).toHaveLength(1);
-  expect(formatProblem(first(problems))).toContain("README.md:4");
-  expect(formatProblem(first(problems))).toContain("docs/missing.md");
-});
-
-test("FND-H1 reports a missing heading anchor in another file and in the same file", async () => {
-  const root = await fixture({
-    "README.md": "# T\n\n[a](docs/a.md#nope)\n[b](#absent)\n",
-    "docs/a.md": "# A\n",
-  });
-  const problems = await checkLinks(root, ["README.md", "docs/a.md"]);
-  expect(problems.map((p) => [p.file, p.line])).toEqual([
-    ["README.md", 3],
-    ["README.md", 4],
-  ]);
-  expect(first(problems).message).toContain("#nope");
-});
-
-test("FND-H1 ignores external URLs, mailto links and fenced or inline code", async () => {
+test("FND-H1 resolving links pass: files, directories, anchors (duplicates suffixed), source lines, encoded, titled, root-absolute, parentheses; external and code are ignored", async () => {
   const root = await fixture({
     "README.md": [
-      "# T",
+      "# Title",
+      "# Title",
+      "[doc](docs/a.md) [anchor](docs/a.md#second-part) [dir](docs/) [self](#title) [dup](#title-1) [line](src.ts#L10)",
+      '[a](docs/my%20file.md "title") [r](/docs/my%20file.md#mine) [p](a%20(1).md)',
       "[web](https://example.invalid/x) [mail](mailto:a@example.invalid) <https://example.invalid>",
       "```md",
       "[fenced](missing.md)",
       "```",
       "`[inline](missing.md)`",
-      "",
     ].join("\n"),
-  });
-  expect(await checkLinks(root, ["README.md"])).toEqual([]);
-});
-
-test("FND-H1 checks reference-style definitions and images", async () => {
-  const root = await fixture({
-    "README.md": "# T\n\n[ref][r] ![img](img/none.png)\n\n[r]: docs/none.md\n",
-  });
-  const problems = await checkLinks(root, ["README.md"]);
-  expect(problems.map((p) => p.line)).toEqual([3, 5]);
-});
-
-test("FND-H1 rejects links that escape the repository root", async () => {
-  const root = await fixture({ "docs/a.md": "# A\n\n[up](../../outside.md)\n" });
-  const problems = await checkLinks(root, ["docs/a.md"]);
-  expect(problems).toHaveLength(1);
-  expect(first(problems).message).toContain("escapes");
-});
-
-test("FND-H1 decodes percent-encoding, strips titles and resolves root-absolute links; a malformed escape is compared as written (METRO-92)", async () => {
-  const root = await fixture({
+    "docs/a.md": "# A\n\n## Second part\n",
     "docs/my file.md": "# Mine\n",
-    "docs/b.md":
-      '# B\n\n[a](my%20file.md "title") [r](/docs/my%20file.md#mine) [bad](%E0%A4%A.md)\n',
+    "a (1).md": "# A\n",
+    "src.ts": "export {};\n",
   });
-  const problems = await checkLinks(root, ["docs/b.md"]);
-  expect(problems.map((problem) => problem.message)).toEqual(["missing link target: %E0%A4%A.md"]);
+  expect(await checkLinks(root, ["README.md", "docs/a.md"])).toEqual([]);
 });
 
-test("GitHub slugs: lowercase, punctuation stripped, spaces to hyphens, duplicates suffixed, code fences ignored", () => {
+test("FND-H1 a missing target, anchor, reference definition or image, an escape, a malformed escape (METRO-92) and an unbalanced name fail with file:line", async () => {
+  const root = await fixture({
+    "docs/b.md": [
+      "# B",
+      "[gone](missing.md)",
+      "[a](a.md#nope) [b](#absent)",
+      "[ref][r] ![img](img/none.png)",
+      "[up](../../outside.md) [bad](%E0%A4%A.md) [p](gone(1).md)",
+      "[r]: none.md",
+    ].join("\n"),
+    "docs/a.md": "# A\n",
+  });
+  const expected: [number, string][] = [
+    [2, "missing link target: missing.md"],
+    [3, "missing heading anchor: a.md#nope"],
+    [3, "missing heading anchor: #absent"],
+    [4, "missing link target: img/none.png"],
+    [5, "link escapes the repository: ../../outside.md"],
+    [5, "missing link target: %E0%A4%A.md"],
+    [5, "missing link target: gone(1).md"],
+    [6, "missing link target: none.md"],
+  ];
+  expect(await checkLinks(root, ["docs/b.md", "docs/a.md"])).toEqual(
+    expected.map(([line, message]) => ({ file: "docs/b.md", line, message })),
+  );
+});
+
+test("GitHub slugs: lowercase, punctuation and HTML tags stripped, spaces to hyphens, duplicates suffixed, code fences ignored", () => {
   expect(
     githubSlugs(
       "# Hello, World!\n## `code` and *Emphasis*\n## Hello, World!\n## [Link](x.md) text\n```\n# not a heading\n```\n",
     ),
   ).toEqual(["hello-world", "code-and-emphasis", "hello-world-1", "link-text"]);
-});
-
-test("GitHub slugs strip HTML tags, including a nested tag, and keep the text between them", () => {
+  // A nested tag must not leave a new tag behind (CodeQL js/incomplete-multi-character-sanitization).
   expect(githubSlugs("# Press <kbd>Ctrl</kbd> and <<b>kbd> twice\n")).toEqual([
     "press-ctrl-and-kbd-twice",
   ]);
-});
-
-test("FND-H1 resolves targets containing balanced parentheses", async () => {
-  const root = await fixture({
-    "a (1).md": "# A\n",
-    "README.md": "# T\n\n[ok](a%20(1).md) [bad](gone(1).md)\n",
-  });
-  const problems = await checkLinks(root, ["README.md"]);
-  expect(problems.map((p) => p.message)).toEqual(["missing link target: gone(1).md"]);
 });

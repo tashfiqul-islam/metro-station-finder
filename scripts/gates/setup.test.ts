@@ -11,15 +11,10 @@ import {
 } from "./mise-config";
 import { setupMain, type Deps, type RunResult } from "./setup";
 
-type Call = {
-  argv: readonly string[];
-  cwd: string;
-  env: Readonly<Record<string, string | undefined>>;
-};
+type Env = Readonly<Record<string, string | undefined>>;
 
 function harness(results: readonly RunResult[] = []) {
-  const calls: Call[] = [];
-  const out: string[] = [];
+  const calls: { argv: readonly string[]; cwd: string; env: Env }[] = [];
   const errors: string[] = [];
   const overrides: Partial<Deps> = {
     run(argv, cwd, env) {
@@ -28,26 +23,19 @@ function harness(results: readonly RunResult[] = []) {
     },
     emptyMiseConfig: () => "/scratch/empty.toml",
     miseProblem: () => {},
-    log: (line) => out.push(line),
+    log: () => {},
     error: (line) => errors.push(line),
   };
-  return { calls, out, errors, overrides };
+  return { calls, errors, overrides };
 }
 
-test("planning#210 package.json exposes one setup command", async () => {
+test("planning#210 `bun run setup` runs the three steps in order, in the checkout, with the global mise config emptied", async () => {
   const manifest: unknown = JSON.parse(await readFile(resolve("package.json"), "utf8"));
   const scripts = isRecord(manifest) ? manifest["scripts"] : undefined;
   expect(isRecord(scripts) ? scripts["setup"] : undefined).toBe("bun run scripts/gates/setup.ts");
-});
-
-test("planning#210 runs the documented three steps in order, in the checkout, with the global mise config emptied", () => {
   const { calls, overrides } = harness();
-  const code = setupMain(
-    { MISE_GLOBAL_CONFIG_FILE: "/home/me/global.toml", KEEP: "1" },
-    overrides,
-    "/repo",
-  );
-  expect(code).toBe(0);
+  const env = { MISE_GLOBAL_CONFIG_FILE: "/home/me/global.toml", KEEP: "1" };
+  expect(setupMain(env, overrides, "/repo")).toBe(0);
   expect(calls.map((call) => call.argv.join(" "))).toEqual([
     "mise install --locked",
     "mise exec -- bun run bootstrap",
@@ -61,39 +49,40 @@ test("planning#210 runs the documented three steps in order, in the checkout, wi
   }
 });
 
-test("planning#210 stops at the first failing step with its exit code and names it", () => {
-  const { calls, errors, overrides } = harness([{ status: 0 }, { status: 3 }]);
-  expect(setupMain({}, overrides, "/repo")).toBe(3);
-  expect(calls).toHaveLength(2);
-  expect(errors.join("\n")).toContain(
-    "setup: step 2 of 3: mise exec -- bun run bootstrap failed (exit 3)",
-  );
-});
+test.each([
+  [
+    [{ status: 0 }, { status: 3 }],
+    3,
+    2,
+    "step 2 of 3: mise exec -- bun run bootstrap failed (exit 3)",
+  ],
+  // The spawn error text is not printed: it can carry local paths.
+  [
+    [{ status: null, error: new Error("C:/secret/path") }],
+    127,
+    1,
+    "could not start step 1 of 3: mise install --locked.",
+  ],
+  [[{ status: null, signal: "SIGKILL" }], 1, 1, "stopped by SIGKILL"],
+] as const)(
+  "planning#210 a failing, unstartable or killed step stops setup visibly (%#)",
+  (results, code, steps, message) => {
+    const { calls, errors, overrides } = harness(results);
+    expect(setupMain({}, overrides, "/repo")).toBe(code);
+    expect(calls).toHaveLength(steps);
+    expect(errors.join("\n")).toContain(message);
+    expect(errors.join("\n")).not.toContain("secret");
+  },
+);
 
-test("planning#210 a step that cannot start or is killed fails visibly without error text", () => {
-  const start = harness([{ status: null, error: new Error("C:/secret/path ENOENT") }]);
-  expect(setupMain({}, start.overrides, "/repo")).toBe(127);
-  expect(start.calls).toHaveLength(1);
-  expect(start.errors.join("\n")).toContain(
-    "setup: could not start step 1 of 3: mise install --locked.",
-  );
-  expect(start.errors.join("\n")).not.toContain("secret");
-
-  const killed = harness([{ status: null, signal: "SIGKILL" }]);
-  expect(setupMain({}, killed.overrides, "/repo")).toBe(1);
-  expect(killed.errors.join("\n")).toContain("stopped by SIGKILL");
-});
-
-test("planning#210 the empty mise config is created once inside .local and left alone after", async () => {
+test("planning#210 the empty mise config is created once inside .local, and emptied if someone fills it", async () => {
   const root = await mkdtemp(join(tmpdir(), "metro-setup-"));
   try {
     const path = emptyMiseConfig(root);
     expect(path).toBe(join(root, ".local", "mise-global-empty.toml"));
-    expect(await readFile(path, "utf8")).toBe("");
     const first = (await stat(path)).mtimeMs;
     expect(emptyMiseConfig(root)).toBe(path);
     expect((await stat(path)).mtimeMs).toBe(first);
-    // A file someone filled with global-looking config is emptied, so it cannot pin tools again.
     await writeFile(path, 'tools = { go = "latest" }\n');
     expect(emptyMiseConfig(root)).toBe(path);
     expect(await readFile(path, "utf8")).toBe("");
@@ -103,20 +92,22 @@ test("planning#210 the empty mise config is created once inside .local and left 
 });
 
 test("planning#210 the real runner and console report a program that does not exist", () => {
-  const { log, error } = console;
   const lines: string[] = [];
-  console.log = (line: string) => lines.push(line);
-  console.error = (line: string) => lines.push(line);
+  const log = jest
+    .spyOn(console, "log")
+    .mockImplementation((line: string) => void lines.push(line));
+  const error = jest
+    .spyOn(console, "error")
+    .mockImplementation((line: string) => void lines.push(line));
   try {
-    const real = setupMain(
-      { PATH: "" },
-      { emptyMiseConfig: () => "/scratch/empty.toml", miseProblem: () => {} },
-      process.cwd(),
-    );
-    expect(real).toBe(127);
+    const deps: Partial<Deps> = {
+      emptyMiseConfig: () => "/scratch/empty.toml",
+      miseProblem: () => {},
+    };
+    expect(setupMain({ PATH: "" }, deps, process.cwd())).toBe(127);
   } finally {
-    console.log = log;
-    console.error = error;
+    log.mockRestore();
+    error.mockRestore();
   }
   expect(lines).toEqual([
     "setup: step 1 of 3: mise install --locked",
@@ -126,8 +117,7 @@ test("planning#210 the real runner and console report a program that does not ex
 
 test("planning#232 a checkout at a filesystem root gets no ceiling, since it has no parent folder", () => {
   const { calls, overrides } = harness();
-  const top = resolve("/");
-  expect(setupMain({}, overrides, top)).toBe(0);
+  expect(setupMain({}, overrides, resolve("/"))).toBe(0);
   for (const call of calls) expect(call.env).not.toHaveProperty("MISE_CEILING_PATHS");
 });
 

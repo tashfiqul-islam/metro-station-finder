@@ -94,10 +94,6 @@ export function githubSlugs(source: string): string[] {
   return slugs;
 }
 
-export function formatProblem(problem: LinkProblem): string {
-  return `${problem.file}:${problem.line} ${problem.message}`;
-}
-
 function decode(value: string): string {
   try {
     return decodeURIComponent(value);
@@ -150,33 +146,21 @@ export async function checkLinks(root: string, files: string[]): Promise<LinkPro
   return problems;
 }
 
-function trackedMarkdown(root: string): string[] {
-  return execFileSync(
+/** Process entry: checks every Markdown file Git knows of in the repository at the first argument, or this one. */
+export async function linkCheckMain(args: readonly string[]): Promise<void> {
+  const root = resolve(args[0] ?? fileURLToPath(new URL("../..", import.meta.url)));
+  const files = [];
+  for (const file of execFileSync(
     "git",
     ["-C", root, "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-    {
-      encoding: "utf8",
-      env: cleanGitEnv(),
-    },
-  )
-    .split("\0")
-    .filter((file) => file.endsWith(".md"));
-}
-
-/** CLI body: checks every Markdown file Git knows about and sets the exit code. */
-export async function runLinkCheck(root: string): Promise<void> {
-  const files = [];
-  for (const file of trackedMarkdown(root))
-    if (await stat(join(root, file)).catch(() => {})) files.push(file);
+    { encoding: "utf8", env: cleanGitEnv() },
+  ).split("\0"))
+    // A tracked file deleted in the working tree is skipped.
+    if (file.endsWith(".md") && (await stat(join(root, file)).catch(() => {}))) files.push(file);
   const problems = await checkLinks(root, files);
-  for (const problem of problems) console.error(formatProblem(problem));
+  for (const { file, line, message } of problems) console.error(`${file}:${line} ${message}`);
   if (problems.length > 0) process.exitCode = 1;
   else console.log(`Links ok: ${files.length} Markdown files`);
-}
-
-/** Process entry: checks the repository at the first argument, or the one containing this script. */
-export async function linkCheckMain(args: readonly string[]): Promise<void> {
-  await runLinkCheck(resolve(args[0] ?? fileURLToPath(new URL("../..", import.meta.url))));
 }
 
 if (import.meta.main) await linkCheckMain(process.argv.slice(2));

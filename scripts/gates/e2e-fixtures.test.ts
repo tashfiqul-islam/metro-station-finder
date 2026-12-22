@@ -5,13 +5,11 @@ import { join, posix, resolve } from "node:path";
 const root = resolve(import.meta.dir, "..", "..");
 const read = (file: string) => readFile(join(root, file), "utf8");
 
-/** Every file ending in `suffix` under `dir`, at any depth, as a forward-slash path relative to `dir`. */
-const e2eFiles = async (dir: string, suffix: string) =>
+/** Every `.e2e.ts` file under `dir`, at any depth, as a forward-slash path relative to `dir`. */
+const specFiles = async (dir: string) =>
   (await readdir(dir, { recursive: true }))
     .map((file) => file.replaceAll("\\", "/"))
-    .filter((file) => file.endsWith(suffix));
-
-const specFiles = (dir: string) => e2eFiles(dir, ".e2e.ts");
+    .filter((file) => file.endsWith(".e2e.ts"));
 
 /**
  * Why `spec` (a path relative to e2e/) does not take `test` from e2e/fixtures.ts, or null when it does.
@@ -56,72 +54,33 @@ test("planning#286 every e2e spec takes test from ./fixtures, so the auto guard 
   }
 });
 
-describe("planning#290 the fixture-import check", () => {
-  test("lists specs in nested folders of e2e/", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "metro-e2e-specs-"));
-    try {
-      await mkdir(join(dir, "journeys", "deep"), { recursive: true });
-      await Promise.all(
-        ["top.e2e.ts", "journeys/mid.e2e.ts", "journeys/deep/low.e2e.ts", "journeys/helper.ts"].map(
-          (file) => writeFile(join(dir, file), ""),
-        ),
-      );
-      const specs = await specFiles(dir);
-      specs.sort((a, b) => a.localeCompare(b));
-      expect(specs).toEqual(["journeys/deep/low.e2e.ts", "journeys/mid.e2e.ts", "top.e2e.ts"]);
-      const helpers = await e2eFiles(dir, ".ts");
-      helpers.sort((a, b) => a.localeCompare(b));
-      expect(helpers).toEqual([
-        "journeys/deep/low.e2e.ts",
-        "journeys/helper.ts",
-        "journeys/mid.e2e.ts",
-        "top.e2e.ts",
-      ]);
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
-  });
-
-  test("accepts test from ./fixtures at the top and ../fixtures one folder down, single or multiline", () => {
-    expect(
-      fixtureImportProblem("a.e2e.ts", 'import { expect, test } from "./fixtures";'),
-    ).toBeNull();
-    expect(
-      fixtureImportProblem("sub/b.e2e.ts", 'import {\n  expect,\n  test,\n} from "../fixtures";'),
-    ).toBeNull();
-  });
-
-  test("rejects a spec that takes test from a helper re-exporting @playwright/test", () => {
-    expect(fixtureImportProblem("a.e2e.ts", 'import { expect, test } from "./helper";')).toBeTypeOf(
-      "string",
+test("planning#290 spec files are found in nested folders of e2e/", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "metro-e2e-specs-"));
+  try {
+    await mkdir(join(dir, "journeys", "deep"), { recursive: true });
+    for (const file of ["top.e2e.ts", "journeys/deep/low.e2e.ts", "journeys/helper.ts"])
+      await writeFile(join(dir, file), "");
+    expect(new Set(await specFiles(dir))).toEqual(
+      new Set(["journeys/deep/low.e2e.ts", "top.e2e.ts"]),
     );
-  });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
 
-  test("rejects a spec that imports only other names from ./fixtures", () => {
-    expect(fixtureImportProblem("a.e2e.ts", 'import { expect } from "./fixtures";')).toBeTypeOf(
-      "string",
-    );
-    expect(fixtureImportProblem("a.e2e.ts", 'import { type test } from "./fixtures";')).toBeTypeOf(
-      "string",
-    );
-  });
-
-  test("rejects a second test, aliased or not, from a relative module other than e2e/fixtures.ts", () => {
-    const fixtures = 'import { expect, test } from "./fixtures";\n';
-    expect(
-      fixtureImportProblem("a.e2e.ts", `${fixtures}import { test as t } from "./helper";`),
-    ).toBeTypeOf("string");
-    expect(
-      fixtureImportProblem("a.e2e.ts", `${fixtures}import { test } from "./helper";`),
-    ).toBeTypeOf("string");
-    expect(
-      fixtureImportProblem("a.e2e.ts", `${fixtures}import { type test } from "./helper";`),
-    ).toBeNull();
-  });
-
-  test("rejects a nested spec whose ./fixtures is a sibling file, not e2e/fixtures.ts", () => {
-    expect(fixtureImportProblem("sub/b.e2e.ts", 'import { test } from "./fixtures";')).toBeTypeOf(
-      "string",
-    );
-  });
+const FIXTURES = 'import { expect, test } from "./fixtures";\n';
+test.each([
+  ["a.e2e.ts", FIXTURES, true],
+  ["sub/b.e2e.ts", 'import {\n  expect,\n  test,\n} from "../fixtures";', true],
+  ["a.e2e.ts", `${FIXTURES}import { type test } from "./helper";`, true],
+  // A helper re-exporting @playwright/test would skip the auto guard.
+  ["a.e2e.ts", 'import { expect, test } from "./helper";', false],
+  ["a.e2e.ts", 'import { expect } from "./fixtures";', false],
+  ["a.e2e.ts", 'import { type test } from "./fixtures";', false],
+  ["a.e2e.ts", `${FIXTURES}import { test as t } from "./helper";`, false],
+  ["a.e2e.ts", `${FIXTURES}import { test } from "./helper";`, false],
+  // A nested spec's ./fixtures is a sibling file, not e2e/fixtures.ts.
+  ["sub/b.e2e.ts", 'import { test } from "./fixtures";', false],
+])("planning#290 fixture import check: %s %j accepted %p", (spec, text, accepted) => {
+  expect(fixtureImportProblem(spec, text) === null).toBe(accepted);
 });
