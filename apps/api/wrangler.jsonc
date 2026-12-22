@@ -30,8 +30,9 @@
     "not_found_handling": "404-page",
     "binding": "ASSETS",
     // /assets/* and /sw.js go through the Worker only so a missing file is a JSON 404 that is never marked immutable,
-    // not an HTML page (ADR-0011, ADR-0024).
-    "run_worker_first": ["/api/*", "/assets/*", "/sw.js"],
+    // not an HTML page (ADR-0011, ADR-0024). A path deeper than a station's or a fare pair's page goes through it so
+    // it gets the 404 page, not that route's page (planning#335).
+    "run_worker_first": ["/api/*", "/assets/*", "/sw.js", "/station/*/*", "/fare/*/*/*"],
   },
   // Per-pull-request preview Workers: build with CLOUDFLARE_ENV=preview and deploy with --name
   // metro-scaffold-pr-<number>. Only previews are reachable on workers.dev; the default stays closed.

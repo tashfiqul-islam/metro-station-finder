@@ -1,9 +1,10 @@
 import { baselineDataset } from "@metro/core";
 import type { Station, StationDataset, StationId } from "@metro/core";
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import type { ReactElement } from "react";
 
 import { Icon } from "../../icons/Icon";
+import { alert } from "../../icons/shapes/alert";
 import { chevronLeft } from "../../icons/shapes/chevron-left";
 import { externalLink } from "../../icons/shapes/external-link";
 import { mapPin } from "../../icons/shapes/map-pin";
@@ -28,11 +29,12 @@ import "../../styles/components/route.css";
 import "../../styles/components/result.css";
 import "../../styles/components/along.css";
 import "../../styles/components/empty-rest.css";
+import "../../styles/components/notice.css";
 import "../../styles/components/station.css";
 
 interface StationScreenProps {
-  /** The route's typed query: a station id only (ADR-0028). */
-  readonly params: { readonly station?: StationId };
+  /** The route's typed query: a station id only (ADR-0028), or "unknown" for an id the line lacks (planning#335). */
+  readonly params: { readonly station?: StationId | "unknown" };
   /** The stations and the fare table: the bundled dataset, or a test's table with a gap (planning#194 AC4). */
   readonly dataset?: StationDataset;
 }
@@ -61,13 +63,26 @@ function Back(): ReactElement {
   );
 }
 
-/** No station, or one the route refused: the screen's own empty state, never an error. */
-function NoStation(): ReactElement {
+/**
+ * No station, or one the route refused: the screen's own empty state, never an error. A link that named a station the
+ * line lacks gets Route and fare's unknown-end notice above it (planning#335).
+ */
+function NoStation({ unknown }: { readonly unknown: boolean }): ReactElement {
   return (
     <>
       <div className="screen-head">
         <h1 className="screen-title">{stationCopy.title}</h1>
       </div>
+      {unknown ? (
+        <output className="notice" data-tone="warn">
+          <span className="notice__chip" aria-hidden="true">
+            <Icon icon={alert} size={18} />
+          </span>
+          <span className="notice__body">
+            <span className="notice__text">{stationCopy.unknown}</span>
+          </span>
+        </output>
+      ) : null}
       <div className="empty empty--card">
         <p className="empty__text">{stationCopy.emptyText}</p>
         <div className="empty__actions">
@@ -149,6 +164,8 @@ function Detail({
 
 /** The path of an old station link, `/station?station=<id>` (planning#305). */
 const OLD_LINK = /^\/station\/?$/u;
+/** This route's own entry: the old link's path or a station's page. */
+const STATION_ENTRY = /^\/station(?:\/[^/]+)?\/?$/u;
 
 /**
  * Station detail (planning#194): one station's place on the line, its coordinate, its fares to every other station,
@@ -161,8 +178,17 @@ export default function StationScreen({
   params,
   dataset = baselineDataset,
 }: StationScreenProps): ReactElement {
-  const station = dataset.stations.find((each) => each.id === params.station) ?? null;
+  const named = params.station;
+  const station = dataset.stations.find((each) => each.id === named) ?? null;
   const id = station?.id ?? null;
+  /**
+   * The station the last link named, kept once the URL is corrected to `/station`, which names none (planning#335):
+   * when the line lacks it, the empty state says so.
+   */
+  const [lastNamed, setLastNamed] = useState(named);
+  if (named !== undefined && named !== lastNamed) setLastNamed(named);
+  const unknown =
+    lastNamed !== undefined && !dataset.stations.some((each) => each.id === lastNamed);
   const { snap, setSnap } = useSheet();
   /** A station has arrived: a peeking sheet opens to half; the empty state leaves the sheet as it is. */
   const arrive = useEffectEvent((shown: StationId | null): void => {
@@ -181,6 +207,9 @@ export default function StationScreen({
     const { pathname, search } = window.location;
     if (shown !== null && OLD_LINK.test(pathname) && search !== "")
       navigate(stationHref(shown), { replace: true });
+    // planning#335: a link to a station the line lacks becomes `/station` in place, as a refused query does.
+    else if (shown === null && named !== undefined && STATION_ENTRY.test(pathname))
+      navigate("/station", { replace: true });
   });
   useEffect(() => toPage(id, navigations), [id, navigations]);
   // planning#300: the document title names the station. `AppRoutes` sets the route's title in a layout effect, which
@@ -193,5 +222,9 @@ export default function StationScreen({
   // `useMapOverlay` sends only an overlay that draws something new, so a fresh object per render costs nothing.
   useMapOverlay({ highlighted: id === null ? [] : [id], position: null, trip: null });
 
-  return station === null ? <NoStation /> : <Detail station={station} dataset={dataset} />;
+  return station === null ? (
+    <NoStation unknown={unknown} />
+  ) : (
+    <Detail station={station} dataset={dataset} />
+  );
 }

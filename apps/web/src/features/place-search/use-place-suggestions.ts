@@ -1,3 +1,4 @@
+import { DHAKA_AREA } from "@metro/core";
 import type { Station } from "@metro/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -84,10 +85,7 @@ export function usePlaceSuggestions({
     let current = true;
     const ask = async (): Promise<void> => {
       try {
-        const places = await service.suggest(
-          query,
-          stations.map((station) => station.coordinate),
-        );
+        const places = await service.suggest(query, DHAKA_AREA);
         if (current) setAnswer({ query, places });
       } catch {
         // The cause is dropped on purpose: its message can carry the typed text or a key.
@@ -98,7 +96,7 @@ export function usePlaceSuggestions({
     return () => {
       current = false;
     };
-  }, [query, service, paused, stations]);
+  }, [query, service, paused]);
 
   const abandon = useCallback((): void => service?.abandon(), [service]);
 

@@ -190,6 +190,23 @@ test.describe("offline shell on the real server", () => {
     expect((await request.get(script)).headers()["cache-control"]).toContain("immutable");
   });
 
+  test("planning#335 no answer varies by Origin, as in production, so the install reuses the files the page downloaded", async ({
+    request,
+    baseURL,
+  }) => {
+    // A module script's request carries `Origin` and the worker's fetch does not: with `Vary: Origin` the install
+    // fetched every hashed file again, and parallel installs queued on the one preview server past shellReady's wait.
+    const html = await (await request.get("/")).text();
+    const script = /src="(\/assets\/[^"]+\.js)"/u.exec(html)?.[1] ?? "";
+    expect(script).not.toBe("");
+    for (const path of ["/", script]) {
+      const response = await request.get(path, { headers: { origin: baseURL ?? "" } });
+      expect(response.status(), path).toBe(200);
+      expect(response.headers()["vary"] ?? "", path).not.toMatch(/origin/iu);
+      expect(response.headers()["access-control-allow-origin"], path).toBeUndefined();
+    }
+  });
+
   test("METRO-106 with the network off the app reloads from the cache and the picker, map, fares and line list work", async ({
     page,
     context,

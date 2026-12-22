@@ -183,3 +183,82 @@ test("METRO-106 other methods on /sw.js return a 405 envelope and never reach th
   expect(response.headers.get("allow")).toBe("GET, HEAD");
   expect(called).toBe(false);
 });
+
+/** The ASSETS fetcher as the deep-page route sees it: `/404` is the 404 page (200), any other path a page of its own. */
+function pages(seen: string[]): Env {
+  return envWith((request) => {
+    const { pathname } = new URL(request.url);
+    seen.push(`${request.method} ${pathname}`);
+    const page = pathname === "/404" ? "<h1>404 page</h1>" : `<h1>page ${pathname}</h1>`;
+    const response = new Response(page, {
+      headers: {
+        "content-type": "text/html",
+        "content-security-policy": "default-src 'self'",
+        "cache-control": "public, max-age=0, must-revalidate",
+      },
+    });
+    // Like the real ASSETS fetcher, whose response headers are immutable.
+    for (const method of ["set", "append", "delete"] as const)
+      Object.defineProperty(response.headers, method, {
+        value: () => {
+          throw new TypeError("immutable headers");
+        },
+      });
+    return response;
+  });
+}
+
+test.each([
+  "/fare/uttara-north/motijheel/extra",
+  "/fare/a/b/c/d",
+  "/fare/a//b",
+  "/station/farmgate/extra",
+  "/station/nowhere/a/b",
+  "/station//farmgate",
+])(
+  "planning#335 %s, deeper than any page, is the 404 page with a 404, never a route's page",
+  async (path) => {
+    const seen: string[] = [];
+    const response = await createApp().request(path, {}, pages(seen));
+    expect(response.status).toBe(404);
+    expect(await response.text()).toBe("<h1>404 page</h1>");
+    expect(response.headers.get("content-type")).toBe("text/html");
+    expect(response.headers.get("content-security-policy")).toBe("default-src 'self'");
+    expect(response.headers.get("cache-control")).toBe("public, max-age=0, must-revalidate");
+    expectSecurityHeaders(response);
+    expect(seen).toEqual(["GET /404"]);
+  },
+);
+
+test.each([
+  "/station/farmgate",
+  "/station/farmgate/",
+  "/station/nowhere",
+  "/fare/uttara-north/motijheel",
+  "/fare/uttara-north/motijheel/",
+  "/fare/nowhere/motijheel",
+])("planning#335 %s, a page's own shape, is answered by the assets as before", async (path) => {
+  const seen: string[] = [];
+  const response = await createApp().request(path, {}, pages(seen));
+  expect(response.status).toBe(200);
+  expect(await response.text()).toBe(`<h1>page ${path}</h1>`);
+  expect(response.headers.get("cache-control")).toBe("public, max-age=0, must-revalidate");
+  expectSecurityHeaders(response);
+  expect(seen).toEqual([`GET ${path}`]);
+});
+
+test("planning#335 a POST to a deep page path is the 404 page too, fetched with GET", async () => {
+  const seen: string[] = [];
+  const response = await createApp().request("/fare/a/b/c", { method: "POST" }, pages(seen));
+  expect(response.status).toBe(404);
+  expect(await response.text()).toBe("<h1>404 page</h1>");
+  expectSecurityHeaders(response);
+  expect(seen).toEqual(["GET /404"]);
+});
+
+test("planning#335 a page's own shape keeps its method on the way to the assets", async () => {
+  const seen: string[] = [];
+  const response = await createApp().request("/station/farmgate", { method: "HEAD" }, pages(seen));
+  expect(seen).toEqual(["HEAD /station/farmgate"]);
+  expect(response.status).toBe(200);
+});

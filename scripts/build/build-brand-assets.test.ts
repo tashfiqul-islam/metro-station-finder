@@ -190,6 +190,12 @@ describe("buildAssets", () => {
   });
 });
 
+describe("robots.txt", () => {
+  test("planning#335 allows every crawler and names no sitemap, as the site has none", () => {
+    expect(ROBOTS_TXT).toBe("User-agent: *\nAllow: /\n");
+  });
+});
+
 describe("the manifest", () => {
   test("the shipped manifest is valid and parses back to the constant", () => {
     expect(manifestProblems(JSON.parse(MANIFEST_JSON))).toEqual([]);

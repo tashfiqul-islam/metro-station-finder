@@ -20,5 +20,7 @@ export const stationCopy = {
   setDestination: "Set as destination",
   faresFromHere: "Fares from here",
   emptyText: "Choose a station on the line",
+  /** A link named a station the line lacks (planning#335), worded as Route and fare's unknown end. */
+  unknown: "The link’s station isn’t on Line 6.",
   emptyLink: "Go to Nearby",
 } as const;

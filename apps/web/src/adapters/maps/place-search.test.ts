@@ -1,18 +1,12 @@
-import { baselineDataset } from "@metro/core";
+import { DHAKA_AREA } from "@metro/core";
 import { expect, test, vi } from "vitest";
 import type { Mock } from "vitest";
 
-import {
-  createPlaceSearch,
-  lineBounds,
-  MAX_PLACES,
-  PLACE_FIELDS,
-  REGION_CODES,
-} from "./place-search";
+import { createPlaceSearch, MAX_PLACES, PLACE_FIELDS, REGION_CODES } from "./place-search";
 import type { PlacesApi, PredictionLike, SuggestionLike, SuggestRequest } from "./place-search";
 
-/** The line the caller passes (planning#265): the adapter holds no station data. */
-const LINE = baselineDataset.stations.map((station) => station.coordinate);
+/** The area the caller passes (planning#336): the adapter holds no area or station data of its own. */
+const AREA = DHAKA_AREA;
 
 class FakeToken {
   static made = 0;
@@ -111,40 +105,29 @@ function must<T>(value: T | undefined): T {
   return value;
 }
 
-test("METRO-163 the request carries the input, the region, the box around the line and the session token", async () => {
+test("planning#336 the request carries the input, the region, the caller's area as Google's restriction and the session token", async () => {
   FakeToken.made = 0;
   const { api, requests } = fakeApi([]);
   const search = createPlaceSearch(api);
-  await search.suggest("sam", LINE);
+  await search.suggest("sam", AREA);
   const [request] = requests;
   expect(request?.input).toBe("sam");
   expect(request?.includedRegionCodes).toEqual(["bd"]);
   expect(REGION_CODES).toEqual(["bd"]);
-  expect(request?.locationRestriction).toEqual(lineBounds(LINE));
+  expect(request?.locationRestriction).toEqual(AREA);
   expect(request?.sessionToken).toBeInstanceOf(FakeToken);
-});
-
-test("METRO-163 the box encloses every station with a margin", () => {
-  const box = lineBounds(LINE);
-  for (const { coordinate } of baselineDataset.stations) {
-    expect(coordinate.lat).toBeLessThan(box.north);
-    expect(coordinate.lat).toBeGreaterThan(box.south);
-    expect(coordinate.lng).toBeLessThan(box.east);
-    expect(coordinate.lng).toBeGreaterThan(box.west);
-  }
-  expect(lineBounds(LINE, 0).north).toBeLessThan(box.north);
 });
 
 test("METRO-163 requests of one search share a token; the next search after a selection uses a new one", async () => {
   FakeToken.made = 0;
   const { api, requests } = fakeApi([prediction("p1", "Sample Place A", place(23.8, 90.4))]);
   const search = createPlaceSearch(api);
-  const [first] = await search.suggest("sam", LINE);
-  await search.suggest("samp", LINE);
+  const [first] = await search.suggest("sam", AREA);
+  await search.suggest("samp", AREA);
   expect(requests[1]?.sessionToken).toBe(requests[0]?.sessionToken);
   expect(FakeToken.made).toBe(1);
   await search.choose(must(first));
-  await search.suggest("ban", LINE);
+  await search.suggest("ban", AREA);
   expect(requests[2]?.sessionToken).not.toBe(requests[0]?.sessionToken);
   expect(FakeToken.made).toBe(2);
 });
@@ -153,7 +136,7 @@ test("METRO-163 choosing asks for the location only, once, and returns plain num
   const target = place(23.81, 90.41);
   const { api } = fakeApi([prediction("p1", "Sample Place A", target)]);
   const search = createPlaceSearch(api);
-  const [first] = await search.suggest("sam", LINE);
+  const [first] = await search.suggest("sam", AREA);
   await expect(search.choose(must(first))).resolves.toEqual({ lat: 23.81, lng: 90.41 });
   expect(target.fetchFields).toHaveBeenCalledExactlyOnceWith({ fields: ["location"] });
   expect(PLACE_FIELDS).toEqual(["location"]);
@@ -169,11 +152,11 @@ test("METRO-163 a failed or empty fetch still ends the session, and location is 
     prediction("c", "Gamma", place(0, 0, "undefined")),
   ]);
   const search = createPlaceSearch(api);
-  const [a, b, c] = await search.suggest("alp", LINE);
+  const [a, b, c] = await search.suggest("alp", AREA);
   await expect(search.choose(must(a))).rejects.toThrow("secret");
-  await search.suggest("alp", LINE);
+  await search.suggest("alp", AREA);
   await expect(search.choose(must(b))).rejects.toThrow("No location");
-  await search.suggest("alp", LINE);
+  await search.suggest("alp", AREA);
   await expect(search.choose(must(c))).rejects.toThrow("No location");
   expect(new Set(requests.map((request) => request.sessionToken)).size).toBe(3);
 });
@@ -182,11 +165,11 @@ test("METRO-163 a suggestion that was never listed is refused and leaves the ope
   FakeToken.made = 0;
   const { api, requests } = fakeApi([prediction("p1", "Sample Place A", place(1, 1))]);
   const search = createPlaceSearch(api);
-  await search.suggest("sam", LINE);
+  await search.suggest("sam", AREA);
   await expect(search.choose({ id: "nope", name: "x", detail: "", range: null })).rejects.toThrow(
     "Unknown suggestion",
   );
-  await search.suggest("samp", LINE);
+  await search.suggest("samp", AREA);
   expect(requests[1]?.sessionToken).toBe(requests[0]?.sessionToken);
   expect(FakeToken.made).toBe(1);
 });
@@ -195,9 +178,9 @@ test("METRO-163 abandoning a search ends its session; its suggestions can still 
   FakeToken.made = 0;
   const { api, requests } = fakeApi([prediction("p1", "Sample Place A", place(1, 1))]);
   const search = createPlaceSearch(api);
-  const [first] = await search.suggest("sam", LINE);
+  const [first] = await search.suggest("sam", AREA);
   search.abandon();
-  await search.suggest("sam", LINE);
+  await search.suggest("sam", AREA);
   expect(requests[1]?.sessionToken).not.toBe(requests[0]?.sessionToken);
   search.abandon();
   await expect(search.choose(must(first))).resolves.toEqual({ lat: 1, lng: 1 });
@@ -213,12 +196,12 @@ test("METRO-163 choosing a prediction of an earlier session leaves the newer ses
     }),
   );
   const search = createPlaceSearch(api);
-  const [old] = await search.suggest("one", LINE);
+  const [old] = await search.suggest("one", AREA);
   search.abandon();
-  await search.suggest("two", LINE);
+  await search.suggest("two", AREA);
   await search.choose(must(old));
   // The newer search was not ended by choosing the older prediction: it still has its token.
-  await search.suggest("twos", LINE);
+  await search.suggest("twos", AREA);
   expect(requests[2]?.sessionToken).toBe(requests[1]?.sessionToken);
   expect(requests[1]?.sessionToken).not.toBe(requests[0]?.sessionToken);
 });
@@ -229,8 +212,8 @@ test("METRO-163 a late answer for older text never removes what a newer answer l
   const answers = [first, second];
   const { api } = fakeApi([], () => must(answers.shift()).promise);
   const search = createPlaceSearch(api);
-  const older = search.suggest("sam", LINE);
-  const newer = search.suggest("samp", LINE);
+  const older = search.suggest("sam", AREA);
+  const newer = search.suggest("samp", AREA);
   second.resolve({ suggestions: [prediction("new", "Sample Place B", place(2, 2))] });
   const [listedNew] = await newer;
   first.resolve({ suggestions: [prediction("old", "Sample Place A", place(1, 1))] });
@@ -246,8 +229,8 @@ test("METRO-163 both answers of one session are choosable whatever order they ar
   const answers = [first, second];
   const { api } = fakeApi([], () => must(answers.shift()).promise);
   const search = createPlaceSearch(api);
-  const older = search.suggest("sam", LINE);
-  const newer = search.suggest("samp", LINE);
+  const older = search.suggest("sam", AREA);
+  const newer = search.suggest("samp", AREA);
   second.resolve({ suggestions: [prediction("new", "Sample Place B", place(2, 2))] });
   const [listedNew] = await newer;
   first.resolve({ suggestions: [prediction("old", "Sample Place A", place(1, 1))] });
@@ -266,8 +249,8 @@ test("METRO-163 an answer that arrives after a choice lists nothing again", asyn
       : late.promise;
   });
   const search = createPlaceSearch(api);
-  const [chosen] = await search.suggest("sam", LINE);
-  const slow = search.suggest("samp", LINE);
+  const [chosen] = await search.suggest("sam", AREA);
+  const slow = search.suggest("samp", AREA);
   await search.choose(must(chosen));
   late.resolve({ suggestions: [prediction("b", "Sample Place B", place(2, 2))] });
   const [listed] = await slow;
@@ -280,7 +263,7 @@ test("METRO-163 at most four places, skipping duplicates and entries that are no
   );
   const first = must(many[0]);
   const { api } = fakeApi([{ placePrediction: null }, first, first, ...many.slice(1)]);
-  const listed = await createPlaceSearch(api).suggest("pla", LINE);
+  const listed = await createPlaceSearch(api).suggest("pla", AREA);
   expect(listed.map((item) => item.id)).toEqual(["p0", "p1", "p2", "p3"]);
   expect(listed).toHaveLength(MAX_PLACES);
 });
@@ -291,7 +274,7 @@ test("METRO-163 the name, the detail and the matched range come from Google's ow
     prediction("p2", "Sample Place B", place(1, 1), { mainText: null, secondaryText: null }),
     prediction("p3", "Sample Place C", place(1, 1), { mainText: text("Sample Place C") }),
   ]);
-  const listed = await createPlaceSearch(api).suggest("sam", LINE);
+  const listed = await createPlaceSearch(api).suggest("sam", AREA);
   expect(listed).toEqual([
     { id: "p1", name: "Sample Place A", detail: "Sample City", range: [0, 3] },
     { id: "p2", name: "Sample Place B, Sample City", detail: "", range: null },
@@ -304,8 +287,8 @@ test("METRO-163 a failed request rejects and leaves the session open for the nex
   const { api, fetchAutocompleteSuggestions } = fakeApi([]);
   fetchAutocompleteSuggestions.mockRejectedValueOnce(new Error("quota"));
   const search = createPlaceSearch(api);
-  await expect(search.suggest("sam", LINE)).rejects.toThrow("quota");
-  await search.suggest("sam", LINE);
+  await expect(search.suggest("sam", AREA)).rejects.toThrow("quota");
+  await search.suggest("sam", AREA);
   expect(FakeToken.made).toBe(1);
 });
 
@@ -316,11 +299,11 @@ test("METRO-163 an unknown suggestion changes nothing: the listed places stay ch
     prediction("p2", "Sample Place B", place(2, 2)),
   ]);
   const search = createPlaceSearch(api);
-  await search.suggest("sam", LINE);
+  await search.suggest("sam", AREA);
   await expect(search.choose({ id: "nope", name: "x", detail: "", range: null })).rejects.toThrow(
     "Unknown suggestion",
   );
-  await search.suggest("samp", LINE);
+  await search.suggest("samp", AREA);
   expect(requests[1]?.sessionToken).toBe(requests[0]?.sessionToken);
   await expect(search.choose({ id: "p2", name: "", detail: "", range: null })).resolves.toEqual({
     lat: 2,
@@ -337,9 +320,9 @@ test("METRO-163 choosing a prediction of an earlier session keeps the newer sess
       : Promise.resolve({ suggestions: [prediction("a", "Sample Place A", place(1, 1))] }),
   );
   const search = createPlaceSearch(api);
-  const [first] = await search.suggest("one", LINE);
+  const [first] = await search.suggest("one", AREA);
   search.abandon();
-  const newer = search.suggest("two", LINE);
+  const newer = search.suggest("two", AREA);
   await search.choose(must(first));
   inFlight.resolve({ suggestions: [prediction("b", "Sample Place B", place(2, 2))] });
   const [listed] = await newer;
@@ -357,9 +340,9 @@ test("METRO-163 a late answer from an ended session does not replace what the op
       : Promise.resolve({ suggestions: [prediction("x", "Sample Place A", newer)] }),
   );
   const search = createPlaceSearch(api);
-  const slow = search.suggest("one", LINE);
+  const slow = search.suggest("one", AREA);
   search.abandon();
-  await search.suggest("two", LINE);
+  await search.suggest("two", AREA);
   late.resolve({ suggestions: [prediction("x", "Sample Place A", older)] });
   await slow;
   await expect(search.choose({ id: "x", name: "", detail: "", range: null })).resolves.toEqual({
@@ -377,9 +360,9 @@ test("METRO-163 an answer of an earlier session may fill an id the open session 
       : Promise.resolve({ suggestions: [prediction("y", "Sample Place B", place(2, 2))] }),
   );
   const search = createPlaceSearch(api);
-  const slow = search.suggest("one", LINE);
+  const slow = search.suggest("one", AREA);
   search.abandon();
-  await search.suggest("two", LINE);
+  await search.suggest("two", AREA);
   late.resolve({ suggestions: [prediction("x", "Sample Place A", place(1, 1))] });
   await slow;
   await expect(search.choose({ id: "x", name: "", detail: "", range: null })).resolves.toEqual({
@@ -399,7 +382,7 @@ test("METRO-163 only the latest predictions are kept, so memory does not grow wi
     });
   });
   const search = createPlaceSearch(api);
-  for (let round = 0; round < 4; round += 1) await search.suggest(`sam${round}`, LINE);
+  for (let round = 0; round < 4; round += 1) await search.suggest(`sam${round}`, AREA);
   // 16 listed over four answers: the oldest four are gone, the latest twelve stay choosable.
   await expect(search.choose({ id: "q1-0", name: "", detail: "", range: null })).rejects.toThrow(
     "Unknown suggestion",

@@ -13,13 +13,14 @@ Current decisions only, grouped by topic. Each ADR follows [the template](0000-t
 | [0015 tsconfig structure](0015-tsconfig-structure.md)          | One root base config reached by relative `extends`, a solution `tsconfig.json`, no config package. |
 | [0018 Where core runs](0018-where-core-runs.md)                | `@metro/core` and its dataset run in the browser; the API keeps only what needs a server.          |
 
-## Security, privacy and cost
+## Maps, privacy, security and cost
 
 | ADR                                                       | Decision                                                                                         |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | [0009 Maps provider](0009-maps-provider-design.md)        | Google Maps from the browser, loaded on first need; the position never reaches our Worker.       |
 | [0011 Security headers and CSP](0011-security-headers.md) | `_headers` and the Worker set an enforcing CSP and the security headers; no inline script.       |
 | [0039 Zero-cost guardrails](0039-zero-cost-guardrails.md) | Google daily quota caps are the spending limit, each at most the free monthly allowance over 31. |
+| [0041 Dhaka service area](0041-dhaka-service-area.md)     | One Dhaka box in core restricts place search and gates every location result.                    |
 
 ## API
 

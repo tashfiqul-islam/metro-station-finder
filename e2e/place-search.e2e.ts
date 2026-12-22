@@ -206,7 +206,7 @@ test.describe("volume rules (METRO-163)", () => {
     expect(await calls(stub)).toHaveLength(2);
   });
 
-  test("METRO-163 AC2 each request carries the region, the box around the line and the session token", async ({
+  test("METRO-163 AC2 planning#336 each request carries the region, the Dhaka area box and the session token", async ({
     page,
   }) => {
     const stub = await open(page);
@@ -228,7 +228,7 @@ test.describe("volume rules (METRO-163)", () => {
     expect(south).toBeLessThan(23.72);
     expect(east).toBeGreaterThan(90.419);
     expect(west).toBeLessThan(90.36);
-    // A restriction around the line, not the country: well under a degree of margin.
+    // The Dhaka area (planning#336), not the country: well under a degree across.
     expect(north - 23.87).toBeLessThan(0.2);
     expect(east - west).toBeLessThan(0.5);
   });

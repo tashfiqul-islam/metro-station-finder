@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { createPortal } from "react-dom";
 
@@ -22,7 +22,15 @@ const PaletteTrigger = lazyFeature(
  * The palette itself loads on its first opening, silent while it loads. A chunk that cannot be fetched shows the
  * secondary failure status (`lazy-feature.tsx`): announced, with the Reload button, and focus stays put.
  */
-const CommandPalette = lazyFeature(() => import("./CommandPalette"), undefined, null);
+const loadPalette = () => import("./CommandPalette");
+const CommandPalette = lazyFeature(loadPalette, undefined, null);
+/**
+ * Set once the palette's import has failed: `React.lazy` keeps that failure for the page's life, so every later opening
+ * shows the failure status at once, and no key is held for a palette that cannot come (planning#335 review).
+ */
+let paletteFailed = false;
+/** The longest wait for the palette to be drawn while keys are held; after it they reach the page again. */
+const HOLD_MS = 3000;
 
 /** Apple platforms, where the shortcut reads "⌘K" (`navigator.platform` is "MacIntel" on iPadOS too). */
 const APPLE = /Mac|iPhone|iPad|iPod/u;
@@ -42,6 +50,12 @@ function inTextField(event: KeyboardEvent): boolean {
   const [target] = event.composedPath();
   return target instanceof HTMLElement && (target.isContentEditable || target.matches(TEXT_FIELD));
 }
+
+/** One typed character: a key that prints (one code point), with no shortcut modifier; AltGr (Ctrl and Alt on Windows) types. */
+const printable = (event: KeyboardEvent): boolean =>
+  /^.$/su.test(event.key) &&
+  !event.metaKey &&
+  (event.getModifierState("AltGraph") || (!event.ctrlKey && !event.altKey));
 
 export interface LauncherProps {
   /** The route table's tabs: each action shows its route's tab icon. */
@@ -64,25 +78,69 @@ export function PaletteLauncher({
   /** The element focus returns to, while the palette is open; `undefined` while it is closed. */
   const [opener, setOpener] = useState<HTMLElement | null | undefined>();
   const open = opener !== undefined;
+  /**
+   * planning#335: the keys typed from opening until the palette is drawn, which takes a moment on the first opening
+   * while its chunk loads; the palette starts with them as its query. A string while waiting; null once focus moves
+   * (the palette focuses its input as it is drawn), when it is closed, or when its chunk cannot load (its failure
+   * status then needs Enter). Enter is held back while waiting, so it neither runs a row the rider has not seen nor
+   * presses what has focus behind; Escape cancels the opening. Keys are held for `HOLD_MS` at most, so a load that
+   * never ends does not keep them from the page. shortcut: an IME composition is not buffered; it works once the
+   * palette is drawn.
+   */
+  const typed = useRef<string | null>(null);
+  /** When keys stop being held (`Date.now()`), for the opening that set `typed`. */
+  const holdUntil = useRef(0);
 
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent): void {
-      // A held key repeats: one press toggles once.
-      if (event.repeat || !isPaletteKey(event) || (!open && inTextField(event))) return;
+  function openFrom(focused: HTMLElement | null): void {
+    typed.current = paletteFailed ? null : "";
+    holdUntil.current = Date.now() + HOLD_MS;
+    loadPalette().catch(() => {
+      paletteFailed = true;
+      typed.current = null;
+    });
+    setOpener(focused);
+  }
+  function close(): void {
+    typed.current = null;
+    setOpener(undefined);
+  }
+  const typedKeys = (): string => typed.current ?? "";
+
+  const onKeyDown = useEffectEvent((event: KeyboardEvent): void => {
+    if (typed.current !== null && !isPaletteKey(event) && Date.now() < holdUntil.current) {
+      if (event.key === "Escape") close();
+      else if (printable(event)) typed.current += event.key;
+      else if (event.key === "Backspace") typed.current = typed.current.slice(0, -1);
+      else if (event.key !== "Enter") return;
       event.preventDefault();
-      const focused = document.activeElement;
-      setOpener(open ? undefined : focused instanceof HTMLElement ? focused : null);
+      return;
     }
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [open]);
+    // A held key repeats: one press toggles once.
+    if (event.repeat || !isPaletteKey(event) || (!open && inTextField(event))) return;
+    event.preventDefault();
+    const focused = document.activeElement;
+    if (open) close();
+    else openFrom(focused instanceof HTMLElement ? focused : null);
+  });
+  useEffect(() => {
+    const listener = (event: KeyboardEvent): void => onKeyDown(event);
+    const moved = (): void => {
+      typed.current = null;
+    };
+    document.addEventListener("keydown", listener);
+    document.addEventListener("focusin", moved);
+    return () => {
+      document.removeEventListener("keydown", listener);
+      document.removeEventListener("focusin", moved);
+    };
+  }, []);
 
   return (
     <>
-      <PaletteTrigger apple={APPLE.test(platform)} onOpen={setOpener} />
+      <PaletteTrigger apple={APPLE.test(platform)} onOpen={openFrom} />
       {open
         ? createPortal(
-            <CommandPalette returnTo={opener} onClose={() => setOpener(undefined)} tabs={tabs} />,
+            <CommandPalette returnTo={opener} onClose={close} tabs={tabs} typed={typedKeys} />,
             document.body,
           )
         : null}

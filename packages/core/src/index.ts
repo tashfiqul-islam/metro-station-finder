@@ -2,6 +2,8 @@ export { parseCoordinate } from "./geo/coordinate.ts";
 export type { Coordinate, CoordinateRejection, CoordinateResult } from "./geo/coordinate.ts";
 export { geographicDistanceKm, walkingDistanceMeters } from "./geo/distance.ts";
 export type { GeographicDistanceKm, WalkingDistanceMeters } from "./geo/distance.ts";
+export { DHAKA_AREA, isInDhakaArea } from "./geo/dhaka-area.ts";
+export type { AreaBox } from "./geo/dhaka-area.ts";
 export { SLOWER_PACE_FACTOR, isWalkingPace, walkingSeconds } from "./geo/pace.ts";
 export type { WalkingPace } from "./geo/pace.ts";
 export { isStationId, stationId } from "./stations/station.ts";

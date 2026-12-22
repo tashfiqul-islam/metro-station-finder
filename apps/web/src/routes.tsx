@@ -26,8 +26,9 @@ export type ParamValues<S extends ParamSpec> = {
 export const stationParam: Param<StationId> = (raw) => (isKnownStationId(raw) ? raw : null);
 
 /**
- * A trip end (planning#303, parity R6): a station id, or "unknown" for an id-shaped slug the line lacks, so the
- * screen keeps the other end and says which one was wrong. Any other text is refused, as `stationParam` does, and so
+ * A trip end (planning#303, parity R6) or Station detail's station (planning#335): a station id, or "unknown" for an
+ * id-shaped slug the line lacks, so the screen says the link named a station the line lacks (and Route and fare keeps
+ * the other end). Any other text is refused, as `stationParam` does, and so
  * is a slug with no letter (planning#304): it names no station and could carry a number `looksLikePosition` misses.
  */
 export const stationEndParam: Param<StationId | "unknown"> = (raw) =>
@@ -165,7 +166,7 @@ export const routes: RouteTable = [
   defineRoute({
     path: "/station",
     title: "Station",
-    params: { station: stationParam },
+    params: { station: stationEndParam },
     load: () => import("./features/station/StationScreen"),
   }),
 ];

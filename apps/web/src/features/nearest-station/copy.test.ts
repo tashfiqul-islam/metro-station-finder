@@ -72,10 +72,11 @@ test("METRO-120 guard: every entry is text or a { search, pick } pair, nothing e
 });
 
 test("METRO-120 guard: the notices that name a next step each have a search and a pick variant", () => {
-  // The four location notices of METRO-103/113. A new notice with a next step must be a pair, so it joins this
-  // list and the guards below; a plain string that suggests a step fails the plain-string guard.
+  // The four location notices of METRO-103/113 and the out-of-area one of planning#336. A new notice with a next
+  // step must be a pair, so it joins this list and the guards below; a plain string that suggests a step fails the
+  // plain-string guard.
   expect(new Set(variants.map((e) => e.key))).toEqual(
-    new Set(["denied", "roughKnown", "roughUnknown", "unavailable"]),
+    new Set(["denied", "outside", "roughKnown", "roughUnknown", "unavailable"]),
   );
   for (const { key, value } of variants) {
     expect(value.search, key).toMatch(/Search for a place instead\.$/u);

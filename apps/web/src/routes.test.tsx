@@ -150,12 +150,13 @@ test("planning#304 a digit-only slug is id-shaped but names no station and may c
   expect(routes[1]?.accepts("?from=238712903671&to=farmgate")).toBe(false);
 });
 
-test("planning#194 Station detail takes one station id and nothing else", () => {
+test("planning#194 Station detail takes one station id and nothing else; planning#335 an id-shaped slug the line lacks is 'unknown'", () => {
   const station = routes.find(({ path }) => path === "/station");
   expect(station?.nav).toBeUndefined();
   expect(station?.accepts("")).toBe(true);
   expect(station?.accepts("?station=farmgate")).toBe(true);
-  expect(station?.accepts("?station=nowhere")).toBe(false);
+  expect(station?.accepts("?station=nowhere")).toBe(true);
+  expect(station?.accepts("?station=12345")).toBe(false);
   expect(station?.accepts("?station=12.3%2C45.6")).toBe(false);
   expect(station?.accepts("?from=farmgate")).toBe(false);
 });

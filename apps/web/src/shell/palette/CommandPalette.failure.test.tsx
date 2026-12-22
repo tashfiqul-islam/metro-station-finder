@@ -49,4 +49,20 @@ test("planning#195 a palette chunk that cannot load shows the fixed lazy failure
   expect(document.body.textContent).not.toContain("chunk 404");
   // A secondary failure takes no focus from where the rider was.
   expect(document.activeElement).toBe(theme);
+  // planning#335: nothing is held back for a palette that will not come, so Enter reaches the Reload button.
+  expect(fireEvent.keyDown(theme, { key: "Enter" })).toBe(true);
+  expect(fireEvent.keyDown(theme, { key: "a" })).toBe(true);
+  // planning#335 review: React keeps the failed import, so a second opening shows the failure at once and its load
+  // never rejects again; the keys still reach the page.
+  await act(async () => {
+    fireEvent.keyDown(theme, { key: "k", ctrlKey: true });
+  });
+  expect(screen.queryByText(lazyCopy.failed)).toBeNull();
+  const again: boolean[] = [];
+  await act(async () => {
+    fireEvent.keyDown(theme, { key: "k", ctrlKey: true });
+    again.push(fireEvent.keyDown(theme, { key: "Enter" }), fireEvent.keyDown(theme, { key: "b" }));
+  });
+  expect(again).toEqual([true, true]);
+  expect(await screen.findByText(lazyCopy.failed)).toBeTruthy();
 });
