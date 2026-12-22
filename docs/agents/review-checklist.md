@@ -15,12 +15,11 @@ Read when: reviewing a committed diff as the independent reviewer, or disposing 
   6. Repository rules: `AGENTS.md` and the guides it triggers are followed.
   7. Evidence: reported commands and results fit the diff; external facts cite sources.
 - Rank findings Critical (blocks merge), Important (fix before merge) or Minor (optional), each with file, line, evidence and why it matters. State what was verified and what could not be. Never claim an unperformed check.
-- Record: end the report with the line `Verdict: approve` when no Critical finding stands. Subagents are read-only, so the coordinator posts it as a PR review with `bun run review:post <pr> <reviewed-head> <report file> <agent>`, which adds `Reviewed-head: <SHA>` and refuses a report without that verdict ([workflow](workflow.md#independent-review)). The check proves an approving record bound to the reviewed head exists, not that a review ran.
-- A report is a set of leads: verify each finding against the code and record one disposition per finding ([workflow](workflow.md)).
+- Record: end the report with the line `Verdict: approve` when no Critical finding stands. Subagents are read-only, so the coordinator posts the report; [workflow](workflow.md#independent-review) owns the record format, the dispositions and which PRs need one. The check proves an approving record bound to the reviewed head exists, not that a review ran.
 
 ## Enforced by
 
-- `scripts/ci/reviewer-record.ts`: keeps the status pending (merge blocked) until the owner's approving review record names the head, and fails another verdict; PRs outside `apps/`, `packages/` and `e2e/`, and Renovate PRs changing only Renovate-managed files, pass.
+- `scripts/ci/reviewer-record.ts`: see [workflow](workflow.md#enforced-by).
 - `scripts/ci/independent-review.test.ts`: fails if the reviewer definition gains write tools.
 
 ## Read more

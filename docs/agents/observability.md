@@ -5,7 +5,7 @@ Read when: adding or reading logs, traces or request signals, changing Workers L
 ## Rules
 
 - State which event occurred, which stage failed and what observation proves recovery. Keep provider response, app outcome and user-visible state distinct. Use synthetic fixtures and sanitized identifiers; never paste credential-bearing URLs. Record missing telemetry as Unknown; never invent dashboards, trace ids, retention or health guarantees. New instrumentation needs ticket scope.
-- Every `/api/*` response carries `x-request-id`: a client value matching `^[A-Za-z0-9_-]{8,64}$` is echoed, anything else is replaced by a UUID. Each request writes one JSON line; the `LogLine` type in `apps/api/src/app.ts` is the allow-list, so query strings, headers, bodies, cookies and error messages are never logged. Workers Observability collects these lines, so their shape is the integration contract. Reproduce with `bun test apps/api`.
+- Every `/api/*` response carries `x-request-id`: a client value matching `^[A-Za-z0-9_-]{8,64}$` is echoed, anything else is replaced by a UUID. Each request writes one JSON line; the `LogLine` type in `apps/api/src/app.ts` is the allow-list, so query strings, headers, bodies, cookies and error messages are never logged. Workers Observability collects these lines, so their shape is the integration contract. Reproduce with `bun run test:vitest` (the API tests run in workerd under Vitest; Bun ignores `apps/`).
 - `apps/api/wrangler.jsonc` writes the same `observability` object out in full for the default environment and for `env.preview`, with every logs setting nested under `logs` and no top-level `head_sampling_rate`:
   - `enabled: true`
   - `logs.enabled: true`

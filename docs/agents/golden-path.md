@@ -11,7 +11,7 @@ Read when: starting a new feature, slice, adapter or screen. Copy the reference 
 - Cover every state: idle, loading, success, empty, geolocation denied, Maps or Places failure, Routes failure. Copy is fixed in `copy.ts`. A failed part shows its own `role="alert"` and the rest stays. Key a result by its inputs instead of clearing a stale one.
 - Stay inside the free tier: request only `location` for a place, one `fetchFields` per selection, one route per (origin, station) pair with an in-memory cache, no retry, no request per render or keystroke, and load the API on first use. A missing key shows the unavailable state and loads nothing.
 - Load every slice with `lazyFeature(() => import("./features/<name>/<Name>"))` (literal `import()` only). It owns the pending and reload states; test the feature without it.
-- `bun run bundle:check` limits the first-visit JS and the total JS (`scripts/gates/bundle-budget.ts`). A new dependency needs a measurement. Over a limit, cut bytes; a limit changes only through an ADR naming the performance reason ([ADR-0035](../adr/0035-bundle-limits-from-a-performance-target.md)).
+- A new dependency needs a `bun run bundle:check` measurement. Over a limit, cut bytes ([quality gates](quality-gates.md) owns the budgets).
 - Tests sit next to the code. The journey is `e2e/<name>.e2e.ts`: `installMapsStub` serves a fake API at the real Google URL so the enforced CSP is exercised. Add `expectTabReachesEveryControl`; the fixture runs axe.
 - The CSP lives in `apps/web/public/_headers`; change it only as [security](security.md) says.
 
