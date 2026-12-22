@@ -4,7 +4,7 @@ import { parseErrorEnvelope } from "@metro/contracts";
 
 /**
  * Helpers for the per-pull-request Cloudflare preview job (METRO-13, docs/adr/0006-cloudflare-preview.md); the
- * production deploy reuses the smoke and the uptime probe the envelope check. Everything that decides pass or fail
+ * production deploy reuses the smoke. Everything that decides pass or fail
  * lives here so it is unit tested; the workflow only orchestrates.
  */
 
@@ -53,7 +53,7 @@ export type EnvelopeProblem = "status" | "envelope" | "request-id";
 
 /**
  * METRO-44: what is wrong with an unknown-route response, or undefined when it is a 404 envelope with an
- * x-request-id. Shared with the uptime probe. The messages built from it never carry the body.
+ * x-request-id. The messages built from it never carry the body.
  */
 export async function envelopeProblem(
   response: EnvelopeResponse,

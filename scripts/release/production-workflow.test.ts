@@ -135,14 +135,19 @@ test("METRO-57 every step that holds a Cloudflare name only runs Wrangler or a p
 
 test("METRO-174 the production token is checked for expiry before the upload, and only by the one reviewed script", () => {
   const check = stepNamed(steps, TOKEN_CHECK_STEP);
-  expect(check["run"]).toBe("node scripts/release/cloudflare-token-check.ts");
+  // planning#340: bash and curl, no Node or Bun, so the token never reaches a JavaScript runtime.
+  expect(check["run"]).toBe("bash scripts/release/cloudflare-token-check.sh");
+  expect(check["env"]).toEqual({
+    CLOUDFLARE_API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}",
+    CLOUDFLARE_ACCOUNT_ID: "${{ vars.CLOUDFLARE_ACCOUNT_ID }}",
+  });
   // A failing check stops the job: no continue-on-error, no always()/failure() condition.
   expect(check["continue-on-error"]).toBeUndefined();
   expect(check["if"]).toBeUndefined();
   expect(at("Require the Cloudflare credentials")).toBeLessThan(steps.indexOf(check));
   for (const later of ["Build", "Read the deployment", "Upload the new version", "Stage"])
     expect(steps.indexOf(check)).toBeLessThan(at(later));
-  expect(workflow.match(/cloudflare-token-check\.ts/gu)).toHaveLength(1);
+  expect(workflow.match(/cloudflare-token-check\.sh/gu)).toHaveLength(1);
 });
 
 test("METRO-57 the tagged commit must be on main before any tool or repository script runs", () => {
@@ -162,16 +167,6 @@ test("METRO-57 the tagged commit must be on main before any tool or repository s
   expect(at("Install pinned tools")).toBeGreaterThan(1);
 });
 
-/** The one reviewed token-check step, exactly: name, command and the two variables it may hold. */
-const isReviewedTokenCheck = (step: Step): boolean =>
-  step["name"] === TOKEN_CHECK_STEP &&
-  step["run"] === "node scripts/release/cloudflare-token-check.ts" &&
-  JSON.stringify(step["env"]) ===
-    JSON.stringify({
-      CLOUDFLARE_API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}",
-      CLOUDFLARE_ACCOUNT_ID: "${{ vars.CLOUDFLARE_ACCOUNT_ID }}",
-    });
-
 /**
  * The one reviewed build step (planning#173): exactly the build command with the Maps key and the flag. The key
  * is public once built (referrer-restricted), unlike the Cloudflare token, and the step holds nothing else.
@@ -185,21 +180,17 @@ const isReviewedBuild = (step: Step): boolean =>
       METRO_REQUIRE_MAPS_KEY: "1",
     });
 
-/** Steps that run Node or Bun and receive a secret, except the reviewed token check and the reviewed build. */
+/** Steps that run Node or Bun and receive a secret, except the reviewed build. */
 const unreviewedSecretRunners = (list: Step[]): Step[] =>
   list.filter(
     (step) =>
       /\b(node|bun)\b/u.test(runText(step)) &&
       JSON.stringify(step["env"] ?? {}).includes("secrets.") &&
-      !isReviewedTokenCheck(step) &&
       !isReviewedBuild(step),
   );
 
 test("METRO-57 no step that runs Node or Bun ever receives the Cloudflare token", () => {
-  // One reviewed exception (METRO-174, ADR-0012 amendment): the token check, matched by name, command and
-  // environment. It sends the token only in an Authorization header and prints fixed text, HTTP status
-  // codes, a known status word and the expiry date; never the token or other response text.
-  expect(steps.filter(isReviewedTokenCheck)).toHaveLength(1);
+  // The token check is bash and curl (planning#340), so the build is the one reviewed exception.
   expect(steps.filter(isReviewedBuild)).toHaveLength(1);
   expect(unreviewedSecretRunners(steps)).toEqual([]);
   expect(runOf("Require the Cloudflare credentials")).toContain('test -n "$CLOUDFLARE_API_TOKEN"');
@@ -212,13 +203,12 @@ const otherSecret = (step: Step): Step => ({
   env: { ...record(step["env"], "env"), CLOUDFLARE_API_TOKEN: "${{ secrets.OTHER }}" },
 });
 
-test("METRO-174 planning#173 the token-check and build exemptions fail for another command or another secret", () => {
+test("METRO-174 planning#173 a Node command on the token-check step, or the build with another secret, is caught", () => {
   for (const [start, change] of [
     [
       TOKEN_CHECK_STEP,
       (step: Step) => ({ ...step, run: "node scripts/release/production.ts label" }),
     ],
-    [TOKEN_CHECK_STEP, otherSecret],
     ["Build", otherSecret],
     ["Build", (step: Step) => ({ ...step, run: "bun run build && node x" })],
   ] as const) {

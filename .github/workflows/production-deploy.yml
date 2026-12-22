@@ -106,10 +106,10 @@ jobs:
           test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "CLOUDFLARE_ACCOUNT_ID is missing in the GitHub environment production; nothing was deployed." >&2; exit 1; }
       - name: Verify the Cloudflare token is active and not expiring within 14 days
         # METRO-174. Fails the job before the build and every Wrangler step. The one script that sees the
-        # token outside Wrangler: it sends it only in an Authorization header and prints fixed text, HTTP
-        # status codes, a known status word and the expiry date; never the token or other response text.
+        # token outside Wrangler (bash and curl, no Node): it sends it only in an Authorization header read from
+        # stdin and prints fixed text, the HTTP status, a known status word and the expiry date; never the token.
         timeout-minutes: 3
-        run: node scripts/release/cloudflare-token-check.ts
+        run: bash scripts/release/cloudflare-token-check.sh
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
