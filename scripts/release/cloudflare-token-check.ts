@@ -25,14 +25,12 @@ import { isRecord } from "../lib/guards.ts";
 interface FetchInit {
   method?: string;
   headers?: Record<string, string>;
-  body?: string;
   signal?: AbortSignal;
 }
 export interface FetchedResponse {
   status: number;
   ok: boolean;
   json(): Promise<unknown>;
-  text(): Promise<string>;
 }
 type Fetch = (url: string, init?: FetchInit) => Promise<FetchedResponse>;
 export interface Deps {
@@ -40,7 +38,7 @@ export interface Deps {
   log: (message: string) => void;
 }
 
-export const EXPIRY_WARNING_DAYS = 14;
+const EXPIRY_WARNING_DAYS = 14;
 /** The only status values echoed back; anything else came from the network and is not printed. */
 const KNOWN_STATUSES: ReadonlySet<string> = new Set(["active", "disabled", "expired"]);
 const DAY_MS = 86_400_000;
@@ -59,8 +57,7 @@ export interface TokenCheckResult {
   daysRemaining: number | null;
 }
 
-export const DEFAULT_TIMEOUT_MS = 15_000;
-const isAuthFailure = (status: number): boolean => status === 401 || status === 403;
+const DEFAULT_TIMEOUT_MS = 15_000;
 const verifyError = (detail: string): Error => new Error(`Cloudflare token verify ${detail}`);
 
 async function verifyAt(
@@ -68,14 +65,13 @@ async function verifyAt(
   token: string,
   deps: Deps,
   timeoutMs: number,
-): Promise<{ response: FetchedResponse }> {
+): Promise<FetchedResponse> {
   try {
-    const response = await deps.fetch(url, {
+    return await deps.fetch(url, {
       method: "GET",
       headers: { authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(timeoutMs),
     });
-    return { response };
   } catch (error) {
     // The underlying error text is dropped on purpose: it could carry request details.
     if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError"))
@@ -127,14 +123,13 @@ export async function checkCloudflareToken(
     deps,
     timeoutMs,
   );
-  let response = account.response;
-  if (isAuthFailure(response.status)) {
-    const user = await verifyAt(`${API}/user/tokens/verify`, token, deps, timeoutMs);
-    if (!user.response.ok)
+  let response = account;
+  if (account.status === 401 || account.status === 403) {
+    response = await verifyAt(`${API}/user/tokens/verify`, token, deps, timeoutMs);
+    if (!response.ok)
       throw verifyError(
-        `was rejected: HTTP ${account.response.status} from the account endpoint and HTTP ${user.response.status} from the user endpoint`,
+        `was rejected: HTTP ${account.status} from the account endpoint and HTTP ${response.status} from the user endpoint`,
       );
-    response = user.response;
   } else if (!response.ok) {
     throw verifyError(`failed with HTTP ${response.status}`);
   }
@@ -172,10 +167,9 @@ export async function cloudflareTokenCheckMain(
 ): Promise<void> {
   try {
     const required = (name: string): string => {
-      const value = env[name];
-      if (value === undefined || value.trim() === "")
-        throw new Error(`${name} is required (set it on the check step)`);
-      return value.trim();
+      const value = env[name] ?? "";
+      if (value.trim() === "") throw new Error(`${name} is required (set it on the check step)`);
+      return value;
     };
     await checkCloudflareToken(
       {

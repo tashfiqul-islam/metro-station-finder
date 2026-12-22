@@ -13,11 +13,15 @@ import { MAPS_KEY_NAME, REQUIRE_MAPS_KEY_FLAG } from "./maps-key.ts";
  * plugin fails the build on a skipped component.
  */
 const web = join(import.meta.dir, "..", "..", "apps", "web");
-const config = await resolveConfig(
-  { configFile: join(web, "vite.config.ts"), root: web, logLevel: "silent" },
-  "build",
-  "production",
-);
+const resolveProduction = () =>
+  resolveConfig(
+    { configFile: join(web, "vite.config.ts"), root: web, logLevel: "silent" },
+    "build",
+    "production",
+  );
+const config = await resolveProduction();
+const client = config.environments["client"];
+const workers = Object.entries(config.environments).filter(([name]) => name !== "client");
 
 const plugin = (name: string): Plugin => {
   const found = config.plugins.find((candidate) => candidate.name === name);
@@ -25,32 +29,26 @@ const plugin = (name: string): Plugin => {
   return found;
 };
 
-test("planning#171 the client builds for the browser matrix and the Worker keeps the Cloudflare plugin's target", () => {
-  expect(config.environments["client"]?.build.target).toEqual(BROWSER_TARGETS);
-  expect(config.environments["client"]?.build.cssTarget).toEqual(BROWSER_TARGETS);
-  const workers = Object.entries(config.environments).filter(([name]) => name !== "client");
-  expect(workers.length).toBe(1);
+test("planning#171 METRO-182 the client builds for the browser matrix and emits the manifest; the Worker keeps the Cloudflare plugin's target and has none", () => {
+  expect(client?.build.target).toEqual(BROWSER_TARGETS);
+  expect(client?.build.cssTarget).toEqual(BROWSER_TARGETS);
+  expect(client?.build.manifest).toBe(true);
   // @cloudflare/vite-plugin 1.72.1 sets es2026 for the Worker; no browser target may be merged into it.
   expect(workers.map(([, environment]) => environment.build.target)).toEqual(["es2026"]);
+  expect(workers.map(([, environment]) => environment.build.manifest)).toEqual([false]);
 });
 
-test("planning#185 the client build injects no modulepreload polyfill (ADR-0031 note), and keeps dependency preloading", () => {
-  const preload = config.environments["client"]?.build.modulePreload;
-  // Only the polyfill is off: dependency preloading itself stays on (`modulePreload: false` would turn it off).
-  expect(preload).not.toBe(false);
+test("planning#185 planning#265 the client keeps dependency preloading without the polyfill, and the preload filter is wired", () => {
+  const preload = client?.build.modulePreload;
+  // Only the polyfill is off (ADR-0031 note): `modulePreload: false` would turn dependency preloading off.
+  if (preload === false || preload === undefined) throw new Error("modulePreload is off");
   expect(preload).toMatchObject({ polyfill: false });
-});
-
-test("planning#265 a dynamic import's preload list leaves out its importer's static imports: both halves are wired", () => {
-  const preload = config.environments["client"]?.build.modulePreload;
-  expect(preload === false ? undefined : preload?.resolveDependencies).toBeInstanceOf(Function);
+  expect(preload.resolveDependencies).toBeInstanceOf(Function);
   expect(plugin("metro-preload-deps").apply).toBe("build");
 });
 
-test("METRO-182 only the client emits the manifest bundle:check reads; the Worker build has none", () => {
-  expect(config.environments["client"]?.build.manifest).toBe(true);
-  const workers = Object.entries(config.environments).filter(([name]) => name !== "client");
-  expect(workers.map(([, environment]) => environment.build.manifest)).toEqual([false]);
+test("METRO-122 the site origin plugin is registered and runs before Vite's own HTML processing", () => {
+  expect(plugin("metro-site-origin")).toMatchObject({ transformIndexHtml: { order: "pre" } });
 });
 
 /** Calls a plugin hook the way Vite does: a hook is a function or an object with a `handler`. */
@@ -77,7 +75,6 @@ test("planning#171 the React Compiler gate is wired in: a skipped component fail
   const gate = plugin("metro-react-compiler-gate");
   expect(gate.apply).toBe("build");
   const babel = plugin("@rolldown/plugin-babel");
-  const client = config.environments["client"];
   if (client === undefined) throw new Error("no client environment");
   // Drive the hooks Vite calls for the client environment, then the transform, with the config's own options.
   const environment = { name: "client", config: { ...client, consumer: "client" } };
@@ -90,13 +87,6 @@ test("planning#171 the React Compiler gate is wired in: a skipped component fail
     "Broken.tsx:3 CompileError: Hooks must always be called",
   );
 }, 30000);
-
-const resolveProduction = () =>
-  resolveConfig(
-    { configFile: join(web, "vite.config.ts"), root: web, logLevel: "silent" },
-    "build",
-    "production",
-  );
 
 test("planning#173 the real config fails a build with a blank key only when the deploy flag is set", async () => {
   const saved = { flag: process.env[REQUIRE_MAPS_KEY_FLAG], key: process.env[MAPS_KEY_NAME] };

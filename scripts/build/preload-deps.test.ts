@@ -37,27 +37,23 @@ const recorded = () => {
   return deps;
 };
 
+const js = (hostId: string) => ({ hostId, hostType: "js" as const });
+
 test("planning#265 a dynamic import's preload list leaves out every chunk its importer loads statically", () => {
   const { resolveDependencies } = recorded();
-  expect(
-    resolveDependencies("assets/screen.js", SCREEN_DEPS, {
-      hostId: "assets/routes.js",
-      hostType: "js",
-    }),
-  ).toEqual(["assets/screen.js", "assets/own.js"]);
+  expect(resolveDependencies("assets/screen.js", SCREEN_DEPS, js("assets/routes.js"))).toEqual([
+    "assets/screen.js",
+    "assets/own.js",
+  ]);
   // From the entry only its own closure is dropped: the station chunk is not loaded yet.
+  expect(resolveDependencies("assets/screen.js", SCREEN_DEPS, js("assets/index.js"))).toEqual([
+    "assets/screen.js",
+    "assets/station.js",
+    "assets/own.js",
+  ]);
+  // The HTML entry's preloads are kept whole: nothing has run before them.
   expect(
-    resolveDependencies("assets/screen.js", SCREEN_DEPS, {
-      hostId: "assets/index.js",
-      hostType: "js",
-    }),
-  ).toEqual(["assets/screen.js", "assets/station.js", "assets/own.js"]);
-});
-
-test("planning#265 the HTML entry's preloads are kept whole: nothing has run before them", () => {
-  const { resolveDependencies } = preloadDeps();
-  expect(
-    resolveDependencies("assets/index.js", ["assets/jsx.js"], {
+    preloadDeps().resolveDependencies("assets/index.js", ["assets/jsx.js"], {
       hostId: "index.html",
       hostType: "html",
     }),
@@ -66,23 +62,16 @@ test("planning#265 the HTML entry's preloads are kept whole: nothing has run bef
 
 test("planning#265 with no bundle recorded, or a host the bundle lacks, the build fails", () => {
   expect(() =>
-    preloadDeps().resolveDependencies("assets/screen.js", SCREEN_DEPS, {
-      hostId: "assets/routes.js",
-      hostType: "js",
-    }),
+    preloadDeps().resolveDependencies("assets/screen.js", SCREEN_DEPS, js("assets/routes.js")),
   ).toThrow("preload-deps: no client bundle recorded");
   expect(() =>
-    recorded().resolveDependencies("assets/screen.js", SCREEN_DEPS, {
-      hostId: "assets/gone.js",
-      hostType: "js",
-    }),
+    recorded().resolveDependencies("assets/screen.js", SCREEN_DEPS, js("assets/gone.js")),
   ).toThrow("preload-deps: the bundle has no chunk assets/gone.js");
 });
 
 test("planning#265 the plugin runs in the client build only, before Vite's own generateBundle", () => {
   const { plugin } = preloadDeps();
-  expect(plugin.apply).toBe("build");
-  expect(plugin.generateBundle.order).toBe("pre");
+  expect(plugin).toMatchObject({ apply: "build", generateBundle: { order: "pre" } });
   expect(plugin.applyToEnvironment({ name: "client" })).toBe(true);
   expect(plugin.applyToEnvironment({ name: "metro_station_finder" })).toBe(false);
 });

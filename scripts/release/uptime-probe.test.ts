@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 
+import { isRecord } from "../lib/guards";
 import {
   EXPECTED_VALUES,
   type FailureMode,
@@ -73,6 +74,7 @@ function serve(handler: Handler): string {
   return `http://127.0.0.1:${server.port}`;
 }
 
+/** The ProbeFailure a probe ends with, or undefined when it passes or throws anything else. */
 async function failureOf(
   origin: string,
   options: ProbeOptions = {},
@@ -84,49 +86,40 @@ async function failureOf(
   }
   return undefined;
 }
-async function modeOf(origin: string, timeoutMs?: number): Promise<FailureMode | undefined> {
-  const failure = await failureOf(origin, timeoutMs === undefined ? {} : { timeoutMs });
-  return failure?.mode;
-}
+const modeOf = async (origin: string, timeoutMs?: number): Promise<FailureMode | undefined> =>
+  (await failureOf(origin, timeoutMs === undefined ? {} : { timeoutMs }))?.mode;
 
-const withoutNosniff: Route = () => {
-  const response = page();
-  response.headers.delete("x-content-type-options");
-  return response;
-};
-const withoutId: Route = (request) => {
-  const response = missing(request);
-  response.headers.delete("x-request-id");
+const without = (response: Response, name: string) => {
+  response.headers.delete(name);
   return response;
 };
 const away: Route = () =>
   new Response(null, { status: 302, headers: { location: "http://127.0.0.2/" } });
 const never: Route = () =>
   new Promise<Response>((resolve) => setTimeout(() => resolve(page()), 2000));
+/** An API answer whose body is a new stream from `make`. */
+const streamed =
+  (make: () => ReadableStream<Uint8Array>): Route =>
+  (request) =>
+    missing(request, {}, 404, make());
 /** Headers and the first byte arrive, then nothing. */
-const stalledBody: Route = (request) =>
-  missing(
-    request,
-    {},
-    404,
+const stalledBody = streamed(
+  () =>
     new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(encoder.encode("{"));
       },
     }),
-  );
+);
 /** A body that never ends. */
-const endlessBody: Route = (request) =>
-  missing(
-    request,
-    {},
-    404,
+const endlessBody = streamed(
+  () =>
     new ReadableStream<Uint8Array>({
       pull(controller) {
         controller.enqueue(new Uint8Array(4096).fill(32));
       },
     }),
-  );
+);
 const dns: ProbeFetch = () => Promise.reject(new TypeError(`ENOTFOUND ${SECRET_MARKER}`));
 const aborted: ProbeFetch = () => Promise.reject(new DOMException("x", "AbortError"));
 const opaque: ProbeFetch = () =>
@@ -179,12 +172,12 @@ test("METRO-44 fixture: every page and API failure mode fails with its own mode"
     ["page-status", { page: () => page({}, 204) }],
     ["page-content-type", { page: () => page({ "content-type": "application/json" }) }],
     ["page-headers", { page: () => page({ "content-security-policy": "" }) }],
-    ["page-headers", { page: withoutNosniff }],
+    ["page-headers", { page: () => without(page(), "x-content-type-options") }],
     ["page-headers", { page: () => page({ "strict-transport-security": "max-age=0" }) }],
     ["redirect", { page: away }],
     ["api-status", { api: (request) => missing(request, {}, 200) }],
     ["api-envelope", { api: (request) => missing(request, {}, 404, "<html>not json</html>") }],
-    ["api-request-id", { api: withoutId }],
+    ["api-request-id", { api: (request) => without(missing(request), "x-request-id") }],
     [
       "api-request-id-mismatch",
       { api: (request) => missing(request, { "x-request-id": "other-id-12345" }) },
@@ -248,26 +241,17 @@ test("METRO-44 base URL: public https origins pass, loopback only with the flag,
   expect(() => parseBaseUrl("http://localhost", true)).toThrow(ProbeFailure);
 });
 
-test("METRO-44 the CLI passes and prints only the origin", async () => {
-  const log = jest.spyOn(console, "log").mockImplementation(() => {});
-  const previous = process.exitCode;
-  process.exitCode = 0;
-  try {
-    const origin = serve(site());
-    await uptimeProbeMain([], { ...LOOPBACK, PROBE_BASE_URL: origin });
-    expect(process.exitCode).toBe(0);
-    expect(log).toHaveBeenLastCalledWith(`Uptime probe passed for ${origin}`);
-  } finally {
-    process.exitCode = previous ?? 0;
-    log.mockRestore();
-  }
-});
-
-test("METRO-44 the CLI fails non-zero with one fixed message and never prints the response", async () => {
+test("METRO-44 the CLI prints only the origin on a pass, and on a failure one fixed message, never the response", async () => {
   const log = jest.spyOn(console, "log").mockImplementation(() => {});
   const error = jest.spyOn(console, "error").mockImplementation(() => {});
   const previous = process.exitCode;
   try {
+    process.exitCode = 0;
+    const origin = serve(site());
+    await uptimeProbeMain([], { ...LOOPBACK, PROBE_BASE_URL: origin });
+    expect(process.exitCode).toBe(0);
+    expect(log).toHaveBeenLastCalledWith(`Uptime probe passed for ${origin}`);
+
     const leaky: Route = () =>
       new Response(`{"leak":"${SECRET_MARKER}"}`, {
         status: 404,
@@ -308,4 +292,16 @@ test("METRO-44 the CLI fails non-zero with one fixed message and never prints th
     log.mockRestore();
     error.mockRestore();
   }
+});
+
+test("METRO-44 a scheduled run with no PRODUCTION_URL skips the job; a dispatch never does", () => {
+  // Job level, not a step-level exit 0: a skipped job is shown as Skipped, sends no notification and is not counted.
+  // The skip applies to the schedule only, so a dispatch with no URL reaches the script, which fails it.
+  const doc: unknown = Bun.YAML.parse(readFileSync(".github/workflows/uptime-probe.yml", "utf8"));
+  const jobs = isRecord(doc) && isRecord(doc["jobs"]) ? doc["jobs"] : {};
+  const probeJob = isRecord(jobs["probe"]) ? jobs["probe"] : {};
+  expect(probeJob["if"]).toBe(
+    "${{ github.event_name != 'schedule' || vars.PRODUCTION_URL != '' }}",
+  );
+  expect(JSON.stringify(probeJob["steps"])).not.toMatch(/exit 0|continue-on-error/u);
 });

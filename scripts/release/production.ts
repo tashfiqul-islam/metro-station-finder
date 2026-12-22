@@ -14,11 +14,6 @@ export const PRODUCTION_WORKER = "metro-scaffold";
 const STABLE_TAG = /^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/u;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 
-export function assertProductionWorker(name: string): void {
-  if (name !== PRODUCTION_WORKER)
-    throw new Error(`Expected the production Worker "${PRODUCTION_WORKER}", got "${name}"`);
-}
-
 /** An https origin with no credentials, path, query or fragment, and not a preview Worker host. */
 function productionOrigin(value: string | undefined): string {
   const fail = (): never => {

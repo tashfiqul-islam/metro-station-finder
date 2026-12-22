@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { expectRejection } from "../lib/test-support";
 import {
   PRODUCTION_WORKER,
-  assertProductionWorker,
   checkDeployRequest,
   currentVersionId,
   releaseLabel,
@@ -26,13 +25,6 @@ const ok = {
   PRODUCTION_URL: "https://metro.example.com",
 };
 const URL = "https://metro.example.com";
-
-test("METRO-57 the production Worker is the config name and can never be a preview Worker", () => {
-  expect(PRODUCTION_WORKER).toBe("metro-scaffold");
-  expect(() => assertProductionWorker("metro-scaffold")).not.toThrow();
-  for (const bad of ["metro-scaffold-pr-7", "metro-scaffold-preview", ""])
-    expect(() => assertProductionWorker(bad)).toThrow("production Worker");
-});
 
 test("METRO-57 the gate fails closed unless the owner enabled production deploys, and never reads credentials", () => {
   // `ok` holds no Cloudflare secret: the guard passes without one, so no secret reaches repository code.

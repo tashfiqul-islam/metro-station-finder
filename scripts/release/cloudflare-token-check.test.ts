@@ -20,7 +20,6 @@ const reply = (status: number, body: unknown = {}): FetchedResponse => ({
   status,
   ok: status >= 200 && status < 300,
   json: () => Promise.resolve(body),
-  text: () => Promise.resolve(""),
 });
 const iso = (days: number): string => new Date(NOW.getTime() + days * DAY).toISOString();
 const verified = (status: string, expiresInDays?: number, extra: object = {}): unknown => ({

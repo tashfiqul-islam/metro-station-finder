@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { constants } from "node:os";
 
 /** The port every smoke consumer used before METRO-130; still the fallback when nothing resolved one. */
-export const DEFAULT_SMOKE_PORT = 4173;
+const DEFAULT_SMOKE_PORT = 4173;
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -22,8 +22,7 @@ export function parsePort(raw: string): number {
  * (planning#278).
  */
 export function smokePort(env: Env): number {
-  const raw = env["SMOKE_PORT"];
-  return raw === undefined || raw === "" ? DEFAULT_SMOKE_PORT : parsePort(raw);
+  return previewPort(env).port;
 }
 
 /** The port of a listening server's address; a pipe, a string or nothing means the OS gave no port. */
@@ -66,7 +65,7 @@ export interface SmokeOutcome {
  * leave Playwright and its preview server running on the port. A run that ended from a signal is `interrupted`
  * and its code is the conventional 128 plus the signal number (METRO-128: the caller then stops).
  */
-export function spawnSmoke(
+function spawnSmoke(
   args: readonly string[],
   env: Env,
   cli: string,
@@ -111,7 +110,7 @@ export function spawnSmoke(
 }
 
 /** The flag that asks for the lab web-vitals run alone (the CI step); it is not passed on to Playwright. */
-export const LAB_FLAG = "--vitals-lab";
+const LAB_FLAG = "--vitals-lab";
 
 export interface SmokeRun {
   readonly args: readonly string[];

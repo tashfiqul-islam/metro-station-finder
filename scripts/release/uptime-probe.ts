@@ -1,4 +1,4 @@
-import { type EnvelopeProblem, envelopeProblem } from "./api-envelope.ts";
+import { envelopeProblem } from "./preview.ts";
 
 /**
  * Synthetic uptime check (METRO-44 part A, docs/runbooks/uptime-runbook.md). `bun scripts/release/uptime-probe.ts <base-url>`
@@ -9,7 +9,7 @@ import { type EnvelopeProblem, envelopeProblem } from "./api-envelope.ts";
  * values, no error text. Only the origin of the base URL is ever printed, never a path or query.
  */
 
-export const REQUEST_TIMEOUT_MS = 10_000;
+const REQUEST_TIMEOUT_MS = 10_000;
 /** The unknown-route body is a few dozen bytes; anything past this is not the envelope and is never buffered further. */
 export const MAX_BODY_BYTES = 16 * 1024;
 export const UNKNOWN_API_PATH = "/api/uptime-probe-does-not-exist";
@@ -29,29 +29,7 @@ export const EXPECTED_VALUES: Readonly<Record<string, string>> = {
 /** The page also carries a Content-Security-Policy; its value changes with the build, so only its presence is checked. */
 const PAGE_ONLY_PRESENT = "content-security-policy";
 
-export type FailureMode =
-  | "not-configured"
-  | "bad-url"
-  | "timeout"
-  | "network"
-  | "redirect"
-  | "page-status"
-  | "page-content-type"
-  | "page-headers"
-  | "api-status"
-  | "api-envelope"
-  | "api-request-id"
-  | "api-request-id-mismatch"
-  | "api-body-too-large"
-  | "api-headers";
-
-const ENVELOPE_MODES: Readonly<Record<EnvelopeProblem, FailureMode>> = {
-  status: "api-status",
-  envelope: "api-envelope",
-  "request-id": "api-request-id",
-};
-
-const MESSAGES: Readonly<Record<FailureMode, string>> = {
+const MESSAGES = {
   "not-configured":
     "Uptime probe has no base URL: pass one as the argument or set the PRODUCTION_URL repository variable.",
   "bad-url":
@@ -69,7 +47,8 @@ const MESSAGES: Readonly<Record<FailureMode, string>> = {
     "Unknown API route response did not echo the x-request-id the probe sent.",
   "api-body-too-large": "Unknown API route response body is larger than the probe reads.",
   "api-headers": "Unknown API route response is missing a security header or has a wrong value.",
-};
+} as const;
+export type FailureMode = keyof typeof MESSAGES;
 
 export class ProbeFailure extends Error {
   readonly mode: FailureMode;
@@ -221,7 +200,8 @@ export async function probe(origin: string, options: ProbeOptions = {}): Promise
     headers: missing.headers,
     json: () => Promise.resolve().then((): unknown => JSON.parse(text)),
   });
-  if (problem !== undefined) throw new ProbeFailure(ENVELOPE_MODES[problem]);
+  // Each envelope problem has the probe mode of the same name: `api-status`, `api-envelope`, `api-request-id`.
+  if (problem !== undefined) throw new ProbeFailure(`api-${problem}`);
   if (missing.headers.get("x-request-id") !== requestId)
     throw new ProbeFailure("api-request-id-mismatch");
   if (!headersOk(missing, false)) throw new ProbeFailure("api-headers");

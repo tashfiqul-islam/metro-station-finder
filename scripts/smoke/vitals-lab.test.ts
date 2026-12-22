@@ -46,25 +46,27 @@ test("values at the web.dev limits pass; over them, or a missing LCP, fail", () 
   ]);
 });
 
-test("the log line is stable", () => {
-  expect(describeVitals(evaluateVitals({ lcp: 812.6, shifts: [shift(1, 0.0123)] }))).toBe(
-    "web-vitals-lab LCP=813ms (limit 2500ms) CLS=0.0123 (limit 0.1)",
-  );
-  expect(describeVitals(evaluateVitals({ lcp: null, shifts: [] }))).toBe(
-    "web-vitals-lab LCP=none (limit 2500ms) CLS=0.0000 (limit 0.1)",
-  );
-});
-
 test("planning#244 the median is the middle value, or the mean of the two middle values", () => {
   expect(median([3, 1, 2])).toBe(2);
   expect(median([4, 1, 3, 2])).toBe(2.5);
   expect(() => median([])).toThrow("median of no values");
   expect(bytesPerSecond(1638.4)).toBeCloseTo(209_715.2, 6);
+  // Lighthouse's DevTools Slow 4G preset, not the simulated (Lantern) one.
+  expect(SLOW_4G).toEqual({
+    latencyMs: 562.5,
+    downloadKbps: 1474.56,
+    uploadKbps: 675,
+    cpuSlowdown: 4,
+  });
 });
 
-test("planning#244 a throttled median at the target passes; above it, a shifting load, a missing LCP or too few loads fail", () => {
-  const at = runs(LCP_LIMIT_MS);
-  expect(evaluateThrottledLcp(at).problems).toEqual([]);
+test("planning#244 a throttled median at the 2,500 ms target passes; above it, a shifting load, a missing LCP or too few loads fail", () => {
+  // The target is the good LCP (ADR-0037); loosening it needs an ADR (ADR-0035).
+  expect(LCP_LIMIT_MS).toBe(2500);
+  expect(evaluateThrottledLcp(runs(LCP_LIMIT_MS)).problems).toEqual([]);
+  // The hosted median after prerendering (1,956 ms) passes; the base before it (3,256 ms) fails.
+  expect(evaluateThrottledLcp(runs(1956)).problems).toEqual([]);
+  expect(evaluateThrottledLcp(runs(3256)).problems).not.toEqual([]);
   // One slow load does not decide it; the median does.
   expect(evaluateThrottledLcp([...runs(2300).slice(1), load(9000)]).median).toBe(2300);
   expect(evaluateThrottledLcp(runs(LCP_LIMIT_MS + 0.6)).problems).toEqual([
@@ -82,22 +84,13 @@ test("planning#244 a throttled median at the target passes; above it, a shifting
   ]);
 });
 
-test("planning#244 the target is the 2,500 ms good LCP (ADR-0037), and the preset is Lighthouse's DevTools Slow 4G", () => {
-  expect(LCP_LIMIT_MS).toBe(2500);
-  // The hosted median after prerendering (1,956 ms, ADR-0037) passes; the base before it (3,256 ms) must fail.
-  expect(evaluateThrottledLcp(runs(1956)).problems).toEqual([]);
-  expect(evaluateThrottledLcp(runs(3256)).problems).not.toEqual([]);
-  // A return to the ungrouped first path (4,704 ms median at ADR-0036's head) must fail it.
-  expect(evaluateThrottledLcp(runs(4704)).problems).not.toEqual([]);
-  expect(SLOW_4G).toEqual({
-    latencyMs: 562.5,
-    downloadKbps: 1474.56,
-    uploadKbps: 675,
-    cpuSlowdown: 4,
-  });
-});
-
-test("planning#244 the throttled log line is stable", () => {
+test("METRO-44 planning#244 the log lines are stable", () => {
+  expect(describeVitals(evaluateVitals({ lcp: 812.6, shifts: [shift(1, 0.0123)] }))).toBe(
+    "web-vitals-lab LCP=813ms (limit 2500ms) CLS=0.0123 (limit 0.1)",
+  );
+  expect(describeVitals(evaluateVitals({ lcp: null, shifts: [] }))).toBe(
+    "web-vitals-lab LCP=none (limit 2500ms) CLS=0.0000 (limit 0.1)",
+  );
   const loads = [4700.4, 4650, 4690, 4600, 4720, 4660, 4640].map((lcp) => load(lcp));
   expect(describeThrottledLcp(evaluateThrottledLcp(loads))).toBe(
     `web-vitals-lab slow-4g LCP median=4660ms (target 2500ms) runs=[4700,4650,4690,4600,4720,4660,4640] max CLS=0.0000`,

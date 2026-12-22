@@ -106,52 +106,34 @@ describe("planning#244 planning#300 routePage", () => {
   });
 });
 
-test("planning#305 a station's page gets its own URL, title and file under its route's folder", () => {
-  const page = routePage(
-    SHELL,
-    { path: "/station/farmgate", title: "Farmgate station", html: MARKUP },
-    PRELOADS,
-  );
-  expect(page).toContain('<link rel="canonical" href="https://example.test/station/farmgate" />');
-  expect(page).toContain(
-    '<meta property="og:url" content="https://example.test/station/farmgate" />',
-  );
-  expect(page).toContain("<title>Farmgate station</title>");
-  expect(page).toContain('<div id="root" data-page="/station/farmgate">');
-  expect(pageFile("/station/farmgate")).toBe("station/farmgate.html");
+test.each([
+  ["planning#305 a station's page", "/station/farmgate", "Farmgate station"],
+  ["planning#306 a fare pair's page", "/fare/alder-gate/birch-row", "Route and fare"],
+])("%s gets its own URL, title and file under its route's folder", (_name, path, title) => {
+  const page = routePage(SHELL, { path, title, html: MARKUP }, PRELOADS);
+  expect(page).toContain(`<link rel="canonical" href="https://example.test${path}" />`);
+  expect(page).toContain(`<meta property="og:url" content="https://example.test${path}" />`);
+  expect(page).toContain(`<title>${title}</title>`);
+  expect(page).toContain(`<div id="root" data-page="${path}">`);
+  expect(pageFile(path)).toBe(`${path.slice(1)}.html`);
 });
 
-test("planning#306 a fare pair's page gets its own URL and file under its route's folder", () => {
-  const page = routePage(
-    SHELL,
-    { path: "/fare/alder-gate/birch-row", title: "Route and fare", html: MARKUP },
-    PRELOADS,
-  );
-  expect(page).toContain(
-    '<link rel="canonical" href="https://example.test/fare/alder-gate/birch-row" />',
-  );
-  expect(page).toContain('<div id="root" data-page="/fare/alder-gate/birch-row">');
-  expect(pageFile("/fare/alder-gate/birch-row")).toBe("fare/alder-gate/birch-row.html");
-});
-
-test("planning#306 missingFarePages names each ordered pair of two stations with no page", () => {
+test("planning#305 planning#306 every station and every ordered pair of two stations without a page is named", () => {
   const stations = [{ id: "alder-gate" }, { id: "birch-row" }];
-  const pages = new Map([["/fare/alder-gate/birch-row", ""]]);
-  expect(missingFarePages(pages, stations)).toEqual([
-    "fare/birch-row/alder-gate.html is missing: every pair of stations has a fare page",
+  const pages = new Map([
+    ["/station/alder-gate", ""],
+    ["/fare/alder-gate/birch-row", ""],
   ]);
-  pages.set("/fare/birch-row/alder-gate", "");
-  expect(missingFarePages(pages, stations)).toEqual([]);
-});
-
-test("planning#305 missingStationPages names each station with no page of its own", () => {
-  const stations = [{ id: "alder-gate" }, { id: "birch-row" }];
-  const pages = new Map([["/station/alder-gate", ""]]);
   expect(missingStationPages(pages, stations)).toEqual([
     "station/birch-row.html is missing: every station has a page of its own",
   ]);
-  pages.set("/station/birch-row", "");
-  expect(missingStationPages(pages, stations)).toEqual([]);
+  expect(missingFarePages(pages, stations)).toEqual([
+    "fare/birch-row/alder-gate.html is missing: every pair of stations has a fare page",
+  ]);
+  pages.set("/station/birch-row", "").set("/fare/birch-row/alder-gate", "");
+  expect([...missingStationPages(pages, stations), ...missingFarePages(pages, stations)]).toEqual(
+    [],
+  );
 });
 
 describe("planning#300 pageProblems", () => {
@@ -275,18 +257,20 @@ describe("planning#300 prerenderPlugin", () => {
     );
   });
 
-  test("planning#305 fails the build when a station of the line has no page", async () => {
-    const plugin = prerenderPlugin(async () => [HOME], [{ id: "alder-gate" }]);
-    expect(
-      await failure(plugin.generateBundle.handler.call({ emitFile: () => "" }, {}, bundle())),
-    ).toContain("station/alder-gate.html is missing");
-  });
+  const run = (stations: { id: string }[]) =>
+    failure(
+      prerenderPlugin(async () => [HOME], stations).generateBundle.handler.call(
+        { emitFile: () => "" },
+        {},
+        bundle(),
+      ),
+    );
 
-  test("planning#306 fails the build when a pair of stations has no fare page", async () => {
-    const plugin = prerenderPlugin(async () => [HOME], [{ id: "alder-gate" }, { id: "birch-row" }]);
-    expect(
-      await failure(plugin.generateBundle.handler.call({ emitFile: () => "" }, {}, bundle())),
-    ).toContain("fare/alder-gate/birch-row.html is missing");
+  test("planning#305 planning#306 fails the build when a station or a pair of stations has no page", async () => {
+    expect(await run([{ id: "alder-gate" }])).toContain("station/alder-gate.html is missing");
+    expect(await run([{ id: "alder-gate" }, { id: "birch-row" }])).toContain(
+      "fare/alder-gate/birch-row.html is missing",
+    );
   });
 });
 
