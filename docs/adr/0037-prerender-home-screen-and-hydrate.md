@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-15
+- Amends: ADR-0036 (decision 5, the throttled check holds the 2,500 ms target)
 
 ## Context
 
@@ -11,7 +12,7 @@ Every first paint waited for the entry, the route table and the screen chunk to 
 
 1. **Prerender every page at build time.** `scripts/build/prerender.ts`, a Vite plugin, builds `apps/web/src/prerender.tsx` for Node and renders the `app` tree (`src/app.tsx`) with `renderToString` on a happy-dom document (`prerender-run.ts`, one process moving through every path). It writes `index.html` for `/`, one page per route, `station/<id>.html` per station and `fare/<from>/<to>.html` per ordered pair, each with its own title, canonical URL and `og:url`, from `generateBundle` so asset placeholders are resolved. Cloudflare serves `/fare` from `fare.html` with no Worker change.
 2. **The build fails** on an empty render, a Suspense boundary, a script or a `style` attribute in the markup, a page holding `__VITE_ASSET__` or linking another route's screen, a route missing from `ROUTE_SCREENS` (`scripts/build/route-table-preload.ts`), and a station or fare pair without a page (`missingStationPages`, `missingFarePages`).
-3. **Each page links its own screen's stylesheets** as stylesheets and modulepreloads the route table and its screen. `index.html`'s links count in the "Home screen preload" bucket ([ADR-0036](0036-slow-4g-lcp-home-screen-preload.md)).
+3. **Each page links its own screen's stylesheets** as stylesheets and modulepreloads the route table and its screen. Preloaded scripts count in the total JS budget ([ADR-0035](0035-bundle-limits-from-a-performance-target.md)).
 4. **Hydrate without a mismatch.** The root carries `data-page`; `main.tsx` calls `hydrateRoot` only when it equals the URL's path and query, else renders afresh with `createRoot`. Content that differs between build and browser waits for `useHydrated()` (`src/hydrated.ts`). The theme button draws all three icons and CSS shows the right one. Until hydration the screen is `aria-busy="true"`.
 5. **Start-up work is deferred.** Vitals and the offline worker start from `src/startup.ts` after load and idle, a deferred shell root. An `app` code-splitting group keeps the entry's static graph in one chunk.
 6. **The offline worker precaches route and station pages** by path, not the fare pair pages; offline, `pageKey` serves a pair from the `/fare` page.

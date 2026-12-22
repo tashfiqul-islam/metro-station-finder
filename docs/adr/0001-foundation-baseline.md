@@ -1,7 +1,8 @@
 # ADR-0001: Foundation baseline
 
-- Status: Accepted; decision 6 (issue tracker) superseded by ADR-0026
+- Status: Accepted
 - Date: 2026-11-03
+- Superseded in part by: ADR-0026 (decision 6, the issue tracker)
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-09
+- Amended by: ADR-0035 (the worker counts in the total JS budget)
 
 ## Context
 
@@ -18,7 +19,7 @@ One classic worker, `/sw.js`, written by hand in `apps/web/src/sw/` (logic in `w
 - `/sw.js` is served worker-first (`apps/api/src/app.ts`), revalidating, never immutable; a missing file is a no-store 404, never HTML.
 - Offline wording exists only in the Nearby notice and the manifest description.
 - Kill switch: `METRO_SW_KILL=1 bun run build` writes a worker that deletes every `metro-shell-` cache and unregisters itself.
-- The worker is its own bundle bucket (`WORKER_SCRIPTS`, `WORKER_LIMIT` in `scripts/gates/bundle-budget.ts`); the gate fails if the app registers `/sw.js` and the build lacks it.
+- The worker counts in the total JS budget ([ADR-0035](0035-bundle-limits-from-a-performance-target.md)); `bundle:check` fails if the app registers `/sw.js` and the build lacks it (`WORKER_MISSING` in `scripts/gates/bundle-budget.ts`).
 
 ## Consequences
 
@@ -28,3 +29,7 @@ One classic worker, `/sw.js`, written by hand in `apps/web/src/sw/` (logic in `w
 - Revisit on a Vite, Workers Static Assets or `@cloudflare/vite-plugin` upgrade.
 
 Enforced by: `apps/web/src/sw/*.test.ts`, `scripts/build/sw-plugin.test.ts`, `scripts/gates/bundle-budget.test.ts`, `apps/api/src/assets-route.test.ts`, `e2e/offline-shell.e2e.ts`, `e2e/station-picker.e2e.ts`.
+
+## Amendments
+
+- 2026-12-22, planning#321: the worker's own bundle bucket was deleted; it counts in the total JS budget.

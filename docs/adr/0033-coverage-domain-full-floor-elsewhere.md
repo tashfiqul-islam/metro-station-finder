@@ -10,7 +10,7 @@ Every file used to need 100 percent per-file coverage, under Bun for `scripts/` 
 ## Decision
 
 - `packages/core` and `packages/contracts` keep 100 percent per file on statements, lines, functions and branches. Every branch there is a fare, distance or contract rule.
-- Every other measured file has a per-file floor of 80 percent lines and functions: the `scripts/` files under Bun (`coverageThreshold` in `bunfig.toml`; Bun does not enforce statements) and `apps/web` and `apps/api` under Vitest, which also holds statements to 80 percent. Amended by planning#325: `apps/api` moved from 100 percent to the floor.
+- Every other measured file has a per-file floor of 80 percent lines and functions: the `scripts/` files under Bun (`coverageThreshold` in `bunfig.toml`; Bun does not enforce statements) and `apps/web` and `apps/api` under Vitest, which also holds statements to 80 percent.
 - `vitest.config.ts` states the floor at the top level and the full gate as glob thresholds, each with its own `perFile: true`, because a glob does not inherit the top-level `perFile`.
 
 ## Consequences
@@ -20,3 +20,7 @@ Every file used to need 100 percent per-file coverage, under Bun for `scripts/` 
 - Cost if wrong: a regression in a lightly tested `scripts/`, `apps/web` or `apps/api` path can reach `main`. The domain, contracts and browser journeys keep their full checks.
 
 Enforced by: `vitest.config.ts` `coverage.thresholds` and `bunfig.toml` `coverageThreshold`.
+
+## Amendments
+
+- 2026-12-22, planning#325: `apps/api` moved from 100 percent to the floor.

@@ -1,7 +1,8 @@
 # ADR-0016: Test runner for unit and integration tests
 
-- Status: Accepted; supersedes ADR-0005
+- Status: Accepted
 - Date: 2026-11-06
+- Supersedes: ADR-0005 (deleted; in git history)
 
 ## Context
 

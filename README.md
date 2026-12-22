@@ -139,7 +139,7 @@ The version badges read `package.json` and `mise.toml` on `main` live, so they n
 ## Run it locally
 
 You need [mise](https://mise.jdx.dev/) and [Bun](https://bun.sh/) on your `PATH`. mise installs the toolchain
-pinned in `mise.toml` and `mise.lock`: Bun 1.4.5, Node 26.15.0 and the check tools.
+pinned in `mise.toml` and `mise.lock`: Bun, Node and the check tools.
 
 ```sh
 bun run setup                  # once per checkout: locked tools, frozen dependencies, git hooks
@@ -147,8 +147,8 @@ mise exec -- bun run dev       # the app and the Worker together on http://127.0
 mise exec -- bun run check     # the full gate, the definition of done
 ```
 
-`bun run setup` runs `mise install --locked`, `mise exec -- bun run bootstrap` and `mise exec -- hk install --mise`
-in order and stops at the first failure. No Cloudflare account or secret is needed to run or check the app.
+No Cloudflare account or secret is needed to run or check the app. [Local workspace](docs/development.md) says what
+`setup` does.
 
 <details>
 <summary><b>Google Maps in local development</b></summary>

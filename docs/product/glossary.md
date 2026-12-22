@@ -29,15 +29,7 @@ Sources: [coordinates](https://github.com/tashfiqul-islam/metro-station-finder/b
 
 ## Confirmed label mismatch
 
-Zero-based positions; exact strings preserved.
-
-| Position | Coordinate label | Fare label   |
-| -------- | ---------------- | ------------ |
-| 4        | Mirpur 11        | Mirpur - 11  |
-| 5        | Mirpur 10        | Mirpur - 10  |
-| 8        | Agaragaon        | Agargaon     |
-| 10       | Farmagate        | Farmgate     |
-| 11       | Kawran Bazar     | Karwan Bazar |
+Five stations carry different labels in the legacy coordinate and fare arrays (positions 4, 5, 8, 10 and 11). The table, with the rebuild's ids and aliases, is in the [specification](../specifications/nearest-station.md#decision-aliases-and-canonical-names).
 
 ## Inferred / Unknown
 

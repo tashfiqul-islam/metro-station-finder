@@ -31,7 +31,6 @@ Scripts do not use `nodenext` until core's imports carry extensions or core ship
 - Scripts and the Worker may use ES2025 library APIs; shared packages may not, and the type checker says so.
 - A test project at ES2022 that imports an ES2025 module fails `tsc -b`. Fix it by avoiding the API in that module, or raise `tsconfig.test.json` after probing that Bun has the API, updating the policy test in the same change. Never suppress the error.
 - `worker-configuration.d.ts` is large and ignored by oxlint and oxfmt. `types:check` catches stale inputs, not a hand-edited body.
-- Bun-typed test projects cannot include the generated file, so `apps/api/test-env.d.ts` stays.
 - Revisit when the browser matrix changes, when TypeScript ships `es2026` as stable, or when a runtime drops a feature in use.
 
 Enforced by: `bun run types:check` and `bun run typecheck`.

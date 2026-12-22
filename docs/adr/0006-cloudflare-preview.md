@@ -13,7 +13,7 @@ Reviewers need a live URL that serves exactly the commit they review. The job ho
 - Only the `preview` environment of `apps/api/wrangler.jsonc` enables `workers_dev`; it sets `preview_urls: false` and has its own rate-limit namespace. Production stays off workers.dev.
 - Same-repository, non-bot pull requests only. The Cloudflare token and the dev Maps key exist only as secrets of the `preview` GitHub environment; the Maps key reaches the build step only.
 - The job proves the URL serves the checked commit through the `x-preview-sha` response header, exercises `wrangler rollback`, and smokes the preview again after it.
-- The job is outside the `Quality gates` aggregate, and is skipped with build for docs-only and editor-only changes.
+- The job is outside the `Quality gates` aggregate, and is skipped with build when the `changes` job reports no product change ([quality gates](../agents/quality-gates.md)).
 - Logging is one allow-listed JSON line per request with a request id; no query string, header or error message is logged ([observability](../agents/observability.md)).
 
 ## Consequences
@@ -23,3 +23,7 @@ Reviewers need a live URL that serves exactly the commit they review. The job ho
 - The production deploy ([ADR-0012](0012-production-deploy.md)) reuses the smoke in `scripts/release/preview.ts`.
 
 Enforced by: `scripts/release/preview-workflow.test.ts` and `scripts/release/preview.test.ts`.
+
+## Amendments
+
+- 2026-12-22, planning#328: the preview is skipped for every non-product change, not only docs and editor settings.

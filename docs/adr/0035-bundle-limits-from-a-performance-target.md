@@ -1,7 +1,9 @@
 # ADR-0035: Bundle limits change only by ADR; no first-visit raise while LCP misses its target
 
-- Status: Accepted; amended 2026-12-22 (planning#321) to two budgets
+- Status: Accepted
 - Date: 2026-12-15
+- Supersedes: ADR-0029 (deleted; in git history)
+- Amends: ADR-0024 (the worker bucket), ADR-0036 (decision 3, the Home screen preload bucket)
 
 ## Context
 
@@ -22,3 +24,7 @@ Bundle limits had been raised to each feature's measured size, so they recorded 
 - Fonts and third-party scripts are not counted. Revisit when real-user p75 LCP from `/api/vitals` exists.
 
 Enforced by: `scripts/gates/bundle-budget.test.ts`, `bun run bundle:check`, `e2e/web-vitals-lab.e2e.ts`.
+
+## Amendments
+
+- 2026-12-22, planning#321: two budgets, first-visit JS and total JS, replace the per-chunk buckets.
