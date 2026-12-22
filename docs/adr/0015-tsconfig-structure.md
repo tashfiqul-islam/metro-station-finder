@@ -21,4 +21,4 @@ The repository has one shared compiler policy file, `tsconfig.base.json`, at the
 - The root keeps five tsconfig files.
 - Revisit when the repository needs several presets per runtime (node, dom, worker, bun), when a consumer outside this repository needs the shared options, or when Turborepo or Nx is adopted.
 
-Enforced by: `scripts/policy/tsconfig-projects.test.ts` (every project is referenced from the solution file, extends the root base by a relative path, and the base holds only `compilerOptions`).
+Enforced by: `bun run typecheck` (`tsc -b` over the solution file).

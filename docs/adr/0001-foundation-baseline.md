@@ -22,4 +22,4 @@ The rebuild started from a scaffold whose choices lived only in guides and evide
 - Core cannot import frameworks or other packages, so shared wire shapes need their own package ([ADR-0003](0003-contracts.md)).
 - Decisions 3 and 4 have no dedicated test beyond the build and the smoke suite.
 
-Enforced by: `scripts/gates/configuration.ts` and `scripts/gates/tools.ts` (pins, cooldown, trusted dependencies), `scripts/policy/core-purity.test.ts` and the `core-imports-only-core` rule in `.dependency-cruiser.mts`, all run by `bun run check`.
+Enforced by: `scripts/gates/configuration.ts` and `scripts/gates/tools.ts` (pins, cooldown, trusted dependencies) and the `core-imports-only-core` rule in `.dependency-cruiser.mts`, all run by `bun run check`.

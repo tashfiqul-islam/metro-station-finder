@@ -7,17 +7,16 @@ import { withFakeGh } from "../lib/fake-gh";
 import { cleanGitEnv } from "../lib/git-env";
 import {
   changedFilesMain,
-  docsOnlyFor,
-  editorOnlyFor,
   FALLBACK,
   ghGreenPushRuns,
   ghLastGreenPush,
   gitChangedPaths,
   gitIsAncestor,
   gitProcessEnv,
-  isDocsOnly,
+  isProductChange,
+  productFor,
   type RangeDeps,
-  webFor,
+  touchesProductCode,
 } from "./changed-files";
 
 const BASE = "a".repeat(40);
@@ -63,131 +62,96 @@ function deps(paths: readonly string[], extra: Partial<RangeDeps> = {}): RangeDe
   };
 }
 
-function decide(paths: readonly string[], env: Record<string, string | undefined> = pr) {
-  return docsOnlyFor(env, deps(paths));
+function product(paths: readonly string[], env: Record<string, string | undefined> = pr) {
+  return productFor(env, deps(paths));
 }
 
-test("METRO-62 markdown at the root and under docs/ is docs-only", () => {
-  expect(decide(["README.md", "docs/agents/quality-gates.md", "docs/a/b/c.md"])).toBe(true);
-});
-test("METRO-62 any code, config, nested README, hidden or odd path makes the change not docs-only", () => {
-  for (const path of [
-    "apps/web/src/main.tsx",
-    ".github/workflows/quality.yml",
-    "scripts/ci/ci-results.ts",
-    "package.json",
-    "bun.lock",
-    "hk.pkl",
-    ".claude/settings.json",
-    ".github/CODEOWNERS",
-    "docs/agents/skills.lock.json",
-    "docs/diagram.png",
-    "LICENSE",
-    "packages/core/README.md",
-    "apps/web/docs/x.md",
-    ".github/workflows/notes.md",
-    ".github/pull_request_template.md",
-    "docs/FOO.MD",
-    "docs/../scripts/x.md",
-    "../README.md",
-    "docs\\x.md",
-    "docs/x.md.ts",
-    "docs/",
-  ])
-    expect(decide(["README.md", path]), path).toBe(false);
-  expect(decide([])).toBe(false);
-});
-test("METRO-62 anything but a readable filtered range fails safe as not docs-only", () => {
-  for (const env of unsafe) expect(decide(["README.md"], env), JSON.stringify(env)).toBe(false);
-  expect(docsOnlyFor(pr, deps([], { changedPaths: fails("git diff") }))).toBe(false);
-});
-
-function editor(paths: readonly string[], env: Record<string, string | undefined> = pr) {
-  return editorOnlyFor(env, deps(paths));
-}
-
-test("planning#318 a change only to VS Code settings, VS Code extensions or .editorconfig is editor-only", () => {
-  expect(editor([".vscode/settings.json"])).toBe(true);
-  expect(editor([".vscode/settings.json", ".vscode/extensions.json", ".editorconfig"])).toBe(true);
-  expect(editor([".vscode/extensions.json"], push)).toBe(true);
-});
-test("planning#318 a mixed change, tasks.json, launch.json or a look-alike path is not editor-only", () => {
-  for (const path of [
-    ".vscode/tasks.json",
-    ".vscode/launch.json",
-    ".vscode/settings.json.bak",
-    ".vscode/settings.jsonc",
-    ".vscode/x/settings.json",
-    "apps/web/.vscode/settings.json",
-    "apps/web/.editorconfig",
-    ".editorconfig.bak",
-    "../.vscode/settings.json",
-    ".vscode\\settings.json",
-    "README.md",
-    "package.json",
-  ])
-    expect(editor([".vscode/settings.json", path]), path).toBe(false);
-  expect(editor([])).toBe(false);
-});
-test("planning#318 anything but a readable filtered range fails safe as not editor-only", () => {
-  for (const env of unsafe)
-    expect(editor([".vscode/settings.json"], env), JSON.stringify(env)).toBe(false);
-  const logs: string[] = [];
-  const failing = deps([], {
-    changedPaths: fails("git diff"),
-    log: (message) => logs.push(message),
-  });
-  expect(editorOnlyFor(pr, failing)).toBe(false);
-  expect(logs).toEqual([FALLBACK.diffFailed]);
-  expect(
-    editorOnlyFor(push, deps([".vscode/settings.json"], { lastGreenPush: fails("gh api") })),
-  ).toBe(false);
-});
-
-function web(paths: readonly string[], env: Record<string, string | undefined> = pr) {
-  return webFor(env, deps(paths));
-}
-
-test("planning#212 the web app, API, e2e, packages, web dependencies and the smoke job's own code are web changes", () => {
-  for (const path of [
-    "apps/web/src/main.tsx",
-    "apps/web",
-    "apps/web/docs/x.md",
-    "apps/api/src/app.ts",
-    "e2e/smoke.spec.ts",
-    "playwright.config.ts",
-    "packages/core/README.md",
-    "package.json",
-    "bun.lock",
-    "tsconfig.base.json",
-    "scripts/ci/install-playwright.ts",
-    "scripts/smoke/smoke-port.ts",
-    ".github/workflows/quality.yml",
-  ])
-    expect(web(["README.md", "scripts/ci/ci-results.ts", path]), path).toBe(true);
-});
-test("planning#212 docs, other scripts, tool config and look-alike paths are not web changes", () => {
+test("planning#328 docs, scripts, GitHub and agent settings, root markdown and tool config are not product", () => {
   for (const path of [
     "README.md",
+    "AGENTS.md",
     "docs/agents/testing.md",
+    "docs/diagram.png",
+    "docs/agents/skills.lock.json",
     "scripts/ci/ci-results.ts",
     "scripts/ci/install-playwright.test.ts",
-    "scripts/smoke-notes.md",
-    ".github/workflows/quality.yml.bak",
+    "scripts/gates/links.ts",
+    "scripts/release/preview.ts",
     ".github/workflows/codeql.yml",
+    ".github/workflows/reviewer-record.yml",
+    ".github/renovate.json5",
+    ".github/CODEOWNERS",
+    ".claude/agents/independent-reviewer.md",
+    ".vscode/settings.json",
+    ".vscode/extensions.json",
+    ".editorconfig",
+    ".gitignore",
+    ".oxlintrc.json",
+    ".oxfmtrc.json",
+    ".dependency-cruiser.mts",
+    "knip.json",
     "hk.pkl",
-    "apps/webhook/x.ts",
-    "e2e-notes.md",
-    "playwright.config.ts.bak",
-    "xpackages/a.ts",
-    "package.json5",
+    "LICENSE",
+    "vitest.config.ts",
+    "vitest.shared.ts",
   ])
-    expect(web([path]), path).toBe(false);
+    expect(product(["README.md", path]), path).toBe(false);
+  expect(isProductChange(["docs/a.md", "scripts/x.ts", ".github/workflows/x.yml"])).toBe(false);
 });
-test("planning#212 an empty diff, any other event, a bad commit id or a git failure runs the web tier", () => {
-  expect(web([])).toBe(true);
-  for (const env of unsafe) expect(web(["README.md"], env), JSON.stringify(env)).toBe(true);
-  expect(webFor(pr, deps([], { changedPaths: fails("git diff") }))).toBe(true);
+
+test("planning#328 anything that can change what ships or what the browser jobs run is product", () => {
+  for (const path of [
+    "apps/web/src/main.tsx",
+    "apps/web/docs/x.md",
+    "apps/api/src/app.ts",
+    "packages/core/README.md",
+    "e2e/fare.e2e.ts",
+    "scripts/build/prerender.ts",
+    "scripts/smoke/smoke-port.ts",
+    "scripts/lib/guards.ts",
+    "scripts/ci/install-playwright.ts",
+    "scripts/gates/bundle.ts",
+    "scripts/gates/bundle-budget.ts",
+    ".github/workflows/quality.yml",
+    "playwright.config.ts",
+    "package.json",
+    "bun.lock",
+    "bunfig.toml",
+    "mise.toml",
+    "mise.lock",
+    ".mise/locks/x",
+    "tsconfig.json",
+    "tsconfig.base.json",
+    "tsconfig.e2e.json",
+    "vite.config.ts",
+    "wrangler.jsonc",
+    // Not on the allow-list: unknown paths run everything.
+    ".vscode/tasks.json",
+    ".vscode/launch.json",
+    ".gitattributes",
+    "new-root-file.ts",
+    "e2e",
+    "docs/../apps/web/x.ts",
+    "../README.md",
+  ])
+    expect(product(["README.md", path]), path).toBe(true);
+  expect(product([])).toBe(true);
+});
+
+test("planning#328 anything but a readable filtered range runs everything", () => {
+  for (const env of unsafe) expect(product(["README.md"], env), JSON.stringify(env)).toBe(true);
+  const logs: string[] = [];
+  const failing = deps([], { changedPaths: fails("git diff"), log: (m) => logs.push(m) });
+  expect(productFor(pr, failing)).toBe(true);
+  expect(logs).toEqual([FALLBACK.diffFailed]);
+});
+
+test("planning#328 the Reviewer record classifier is apps, packages and e2e; an empty change counts", () => {
+  for (const path of ["apps/web/x.ts", "packages/core/README.md", "e2e/a.e2e.ts", "docs/../apps/x"])
+    expect(touchesProductCode(["docs/a.md", path]), path).toBe(true);
+  expect(touchesProductCode([])).toBe(true);
+  for (const path of ["scripts/build/x.ts", "bun.lock", "package.json", "apps", "xapps/a.ts"])
+    expect(touchesProductCode([path]), path).toBe(false);
 });
 
 test("planning#260 a push is classified from the last green push run's head to after, never from before", () => {
@@ -206,20 +170,15 @@ test("planning#260 a push is classified from the last green push run's head to a
     });
   // A BASE_SHA (the push's `before`) is ignored: the range starts at the green head.
   const env = { ...push, BASE_SHA: BASE };
-  expect(docsOnlyFor(env, tracked(["README.md", "docs/agents/testing.md"]))).toBe(true);
-  expect(webFor(env, tracked(["README.md", "docs/agents/testing.md"]))).toBe(false);
-  expect(docsOnlyFor(env, tracked(["scripts/ci/ci-results.ts"]))).toBe(false);
-  expect(webFor(env, tracked(["scripts/ci/ci-results.ts"]))).toBe(false);
+  expect(productFor(env, tracked(["README.md", "scripts/ci/ci-results.ts"]))).toBe(false);
   for (const path of ["apps/web/src/main.tsx", "e2e/smoke.spec.ts", "playwright.config.ts"])
-    expect(webFor(env, tracked(["README.md", path])), path).toBe(true);
+    expect(productFor(env, tracked(["README.md", path])), path).toBe(true);
   expect(seen.length).toBeGreaterThan(0);
   expect(seen.every(([base, head]) => base === GREEN && head === HEAD)).toBe(true);
   expect(ancestry.every(([ancestor, head]) => ancestor === GREEN && head === HEAD)).toBe(true);
   // An empty diff (the green head is `after` itself) or a git failure runs everything.
-  expect(web([], push)).toBe(true);
-  expect(decide([], push)).toBe(false);
-  expect(webFor(push, deps([], { changedPaths: fails("git diff") }))).toBe(true);
-  expect(docsOnlyFor(push, deps([], { changedPaths: fails("git diff") }))).toBe(false);
+  expect(product([], push)).toBe(true);
+  expect(productFor(push, deps([], { changedPaths: fails("git diff") }))).toBe(true);
 });
 
 test("planning#260 a failed, empty or malformed green-run lookup runs the full matrix on a push", () => {
@@ -230,19 +189,15 @@ test("planning#260 a failed, empty or malformed green-run lookup runs the full m
     () => "listing api",
     () => GREEN.toUpperCase(),
     () => `${GREEN}\n${GREEN}`,
-  ]) {
-    const docs = deps(["README.md"], { lastGreenPush });
-    expect(webFor(push, docs), String(lastGreenPush)).toBe(true);
-    expect(docsOnlyFor(push, docs), String(lastGreenPush)).toBe(false);
-  }
+  ])
+    expect(productFor(push, deps(["README.md"], { lastGreenPush })), String(lastGreenPush)).toBe(
+      true,
+    );
 });
 
 test("planning#260 a green head that is not an ancestor of after, or an ancestry check that fails, runs everything", () => {
-  for (const isAncestor of [() => false, fails("git merge-base")]) {
-    const docs = deps(["README.md"], { isAncestor });
-    expect(webFor(push, docs)).toBe(true);
-    expect(docsOnlyFor(push, docs)).toBe(false);
-  }
+  for (const isAncestor of [() => false, fails("git merge-base")])
+    expect(productFor(push, deps(["README.md"], { isAncestor }))).toBe(true);
 });
 
 test("planning#260 a pull request never looks up push runs", () => {
@@ -250,8 +205,7 @@ test("planning#260 a pull request never looks up push runs", () => {
     lastGreenPush: fails("lookup"),
     isAncestor: fails("ancestry"),
   });
-  expect(docsOnlyFor(pr, docs)).toBe(true);
-  expect(webFor(pr, docs)).toBe(false);
+  expect(productFor(pr, docs)).toBe(false);
 });
 
 const rev = (name: string) => execFileSync("git", ["rev-parse", name], { encoding: "utf8" }).trim();
@@ -359,22 +313,23 @@ test("planning#271 each push fallback logs its fixed reason, never the error's m
   for (const [extra, reason] of cases) {
     const logs: string[] = [];
     const docs = deps(["README.md"], { ...extra, log: (message) => logs.push(message) });
-    expect(webFor(push, docs), reason).toBe(true);
-    expect(docsOnlyFor(push, docs), reason).toBe(false);
-    expect(logs, reason).toEqual([reason, reason]);
+    expect(productFor(push, docs), reason).toBe(true);
+    expect(logs, reason).toEqual([reason]);
     expect(logs.join("\n"), reason).not.toContain(secret);
   }
   // A filtered range that succeeds, a pull request and an unfiltered event log nothing.
   for (const env of [push, pr, { ...push, REF: "refs/heads/feature/metro-rebuild" }]) {
     const logs: string[] = [];
     const docs = deps(["README.md"], { log: (message) => logs.push(message) });
-    docsOnlyFor(env, docs);
-    webFor(env, docs);
+    productFor(env, docs);
     expect(logs).toEqual([]);
   }
   // A pull request whose diff fails logs the diff reason too.
   const logs: string[] = [];
-  webFor(pr, deps([], { changedPaths: fails("git diff"), log: (message) => logs.push(message) }));
+  productFor(
+    pr,
+    deps([], { changedPaths: fails("git diff"), log: (message) => logs.push(message) }),
+  );
   expect(logs).toEqual([FALLBACK.diffFailed]);
 });
 
@@ -402,40 +357,26 @@ function run(
     rmSync(dir, { recursive: true, force: true });
   }
 }
-test("METRO-62 main appends docs_only and web to GITHUB_OUTPUT", () => {
-  expect(run(["README.md"])).toBe("docs_only=true\nweb=false\neditor_only=false\n");
-  expect(run(["README.md", "package.json"])).toBe("docs_only=false\nweb=true\neditor_only=false\n");
-  expect(run(["scripts/ci/ci-results.ts"])).toBe("docs_only=false\nweb=false\neditor_only=false\n");
-  // planning#318: an editor-only change skips the build like docs, and the browser matrix like scripts.
-  expect(run([".vscode/settings.json"])).toBe("docs_only=false\nweb=false\neditor_only=true\n");
-  expect(run([".vscode/settings.json"], push)).toBe(
-    "docs_only=false\nweb=false\neditor_only=true\n",
-  );
+test("planning#328 main appends product to GITHUB_OUTPUT", () => {
+  expect(run(["README.md"])).toBe("product=false\n");
+  expect(run(["scripts/ci/ci-results.ts", ".vscode/settings.json"])).toBe("product=false\n");
+  expect(run(["README.md", "package.json"])).toBe("product=true\n");
   // planning#260, planning#282: a push to the integration branch main is filtered; any other push is not.
-  expect(run(["README.md"], push)).toBe("docs_only=true\nweb=false\neditor_only=false\n");
-  expect(run([".vscode/settings.json"], { ...push, REF: "refs/heads/feature/metro-rebuild" })).toBe(
-    "docs_only=false\nweb=true\neditor_only=false\n",
+  expect(run(["README.md"], push)).toBe("product=false\n");
+  expect(run(["README.md"], { ...push, REF: "refs/heads/feature/metro-rebuild" })).toBe(
+    "product=true\n",
   );
 });
-test("planning#260 main looks the green run up once, so both outputs classify the same range", () => {
+test("planning#260 main looks the green run up once", () => {
   let calls = 0;
   const once = () => {
     calls++;
     return GREEN;
   };
-  expect(run(["README.md"], push, once)).toBe("docs_only=true\nweb=false\neditor_only=false\n");
+  expect(run(["README.md"], push, once)).toBe("product=false\n");
   expect(calls).toBe(1);
-  let failures = 0;
-  const failing = () => {
-    failures++;
-    throw new Error("gh api failed");
-  };
-  expect(run([".vscode/settings.json"], push, failing)).toBe(
-    "docs_only=false\nweb=true\neditor_only=false\n",
-  );
-  expect(failures).toBe(1);
 });
-test("planning#271 main logs a fallback reason once, before the outputs", () => {
+test("planning#271 main logs a fallback reason once, before the output", () => {
   const logs: string[] = [];
   changedFilesMain(push, {
     changedPaths: () => ["README.md"],
@@ -443,39 +384,20 @@ test("planning#271 main logs a fallback reason once, before the outputs", () => 
     isAncestor: () => true,
     log: (message) => logs.push(message),
   });
-  expect(logs).toEqual([FALLBACK.lookupFailed, "docs_only=false", "web=true", "editor_only=false"]);
+  expect(logs).toEqual([FALLBACK.lookupFailed, "product=true"]);
 });
-test("METRO-62 with no GITHUB_OUTPUT the default reader fails safe on missing commits and prints the values", () => {
+test("METRO-62 with no GITHUB_OUTPUT the default reader fails safe on missing commits and prints the value", () => {
   const spy = jest.spyOn(console, "log").mockImplementation(() => {});
   try {
     changedFilesMain(pr);
-    expect(spy).toHaveBeenCalledWith("docs_only=false");
-    expect(spy).toHaveBeenCalledWith("web=true");
-    expect(spy).toHaveBeenCalledWith("editor_only=false");
+    expect(spy).toHaveBeenCalledWith("product=true");
     spy.mockClear();
     // planning#260: the default push lookup refuses a missing REPOSITORY before calling gh, so everything runs.
     changedFilesMain(push);
-    expect(spy).toHaveBeenCalledWith("docs_only=false");
-    expect(spy).toHaveBeenCalledWith("web=true");
-    expect(spy).toHaveBeenCalledWith("editor_only=false");
+    expect(spy).toHaveBeenCalledWith("product=true");
   } finally {
     spy.mockRestore();
   }
-});
-
-test("METRO-36 only markdown under docs/ and at the root counts as documentation", () => {
-  expect(isDocsOnly(["docs/a.md", "docs/x/y/b.md", "README.md", "AGENTS.md"])).toBe(true);
-  for (const path of [
-    ".claude/agents/independent-reviewer.md",
-    ".github/pull_request_template.md",
-    "docs/agents/skills.lock.json",
-    "packages/a/README.md",
-    "scripts/x.ts",
-    "docs/../scripts/x.md",
-    "docs\\a.md",
-  ])
-    expect(isDocsOnly([path]), path).toBe(false);
-  expect(isDocsOnly([])).toBe(false);
 });
 
 test("METRO-134 the git subprocess never receives the GitHub token or GIT_* redirects", () => {
@@ -491,7 +413,7 @@ test("METRO-134 the git subprocess never receives the GitHub token or GIT_* redi
   ).toEqual({ PATH: "p", HOME: "h" });
 });
 
-test("METRO-36 a rename from code to docs lists both paths, so the deletion counts; a bad range fails", () => {
+test("METRO-36 a rename lists both paths, so the old path counts; a bad range fails", () => {
   expect(() => gitChangedPaths(BASE, BASE)).toThrow("git diff failed");
   const dir = mkdtempSync(join(tmpdir(), "metro-rename-"));
   try {
@@ -512,7 +434,6 @@ test("METRO-36 a rename from code to docs lists both paths, so the deletion coun
     const head = git("rev-parse", "HEAD");
     const paths = gitChangedPaths(base, head, dir);
     expect(new Set(paths)).toEqual(new Set(["docs/x.md", "scripts/x.ts"]));
-    expect(isDocsOnly(paths)).toBe(false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

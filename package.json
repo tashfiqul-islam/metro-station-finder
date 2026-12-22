@@ -33,8 +33,6 @@
     "unused:production": "knip --production --include files,dependencies,unlisted,binaries",
     "links:check": "node scripts/gates/links.ts",
     "coordinates:check": "node scripts/gates/fixture-coordinates.ts",
-    "cutover:preflight": "node scripts/release/cutover-preflight.ts",
-    "github:settings": "node scripts/release/github-settings.ts",
     "lint:workflows": "node scripts/ci/workflows.ts .github/workflows",
     "renovate:check": "renovate-config-validator --strict .github/renovate.json5",
     "scan:history": "node scripts/gates/secrets.ts --history",
@@ -67,7 +65,7 @@
     "oxfmt": "0.83.0",
     "oxlint": "1.98.0",
     "oxlint-tsgolint": "7.1.2000",
-    "typescript": "7.0.2",
+    "typescript": "7.1.2",
     "vite": "8.4.4",
     "vitest": "5.1.2",
     "wrangler": "4.176.0"
@@ -76,9 +74,9 @@
     "ws": "8.23.4"
   },
   "engines": {
-    "bun": "1.4.5",
+    "bun": "1.5.0",
     "node": "26.15.1"
   },
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "trustedDependencies": []
 }

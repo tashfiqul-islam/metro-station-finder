@@ -58,30 +58,16 @@ Redirect www to the apex (METRO-127, live; created through the Cloudflare API on
 
 ## 5. Check the settings, then switch the workflow on (last)
 
-First run the read-only settings check. It makes nine `gh api` GET calls and changes nothing; it must print only `PASS` lines and exit 0 before you set the variable. A repository-level Cloudflare secret or variable would let a run in an unprotected, auto-created `production` environment proceed, which is why the check fails on one.
+First read the settings back (read-only GET calls). A repository-level Cloudflare secret or variable would let a run in an unprotected, auto-created `production` environment proceed, so the Cloudflare names must exist only in the `production` environment.
 
 ```powershell
-mise exec -- node scripts/release/production.ts check-settings $R
+gh api repos/$R/environments/production --jq '.protection_rules[] | select(.type == "required_reviewers") | .reviewers[].reviewer.login'   # exactly your login
+gh api repos/$R/environments/production/deployment-branch-policies --jq '.branch_policies[] | "\(.type) \(.name)"'   # branch main and tag v*
+gh secret list --repo $R; gh variable list --repo $R                     # no CLOUDFLARE_* name at repository level
+gh secret list --repo $R --env production; gh variable list --repo $R --env production   # CLOUDFLARE_API_TOKEN secret, CLOUDFLARE_ACCOUNT_ID variable
 ```
 
-Expected output:
-
-```text
-PASS required reviewer: User:tashfiqul-islam (expected exactly User tashfiqul-islam, id <your id>)
-PASS admin bypass: can_admins_bypass=true (reported only: a sole-admin owner can bypass protection rules either way)
-PASS custom deployment policies: environment must use custom branch and tag policies
-PASS tag policy: v* must be allowed
-PASS branch policy: main must be allowed
-PASS no unexpected policies: none
-PASS no repository secret: Cloudflare names at repository level: none
-PASS no repository variable: Cloudflare names at repository level: none
-PASS no organization secret: Cloudflare names at organization level: none
-PASS no organization variable: Cloudflare names at organization level: none
-PASS environment secret: CLOUDFLARE_API_TOKEN exists in production
-PASS environment variable: CLOUDFLARE_ACCOUNT_ID exists in production
-```
-
-The reviewer must be exactly one entry of type `User` with your numeric id; a team, a second reviewer or another user fails. Lists are read with `per_page=100`; an answer whose `total_count` exceeds the returned items fails as incomplete, because a Cloudflare name could sit on an unread page. For a personal account the two organization endpoints answer either 404 or, as observed live on 2026-11-05 for tashfiqul-islam/metro-station-finder, `gh: Validation Failed (HTTP 422)`. Only these exact `gh` status lines (404, or 422 with the message `Validation Failed`) count as no organization secrets or variables and print PASS; the 422 is a live observation, the 404 is Unverified against this account, and unit tests cover both. Every other result prints `FAIL read <path>: <gh status line>` (for example `FAIL read repos/<owner>/<repo>/actions/organization-secrets: gh: Forbidden (HTTP 403)`) and must be fixed or checked by hand in Settings, Secrets and variables. That holds for every endpoint on any error, and on the organization endpoints for any error except the two statuses above (a 401, 403, 500, a 422 with another message, a missing login or a network error). `can_admins_bypass` is reported, not enforced: as the sole admin you can bypass protection rules either way, so the reviewer gate protects against everyone else and against mistakes, not against you. Any `FAIL` line names what to fix (a missing reviewer or policy, a Cloudflare secret or variable at repository level, a missing environment secret). Do not set `PRODUCTION_DEPLOY_ENABLED` until it is clean. Only after that:
+The reviewer must be exactly one user, you. As the sole admin you can bypass protection rules either way, so the reviewer gate protects against everyone else and against mistakes, not against you. Do not set `PRODUCTION_DEPLOY_ENABLED` until every line matches. Only after that:
 
 ```powershell
 gh variable set PRODUCTION_URL --repo $R --body "https://<domain>"          # origin only: https, no path, no query

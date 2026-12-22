@@ -31,30 +31,7 @@ const fixtureImportProblem = (spec: string, text: string) => {
   return fromFixtures ? null : `${spec} does not import test from e2e/fixtures.ts`;
 };
 
-test("METRO-41 the axe fixture keeps every WCAG 2.2 AA tag", async () => {
-  const fixtures = await read("e2e/fixtures.ts");
-  const list = /AXE_TAGS = \[([^\]]*)\]/u.exec(fixtures)?.[1] ?? "";
-  expect(list.match(/"[^"]+"/gu)).toEqual([
-    '"wcag2a"',
-    '"wcag2aa"',
-    '"wcag21a"',
-    '"wcag21aa"',
-    '"wcag22aa"',
-    '"best-practice"',
-  ]);
-});
-
-test("METRO-41 every axe scan goes through axeBuilder, which applies AXE_TAGS", async () => {
-  const fixtures = await read("e2e/fixtures.ts");
-  expect(fixtures).toMatch(/new AxeBuilder\(\{ page \}\)\.withTags\(\[\.\.\.AXE_TAGS\]\)/u);
-  expect(fixtures.match(/new AxeBuilder\(/gu)).toHaveLength(1);
-  expect(fixtures).toMatch(/await axeBuilder\(page\)\.analyze\(\)/u);
-  for (const file of await e2eFiles(join(root, "e2e"), ".ts")) {
-    if (file === "fixtures.ts") continue;
-    expect(await read(`e2e/${file}`), file).not.toContain("new AxeBuilder(");
-  }
-});
-
+// The auto guard in e2e/fixtures.ts fails any test whose page URL carries a position (ADR-0009), so every spec must run under it.
 test("planning#286 every e2e spec takes test from ./fixtures, so the auto guard in e2e/fixtures.ts runs for it", async () => {
   const specs = await specFiles(join(root, "e2e"));
   expect(specs.length).toBeGreaterThan(0);

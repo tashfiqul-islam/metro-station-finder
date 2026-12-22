@@ -24,4 +24,4 @@ Each lazy loader costs entry bytes and adds its own pending status and failure r
 - Later parts join one screen with one loader. A lazy chunk importing an entry export can pull it into the entry; measure after such an import.
 - Screen-reader behaviour (NVDA, VoiceOver) of the combobox is unverified.
 
-Enforced by: `apps/web/src/features/station-picker/*.test.ts(x)`, `apps/web/src/features/nearby/Nearby.test.tsx`, `e2e/station-picker.e2e.ts`, `scripts/policy/no-mock-markers.test.ts`, `bun run bundle:check`.
+Enforced by: `apps/web/src/features/station-picker/*.test.ts(x)`, `apps/web/src/features/nearby/Nearby.test.tsx`, `e2e/station-picker.e2e.ts`, `bun run bundle:check`.

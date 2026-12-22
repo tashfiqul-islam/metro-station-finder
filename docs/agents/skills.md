@@ -22,7 +22,7 @@ Read when: choosing a process skill, preparing a specification or tickets, or ch
 
 ## Enforced by
 
-- `scripts/policy/skills-lock.test.ts`: the lock records no home path.
+- `scripts/gates/skills-lock.test.ts`: the lock records no home path.
 
 ## Read more
 
