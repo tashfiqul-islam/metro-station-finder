@@ -10,10 +10,14 @@ Ticket [metro-station-finder/planning#336](https://github.com/metro-station-find
 
 ## Decision
 
-We will define the Dhaka area once, in `@metro/core` (`DHAKA_AREA`, `isInDhakaArea`): the bounding box of the Dhaka Metropolitan boundary, OpenStreetMap relation 13663697, as Nominatim reported it on 2026-12-23. Place search passes this box as Google's `locationRestriction` (a strict boundary, Context7-verified against the Maps JavaScript reference and the installed `@types/google.maps` 3.67.1), alongside `includedRegionCodes: ["bd"]`. The nearest-station slice checks every device position and every chosen place against the same rule before naming a station: a valid point outside gets the fixed out-of-area notice, no station, no pin and no walking route. An invalid point keeps the empty state.
+We will define the Dhaka area once, in `@metro/core` (`DHAKA_AREA`, `isInDhakaArea`, `mayReachDhakaArea`): the bounding box of the Dhaka Metropolitan boundary, OpenStreetMap relation 13663697, as Nominatim reported it on 2026-12-23. Place search passes this box as Google's `locationRestriction` (a strict boundary, Context7-verified against the Maps JavaScript reference and the installed `@types/google.maps` 3.67.1), alongside `includedRegionCodes: ["bd"]`. The nearest-station slice checks every device position and every chosen place against the same rule before naming a station: a valid point outside gets the fixed out-of-area notice, no station, no pin and no walking route. A rough device fix (one too coarse to name a station) is outside only when its accuracy circle cannot reach the box (`mayReachDhakaArea`, planning#337); one that can reach it keeps the rough-location notice. An invalid point keeps the empty state.
 
 ## Consequences
 
 The area is one constant with one cited source, tested to hold every station. A box admits a few edge areas outside the city; a boundary polygon would replace it if riders there get wrong answers. A new way for a place to reach the screen must go through the same check (`NearestStation`'s `choosePlace` and `findMe`).
 
 Enforced by: `packages/core/src/geo/dhaka-area.test.ts`, `apps/web/src/features/nearest-station/NearestStation.test.tsx`, `e2e/out-of-area.e2e.ts`.
+
+## Amendments
+
+- 2026-12-23, planning#337: a rough device fix is outside only when its accuracy circle cannot reach the box (`mayReachDhakaArea`); one that can reach it gets the rough-location notice.

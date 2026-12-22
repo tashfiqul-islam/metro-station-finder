@@ -174,6 +174,59 @@ test("planning#335 review: AltGr characters (Ctrl and Alt both reported) are hel
   expect(input().value).toBe("ł");
 });
 
+/**
+ * A keydown whose `getModifierState("AltGraph")` reports `altGraph` as a browser does. happy-dom's reports `altKey`
+ * for "AltGraph", so it cannot tell Alt from AltGr (planning#339).
+ */
+function modifiedKey(
+  init: { key: string; altKey?: boolean; ctrlKey?: boolean; metaKey?: boolean },
+  altGraph: boolean,
+): boolean {
+  const event = new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true });
+  const base = event.getModifierState.bind(event);
+  Object.defineProperty(event, "getModifierState", {
+    value: (name: string) => (name === "AltGraph" ? altGraph : base(name)),
+  });
+  return themeButton().dispatchEvent(event);
+}
+
+/** Opens the palette and presses the keys in the one task before it is drawn; returns whether each reached the page. */
+async function heldWhileLoading(presses: readonly (() => boolean)[]): Promise<boolean[]> {
+  const passed: boolean[] = [];
+  await act(async () => {
+    fireEvent.keyDown(themeButton(), { key: "k", ctrlKey: true });
+    for (const press of presses) passed.push(press());
+  });
+  return passed;
+}
+
+test("planning#339 AltGr with the AltGraph state reported is held; Alt+f and Ctrl+Alt+f without it are shortcuts, not held", async () => {
+  await show();
+  themeButton().focus();
+  const passed = await heldWhileLoading([
+    () => modifiedKey({ key: "ł", ctrlKey: true, altKey: true }, true),
+    () => modifiedKey({ key: "f", altKey: true }, false),
+    () => modifiedKey({ key: "f", ctrlKey: true, altKey: true }, false),
+  ]);
+  expect(passed).toEqual([false, true, true]);
+  expect(input().value).toBe("ł");
+});
+
+test("planning#339 on an Apple platform an Option-typed character is held, while Option chords and dead keys are not", async () => {
+  await show({ platform: "MacIntel" });
+  themeButton().focus();
+  // Chromium reports Option as Alt only (no AltGraph), with the composed character as the key.
+  const passed = await heldWhileLoading([
+    () => modifiedKey({ key: "å", altKey: true }, false),
+    () => modifiedKey({ key: "ƒ", altKey: true }, false),
+    () => modifiedKey({ key: "ƒ", altKey: true, metaKey: true }, false),
+    () => modifiedKey({ key: "f", altKey: true, ctrlKey: true }, false),
+    () => modifiedKey({ key: "Dead", altKey: true }, false),
+  ]);
+  expect(passed).toEqual([false, false, true, true, true]);
+  expect(input().value).toBe("åƒ");
+});
+
 test("planning#335 review: Escape before the palette is drawn cancels the opening and drops the keys", async () => {
   await show();
   themeButton().focus();

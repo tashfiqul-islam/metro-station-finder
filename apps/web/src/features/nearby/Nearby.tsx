@@ -47,7 +47,8 @@ export default function Nearby(): ReactElement {
   );
 
   const onLocation = useCallback((outcome: LocationOutcome | null): void => {
-    // A rough fix clears a location result; it never clears a pick (the user asked for nothing new).
+    // A rough fix or a device fix outside the Dhaka area (null) clears a location result and never a pick: the user
+    // asked for nothing new. A place outside the area is an outcome with no station, so it replaces a pick.
     setCurrent((now) => {
       if (outcome !== null) return { kind: "location", outcome };
       return now?.kind === "location" ? null : now;

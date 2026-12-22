@@ -1295,6 +1295,35 @@ test("planning#336 a far fix is outside even when it is coarse: the out-of-area 
   expect(screen.queryByText(/roughly/u)).toBeNull();
 });
 
+/** A synthetic point about 5.6 km north of the Dhaka area's north edge (planning#337). */
+const JUST_NORTH: Coordinate = { lat: Core.DHAKA_AREA.north + 0.05, lng: 90.4 };
+
+test("planning#337 a coarse fix just outside Dhaka whose circle reaches the area shows the rough notice", async () => {
+  const walk = vi.fn<RouteService["walk"]>(() => Promise.resolve(route(1234, 900)));
+  world.service = routeService(walk);
+  geolocation((success) => success(fakePosition(JUST_NORTH.lat, JUST_NORTH.lng, 25_000)));
+  const onLocation = vi.fn<(outcome: LocationOutcome | null) => void>();
+  render(<NearestStation onLocation={onLocation} />);
+  pressLocate();
+  expect(
+    await screen.findByRole("group", { name: copy.roughKnown("about 25 km").search }),
+  ).toBeTruthy();
+  expect(screen.queryByText(copy.outside.search)).toBeNull();
+  expect(walk).not.toHaveBeenCalled();
+  expect(onLocation).toHaveBeenCalledExactlyOnceWith(null);
+});
+
+test("planning#337 a coarse fix whose circle stops short of the area, or a precise fix just outside, is outside", async () => {
+  for (const accuracy of [3_000, 20]) {
+    geolocation((success) => success(fakePosition(JUST_NORTH.lat, JUST_NORTH.lng, accuracy)));
+    const view = render(<NearestStation />);
+    pressLocate();
+    expect(await screen.findByRole("group", { name: copy.outside.search })).toBeTruthy();
+    expect(screen.queryByText(/roughly/u)).toBeNull();
+    view.unmount();
+  }
+});
+
 test("planning#336 a place outside Dhaka shows the same notice, clears the earlier result and asks for no route", () => {
   // The route never answers, so the earlier result changes nothing after the test.
   const walk = vi.fn<RouteService["walk"]>(() => new Promise<WalkingRoute>(() => {}));

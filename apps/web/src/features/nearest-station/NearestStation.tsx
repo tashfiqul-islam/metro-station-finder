@@ -3,6 +3,7 @@ import {
   baselineDataset,
   findNearestStation,
   isInDhakaArea,
+  mayReachDhakaArea,
 } from "@metro/core";
 import type { Coordinate, Station, StationId } from "@metro/core";
 import { useEffect, useRef, useState } from "react";
@@ -69,7 +70,10 @@ interface SliceProps {
   readonly onPickStation?: (station: Station, source: "keyboard" | "pointer") => void;
   /** True while a picked station is the current result: the location result is hidden (one current result). */
   readonly suppressed?: boolean;
-  /** A location result appeared (the outcome) or was cleared by a rough fix (null). */
+  /**
+   * A location result appeared (the outcome), or a rough fix or a device fix outside the Dhaka area cleared it
+   * (null). A place outside the area sends a no-station outcome, so it also replaces a picked station (planning#336).
+   */
   readonly onLocation?: (outcome: LocationOutcome | null) => void;
   /** Locating began, a result appeared or a notice showed: the screen snaps its sheet to half. */
   readonly onSettle?: () => void;
@@ -249,20 +253,23 @@ export function NearestStation({
     const focus = !engagedWithSearch.current;
     if (outcome.kind !== "position") {
       showNotice({ kind: outcome.kind, focus });
-    } else if (isOutside(outcome.coordinate)) {
+      return;
+    }
+    const { coordinate, accuracyMeters } = outcome;
+    // An invalid position is never "rough": it takes the usual empty state.
+    const reliable =
+      findNearestStation(stations, coordinate).kind !== "nearest" ||
+      assessNearestReliability(stations, coordinate, accuracyMeters).kind === "reliable";
+    // A rough fix is outside only when its accuracy circle cannot reach the area (planning#337).
+    if (isOutside(coordinate) && (reliable || !mayReachDhakaArea(coordinate, accuracyMeters))) {
       showOutside(focus, "device");
-    } else if (
-      // An invalid position is never "rough": it takes the usual empty state.
-      findNearestStation(stations, outcome.coordinate).kind !== "nearest" ||
-      assessNearestReliability(stations, outcome.coordinate, outcome.accuracyMeters).kind ===
-        "reliable"
-    ) {
-      show(outcome.coordinate, "device");
+    } else if (reliable) {
+      show(coordinate, "device");
     } else {
       // A rough fix clears the earlier location result, requests no route and keeps no pin.
       setShown(null);
       onLocation?.(null);
-      showNotice({ kind: "rough", meters: outcome.accuracyMeters ?? null, focus });
+      showNotice({ kind: "rough", meters: accuracyMeters ?? null, focus });
     }
   }
 
