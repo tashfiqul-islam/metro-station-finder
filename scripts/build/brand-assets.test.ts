@@ -1,22 +1,13 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
-import {
-  BRAND_DIR,
-  LOCK_FILE,
-  MANIFEST_JSON,
-  PNG_JOBS,
-  PUBLIC_DIR,
-  lockProblems,
-  manifestFiles,
-  manifestProblems,
-  unpackIco,
-} from "./build-brand-assets.ts";
-import { imageSize } from "./image-size.ts";
+import { isRecord } from "../lib/guards.ts";
+import { BRAND_DIR, LOCK_FILE, PUBLIC_DIR, brandLock } from "./brand-lock.ts";
 
 /**
- * METRO-107: the committed brand and install assets, checked as the repository holds them. These tests read
- * files only (no browser). The pixel comparison, which needs Chromium, is the local `build-brand-assets.ts --check`.
+ * METRO-107: the committed brand and install assets, checked as the repository holds them (files only, no browser).
+ * `assets.lock.json` pins every master and output byte for byte; the tests below check what a deliberate change
+ * must still respect: sizes, the manifest's icon and screenshot set, and nothing leaking into the app.
  */
 const root = join(import.meta.dir, "..", "..");
 const publicDir = join(root, PUBLIC_DIR);
@@ -29,9 +20,21 @@ const walk = (directory: string): string[] =>
       : [relative(publicDir, join(directory, entry.name)).replaceAll("\\", "/")],
   );
 const bytes = (name: string): Uint8Array => readFileSync(join(publicDir, name));
-const read = (directory: string, names: string[]): Map<string, Uint8Array> =>
-  new Map(names.map((name) => [name, readFileSync(join(directory, name))]));
 const manifest: unknown = JSON.parse(readFileSync(join(publicDir, "manifest.webmanifest"), "utf8"));
+const view = (data: Uint8Array): DataView =>
+  new DataView(data.buffer, data.byteOffset, data.byteLength);
+/** Width and height from a PNG's IHDR chunk; null when the bytes are not a PNG. */
+const pngSize = (png: Uint8Array): string | null =>
+  view(png).getUint32(0) === 0x89_50_4e_47
+    ? `${view(png).getUint32(16)}x${view(png).getUint32(20)}`
+    : null;
+/** The icons and screenshots the manifest names, each with its declared `sizes` and `type`. */
+const manifestEntries = (): Record<string, unknown>[] =>
+  isRecord(manifest)
+    ? [manifest["icons"], manifest["screenshots"]].flatMap((list) =>
+        Array.isArray(list) ? list.filter(isRecord) : [],
+      )
+    : [];
 
 /**
  * Size cap per shipped file, in bytes: about 20 percent above the committed size, so a re-export that
@@ -54,7 +57,7 @@ const CAPS: Record<string, number> = {
   // METRO-122: the 1200 x 630 share image (503,569 bytes committed; a link preview needs well under 5 MB).
   "og/og-default.png": 600_000,
   "robots.txt": 200,
-  // planning#303: the manifest screenshots, captured from the built app by scripts/build/capture-screenshots.ts.
+  // planning#303: the manifest screenshots, captured from the built app (docs/product/brand.md).
   "screenshots/fare-narrow.png": 72_000,
   "screenshots/fare-wide.png": 160_000,
   "theme-boot.js": 600,
@@ -69,32 +72,41 @@ describe("brand assets on disk (METRO-107)", () => {
     }
   });
 
-  test("the manifest on disk is the one the script writes, and is valid", () => {
-    expect(readFileSync(join(publicDir, "manifest.webmanifest"), "utf8")).toBe(MANIFEST_JSON);
-    expect(manifestProblems(manifest)).toEqual([]);
-  });
-
-  test("every file the manifest names exists with the type and the pixel size it declares", () => {
-    const files = manifestFiles(manifest);
-    // Five icons and two screenshots (planning#303).
-    expect(files).toHaveLength(7);
-    for (const file of files) {
-      const size = imageSize(bytes(file.src.slice(1)));
-      const declared = /^(\d+)x(\d+)$/u.exec(file.sizes);
-      expect(`image/${size?.format}`, file.src).toBe(file.type);
-      expect(size?.sizes, file.src).toEqual([
-        { width: Number(declared?.[1]), height: Number(declared?.[2]) },
-      ]);
+  test("the manifest names the five icon purposes and one narrow and one wide screenshot, each a PNG of its declared size", () => {
+    const entries = manifestEntries();
+    expect(
+      entries.map(
+        (entry) => `${String(entry["sizes"])} ${String(entry["purpose"] ?? entry["form_factor"])}`,
+      ),
+    ).toEqual([
+      "192x192 any",
+      "512x512 any",
+      "192x192 maskable",
+      "512x512 maskable",
+      "512x512 monochrome",
+      // planning#303: Chrome's richer install UI shows `wide` on desktop and `narrow` on phones.
+      "390x844 narrow",
+      "1280x800 wide",
+    ]);
+    for (const entry of entries) {
+      const src = String(entry["src"]);
+      expect(entry["type"], src).toBe("image/png");
+      expect(pngSize(bytes(src.slice(1))), src).toBe(String(entry["sizes"]));
     }
+    expect(isRecord(manifest) && manifest["display"]).toBe("standalone");
+    expect(isRecord(manifest) && "serviceworker" in manifest).toBe(false);
   });
 
   test("the offline claim appears only in the manifest description, and only because the worker is in the build", () => {
     for (const file of ["robots.txt", "favicon.svg"]) {
       expect(readFileSync(join(publicDir, file), "utf8"), file).not.toMatch(/offline/iu);
     }
-    // The manifest carries exactly one mention, the pinned sentence (manifestProblems enforces the wording).
+    // The manifest carries exactly one mention, the description sentence.
     const text = readFileSync(join(publicDir, "manifest.webmanifest"), "utf8");
     expect(text.match(/offline/giu)).toHaveLength(1);
+    expect(isRecord(manifest) && manifest["description"]).toMatch(
+      / Stations and fares work offline\.$/u,
+    );
     // Backed by the worker, wired end to end: the build step is a Vite plugin, the app starts the registration (from
     // its start-up chunk, which app.tsx loads after its first commit, load and idle; planning#244, planning#294).
     // (The earlier version of this test only checked that the worker files exist, which proved nothing; the real
@@ -120,38 +132,8 @@ describe("brand assets on disk (METRO-107)", () => {
     }
   });
 
-  /**
-   * What each layer catches. This lock (masters and text outputs, by SHA-256) catches a master edited
-   * without regenerating and a hand-edited svg, manifest or robots.txt. It cannot see PNG or ICO bytes
-   * (they differ between Chromium builds and operating systems), so for those this file checks existence,
-   * decoded size and size cap. The local `build-brand-assets.ts --check` regenerates them in Chromium and
-   * compares decoded pixels; CI does not run it (planning#320), so a swapped icon of the right size passes CI.
-   */
-  const masters = readdirSync(brandDir).filter((name) => name.endsWith(".svg"));
-  const textOutputs = ["favicon.svg", "robots.txt", "manifest.webmanifest"];
-  const lock = readFileSync(join(brandDir, LOCK_FILE), "utf8");
-
-  test("the committed masters and text outputs agree with assets.lock.json", () => {
-    expect(lockProblems(lock, read(brandDir, masters), read(publicDir, textOutputs))).toEqual([]);
-  });
-
-  test("tamper: an edited master or an edited text output fails the lock", () => {
-    const editedMasters = read(brandDir, masters);
-    editedMasters.set(
-      "app-icon.svg",
-      Uint8Array.from([...(editedMasters.get("app-icon.svg") ?? []), 32]),
-    );
-    expect(lockProblems(lock, editedMasters, read(publicDir, textOutputs))).toEqual([
-      "sources/app-icon.svg differs from assets.lock.json",
-    ]);
-    const editedOutputs = read(publicDir, textOutputs);
-    editedOutputs.set(
-      "robots.txt",
-      Uint8Array.from([...(editedOutputs.get("robots.txt") ?? []), 32]),
-    );
-    expect(lockProblems(lock, read(brandDir, masters), editedOutputs)).toEqual([
-      "outputs/robots.txt differs from assets.lock.json",
-    ]);
+  test("the committed masters and outputs agree with assets.lock.json, byte for byte", () => {
+    expect(readFileSync(join(brandDir, LOCK_FILE), "utf8")).toBe(brandLock(root));
   });
 
   test("the share image master is 1200 x 630 vector shapes only, in the approved palette (METRO-122)", () => {
@@ -183,22 +165,23 @@ describe("brand assets on disk (METRO-107)", () => {
     expect(svg).not.toMatch(/offline/iu);
   });
 
-  test("every generated PNG exists at its declared pixel size", () => {
-    for (const job of PNG_JOBS) {
-      expect(imageSize(bytes(job.out))?.sizes, job.out).toEqual([
-        { width: job.size, height: job.height ?? job.size },
-      ]);
-    }
-  });
-
-  test("favicon.ico holds 16, 32 and 48 pixel images, each really the size its directory entry claims", () => {
-    const ico = bytes("favicon.ico");
-    const declared = imageSize(ico)?.sizes ?? [];
-    const inner = unpackIco(ico) ?? [];
-    expect(declared.map((size) => size.width)).toEqual([16, 32, 48]);
-    expect(inner.map((png) => imageSize(png))).toEqual(
-      declared.map((size) => ({ format: "png", sizes: [size] })),
-    );
+  test("the apple-touch icon, the share image and the three favicon.ico images have their pixel sizes", () => {
+    expect(pngSize(bytes("apple-touch-icon.png"))).toBe("180x180");
+    expect(pngSize(bytes("og/og-default.png"))).toBe("1200x630");
+    // PNG-in-ICO: each directory entry claims a size and points at a PNG that must really have it.
+    const ico = view(bytes("favicon.ico"));
+    expect(ico.getUint16(4, true)).toBe(3);
+    const inner = [0, 1, 2].map((index) => {
+      const entry = 6 + 16 * index;
+      const start = ico.getUint32(entry + 12, true);
+      const png = bytes("favicon.ico").subarray(start, start + ico.getUint32(entry + 8, true));
+      return [`${ico.getUint8(entry)}x${ico.getUint8(entry + 1)}`, pngSize(png)];
+    });
+    expect(inner).toEqual([
+      ["16x16", "16x16"],
+      ["32x32", "32x32"],
+      ["48x48", "48x48"],
+    ]);
   });
 
   test("nothing in the app source reaches a brand asset, so none can enter the first-visit bundle", () => {
