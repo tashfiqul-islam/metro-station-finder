@@ -63,7 +63,7 @@ jobs:
       - name: Install the Google Cloud CLI
         uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
         with:
-          version: 595.0.0
+          version: 596.0.1
       - name: Compare the live caps with the expected caps
         timeout-minutes: 3 # three gcloud list calls take seconds
         run: node scripts/release/google-quota-check.ts
