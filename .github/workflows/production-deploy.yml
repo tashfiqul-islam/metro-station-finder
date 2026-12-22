@@ -61,7 +61,7 @@ jobs:
         timeout-minutes: 4
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.12
+          version: 2026.12.15
           cache: false # this job holds the Cloudflare token; never restore a cache into it
       - name: Wait before the second tool install
         if: ${{ steps.mise1.outcome == 'failure' }}
@@ -73,7 +73,7 @@ jobs:
         timeout-minutes: 4
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.12
+          version: 2026.12.15
           cache: false # this job holds the Cloudflare token; never restore a cache into it
       - name: Wait before the third tool install
         if: ${{ steps.mise2.outcome == 'failure' }}
@@ -84,7 +84,7 @@ jobs:
         timeout-minutes: 4
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.12
+          version: 2026.12.15
           cache: false # this job holds the Cloudflare token; never restore a cache into it
       - name: Install dependencies
         run: bun run bootstrap

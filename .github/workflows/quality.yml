@@ -46,7 +46,7 @@ jobs:
       - name: Install pinned tools with mise
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.12
+          version: 2026.12.15
           install_args: node
       - name: Classify the changed files
         id: docs
@@ -77,7 +77,7 @@ jobs:
       - name: Install pinned tools with mise
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.12
+          version: 2026.12.15
       - name: Install dependencies
         run: bun run bootstrap
       - name: Validate commit messages in the PR range
@@ -130,7 +130,7 @@ jobs:
       - name: Install pinned tools with mise
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.12
+          version: 2026.12.15
       - name: Resolve Playwright version and runner image
         id: playwright
         # planning#222: the image version keys the system package cache; an empty one would share a key across images.
@@ -265,7 +265,7 @@ jobs:
       - name: Install pinned tools with mise
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.12
+          version: 2026.12.15
       - name: Resolve Playwright version and runner image
         id: playwright
         # planning#222: the image version keys the system package cache; an empty one would share a key across images.
@@ -368,7 +368,7 @@ jobs:
       - name: Install pinned tools with mise
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.12
+          version: 2026.12.15
           install_args: node
       - name: Verify the required job results
         run: node scripts/ci/ci-results.ts
@@ -413,7 +413,7 @@ jobs:
         timeout-minutes: 4
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.12
+          version: 2026.12.15
           cache: false # this job holds the Cloudflare token; never restore a cache into it
       - name: Wait before the second tool install
         if: ${{ steps.mise1.outcome == 'failure' }}
@@ -425,7 +425,7 @@ jobs:
         timeout-minutes: 4
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.12
+          version: 2026.12.15
           cache: false # this job holds the Cloudflare token; never restore a cache into it
       - name: Wait before the third tool install
         if: ${{ steps.mise2.outcome == 'failure' }}
@@ -436,7 +436,7 @@ jobs:
         timeout-minutes: 4
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.12
+          version: 2026.12.15
           cache: false # this job holds the Cloudflare token; never restore a cache into it
       - name: Install dependencies
         run: bun run bootstrap

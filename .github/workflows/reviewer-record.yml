@@ -70,7 +70,7 @@ jobs:
       - name: Install pinned tools with mise
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.12
+          version: 2026.12.15
           install_args: node
       - name: Require a source for station and fare data changes
         # METRO-201: reads the body from the event payload file, so no body reaches an environment variable here.
