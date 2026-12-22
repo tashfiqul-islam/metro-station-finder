@@ -56,9 +56,10 @@ Move the Release field of each deferred issue to the next version. Then unpublis
 
 ## 5. Soak
 
-Watch for at least 24 hours: Quality gates on `main`, production health, the scheduled checks. Before the soak ends, confirm the uptime probe runs green ([uptime runbook](uptime-runbook.md)):
+Watch for at least 24 hours: Quality gates on `main`, production health, the scheduled checks. The uptime probe stays disabled until the first production deploy; enable it now, then confirm it runs green before the soak ends ([uptime runbook](uptime-runbook.md)):
 
 ```powershell
+gh workflow enable uptime-probe.yml --repo $R
 gh workflow run uptime-probe.yml --repo $R --ref main
 gh run list --repo $R --workflow uptime-probe.yml --event schedule --limit 1 --json conclusion,createdAt
 ```
