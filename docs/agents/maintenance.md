@@ -14,7 +14,7 @@ Read when: changing tools, dependencies, pins, hooks, CI credentials, deploys, r
 - Production deploy (`production-deploy.yml`) ships a stable `v*` tag to `metro-scaffold` through the approval-gated `production` environment, rolls back automatically on failure, and stays off until the owner sets `PRODUCTION_DEPLOY_ENABLED=true` ([deploy runbook](../runbooks/deploy-runbook.md)). A gate pass authorizes no deploy or release. Roll back a bad change with a reviewed signed revert.
 - No workflow drafts, publishes or syncs releases or holds a release credential ([ADR-0027](../adr/0027-github-native-releases.md)); release rules are in [workflow](workflow.md).
 - Google quota caps follow [ADR-0039](../adr/0039-zero-cost-guardrails.md): raising one needs its rule and the owner's sign-off.
-- GitHub security settings are owner-only; `bun run github:settings -- check tashfiqul-islam/metro-station-finder` reads them and fails on drift ([runbook](../runbooks/github-settings.md)).
+- GitHub security settings are owner-only and changed only in the repository settings.
 
 ## Enforced by
 

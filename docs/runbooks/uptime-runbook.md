@@ -30,7 +30,7 @@ GitHub disables scheduled workflows in a repository with no activity for 60 days
 gh run list --repo $R --workflow uptime-probe.yml --event schedule --limit 1 --json conclusion,createdAt
 ```
 
-The newest run must be `success` and less than 2 hours old; `skipped` means the variable is missing, and no recent run means schedules stopped. Fix the variable ([deploy runbook](deploy-runbook-setup.md) section 5) or run `gh workflow enable uptime-probe.yml --repo $R`, then dispatch once. No existing owner-run check script fits this (`cutover-preflight` and `github-settings` run at other moments), so none was extended.
+The newest run must be `success` and less than 2 hours old; `skipped` means the variable is missing, and no recent run means schedules stopped. Fix the variable ([deploy runbook](deploy-runbook-setup.md) section 5) or run `gh workflow enable uptime-probe.yml --repo $R`, then dispatch once.
 
 ## SLO
 

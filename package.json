@@ -33,8 +33,6 @@
     "unused:production": "knip --production --include files,dependencies,unlisted,binaries",
     "links:check": "node scripts/gates/links.ts",
     "coordinates:check": "node scripts/gates/fixture-coordinates.ts",
-    "cutover:preflight": "node scripts/release/cutover-preflight.ts",
-    "github:settings": "node scripts/release/github-settings.ts",
     "lint:workflows": "node scripts/ci/workflows.ts .github/workflows",
     "renovate:check": "renovate-config-validator --strict .github/renovate.json5",
     "scan:history": "node scripts/gates/secrets.ts --history",
