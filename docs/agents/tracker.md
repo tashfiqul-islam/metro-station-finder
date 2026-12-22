@@ -13,7 +13,7 @@ Read when: reading, preparing, creating or changing tickets, specs, labels, fiel
 - Issue fields are optional; set one when it helps. Spec holds an immutable `path@SHA`, not a mutable link.
 - Dependencies are native blocked-by links (`gh issue edit NN --add-blocked-by MM`), never body text; never remove one just to reach Ready.
 - Create with the planning repo's issue forms or `gh issue create --type`, following the [ticket template](../templates/ticket.md). Search for an existing issue first; create blockers before dependents; never retry a create blindly.
-- Create the branch from the ticket: `gh issue develop NN --repo metro-station-finder/planning --branch-repo tashfiqul-islam/metro-station-finder --base main --name ticket/metro-NN-slug`. The PR body's Ticket line names `metro-station-finder/planning#NN`.
+- Create the branch from the ticket: `gh issue develop NN --repo metro-station-finder/planning --branch-repo tashfiqul-islam/metro-station-finder --base main --name ticket/planning-NN-slug`. The PR body's Ticket line names `metro-station-finder/planning#NN`.
 - Status moves by hand: set In Progress when work starts and In Review when the PR opens. After the merge, close the issue as completed; the project's close automation sets Done. Done and Cancelled never move back. The template carries `- Closes ticket: yes`; write `no` for a PR that is one step of a ticket, and leave the issue open.
 - Move to Ready only when authorized and the readiness review passes. Done needs fresh acceptance evidence, resolved review, green CI and an authorized merge ([workflow](workflow.md)). Ticket merges target `main`, the default branch.
 - A missing tool capability is a stop condition: report it and get an authorized route.

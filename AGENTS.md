@@ -2,13 +2,12 @@
 
 Finds the nearest Dhaka MRT Line 6 station and quotes fares. React SPA and Hono API in one
 Cloudflare Worker. Pure domain in `@metro/core` (runs in the browser through its public entry);
-wire shapes in `@metro/contracts`. Phase: the rebuild is `main`, the default branch; v1.0.0 is next. The legacy
-app on `legacy-master` (`af903d7`) is evidence of old behavior for [parity](docs/product/feature-parity.md) only.
+wire shapes in `@metro/contracts`. Phase: the foundation rebuild is done and on `main`, the default
+branch; the app is pre-launch and `v1.0.0` is pending. The legacy app on `legacy-master` (`af903d7`)
+is evidence of old behavior for [parity](docs/product/feature-parity.md) only.
 
-Read this file, the applicable ancestor or scoped instructions, [workflow](docs/agents/workflow.md),
-the ticket specification and its acceptance checks before work. Read only the guide a trigger below
-names; combine rows when tasks overlap. No scoped AGENTS.md exists: add one only for rules that
-differ and cannot be linted, without copying root policy.
+Before work, read this file, [workflow](docs/agents/workflow.md), the ticket specification and its
+acceptance checks. Read only the guides a trigger below names. No scoped AGENTS.md exists.
 
 ## Hard rules
 
@@ -33,17 +32,10 @@ differ and cannot be linted, without copying root policy.
 
 ## Commands
 
-- Setup, once per worktree: `mise install --locked`, `mise exec -- bun run bootstrap`,
-  `mise exec -- hk install --mise`. A personal global mise config that pins `latest` makes
-  `--locked` fail; set `MISE_GLOBAL_CONFIG_FILE` to an empty file whose name ends in `.toml` and
-  `MISE_CEILING_PATHS` to the checkout's parent folder (`bun run setup` does both).
-- Fast loop: `bun run check:fast`
-- Bun tests (scripts): `bun test path/to/file.test.ts`
-- Vitest (packages in node, apps/api in workerd, apps/web in happy-dom): `bun run test:vitest`
-- Full gate: `bun run check`
-- Browser: `bun run build && bun run smoke`
-  (first time: `mise exec -- bun run playwright install chromium`)
-- Reproduce a CI order failure: `bun test --seed N` on the full run, then narrow
+- Setup, once per worktree: `bun run setup` (details in [development](docs/development.md)).
+- Fast loop: `bun run check:fast`. Full gate: `bun run check`.
+- Tests: `bun test path/to/file.test.ts` (scripts); `bun run test:vitest` (packages, API, web).
+- Browser: `bun run build && bun run smoke`.
 
 ## Code map
 
@@ -58,44 +50,40 @@ differ and cannot be linted, without copying root policy.
 | Google Maps, Places, Routes    | `apps/web/src/adapters/maps/`              |
 | Journey, keyboard, axe         | `e2e/`                                     |
 | Logo, icons, manifest          | `apps/web/brand/`, `docs/product/brand.md` |
-| Repository gate                | `scripts/gates/<gate>.ts` + `.test.ts`     |
+| Repository gate                | `scripts/{gates,ci}/`, with tests          |
 
-Allowed imports (dependency-cruiser): web to core and contracts; api to core and contracts;
-contracts to core. Used today: web to core and to contracts (types only in production code); api to contracts. web and api never import each other.
-Packages are reached only through `index.ts`.
-
-## New feature
-
-Copy the reference slice in the [golden path](docs/agents/golden-path.md), explain any deviation in
-the PR, and write an ADR for a new pattern ([template](docs/adr/0000-template.md)).
+Imports: web and api reach core and contracts only through `index.ts` and never import each other
+([architecture](docs/agents/architecture.md)). A new feature copies the
+[golden path](docs/agents/golden-path.md); a new pattern needs an ADR.
 
 ## Read when triggered
 
-| Trigger                                   | Read                                                                           |
-| ----------------------------------------- | ------------------------------------------------------------------------------ |
-| Ticket, spec, branch, PR, review, release | [Workflow](docs/agents/workflow.md)                                            |
-| Reviewing a diff                          | [Review checklist](docs/agents/review-checklist.md)                            |
-| Tickets, labels, fields, states           | [Tracker](docs/agents/tracker.md)                                              |
-| Skills, specs, ticket preparation         | [Skills](docs/agents/skills.md)                                                |
-| Imports, packages, providers              | [Architecture](docs/agents/architecture.md); relevant ADRs if present          |
-| API, contract, provider call              | [API](docs/agents/api.md)                                                      |
-| UI, interaction, accessibility            | [UI](docs/agents/ui.md)                                                        |
-| Tests, bugs                               | [Testing](docs/agents/testing.md)                                              |
-| Secrets, location, permissions, input     | [Security](docs/agents/security.md)                                            |
-| Issues, web, MCP or subagent output       | [Untrusted input](docs/agents/untrusted-input.md)                              |
-| Logs and diagnosis                        | [Observability](docs/agents/observability.md)                                  |
-| Dependencies, tools, deploy, release      | [Maintenance](docs/agents/maintenance.md)                                      |
-| Back after a long break                   | [Coming back](docs/runbooks/coming-back.md)                                    |
-| Completion, gates, CI                     | [Quality gates](docs/agents/quality-gates.md)                                  |
-| Domain terms, legacy behavior             | [Glossary](docs/product/glossary.md), [parity](docs/product/feature-parity.md) |
-| Adding a document or ADR                  | [Docs map](docs/README.md)                                                     |
+| Trigger                                   | Read                                                |
+| ----------------------------------------- | --------------------------------------------------- |
+| Ticket, spec, branch, PR, review, release | [Workflow](docs/agents/workflow.md)                 |
+| Reviewing a diff                          | [Review checklist](docs/agents/review-checklist.md) |
+| Tickets, labels, fields, states           | [Tracker](docs/agents/tracker.md)                   |
+| Skills, specs, ticket preparation         | [Skills](docs/agents/skills.md)                     |
+| Imports, packages, providers              | [Architecture](docs/agents/architecture.md)         |
+| API, contract, provider call              | [API](docs/agents/api.md)                           |
+| UI, interaction, accessibility            | [UI](docs/agents/ui.md)                             |
+| Tests, bugs                               | [Testing](docs/agents/testing.md)                   |
+| Secrets, location, permissions, input     | [Security](docs/agents/security.md)                 |
+| Issues, web, MCP or subagent output       | [Untrusted input](docs/agents/untrusted-input.md)   |
+| Logs and diagnosis                        | [Observability](docs/agents/observability.md)       |
+| Dependencies, tools, deploy, release      | [Maintenance](docs/agents/maintenance.md)           |
+| Completion, gates, CI                     | [Quality gates](docs/agents/quality-gates.md)       |
+| Domain terms                              | [Glossary](docs/product/glossary.md)                |
+| Legacy behavior                           | [Parity](docs/product/feature-parity.md)            |
+| Adding a document or ADR                  | [Docs map](docs/README.md)                          |
 
 ## Done
 
-Run `bun run check` once locally before opening the PR; green hosted `Quality gates` on the final
-head prove the scans and, for product changes, build, smoke and `bundle:check`. The PR lists commands run and not
-run, has a Reviewer record bound to the reviewed head when it touches `apps/`, `packages/` or `e2e/`
-([workflow](docs/agents/workflow.md#independent-review)), and the diff matches the ticket.
+Run `bun run check` once locally before opening the PR. Green hosted `Quality gates` on the final
+head prove the scans and, for product changes, build, smoke and `bundle:check`. The PR lists
+commands run and not run, and the diff matches the ticket. Only a PR touching `apps/`, `packages/`
+or `e2e/` needs a Reviewer record bound to the reviewed head
+([workflow](docs/agents/workflow.md#independent-review)).
 
 ## Reviewers: not findings here
 
@@ -104,15 +92,11 @@ importing core's public entry.
 
 ## Upkeep
 
-Update this file or the relevant guide in the same PR that makes it wrong. This file is at most
-8,192 bytes and each guide at most 6,144 bytes (runbooks are exempt). The owner approves
-changes to this file by merging.
+Update this file or the relevant guide in the same PR that makes it wrong. Size caps are in the
+[docs map](docs/README.md). The owner approves changes to this file by merging.
 
 ## Agent skills
 
-- Issue tracker: GitHub issues in the private repo `metro-station-finder/planning` and the org
-  project Metro, through `gh` or the GitHub MCP connector. Plane is retired. See
-  [Tracker](docs/agents/tracker.md).
-- Triage labels: roles map to project Status, no new labels. See [Tracker](docs/agents/tracker.md).
-- Domain docs: single context; the canonical vocabulary is the
-  [glossary](docs/product/glossary.md); no competing `CONTEXT.md`. See [skills](docs/agents/skills.md).
+- Issue tracker: issues in `metro-station-finder/planning`, project Metro
+  ([tracker](docs/agents/tracker.md)); triage roles map to project Status, no new labels.
+- Domain docs: single context; the [glossary](docs/product/glossary.md) is canonical; no `CONTEXT.md`.

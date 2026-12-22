@@ -17,7 +17,7 @@ Read when: writing or changing tests, fixing a bug, reproducing a CI failure or 
 
 ## Enforced by
 
-- `scripts/gates/configuration.ts`: the order settings and Bun's ignore list.
+- `scripts/gates/configuration.ts`: the order settings. `scripts/gates/configuration.test.ts`: Bun's ignore list equals the Vitest projects.
 - `bunfig.toml` `coverageThreshold` and `vitest.config.ts` `coverage.thresholds`: the per-file floor and the domain's 100 percent. Fix code or test, not the threshold.
 
 ## Read more

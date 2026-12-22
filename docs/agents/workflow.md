@@ -9,11 +9,11 @@ Read when: preparing or implementing a ticket, opening or reviewing a PR, commit
 - A ticket is Ready when it links its spec or decision, is one verifiable slice, and has acceptance checks that fail on base. Prepare tickets with [skills](skills.md), the [tracker](tracker.md) and the [ticket template](../templates/ticket.md).
 - One ticket, one PR, one isolated worktree. No unrelated cleanup. The PR body is the record: base, head, commands run and not run, results, gaps.
 - Owner rule: ticket PRs target `main`, the only integration branch; the legacy app is on `legacy-master` ([ADR-0008](../adr/0008-default-branch-switch.md)). Merge only under explicit ticket authorization. Done needs a verified merge; a release needs a tag and deployment smoke.
-- Update an open PR from its base only when GitHub reports it behind and you are about to merge.
+- Update an open PR from its base only to resolve a conflict; the ruleset does not require an up-to-date branch ([quality gates](quality-gates.md)).
 
 ### Independent review
 
-- Only a PR that touches `apps/`, `packages/` or `e2e/` needs a record, unless Renovate opened it and it changes only Renovate-managed files (lockfile, manifests, mise, hk, workflow pins). Those PRs get an independent review; all need green `Quality gates`. The owner's merge is the owner review.
+- Only a PR that touches `apps/`, `packages/` or `e2e/` needs a record, unless Renovate opened it and it changes only Renovate-managed files (lockfile, manifests, mise, hk, workflow pins). A PR that needs a record gets an independent review; every PR needs green `Quality gates`. The owner's merge is the owner review.
 - The reviewer works in a fresh, different session with read-only tools and follows the [checklist](review-checklist.md), which sets its inputs.
 - Reports are leads. Verify each finding, then record one disposition: fixed (commit), disproved (evidence), accepted (reason, who) or deferred (ticket). Fix or disprove Critical findings. Important ones may be accepted or deferred with a reason. Merge only with dispositions recorded and hosted checks green. After each merge, read the `main` push run of `Quality gates`: a non-product change skips the browser jobs.
 - The record is a PR review the coordinator posts with `bun run review:post <pr> <reviewed-head> <report file> <agent>`: the report, which must hold the line `Verdict: approve`, then `Reviewed-head: <40-char SHA>`. The check reads the owner's newest review whose head line names the PR head, or a commit followed only by base merges ("Update branch"): approve passes, another verdict fails, none keeps the status pending, blocking merge. A new content commit needs a new review. The owner reviews fork PRs by hand (read-only token).
