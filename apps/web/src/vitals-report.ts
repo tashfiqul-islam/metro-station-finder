@@ -3,7 +3,7 @@ import type { Metric } from "web-vitals";
 
 /**
  * The sending half of the real-user Core Web Vitals (LCP, INP, CLS; METRO-44, ADR-0019): its own lazy chunk,
- * loaded beside the web-vitals library once the page is idle (planning#185, ADR-0029), so the first visit carries
+ * loaded beside the web-vitals library once the page is idle (planning#185, ADR-0035), so the first visit carries
  * none of it. Each metric becomes a five-field payload sent to the fixed same-origin path below. This module never
  * reads `window.location`, `document.referrer`, a query string or a position: the library's `navigationURL`,
  * `entries` and `delta` are dropped by `toPayload`, which copies the five contract fields and nothing else. The

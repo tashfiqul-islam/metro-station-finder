@@ -48,7 +48,7 @@ export const loadHooks: { applied?: () => Promise<void>; failed?: Promise<unknow
  * Pending state (handoff rev 10, "Lazy-loaded sections"): the word "Loading" in a polite status region
  * (`<output>` is `role="status"`), under three shimmer bars that are `aria-hidden`; `skeleton.css` makes the
  * bars static under `prefers-reduced-motion`. The meaning is the text, never the motion. On a fast load it can
- * flash for a moment; accepted as a known minor (ADR-0020). `quiet` draws the same box without the status role, for
+ * flash for a moment; accepted as a known minor (ADR-0022). `quiet` draws the same box without the status role, for
  * a place where another region already announces (a route after a navigation, planning#160).
  */
 export function Pending({ quiet = false }: { readonly quiet?: boolean }): ReactNode {
@@ -204,7 +204,7 @@ class FeatureBoundary<P extends object> extends Component<Props<P>, State> {
 }
 
 /**
- * The route-level lazy-loading pattern (ADR-0020): `lazyFeature(() => import("./features/x/X"))` returns a
+ * The route-level lazy-loading pattern (ADR-0022): `lazyFeature(() => import("./features/x/X"))` returns a
  * component that loads its chunk on first render, shows the fixed pending status meanwhile, and shows the
  * fixed failure message with a Reload button when the chunk cannot be fetched. The chunk stays out of the
  * first-visit bundle budget because Vite lists a dynamic import under `dynamicImports`, not `imports`.

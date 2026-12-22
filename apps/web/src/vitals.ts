@@ -16,7 +16,7 @@ export type LoadReport = () => Promise<Report>;
 
 /**
  * The library is a dynamic import, so it is its own chunk and stays out of the first-visit set (METRO-104,
- * ADR-0020). The observers read buffered performance entries, so registering after load still sees the
+ * ADR-0035). The observers read buffered performance entries, so registering after load still sees the
  * paint and layout-shift history.
  */
 export const loadObservers: LoadObservers = async () => {
@@ -24,7 +24,7 @@ export const loadObservers: LoadObservers = async () => {
   return [onCLS, onINP, onLCP];
 };
 
-/** The sender, from its own lazy chunk (a deferred shell root, ADR-0029). */
+/** The sender, from its own lazy chunk (a deferred shell root, ADR-0035). */
 export const loadReport: LoadReport = async () => (await import("./vitals-report")).reporter();
 
 /**

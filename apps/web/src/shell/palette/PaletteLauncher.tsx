@@ -9,7 +9,7 @@ import type { PaletteTab } from "./CommandPalette";
 const NoTrigger = (): null => null;
 
 /**
- * The trigger buttons load after first paint, like the offline chip (ADR-0029): their stylesheet uses lazy tokens. A
+ * The trigger buttons load after first paint, like the offline chip (ADR-0035): their stylesheet uses lazy tokens. A
  * trigger that cannot load fails quietly; it is never a failure region in the header.
  */
 const PaletteTrigger = lazyFeature(
@@ -53,7 +53,7 @@ export interface LauncherProps {
 /**
  * The command palette's launcher (planning#195): the global Ctrl+K / Cmd+K handler and the open state. A chunk of the
  * palette bucket since planning#307, loaded once the page is hydrated (`AppRoutes`); the trigger and the palette are
- * lazy chunks of their own (ADR-0029 amendment, planning#195), and the trigger-hiding rules stay in the entry. The
+ * lazy chunks of their own (planning#195), and the trigger-hiding rules stay in the entry. The
  * shortcut toggles the palette, except in a text field outside it, which keeps its own keys.
  * Focus returns to what opened the palette: the trigger, or what had focus when the shortcut was pressed.
  */

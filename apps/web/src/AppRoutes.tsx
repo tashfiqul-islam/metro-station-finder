@@ -35,7 +35,7 @@ let appTable: Promise<TableModule | null> | null = null;
 let startedTable: TableModule | null = null;
 /**
  * The first screen's import, started by `startRouteTable`; the app's own `AppRoutes` draws from it. Module state, shared by
- * every mount on the page (one in the app; per test file under Vitest, see the ADR-0020 amendment of planning#244).
+ * every mount on the page (one in the app; per test file under Vitest, see planning#244).
  */
 const firstScreens = settledCache<RouteProps>();
 
@@ -73,7 +73,7 @@ export async function startRouteTable(): Promise<unknown> {
   return screen;
 }
 
-/** Drawn only when the route table chunk could not be fetched: the fixed failure region of a lazy feature (ADR-0020). */
+/** Drawn only when the route table chunk could not be fetched: the fixed failure region of a lazy feature (ADR-0022). */
 const TableFailed = lazyFeature<Readonly<Record<string, never>>>(
   async () => Promise.reject(new Error("route table")),
   undefined,
@@ -106,7 +106,7 @@ const PaletteLauncher = lazyFeature<LauncherProps>(
   null,
 );
 
-/** The section nav, a deferred shell part (ADR-0029): loaded after first paint, silent while it loads. */
+/** The section nav, a deferred shell part (ADR-0035): loaded after first paint, silent while it loads. */
 const SectionNav = lazyFeature(
   async () => ({ default: (await import("./shell/SectionNav")).SectionNav }),
   undefined,

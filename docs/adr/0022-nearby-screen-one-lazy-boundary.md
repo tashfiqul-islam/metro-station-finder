@@ -9,7 +9,7 @@ Each lazy loader costs entry bytes and adds its own pending status and failure r
 
 ## Decision
 
-- The Nearby screen (the nearest-station page and the station picker) loads through one lazy boundary as a route of the route table ([ADR-0029](0029-bundle-budget-model-v2.md)). The shell stays in the entry.
+- The Nearby screen (the nearest-station page and the station picker) loads through one lazy boundary as a route of the route table ([ADR-0028](0028-screen-composition.md)). The shell stays in the entry.
 - The map is not in the boundary. The shell owns one lazily loaded map layer (`shell/map/`, with `MapBoundary`) that stays mounted across routes; the screen hands it plain data with `useMapOverlay`, and the map draws even when the screen's chunk fails. The Maps provider sits above the screens ([ADR-0030](0030-persistent-map-layer-and-app-maps-provider.md)).
 - The picker lives in `features/station-picker/` and is composed by `features/nearby/Nearby.tsx`. It is a WAI-ARIA combobox:
   - The popup is always in the DOM and shows options only while expanded. Typing makes the first option active; Escape closes the list, then clears the text; Home, End, Left and Right release the active option. Keys pressed during input-method composition are ignored.
