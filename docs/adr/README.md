@@ -38,3 +38,4 @@ Current decisions only. A superseded ADR is deleted and stays in git history; it
 | [0038 Pull request workflow](0038-right-sized-pr-workflow.md)                     | Independent review only for app, package and e2e changes; one review record format.                |
 | [0039 Zero-cost guardrails](0039-zero-cost-guardrails.md)                         | Google daily quota caps are the spending limit, each at most the free monthly allowance over 31.   |
 | [0040 Real 404 page](0040-real-404-page.md)                                       | Unknown page paths get a static 404 page with a real 404 status.                                   |
+| [0041 Dhaka service area](0041-dhaka-service-area.md)                             | One Dhaka box in core restricts place search and gates every location result.                      |

@@ -1,4 +1,9 @@
-import { assessNearestReliability, baselineDataset, findNearestStation } from "@metro/core";
+import {
+  assessNearestReliability,
+  baselineDataset,
+  findNearestStation,
+  isInDhakaArea,
+} from "@metro/core";
 import type { Coordinate, Station, StationId } from "@metro/core";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -44,7 +49,8 @@ export interface LocationOutcome {
 type Notice =
   | { readonly kind: "denied"; readonly focus: boolean }
   | { readonly kind: "unavailable"; readonly focus: boolean }
-  | { readonly kind: "rough"; readonly meters: number | null; readonly focus: boolean };
+  | { readonly kind: "rough"; readonly meters: number | null; readonly focus: boolean }
+  | { readonly kind: "outside"; readonly focus: boolean };
 
 /** Where a location result came from: a good device fix or a place the user searched for. Both ask for one walking route. */
 type LocationSource = "device" | "place";
@@ -92,10 +98,20 @@ function noticeText(notice: Notice, searchAvailable: boolean): string {
       ? copy.denied
       : notice.kind === "unavailable"
         ? copy.unavailable
-        : notice.meters === null
-          ? copy.roughUnknown
-          : copy.roughKnown(formatAccuracy(notice.meters));
+        : notice.kind === "outside"
+          ? copy.outside
+          : notice.meters === null
+            ? copy.roughUnknown
+            : copy.roughKnown(formatAccuracy(notice.meters));
   return searchAvailable ? variants.search : variants.pick;
+}
+
+/**
+ * A valid point outside the Dhaka area (planning#336): it gets the out-of-area notice, never a station or a walking
+ * route. An invalid point is not "outside": it keeps the usual empty state.
+ */
+function isOutside(point: Coordinate): boolean {
+  return !isInDhakaArea(point) && findNearestStation(stations, point).kind === "nearest";
 }
 
 /** "Search for a place" in a notice: moves focus into the search field. */
@@ -198,9 +214,18 @@ export function NearestStation({
     if (next.focus) onSettle?.();
   }
 
+  /** A position or place outside the Dhaka area: drop any result and its pin, request no route, show the notice. */
+  function showOutside(focus: boolean): void {
+    setSearchFailed(false);
+    setShown(null);
+    onLocation?.(null);
+    showNotice({ kind: "outside", focus });
+  }
+
   function choosePlace(location: Coordinate): void {
     latestAction.current += 1;
-    show(location, "place");
+    if (isOutside(location)) showOutside(true);
+    else show(location, "place");
   }
 
   async function findMe(): Promise<void> {
@@ -220,6 +245,8 @@ export function NearestStation({
     const focus = !engagedWithSearch.current;
     if (outcome.kind !== "position") {
       showNotice({ kind: outcome.kind, focus });
+    } else if (isOutside(outcome.coordinate)) {
+      showOutside(focus);
     } else if (
       // An invalid position is never "rough": it takes the usual empty state.
       findNearestStation(stations, outcome.coordinate).kind !== "nearest" ||
@@ -297,7 +324,8 @@ export function NearestStation({
             text={noticeText(notice, searchAvailable)}
             takeFocus={notice.focus}
             actions={
-              notice.kind === "denied" ? (
+              // Denied and outside offer no Try again: asking the device again gives the same answer.
+              notice.kind === "denied" || notice.kind === "outside" ? (
                 searchLink
               ) : (
                 <>

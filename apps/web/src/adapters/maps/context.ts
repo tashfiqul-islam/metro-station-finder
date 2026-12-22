@@ -1,4 +1,4 @@
-import type { Coordinate, WalkingDistanceMeters } from "@metro/core";
+import type { AreaBox, Coordinate, WalkingDistanceMeters } from "@metro/core";
 import { createContext, useContext } from "react";
 
 /** What the feature knows about Google Maps: nothing Google-shaped crosses this port. */
@@ -21,10 +21,10 @@ export interface PlaceSuggestion {
  */
 export interface PlaceSearchService {
   /**
-   * Up to four suggestions for `text` near `line`, in the open session. Rejects with no usable message when Google
-   * fails.
+   * Up to four suggestions for `text` inside `area` (Google's strict restriction, planning#336), in the open session.
+   * Rejects with no usable message when Google fails.
    */
-  readonly suggest: (text: string, line: LinePoints) => Promise<readonly PlaceSuggestion[]>;
+  readonly suggest: (text: string, area: AreaBox) => Promise<readonly PlaceSuggestion[]>;
   /** Fetches the location of a suggestion from the latest `suggest` and ends the session. */
   readonly choose: (suggestion: PlaceSuggestion) => Promise<Coordinate>;
   /** Ends the open session without a selection; the next `suggest` starts a new one. */

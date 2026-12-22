@@ -38,6 +38,8 @@ vi.mock("@metro/core", async (importOriginal) => {
 /** Synthetic points near the first and the last station of the baseline dataset. */
 const NEAR_UTTARA_NORTH: Coordinate = { lat: 23.87, lng: 90.367 };
 const NEAR_MOTIJHEEL: Coordinate = { lat: 23.728, lng: 90.419 };
+/** A synthetic point in the open Atlantic, far outside the Dhaka area (planning#336). */
+const OPEN_OCEAN: Coordinate = { lat: 0, lng: -30 };
 
 /** What the screen hands the search field (METRO-163): the field itself is tested in `PlaceSearch.test.tsx`. */
 interface FakeSearchProps {
@@ -1123,6 +1125,13 @@ const NOTICE_CASES = [
     variants: copy.roughUnknown,
     retry: true,
   },
+  {
+    name: "outside",
+    arrange: (): void =>
+      geolocation((success) => success(fakePosition(OPEN_OCEAN.lat, OPEN_OCEAN.lng, 20))),
+    variants: copy.outside,
+    retry: false,
+  },
 ] as const;
 
 for (const item of NOTICE_CASES) {
@@ -1253,4 +1262,86 @@ test("METRO-163 the search action in a notice moves focus into the one field", a
   const group = await screen.findByRole("group", { name: copy.denied.search });
   fireEvent.click(within(group).getByRole("button", { name: copy.searchLabel }));
   expect(document.activeElement).toBe(document.getElementById("place-search-input"));
+});
+
+test("planning#336 a device fix outside Dhaka shows the out-of-area notice: no station, no pin, no route", async () => {
+  const walk = vi.fn<RouteService["walk"]>(() => Promise.resolve(route(1234, 900)));
+  world.service = routeService(walk);
+  geolocation((success) => success(fakePosition(OPEN_OCEAN.lat, OPEN_OCEAN.lng, 20)));
+  const onLocation = vi.fn<(outcome: LocationOutcome | null) => void>();
+  const onPickStation = vi.fn<(station: Station, source: "keyboard" | "pointer") => void>();
+  render(<NearestStation onLocation={onLocation} onPickStation={onPickStation} />);
+  pressLocate();
+  const group = await screen.findByRole("group", { name: copy.outside.search });
+  expect(document.activeElement).toBe(
+    within(group).getByRole("button", { name: copy.searchLabel }),
+  );
+  expect(screen.queryByRole("heading", { name: copy.resultHeading })).toBeNull();
+  expect(document.querySelector(".result")).toBeNull();
+  expect(screen.queryByText(/km/u)).toBeNull();
+  expect(walk).not.toHaveBeenCalled();
+  expect(onLocation).toHaveBeenCalledExactlyOnceWith(null);
+  // The station picker stays usable: a pick still reaches the screen.
+  const [first] = Core.baselineDataset.stations;
+  act(() => fieldProps().onStation(must(first), "keyboard"));
+  expect(onPickStation).toHaveBeenCalledExactlyOnceWith(first, "keyboard");
+});
+
+test("planning#336 a far fix is outside even when it is coarse: the out-of-area notice, not the rough one", async () => {
+  geolocation((success) => success(fakePosition(OPEN_OCEAN.lat, OPEN_OCEAN.lng, 25_000)));
+  render(<NearestStation />);
+  pressLocate();
+  expect(await screen.findByRole("group", { name: copy.outside.search })).toBeTruthy();
+  expect(screen.queryByText(/roughly/u)).toBeNull();
+});
+
+test("planning#336 a place outside Dhaka shows the same notice, clears the earlier result and asks for no route", () => {
+  // The route never answers, so the earlier result changes nothing after the test.
+  const walk = vi.fn<RouteService["walk"]>(() => new Promise<WalkingRoute>(() => {}));
+  world.service = routeService(walk);
+  const onLocation = vi.fn<(outcome: LocationOutcome | null) => void>();
+  render(<NearestStation onLocation={onLocation} />);
+  pickPlace(NEAR_MOTIJHEEL);
+  expect(heading("Motijheel")).toBeTruthy();
+  expect(walk).toHaveBeenCalledTimes(1);
+  act(() => fieldProps().onPlaceFailure());
+  pickPlace(OPEN_OCEAN);
+  const group = screen.getByRole("group", { name: copy.outside.search });
+  expect(document.activeElement).toBe(
+    within(group).getByRole("button", { name: copy.searchLabel }),
+  );
+  expect(screen.queryByRole("heading", { name: "Motijheel" })).toBeNull();
+  expect(screen.queryByText(copy.searchUnavailable)).toBeNull();
+  expect(walk).toHaveBeenCalledTimes(1);
+  expect(onLocation).toHaveBeenLastCalledWith(null);
+  // A place in Dhaka afterwards replaces the notice with its result.
+  pickPlace(NEAR_UTTARA_NORTH);
+  expect(screen.queryByText(copy.outside.search)).toBeNull();
+  expect(heading("Uttara North")).toBeTruthy();
+});
+
+test("planning#336 a place outside Dhaka with place search unavailable names the station step and takes focus itself", () => {
+  world.status = "unavailable";
+  render(<NearestStation />);
+  pickPlace(OPEN_OCEAN);
+  const group = screen.getByRole("group", { name: copy.outside.pick });
+  expect(within(group).queryByRole("button")).toBeNull();
+  expect(document.activeElement).toBe(group);
+});
+
+test("planning#336 a late out-of-area fix while the user types takes no focus and is an alert", async () => {
+  let answer: (() => void) | null = null;
+  geolocation((success) => {
+    answer = () => success(fakePosition(OPEN_OCEAN.lat, OPEN_OCEAN.lng, 20));
+  });
+  render(<NearestStation />);
+  pressLocate();
+  const box = screen.getByRole("textbox", { name: "fake search box" });
+  act(() => box.focus());
+  await act(async () => {
+    must<() => void>(answer)();
+    await Promise.resolve();
+  });
+  expect((await screen.findByRole("alert")).textContent).toContain(copy.outside.search);
+  expect(document.activeElement).toBe(box);
 });

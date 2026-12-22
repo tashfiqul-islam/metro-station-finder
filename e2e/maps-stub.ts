@@ -95,16 +95,21 @@ export interface StubCalls {
   readonly camera: readonly string[];
 }
 
-/** Where the two synthetic places are: near Motijheel and near Uttara North (the end stations of the line). */
+/**
+ * Where the synthetic places are: near Motijheel and near Uttara North (the end stations of the line), and one in the
+ * open Atlantic, far outside the Dhaka area (planning#336: Google's restriction would never list it, so it stands
+ * for a place that reaches the app some other way).
+ */
 const SPOTS = {
   motijheel: { lat: 23.728, lng: 90.419 },
   uttara: { lat: 23.87, lng: 90.367 },
+  offshore: { lat: 0, lng: -30 },
 } as const;
 export type Spot = keyof typeof SPOTS;
 
-/** The text that makes the stub list a place at that spot. Neither is a station name, so Places is asked. */
+/** The text that makes the stub list a place at that spot. None is a station name, so Places is asked. */
 export const placeQuery = (spot: Spot): string =>
-  `${spot === "uttara" ? "Uttara" : "Motijheel"} Area`;
+  `${spot.charAt(0).toUpperCase()}${spot.slice(1)} Area`;
 
 /**
  * The stub's `places` library (METRO-163). A query that contains a spot's name lists one place there, named

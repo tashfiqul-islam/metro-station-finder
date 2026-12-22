@@ -28,6 +28,12 @@ export const copy = {
     search: "Your position could not be found. Search for a place instead.",
     pick: "Your position could not be found. Pick a station instead.",
   },
+  // planning#336: a position or place outside the Dhaka area gets this instead of a station and a walking route.
+  outside: {
+    search:
+      "That location is outside Dhaka. Stations are found only for places in Dhaka city. Search for a place instead.",
+    pick: "That location is outside Dhaka. Stations are found only for places in Dhaka city. Pick a station instead.",
+  },
   // METRO-103: shown instead of a station when the device located the user too roughly to name one.
   roughKnown: (size: string): NoticeVariants => ({
     search: `Your device found your position only roughly, with an error of ${size}. The nearest station could be wrong, so none is shown. Search for a place instead.`,
