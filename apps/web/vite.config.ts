@@ -14,7 +14,7 @@ import { serviceWorkerPlugin, type WorkerConfig } from "../../scripts/build/sw-p
 import { previewPort } from "../../scripts/smoke/smoke-port.ts";
 
 /**
- * Bundles the offline shell worker (METRO-106, ADR-0023) as one classic script with the build's config
+ * Bundles the offline shell worker (METRO-106, ADR-0024) as one classic script with the build's config
  * baked in. A separate small build, so the worker is not a chunk of the app, is not hashed and is not in
  * the manifest; the plugin writes it to `sw.js` once the client output exists.
  */
@@ -165,13 +165,13 @@ export default defineConfig({
     // planning#173: the preview and production build steps set the flag, and then a missing key fails the build.
     mapsKeyPlugin(process.env[REQUIRE_MAPS_KEY_FLAG] === "1"),
     cloudflare({ configPath: "../api/wrangler.jsonc" }),
-    // METRO_SW_KILL=1 builds the worker that removes itself and its caches (the kill switch, ADR-0023).
+    // METRO_SW_KILL=1 builds the worker that removes itself and its caches (the kill switch, ADR-0024).
     serviceWorkerPlugin({ bundle: bundleWorker, kill: process.env["METRO_SW_KILL"] === "1" }),
   ],
   // Client only, like the browser matrix (ADR-0031): a top-level build option is merged into the Worker
   // environment too, and a top-level target would replace the Worker's own. CSS follows the target, as
   // build.cssTarget defaults to build.target. The manifest feeds the first-visit bundle budget, which reads
-  // dist/client/.vite/manifest.json (METRO-104, ADR-0020); the Worker build needs none. No modulepreload polyfill
+  // dist/client/.vite/manifest.json (METRO-104, ADR-0035); the Worker build needs none. No modulepreload polyfill
   // (planning#185, ADR-0031 note): only Firefox 114 and Safari 16.4-16.x lack modulepreload, and they then fetch a
   // lazy chunk's imports one round trip later; behaviour is unchanged.
   environments: {

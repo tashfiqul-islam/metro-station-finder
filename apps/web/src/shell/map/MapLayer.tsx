@@ -90,8 +90,7 @@ function MapView(props: LineMapProps): ReactElement {
 /**
  * The shell's one map layer (planning#177, ADR-0030): loaded lazily once, mounted once and kept across routes. It
  * draws the shown screen's overlay on the line map, over the Google base map once that has loaded, inside its own
- * error boundary. The default export is the lazy chunk's entry (`src/shell/map/MapLayer.tsx`, the `map-layer`
- * bucket of ADR-0029).
+ * error boundary. The default export is the lazy chunk's entry (`src/shell/map/MapLayer.tsx`).
  */
 export default function MapLayer({
   overlay,

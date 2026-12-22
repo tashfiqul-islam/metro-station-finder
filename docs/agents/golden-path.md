@@ -22,4 +22,4 @@ Read when: starting a new feature, slice, adapter or screen. Copy the reference 
 
 ## Read more
 
-- [Nearest-station specification](../specifications/nearest-station.md), [ADR-0009](../adr/0009-maps-provider-design.md), [ADR-0029](../adr/0029-bundle-budget-model-v2.md), [UI](ui.md), [testing](testing.md).
+- [Nearest-station specification](../specifications/nearest-station.md), [ADR-0009](../adr/0009-maps-provider-design.md), [ADR-0035](../adr/0035-bundle-limits-from-a-performance-target.md), [UI](ui.md), [testing](testing.md).

@@ -117,7 +117,7 @@ Most are absences: things that must never appear, because nothing in the running
 - **`apps/web` never imports `@metro/contracts` at run time**, only its types, so Valibot never ships to the
   browser.
 - **`shell/` never imports `features/`**, so no shell chunk carries a screen
-  ([ADR-0029](docs/adr/0029-bundle-budget-model-v2.md)).
+  ([ADR-0035](docs/adr/0035-bundle-limits-from-a-performance-target.md)).
 - **The Worker has no database and no user state.** Its rate limiter is keyed by the route, never by a client.
 - **No log line holds a raw path, query string, header, body or error message**, and no error response echoes its
   cause. The UI never shows `error.message` or a stack; a render error is reported by its built-in class name only.
@@ -147,7 +147,7 @@ security headers on its own responses ([ADR-0011](docs/adr/0011-security-headers
 
 **Testing seams.** Bun runs the script tests, Vitest runs core and contracts in Node, the Worker in workerd and the
 web app in happy-dom, and Playwright runs the browser journeys
-([ADR-0005](docs/adr/0005-test-strategy.md), [ADR-0016](docs/adr/0016-test-runner.md),
+([ADR-0016](docs/adr/0016-test-runner.md),
 [ADR-0017](docs/adr/0017-browser-test-tool.md)). The seams are explicit: `createApp` takes a logger and extra
 routes, `MapsProvider` takes a key and loader fakes, and the browser journeys stub Google so no automated run
 reaches it. Coverage floors are in [ADR-0033](docs/adr/0033-coverage-domain-full-floor-elsewhere.md).
@@ -155,7 +155,7 @@ reaches it. Coverage floors are in [ADR-0033](docs/adr/0033-coverage-domain-full
 **Performance budgets.** `bun run bundle:check` holds the first-visit JS and the total JS to two budgets; the
 first-visit one comes from a 2,500 ms LCP on a slow 4G phone
 ([ADR-0035](docs/adr/0035-bundle-limits-from-a-performance-target.md), planning#321). Screens load lazily
-([ADR-0020](docs/adr/0020-first-visit-budget-and-lazy-features.md)), and `/` is prerendered and hydrated
+([ADR-0022](docs/adr/0022-nearby-screen-one-lazy-boundary.md)), and `/` is prerendered and hydrated
 ([ADR-0037](docs/adr/0037-prerender-home-screen-and-hydrate.md)). Supported browsers are in
 [ADR-0031](docs/adr/0031-browser-support-matrix.md).
 

@@ -7,7 +7,7 @@ import { useOnline } from "../online";
 import "../styles/tokens-parts.css";
 import "../styles/components/offline-chip.css";
 
-/** The chip's text (English only), with the chip: it loads lazily with the deferred shell (ADR-0029). */
+/** The chip's text (English only), with the chip: it loads lazily with the deferred shell (ADR-0035). */
 const OFFLINE = "Offline";
 
 /**

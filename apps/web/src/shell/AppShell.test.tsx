@@ -9,7 +9,7 @@ import { search } from "../icons/shapes/search";
 import { AppShell, useSheet } from "./AppShell";
 import { SectionNav } from "./SectionNav";
 
-// Loads the offline chip's lazy chunk (ADR-0029), with a hook timeout sized for a cold graph (METRO-125, planning#206).
+// Loads the offline chip's lazy chunk (ADR-0035), with a hook timeout sized for a cold graph (METRO-125, planning#206).
 beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   await preloadLazy(() => import("./OfflineChip"));

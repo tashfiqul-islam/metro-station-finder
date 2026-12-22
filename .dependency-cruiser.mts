@@ -62,7 +62,7 @@ export default {
     {
       name: "shell-never-imports-features",
       comment:
-        "The shell (apps/web/src/shell) never imports a screen module under apps/web/src/features, in any form: a shell chunk that carries a screen breaks the bundle buckets (ADR-0029, planning#195). Shared pure helpers live outside features (apps/web/src/stations). Test files are exempt: a shell test may render a screen.",
+        "The shell (apps/web/src/shell) never imports a screen module under apps/web/src/features, in any form: a shell chunk that carries a screen grows the first visit (ADR-0035, planning#195). Shared pure helpers live outside features (apps/web/src/stations). Test files are exempt: a shell test may render a screen.",
       severity: "error",
       from: { path: "^apps/web/src/shell/", pathNot: "\\.test\\.tsx?$" },
       to: { path: "^apps/web/src/features/" },

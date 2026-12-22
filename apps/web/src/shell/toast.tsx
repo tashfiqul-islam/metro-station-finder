@@ -139,7 +139,7 @@ export function ToastLive(): ReactElement {
 }
 
 /**
- * The visible toast is a deferred shell chunk (planning#185, ADR-0029), fetched with the first toast: silent while
+ * The visible toast is a deferred shell chunk (planning#185, ADR-0035), fetched with the first toast: silent while
  * it loads (`ToastLive` has already announced the text), and if it cannot be fetched, the fixed failure text, which
  * takes no focus and is not spoken (each toast would repeat it; its own text is announced), until its time is up.
  */
