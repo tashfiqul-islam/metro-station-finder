@@ -97,7 +97,8 @@ export function createApp(log: Logger = consoleLogger, register: (app: ApiApp) =
 
   // Worker-generated responses: /api/* and the /assets/* 404 and 405 (ADR-0011).
   app.use("/api/*", secureHeaders(SECURE_HEADERS));
-  for (const path of WORKER_FIRST_ASSETS) app.use(path, secureHeaders(SECURE_HEADERS));
+  for (const path of [...WORKER_FIRST_ASSETS, ...DEEP_PAGES])
+    app.use(path, secureHeaders(SECURE_HEADERS));
 
   app.use("/api/*", async (context, next) => {
     const supplied = context.req.header("x-request-id");
@@ -163,7 +164,11 @@ export function createApp(log: Logger = consoleLogger, register: (app: ApiApp) =
   }
   for (const path of DEEP_PAGES) {
     app.all(path, async (context) => {
-      if (PAGE_SHAPE.test(context.req.path)) return context.env.ASSETS.fetch(context.req.raw);
+      // The fetcher's response has immutable headers; a copy lets secureHeaders add its own beside `_headers`.
+      if (PAGE_SHAPE.test(context.req.path)) {
+        const asset = await context.env.ASSETS.fetch(context.req.raw);
+        return new Response(asset.body, asset);
+      }
       const page = await context.env.ASSETS.fetch(new URL(NOT_FOUND_PAGE, context.req.url));
       return new Response(page.body, { status: 404, headers: page.headers });
     });

@@ -162,6 +162,57 @@ test("planning#335 keys typed before the palette is drawn become its query; Ente
   expect(input().value).toBe("");
 });
 
+test("planning#335 review: AltGr characters (Ctrl and Alt both reported) are held for the query too", async () => {
+  await show();
+  themeButton().focus();
+  let passed = true;
+  await act(async () => {
+    fireEvent.keyDown(themeButton(), { key: "k", ctrlKey: true });
+    passed = fireEvent.keyDown(themeButton(), { key: "ł", ctrlKey: true, altKey: true });
+  });
+  expect(passed).toBe(false);
+  expect(input().value).toBe("ł");
+});
+
+test("planning#335 review: Escape before the palette is drawn cancels the opening and drops the keys", async () => {
+  await show();
+  themeButton().focus();
+  let escaped = true;
+  await act(async () => {
+    fireEvent.keyDown(themeButton(), { key: "k", ctrlKey: true });
+    fireEvent.keyDown(themeButton(), { key: "f" });
+    escaped = fireEvent.keyDown(themeButton(), { key: "Escape" });
+  });
+  expect(escaped).toBe(false);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(themeButton());
+  // Keys reach the page again, and the next opening starts empty.
+  expect(fireEvent.keyDown(themeButton(), { key: "Enter" })).toBe(true);
+  await shortcut();
+  expect(input().value).toBe("");
+});
+
+test("planning#335 review: keys are held for a bounded time only; a load that never ends gives them back to the page", async () => {
+  await show();
+  themeButton().focus();
+  const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+  const passed: boolean[] = [];
+  await act(async () => {
+    fireEvent.keyDown(themeButton(), { key: "k", ctrlKey: true });
+    passed.push(fireEvent.keyDown(themeButton(), { key: "f" }));
+    now.mockReturnValue(1_000_000 + 2999);
+    passed.push(fireEvent.keyDown(themeButton(), { key: "a" }));
+    now.mockReturnValue(1_000_000 + 3000);
+    passed.push(
+      fireEvent.keyDown(themeButton(), { key: "r" }),
+      fireEvent.keyDown(themeButton(), { key: "Enter" }),
+    );
+  });
+  expect(passed).toEqual([false, false, true, true]);
+  // What was held in time still becomes the query.
+  expect(input().value).toBe("fa");
+});
+
 test("planning#195 AC1 Cmd+K opens it too; Escape and a click on the scrim close it and return focus", async () => {
   await show();
   themeButton().focus();

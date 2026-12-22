@@ -190,9 +190,21 @@ function pages(seen: string[]): Env {
     const { pathname } = new URL(request.url);
     seen.push(`${request.method} ${pathname}`);
     const page = pathname === "/404" ? "<h1>404 page</h1>" : `<h1>page ${pathname}</h1>`;
-    return new Response(page, {
-      headers: { "content-type": "text/html", "content-security-policy": "default-src 'self'" },
+    const response = new Response(page, {
+      headers: {
+        "content-type": "text/html",
+        "content-security-policy": "default-src 'self'",
+        "cache-control": "public, max-age=0, must-revalidate",
+      },
     });
+    // Like the real ASSETS fetcher, whose response headers are immutable.
+    for (const method of ["set", "append", "delete"] as const)
+      Object.defineProperty(response.headers, method, {
+        value: () => {
+          throw new TypeError("immutable headers");
+        },
+      });
+    return response;
   });
 }
 
@@ -212,6 +224,8 @@ test.each([
     expect(await response.text()).toBe("<h1>404 page</h1>");
     expect(response.headers.get("content-type")).toBe("text/html");
     expect(response.headers.get("content-security-policy")).toBe("default-src 'self'");
+    expect(response.headers.get("cache-control")).toBe("public, max-age=0, must-revalidate");
+    expectSecurityHeaders(response);
     expect(seen).toEqual(["GET /404"]);
   },
 );
@@ -228,7 +242,18 @@ test.each([
   const response = await createApp().request(path, {}, pages(seen));
   expect(response.status).toBe(200);
   expect(await response.text()).toBe(`<h1>page ${path}</h1>`);
+  expect(response.headers.get("cache-control")).toBe("public, max-age=0, must-revalidate");
+  expectSecurityHeaders(response);
   expect(seen).toEqual([`GET ${path}`]);
+});
+
+test("planning#335 a POST to a deep page path is the 404 page too, fetched with GET", async () => {
+  const seen: string[] = [];
+  const response = await createApp().request("/fare/a/b/c", { method: "POST" }, pages(seen));
+  expect(response.status).toBe(404);
+  expect(await response.text()).toBe("<h1>404 page</h1>");
+  expectSecurityHeaders(response);
+  expect(seen).toEqual(["GET /404"]);
 });
 
 test("planning#335 a page's own shape keeps its method on the way to the assets", async () => {

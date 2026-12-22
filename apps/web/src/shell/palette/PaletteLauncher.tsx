@@ -24,6 +24,13 @@ const PaletteTrigger = lazyFeature(
  */
 const loadPalette = () => import("./CommandPalette");
 const CommandPalette = lazyFeature(loadPalette, undefined, null);
+/**
+ * Set once the palette's import has failed: `React.lazy` keeps that failure for the page's life, so every later opening
+ * shows the failure status at once, and no key is held for a palette that cannot come (planning#335 review).
+ */
+let paletteFailed = false;
+/** The longest wait for the palette to be drawn while keys are held; after it they reach the page again. */
+const HOLD_MS = 3000;
 
 /** Apple platforms, where the shortcut reads "⌘K" (`navigator.platform` is "MacIntel" on iPadOS too). */
 const APPLE = /Mac|iPhone|iPad|iPod/u;
@@ -44,9 +51,11 @@ function inTextField(event: KeyboardEvent): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || target.matches(TEXT_FIELD));
 }
 
-/** One typed character: a key that prints (one code point), with no shortcut modifier. */
+/** One typed character: a key that prints (one code point), with no shortcut modifier; AltGr (Ctrl and Alt on Windows) types. */
 const printable = (event: KeyboardEvent): boolean =>
-  /^.$/su.test(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey;
+  /^.$/su.test(event.key) &&
+  !event.metaKey &&
+  (event.getModifierState("AltGraph") || (!event.ctrlKey && !event.altKey));
 
 export interface LauncherProps {
   /** The route table's tabs: each action shows its route's tab icon. */
@@ -74,13 +83,19 @@ export function PaletteLauncher({
    * while its chunk loads; the palette starts with them as its query. A string while waiting; null once focus moves
    * (the palette focuses its input as it is drawn), when it is closed, or when its chunk cannot load (its failure
    * status then needs Enter). Enter is held back while waiting, so it neither runs a row the rider has not seen nor
-   * presses what has focus behind. shortcut: an IME composition is not buffered; it works once the palette is drawn.
+   * presses what has focus behind; Escape cancels the opening. Keys are held for `HOLD_MS` at most, so a load that
+   * never ends does not keep them from the page. shortcut: an IME composition is not buffered; it works once the
+   * palette is drawn.
    */
   const typed = useRef<string | null>(null);
+  /** When keys stop being held (`Date.now()`), for the opening that set `typed`. */
+  const holdUntil = useRef(0);
 
   function openFrom(focused: HTMLElement | null): void {
-    typed.current = "";
+    typed.current = paletteFailed ? null : "";
+    holdUntil.current = Date.now() + HOLD_MS;
     loadPalette().catch(() => {
+      paletteFailed = true;
       typed.current = null;
     });
     setOpener(focused);
@@ -92,8 +107,9 @@ export function PaletteLauncher({
   const typedKeys = (): string => typed.current ?? "";
 
   const onKeyDown = useEffectEvent((event: KeyboardEvent): void => {
-    if (typed.current !== null && !isPaletteKey(event)) {
-      if (printable(event)) typed.current += event.key;
+    if (typed.current !== null && !isPaletteKey(event) && Date.now() < holdUntil.current) {
+      if (event.key === "Escape") close();
+      else if (printable(event)) typed.current += event.key;
       else if (event.key === "Backspace") typed.current = typed.current.slice(0, -1);
       else if (event.key !== "Enter") return;
       event.preventDefault();
