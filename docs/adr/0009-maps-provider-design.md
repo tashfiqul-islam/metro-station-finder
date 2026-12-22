@@ -27,4 +27,4 @@ The app needs a map, place search and walking routes. A browser key is public, s
 
 - After a Maps version bump, the owner loads the deployed site and checks the map, search and walking route by hand; Google's injected styles force `'unsafe-inline'` on `style-src`.
 
-Enforced by: `scripts/gates/google-containment.ts` and the `maps-library-only-in-maps-adapter` rule in `.dependency-cruiser.mts`, `scripts/release/google-quota-check.ts` (live caps), and the `e2e/` location, place-search and base-map specs.
+Enforced by: `scripts/gates/google-containment.ts` and the `maps-library-only-in-maps-adapter` rule in `.dependency-cruiser.mts`, the Google console quota caps ([ADR-0039](0039-zero-cost-guardrails.md)), and the `e2e/` location, place-search and base-map specs.

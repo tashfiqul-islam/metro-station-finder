@@ -4,7 +4,7 @@ import { isRecord } from "../lib/guards";
 
 /**
  * planning#173 AC1: each deploy build step reads the Maps key from its own GitHub environment and sets the flag that
- * makes a build without the key fail. Which steps may read the key at all is `secretViolations` (workflow-policy.ts).
+ * makes a build without the key fail.
  */
 function steps(file: string, name: string): Record<string, unknown>[] {
   const doc: unknown = Bun.YAML.parse(readFileSync(`.github/workflows/${file}`, "utf8"));

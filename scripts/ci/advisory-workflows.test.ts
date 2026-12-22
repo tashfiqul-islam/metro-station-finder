@@ -44,22 +44,14 @@ test("METRO-48, METRO-175, METRO-33, planning#325 each workflow runs on exactly 
     push: BRANCHES,
     schedule: [{ cron: "29 4 * * 2" }],
   });
-  // planning#299: never on pull requests, whose code would then hold the Google credential or the preview token.
-  expect(on("google-quota-drift.yml")).toEqual({
+  // planning#330: never on pull requests, whose code would then hold the preview token.
+  expect(on("scheduled-checks.yml")).toEqual({
     workflow_dispatch: null,
-    schedule: [{ cron: "23 5 * * *" }, { cron: "17 6 * * 1" }],
+    schedule: [{ cron: "17 6 * * 1" }],
   });
 });
 
-test("planning#325 the token check and the audit run weekly or by hand; the dependency review on pull requests", () => {
-  const doc = parse("google-quota-drift.yml");
-  const jobs = isRecord(doc) && isRecord(doc["jobs"]) ? doc["jobs"] : {};
-  for (const id of ["token", "audit"]) {
-    const job = jobs[id];
-    expect(isRecord(job) ? job["if"] : undefined, id).toBe(
-      "${{ github.event_name == 'workflow_dispatch' || github.event.schedule == '17 6 * * 1' }}",
-    );
-  }
+test("planning#325 the dependency review runs on pull requests only", () => {
   const codeql = parse("codeql.yml");
   const review =
     isRecord(codeql) && isRecord(codeql["jobs"]) ? codeql["jobs"]["review"] : undefined;
@@ -76,14 +68,14 @@ test("METRO-48 dependency review fails a pull request that adds a high or critic
 
 test("METRO-175, planning#214 the audit runs the audit script; neither it nor the review may continue on error", () => {
   const review = stepUsing("codeql.yml", "actions/dependency-review-action@");
-  const audit = steps("google-quota-drift.yml").find(
+  const audit = steps("scheduled-checks.yml").find(
     (step) => step["run"] === "bun run scan:dependencies",
   );
   for (const step of [review, audit]) {
     expect(step).toBeDefined();
     expect(step?.["continue-on-error"]).toBeUndefined();
   }
-  for (const file of ["codeql.yml", "google-quota-drift.yml"]) {
+  for (const file of ["codeql.yml", "scheduled-checks.yml"]) {
     const doc = parse(file);
     const jobs = isRecord(doc) && isRecord(doc["jobs"]) ? Object.values(doc["jobs"]) : [];
     expect(jobs.length, file).toBeGreaterThan(0);
