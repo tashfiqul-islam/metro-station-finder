@@ -74,16 +74,23 @@ test.describe("out of the Dhaka area (planning#336)", () => {
     expect((await stub.calls()).routes).toEqual([]);
   });
 
-  test("planning#336 a place outside Dhaka shows the same notice and asks for no walking route", async ({
+  test("planning#336 a place outside Dhaka replaces a picked station with the same notice and asks for no walking route", async ({
     page,
   }) => {
     const stub = await open(page);
+    // A picked station first: the outside place is the user's newer choice, so it replaces it (one current result).
+    await placeSearch(page).fill("Farmgate");
+    await expect(page.getByRole("option", { name: /Farmgate/u }).first()).toBeVisible();
+    await placeSearch(page).press("ArrowDown");
+    await placeSearch(page).press("Enter");
+    await expect(page.getByRole("heading", { level: 2, name: "Farmgate" })).toBeVisible();
     await searchForPlace(page, "offshore");
 
     const notice = page.getByRole("group", { name: OUTSIDE });
     await expect(notice).toBeVisible();
     await expect(notice.getByRole("button", { name: "Search for a place" })).toBeFocused();
     await expect(page.locator(".result")).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 2, name: "Farmgate" })).toHaveCount(0);
     const calls = await stub.calls();
     expect(calls.fetchFields).toEqual([["location"]]);
     expect(calls.routes).toEqual([]);

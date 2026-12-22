@@ -620,6 +620,11 @@ export async function expectNoCoordinateInApi(
     "90.367",
     "23.728",
     "90.419",
+    // The offshore spot (planning#336), unkeyed; keyed forms are caught by the key fragments below. A bare "-30"
+    // would also match dates and ids, so the pair is matched with its separator.
+    "0,-30",
+    "0%2C-30",
+    "0, -30",
     "lat=",
     "lng=",
     "latitude",

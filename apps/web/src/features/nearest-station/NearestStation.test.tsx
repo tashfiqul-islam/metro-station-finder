@@ -1313,7 +1313,8 @@ test("planning#336 a place outside Dhaka shows the same notice, clears the earli
   expect(screen.queryByRole("heading", { name: "Motijheel" })).toBeNull();
   expect(screen.queryByText(copy.searchUnavailable)).toBeNull();
   expect(walk).toHaveBeenCalledTimes(1);
-  expect(onLocation).toHaveBeenLastCalledWith(null);
+  // A chosen place is the new current result: "no station", so the screen drops a picked station too.
+  expect(onLocation).toHaveBeenLastCalledWith({ stationId: null, position: null });
   // A place in Dhaka afterwards replaces the notice with its result.
   pickPlace(NEAR_UTTARA_NORTH);
   expect(screen.queryByText(copy.outside.search)).toBeNull();

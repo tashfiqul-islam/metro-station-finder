@@ -214,17 +214,21 @@ export function NearestStation({
     if (next.focus) onSettle?.();
   }
 
-  /** A position or place outside the Dhaka area: drop any result and its pin, request no route, show the notice. */
-  function showOutside(focus: boolean): void {
+  /**
+   * A position or place outside the Dhaka area: drop any result and its pin, request no route, show the notice. A
+   * chosen place is the user's new current result, so it replaces a picked station with "no station"; a device fix
+   * only clears a location result, as a rough fix does (METRO-113).
+   */
+  function showOutside(focus: boolean, source: LocationSource): void {
     setSearchFailed(false);
     setShown(null);
-    onLocation?.(null);
+    onLocation?.(source === "place" ? { stationId: null, position: null } : null);
     showNotice({ kind: "outside", focus });
   }
 
   function choosePlace(location: Coordinate): void {
     latestAction.current += 1;
-    if (isOutside(location)) showOutside(true);
+    if (isOutside(location)) showOutside(true, "place");
     else show(location, "place");
   }
 
@@ -246,7 +250,7 @@ export function NearestStation({
     if (outcome.kind !== "position") {
       showNotice({ kind: outcome.kind, focus });
     } else if (isOutside(outcome.coordinate)) {
-      showOutside(focus);
+      showOutside(focus, "device");
     } else if (
       // An invalid position is never "rough": it takes the usual empty state.
       findNearestStation(stations, outcome.coordinate).kind !== "nearest" ||

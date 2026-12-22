@@ -420,3 +420,50 @@ test("METRO-163 picking a station settles the sheet at half from a full one, and
   expect(sheet()).toContain("half");
   expect(screen.getByRole("heading", { level: 2, name: "Agargaon" })).toBeTruthy();
 });
+
+/** A provider whose place search lists one place in the open Atlantic, far outside the Dhaka area (synthetic). */
+function OffshoreMaps({ children }: { readonly children: ReactNode }) {
+  return (
+    <MapsContext
+      value={{
+        status: "ready",
+        routes: null,
+        places: {
+          suggest: () =>
+            Promise.resolve([{ id: "offshore", name: "Offshore Area", detail: "", range: null }]),
+          choose: () => Promise.resolve({ lat: 0, lng: -30 }),
+          abandon: noop,
+        },
+        load: noop,
+      }}
+    >
+      {children}
+    </MapsContext>
+  );
+}
+
+test("planning#336 a place outside Dhaka replaces a picked station: no result, no highlight, only the notice", async () => {
+  render(<Harness Maps={OffshoreMaps} />);
+  pick("farm");
+  expect(resultHeadings()).toEqual(["Farmgate"]);
+  fireEvent.change(combo(), { target: { value: "Offshore" } });
+  fireEvent.click(await screen.findByRole("option", { name: /Offshore Area/u }));
+  await screen.findByRole("group", { name: /outside Dhaka/u });
+  await flush();
+  expect(resultHeadings()).toEqual([]);
+  expect(document.querySelectorAll(".ticket")).toHaveLength(0);
+  expect(mapDesc()).not.toContain("Highlighted");
+  expect(mapDesc()).not.toContain("Your position is shown.");
+});
+
+test("planning#336 a device fix outside Dhaka leaves a picked station as the current result, like a rough fix", async () => {
+  geolocation(20, 0, -30);
+  render(<Harness />);
+  pick("farm");
+  fireEvent.click(locate());
+  await screen.findByRole("group", { name: /outside Dhaka/u });
+  await flush();
+  expect(resultHeadings()).toEqual(["Farmgate"]);
+  expect(mapDesc()).toContain("Highlighted: Farmgate.");
+  expect(mapDesc()).not.toContain("Your position is shown.");
+});
