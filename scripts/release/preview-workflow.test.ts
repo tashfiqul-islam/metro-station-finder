@@ -50,6 +50,6 @@ test("the api dry-run ignores CLOUDFLARE_ENV so a preview build prints no missin
   // `env` section; an inherited CLOUDFLARE_ENV=preview made Wrangler warn about a missing "preview" environment.
   const apiPackage = readFileSync("apps/api/package.json", "utf8");
   expect(apiPackage).toMatch(
-    /"build": "wrangler deploy --dry-run --env= --config \.\.\/web\/dist\/metro_scaffold\/wrangler\.json/u,
+    /"build": "wrangler deploy --dry-run --env= --config \.\.\/web\/dist\/metro_station_finder\/wrangler\.json/u,
   );
 });

@@ -20,11 +20,33 @@ gh api repos/$R/git/ref/tags/v0.0.2 --jq .ref                                  #
 
 The ruleset enforces branch protection and required checks on `main`, so they need no check here. Any other output: stop, no deploy, no tag.
 
-## 2. Deploy `MAIN_SHA`
+## 2. Move the domains to the Worker `metro-station-finder` (once)
+
+planning#342 renamed the production Worker from `metro-scaffold` to `metro-station-finder`. The old Worker still holds the custom domains `metro-station-finder.com` and `www.metro-station-finder.com`. The deploy workflow cannot create a Worker (`versions upload` needs one), and its staged smoke reaches the new version only through `PRODUCTION_URL`. So bootstrap the new Worker and move both domains before step 3. Skip this step if `metro-scaffold` no longer exists.
+
+1. Bootstrap the Worker from `MAIN_SHA` in a clean checkout. The config has no routes and `workers_dev: false`, so this creates the Worker without serving any traffic.
+
+   ```powershell
+   git switch --detach $MAIN_SHA
+   $env:VITE_GOOGLE_MAPS_API_KEY = Read-Host -MaskInput "production Maps key"; $env:METRO_REQUIRE_MAPS_KEY = "1"
+   mise exec -- bun run build
+   mise exec -- bunx wrangler login
+   mise exec -- bunx wrangler deploy --config apps/web/dist/metro_station_finder/wrangler.json
+   Remove-Item Env:VITE_GOOGLE_MAPS_API_KEY
+   ```
+
+2. Dashboard, Workers & Pages, `metro-scaffold`, Settings, Domains & Routes: remove both custom domains. Then at once open `metro-station-finder` in the same place and add both again (Add, Custom domain). The site is down between the two; keep it short.
+3. Check: `curl.exe -sI https://metro-station-finder.com/` answers 200, and `curl.exe -sI https://www.metro-station-finder.com/` still answers the 301 to the apex.
+
+Nothing else is bound to the Worker name. The www Redirect Rule and the vitals rate-limiting rule match host and path. The `ratelimits` namespaces belong to the account. `PRODUCTION_URL`, the Maps key referrers and the uptime probe use the domain. Workers Logs from before the move stay under `$workers.scriptName` `metro-scaffold` until retention ends; filter on `metro-station-finder` afterwards.
+
+Undo until step 6 ends: move both domains back to `metro-scaffold` the same way.
+
+## 3. Deploy `MAIN_SHA`
 
 Dispatch the [production deploy](deploy-runbook.md) from `main` and wait for green on exactly `MAIN_SHA`. Otherwise stop: no tag, no release.
 
-## 3. Tag
+## 4. Tag
 
 ```powershell
 if ((gh api repos/$R/branches/main --jq .commit.sha) -ne $MAIN_SHA) { throw "main moved: stop, no tag" }
@@ -37,7 +59,7 @@ gh api "repos/$R/deployments?environment=production&sha=$MAIN_SHA" --jq '.[].id'
 
 The tag push runs the deploy again: approve it and wait for green. The freeze ends here.
 
-## 4. Release
+## 5. Release
 
 Create a draft from the existing tag ([ADR-0027](../adr/0027-github-native-releases.md)); `--verify-tag` stops if the tag is missing:
 
@@ -54,7 +76,7 @@ gh release view $TAG --repo $R --json tagName,isDraft,publishedAt
 
 Move the Release field of each deferred issue to the next version. Then unpublish the legacy Pages site: `gh api -X DELETE repos/$R/pages`.
 
-## 5. Soak
+## 6. Soak
 
 Watch for at least 24 hours: Quality gates on `main`, production health, the scheduled checks. The uptime probe stays disabled until the first production deploy; enable it now, then confirm it runs green before the soak ends ([uptime runbook](uptime-runbook.md)):
 
@@ -62,6 +84,13 @@ Watch for at least 24 hours: Quality gates on `main`, production health, the sch
 gh workflow enable uptime-probe.yml --repo $R
 gh workflow run uptime-probe.yml --repo $R --ref main
 gh run list --repo $R --workflow uptime-probe.yml --event schedule --limit 1 --json conclusion,createdAt
+```
+
+After a green soak, delete the old production Worker and the orphaned preview `metro-scaffold-pr-299` (pull request 299 is merged, and cleanup now deletes only `metro-station-finder-pr-<number>`):
+
+```powershell
+mise exec -- bunx wrangler delete --name metro-scaffold
+mise exec -- bunx wrangler delete --name metro-scaffold-pr-299
 ```
 
 ## Rollback

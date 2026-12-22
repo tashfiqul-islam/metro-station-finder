@@ -5,7 +5,7 @@
  * origin here and nowhere else; `scripts/build/site-origin.test.ts` fails if the page repeats a literal origin.
  *
  * The owner holds metro-station-finder.com (apex canonical; `www` redirects to it, tracked separately). The
- * URL answers with the old scaffold until the first production deploy.
+ * URL answers from the old `metro-scaffold` Worker until the cutover (docs/runbooks/cutover-runbook.md).
  */
 export const SITE_ORIGIN = "https://metro-station-finder.com";
 

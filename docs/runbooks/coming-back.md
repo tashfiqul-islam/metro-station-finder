@@ -5,7 +5,7 @@ One page to get the project working again. Commands are PowerShell from the repo
 ## Accounts the owner holds
 
 - **GitHub**: the repository, the private `metro-station-finder/planning` tracker and the Metro project, the `preview` and `production` environments and their secrets.
-- **Cloudflare**: the account that runs the Worker `metro-scaffold`, the preview Workers, the domain `metro-station-finder.com` and its redirect and rate-limit rules.
+- **Cloudflare**: the account that runs the Worker `metro-station-finder`, the preview Workers, the domain `metro-station-finder.com` and its redirect and rate-limit rules.
 - **Google Cloud**: the Metro project with the Maps keys, quota caps, billing account and budget alert.
 
 Agents never hold or read credentials for any of these.

@@ -9,7 +9,7 @@ Reviewers need a live URL that serves exactly the commit they review. The job ho
 
 ## Decision
 
-- One Worker per pull request, `metro-scaffold-pr-<number>`, built with `CLOUDFLARE_ENV=preview` and deployed by the gated `preview` job in `.github/workflows/quality.yml` after `checks` and `build` pass. `.github/workflows/preview-cleanup.yml` deletes it when the pull request closes.
+- One Worker per pull request, `metro-station-finder-pr-<number>`, built with `CLOUDFLARE_ENV=preview` and deployed by the gated `preview` job in `.github/workflows/quality.yml` after `checks` and `build` pass. `.github/workflows/preview-cleanup.yml` deletes it when the pull request closes.
 - Only the `preview` environment of `apps/api/wrangler.jsonc` enables `workers_dev`; it sets `preview_urls: false` and has its own rate-limit namespace. Production stays off workers.dev.
 - Same-repository, non-bot pull requests only. The Cloudflare token and the dev Maps key exist only as secrets of the `preview` GitHub environment; the Maps key reaches the build step only.
 - The job proves the URL serves the checked commit through the `x-preview-sha` response header, exercises `wrangler rollback`, and smokes the preview again after it.

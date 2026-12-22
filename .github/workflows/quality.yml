@@ -472,7 +472,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -o pipefail
-          bunx wrangler deploy --config apps/web/dist/metro_scaffold/wrangler.json --name "$WORKER" --var "PREVIEW_SHA:$PREVIEW_SHA" 2>&1 | tee "$RUNNER_TEMP/deploy.log"
+          bunx wrangler deploy --config apps/web/dist/metro_station_finder/wrangler.json --name "$WORKER" --var "PREVIEW_SHA:$PREVIEW_SHA" 2>&1 | tee "$RUNNER_TEMP/deploy.log"
       - name: Resolve the preview URL
         id: url
         env:
@@ -509,7 +509,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          bunx wrangler deploy --config apps/web/dist/metro_scaffold/wrangler.json --name "$WORKER" --var "PREVIEW_SHA:$PREVIEW_SHA"
+          bunx wrangler deploy --config apps/web/dist/metro_station_finder/wrangler.json --name "$WORKER" --var "PREVIEW_SHA:$PREVIEW_SHA"
           node scripts/release/preview.ts smoke "$PREVIEW_URL" "$PREVIEW_SHA"
       - name: Record the preview in the job summary
         env:

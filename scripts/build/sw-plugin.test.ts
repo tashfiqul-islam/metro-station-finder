@@ -223,7 +223,7 @@ test("METRO-106 the plugin runs for the client environment only and needs an out
   const plugin = serviceWorkerPlugin({ bundle, kill: false });
   expect(plugin.apply).toBe("build");
   expect(plugin.applyToEnvironment({ name: "client" })).toBe(true);
-  expect(plugin.applyToEnvironment({ name: "metro_scaffold" })).toBe(false);
+  expect(plugin.applyToEnvironment({ name: "metro_station_finder" })).toBe(false);
   expect(await failureOf(plugin.writeBundle.handler({}))).toBe(SHELL_MISMATCH);
   const root = await fixture();
   try {
