@@ -128,6 +128,8 @@ test("planning#324 Go back goes home when the 404 page is the first page of the 
   ]);
   await expect(tab.getByRole("heading", { level: 1, name: HEADING })).toBeVisible();
   expect(await tab.evaluate(() => history.length)).toBe(1);
+  // The button's handler comes from the classic script at the end of the body: the popup has no `goto` to wait for it.
+  await tab.waitForLoadState("load");
   await tab.getByRole("button", { name: "Go back" }).click();
   await expect(tab).toHaveURL(/\/$/u);
   await expect(tab.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
