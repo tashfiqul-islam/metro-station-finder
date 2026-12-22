@@ -51,11 +51,16 @@ function inTextField(event: KeyboardEvent): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || target.matches(TEXT_FIELD));
 }
 
-/** One typed character: a key that prints (one code point), with no shortcut modifier; AltGr (Ctrl and Alt on Windows) types. */
-const printable = (event: KeyboardEvent): boolean =>
+/**
+ * One typed character: a key that prints (one code point), with no shortcut modifier. AltGr (Ctrl and Alt on Windows)
+ * types. On Apple platforms Option alone types too (planning#339): Chromium reports it as Alt, never AltGraph, with
+ * the composed character as the key (Web-verified, `ModifiersFromEvent` in Chromium's
+ * `web_input_event_builders_mac.mm`); Firefox reports AltGraph. Elsewhere Alt without AltGraph is a shortcut.
+ */
+const printable = (event: KeyboardEvent, apple: boolean): boolean =>
   /^.$/su.test(event.key) &&
   !event.metaKey &&
-  (event.getModifierState("AltGraph") || (!event.ctrlKey && !event.altKey));
+  (event.getModifierState("AltGraph") || (!event.ctrlKey && (apple || !event.altKey)));
 
 export interface LauncherProps {
   /** The route table's tabs: each action shows its route's tab icon. */
@@ -78,6 +83,7 @@ export function PaletteLauncher({
   /** The element focus returns to, while the palette is open; `undefined` while it is closed. */
   const [opener, setOpener] = useState<HTMLElement | null | undefined>();
   const open = opener !== undefined;
+  const apple = APPLE.test(platform);
   /**
    * planning#335: the keys typed from opening until the palette is drawn, which takes a moment on the first opening
    * while its chunk loads; the palette starts with them as its query. A string while waiting; null once focus moves
@@ -109,7 +115,7 @@ export function PaletteLauncher({
   const onKeyDown = useEffectEvent((event: KeyboardEvent): void => {
     if (typed.current !== null && !isPaletteKey(event) && Date.now() < holdUntil.current) {
       if (event.key === "Escape") close();
-      else if (printable(event)) typed.current += event.key;
+      else if (printable(event, apple)) typed.current += event.key;
       else if (event.key === "Backspace") typed.current = typed.current.slice(0, -1);
       else if (event.key !== "Enter") return;
       event.preventDefault();
@@ -137,7 +143,7 @@ export function PaletteLauncher({
 
   return (
     <>
-      <PaletteTrigger apple={APPLE.test(platform)} onOpen={openFrom} />
+      <PaletteTrigger apple={apple} onOpen={openFrom} />
       {open
         ? createPortal(
             <CommandPalette returnTo={opener} onClose={close} tabs={tabs} typed={typedKeys} />,
