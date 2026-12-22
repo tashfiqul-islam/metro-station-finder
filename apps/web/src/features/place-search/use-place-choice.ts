@@ -1,0 +1,57 @@
+import type { Coordinate } from "@metro/core";
+import { useRef } from "react";
+
+import type { PlaceSearchService, PlaceSuggestion } from "../../adapters/maps/context";
+
+interface Arguments {
+  readonly service: PlaceSearchService | null;
+  /** The chosen place's location arrived and no later choice or clear came first. */
+  readonly onPlace: (location: Coordinate) => void;
+  /** It could not be fetched (or Places is not there). Carries no cause on purpose. */
+  readonly onPlaceFailure: () => void;
+}
+
+export interface PlaceChoice {
+  /** Fetches the suggestion's location through the adapter (one `fetchFields`, ADR-0009) and reports it. */
+  readonly choose: (suggestion: PlaceSuggestion) => void;
+  /** A later choice, clear or keystroke: a location still on its way is dropped. */
+  readonly cancel: () => void;
+}
+
+/**
+ * The place-details half of place search: turns a chosen suggestion into a location through the Maps adapter's
+ * `PlaceSearchService.choose`. Only the newest choice reports; any `cancel` or later `choose` drops an answer still
+ * on its way. The location goes to the caller only, never to our Worker (ADR-0009).
+ */
+export function usePlaceChoice({ service, onPlace, onPlaceFailure }: Arguments): PlaceChoice {
+  /** Counts choices and clears, so a place answering after a later one is dropped. */
+  const latest = useRef(0);
+
+  async function fetchLocation(
+    from: PlaceSearchService,
+    suggestion: PlaceSuggestion,
+    mine: number,
+  ): Promise<void> {
+    try {
+      const location = await from.choose(suggestion);
+      if (mine === latest.current) onPlace(location);
+    } catch {
+      // The cause is dropped on purpose: its message can carry the typed text or a coordinate.
+      if (mine === latest.current) onPlaceFailure();
+    }
+  }
+
+  return {
+    choose: (suggestion) => {
+      latest.current += 1;
+      if (service === null) {
+        onPlaceFailure();
+        return;
+      }
+      void fetchLocation(service, suggestion, latest.current);
+    },
+    cancel: () => {
+      latest.current += 1;
+    },
+  };
+}

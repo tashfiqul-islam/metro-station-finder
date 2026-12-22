@@ -8,6 +8,7 @@ import {
   placeQuery,
   placesView,
   recentStations,
+  statusText,
 } from "./model";
 
 const stations = baselineDataset.stations;
@@ -100,4 +101,31 @@ test("planning#308 recent stations keep the given order, unmarked; an id the lis
     ["Motijheel", null],
     ["Agargaon", null],
   ]);
+});
+
+const facts = {
+  expanded: true,
+  searching: true,
+  browsing: false,
+  recent: false,
+  noMatch: false,
+  placesAsked: false,
+  stationCount: 2,
+  placeCount: 1,
+};
+
+test("planning#334 the status counts what typing matched, or says no match", () => {
+  expect(statusText(facts)).toBe("2 stations, 1 place");
+  expect(statusText({ ...facts, noMatch: true })).toBe("No station matches that name.");
+  expect(statusText({ ...facts, noMatch: true, placesAsked: true })).toBe(
+    "No place or station matches that name.",
+  );
+});
+
+test("planning#334 with nothing typed the status names the list focus or Browse all opened, else nothing", () => {
+  const idle = { ...facts, searching: false };
+  expect(statusText({ ...idle, recent: true })).toBe("2 recent stations");
+  expect(statusText({ ...idle, browsing: true })).toBe("All 2 stations");
+  expect(statusText(idle)).toBe("");
+  expect(statusText({ ...idle, recent: true, expanded: false })).toBe("");
 });

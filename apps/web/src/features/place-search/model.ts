@@ -3,6 +3,7 @@ import type { Station, StationId } from "@metro/core";
 import type { PlaceSuggestion } from "../../adapters/maps/context";
 import { matchStations, normalizeName } from "../../stations/match";
 import type { StationMatch } from "../../stations/match";
+import { searchCopy } from "./copy";
 
 /** No Places request under this many characters (owner rule, ADR-0009 amendment 5). */
 const MIN_PLACE_CHARACTERS = 3;
@@ -97,4 +98,31 @@ export function placesView(
   if (!wanted) return "none";
   if (unavailable) return "unavailable";
   return places.length > 0 ? "list" : "none";
+}
+
+/** What the polite status needs to know about the list (the held snapshot's counts, the live flags). */
+export interface StatusFacts {
+  readonly expanded: boolean;
+  /** The rider typed text that is not blank. */
+  readonly searching: boolean;
+  readonly browsing: boolean;
+  readonly recent: boolean;
+  readonly noMatch: boolean;
+  readonly placesAsked: boolean;
+  readonly stationCount: number;
+  readonly placeCount: number;
+}
+
+/**
+ * The one polite status: counts after typing, "no match" (covering places when Places answered, planning#303), and
+ * the count of the list focus or Browse all opened (planning#304); empty otherwise.
+ */
+export function statusText(facts: StatusFacts): string {
+  if (!facts.searching) {
+    if (!facts.expanded) return "";
+    if (facts.recent) return searchCopy.recentCount(facts.stationCount);
+    return facts.browsing ? searchCopy.allCount(facts.stationCount) : "";
+  }
+  if (facts.noMatch) return facts.placesAsked ? searchCopy.noPlaceMatch : searchCopy.noMatch;
+  return searchCopy.count(facts.stationCount, facts.placeCount);
 }
