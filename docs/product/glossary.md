@@ -48,3 +48,24 @@ Defined in [nearest-station specification](../specifications/nearest-station.md)
 | Unknown fare     | Explicit result with no amount (`unknown-station` or `no-fare-entry`); never zero. Distinct from the same-station zero fare, which the UI never offers.   |
 | Baseline dataset | Versioned `baseline-v2` module of the 16 stations and 256 fares copied from the legacy snapshot, with three documented corrections (METRO-67).            |
 | Dhaka area       | The box `DHAKA_AREA` in core (ADR-0041): place search is restricted to it, and a position or place outside it gets the out-of-area notice, no station.    |
+
+## Screens and UI terms (rebuild)
+
+From the route table (`apps/web/src/routes.tsx`) and the copy files (`apps/web/src/**/copy.ts`). The tab label comes first, the page title in brackets.
+
+| Term                           | Rebuild meaning                                                                                                   | Legacy term      |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------- | ---------------- |
+| Nearby (Nearest Metro station) | Screen at `/`: place search or Use my location, then the nearest station, the walking route and the fare.         | Home             |
+| Fare (Route and fare)          | Screen at `/fare` and `/fare/<from>/<to>`: a From and a To station and the single journey fare between them.      | Route Fare       |
+| Line (Line 6)                  | Screen at `/line`: the 16 stations in order, no query.                                                            | none             |
+| Settings                       | Screen at `/settings`: theme, walking pace and recent stations.                                                   | none             |
+| Station detail (Station)       | Screen at `/station` and `/station/<id>`: one station, its position on the line and its fares; no tab.            | none             |
+| Use my location                | The button that asks for the device position, only on press (ADR-0009).                                           | none             |
+| Walking route                  | Google's walking route from the position or place to the nearest station, with its distance and time.             | Walking distance |
+| Single journey fare            | The fare between two stations, in taka, from the dataset.                                                         | Fare (BDT)       |
+| Out-of-area notice             | The fixed notice for a position or place outside the Dhaka area: no station, no pin, no walking route (ADR-0041). | none             |
+| Walking pace                   | Setting: Normal or Slower; Slower adds about 60 percent to walking times, with no Google call.                    | none             |
+| Recent stations                | Stations picked in search, kept on this device only and cleared from Settings.                                    | none             |
+| Theme                          | System, Light or Dark, stored on the device.                                                                      | none             |
+| Command palette                | The Ctrl+K (Cmd+K) dialog that finds a station or runs an action (ADR-0034).                                      | none             |
+| Offline                        | The chip shown while the device is offline; stations and fares still work, place search does not (ADR-0024).      | none             |

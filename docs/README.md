@@ -27,5 +27,5 @@ A document stays only if an agent or the owner reads it before a task. Agents st
 - Code owns exact shapes. A doc links the file; it does not copy the type.
 - The tracker (`metro-station-finder/planning`) owns work and status. No task lists in documents.
 - Git owns history. Superseded text is deleted. ADR structure, status words and relation lines are in [the template](adr/0000-template.md); `docs/adr/README.md` indexes the current ADRs by topic.
-- Size caps, kept by review (no test checks them): `AGENTS.md` at most 8,192 bytes, each guide at most 6,144 bytes, each runbook at most 12,288 bytes.
+- Size caps, tested by `scripts/gates/doc-size.test.ts`: `AGENTS.md` at most 8,192 bytes, each guide at most 6,144 bytes, each runbook at most 12,288 bytes.
 - Older evidence lives at the signed tag `docs-archive-2026-12`; later deletions are in git history only. `AGENTS.md` and the guides never link the archive.
