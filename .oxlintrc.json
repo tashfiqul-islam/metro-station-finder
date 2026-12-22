@@ -153,6 +153,43 @@
       }
     },
     {
+      // METRO-88: Google stays inside the maps adapter. dependency-cruiser sees imports only, and tsconfig puts the
+      // `google.maps` types in every web file, so these rules close the ambient-global gap (planning#340 replaced a
+      // text scan with them). Only the web app loads those types; anywhere else `google` already fails the typecheck.
+      "files": ["apps/web/src/**"],
+      "rules": {
+        "eslint/no-restricted-globals": [
+          "error",
+          {
+            "name": "google",
+            "message": "Google stays inside apps/web/src/adapters/maps (METRO-88, ADR-0009)."
+          }
+        ],
+        "eslint/no-restricted-properties": [
+          "error",
+          {
+            "object": "window",
+            "property": "google",
+            "message": "Google stays inside apps/web/src/adapters/maps (METRO-88, ADR-0009)."
+          },
+          {
+            "object": "globalThis",
+            "property": "google",
+            "message": "Google stays inside apps/web/src/adapters/maps (METRO-88, ADR-0009)."
+          },
+          {
+            "object": "self",
+            "property": "google",
+            "message": "Google stays inside apps/web/src/adapters/maps (METRO-88, ADR-0009)."
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/web/src/adapters/maps/**"],
+      "rules": { "eslint/no-restricted-globals": "off", "eslint/no-restricted-properties": "off" }
+    },
+    {
       "files": ["**/*.test.ts", "**/*.test.tsx"],
       "plugins": [
         "eslint",

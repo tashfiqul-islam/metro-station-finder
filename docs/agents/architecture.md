@@ -13,7 +13,7 @@ Read when: changing packages, imports, providers, workspace names or structure, 
 ## Enforced by
 
 - `bun run imports:check` (dependency-cruiser, `.dependency-cruiser.mts`): cycles, unresolved imports and every layering rule above, including `maps-library-only-in-maps-adapter`, `shell-never-imports-features` and `web-imports-contracts-as-types-only`. Fix the import, not the rule.
-- `scripts/gates/google-containment.test.ts`: the ambient `google.maps` global outside the adapter.
+- `.oxlintrc.json` `no-restricted-globals` and `no-restricted-properties` on `apps/web/src/**`: the ambient `google.maps` global (or `window.google`) outside the adapter.
 - Core purity: no DOM lib in core's type projects, `no-restricted-globals` and `import/no-dynamic-require` in `.oxlintrc.json`.
 
 ## Read more
