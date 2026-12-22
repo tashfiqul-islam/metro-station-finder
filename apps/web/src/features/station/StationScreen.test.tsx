@@ -47,7 +47,7 @@ function Harness({
   dataset,
   initialSnap,
 }: {
-  readonly station?: StationId;
+  readonly station?: StationId | "unknown";
   readonly dataset?: StationDataset;
   readonly initialSnap?: "peek" | "half" | "full";
 }) {
@@ -74,7 +74,7 @@ function Harness({
 
 function show(
   options: {
-    readonly station?: StationId;
+    readonly station?: StationId | "unknown";
     readonly dataset?: StationDataset;
     readonly initialSnap?: "peek" | "half" | "full";
   } = {},
@@ -285,6 +285,27 @@ test("planning#194 AC6 no station shows the empty state with a link to Nearby, a
 test("planning#194 AC6 an id the dataset lacks shows the empty state too", () => {
   show({ station: stationId("not-a-station") });
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Station");
+});
+
+test("planning#335 a link to a station the line lacks says so above the empty state, and the URL becomes /station", () => {
+  window.history.replaceState(null, "", "/station/nowhere");
+  const view = show({ station: "unknown" });
+  const notice = screen.getByText("The link’s station isn’t on Line 6.").closest(".notice");
+  expect(notice?.getAttribute("data-tone")).toBe("warn");
+  expect(screen.getByText("Choose a station on the line")).toBeTruthy();
+  expect(window.location.pathname).toBe("/station");
+  // The URL now names no station: the notice stays until a station is shown.
+  view.rerender(<Harness />);
+  expect(screen.getByText("The link’s station isn’t on Line 6.")).toBeTruthy();
+  view.rerender(<Harness station={idOf("Farmgate")} />);
+  expect(screen.queryByText("The link’s station isn’t on Line 6.")).toBeNull();
+  view.rerender(<Harness />);
+  expect(screen.queryByText("The link’s station isn’t on Line 6.")).toBeNull();
+});
+
+test("planning#335 no station named shows the empty state with no notice", () => {
+  show();
+  expect(screen.queryByText("The link’s station isn’t on Line 6.")).toBeNull();
 });
 
 test("planning#194 Back on a first load goes to Nearby in the page, not a step out of the app", () => {

@@ -212,6 +212,8 @@ test.describe("an unknown station's page, answered with a 404 (planning#324)", (
     ).toBeVisible();
     await expect.poll(() => path(page)).toBe("/station");
     await expect(page.getByText("Choose a station on the line")).toBeVisible();
+    // planning#335: the page says why, as Route and fare does for an unknown end.
+    await expect(page.getByText("The link’s station isn’t on Line 6.")).toBeVisible();
   });
 });
 
