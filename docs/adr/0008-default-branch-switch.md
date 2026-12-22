@@ -1,6 +1,6 @@
 # ADR-0008: Default-branch switch from master to main for v1.0.0
 
-- Status: Accepted; the switch ran early, before v1.0.0, on the owner's decision of 2026-12-15
+- Status: Accepted
 - Date: 2026-11-04
 
 ## Context
@@ -23,3 +23,7 @@ The default branch was `master`, the legacy app, while the rebuild lived on `fea
 - Deleting `legacy-master` would lose the only online copy of the post-`v0.0.2` legacy history; the ruleset blocks it.
 
 Enforced by: the switch was an owner action, done 2026-12-15; its checks were removed in planning#329.
+
+## Amendments
+
+- 2026-12-15: on the owner's decision the switch ran before v1.0.0 and before a production deployment ("Early switch" above).

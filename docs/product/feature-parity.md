@@ -36,7 +36,7 @@ Official station names, coordinate datum/accuracy/entrances, fare authority, eff
 
 ## Proposed rebuild acceptance requirements
 
-These are proposals for [METRO-15](https://app.plane.so/metro-station-finder/browse/METRO-15/), not observed capabilities or permission to change behavior in this ticket.
+These are proposals for `metro-station-finder/planning#15`, not observed capabilities or permission to change behavior in this ticket.
 
 | ID  | Boundary                                                           | Required decision / fixture                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | --- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

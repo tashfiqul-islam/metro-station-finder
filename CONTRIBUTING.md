@@ -45,8 +45,7 @@ bun run setup        # once per checkout or worktree
 mise exec -- bun run dev
 ```
 
-`bun run setup` runs `mise install --locked`, `mise exec -- bun run bootstrap` and `mise exec -- hk install --mise`,
-and keeps a personal global mise config from breaking `--locked`. `dev` serves the app and the API together at
+`dev` serves the app and the API together at
 `http://127.0.0.1:5173`. Without a Maps key Google never loads: the map falls back to the app's own line drawing
 and place search is off.
 
@@ -68,7 +67,7 @@ and place search is off.
 
 | Command                          | What it checks                                                                                             |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `bun run check:fast`             | Format, type-aware lint, fixture coordinates. The pre-commit hook runs it.                                 |
+| `bun run check:fast`             | Format, type-aware lint, fixture coordinates, types. The pre-commit hook runs it.                          |
 | `bun test path/to/file.test.ts`  | One script test (Bun).                                                                                     |
 | `bun run test:vitest`            | Package, API and web tests (Vitest).                                                                       |
 | `bun run check`                  | The full local gate: the above plus imports, unused code, links, types and every test.                     |
@@ -99,14 +98,14 @@ Open pull requests against `main`, the default branch, using the
 - **One change per pull request.** No unrelated clean-up. Never weaken a test, threshold or gate to get a pass.
 - **The pull request body is the record.** List the commands you ran with their results, and the checks you did not
   run and why. Outside contributors can leave the Ticket and Reviewer sections to the maintainer.
-- **Review.** A pull request that changes only docs (Markdown under `docs/` or at the root) or editor settings, or
-  that Renovate opened and that changes only the files Renovate manages, needs no review record. Any other pull request from this repository needs an approving
-  independent review record, bound to the reviewed commit, before it can merge
-  ([workflow](docs/agents/workflow.md#independent-review)); until then the check stays pending, not failed. The owner
+- **Review.** A pull request from this repository that touches `apps/`, `packages/` or `e2e/` needs an approving
+  independent review record, bound to the reviewed commit, before it can merge, unless Renovate opened it and it
+  changes only the files Renovate manages; until then the check stays pending, not failed. Other pull requests need
+  none ([workflow](docs/agents/workflow.md#independent-review)). The owner
   reviews outside (fork) pull requests by hand. Reviews follow the [review checklist](docs/agents/review-checklist.md).
 - **Merging** is the maintainer's. Pull requests land as merge commits once the required checks are green.
 
-Ticket work uses branches named `ticket/metro-NN-slug`. Task flow, ticket states and releases are in the
+Ticket work uses branches named `ticket/planning-NN-slug`. Task flow, ticket states and releases are in the
 [workflow](docs/agents/workflow.md); required checks are in [quality gates](docs/agents/quality-gates.md).
 
 ## AI-assisted work

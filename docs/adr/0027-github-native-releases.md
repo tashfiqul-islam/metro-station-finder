@@ -1,7 +1,8 @@
 # ADR-0027: GitHub-native releases
 
-- Status: Accepted; supersedes ADR-0007
+- Status: Accepted
 - Date: 2026-12-13
+- Supersedes: ADR-0007 (deleted; in git history)
 
 ## Context
 

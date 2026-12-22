@@ -2,11 +2,11 @@
 
 - Status: Accepted
 - Date: 2026-12-23
-- Ticket: [metro-station-finder/planning#336](https://github.com/metro-station-finder/planning/issues/336)
+- Amends: ADR-0009 (place search is restricted to the Dhaka area)
 
 ## Context
 
-Release QA gave a synthetic point far outside Dhaka the result "Uttara North, about 13093.3 km" and a Google walking-route request. Place search was restricted to a box around the line with a 0.05 degree margin, which is not a defined area, and nothing checked a device position or a chosen place. The owner decided (2026-12-23) that place autocomplete works only within Dhaka city and that any position or place outside it shows an out-of-area notice.
+Ticket [metro-station-finder/planning#336](https://github.com/metro-station-finder/planning/issues/336). Release QA gave a synthetic point far outside Dhaka the result "Uttara North, about 13093.3 km" and a Google walking-route request. Place search was restricted to a box around the line with a 0.05 degree margin, which is not a defined area, and nothing checked a device position or a chosen place. The owner decided (2026-12-23) that place autocomplete works only within Dhaka city and that any position or place outside it shows an out-of-area notice.
 
 ## Decision
 
@@ -17,3 +17,7 @@ We will define the Dhaka area once, in `@metro/core` (`DHAKA_AREA`, `isInDhakaAr
 The area is one constant with one cited source, tested to hold every station. A box admits a few edge areas outside the city; a boundary polygon would replace it if riders there get wrong answers. A new way for a place to reach the screen must go through the same check (`NearestStation`'s `choosePlace` and `findMe`).
 
 Enforced by: `packages/core/src/geo/dhaka-area.test.ts`, `apps/web/src/features/nearest-station/NearestStation.test.tsx`, `e2e/out-of-area.e2e.ts`.
+
+## Amendments
+
+- 2026-12-23, planning#337: a rough device fix is outside only when its accuracy circle cannot reach the box (`mayReachDhakaArea`); one that can reach it gets the rough-location notice.
