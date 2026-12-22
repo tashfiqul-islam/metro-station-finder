@@ -42,8 +42,9 @@ export interface RouteService {
 }
 
 /**
- * The line's station coordinates, in line order. The caller passes them, and the adapter works out the boxes it needs
- * (the base map's fit, the place search's restriction), so the adapter's chunk holds no station data (planning#265).
+ * The line's station coordinates, in line order. The caller passes them, and the adapter works out the box the base map
+ * fits, so the adapter's chunk holds no station data (planning#265). Place search is restricted to `DHAKA_AREA` instead
+ * (planning#336).
  */
 export type LinePoints = readonly Coordinate[];
 

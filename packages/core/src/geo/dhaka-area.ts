@@ -1,4 +1,5 @@
 import type { Coordinate } from "./coordinate.ts";
+import { geographicDistanceKm } from "./distance.ts";
 
 /** A box in degrees, in the shape of Google's `LatLngBoundsLiteral`. */
 export interface AreaBox {
@@ -30,4 +31,20 @@ export function isInDhakaArea({ lat, lng }: Coordinate): boolean {
     lng >= DHAKA_AREA.west &&
     lng <= DHAKA_AREA.east
   );
+}
+
+/**
+ * True when a device fix's accuracy circle (radius in metres) reaches the Dhaka area, so the device may be inside it
+ * (planning#337). The gap is the Haversine distance to the nearest point of the box, found by clamping the point to
+ * its edges (close enough for a box this small). An unknown radius (missing, NaN, infinite or negative, as in
+ * `assessNearestReliability`) judges the point alone; an invalid (NaN) point never reaches the area.
+ */
+export function mayReachDhakaArea(point: Coordinate, accuracyMeters?: number): boolean {
+  if (accuracyMeters === undefined || !Number.isFinite(accuracyMeters) || accuracyMeters < 0)
+    return isInDhakaArea(point);
+  const nearest = {
+    lat: Math.min(DHAKA_AREA.north, Math.max(DHAKA_AREA.south, point.lat)),
+    lng: Math.min(DHAKA_AREA.east, Math.max(DHAKA_AREA.west, point.lng)),
+  };
+  return geographicDistanceKm(point, nearest) * 1000 <= accuracyMeters;
 }

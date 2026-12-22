@@ -49,10 +49,10 @@ Zero-based positions; exact strings preserved.
 
 Defined in [nearest-station specification](../specifications/nearest-station.md); they describe the rebuild, not the baseline.
 
-| Term             | Rebuild meaning                                                                                                                                           |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Station ID       | Branded lowercase kebab-case slug (for example `farmgate`), permanent and never positional. Legacy labels resolve to it as exact, case-sensitive aliases. |
-| Alias            | Another exact label (such as `Farmagate`) that resolves to a Station ID. No case folding or guessing.                                                     |
-| Unknown fare     | Explicit result with no amount (`unknown-station` or `no-fare-entry`); never zero. Distinct from the same-station zero fare, which the UI never offers.   |
-| Baseline dataset | Versioned `baseline-v2` module of the 16 stations and 256 fares copied from the legacy snapshot, with three documented corrections (METRO-67).            |
-| Dhaka area       | The box `DHAKA_AREA` in core (ADR-0041): place search is restricted to it, and a position or place outside it gets the out-of-area notice, no station.    |
+| Term             | Rebuild meaning                                                                                                                                                                                                                    |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Station ID       | Branded lowercase kebab-case slug (for example `farmgate`), permanent and never positional. Legacy labels resolve to it as exact, case-sensitive aliases.                                                                          |
+| Alias            | Another exact label (such as `Farmagate`) that resolves to a Station ID. No case folding or guessing.                                                                                                                              |
+| Unknown fare     | Explicit result with no amount (`unknown-station` or `no-fare-entry`); never zero. Distinct from the same-station zero fare, which the UI never offers.                                                                            |
+| Baseline dataset | Versioned `baseline-v2` module of the 16 stations and 256 fares copied from the legacy snapshot, with three documented corrections (METRO-67).                                                                                     |
+| Dhaka area       | The box `DHAKA_AREA` in core (ADR-0041): place search is restricted to it, and a position or place outside it gets the out-of-area notice, no station; a rough fix whose accuracy circle reaches it gets the rough notice instead. |

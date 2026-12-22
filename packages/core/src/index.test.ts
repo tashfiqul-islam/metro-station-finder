@@ -14,6 +14,7 @@ test("the package entry exposes the domain, lookups and the baseline dataset", (
   expect(core.isWalkingPace("slower")).toBe(true);
   expect(core.isInDhakaArea({ lat: 23.73, lng: 90.4 })).toBe(true);
   expect(core.DHAKA_AREA.north).toBeGreaterThan(core.DHAKA_AREA.south);
+  expect(core.mayReachDhakaArea({ lat: 23.73, lng: 90.4 }, 0)).toBe(true);
 });
 
 test("the package entry exposes the dataset provenance for the fare notice and last-checked dates", () => {

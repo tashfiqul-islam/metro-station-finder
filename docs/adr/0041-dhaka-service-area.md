@@ -10,7 +10,7 @@ Release QA gave a synthetic point far outside Dhaka the result "Uttara North, ab
 
 ## Decision
 
-We will define the Dhaka area once, in `@metro/core` (`DHAKA_AREA`, `isInDhakaArea`): the bounding box of the Dhaka Metropolitan boundary, OpenStreetMap relation 13663697, as Nominatim reported it on 2026-12-23. Place search passes this box as Google's `locationRestriction` (a strict boundary, Context7-verified against the Maps JavaScript reference and the installed `@types/google.maps` 3.67.1), alongside `includedRegionCodes: ["bd"]`. The nearest-station slice checks every device position and every chosen place against the same rule before naming a station: a valid point outside gets the fixed out-of-area notice, no station, no pin and no walking route. An invalid point keeps the empty state.
+We will define the Dhaka area once, in `@metro/core` (`DHAKA_AREA`, `isInDhakaArea`, `mayReachDhakaArea`): the bounding box of the Dhaka Metropolitan boundary, OpenStreetMap relation 13663697, as Nominatim reported it on 2026-12-23. Place search passes this box as Google's `locationRestriction` (a strict boundary, Context7-verified against the Maps JavaScript reference and the installed `@types/google.maps` 3.67.1), alongside `includedRegionCodes: ["bd"]`. The nearest-station slice checks every device position and every chosen place against the same rule before naming a station: a valid point outside gets the fixed out-of-area notice, no station, no pin and no walking route. A rough device fix (one too coarse to name a station) is outside only when its accuracy circle cannot reach the box (`mayReachDhakaArea`, planning#337); one that can reach it keeps the rough-location notice. An invalid point keeps the empty state.
 
 ## Consequences
 
