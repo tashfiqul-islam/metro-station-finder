@@ -24,7 +24,7 @@ A release counts as shipped only when GitHub records a successful `production` d
 - A bad release found later is rolled back by hand with `wrangler rollback` or fixed forward.
 - A change to the token-check script is a change to credentialed code.
 
-Enforced by: `scripts/release/production-workflow.test.ts`, `scripts/release/production.test.ts` and the token-check step pins in that workflow test.
+Enforced by: `scripts/release/production-workflow.test.ts` (including the token-check step pins), `scripts/release/production.test.ts` and `scripts/release/cloudflare-token-check.test.ts` (the shell check against a stub curl).
 
 ## Amendments
 

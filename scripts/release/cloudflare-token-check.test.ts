@@ -18,8 +18,7 @@ const pathFor = (bash: string, first: string): string =>
 
 /**
  * A bash that can run the script: it reads a Windows path and finds jq, mktemp and date. On Windows the first `bash`
- * on PATH may be WSL's, which cannot, so Git Bash is tried next; with neither the suite skips rather than failing for
- * the wrong reason.
+ * on PATH may be WSL's, which cannot, so Git Bash is tried next. With neither, the suite fails: it never skips silently.
  */
 function usableBash(): string | null {
   const candidates = [Bun.which("bash"), "C:/Program Files/Git/usr/bin/bash.exe"];
@@ -57,87 +56,194 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 printf '%s' "$BODY" > "$out"
-if [[ $url == */accounts/* ]]; then printf '%s' "$ACCOUNT_CODE"; else printf 200; fi
+if [[ $url == */accounts/* ]]; then printf '%s' "$ACCOUNT_CODE"; else printf '%s' "$USER_CODE"; fi
 `;
 
 const day = 86_400_000;
 const iso = (offset: number): string =>
   new Date(Date.now() + offset).toISOString().replace(/\.\d+Z$/u, "Z");
 const body = (result: Record<string, string>): string => JSON.stringify({ success: true, result });
+const ACCOUNT = "0123456789abcdef0123456789abcdef";
+const ACCOUNT_URL = `/client/v4/accounts/${ACCOUNT}/tokens/verify`;
+const USER_URL = "/client/v4/user/tokens/verify";
+const FAR = body({ status: "active", expires_on: iso(60 * day) });
 
-const CASES: [string, string, string, number, RegExp][] = [
-  [
-    "active, far from expiry",
-    "200",
-    body({ status: "active", expires_on: iso(60 * day) }),
-    0,
-    /active and expires in 59 days/u,
-  ],
-  [
-    "active, expiring within 14 days",
-    "200",
-    body({ status: "active", expires_on: iso(3 * day) }),
-    1,
-    /expires in 2 days .*within 14 days; rotate it now/u,
-  ],
-  ["active, no expiry", "200", body({ status: "active" }), 0, /has no expiry date/u],
-  ["disabled", "200", body({ status: "disabled" }), 1, /status is "disabled", not "active"/u],
-  [
-    "403 falls back to the user endpoint",
-    "403",
-    body({ status: "active", expires_on: iso(60 * day) }),
-    0,
-    /active and expires in 59 days/u,
-  ],
-  ["HTTP 500", "500", "x", 1, /failed with HTTP 500\./u],
-  [
-    "a bad date",
-    "200",
-    body({ status: "active", expires_on: "garbage" }),
-    1,
-    /expires_on that is not a date/u,
-  ],
-  ["not JSON", "200", "not json", 1, /status is unexpected, not "active"/u],
+interface Case {
+  readonly name: string;
+  readonly response?: string;
+  readonly accountCode?: string;
+  readonly userCode?: string;
+  readonly env?: Record<string, string>;
+  readonly exitCode: number;
+  readonly message: RegExp;
+  /** The verify URLs curl was asked for, in order. */
+  readonly urls: readonly string[];
+}
+
+const CASES: readonly Case[] = [
+  {
+    name: "active, far from expiry",
+    response: FAR,
+    exitCode: 0,
+    message: /active and expires in 59 days/u,
+    urls: [ACCOUNT_URL],
+  },
+  {
+    name: "active, expiring within 14 days",
+    response: body({ status: "active", expires_on: iso(3 * day) }),
+    exitCode: 1,
+    message: /expires in 2 days .*within 14 days; rotate it now/u,
+    urls: [ACCOUNT_URL],
+  },
+  {
+    name: "active, no expiry",
+    response: body({ status: "active" }),
+    exitCode: 0,
+    message: /has no expiry date/u,
+    urls: [ACCOUNT_URL],
+  },
+  {
+    name: "disabled",
+    response: body({ status: "disabled" }),
+    exitCode: 1,
+    message: /status is "disabled", not "active"/u,
+    urls: [ACCOUNT_URL],
+  },
+  {
+    name: "expired",
+    response: body({ status: "expired" }),
+    exitCode: 1,
+    message: /status is "expired", not "active"/u,
+    urls: [ACCOUNT_URL],
+  },
+  {
+    name: "not yet valid",
+    response: body({ status: "active", not_before: iso(2 * day), expires_on: iso(60 * day) }),
+    exitCode: 1,
+    message: /not valid until \d{4}-/u,
+    urls: [ACCOUNT_URL],
+  },
+  {
+    name: "403 falls back to the user endpoint",
+    response: FAR,
+    accountCode: "403",
+    exitCode: 0,
+    message: /active and expires in 59 days/u,
+    urls: [ACCOUNT_URL, USER_URL],
+  },
+  {
+    name: "401, then the user endpoint fails too",
+    response: "x",
+    accountCode: "401",
+    userCode: "403",
+    exitCode: 1,
+    message: /HTTP 401 from the account endpoint and HTTP 403 from the user endpoint/u,
+    urls: [ACCOUNT_URL, USER_URL],
+  },
+  {
+    name: "HTTP 500",
+    response: "x",
+    accountCode: "500",
+    exitCode: 1,
+    message: /failed with HTTP 500\./u,
+    urls: [ACCOUNT_URL],
+  },
+  {
+    name: "a bad date",
+    response: body({ status: "active", expires_on: "garbage" }),
+    exitCode: 1,
+    message: /expires_on that is not a date/u,
+    urls: [ACCOUNT_URL],
+  },
+  {
+    name: "not JSON",
+    response: "not json",
+    exitCode: 1,
+    message: /status is unexpected, not "active"/u,
+    urls: [ACCOUNT_URL],
+  },
+  {
+    name: "missing token",
+    env: { CLOUDFLARE_API_TOKEN: "" },
+    exitCode: 1,
+    message: /CLOUDFLARE_API_TOKEN is required/u,
+    urls: [],
+  },
+  {
+    name: "blank token",
+    env: { CLOUDFLARE_API_TOKEN: " \n" },
+    exitCode: 1,
+    message: /CLOUDFLARE_API_TOKEN is required/u,
+    urls: [],
+  },
+  {
+    name: "missing account id",
+    env: { CLOUDFLARE_ACCOUNT_ID: "" },
+    exitCode: 1,
+    message: /CLOUDFLARE_ACCOUNT_ID is required/u,
+    urls: [],
+  },
+  {
+    name: "an account id that is not 32 hex characters",
+    env: { CLOUDFLARE_ACCOUNT_ID: "abc/../user" },
+    exitCode: 1,
+    message: /CLOUDFLARE_ACCOUNT_ID must be a 32-character hex account id\./u,
+    urls: [],
+  },
 ];
 
-// Skips only where no usable bash with jq exists; Linux CI and Git Bash with the mise jq on Windows have both.
-describe.skipIf(bash === null)(
-  "cloudflare-token-check.sh with a stub curl (METRO-33, METRO-174)",
-  () => {
-    test.each(CASES)("%s", (_name, accountCode, response, exitCode, message) => {
+describe("cloudflare-token-check.sh with a stub curl (METRO-33, METRO-174)", () => {
+  test("a bash with jq, mktemp and date is available", () => {
+    // Never skip silently: this suite is the only proof of the token check (planning#340).
+    expect(
+      bash,
+      "no usable bash: install Git for Windows (Git Bash) and jq (mise), or bash and jq on POSIX",
+    ).not.toBeNull();
+  });
+
+  test.each(CASES)(
+    "$name",
+    ({
+      response = "",
+      accountCode = "200",
+      userCode = "200",
+      env = {},
+      exitCode,
+      message,
+      urls,
+    }) => {
       const dir = mkdtempSync(join(tmpdir(), "token-check-"));
       try {
         writeFileSync(join(dir, "curl"), STUB, { mode: 0o755 });
+        writeFileSync(join(dir, "argv"), "");
+        writeFileSync(join(dir, "stdin"), "");
         const run = Bun.spawnSync([bash ?? "bash", SCRIPT], {
           env: {
             ...process.env,
             PATH: pathFor(bash ?? "bash", dir),
             STUB_DIR: dir,
             ACCOUNT_CODE: accountCode,
+            USER_CODE: userCode,
             BODY: response,
             CLOUDFLARE_API_TOKEN: `${TOKEN}\n`,
-            CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
+            CLOUDFLARE_ACCOUNT_ID: ACCOUNT,
+            ...env,
           },
         });
         const output = `${run.stdout.toString()}${run.stderr.toString()}`;
         expect(run.exitCode, output).toBe(exitCode);
         expect(output).toMatch(message);
         // The token reaches curl only on stdin, trimmed, and is never printed or put on a command line.
-        expect(output).not.toContain(TOKEN);
         const argv = readFileSync(join(dir, "argv"), "utf8");
+        expect(output).not.toContain(TOKEN);
         expect(argv).not.toContain(TOKEN);
-        expect(readFileSync(join(dir, "stdin"), "utf8")).toStartWith(
-          `Authorization: Bearer ${TOKEN}\n`,
+        expect(readFileSync(join(dir, "stdin"), "utf8")).toBe(
+          `Authorization: Bearer ${TOKEN}\n`.repeat(urls.length),
         );
-        // Only a 401 or 403 from the account endpoint falls back to the user endpoint.
-        const urls = argv.match(/\/client\/v4\/\S+/gu) ?? [];
-        expect(urls).toEqual([
-          "/client/v4/accounts/0123456789abcdef0123456789abcdef/tokens/verify",
-          ...(accountCode === "403" ? ["/client/v4/user/tokens/verify"] : []),
-        ]);
+        expect([...(argv.match(/\/client\/v4\/\S+/gu) ?? [])]).toEqual([...urls]);
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }
-    });
-  },
-);
+    },
+  );
+});
