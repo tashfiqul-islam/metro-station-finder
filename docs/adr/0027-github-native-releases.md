@@ -17,7 +17,7 @@ Releases use GitHub alone, by hand, with no release automation:
 4. After that deploy succeeds, the owner drafts: `gh release create <tag> --verify-tag --draft --generate-notes --notes-start-tag <previous release tag> --title <tag>`. `--verify-tag` means a release can never create or move a tag.
 5. The owner edits the generated notes (tickets and the `Deferred` heading), then publishes with `gh release edit <tag> --draft=false --latest` (a prerelease uses `--prerelease`). The published GitHub release is the canonical record.
 6. No `.github/release.yml` while every pull request has one author and almost none carry a label.
-7. The tag rule check (`validateTag`) lives in `scripts/release/cutover-preflight.ts`.
+7. The deploy guard (`checkDeployRequest` in `scripts/release/production.ts`) deploys only stable `vX.Y.Z` tags.
 
 ## Consequences
 
@@ -27,4 +27,4 @@ Releases use GitHub alone, by hand, with no release automation:
 - Notes are not checked against the tracker; a mismatch is caught by reviewing the draft.
 - Revisit `.github/release.yml` when bot or labelled pull requests start merging.
 
-Enforced by: `scripts/release/production-workflow.test.ts` (the tag deploy has only the `deploy` job), `scripts/ci/ci-hardening.test.ts`, `scripts/release/cutover-preflight.test.ts`. Who writes releases is review only.
+Enforced by: `scripts/release/production-workflow.test.ts` (the tag deploy has only the `deploy` job), `scripts/ci/ci-hardening.test.ts`, `scripts/release/production.test.ts`. Who writes releases is review only.
