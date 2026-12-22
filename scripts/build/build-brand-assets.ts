@@ -73,8 +73,7 @@ export const COPY_JOBS: readonly { readonly out: string; readonly source: string
   { out: "favicon.svg", source: "favicon.svg" },
 ];
 
-export const ROBOTS_TXT =
-  "User-agent: *\nAllow: /\n# Add after deploy: Sitemap: <absolute URL of /sitemap.xml>\n";
+export const ROBOTS_TXT = "User-agent: *\nAllow: /\n";
 
 /**
  * The web app manifest. No `serviceworker` member (the manifest has none). One offline claim, in `description`
