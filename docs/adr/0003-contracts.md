@@ -22,4 +22,4 @@ Data that crosses the network must be validated before either side trusts it. Co
 - Valibot is the only runtime library in contracts; changing it means changing the layering rule too.
 - React Compiler adds Babel to the build toolchain (development dependencies only). Renovate must move plugin-react, the Babel plugin and `@babel/core` together; `@babel/core` is held below 8 until the compiler plugin supports Babel 8.
 
-Enforced by: `contracts-imports-only-core-and-schema-library`, `contracts-public-entry-only` and `web-imports-contracts-as-types-only` in `.dependency-cruiser.mts` (`scripts/policy/layering.test.ts`), and `packages/contracts/src/contracts.test.ts`.
+Enforced by: `contracts-imports-only-core-and-schema-library`, `contracts-public-entry-only` and `web-imports-contracts-as-types-only` in `.dependency-cruiser.mts`, and `packages/contracts/src/contracts.test.ts`.

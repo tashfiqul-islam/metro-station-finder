@@ -6,7 +6,7 @@ Read when: changing tools, dependencies, pins, hooks, CI credentials, deploys, r
 
 - Use Bun and the exact pins in `mise.toml`, the manifests and `bun.lock`. `bun run setup` runs the setup commands in [AGENTS.md](../../AGENTS.md) and isolates mise from personal configs ([development](../development.md)). `mise.toml` sets `tool_config.locked = true`, never the global `locked`. A global tool install is not project evidence.
 - Install hooks per checkout, including linked worktrees. Test real hooks in disposable fixtures, never in the caller's index or worktree.
-- Update a tool pin by editing `mise.toml`, running `mise lock` (never edit `mise.lock` by hand), reviewing `git diff mise.lock .mise` and committing both. The lock covers `windows-x64` and `linux-x64`. A new tool also needs a reviewed backend entry in `scripts/gates/mise-lock.ts`. Every workflow using `jdx/mise-action` sets `MISE_LOCKED: "1"`.
+- Update a tool pin by editing `mise.toml`, running `mise lock` (never edit `mise.lock` by hand), reviewing `git diff mise.lock .mise` and committing both. The lock covers `windows-x64` and `linux-x64`. Every workflow using `jdx/mise-action` sets `MISE_LOCKED: "1"`.
 - Renovate's `minimumReleaseAge` equals Bun's `install.minimumReleaseAge` in `bunfig.toml`; advisories bypass the cooldown, and a pin newer than it needs a reason in the PR. If a bump fails on the mise lock, run `mise lock` on the PR branch. `bun-types` equals the version `@types/bun` depends on. Renovate automerges patch and minor updates of devDependencies, Actions (versions and digests) and tools, and lockfile maintenance, through GitHub auto-merge, so the ruleset's required checks gate each merge; majors and runtime dependencies stay manual (planning#326).
 - CI actions are pinned to full commits with least-privilege permissions. Verify official release commits before updating. Updates need a frozen install, the canonical checks and real hook tests. Keep the TypeScript 7 compiler settings and the TypeScript 6 dependency-parser seam.
 - Credentialed jobs use no caches or downloaded artifacts, run only for same-repository PRs by a person (every bot check ANDed, never `||`), and never cancel in progress; `scripts/ci/workflow-policy.ts` defines them and `ci-hardening.test.ts` holds the details. No bot gets a token.
@@ -18,8 +18,8 @@ Read when: changing tools, dependencies, pins, hooks, CI credentials, deploys, r
 
 ## Enforced by
 
-- `scripts/gates/{configuration,mise-lock}.ts`: lock and `mise.toml` disagree, `minimumReleaseAge` values differ, `trustedDependencies` drifts. Fix the pin, not the check.
-- `scripts/ci/ci-hardening.test.ts`: credentialed jobs, concurrency, secret reads, environments and permission scopes. `scripts/policy/lint-config.test.ts`: `bun-types` drift.
+- `scripts/gates/configuration.ts`: runtime pins and `mise.toml` disagree, `minimumReleaseAge` values differ, `trustedDependencies` drifts. Fix the pin, not the check.
+- `scripts/ci/ci-hardening.test.ts`: credentialed jobs, concurrency, secret reads, environments and permission scopes.
 - `scripts/release/cloudflare-token-check.ts`, `google-quota-drift.yml`: expiring tokens and quota drift.
 
 ## Read more

@@ -21,7 +21,7 @@ Bun's test runner cannot measure branch coverage, runs every file in one process
 
 - Branch coverage per file, Worker code tested in its real runtime, and lint sees every test.
 - Costs: a second copy of wrangler, miniflare and workerd, one more TypeScript project, and slower startup for small files.
-- Two runners remain while `scripts/` stays on Bun. Moving it, and removing Bun's coverage settings and the tripwire in `scripts/policy/coverage.test.ts`, needs a measured go on full-suite time and branch-gate effort.
-- Revisit when Bun ships branch coverage (the tripwire fires) and at each Vitest or plugin major.
+- Two runners remain while `scripts/` stays on Bun. Moving it, and removing Bun's coverage settings, needs a measured go on full-suite time and branch-gate effort.
+- Revisit when Bun ships branch coverage and at each Vitest or plugin major.
 
-Enforced by: `vitest.config.ts` thresholds, `scripts/policy/vitest-coverage.test.ts`, `scripts/gates/configuration.ts`, `scripts/policy/test-order.test.ts`, `scripts/policy/test-hygiene.test.ts`, `scripts/policy/coverage.test.ts`.
+Enforced by: `vitest.config.ts` thresholds, `bunfig.toml` `coverageThreshold`, `scripts/gates/configuration.ts`.

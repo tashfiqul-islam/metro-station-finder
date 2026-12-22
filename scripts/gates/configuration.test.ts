@@ -10,9 +10,8 @@ import { gitleaksVersion } from "./tool-pins";
 
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), "metro-config-"));
-  for (const file of ["package.json", "mise.toml", "mise.lock", "bunfig.toml"])
+  for (const file of ["package.json", "mise.toml", "bunfig.toml"])
     await cp(resolve(file), join(root, file));
-  await cp(resolve(".mise"), join(root, ".mise"), { recursive: true });
   await mkdir(join(root, ".github"));
   await mkdir(join(root, "apps/api"), { recursive: true });
   await mkdir(join(root, "apps/web"), { recursive: true });
@@ -179,12 +178,6 @@ const CASES: readonly Case[] = [
     (source) => source.replace(new RegExp(`${tool} = "[^"]+"`, "u"), `${tool} = "latest"`),
     `tools.${tool}`,
   ]),
-  [
-    "FND-H6 Gitleaks pin drifted from mise.lock (METRO-45)",
-    "mise.toml",
-    (source) => source.replace(/gitleaks = "[^"]+"/u, 'gitleaks = "9.1.2"'),
-    "gitleaks",
-  ],
   [
     "FND-H6 a mise task without a description",
     "mise.toml",

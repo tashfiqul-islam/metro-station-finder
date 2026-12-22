@@ -34,4 +34,4 @@ Scripts do not use `nodenext` until core's imports carry extensions or core ship
 - Bun-typed test projects cannot include the generated file, so `apps/api/test-env.d.ts` stays.
 - Revisit when the browser matrix changes, when TypeScript ships `es2026` as stable, or when a runtime drops a feature in use.
 
-Enforced by: `scripts/policy/language-level.test.ts` (levels, generated types, no `@cloudflare/workers-types`), `scripts/policy/binding-types.test.ts`, and `bun run types:check`.
+Enforced by: `bun run types:check` and `bun run typecheck`.
