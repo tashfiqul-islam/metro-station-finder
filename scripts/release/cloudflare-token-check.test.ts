@@ -66,7 +66,9 @@ const body = (result: Record<string, string>): string => JSON.stringify({ succes
 const ACCOUNT = "0123456789abcdef0123456789abcdef";
 const ACCOUNT_URL = `/client/v4/accounts/${ACCOUNT}/tokens/verify`;
 const USER_URL = "/client/v4/user/tokens/verify";
-const FAR = body({ status: "active", expires_on: iso(60 * day) });
+/** Half a day past a whole day count, so the script's floor gives one answer however long the run takes. */
+const hour = day / 24;
+const FAR = body({ status: "active", expires_on: iso(60 * day + 12 * hour) });
 
 interface Case {
   readonly name: string;
@@ -85,14 +87,29 @@ const CASES: readonly Case[] = [
     name: "active, far from expiry",
     response: FAR,
     exitCode: 0,
-    message: /active and expires in 59 days/u,
+    message: /active and expires in 60 days \(/u,
     urls: [ACCOUNT_URL],
   },
   {
     name: "active, expiring within 14 days",
-    response: body({ status: "active", expires_on: iso(3 * day) }),
+    response: body({ status: "active", expires_on: iso(3 * day + 12 * hour) }),
     exitCode: 1,
-    message: /expires in 2 days .*within 14 days; rotate it now/u,
+    message: /expires in 3 days .*within 14 days; rotate it now/u,
+    urls: [ACCOUNT_URL],
+  },
+  {
+    // The rule is `remaining <= 14 days`: an hour inside the window fails, half a day outside it passes.
+    name: "an hour inside the 14-day window fails",
+    response: body({ status: "active", expires_on: iso(14 * day - hour) }),
+    exitCode: 1,
+    message: /expires in 13 days .*within 14 days; rotate it now/u,
+    urls: [ACCOUNT_URL],
+  },
+  {
+    name: "half a day outside the 14-day window passes",
+    response: body({ status: "active", expires_on: iso(14 * day + 12 * hour) }),
+    exitCode: 0,
+    message: /active and expires in 14 days \(/u,
     urls: [ACCOUNT_URL],
   },
   {
@@ -128,7 +145,7 @@ const CASES: readonly Case[] = [
     response: FAR,
     accountCode: "403",
     exitCode: 0,
-    message: /active and expires in 59 days/u,
+    message: /active and expires in 60 days \(/u,
     urls: [ACCOUNT_URL, USER_URL],
   },
   {
