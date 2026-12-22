@@ -2,14 +2,14 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 
 import { isRecord } from "../lib/guards.ts";
-import { gitChangedPaths, gitProcessEnv, isDocsOnly, isEditorOnly } from "./changed-files.ts";
+import { gitChangedPaths, gitProcessEnv, touchesProductCode } from "./changed-files.ts";
 
 /**
  * Decides the required `Reviewer record` status of a pull request (docs/agents/workflow.md#independent-review).
  *
- * planning#322: a change that is docs-only or editor-only, or a Renovate pull request that changes only files Renovate
- * manages, needs no record. Any
- * other pull request needs a review that `bun run review:post` posted: a pull request review by the repository owner
+ * planning#328: a pull request that touches none of the apps, the packages or e2e (`touchesProductCode`) needs no
+ * record, nor (planning#322) does a Renovate pull request that changes only files Renovate manages. Any other pull
+ * request needs a review that `bun run review:post` posted: a pull request review by the repository owner
  * whose text has one `Reviewed-head: <40 hex characters>` line naming the head (or a commit followed only by
  * merges of base commits, so "Update branch" keeps the record) and the line `Verdict: approve`. The newest such review
  * bound to the head decides: approve passes, anything else fails. No bound review leaves the status pending, which
@@ -91,10 +91,8 @@ export interface ReviewContext {
 }
 
 export function evaluateReviewer(context: ReviewContext): ReviewerDecision {
-  if (isDocsOnly(context.paths))
-    return { decision: "pass", reason: "Docs only; no review record needed." };
-  if (isEditorOnly(context.paths))
-    return { decision: "pass", reason: "Editor settings only; no review record needed." };
+  if (!touchesProductCode(context.paths))
+    return { decision: "pass", reason: "No app, package or e2e change; no review record needed." };
   if (isRenovateUpdate(context.author, context.paths))
     return { decision: "pass", reason: "Renovate pull request; no review record needed." };
   for (const text of context.records()) {

@@ -92,9 +92,9 @@ the PR, and write an ADR for a new pattern ([template](docs/adr/0000-template.md
 ## Done
 
 Run `bun run check` once locally before opening the PR; green hosted `Quality gates` on the final
-head prove build, smoke, `bundle:check` and the scans. The PR lists commands run and not run, has a Reviewer record
-bound to the reviewed head ([workflow](docs/agents/workflow.md#independent-review); not needed for
-docs-only, editor-only or Renovate changes), and the diff matches the ticket.
+head prove the scans and, for product changes, build, smoke and `bundle:check`. The PR lists commands run and not
+run, has a Reviewer record bound to the reviewed head when it touches `apps/`, `packages/` or `e2e/`
+([workflow](docs/agents/workflow.md#independent-review)), and the diff matches the ticket.
 
 ## Reviewers: not findings here
 

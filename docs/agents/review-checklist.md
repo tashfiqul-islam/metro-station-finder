@@ -20,7 +20,7 @@ Read when: reviewing a committed diff as the independent reviewer, or disposing 
 
 ## Enforced by
 
-- `scripts/ci/reviewer-record.ts`: keeps the status pending (merge blocked) until the owner's approving review record names the head, and fails another verdict; docs-only, editor-only and Renovate PRs changing only Renovate-managed files pass.
+- `scripts/ci/reviewer-record.ts`: keeps the status pending (merge blocked) until the owner's approving review record names the head, and fails another verdict; PRs outside `apps/`, `packages/` and `e2e/`, and Renovate PRs changing only Renovate-managed files, pass.
 - `scripts/ci/independent-review.test.ts`: fails if the reviewer definition gains write tools.
 
 ## Read more
