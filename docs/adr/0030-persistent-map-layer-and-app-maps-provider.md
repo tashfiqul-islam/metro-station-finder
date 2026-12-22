@@ -16,7 +16,7 @@ The shell draws one map, and screens give it plain data.
 - One `MapsProvider` wraps the shell in `AppRoutes`, above every screen. Only its small React part is in the entry. The first `load()` imports the adapter chunk (`adapters/maps/index.ts`), whose `startMaps` loads the Maps script once and runs the watchdog, offline retry and Places and Routes services. Until a feature calls `load()`, nothing from Google and not the adapter chunk is fetched. A chunk that cannot load reads as unavailable.
 - The adapter chunk imports nothing at run time from the entry, so React stays in the entry.
 - The position lives only in memory in the overlay of the route that set it: never stored, logged, put in a URL or sent to our Worker.
-- `MapLayer.tsx` is the root of the `map-layer` bucket ([ADR-0029](0029-bundle-budget-model-v2.md)); a shell closure must not reach `src/features/`.
+- `MapLayer.tsx` is the entry of its own lazy chunk; a shell closure must not reach `src/features/`.
 
 ## Consequences
 

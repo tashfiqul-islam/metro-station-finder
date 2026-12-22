@@ -3,7 +3,7 @@
 - Status: Accepted | Superseded by ADR-NNNN | Deprecated | Rejected
 - Date: YYYY-MM-DD
 
-One page at most. Merging the pull request is the owner's acceptance, so a new ADR is `Accepted` with the pull request date. A later change to the decision is a new ADR; an ADR it fully replaces becomes a three-line stub (title, status, link to the successor). Delete this paragraph in a real ADR.
+One page at most. Merging the pull request is the owner's acceptance, so a new ADR is `Accepted` with the pull request date. A later change to the decision is a new ADR; an ADR it fully replaces is deleted and dropped from `README.md`. Delete this paragraph in a real ADR.
 
 ## Context
 

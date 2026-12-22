@@ -40,8 +40,7 @@ export interface LoaderFakes {
 }
 
 /**
- * The Maps loader (planning#177, ADR-0030), the entry of the adapter's lazy chunk (the `src/adapters/maps/index.ts`
- * deferred shell root of ADR-0029): `MapsProvider` starts it on the first
+ * The Maps loader (planning#177, ADR-0030), the entry of the adapter's lazy chunk (`src/adapters/maps/index.ts`): `MapsProvider` starts it on the first
  * request. It loads the Maps libraries once and reports each state: ready, or unavailable when the load fails or
  * the watchdog gives up (a late answer is then ignored, and the page reads as unavailable until it is reloaded). A
  * load that failed while the browser was offline is tried again when it reports the connection back. Returns a

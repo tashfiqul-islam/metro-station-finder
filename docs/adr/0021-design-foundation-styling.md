@@ -16,7 +16,7 @@ The owner-approved design handoff (Lagoon palette, glass panels, light and dark)
 - Shell (handoff revision 10): no header bar. Below 768 px the brand chip and controls float over the map, with a bottom sheet and tab bar; from 768 px the brand (44 px) tops the sidebar and navigation is a four-column bar. DOM order is header, nav, main; links use `aria-current="page"`, never tabs.
 - Sheet: handle row 44 px, `--sheet-peek` 262 px; keyboard focus entering the panel at peek opens it to half; snaps are announced as "Panel <height>".
 - Reduced motion: `base.css` sets `transition: none !important` everywhere.
-- Screens, the landing one included, load lazily; limits are [ADR-0029](0029-bundle-budget-model-v2.md)'s and [ADR-0035](0035-bundle-limits-from-a-performance-target.md)'s.
+- Screens, the landing one included, load lazily; limits are [ADR-0035](0035-bundle-limits-from-a-performance-target.md)'s.
 
 ## Consequences
 

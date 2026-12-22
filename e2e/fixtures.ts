@@ -504,7 +504,7 @@ export function mediaMatches(page: Page, query: string): Promise<boolean> {
 
 /**
  * Waits for the first screen after a load (planning#249, planning#251) to be React's and working. The screen is a lazy
- * chunk (ADR-0020) that `load` does not wait for: under CI load the local Worker took over 5 s to answer it while
+ * chunk (ADR-0022) that `load` does not wait for: under CI load the local Worker took over 5 s to answer it while
  * `main` correctly showed its "Loading" status. Every route's page arrives prerendered (planning#244, planning#300,
  * ADR-0037) with its screen `aria-busy`, so the wait never passes before React has committed the route's screen:
  * hydrated on a page without a query, or drawn afresh over the painted page, once its chunk is in, on a page with one
@@ -512,7 +512,7 @@ export function mediaMatches(page: Page, query: string): Promise<boolean> {
  * still fails that assertion.
  *
  * It covers the screen only (planning#255). The shell's map layer and palette trigger are lazy chunks with no pending
- * state, on purpose: they are silent while they load (ADR-0029, ADR-0030), and request order does not bound when
+ * state, on purpose: they are silent while they load (ADR-0030), and request order does not bound when
  * their responses arrive. `mapReady` and `triggerReady` wait for those.
  */
 export async function screenReady(page: Page): Promise<void> {

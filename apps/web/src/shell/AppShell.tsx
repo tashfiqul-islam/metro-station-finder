@@ -23,7 +23,7 @@ import { ToastLive, ToastProvider, ToastRegion } from "./toast";
 const NoChip = (): null => null;
 
 /**
- * The offline chip loads after first paint with the deferred shell (ADR-0029): its colours are lazy tokens. It is
+ * The offline chip loads after first paint with the deferred shell (ADR-0035): its colours are lazy tokens. It is
  * mounted at once, so its chunk is fetched while the page is still online. A status fails quietly (planning#160
  * review): a chunk that cannot be loaded draws nothing, never a failure region or a Tab stop in the header.
  */
