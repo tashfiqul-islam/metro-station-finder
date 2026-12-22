@@ -146,6 +146,48 @@ test("planning#307 the launcher is a lazy chunk: Ctrl+K before it arrives does n
   }
 });
 
+test("planning#335 keys typed right after the first Ctrl+K, while the palette's chunk loads, reach its input; Enter waits for it", async ({
+  page,
+}) => {
+  await open(page);
+  const gate = Promise.withResolvers<void>();
+  let parked = false;
+  await page.route(/\/assets\/CommandPalette-[^/]+\.js$/u, async (route) => {
+    parked = true;
+    await gate.promise;
+    await route.continue();
+  });
+  try {
+    const theme = page.getByRole("button", { name: /^Theme: /u });
+    await theme.focus();
+    const label = await theme.getAttribute("aria-label");
+    await shortcut(page);
+    await expect.poll(() => parked).toBe(true);
+    // Typed at once, a slip corrected, and Enter, all before the palette is drawn.
+    await page.keyboard.type("motix");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type("j");
+    await page.keyboard.press("Enter");
+    await expect(dialog(page)).toHaveCount(0);
+    // Nothing reached the page behind: the focused theme button was not pressed.
+    await expect(theme).toBeFocused();
+    await expect(theme).toHaveAttribute("aria-label", label ?? "");
+    gate.resolve();
+    await expectOpen(page);
+    await expect(input(page)).toHaveValue("motij");
+    await expect(active(page)).toHaveText(/^Motijheel/u);
+    // A key after the palette is drawn joins the buffered ones.
+    await page.keyboard.type("h");
+    await expect(input(page)).toHaveValue("motijh");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/station\/motijheel$/u);
+    await expect(page.getByRole("heading", { level: 1, name: "Motijheel" })).toBeFocused();
+  } finally {
+    // Release the parked request even when an assertion failed, so the failure is reported, not a teardown stall.
+    gate.resolve();
+  }
+});
+
 test("planning#195 review: after a Tab out of the input, Escape still closes the palette and focus returns", async ({
   page,
 }) => {

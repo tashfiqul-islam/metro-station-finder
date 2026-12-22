@@ -187,5 +187,8 @@ export default defineConfig({
   server: { host: "127.0.0.1", port: 5173, strictPort: true },
   // planning#278: an explicit SMOKE_PORT is used exactly (strictPort); otherwise the preview binds the first free port
   // from 4173 and Playwright reads the bound port from its output (scripts/smoke/smoke-port.ts).
-  preview: { host: "127.0.0.1", ...previewPort(process.env) },
+  // planning#335: no CORS middleware, as in production (the site is same-origin only). Its `Vary: Origin` kept the
+  // offline worker's install from reusing the files the page had just downloaded (a module script's request carries
+  // `Origin`, the worker's does not), so every install fetched them again from the one shared preview server.
+  preview: { host: "127.0.0.1", cors: false, ...previewPort(process.env) },
 });

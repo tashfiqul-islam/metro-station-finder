@@ -199,7 +199,7 @@ test.describe("script and style delivery under the enforced CSP", () => {
     expect(await page.evaluate(() => document.fonts.check('16px "Hanken Grotesk"'))).toBe(true);
   });
 
-  test("METRO-105 a first visit downloads Hanken Grotesk only, not JetBrains Mono", async ({
+  test("METRO-105 planning#335 a first visit downloads Hanken Grotesk once, and not JetBrains Mono", async ({
     page,
   }) => {
     const fonts: string[] = [];
@@ -208,10 +208,10 @@ test.describe("script and style delivery under the enforced CSP", () => {
     });
     await open(page);
     await page.evaluate(() => document.fonts.ready);
-    // WebKit fetches the preloaded file twice; what matters is that no other font file is requested.
-    const distinct = [...new Set(fonts)];
-    expect(distinct).toHaveLength(1);
-    expect(distinct[0]).toMatch(/hanken-grotesk/u);
+    // planning#335: once, in every browser: the font face takes the preloaded file (WebKit fetched it twice while the
+    // preview server answered with `Vary: Origin`), and no other font file is requested.
+    expect(fonts).toHaveLength(1);
+    expect(fonts[0]).toMatch(/hanken-grotesk/u);
   });
 
   test("METRO-105 the licence notice for the fonts and icons is served", async ({ request }) => {

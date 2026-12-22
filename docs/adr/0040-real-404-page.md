@@ -23,6 +23,7 @@ Context7-verified (Cloudflare Workers static assets, 2026-12-22): with `not_foun
 - `/station/<unknown>` and `/fare/<unknown>/<x>` now answer 404 with the app; browsers log the 404 to the console, so the e2e tests that load them allow exactly that line (`NOT_FOUND_DOCUMENT` in `e2e/fixtures.ts`).
 - A new top-level route needs its own prerendered page (it has one through ADR-0037); a client-only path outside `station/` and `fare/` would now be a 404.
 - `/404` answers 200 with the 404 page (Cloudflare serves the file at its own path); no link makes it.
+- Note, 2026-12-23 ([planning#335](https://github.com/metro-station-finder/planning/issues/335)): the nearest `404.html` of a path deeper than any page under `station/` or `fare/` (`/fare/a/b/c`) is that route's page, which then drew Nearby at the bad URL. `run_worker_first` now also has `/station/*/*` and `/fare/*/*/*`: the Worker passes a page's own shape (a trailing slash included) to the assets and answers any deeper path with the assets' `/404` and a 404 status, keeping its headers. Only such rare paths invoke the Worker.
 
 ## Alternatives considered
 
