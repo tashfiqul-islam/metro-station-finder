@@ -22,7 +22,6 @@
     "review:post": "node scripts/ci/post-review.ts",
     "scan": "bun run scan:dependencies && bun run scan:secrets",
     "imports:check": "bun run imports -- apps packages scripts e2e playwright.config.ts vitest.config.ts vitest.shared.ts",
-    "check:timed": "node scripts/ci/timed-check.ts",
     "check:fast": "bun run scripts/gates/tools.ts && bun run format:check && bun run lint && bun run coordinates:check && bun run typecheck",
     "scan:secrets": "node scripts/gates/secrets.ts",
     "bundle:check": "node scripts/gates/bundle.ts",

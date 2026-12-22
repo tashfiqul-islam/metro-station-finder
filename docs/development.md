@@ -26,7 +26,7 @@ mise exec -- bun run playwright install chromium   # add firefox webkit for the 
 - `check` passes on Windows 11 and Ubuntu under WSL2. CI runs on Linux. macOS is not exercised.
 - Ubuntu's packaged Git can be too old for `hk install`; install a newer Git.
 - On Windows a temp-folder removal can fail with `EBUSY` under heavy load; rerun first.
-- `CLAUDE.md` is a regular file containing only `@AGENTS.md`; `scripts/gates/tools.ts` fails if it is a symlink.
+- `CLAUDE.md` is a regular file containing only `@AGENTS.md`.
 
 ## TypeScript
 

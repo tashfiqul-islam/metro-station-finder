@@ -16,7 +16,7 @@ A release counts as shipped only when GitHub records a successful `production` d
 5. **Smoke.** Reuses `smokePreview` from `scripts/release/preview.ts`; also fails when the served scripts hold no Maps key.
 6. **Deployment record.** The job-level `environment: production` creates the GitHub deployment of the commit, `success` only if every step passed.
 7. **Off switch.** The job runs only when the repository variable `PRODUCTION_DEPLOY_ENABLED` is `true`, set last, after the owner checks the `production` environment ([deploy runbook](../runbooks/deploy-runbook.md#deploy)). Cloudflare credentials exist only as `production` environment secrets, never at repository or organization level.
-8. **Credentials.** A dedicated, account-scoped production Cloudflare token. It reaches only the Wrangler steps, one inline `test -n` step, and `scripts/release/cloudflare-token-check.ts`, which fails when the token is inactive or expires within 14 days. The Maps key `VITE_GOOGLE_MAPS_API_KEY` reaches only the build step, run with `METRO_REQUIRE_MAPS_KEY=1`. No other script step holds a secret, and the job restores no cache.
+8. **Credentials.** A dedicated, account-scoped production Cloudflare token. It reaches only the Wrangler steps, one inline `test -n` step, and `scripts/release/cloudflare-token-check.sh` (bash and curl, no Node), which fails when the token is inactive or expires within 14 days. The Maps key `VITE_GOOGLE_MAPS_API_KEY` reaches only the build step, run with `METRO_REQUIRE_MAPS_KEY=1`. No other script step holds a secret, and the job restores no cache.
 
 ## Consequences
 
@@ -24,4 +24,8 @@ A release counts as shipped only when GitHub records a successful `production` d
 - A bad release found later is rolled back by hand with `wrangler rollback` or fixed forward.
 - A change to the token-check script is a change to credentialed code.
 
-Enforced by: `scripts/release/production-workflow.test.ts`, `scripts/release/production.test.ts` and `scripts/release/cloudflare-token-check.test.ts`.
+Enforced by: `scripts/release/production-workflow.test.ts` (including the token-check step pins), `scripts/release/production.test.ts` and `scripts/release/cloudflare-token-check.test.ts` (the shell check against a stub curl).
+
+## Amendments
+
+- 2026-12-23, planning#340: the token check is a shell script (`cloudflare-token-check.sh`) instead of a Node script, so no JavaScript runtime holds the token.

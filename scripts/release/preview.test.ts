@@ -2,6 +2,8 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { isWebVitalPayload, parseWebVitalPayload } from "@metro/contracts";
+
 import { expectRejection } from "../lib/test-support";
 import {
   extractWorkerUrl,
@@ -75,10 +77,16 @@ test("METRO-13 smoke fails visibly for each broken observation", async () => {
       { missing: envelope({ "x-request-id": "r", "x-preview-sha": "f".repeat(40) }) },
       "expected the checked commit",
     ],
-    [{ missing: new Response("{}", { status: 200 }) }, "not 404"],
+    [{ missing: new Response("{}", { status: 200 }) }, "returned 200, not 404"],
+    [{ missing: new Response("not json", { status: 404 }) }, "did not return the error envelope"],
   ];
   for (const [routes, message] of cases)
     await expectRejection(smokePreview(base, SHA, { ...fast, fetch: serve(routes) }), message);
+  // METRO-44: an envelope failure never repeats the body.
+  const leaky = { missing: new Response('{"secret-marker":1}', { status: 404 }) };
+  const seen = await smokePreview(base, SHA, { ...fast, fetch: serve(leaky) }).catch(String);
+  expect(seen).toContain("error envelope");
+  expect(seen).not.toContain("secret-marker");
   await expectRejection(
     smokePreview(base, SHA, {
       attempts: 2,
@@ -139,4 +147,19 @@ test("METRO-13 the smoke command uses the network fetch and reports the URL", as
   } finally {
     Reflect.set(globalThis, "fetch", realFetch);
   }
+});
+
+// METRO-176: the contracts tests run under Vitest, but Bun also loads `@metro/contracts` for preview.ts and holds
+// every file it loads to the coverage floor. Calling the other public parsers here keeps that gate on.
+test("METRO-176 the web-vital parsers the contracts entry exports work when a script loads it", () => {
+  const vital = {
+    name: "LCP",
+    value: 1234.5,
+    rating: "good",
+    navigationType: "navigate",
+    id: "v5-1731000000000-4567890123456",
+  } as const;
+  expect(parseWebVitalPayload(vital)).toEqual(vital);
+  expect(isWebVitalPayload(vital)).toBe(true);
+  expect(isWebVitalPayload({ ...vital, name: "FCP" })).toBe(false);
 });

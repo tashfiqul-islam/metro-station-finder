@@ -293,30 +293,9 @@ test("validateRuntimes accepts the pinned runtimes and rejects either one drifti
     expect(() => validateRuntimes(pinned, actual)).toThrow("Runtime mismatch");
 });
 
-test("METRO-46 the repository trusts no dependency install scripts", async () => {
-  const manifest: unknown = JSON.parse(await readFile(resolve("package.json"), "utf8"));
-  if (!isRecord(manifest)) throw new Error("package.json is not an object");
-  expect(manifest["trustedDependencies"]).toEqual([]);
-});
-
-test("METRO-35 the real bunfig enables randomized test order without a fixed seed", async () => {
-  await validateConfiguration(resolve("."));
-  const parsed: unknown = Bun.TOML.parse(await readFile(resolve("bunfig.toml"), "utf8"));
-  if (!isRecord(parsed) || !isRecord(parsed["test"])) throw new Error("bunfig.toml has no [test]");
-  expect(parsed["test"]["randomize"]).toBe(true);
-  expect(parsed["test"]["seed"]).toBeUndefined();
-});
-
-// ADR-0016: a Vitest config is held to the same ordering rule as bunfig.toml (shuffle on, no fixed seed).
-// A project does not inherit the root `test.sequence`, so the rule lives in vitest.shared.ts and every
-// Vitest config must spread it (proven in workerd: a root-only `shuffle` left in-file order fixed).
-test("METRO-77 the real Vitest configs shuffle through the shared options without a fixed seed", async () => {
-  await validateConfiguration(resolve("."));
-  const shared = await readFile(resolve("vitest.shared.ts"), "utf8");
-  expect(shared).toMatch(/shuffle: true/u);
-  expect(shared).not.toMatch(/\bseed\s*:/u);
-  for (const file of ["vitest.config.ts", "apps/api/vitest.config.ts", "apps/web/vitest.config.ts"])
-    expect(await readFile(resolve(file), "utf8")).toContain("sharedTestOptions");
+// METRO-35, METRO-46, METRO-77: random order without a fixed seed, no trusted install scripts, shared Vitest options.
+test("the real repository configuration passes", async () => {
+  expect(await validateConfiguration(resolve("."))).toBeUndefined();
 });
 
 // ADR-0016: a file must run under exactly one runner. Every project the root Vitest config lists is a

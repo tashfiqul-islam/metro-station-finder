@@ -7,6 +7,7 @@ import { stripVTControlCharacters } from "node:util";
 import { createLogger, preview } from "vite";
 
 import { isRecord } from "../lib/guards";
+import printSmokePort from "./print-smoke-port";
 import {
   parsePort,
   planSmokeRuns,
@@ -160,29 +161,40 @@ test("METRO-128 METRO-130 an interrupted main run is forwarded the signal, stops
   }
 });
 
-/** The config as built for one environment; a distinct specifier gives each its own import. */
-async function configFor(
-  ci: string,
-  lab: string,
-): Promise<{ text: string; projects: Record<string, unknown>[] }> {
-  const saved = {
-    CI: process.env["CI"],
-    SMOKE_VITALS_LAB: process.env["SMOKE_VITALS_LAB"],
-    SMOKE_PORT: process.env["SMOKE_PORT"],
-  };
+const apply = (values: Record<string, string | undefined>) => {
+  for (const [key, value] of Object.entries(values))
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+};
+
+/**
+ * The Playwright config as built with `env` set (undefined removes a variable). A distinct `tag` in the specifier makes
+ * each import evaluate the config again; a template specifier also keeps Playwright's DOM types out of this project.
+ */
+async function loadConfig(
+  env: Record<string, string | undefined>,
+  tag: string,
+): Promise<Record<string, unknown>> {
+  const saved = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+  apply(env);
   try {
-    Object.assign(process.env, { CI: ci, SMOKE_VITALS_LAB: lab, SMOKE_PORT: "4999" });
-    const loaded: unknown = await import(`../../playwright.config.ts?ci=${ci}&lab=${lab}`);
+    const loaded: unknown = await import(`../../playwright.config.ts?${tag}`);
     const config = isRecord(loaded) ? loaded["default"] : undefined;
-    const projects: unknown = isRecord(config) ? config["projects"] : undefined;
-    if (!Array.isArray(projects)) throw new Error("no projects");
-    return { text: JSON.stringify(config), projects: projects.filter(isRecord) };
+    if (!isRecord(config)) throw new Error("no config");
+    return config;
   } finally {
-    for (const [key, value] of Object.entries(saved)) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
+    apply(saved);
   }
+}
+
+async function configFor(ci: string, lab: string) {
+  const config = await loadConfig(
+    { CI: ci, SMOKE_VITALS_LAB: lab, SMOKE_PORT: "4999" },
+    `ci=${ci}&lab=${lab}`,
+  );
+  const projects = config["projects"];
+  if (!Array.isArray(projects)) throw new Error("no projects");
+  return { text: JSON.stringify(config), projects: (projects as unknown[]).filter(isRecord) };
 }
 
 test("METRO-128 METRO-130 no main-run project can run the lab spec, the lab project runs alone on one worker, and the origin uses SMOKE_PORT", async () => {
@@ -259,16 +271,41 @@ test("planning#278 an explicit SMOKE_PORT is used exactly; without one Playwrigh
   expect(previewPort({})).toEqual({ port: 4173, strictPort: false });
   const fixed = await configFor("false", "0");
   expect(fixed.text).toContain('"url":"http://127.0.0.1:4999"');
+  const server = (await loadConfig({ SMOKE_PORT: undefined }, "port=auto"))["webServer"];
+  expect(server).toMatchObject({ wait: { stdout: SMOKE_READY } });
+  expect(isRecord(server) && "url" in server).toBe(false);
+});
+
+// METRO-182: Playwright's CI guide recommends the `github` reporter on GitHub Actions (failure annotations on the pull
+// request). The HTML report stays in both modes because the workflows upload playwright-report/.
+const reporter = async (ci?: string) =>
+  (await loadConfig({ CI: ci }, `reporter=${String(ci)}`))["reporter"];
+
+test("METRO-182 the reporters are github on CI and the list locally, each with the uploaded HTML report", async () => {
+  const html = ["html", { open: "never", outputFolder: "playwright-report" }];
+  expect(await reporter("true")).toEqual([["github"], html]);
+  expect(await reporter()).toEqual([["list"], html]);
+});
+
+test("planning#278 the global setup prints the bound port once and stops a run that has none", async () => {
+  expect((await loadConfig({}, "setup"))["globalSetup"]).toBe(
+    "./scripts/smoke/print-smoke-port.ts",
+  );
   const saved = process.env["SMOKE_PORT"];
-  delete process.env["SMOKE_PORT"];
+  const err = quietStderr();
   try {
-    const mode = "auto";
-    const loaded: unknown = await import(`../../playwright.config.ts?port=${mode}`);
-    const config = isRecord(loaded) ? loaded["default"] : undefined;
-    const server = isRecord(config) ? config["webServer"] : undefined;
-    expect(server).toMatchObject({ wait: { stdout: SMOKE_READY } });
-    expect(isRecord(server) && "url" in server).toBe(false);
+    for (const missing of [undefined, ""]) {
+      if (missing === undefined) delete process.env["SMOKE_PORT"];
+      else process.env["SMOKE_PORT"] = missing;
+      expect(() => printSmokePort()).toThrow("the preview server did not report its port");
+    }
+    expect(err).not.toHaveBeenCalled();
+    process.env["SMOKE_PORT"] = "4174";
+    printSmokePort();
+    expect(err.mock.calls).toEqual([["smoke port 4174\n"]]);
   } finally {
-    if (saved !== undefined) process.env["SMOKE_PORT"] = saved;
+    err.mockRestore();
+    if (saved === undefined) delete process.env["SMOKE_PORT"];
+    else process.env["SMOKE_PORT"] = saved;
   }
 });

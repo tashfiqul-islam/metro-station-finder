@@ -11,7 +11,7 @@ Wrangler has no OIDC, so deploys use long-lived tokens. Rotating them on time is
 | preview deploy token      | `preview` environment, `CLOUDFLARE_API_TOKEN`    | 2027-11-04 | 2027-10-21    |
 | `metro-production-deploy` | `production` environment, `CLOUDFLARE_API_TOKEN` | 2027-11-05 | 2027-10-22    |
 
-**Alarm.** The `token` job of `.github/workflows/scheduled-checks.yml` (Actions, Scheduled checks) runs `scripts/release/cloudflare-token-check.ts` with the preview token every Monday and on dispatch. It fails when the token is rejected, not `active`, or expires within 14 days, and prints only the days left. Every production deploy runs the same check with the production token before any upload. A failure reaches the owner through GitHub's default Actions failure email; keep it on (GitHub Settings, Notifications, Actions). Keep a calendar reminder 30 days before each expiry.
+**Alarm.** The `token` job of `.github/workflows/scheduled-checks.yml` (Actions, Scheduled checks) runs `scripts/release/cloudflare-token-check.sh` with the preview token every Monday and on dispatch. It fails when the token is rejected, not `active`, or expires within 14 days, and prints only the days left. Every production deploy runs the same check with the production token before any upload. A failure reaches the owner through GitHub's default Actions failure email; keep it on (GitHub Settings, Notifications, Actions). Keep a calendar reminder 30 days before each expiry.
 
 **Rotate (owner only):**
 

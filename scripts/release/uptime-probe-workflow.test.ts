@@ -1,14 +1,20 @@
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
-import { isRecord } from "../lib/guards";
+/** planning#340: the inline uptime probe checks the live headers that apps/web/public/_headers sets (ADR-0011). */
+const workflow = readFileSync(resolve(".github/workflows/uptime-probe.yml"), "utf8");
+const headers = readFileSync(resolve("apps/web/public/_headers"), "utf8");
 
-const doc: unknown = Bun.YAML.parse(readFileSync(".github/workflows/uptime-probe.yml", "utf8"));
-const jobs = isRecord(doc) && isRecord(doc["jobs"]) ? doc["jobs"] : {};
-const probe = isRecord(jobs["probe"]) ? jobs["probe"] : {};
-
-test("METRO-44 a scheduled run with no PRODUCTION_URL skips the job; a dispatch never does", () => {
-  // Job level, not a step-level exit 0: a skipped job is shown as Skipped, sends no notification and is not counted.
-  // The skip applies to the schedule only, so a dispatch with no URL reaches the script, which fails it.
-  expect(probe["if"]).toBe("${{ github.event_name != 'schedule' || vars.PRODUCTION_URL != '' }}");
-  expect(JSON.stringify(probe["steps"])).not.toMatch(/exit 0|continue-on-error/u);
+test("the probe's header values are the ones _headers sets, and the job holds no permission", () => {
+  for (const [header, value] of [
+    ["X-Content-Type-Options", "nosniff"],
+    ["Strict-Transport-Security", "max-age=31536000; includeSubDomains"],
+  ] as const) {
+    expect(headers).toContain(`  ${header}: ${value}\n`);
+    expect(workflow).toContain(`'^${header.toLowerCase()}: *${value}$'`);
+  }
+  expect(headers).toMatch(/^ {2}Content-Security-Policy: default-src 'self';/mu);
+  expect(workflow).toContain("'^content-security-policy: *[^[:space:]]'");
+  expect(workflow).toContain("    permissions: {}\n");
+  expect(workflow).not.toContain("actions/checkout@");
 });

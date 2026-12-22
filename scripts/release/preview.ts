@@ -1,13 +1,14 @@
 import { appendFileSync, readFileSync } from "node:fs";
 
-import { assertNotFoundEnvelope } from "./api-envelope.ts";
+import { parseErrorEnvelope } from "@metro/contracts";
 
 /**
- * Helpers for the per-pull-request Cloudflare preview job (METRO-13, docs/adr/0006-cloudflare-preview.md).
- * Everything that decides pass or fail lives here so it is unit tested; the workflow only orchestrates.
+ * Helpers for the per-pull-request Cloudflare preview job (METRO-13, docs/adr/0006-cloudflare-preview.md); the
+ * production deploy reuses the smoke. Everything that decides pass or fail
+ * lives here so it is unit tested; the workflow only orchestrates.
  */
 
-export const REQUIRED_SECRETS = ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"] as const;
+const REQUIRED_SECRETS = ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"] as const;
 const PREFIX = "metro-scaffold-pr-";
 
 /** Worker name for a pull request. Digits only, so the name can never carry shell or URL syntax. */
@@ -18,11 +19,11 @@ export function previewWorkerName(pullRequest: string): string {
 }
 
 /** Names of required secrets that are absent or blank. */
-export function missingSecrets(env: Readonly<Record<string, string | undefined>>): string[] {
+function missingSecrets(env: Readonly<Record<string, string | undefined>>): string[] {
   return REQUIRED_SECRETS.filter((name) => (env[name] ?? "").trim() === "");
 }
 
-export function secretsMessage(missing: readonly string[]): string {
+function secretsMessage(missing: readonly string[]): string {
   return `Missing ${missing.join(" and ")} in the GitHub environment "preview". Add CLOUDFLARE_API_TOKEN as a secret and CLOUDFLARE_ACCOUNT_ID as a variable under Settings > Environments > preview (token scope: Workers Scripts edit for this account only); nothing was deployed.`;
 }
 
@@ -36,17 +37,43 @@ export function extractWorkerUrl(output: string, workerName: string): string {
 }
 
 /** Number of deployments in `wrangler deployments list --json` output; anything but an array is an error. */
-export function countDeployments(json: string): number {
+function countDeployments(json: string): number {
   const parsed: unknown = JSON.parse(json);
   if (!Array.isArray(parsed)) throw new Error("Expected a JSON array of deployments from Wrangler");
   return parsed.length;
 }
 
-/** The part of a Response the smoke reads; a structural type so any runtime's Response fits. */
-interface FetchedResponse {
+/** The part of a Response the envelope check reads; a structural type so any runtime's Response fits. */
+interface EnvelopeResponse {
   status: number;
   headers: { get(name: string): string | null };
   json(): Promise<unknown>;
+}
+export type EnvelopeProblem = "status" | "envelope" | "request-id";
+
+/**
+ * METRO-44: what is wrong with an unknown-route response, or undefined when it is a 404 envelope with an
+ * x-request-id. The messages built from it never carry the body.
+ */
+export async function envelopeProblem(
+  response: EnvelopeResponse,
+): Promise<EnvelopeProblem | undefined> {
+  if (response.status !== 404) return "status";
+  try {
+    parseErrorEnvelope(await response.json());
+  } catch {
+    return "envelope";
+  }
+  return response.headers.get("x-request-id") ? undefined : "request-id";
+}
+
+const ENVELOPE_ERRORS: Readonly<Record<EnvelopeProblem, (status: number) => string>> = {
+  status: (status) => `Unknown API route returned ${status}, not 404`,
+  envelope: () => "Unknown API route did not return the error envelope",
+  "request-id": () => "API response has no x-request-id",
+};
+
+interface FetchedResponse extends EnvelopeResponse {
   text(): Promise<string>;
 }
 type Fetch = (
@@ -98,7 +125,8 @@ async function smokeOnce(
 
   // An unknown API route proves the Worker and its headers are live (the only real route is POST /api/vitals).
   const missing = await fetchFn(`${base}/api/does-not-exist`);
-  await assertNotFoundEnvelope(missing);
+  const problem = await envelopeProblem(missing);
+  if (problem !== undefined) throw new Error(ENVELOPE_ERRORS[problem](missing.status));
   if (sha !== undefined && missing.headers.get("x-preview-sha") !== sha)
     throw new Error(
       `x-preview-sha is "${missing.headers.get("x-preview-sha") ?? ""}", expected the checked commit ${sha}`,

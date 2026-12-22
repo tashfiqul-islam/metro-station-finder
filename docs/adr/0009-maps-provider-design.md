@@ -28,8 +28,9 @@ The app needs a map, place search and walking routes. A browser key is public, s
 
 - After a Maps version bump, the owner loads the deployed site and checks the map, search and walking route by hand; Google's injected styles force `'unsafe-inline'` on `style-src`.
 
-Enforced by: `scripts/gates/google-containment.ts` and the `maps-library-only-in-maps-adapter` rule in `.dependency-cruiser.mts`, the Google console quota caps ([ADR-0039](0039-zero-cost-guardrails.md)), and the `e2e/` location, place-search and base-map specs.
+Enforced by: the Google-global rules in `.oxlintrc.json` (`apps/web/src/**`, off in the adapter) with `scripts/gates/google-global.test.ts`, and the `maps-library-only-in-maps-adapter` rule in `.dependency-cruiser.mts`, the Google console quota caps ([ADR-0039](0039-zero-cost-guardrails.md)), and the `e2e/` location, place-search and base-map specs.
 
 ## Amendments
 
 - 2026-12-23, planning#336: place search is restricted to the Dhaka area ([ADR-0041](0041-dhaka-service-area.md)).
+- 2026-12-23, planning#340: oxlint rules replace the `scripts/gates/google-containment.ts` text scan for the Google global; `google-global.test.ts` proves them and keeps a text scan for the type-only form.

@@ -161,7 +161,7 @@ export function postReviewMain(argv: readonly string[], deps: Deps): number {
   }
 }
 
-export const REAL: Deps = {
+const REAL: Deps = {
   gh: realGh,
   readFile: readFileSync,
   log: console.log,

@@ -125,7 +125,7 @@ Most are absences: things that must never appear, because nothing in the running
   referrer and API restrictions and daily quotas.
 
 Checked by: `bun run imports:check` (dependency-cruiser); the core rules in `.oxlintrc.json`;
-`scripts/gates/google-containment.test.ts`; the secrets scan.
+the Google-global rules in `.oxlintrc.json` and `scripts/gates/google-global.test.ts`; the secrets scan.
 
 ## Cross-cutting concerns
 

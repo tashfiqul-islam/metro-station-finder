@@ -4,12 +4,9 @@ import { isRecord } from "../lib/guards.ts";
 import { gitChangedPaths } from "./changed-files.ts";
 
 /**
- * METRO-201: a pull request that changes the station and fare dataset must cite where the data came from,
- * as a `Source:` line with an http(s) URL in its body (CLAUDE.md "Station and fare data changes cite their
- * source in the PR"). Runs as a step of the `Reviewer record` job, so it re-runs when the body is edited.
- * What it proves: the line exists. It cannot prove the URL supports the change; the reviewer does that.
- * The body is untrusted: it is parsed as data only and never echoed. It is read from the event payload file,
- * not from an environment variable, so its size cannot break the step.
+ * METRO-201: a pull request that changes the dataset must cite a `Source: <http(s) URL>` line in its body. It proves
+ * the line exists, not that the URL supports the change (the reviewer checks that). The untrusted body is read from
+ * the event payload file (no size limit, unlike an environment variable), parsed as data and never echoed.
  */
 export const DATASET = "packages/core/src/stations/dataset.ts";
 
@@ -19,25 +16,11 @@ const SOURCE_LINE =
 const FENCE = /^ {0,3}(`{3,}|~{3,})/u;
 const SHA = /^[0-9a-f]{40}$/u;
 
-/** Removes HTML comments (GitHub hides them); an unterminated comment hides the rest, as it renders. */
-function stripComments(text: string): string {
-  let result = "";
-  let position = 0;
-  for (;;) {
-    const start = text.indexOf("<!--", position);
-    if (start === -1) return result + text.slice(position);
-    result += text.slice(position, start);
-    const end = text.indexOf("-->", start + 4);
-    if (end === -1) return result;
-    position = end + 3;
-  }
-}
-
-/** Body lines outside HTML comments and fenced code, which GitHub does not show as prose. */
+/** Body lines outside HTML comments (an unterminated one hides the rest) and fenced code, as GitHub renders them. */
 function visibleLines(body: string): string[] {
   const lines: string[] = [];
   let fence = "";
-  for (const line of stripComments(body).split(/\r?\n/u)) {
+  for (const line of body.replaceAll(/<!--[\s\S]*?(?:-->|$)/gu, "").split(/\r?\n/u)) {
     const marker = FENCE.exec(line)?.[1] ?? "";
     if (fence === "") {
       if (marker === "") lines.push(line);

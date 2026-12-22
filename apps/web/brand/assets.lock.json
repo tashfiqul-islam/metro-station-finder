@@ -25,8 +25,18 @@
     "wordmark.svg": "c9389dc987a13bd22cb55a9191e9724eb58494e6473aea4572eb881e22df7949"
   },
   "outputs": {
+    "apple-touch-icon.png": "734dcb25990f83102ff766cb7b27af928089f86b66962921863341090e9cd7dd",
+    "favicon.ico": "84bc4c565f5ebe12ca71dc5fe0cc6be967118ff2d72225382d18d75a45e2eb2f",
     "favicon.svg": "99e7bc1e6961c24d669988dd653e80206be26012af2df2afa9ebec398d83eab6",
+    "icons/icon-192.png": "cde24a01b09d884883e7c730037f9fd16befa6817f3557a8d6fa8874fb9282cc",
+    "icons/icon-512.png": "0f2163a327302b1a7a25f8e70dfac15a5ede75ec1377e73e79bc3d40bafd9228",
+    "icons/icon-maskable-192.png": "20faf478158a84e7365a84dce8cf6cf55c8383b685bd4b7fb1da02f01989fe9a",
+    "icons/icon-maskable-512.png": "cd73f1d1bd1d4e68ba10e6e075b36db8e0dfe9659d00059b5d4946976497fe04",
+    "icons/icon-monochrome-512.png": "f944418cca7b902f8c35efe3bdcfde8ca1240c30df25bb3590d8b7264ca06109",
     "manifest.webmanifest": "b6be319b94525fa0773f2540d149158568cad8286552058acaa0314eb91bdbed",
-    "robots.txt": "16ceb5ee3e0dc13aa9adf31a3ebbe45a1d965b8c2b9f72eaf84e5911e140ed95"
+    "og/og-default.png": "9d820072fd494c9cc7ef4af3cff44d6e071f0aa7873a1a48b60e48b958251f0a",
+    "robots.txt": "16ceb5ee3e0dc13aa9adf31a3ebbe45a1d965b8c2b9f72eaf84e5911e140ed95",
+    "screenshots/fare-narrow.png": "b030e2e7ab2f3dc0afedefadd324fe7a74d4aa590abf51af42798e2f0f9a1f6c",
+    "screenshots/fare-wide.png": "c8fe1cdff4671e2ef745c5b629c90e996ec7b68cc06c895d8241ce1a21fd579b"
   }
 }

@@ -8,16 +8,11 @@ on:
         default: ""
         type: string
   # GitHub only runs schedules from the default branch, `main` since the planning#282 switch.
-  # Until then GitHub also refuses a dispatch (the file must be on the default branch); run
-  # `bun scripts/release/uptime-probe.ts <origin>` by hand. After it: Actions, Uptime probe, Run workflow.
   # Every 30 minutes (48 runs a day, about 1,440 a month of well under a minute each). The cadence is
   # chosen against the SLO in docs/runbooks/uptime-runbook.md: it bounds how late an outage is seen.
   schedule:
     - cron: "7,37 * * * *"
 permissions: {}
-env:
-  # METRO-45: install tools only from mise.lock URLs and checksums.
-  MISE_LOCKED: "1"
 concurrency:
   group: uptime-probe
   cancel-in-progress: false
@@ -30,26 +25,43 @@ jobs:
     if: ${{ github.event_name != 'schedule' || vars.PRODUCTION_URL != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 8
-    # No secret, no environment: the target is a public URL taken from a repository variable.
+    # No secret, no environment, no checkout: the target is a public URL taken from a repository variable.
     # A failed run is announced by GitHub's workflow-failure notifications (docs/runbooks/uptime-runbook.md).
-    permissions:
-      contents: read
+    permissions: {}
     steps:
-      - name: Check out the repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # No credential here, so mise-action keeps its own cache (METRO-97): a warm job never downloads from github.com.
-      - name: Install pinned tools with mise
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-        with:
-          version: 2026.12.15
-          install_args: bun
-      - name: Install workspace dependencies
-        run: bun install --frozen-lockfile
-      # A dispatch with no URL fails on purpose here: a silent green run would look like a healthy site.
+      # planning#340: two curl requests replace the TypeScript probe; no checkout, no tools. A dispatch with no URL
+      # fails on purpose: a silent green run would look like a healthy site. Fixed messages only: never a body or
+      # header value (docs/runbooks/uptime-runbook.md). Redirects are not followed, so one fails the status check.
       - name: Probe the site
-        run: bun scripts/release/uptime-probe.ts
         timeout-minutes: 2 # two requests of at most 10 s each
         env:
-          PROBE_BASE_URL: ${{ inputs.base-url || vars.PRODUCTION_URL }}
+          BASE_URL: ${{ inputs.base-url || vars.PRODUCTION_URL }}
+          REQUEST_ID: uptime-probe-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          if [[ ! $BASE_URL =~ ^https://[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]]; then
+            echo "::error::Uptime probe base URL must be a bare https origin: set PRODUCTION_URL or pass base-url."
+            exit 1
+          fi
+          headers="$RUNNER_TEMP/page-headers"
+          page=$(curl --silent --max-time 10 --output /dev/null --dump-header "$headers" \
+            --write-out '%{http_code} %{content_type}' "$BASE_URL/" || true)
+          if [[ $page != "200 text/html"* ]]; then
+            echo "::error::GET / did not return 200 text/html (timeout, connection failure, redirect or error)."
+            exit 1
+          fi
+          # The live security headers of apps/web/public/_headers (ADR-0011); never print a value.
+          sed -i 's/\r$//' "$headers"
+          if ! grep -qiE '^content-security-policy: *[^[:space:]]' "$headers" ||
+            ! grep -qiE '^x-content-type-options: *nosniff$' "$headers" ||
+            ! grep -qiE '^strict-transport-security: *max-age=31536000; includeSubDomains$' "$headers"; then
+            echo "::error::GET / is missing the CSP, nosniff or HSTS header, or has a wrong value."
+            exit 1
+          fi
+          echo "x-request-id sent to the API route: $REQUEST_ID"
+          api=$(curl --silent --max-time 10 --output /dev/null --header "x-request-id: $REQUEST_ID" \
+            --write-out '%{http_code} %header{x-request-id}' "$BASE_URL/api/uptime-probe-does-not-exist" || true)
+          if [[ $api != "404 $REQUEST_ID" ]]; then
+            echo "::error::Unknown API route did not return 404 with the x-request-id the probe sent: the Worker is not answering."
+            exit 1
+          fi
+          echo "Site and Worker answered."

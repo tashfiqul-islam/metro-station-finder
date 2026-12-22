@@ -1,229 +1,266 @@
-import { expectRejection } from "../lib/test-support";
-import {
-  checkCloudflareToken,
-  cloudflareTokenCheckMain,
-  type Deps,
-  type FetchedResponse,
-  type TokenCheckConfig,
-} from "./cloudflare-token-check";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, dirname, join, resolve } from "node:path";
 
-const SECRET = "cfat_super-secret-token-value";
-const ACCOUNT = "0123456789abcdef0123456789abcdef";
-const NOW = new Date("2026-11-04T00:00:00Z");
-const DAY = 86_400_000;
-const ACCOUNT_URL = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/tokens/verify`;
-const USER_URL = "https://api.cloudflare.com/client/v4/user/tokens/verify";
+/**
+ * planning#340: runs `cloudflare-token-check.sh` against a stub `curl` on PATH. The stub records its argv and the
+ * header it read on stdin, answers the account endpoint with ACCOUNT_CODE and the user endpoint with 200, and
+ * writes BODY as the response.
+ */
+const TOKEN = "stub-secret-token-value";
+/** Forward slashes: Git Bash on Windows reads them, and backslashes would be escapes. */
+const slash = (path: string): string => path.replaceAll("\\", "/");
+const SCRIPT = slash(resolve("scripts/release/cloudflare-token-check.sh"));
 
-const config: TokenCheckConfig = { token: SECRET, accountId: ACCOUNT, now: NOW };
+/** PATH for the script: `first`, then bash's own folder (Git Bash's coreutils live beside it), then the caller's PATH. */
+const pathFor = (bash: string, first: string): string =>
+  [first, dirname(bash), process.env["PATH"] ?? ""].join(delimiter);
 
-const reply = (status: number, body: unknown = {}): FetchedResponse => ({
-  status,
-  ok: status >= 200 && status < 300,
-  json: () => Promise.resolve(body),
-  text: () => Promise.resolve(""),
-});
-const iso = (days: number): string => new Date(NOW.getTime() + days * DAY).toISOString();
-const verified = (status: string, expiresInDays?: number, extra: object = {}): unknown => ({
-  success: true,
-  result: {
-    id: "ed17574386854bf78a67040be0a770b0",
-    status,
-    ...(expiresInDays === undefined ? {} : { expires_on: iso(expiresInDays) }),
-    ...extra,
-  },
-});
-
-interface Harness {
-  deps: Deps;
-  logs: string[];
-  calls: { url: string; auth: string | undefined }[];
-}
-function harness(routes: Record<string, () => FetchedResponse>): Harness {
-  const logs: string[] = [];
-  const calls: Harness["calls"] = [];
-  return {
-    logs,
-    calls,
-    deps: {
-      log: (m) => logs.push(m),
-      fetch: (url, init) => {
-        calls.push({ url, auth: init?.headers?.["authorization"] });
-        const route = routes[url];
-        if (route === undefined) throw new Error(`unexpected request ${url}`);
-        return Promise.resolve(route());
-      },
-    },
-  };
-}
-const accountOnly = (res: () => FetchedResponse): Harness => harness({ [ACCOUNT_URL]: res });
-
-async function failureOf(promise: Promise<unknown>): Promise<string> {
-  const reason = await promise.then(
-    () => null,
-    (r: unknown) => r,
-  );
-  if (!(reason instanceof Error)) throw new Error("Expected an Error rejection");
-  return reason.message;
-}
-
-// Start every test from a known exit code (assertions below read it) and leave none behind: the
-// suite runs in a random order, so no test may rely on a previous test or an earlier afterEach.
-beforeEach(() => {
-  process.exitCode = 0;
-});
-afterEach(() => {
-  process.exitCode = 0;
-});
-
-test("METRO-33 a valid token passes, reports the days left, and sends only the trimmed token in the header", async () => {
-  const h = accountOnly(() => reply(200, verified("active", 29, { not_before: iso(-3) })));
-  const result = await checkCloudflareToken(
-    { ...config, token: `${SECRET}\r\n`, accountId: ` ${ACCOUNT}\n` },
-    h.deps,
-  );
-  expect(result).toEqual({ status: "active", daysRemaining: 29 });
-  expect(h.calls).toEqual([{ url: ACCOUNT_URL, auth: `Bearer ${SECRET}` }]);
-  expect(h.logs.join("\n")).toContain("29 days");
-  expect(h.logs.join("\n")).not.toContain(SECRET);
-  const noExpiry = accountOnly(() => reply(200, verified("active")));
-  expect(await checkCloudflareToken(config, noExpiry.deps)).toEqual({
-    status: "active",
-    daysRemaining: null,
-  });
-  expect(noExpiry.logs.join("\n")).toContain("no expiry");
-});
-
-test("METRO-33 a user-owned token that the account endpoint rejects is verified on the user endpoint", async () => {
-  const h = harness({
-    [ACCOUNT_URL]: () => reply(403),
-    [USER_URL]: () => reply(200, verified("active", 60)),
-  });
-  expect(await checkCloudflareToken(config, h.deps)).toEqual({
-    status: "active",
-    daysRemaining: 60,
-  });
-  expect(h.calls.map((c) => c.url)).toEqual([ACCOUNT_URL, USER_URL]);
-});
-
-test("METRO-33 METRO-174 a token that is not active, not yet valid, expired or near expiry fails", async () => {
-  const cases: [unknown, string][] = [
-    [verified("expired", 100), 'status is "expired"'],
-    [verified("disabled", 100), 'status is "disabled"'],
-    [verified("active", 90, { not_before: iso(2) }), `token not valid until ${iso(2)}`],
-    [verified("active", -2), "already expired"],
-    [verified("active", 14), "within 14 days"],
-  ];
-  for (const [body, reason] of cases)
-    await expectRejection(
-      checkCloudflareToken(config, accountOnly(() => reply(200, body)).deps),
-      reason,
-    );
-  await checkCloudflareToken(config, accountOnly(() => reply(200, verified("active", 15))).deps);
-  // An unknown status word fails without echoing it.
-  const marker = "leaked-response-text-marker";
-  const message = await failureOf(
-    checkCloudflareToken(config, accountOnly(() => reply(200, verified(marker, 100))).deps),
-  );
-  expect(message).toContain("status is unexpected");
-  expect(message).not.toContain(marker);
-});
-
-test("METRO-33 rejected tokens and server errors fail with the status codes and without the secret", async () => {
-  for (const status of [401, 403]) {
-    const leaky = () => reply(status, { errors: [{ code: 1000, message: SECRET }] });
-    const h = harness({ [ACCOUNT_URL]: leaky, [USER_URL]: leaky });
-    const message = await failureOf(checkCloudflareToken(config, h.deps));
-    expect(message).toContain(String(status));
-    expect(message).not.toContain(SECRET);
-    expect(h.logs.join("\n")).not.toContain(SECRET);
-  }
-  const fallbackDown = harness({
-    [ACCOUNT_URL]: () => reply(401),
-    [USER_URL]: () => reply(502, { errors: [{ message: SECRET }] }),
-  });
-  const both = await failureOf(checkCloudflareToken(config, fallbackDown.deps));
-  expect(both).toContain("502");
-  expect(both).toContain("401");
-  // A server error does not fall back.
-  const down = accountOnly(() => reply(503));
-  await expectRejection(checkCloudflareToken(config, down.deps), "503");
-  expect(down.calls).toHaveLength(1);
-});
-
-test("METRO-33 malformed responses fail visibly without echoing their text", async () => {
-  for (const body of [
-    null,
-    { success: false, errors: [{ code: 1000, message: "x" }], result: {} },
-    { success: true, result: { status: 5 } },
-    { success: true, result: { status: "active", expires_on: "not a date" } },
-    { success: true, result: { status: "active", not_before: 5 } },
-  ]) {
-    const h = accountOnly(() => reply(200, body));
-    await expectRejection(checkCloudflareToken(config, h.deps), "Cloudflare token verify");
-  }
-  const notJson = accountOnly(() => ({
-    ...reply(200),
-    json: () => Promise.reject(new Error(`bad json near ${SECRET}`)),
-  }));
-  const message = await failureOf(checkCloudflareToken(config, notJson.deps));
-  expect(message).toContain("not JSON");
-  expect(message).not.toContain(SECRET);
-});
-
-test("METRO-33 every request carries a timeout, and a timeout or network failure is reported without the secret", async () => {
-  const signals: (AbortSignal | undefined)[] = [];
-  await checkCloudflareToken(config, {
-    log: () => {},
-    fetch: (url, init) => {
-      signals.push(init?.signal);
-      return Promise.resolve(url === ACCOUNT_URL ? reply(401) : reply(200, verified("active", 60)));
-    },
-  });
-  expect(signals).toHaveLength(2);
-  for (const signal of signals) expect(signal).toBeInstanceOf(AbortSignal);
-  const hanging: Deps = {
-    log: () => {},
-    fetch: (_url, init) =>
-      new Promise((_resolve, reject) => {
-        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
-      }),
-  };
-  const timedOut = await failureOf(checkCloudflareToken({ ...config, timeoutMs: 20 }, hanging));
-  expect(timedOut).toContain("request timed out after 0.02 s");
-  const network = await failureOf(
-    checkCloudflareToken(config, {
-      log: () => {},
-      fetch: () => Promise.reject(new Error(`connect failed with ${SECRET}`)),
-    }),
-  );
-  expect(network).toContain("request failed");
-  expect(`${timedOut}${network}`).not.toContain(SECRET);
-});
-
-test("METRO-33 the entry point passes on a good token and fails with a clear message on a bad or missing one", async () => {
-  const errors = jest.spyOn(console, "error").mockImplementation(() => {});
-  const logs = jest.spyOn(console, "log").mockImplementation(() => {});
-  const network = jest.spyOn(globalThis, "fetch").mockImplementation(
-    Object.assign(() => Promise.resolve(Response.json(verified("active", 90))), {
-      preconnect: () => {},
-    }),
-  );
+/**
+ * A bash that can run the script: it reads a Windows path and finds jq, mktemp and date. On Windows the first `bash`
+ * on PATH may be WSL's, which cannot, so Git Bash is tried next. With neither, the suite fails: it never skips silently.
+ */
+function usableBash(): string | null {
+  const candidates = [Bun.which("bash"), "C:/Program Files/Git/usr/bin/bash.exe"];
+  const dir = mkdtempSync(join(tmpdir(), "token-check-probe-"));
   try {
-    const env = { CLOUDFLARE_API_TOKEN: SECRET, CLOUDFLARE_ACCOUNT_ID: ACCOUNT };
-    // The default dependencies are the real fetch and console.
-    await cloudflareTokenCheckMain(env);
-    expect(process.exitCode).toBe(0);
-    expect(logs.mock.calls.flat().join("\n")).toContain("expires in");
-    const bad = accountOnly(() => reply(200, verified("active", 3)));
-    await cloudflareTokenCheckMain(env, bad.deps, NOW);
-    expect(process.exitCode).toBe(1);
-    expect(errors.mock.calls.flat().join("\n")).toContain("3 days");
-    await cloudflareTokenCheckMain({ ...env, CLOUDFLARE_ACCOUNT_ID: "  " }, bad.deps, NOW);
-    expect(errors.mock.calls.flat().join("\n")).toContain("CLOUDFLARE_ACCOUNT_ID is required");
-    expect(errors.mock.calls.flat().join("\n")).not.toContain(SECRET);
+    writeFileSync(join(dir, "probe.sh"), "command -v jq mktemp date >/dev/null && echo ok\n");
+    return (
+      candidates.find(
+        (bash): bash is string =>
+          bash !== null &&
+          existsSync(bash) &&
+          Bun.spawnSync([bash, slash(join(dir, "probe.sh"))], {
+            env: { ...process.env, PATH: pathFor(bash, dir) },
+          })
+            .stdout.toString()
+            .trim() === "ok",
+      ) ?? null
+    );
   } finally {
-    network.mockRestore();
-    logs.mockRestore();
-    errors.mockRestore();
+    rmSync(dir, { recursive: true, force: true });
   }
+}
+const bash = usableBash();
+
+const STUB = `#!/usr/bin/env bash
+out=""; url=""
+printf '%s\\n' "$*" >> "$STUB_DIR/argv"
+cat >> "$STUB_DIR/stdin"
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --output) out=$2; shift 2 ;;
+    --max-time | --header | --write-out) shift 2 ;;
+    --*) shift ;;
+    *) url=$1; shift ;;
+  esac
+done
+printf '%s' "$BODY" > "$out"
+if [[ $url == */accounts/* ]]; then printf '%s' "$ACCOUNT_CODE"; else printf '%s' "$USER_CODE"; fi
+`;
+
+const day = 86_400_000;
+const iso = (offset: number): string =>
+  new Date(Date.now() + offset).toISOString().replace(/\.\d+Z$/u, "Z");
+const body = (result: Record<string, string>): string => JSON.stringify({ success: true, result });
+const ACCOUNT = "0123456789abcdef0123456789abcdef";
+const ACCOUNT_URL = `/client/v4/accounts/${ACCOUNT}/tokens/verify`;
+const USER_URL = "/client/v4/user/tokens/verify";
+/** Half a day past a whole day count, so the script's floor gives one answer however long the run takes. */
+const hour = day / 24;
+const FAR = body({ status: "active", expires_on: iso(60 * day + 12 * hour) });
+
+interface Case {
+  readonly name: string;
+  readonly response?: string;
+  readonly accountCode?: string;
+  readonly userCode?: string;
+  readonly env?: Record<string, string>;
+  readonly exitCode: number;
+  readonly message: RegExp;
+  /** The verify URLs curl was asked for, in order. */
+  readonly urls: readonly string[];
+}
+
+const CASES: readonly Case[] = [
+  {
+    name: "active, far from expiry",
+    response: FAR,
+    exitCode: 0,
+    message: /active and expires in 60 days \(/u,
+    urls: [ACCOUNT_URL],
+  },
+  {
+    name: "active, expiring within 14 days",
+    response: body({ status: "active", expires_on: iso(3 * day + 12 * hour) }),
+    exitCode: 1,
+    message: /expires in 3 days .*within 14 days; rotate it now/u,
+    urls: [ACCOUNT_URL],
+  },
+  {
+    // The rule is `remaining <= 14 days`: an hour inside the window fails, half a day outside it passes.
+    name: "an hour inside the 14-day window fails",
+    response: body({ status: "active", expires_on: iso(14 * day - hour) }),
+    exitCode: 1,
+    message: /expires in 13 days .*within 14 days; rotate it now/u,
+    urls: [ACCOUNT_URL],
+  },
+  {
+    name: "half a day outside the 14-day window passes",
+    response: body({ status: "active", expires_on: iso(14 * day + 12 * hour) }),
+    exitCode: 0,
+    message: /active and expires in 14 days \(/u,
+    urls: [ACCOUNT_URL],
+  },
+  {
+    name: "active, no expiry",
+    response: body({ status: "active" }),
+    exitCode: 0,
+    message: /has no expiry date/u,
+    urls: [ACCOUNT_URL],
+  },
+  {
+    name: "disabled",
+    response: body({ status: "disabled" }),
+    exitCode: 1,
+    message: /status is "disabled", not "active"/u,
+    urls: [ACCOUNT_URL],
+  },
+  {
+    name: "expired",
+    response: body({ status: "expired" }),
+    exitCode: 1,
+    message: /status is "expired", not "active"/u,
+    urls: [ACCOUNT_URL],
+  },
+  {
+    name: "not yet valid",
+    response: body({ status: "active", not_before: iso(2 * day), expires_on: iso(60 * day) }),
+    exitCode: 1,
+    message: /not valid until \d{4}-/u,
+    urls: [ACCOUNT_URL],
+  },
+  {
+    name: "403 falls back to the user endpoint",
+    response: FAR,
+    accountCode: "403",
+    exitCode: 0,
+    message: /active and expires in 60 days \(/u,
+    urls: [ACCOUNT_URL, USER_URL],
+  },
+  {
+    name: "401, then the user endpoint fails too",
+    response: "x",
+    accountCode: "401",
+    userCode: "403",
+    exitCode: 1,
+    message: /HTTP 401 from the account endpoint and HTTP 403 from the user endpoint/u,
+    urls: [ACCOUNT_URL, USER_URL],
+  },
+  {
+    name: "HTTP 500",
+    response: "x",
+    accountCode: "500",
+    exitCode: 1,
+    message: /failed with HTTP 500\./u,
+    urls: [ACCOUNT_URL],
+  },
+  {
+    name: "a bad date",
+    response: body({ status: "active", expires_on: "garbage" }),
+    exitCode: 1,
+    message: /expires_on that is not a date/u,
+    urls: [ACCOUNT_URL],
+  },
+  {
+    name: "not JSON",
+    response: "not json",
+    exitCode: 1,
+    message: /status is unexpected, not "active"/u,
+    urls: [ACCOUNT_URL],
+  },
+  {
+    name: "missing token",
+    env: { CLOUDFLARE_API_TOKEN: "" },
+    exitCode: 1,
+    message: /CLOUDFLARE_API_TOKEN is required/u,
+    urls: [],
+  },
+  {
+    name: "blank token",
+    env: { CLOUDFLARE_API_TOKEN: " \n" },
+    exitCode: 1,
+    message: /CLOUDFLARE_API_TOKEN is required/u,
+    urls: [],
+  },
+  {
+    name: "missing account id",
+    env: { CLOUDFLARE_ACCOUNT_ID: "" },
+    exitCode: 1,
+    message: /CLOUDFLARE_ACCOUNT_ID is required/u,
+    urls: [],
+  },
+  {
+    name: "an account id that is not 32 hex characters",
+    env: { CLOUDFLARE_ACCOUNT_ID: "abc/../user" },
+    exitCode: 1,
+    message: /CLOUDFLARE_ACCOUNT_ID must be a 32-character hex account id\./u,
+    urls: [],
+  },
+];
+
+describe("cloudflare-token-check.sh with a stub curl (METRO-33, METRO-174)", () => {
+  test("a bash with jq, mktemp and date is available", () => {
+    // Never skip silently: this suite is the only proof of the token check (planning#340).
+    expect(
+      bash,
+      "no usable bash: install Git for Windows (Git Bash) and jq (mise), or bash and jq on POSIX",
+    ).not.toBeNull();
+  });
+
+  test.each(CASES)(
+    "$name",
+    ({
+      response = "",
+      accountCode = "200",
+      userCode = "200",
+      env = {},
+      exitCode,
+      message,
+      urls,
+    }) => {
+      const dir = mkdtempSync(join(tmpdir(), "token-check-"));
+      try {
+        writeFileSync(join(dir, "curl"), STUB, { mode: 0o755 });
+        writeFileSync(join(dir, "argv"), "");
+        writeFileSync(join(dir, "stdin"), "");
+        const run = Bun.spawnSync([bash ?? "bash", SCRIPT], {
+          env: {
+            ...process.env,
+            PATH: pathFor(bash ?? "bash", dir),
+            STUB_DIR: dir,
+            ACCOUNT_CODE: accountCode,
+            USER_CODE: userCode,
+            BODY: response,
+            CLOUDFLARE_API_TOKEN: `${TOKEN}\n`,
+            CLOUDFLARE_ACCOUNT_ID: ACCOUNT,
+            ...env,
+          },
+        });
+        const output = `${run.stdout.toString()}${run.stderr.toString()}`;
+        expect(run.exitCode, output).toBe(exitCode);
+        expect(output).toMatch(message);
+        // The token reaches curl only on stdin, trimmed, and is never printed or put on a command line.
+        const argv = readFileSync(join(dir, "argv"), "utf8");
+        expect(output).not.toContain(TOKEN);
+        expect(argv).not.toContain(TOKEN);
+        expect(readFileSync(join(dir, "stdin"), "utf8")).toBe(
+          `Authorization: Bearer ${TOKEN}\n`.repeat(urls.length),
+        );
+        expect([...(argv.match(/\/client\/v4\/\S+/gu) ?? [])]).toEqual([...urls]);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 });

@@ -1,16 +1,16 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { manifestFiles } from "../scripts/build/build-brand-assets";
 import { OG_IMAGE_PATH, SITE_ORIGIN } from "../scripts/build/site-origin";
 import { firstVisitFiles, parseManifest } from "../scripts/gates/bundle-budget";
+import { isRecord } from "../scripts/lib/guards";
 import { expect, test } from "./fixtures";
 import { installMapsStub } from "./maps-stub";
 
 /**
  * METRO-107 brand and install assets, through the built app served as every journey is served (workerd
  * static assets): content types, caching, the favicon drawn by the browser, nothing in the first visit.
- * Regenerating the rasters is a local step (docs/product/brand.md), not part of CI (planning#320).
+ * The files are committed and hash-locked (docs/product/brand.md).
  */
 const root = process.cwd();
 const publicFile = (path: string): Buffer => readFileSync(join(root, "apps/web/public", path));
@@ -51,8 +51,15 @@ test.describe("brand assets (METRO-107)", () => {
     request,
   }) => {
     const manifest: unknown = await (await request.get("/manifest.webmanifest")).json();
-    for (const file of manifestFiles(manifest)) {
-      expect((await request.get(file.src)).status(), file.src).toBe(200);
+    const sources = isRecord(manifest)
+      ? [manifest["icons"], manifest["screenshots"]].flatMap((list) =>
+          Array.isArray(list) ? list.filter(isRecord).map((entry) => String(entry["src"])) : [],
+        )
+      : [];
+    // Five icons and two screenshots (planning#303).
+    expect(sources).toHaveLength(7);
+    for (const src of sources) {
+      expect((await request.get(src)).status(), src).toBe(200);
     }
     const html = await (await request.get("/")).text();
     for (const href of [

@@ -8,11 +8,7 @@ export function exactToolVersion(tools: Record<string, unknown>, tool: string): 
   return version;
 }
 
-/**
- * The single source of the Gitleaks pin: `tools.gitleaks` in mise.toml. Reads the flat `[tools]`
- * table directly so it runs under Node (the secret scan has no `Bun.TOML`); `validateConfiguration`
- * still parses the whole file with the real TOML parser.
- */
+/** The Gitleaks pin from mise.toml `[tools]`, read as text because the secret scan runs under Node (no `Bun.TOML`). */
 export async function gitleaksVersion(root: string): Promise<string> {
   const source = await readFile(join(root, "mise.toml"), "utf8");
   const table = /^\[tools\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/mu.exec(source)?.[1] ?? "";

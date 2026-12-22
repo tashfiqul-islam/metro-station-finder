@@ -1,24 +1,12 @@
 /**
  * planning#244 (ADR-0037), planning#300: every route's built page carries its first screen as HTML, so a slow phone
- * paints it as soon as the HTML and its stylesheets arrive, instead of after the entry, the route table and the screen
- * have downloaded and run. `main.tsx` then hydrates that markup (`hydrateRoot`), so the painted nodes stay and the
- * first paint stays the LCP.
- *
- * - The prerender renders `apps/web/src/prerender.tsx` at build time: a separate server build of the same source, run
- *   once per route in a process of its own on a happy-dom document at that path (`prerender-run.ts`), through
- *   `react-dom/server`.
- * - `index.html` serves `/`. An unknown path under `station/` or `fare/` gets `station/404.html` or `fare/404.html`,
- *   copies of `station.html` and `fare.html` (planning#324, `not-found-page.ts`), where the route table draws the
- *   screen afresh.
- *   Every other route gets `<path>.html`: Cloudflare serves `/fare` from `fare.html` (`html_handling`
- *   "auto-trailing-slash", the default). planning#305: each station gets `station/<id>.html`, served at
- *   `/station/<id>`. The root carries the URL its markup is for (`data-page`); `main.tsx` hydrates only there, so
- *   the SPA page at an unknown path renders afresh. planning#306: each ordered pair of two stations gets
- *   `fare/<from>/<to>.html`, served at `/fare/<from>/<to>`.
- * - The pages are written in `generateBundle`, from the `index.html` Vite has finished (its asset placeholders, such
- *   as the font preload's, resolved). Each page links the route table's and its own screen's chunks as module
- *   preloads and the screen's stylesheets as stylesheets (`route-table-preload.ts`), so its markup paints styled and
- *   it never downloads another screen. Each has its own title, canonical URL and `og:url`.
+ * paints it as soon as the HTML and its stylesheets arrive; `main.tsx` then hydrates it, so the first paint stays the
+ * LCP. A server build of `apps/web/src/prerender.tsx` renders each page on a happy-dom document (`prerender-run.ts`).
+ * `index.html` serves `/`, `<path>.html` every other route (Cloudflare serves `/fare` from `fare.html`), and
+ * `station/<id>.html` (planning#305) and `fare/<from>/<to>.html` (planning#306) each station and ordered pair. The root
+ * carries the URL its markup is for (`data-page`); `main.tsx` hydrates only there. Pages are written in
+ * `generateBundle` from the finished `index.html`, each linking only the route table's and its own screen's files
+ * (`route-table-preload.ts`), with its own title, canonical URL and `og:url`.
  */
 
 import { execFile } from "node:child_process";

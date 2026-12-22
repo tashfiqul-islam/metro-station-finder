@@ -12,24 +12,18 @@ import {
 
 const ROOT = resolve("/work/repo");
 const repo = { path: join(ROOT, "mise.toml"), tools: ["bun", "node"], override: false };
-
-test("planning#223 a tool that only a config outside the repository requests is reported with its file", () => {
-  const global = {
-    path: resolve("/home/me/.config/mise/config.toml"),
-    tools: ["node", "go"],
-    override: false,
-  };
-  expect(foreignMiseTools(ROOT, [repo, global])).toEqual([`go (${global.path})`]);
+const outside = (path: string, tools: string[], override = false) => ({
+  path: resolve(path),
+  tools,
+  override,
 });
 
-test("planning#223 a repository pin repeated by a parent checkout is harmless; an override file outside is not", () => {
-  const parent = { path: resolve("/work/mise.toml"), tools: ["bun", "node"], override: false };
-  expect(foreignMiseTools(ROOT, [repo, parent])).toEqual([]);
-  const forced = {
-    path: resolve("/home/me/.config/mise/config.override.toml"),
-    tools: ["node"],
-    override: true,
-  };
+test("planning#223 only tools a config outside the repository adds, or an outside override forces, are reported", () => {
+  const global = outside("/home/me/.config/mise/config.toml", ["node", "go"]);
+  expect(foreignMiseTools(ROOT, [repo, global])).toEqual([`go (${global.path})`]);
+  // A repository pin repeated by a parent checkout is harmless.
+  expect(foreignMiseTools(ROOT, [repo, outside("/work/mise.toml", ["bun", "node"])])).toEqual([]);
+  const forced = outside("/home/me/.config/mise/config.override.toml", ["node"], true);
   expect(foreignMiseTools(ROOT, [repo, forced])).toEqual([`node (${forced.path})`]);
 });
 

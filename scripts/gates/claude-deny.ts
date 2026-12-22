@@ -1,13 +1,13 @@
 import { isRecord } from "../lib/guards.ts";
 
 /** Local secret files: `.env*` and Wrangler's `.dev.vars*` (both ignored by Git, see `.gitignore`). */
-export const SECRET_FILES: readonly string[] = [".env", ".dev.vars"];
+const SECRET_FILES: readonly string[] = [".env", ".dev.vars"];
 
 /**
  * Programs that print a file, each denied on secret-file paths for both shell tools. PowerShell rules
  * also match common aliases of the cmdlet; the aliases are listed too, since "common" is not defined.
  */
-export const ENV_READERS: readonly string[] = [
+const ENV_READERS: readonly string[] = [
   "cat",
   "type",
   "gc",

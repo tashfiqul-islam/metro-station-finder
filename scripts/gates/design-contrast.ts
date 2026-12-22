@@ -1,10 +1,8 @@
 /**
- * METRO-105 (ADR-0021): WCAG contrast of the design tokens, computed from `apps/web/src/styles/tokens.css`
- * for both themes. The pairs are the 81 rows of the design handoff's accessibility table (53 of revision 1, 28 of revisions 2 and 3) less the three "Notice title (info/ok/bad)" rows, whose UI is gone (planning#272), so 78 (the same list is
- * checked in light and dark). A semi-transparent surface is composited over every backdrop it can sit on and the
- * lowest ratio counts: `glass` over the map background and the page (the map planes were removed in METRO-115; the line and labels the map draws behind a sheet when panned are not judged); `raised`, `muted`, `muted-2` and `accent-soft`
- * over the card, the page and the glass panel over each backdrop. This is stricter than the handoff, which
- * published one figure per pair; the published ratio is kept beside each pair for comparison.
+ * METRO-105 (ADR-0021): WCAG contrast of the design tokens in both themes. `PAIRS` is the design handoff's
+ * accessibility table (81 rows less three removed notice-title rows, planning#272). A translucent surface is
+ * composited over every backdrop it can sit on and the lowest ratio counts: `glass` over the map background and
+ * the page; `raised`, `muted`, `muted-2` and `accent-soft` over the card, the page and the glass panel.
  */
 
 /** Red, green, blue (0 to 255) and alpha (0 to 1). */
@@ -189,221 +187,138 @@ export type PairRow = readonly [
   fg: string,
   bg: string,
   need: number,
-  handoffLight: number,
-  handoffDark: number,
 ];
 
 export interface PairResult {
-  readonly kind: "text" | "non-text";
   readonly use: string;
   readonly fg: string;
   readonly bg: string;
   readonly need: number;
   readonly ratio: number;
   readonly pass: boolean;
-  /** Both colours are opaque, so the ratio is exact and comparable with the handoff figure. */
-  readonly exact: boolean;
 }
 
 export function evaluatePairs(tokens: Tokens, pairs: readonly PairRow[] = PAIRS): PairResult[] {
-  return pairs.map(([kind, use, fg, bg, need]) => {
+  return pairs.map(([, use, fg, bg, need]) => {
     const foreground = colorOf(tokens, fg);
-    const backgrounds = surfaces(tokens, bg);
-    const ratios = backgrounds.map((background) =>
-      contrastRatio(
-        foreground[3] === 1 ? foreground : composite(foreground, background),
-        background,
+    const ratio = Math.min(
+      ...surfaces(tokens, bg).map((background) =>
+        contrastRatio(
+          foreground[3] === 1 ? foreground : composite(foreground, background),
+          background,
+        ),
       ),
     );
-    const ratio = Math.min(...ratios);
-    return {
-      kind,
-      use,
-      fg,
-      bg,
-      need,
-      ratio,
-      pass: ratio >= need,
-      exact: backgrounds.length === 1 && foreground[3] === 1,
-    };
+    return { use, fg, bg, need, ratio, pass: ratio >= need };
   });
 }
 
-/** kind, use, foreground token, background token, ratio needed, handoff ratio in light, handoff ratio in dark. */
+const text = (use: string, fg: string, bg: string): PairRow => ["text", use, fg, bg, 4.5];
+const nonText = (use: string, fg: string, bg: string): PairRow => ["non-text", use, fg, bg, 3];
+
+/** The handoff table: rows 0 to 49 are revision 1, the rest revisions 2 and 3 (METRO-157). */
 export const PAIRS: readonly PairRow[] = [
-  ["text", "Body text on page", "fg", "bg", 4.5, 17.63, 17.92],
-  ["text", "Body text on card / ticket", "fg", "card", 4.5, 19.19, 16.33],
-  ["text", "Body text on glass panel (over map)", "fg", "glass", 4.5, 18.19, 17.01],
-  ["text", "Body text on raised card in panel", "fg", "raised", 4.5, 19.11, 15.41],
-  ["text", "Secondary text on page", "muted-fg", "bg", 4.5, 5.81, 7.57],
-  ["text", "Secondary text / placeholder on card", "muted-fg", "card", 4.5, 6.32, 6.9],
-  ["text", "Secondary text on glass panel", "muted-fg", "glass", 4.5, 5.99, 7.19],
-  ["text", "Secondary text on raised card", "muted-fg", "raised", 4.5, 6.3, 6.51],
-  ["text", "Inactive tab / hint on muted surface", "muted-fg", "muted", 4.5, 5.81, 5.63],
-  ["text", "Tag text on muted-2", "muted-fg", "muted-2", 4.5, 5.43, 4.99],
-  ["text", "Selected option text on muted", "fg", "muted", 4.5, 17.63, 13.32],
-  ["text", "Eyebrow (accent text) on glass panel", "accent", "glass", 4.5, 4.82, 10.4],
-  ["text", "Eyebrow (accent text) on raised card", "accent", "raised", 4.5, 5.06, 9.42],
-  ["text", "Accent text on page", "accent", "bg", 4.5, 4.67, 10.95],
+  text("Body text on page", "fg", "bg"),
+  text("Body text on card / ticket", "fg", "card"),
+  text("Body text on glass panel (over map)", "fg", "glass"),
+  text("Body text on raised card in panel", "fg", "raised"),
+  text("Secondary text on page", "muted-fg", "bg"),
+  text("Secondary text / placeholder on card", "muted-fg", "card"),
+  text("Secondary text on glass panel", "muted-fg", "glass"),
+  text("Secondary text on raised card", "muted-fg", "raised"),
+  text("Inactive tab / hint on muted surface", "muted-fg", "muted"),
+  text("Tag text on muted-2", "muted-fg", "muted-2"),
+  text("Selected option text on muted", "fg", "muted"),
+  text("Eyebrow (accent text) on glass panel", "accent", "glass"),
+  text("Eyebrow (accent text) on raised card", "accent", "raised"),
+  text("Accent text on page", "accent", "bg"),
   [
     "text",
     "Heading gradient end (accent-2) on glass (large text (30–40px bold))",
     "accent-2",
     "glass",
     3,
-    4.95,
-    10.63,
   ],
-  ["text", "Button label on accent", "on-accent", "accent", 4.5, 5.08, 10.4],
-  [
-    "text",
+  text("Button label on accent", "on-accent", "accent"),
+  text(
     'Label on gradient end (accent-2): location tile, active tab, "To" flag',
     "on-accent",
     "accent-2",
-    4.5,
-    5.23,
-    10.64,
-  ],
-  ["text", "Primary hover: label on accent-hover", "on-accent", "accent-hover", 4.5, 7.08, 12.55],
-  ["text", "Chip text on accent-soft", "on-soft", "accent-soft", 4.5, 7.22, 11.3],
-  ["text", "Notice text on info fill", "fg", "info-soft", 4.5, 16.99, 12.67],
-  ["text", "Notice text on ok fill", "fg", "ok-soft", 4.5, 17.07, 12.63],
-  ["text", "Notice title (warn) on warn fill", "warn-ink", "warn-soft", 4.5, 5.74, 9.92],
-  ["text", "Notice text on warn fill", "fg", "warn-soft", 4.5, 17.09, 12.64],
-  ["text", "Notice text on bad fill", "fg", "bad-soft", 4.5, 16.7, 13.45],
-  ["text", "Toast text on inverse", "on-inverse", "inverse", 4.5, 17.29, 17.29],
-  ["text", 'Toast "Undo" on inverse', "accent-inverse", "inverse", 4.5, 10.57, 6.38],
-  [
-    "text",
-    "Map station label on map background (plus a 3.5u halo in map-bg)",
-    "map-label",
-    "map-bg",
-    4.5,
-    16.47,
-    17.5,
-  ],
-  [
-    "text",
-    "Map pill label (halo colour on label colour)",
-    "map-halo",
-    "map-label",
-    4.5,
-    16.47,
-    17.5,
-  ],
-  ["text", '"From" scrub flag: page bg on fg', "bg", "fg", 4.5, 17.63, 17.92],
-  ["non-text", "Focus ring on page", "focus", "bg", 3, 4.67, 10.95],
-  ["non-text", "Focus ring on glass panel", "focus", "glass", 3, 4.82, 10.4],
-  ["non-text", "Focus ring on card", "focus", "card", 3, 5.08, 9.98],
-  ["non-text", "Field and radio boundary (ctl-line) on card", "ctl-line", "card", 3, 4.46, 5.18],
-  ["non-text", "Map line start on map background", "mark-a", "map-bg", 3, 4.36, 10.7],
-  ["non-text", "Map line end on map background", "mark-b", "map-bg", 3, 4.49, 10.94],
-  ["non-text", "Station pin ring on map background", "map-pin-ring", "map-bg", 3, 4.36, 10.7],
-  [
-    "non-text",
-    "Highlighted pin (label colour) on map background",
-    "map-label",
-    "map-bg",
-    3,
-    16.47,
-    17.5,
-  ],
-  ["non-text", "Roundel ring start / end on card", "accent", "card", 3, 5.08, 9.98],
-  ["non-text", "Roundel ring end on card", "accent-2", "card", 3, 5.23, 10.2],
-  ["non-text", "Active tab pill (accent-2 end) on glass", "accent-2", "glass", 3, 4.95, 10.63],
-  ["non-text", "Selected theme card ring (accent) on glass", "accent", "glass", 3, 4.82, 10.4],
-  ["non-text", "Scrub handle ring on muted", "accent", "muted", 3, 4.67, 8.14],
-  ["non-text", "Notice icon chip (info) on info fill", "info", "info-soft", 3, 4.5, 7.74],
-  ["non-text", "Notice icon chip (ok) on ok fill", "ok", "ok-soft", 3, 4.46, 8.05],
-  ["non-text", "Notice icon chip (warn) on warn fill", "warn", "warn-soft", 3, 4.5, 7.75],
-  ["non-text", "Notice icon chip (bad) on bad fill", "bad", "bad-soft", 3, 4.91, 5.87],
-  ["non-text", "Notice icon glyph on chip", "warn-fg", "warn", 3, 5.06, 10.07],
-  ["non-text", "Toast close icon on inverse", "on-inverse-2", "inverse", 3, 10.15, 7.33],
-  ["non-text", "Toast chip on inverse", "accent-inverse", "inverse", 3, 10.57, 6.38],
-  ["non-text", "Mark station ring on page", "mark-station", "bg", 3, 17.63, 17.92],
-  // Revision 2 and 3 rows (METRO-157). A published figure of 0 means the handoff gave none for that theme.
-  ["text", "Open in Google Maps label", "on-accent", "accent", 4.5, 5.08, 10.4],
-  ["text", "Result insight on result card", "fg", "raised", 4.5, 19.11, 15.41],
-  ["text", 'Insight link ("Switch to …")', "accent", "raised", 4.5, 5.06, 9.42],
-  [
-    "text",
-    "Compared: station name on selected row",
-    "fg",
-    "accent-soft on raised on glass-thick",
-    4.5,
-    16.69,
-    11.56,
-  ],
-  [
-    "text",
-    "Compared: meta on selected row",
-    "muted-fg",
-    "accent-soft on raised on glass-thick",
-    4.5,
-    5.5,
-    4.88,
-  ],
-  ["text", "Compared and step meta on card", "muted-fg", "raised", 4.5, 6.3, 6.51],
-  ["text", "Step text on card", "fg", "raised", 4.5, 19.11, 15.41],
-  ["non-text", "Search: locate glyph on its chip", "on-soft", "accent-soft on card", 3, 7.22, 11.3],
-  [
-    "non-text",
-    "Search field outline, panel over map background",
-    "ctl-line",
-    "glass-thick",
-    3,
-    4.23,
-    5.4,
-  ],
-  [
-    "non-text",
+  ),
+  text("Primary hover: label on accent-hover", "on-accent", "accent-hover"),
+  text("Chip text on accent-soft", "on-soft", "accent-soft"),
+  text("Notice text on info fill", "fg", "info-soft"),
+  text("Notice text on ok fill", "fg", "ok-soft"),
+  text("Notice title (warn) on warn fill", "warn-ink", "warn-soft"),
+  text("Notice text on warn fill", "fg", "warn-soft"),
+  text("Notice text on bad fill", "fg", "bad-soft"),
+  text("Toast text on inverse", "on-inverse", "inverse"),
+  text('Toast "Undo" on inverse', "accent-inverse", "inverse"),
+  text("Map station label on map background (plus a 3.5u halo in map-bg)", "map-label", "map-bg"),
+  text("Map pill label (halo colour on label colour)", "map-halo", "map-label"),
+  text('"From" scrub flag: page bg on fg', "bg", "fg"),
+  nonText("Focus ring on page", "focus", "bg"),
+  nonText("Focus ring on glass panel", "focus", "glass"),
+  nonText("Focus ring on card", "focus", "card"),
+  nonText("Field and radio boundary (ctl-line) on card", "ctl-line", "card"),
+  nonText("Map line start on map background", "mark-a", "map-bg"),
+  nonText("Map line end on map background", "mark-b", "map-bg"),
+  nonText("Station pin ring on map background", "map-pin-ring", "map-bg"),
+  nonText("Highlighted pin (label colour) on map background", "map-label", "map-bg"),
+  nonText("Roundel ring start / end on card", "accent", "card"),
+  nonText("Roundel ring end on card", "accent-2", "card"),
+  nonText("Active tab pill (accent-2 end) on glass", "accent-2", "glass"),
+  nonText("Selected theme card ring (accent) on glass", "accent", "glass"),
+  nonText("Scrub handle ring on muted", "accent", "muted"),
+  nonText("Notice icon chip (info) on info fill", "info", "info-soft"),
+  nonText("Notice icon chip (ok) on ok fill", "ok", "ok-soft"),
+  nonText("Notice icon chip (warn) on warn fill", "warn", "warn-soft"),
+  nonText("Notice icon chip (bad) on bad fill", "bad", "bad-soft"),
+  nonText("Notice icon glyph on chip", "warn-fg", "warn"),
+  nonText("Toast close icon on inverse", "on-inverse-2", "inverse"),
+  nonText("Toast chip on inverse", "accent-inverse", "inverse"),
+  nonText("Mark station ring on page", "mark-station", "bg"),
+  text("Open in Google Maps label", "on-accent", "accent"),
+  text("Result insight on result card", "fg", "raised"),
+  text('Insight link ("Switch to …")', "accent", "raised"),
+  text("Compared: station name on selected row", "fg", "accent-soft on raised on glass-thick"),
+  text("Compared: meta on selected row", "muted-fg", "accent-soft on raised on glass-thick"),
+  text("Compared and step meta on card", "muted-fg", "raised"),
+  text("Step text on card", "fg", "raised"),
+  nonText("Search: locate glyph on its chip", "on-soft", "accent-soft on card"),
+  nonText("Search field outline, panel over map background", "ctl-line", "glass-thick"),
+  nonText(
     "Search field outline, panel over a white road tile",
     "ctl-line",
     "glass-thick on map-road",
-    3,
-    4.33,
-    0,
-  ],
-  [
-    "non-text",
-    "Search field outline, panel over the metro line",
-    "ctl-line",
-    "glass-thick on accent",
-    3,
-    3.47,
-    3.74,
-  ],
-  [
-    "non-text",
+  ),
+  nonText("Search field outline, panel over the metro line", "ctl-line", "glass-thick on accent"),
+  nonText(
     "Search field outline, panel over route ink or a light map label",
     "ctl-line",
     "glass-thick on fg",
-    3,
-    3.04,
-    3.23,
-  ],
-  ["text", "Trip options: unselected label", "muted-fg", "muted on glass-thick", 4.5, 5.54, 6.36],
-  ["text", "Trip options: selected label", "fg", "thumb on muted on glass-thick", 4.5, 19.19, 10.8],
-  ["text", "Palette: option label", "fg", "pop", 4.5, 19.02, 16.4],
-  ["text", "Palette: hint, group label", "muted-fg", "pop", 4.5, 6.27, 6.93],
-  ["text", "Palette: option label on active row", "fg", "accent-soft on pop", 4.5, 16.62, 12.49],
-  ["text", "Palette: hint on active row", "muted-fg", "accent-soft on pop", 4.5, 5.48, 5.27],
-  ["text", "Palette: footer hints", "muted-fg", "muted on pop", 4.5, 5.79, 6.07],
-  ["non-text", "Palette: active icon chip glyph", "on-accent", "accent", 3, 5.08, 10.4],
-  ["text", "Map: alternative station time label", "map-label", "map-pin", 4.5, 19.19, 16.33],
-  ["text", "Map: chosen station time label", "map-halo", "map-label", 4.5, 16.47, 17.5],
-  ["non-text", "Map: route on map background", "map-walk", "map-bg", 3, 16.47, 17.5],
-  ["non-text", "Map: route over a road", "map-walk", "map-road", 3, 19.19, 15.88],
-  ["text", "Map: Google place labels (style array)", "map-area", "map-bg", 4.5, 5.43, 7.39],
-  ["text", "Map: Google water labels (style array)", "map-water-ink", "map-water", 4.5, 5.46, 7.68],
-  ["text", "Line card: value", "fg", "raised", 4.5, 19.11, 15.41],
-  ["text", "Line card: label", "muted-fg", "raised", 4.5, 6.3, 6.51],
+  ),
+  text("Trip options: unselected label", "muted-fg", "muted on glass-thick"),
+  text("Trip options: selected label", "fg", "thumb on muted on glass-thick"),
+  text("Palette: option label", "fg", "pop"),
+  text("Palette: hint, group label", "muted-fg", "pop"),
+  text("Palette: option label on active row", "fg", "accent-soft on pop"),
+  text("Palette: hint on active row", "muted-fg", "accent-soft on pop"),
+  text("Palette: footer hints", "muted-fg", "muted on pop"),
+  nonText("Palette: active icon chip glyph", "on-accent", "accent"),
+  text("Map: alternative station time label", "map-label", "map-pin"),
+  text("Map: chosen station time label", "map-halo", "map-label"),
+  nonText("Map: route on map background", "map-walk", "map-bg"),
+  nonText("Map: route over a road", "map-walk", "map-road"),
+  text("Map: Google place labels (style array)", "map-area", "map-bg"),
+  text("Map: Google water labels (style array)", "map-water-ink", "map-water"),
+  text("Line card: value", "fg", "raised"),
+  text("Line card: label", "muted-fg", "raised"),
 ];
 
 /**
- * The Google base map's label colours (planning#197): the styler arrays draw `map-locality` and `map-area` text on the
- * map's land, roads, parks and background, with a `map-label-stroke` halo. Not in the handoff's table, so checked
- * here with the same WCAG rule (4.5:1 for text) in both themes; there is no published figure to compare.
+ * The Google base map's label colours (planning#197): `map-locality` and `map-area` text on the surfaces the style
+ * array draws them on, with a `map-label-stroke` halo. Not in the handoff's table.
  */
 export const BASE_MAP_PAIRS: readonly PairRow[] = [
   ...[
@@ -413,15 +328,7 @@ export const BASE_MAP_PAIRS: readonly PairRow[] = [
     "map-road",
     "map-highway",
     "map-label-stroke",
-  ].map((bg): PairRow => [
-    "text",
-    `Base map: locality label on ${bg}`,
-    "map-locality",
-    bg,
-    4.5,
-    0,
-    0,
-  ]),
+  ].map((bg) => text(`Base map: locality label on ${bg}`, "map-locality", bg)),
   ...[
     "map-land-built",
     "map-land-natural",
@@ -430,13 +337,5 @@ export const BASE_MAP_PAIRS: readonly PairRow[] = [
     "map-highway",
     "map-park",
     "map-label-stroke",
-  ].map((bg): PairRow => [
-    "text",
-    `Base map: place and road label on ${bg}`,
-    "map-area",
-    bg,
-    4.5,
-    0,
-    0,
-  ]),
+  ].map((bg) => text(`Base map: place and road label on ${bg}`, "map-area", bg)),
 ];

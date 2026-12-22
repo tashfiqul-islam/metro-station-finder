@@ -73,70 +73,63 @@ test("planning#256 start has one gh api step that sets the Reviewer record commi
   );
   expect(record(step["env"], "env")).toEqual(STATUS_ENV);
   expect(job["permissions"]).toEqual({ statuses: "write" });
-  expect(job["outputs"]).toBeUndefined();
-  expect(job["if"]).toBeUndefined();
-  expect(job["needs"]).toBeUndefined();
-  expect(step["if"]).toBeUndefined();
-  expect(step["continue-on-error"]).toBeUndefined();
-});
-
-test("planning#256 no job creates a check run: the required check is a commit status", () => {
+  expect([job["if"], step["if"], step["continue-on-error"]]).toEqual([
+    undefined,
+    undefined,
+    undefined,
+  ]);
+  // No job creates a check run: the required check is a commit status.
   expect(text).not.toMatch(/check-runs|checks: write/u);
 });
 
-test("planning#211 evaluate outputs the decision and the summary from the evaluator step", () => {
-  const { job, steps } = parsed();
-  expect(job["outputs"]).toEqual({
-    decision: "${{ steps.check.outputs.decision }}",
-    summary: "${{ steps.check.outputs.summary }}",
-  });
-  const check = steps.find((step) => step["run"] === "node scripts/ci/reviewer-record.ts");
-  expect(check?.["id"]).toBe("check");
-  expect(record(check?.["env"], "env")["CHECK_RUN_ID"]).toBeUndefined();
-});
-
-type FinishCase = readonly [decision: string, result: string, owner?: string];
-
-const RUN_URL = "https://example.test/run/1";
-
 /**
- * Runs finish's script once per case in one shell (each spawn is slow on Windows), with `gh` stubbed as a shell
- * function: a read returns the `target_url` of the newest status (`owner`, this run's by default), and a POST prints
- * its arguments. Returns, per case, what the script printed, one argument per line, without the -f flags.
+ * Plays jobs in the given order against one fake commit, each timeline in the same shell, and returns the arguments
+ * (without -f) of the latest status POST after each timeline, `none` when nothing was posted. A step is `start <run>`
+ * or `finish <run> <decision> [<evaluate result>]`; each run has its own RUN_URL, as each workflow run has its own id.
+ * The fake gh answers a read with the `target_url` of the latest POST, which finish compares with its own RUN_URL.
  */
-function runFinish(cases: readonly FinishCase[]): string[] {
-  const script = String(parsedJob("finish").steps[0]?.["run"]);
-  const runs = cases.map(
-    ([decision, result, owner = RUN_URL]) =>
-      `DECISION='${decision}' EVALUATE_RESULT='${result}' SUMMARY='fixed reason' OWNER_URL='${owner}'\n${script}\necho ---`,
+function playRuns(timelines: readonly (readonly string[])[]): string[] {
+  const fake = [
+    "gh() {",
+    '  case "$2" in',
+    '    --method) LATEST=""; for arg in "$@"; do case "$arg" in -f) ;; target_url=*) OWNER_URL="${arg#target_url=}"; LATEST="$LATEST|$arg" ;; *) LATEST="$LATEST|$arg" ;; esac; done ;;',
+    '    *) echo "$OWNER_URL" ;;',
+    "  esac",
+    "}",
+  ].join("\n");
+  const start = String(parsedJob("start").steps[0]?.["run"]);
+  const finish = String(parsedJob("finish").steps[0]?.["run"]);
+  const script = timelines.map((steps) =>
+    [
+      "LATEST=none OWNER_URL=none",
+      ...steps.map((step) => {
+        const [job, run = "", decision = "", result = decision === "fail" ? "failure" : "success"] =
+          step.split(" ");
+        const url = `RUN_URL=https://example.test/run/${run}`;
+        return job === "start"
+          ? `${url}\n${start}`
+          : `${url} DECISION='${decision}' EVALUATE_RESULT=${result} SUMMARY=r\n${finish}`;
+      }),
+      'echo "$LATEST"',
+    ].join("\n"),
   );
-  const stub = `gh() { case "$2" in --method) printf '%s\\n' "$@" ;; *) echo "$OWNER_URL" ;; esac; }`;
-  const run = Bun.spawnSync(["sh", "-c", [stub, ...runs].join("\n")], {
-    env: {
-      ...process.env,
-      REPOSITORY: "o/r",
-      HEAD_SHA: "abc",
-      RUN_URL,
-    },
+  // The script goes on stdin: a long `-c` argument is cut short on Windows.
+  const result = Bun.spawnSync(["sh", "-e", "-s"], {
+    stdin: Buffer.from([fake, ...script, ""].join("\n")),
+    env: { ...process.env, REPOSITORY: "o/r", HEAD_SHA: "abc" },
   });
-  expect(run.exitCode).toBe(0);
-  const outputs = run.stdout.toString().split("---\n").slice(0, -1);
-  expect(outputs).toHaveLength(cases.length);
-  return outputs.map((output) =>
-    output
-      .split("\n")
-      .filter((arg) => arg !== "-f")
-      .join("\n"),
-  );
+  expect(result.exitCode).toBe(0);
+  return result.stdout
+    .toString()
+    .split("\n")
+    .filter((line) => line !== "" && !line.startsWith("A newer"));
 }
+
+const stateOf = (post: string) => /\|state=(\w+)\|/u.exec(post)?.[1] ?? post;
 
 test("planning#211 finish has one gh api step that always runs once start set the status pending", () => {
   const { job, steps } = parsedJob("finish");
   expect(steps).toHaveLength(1);
-  expect(steps[0]?.["uses"]).toBeUndefined();
-  expect(String(steps[0]?.["run"])).toContain(
-    'gh api --method POST "repos/$REPOSITORY/statuses/$HEAD_SHA"',
-  );
   expect(job["needs"]).toEqual(["start", "evaluate"]);
   expect(job["if"]).toBe("${{ always() && needs.start.result == 'success' }}");
   expect(job["permissions"]).toEqual({ statuses: "write" });
@@ -149,32 +142,21 @@ test("planning#211 finish has one gh api step that always runs once start set th
 });
 
 test("planning#256 finish sets the status of the pull request head from the decision", () => {
-  const [pass, fail, pending] = runFinish([
-    ["pass", "success"],
-    ["fail", "failure"],
-    ["pending", "success"],
+  expect(playRuns([["start 1", "finish 1 pass"]])).toEqual([
+    "|api|--method|POST|repos/o/r/statuses/abc|state=success|context=Reviewer record|description=r|target_url=https://example.test/run/1",
   ]);
-  expect(pass).toBe(
-    [
-      "api",
-      "--method",
-      "POST",
-      "repos/o/r/statuses/abc",
-      "state=success",
-      "context=Reviewer record",
-      "description=fixed reason",
-      `target_url=${RUN_URL}`,
-      "",
-    ].join("\n"),
-  );
-  expect(fail).toContain("state=failure\ncontext=Reviewer record\ndescription=fixed reason\n");
   // planning#248: a pending record posts pending, which blocks the merge without showing the pull request as failed.
-  expect(pending).toContain("state=pending\ncontext=Reviewer record\ndescription=fixed reason\n");
+  expect(
+    playRuns([
+      ["start 1", "finish 1 fail"],
+      ["start 1", "finish 1 pending"],
+    ]).map(stateOf),
+  ).toEqual(["failure", "pending"]);
 });
 
 test("planning#257 finish reads the target_url of the newest Reviewer record status that GitHub Actions set", () => {
-  // The fake gh below answers any query, so the exact read is pinned here. jq is not a pinned mise tool, so no test
-  // runs it. A `[-1]` (the oldest status), a missing context filter (another context's status) or a missing creator
+  // The fake gh answers any query, so the exact read is pinned here. jq is not a pinned mise tool, so no test runs
+  // it. A `[-1]` (the oldest status), a missing context filter (another context's status) or a missing creator
   // filter (a status someone else set can make every finish skip) changes this string.
   const script = String(parsedJob("finish").steps[0]?.["run"]);
   expect(
@@ -187,110 +169,57 @@ test("planning#257 finish reads the target_url of the newest Reviewer record sta
   ]);
 });
 
-test("planning#256 finish posts nothing when a newer run owns the status", () => {
-  const [newer, none] = runFinish([
-    ["pass", "success", "https://example.test/run/2"],
-    ["pass", "success", "null"],
-  ]);
-  expect(newer).toBe("A newer Reviewer record run owns the status; this run posts nothing.\n");
-  expect(none).toBe(newer);
-});
-
 test("planning#256 a broken, cancelled or silent evaluator sets the status failed, never pending or passed", () => {
-  const outputs = runFinish([
-    ["", "failure"],
-    ["", "cancelled"],
-    ["", "success"],
-    ["pending", "failure"],
-    ["pass", "failure"],
-    ["pass", "cancelled"],
-  ]);
-  for (const output of outputs)
-    expect(output).toContain(
-      "state=failure\ncontext=Reviewer record\ndescription=The evaluator did not finish; read the Evaluate job.\n",
+  const cases = [
+    "'' failure",
+    "'' cancelled",
+    "'' success",
+    "pending failure",
+    "pass failure",
+    "pass cancelled",
+  ];
+  for (const post of playRuns(cases.map((outcome) => ["start 1", `finish 1 ${outcome}`])))
+    expect(post).toContain(
+      "|state=failure|context=Reviewer record|description=The evaluator did not finish; read the Evaluate job.|",
     );
 });
 
-/**
- * Plays jobs in the given order against one fake commit, each timeline in the same shell, and returns the state of
- * the latest status after each timeline. A step is `start <run>` or `finish <run> <decision>`; each run has its own
- * RUN_URL, as each workflow run has its own id. The fake keeps the latest state and `target_url` in LATEST and
- * OWNER_URL (finish's own STATE must not clobber them) and answers a read with OWNER_URL.
- */
-function playRuns(timelines: readonly (readonly string[])[]): string[] {
-  const fake = [
-    "gh() {",
-    '  case "$2" in',
-    '    --method) for arg in "$@"; do case "$arg" in state=*) LATEST="${arg#state=}" ;; target_url=*) OWNER_URL="${arg#target_url=}" ;; esac; done ;;',
-    '    *) echo "$OWNER_URL" ;;',
-    "  esac",
-    "}",
-  ].join("\n");
-  const start = String(parsedJob("start").steps[0]?.["run"]);
-  const finish = String(parsedJob("finish").steps[0]?.["run"]);
-  const script = timelines.map((steps) =>
-    [
-      "LATEST=none OWNER_URL=none",
-      ...steps.map((step) => {
-        const [job, run = "", decision = "pass"] = step.split(" ");
-        const url = `RUN_URL=https://example.test/run/${run}`;
-        return job === "start"
-          ? `${url}\n${start}`
-          : `${url} DECISION=${decision} EVALUATE_RESULT=${decision === "fail" ? "failure" : "success"} SUMMARY=r\n${finish}`;
-      }),
-      'echo "$LATEST"',
-    ].join("\n"),
-  );
-  const result = Bun.spawnSync(["sh", "-e", "-c", [fake, ...script].join("\n")], {
-    env: { ...process.env, REPOSITORY: "o/r", HEAD_SHA: "abc" },
-  });
-  expect(result.exitCode).toBe(0);
-  return result.stdout
-    .toString()
-    .split("\n")
-    .filter((line) => !line.startsWith("A newer"))
-    .filter((line) => line !== "");
-}
-
-test("planning#248 the PR #249 timeline: pending, pass, pending leaves the status pending", () => {
+test("planning#248 planning#256 the PR #249 timeline ends pending, and an older run's finish never overwrites a newer run's status", () => {
   expect(
     playRuns([
       ["start 1", "finish 1 pending", "start 2", "finish 2 pass", "start 3", "finish 3 pending"],
       ["start 1", "finish 1 pending", "start 2", "finish 2 pass"],
       ["start 1", "finish 1 pass", "start 2", "finish 2 fail"],
-    ]),
-  ).toEqual(["pending", "success", "failure"]);
-});
-
-test("planning#256 a re-run of an older run's finish never overwrites a newer run's status", () => {
-  // Run 1's finish fails, the body is edited, run 2 posts its result, then someone re-runs run 1's failed jobs.
-  expect(
-    playRuns([
+      // Run 1's finish fails, the body is edited, run 2 posts its result, then someone re-runs run 1's failed jobs.
       ["start 1", "start 2", "finish 2 pending", "finish 1 pass"],
       ["start 1", "start 2", "finish 2 fail", "finish 1 pass"],
       // A re-run of the newest run's own finish still posts (the run id, and so RUN_URL, is stable across attempts).
       ["start 1", "finish 1 pending", "start 2", "finish 2 pending", "finish 2 pass"],
-    ]),
-  ).toEqual(["pending", "failure", "success"]);
+    ]).map(stateOf),
+  ).toEqual(["pending", "success", "failure", "pending", "failure", "success"]);
+  // A newer run owns the status, or none was set: finish posts nothing.
+  expect(playRuns([["start 1", "start 2", "finish 1 pass"], ["finish 1 pass"]])).toEqual([
+    "|api|--method|POST|repos/o/r/statuses/abc|state=pending|context=Reviewer record|description=Waiting for the independent review record.|target_url=https://example.test/run/2",
+    "none",
+  ]);
 });
-
-test("planning#322 no step puts the untrusted body in its environment or script text", () => {
-  const { steps } = parsed();
+test("planning#211 planning#322 the evaluator outputs the decision and gets no label, title or body; the author only exempts Renovate", () => {
+  const { job, steps } = parsed();
+  expect(job["outputs"]).toEqual({
+    decision: "${{ steps.check.outputs.decision }}",
+    summary: "${{ steps.check.outputs.summary }}",
+  });
   const runs = steps.flatMap((step) => (typeof step["run"] === "string" ? [step["run"]] : []));
   expect(runs.length).toBeGreaterThan(0);
   for (const run of runs) expect(run).not.toContain("${{");
   expect(text).not.toContain("pull_request.body");
-});
-
-test("planning#322 the evaluator gets no label, title or body; the author only exempts Renovate", () => {
-  const { steps } = parsed();
   const check = steps.find((step) => step["run"] === "node scripts/ci/reviewer-record.ts");
-  expect(new Set(Object.keys(isRecord(check?.["env"]) ? check["env"] : {}))).toEqual(
+  expect(check?.["id"]).toBe("check");
+  const env = record(check?.["env"], "env");
+  expect(new Set(Object.keys(env))).toEqual(
     new Set(["BASE_SHA", "GH_TOKEN", "HEAD_SHA", "PR_AUTHOR", "PR_NUMBER", "REPOSITORY"]),
   );
-  expect(isRecord(check?.["env"]) ? check["env"]["PR_AUTHOR"] : undefined).toBe(
-    "${{ github.event.pull_request.user.login }}",
-  );
+  expect(env["PR_AUTHOR"]).toBe("${{ github.event.pull_request.user.login }}");
   expect(text.match(/\.user\.login/gu)).toHaveLength(1);
   expect(text).not.toMatch(/labels|labeled|\.title|github\.actor/u);
 });

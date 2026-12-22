@@ -86,32 +86,28 @@ test("planning#207 planning#244 the route table, the home screen, their static i
   ]);
 });
 
-test("planning#207 a build without the route table chunk, or with a lookalike, fails", () => {
-  for (const facade of [
-    "/app/src/routes.ts",
-    "/app/src/routes.tsx.map",
-    "/app/src/xroutes.tsx",
-    null,
-  ]) {
-    const bundle = { ...BUNDLE, "assets/routes.js": chunk("assets/routes.js", facade) };
-    expect(() => routeTablePreloads(bundle, "assets/index.js"), String(facade)).toThrow(
-      "The build has no route table (src/routes.tsx) chunk",
-    );
-  }
-});
-
-test("planning#244 a build without the home screen chunk, or with a lookalike, fails", () => {
-  for (const facade of [
-    "/app/src/features/nearby/Nearby.ts",
-    "/app/src/features/near/Nearby.tsx",
-    null,
-  ]) {
-    const bundle = { ...BUNDLE, "assets/nearby.js": chunk("assets/nearby.js", facade) };
-    expect(() => routeTablePreloads(bundle, "assets/index.js"), String(facade)).toThrow(
-      "The build has no screen of / chunk",
-    );
-  }
-});
+test.each([
+  [
+    "planning#207",
+    "assets/routes.js",
+    "The build has no route table (src/routes.tsx) chunk",
+    ["/app/src/routes.ts", "/app/src/routes.tsx.map", "/app/src/xroutes.tsx", null],
+  ],
+  [
+    "planning#244",
+    "assets/nearby.js",
+    "The build has no screen of / chunk",
+    ["/app/src/features/nearby/Nearby.ts", "/app/src/features/near/Nearby.tsx", null],
+  ],
+] as const)(
+  "%s a build without %s's module, or with a lookalike, fails",
+  (_ticket, file, message, facades) => {
+    for (const facade of facades) {
+      const bundle = { ...BUNDLE, [file]: chunk(file, facade) };
+      expect(() => routeTablePreloads(bundle, "assets/index.js"), String(facade)).toThrow(message);
+    }
+  },
+);
 
 test("planning#207 an import the bundle lacks fails", () => {
   const dangling = {

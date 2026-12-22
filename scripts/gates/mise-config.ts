@@ -96,12 +96,9 @@ export function miseConfigProblem(
   const foreign = listForeign(root, env);
   if (foreign === undefined) return failed;
   if (foreign.length === 0) return undefined;
-  // Detection is unchanged. Up to two more listings with an empty global config decide only whether the ceiling fix
-  // applies: an entry that survives the empty global config but not the ceiling comes from a parent-folder config,
-  // even when that file is also the global config (~/.config/mise/config.toml for a checkout under home).
-  // Each mise start costs 0.1 to 0.2 s on a loaded Windows machine (planning#253), so a listing whose answer is
-  // already known is skipped: setup already passes the emptied global config, and an empty listing has nothing for
-  // the ceiling to remove.
+  // Up to two more listings decide only whether the ceiling fix applies: an entry that survives an empty global
+  // config but not the ceiling comes from a parent-folder config (even ~/.config/mise/config.toml under home). Each
+  // mise start costs 0.1 to 0.2 s on Windows (planning#253), so a listing whose answer is known is skipped.
   const parent = resolve(root, "..");
   let parentFolder = false;
   if (parent !== resolve(root)) {

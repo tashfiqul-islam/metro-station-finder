@@ -86,8 +86,8 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node scripts/ci/commit-message.ts --range "$BASE_SHA..$HEAD_SHA"
-      - name: Run all checks with per-command timing
-        run: bun run check:timed
+      - name: Run all checks
+        run: bun run check
       # planning#222: the scans were the `security` job (0.4 min); they run here, on this job's full-history checkout.
       - name: Scan dependencies and the working tree
         run: bun run scan

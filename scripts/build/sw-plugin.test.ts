@@ -112,21 +112,21 @@ test("planning#244 a route's own page is precached by the path that serves it, a
     "fare/farmgate/agargaon.html": "<html>pair</html>",
   });
   try {
-    expect(shellPaths(await listFiles(root))).toContain("/fare");
-    expect(shellPaths(await listFiles(root))).not.toContain("/fare.html");
-    // planning#305: a station's page, under its route's folder, by the path that serves it.
-    expect(shellPaths(await listFiles(root))).toContain("/station/farmgate");
-    expect(shellPaths(await listFiles(root))).not.toContain("/station/farmgate.html");
-    expect(shellFile("/station/farmgate")).toBe("station/farmgate.html");
-    // planning#306: a fare pair's page is never precached; offline, `/fare` answers it (`pageKey`).
-    expect(shellPaths(await listFiles(root)).filter((path) => path.startsWith("/fare/"))).toEqual(
-      [],
-    );
-    expect(shellFile("/icons/icon-192.png")).toBe("icons/icon-192.png");
-    expect(shellFile("/")).toBe("index.html");
-    expect(shellFile("/fare")).toBe("fare.html");
-    expect(shellFile("/robots.txt")).toBe("robots.txt");
-    expect(shellFile("/assets/x-b2.js")).toBe("assets/x-b2.js");
+    // planning#305: a station's page too, under its route's folder. planning#306: a fare pair's page is never
+    // precached; offline, `/fare` answers it (`pageKey`).
+    const pages = shellPaths(await listFiles(root)).filter((path) => !path.startsWith("/assets/"));
+    expect(pages.filter((path) => /^\/(?:fare|station)/u.test(path))).toEqual([
+      "/fare",
+      "/station/farmgate",
+    ]);
+    for (const [path, file] of [
+      ["/", "index.html"],
+      ["/fare", "fare.html"],
+      ["/station/farmgate", "station/farmgate.html"],
+      ["/icons/icon-192.png", "icons/icon-192.png"],
+      ["/robots.txt", "robots.txt"],
+    ] as const)
+      expect(shellFile(path)).toBe(file);
     // The page's bytes are in the version: a changed route page gives a new cache name.
     const config = await writeWorker(root, { bundle, kill: false });
     await writeFile(join(root, "fare.html"), "<html>changed</html>");
@@ -148,23 +148,16 @@ test("METRO-106 manifestPaths reads file, css and assets, and rejects other shap
   expect(manifestPaths('{"a": {"file": "x.js", "dynamicImports": ["b"]}}')).toEqual(["/x.js"]);
 });
 
+const v = (...entries: [string, number[]][]) =>
+  versionOf(entries.map(([path, bytes]) => [path, new Uint8Array(bytes)]));
+
 test("METRO-106 versionOf changes with any path or byte and ignores nothing", () => {
-  const base = versionOf([["/a", new Uint8Array([1])]]);
+  const base = v(["/a", [1]]);
   expect(base).toMatch(/^[0-9a-f]{12}$/u);
-  expect(versionOf([["/a", new Uint8Array([2])]])).not.toBe(base);
-  expect(versionOf([["/b", new Uint8Array([1])]])).not.toBe(base);
+  expect(v(["/a", [2]])).not.toBe(base);
+  expect(v(["/b", [1]])).not.toBe(base);
   // Length is part of the input, so moving a byte between neighbours cannot collide.
-  expect(
-    versionOf([
-      ["/a", new Uint8Array([1, 2])],
-      ["/b", new Uint8Array([3])],
-    ]),
-  ).not.toBe(
-    versionOf([
-      ["/a", new Uint8Array([1])],
-      ["/b", new Uint8Array([2, 3])],
-    ]),
-  );
+  expect(v(["/a", [1, 2]], ["/b", [3]])).not.toBe(v(["/a", [1]], ["/b", [2, 3]]));
 });
 
 test("METRO-106 writeWorker writes sw.js with the list and a content version, kill off", async () => {

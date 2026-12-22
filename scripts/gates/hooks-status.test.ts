@@ -63,18 +63,25 @@ test("METRO-45 REQUIRED_HOOKS equals the hooks defined in hk.pkl", async () => {
   const defined = [...hooks.matchAll(/^ {2}\["([a-z-]+)"\] \{/gmu)].map((match) => match[1]);
   expect(new Set(defined)).toEqual(new Set(REQUIRED_HOOKS));
   expect(defined.length).toBeGreaterThan(0);
+  // METRO-134: the full chain is CI-only; no hook step may run it.
+  expect(pkl).not.toContain('check = "bun run check"');
+  expect(pkl).toContain('check = "bun run check:fast"');
 });
 
-test("METRO-45 names the exact install command when no hook is configured", async () => {
+test("METRO-45 a checkout without hooks names the exact install command; CI=true is silent; a missing git is unknown", async () => {
   await withRepository(async (root) => {
-    expect(hookStatus(root, env())).toEqual({
-      state: "missing",
-      hooks: ["pre-commit", "commit-msg", "pre-push"],
-    });
-    const warning = hookWarning(root, env());
+    expect(hookStatus(root, env())).toEqual({ state: "missing", hooks: [...REQUIRED_HOOKS] });
     expect(HOOK_INSTALL_COMMAND).toBe("mise exec -- hk install --mise");
-    expect(warning).toContain(`Run: ${HOOK_INSTALL_COMMAND}`);
-    expect(warning).toContain("pre-commit, commit-msg, pre-push");
+    expect(hookWarning(root, env())).toContain(
+      `(missing: pre-commit, commit-msg, pre-push). Commits and pushes skip the local gates; only CI will catch failures. Run: ${HOOK_INSTALL_COMMAND}`,
+    );
+    expect(hookWarning(root, env({ CI: "true" }))).toBeUndefined();
+    // Bun resolves the binary from its own PATH, not the env option, so name a binary that does not exist.
+    const missingGit = resolve(root, "no-such-git");
+    expect(hookStatus(root, env(), missingGit).state).toBe("unknown");
+    expect(hookWarning(root, env(), missingGit)).toContain(
+      `Could not determine whether Git hooks are installed`,
+    );
   });
 });
 
@@ -97,10 +104,7 @@ test.skipIf(skipReason !== undefined)(
   60000,
 );
 
-test("METRO-45 stays silent when CI=true and outside a Git checkout", async () => {
-  await withRepository(async (root) => {
-    expect(hookWarning(root, env({ CI: "true" }))).toBeUndefined();
-  });
+test("METRO-45 outside a Git checkout there is nothing to install into, so no warning", async () => {
   const root = await mkdtemp(join(tmpdir(), "metro-hooks-nogit-"));
   try {
     const outside = env({ GIT_CEILING_DIRECTORIES: tmpdir() });
@@ -111,67 +115,47 @@ test("METRO-45 stays silent when CI=true and outside a Git checkout", async () =
   }
 });
 
-test("METRO-45 says it could not determine the state when git cannot run", async () => {
-  await withRepository(async (root) => {
-    // Bun resolves the binary from its own PATH, not the env option, so name a binary that does not exist.
-    const missingGit = resolve(root, "no-such-git");
-    const status = hookStatus(root, env(), missingGit);
-    expect(status.state).toBe("unknown");
-    const warning = hookWarning(root, env(), missingGit);
-    expect(warning).toContain("Could not determine");
-    expect(warning).toContain(HOOK_INSTALL_COMMAND);
-  });
-});
-
 const answer = (exitCode: number, stderr = "", stdout = ""): GitResult => ({
   exitCode,
   stdout,
   stderr,
 });
-const insideRepository = answer(0, "", ".git\n");
+const inside = answer(0, "", ".git\n");
 const neverRead = (): GitResult => {
   throw new Error("config must not be read when rev-parse already decided");
 };
+const all = REQUIRED_HOOKS.map((hook) => `hook.hk-${hook}.event ${hook}`).join("\n");
 
-test("METRO-92 rev-parse alone decides a missing git, a non-repository and a failure, without reading config", () => {
-  expect(statusFromGit(answer(-1, " spawn failed \n"), neverRead)).toEqual({
-    state: "unknown",
-    reason: "spawn failed",
-  });
-  expect(statusFromGit(answer(128, "fatal: not a git repository"), neverRead)).toEqual({
-    state: "no-repository",
-  });
-  expect(statusFromGit(answer(3, " odd failure \n"), neverRead)).toEqual({
-    state: "unknown",
-    reason: "odd failure",
-  });
-});
-
-// Real Git exits 128 for every config failure it can reach here (and `rev-parse` fails the same way first),
-// so the "neither 0 nor 1" rule is proven over synthetic answers, on every platform.
-test("METRO-92 a config read that exits neither 0 nor 1 is unknown with its trimmed stderr", () => {
-  for (const exitCode of [2, 128])
-    expect(statusFromGit(insideRepository, () => answer(exitCode, "  config exploded \n"))).toEqual(
-      { state: "unknown", reason: "config exploded" },
-    );
-});
-
-test("METRO-92 a config read that exits 0 or 1 is a normal answer; only hooks whose event matches their name count", () => {
-  expect(statusFromGit(insideRepository, () => answer(1, "ignored"))).toEqual({
-    state: "missing",
-    hooks: ["pre-commit", "commit-msg", "pre-push"],
-  });
-  const all = REQUIRED_HOOKS.map((hook) => `hook.hk-${hook}.event ${hook}`).join("\n");
-  expect(statusFromGit(insideRepository, () => answer(0, "", all))).toEqual({ state: "ok" });
-  const mismatched = all.replace(
-    "hook.hk-pre-push.event pre-push",
-    "hook.hk-pre-push.event post-commit",
-  );
-  expect(statusFromGit(insideRepository, () => answer(0, "", mismatched))).toEqual({
-    state: "missing",
-    hooks: ["pre-push"],
-  });
-});
+// METRO-92: rev-parse alone decides a missing git (-1), a non-repository (128) and a failure. Real Git exits 128
+// for every config failure it can reach, so the "neither 0 nor 1" rule is proven over synthetic answers.
+test.each([
+  [answer(-1, " spawn failed \n"), neverRead, { state: "unknown", reason: "spawn failed" }],
+  [answer(128, "fatal: not a git repository"), neverRead, { state: "no-repository" }],
+  [answer(3, " odd failure \n"), neverRead, { state: "unknown", reason: "odd failure" }],
+  [
+    inside,
+    () => answer(2, "  config exploded \n"),
+    { state: "unknown", reason: "config exploded" },
+  ],
+  [
+    inside,
+    () => answer(128, "  config exploded \n"),
+    { state: "unknown", reason: "config exploded" },
+  ],
+  [inside, () => answer(1, "ignored"), { state: "missing", hooks: [...REQUIRED_HOOKS] }],
+  [inside, () => answer(0, "", all), { state: "ok" }],
+  // Only hooks whose event matches their name count.
+  [
+    inside,
+    () => answer(0, "", all.replace("pre-push.event pre-push", "pre-push.event post-commit")),
+    { state: "missing", hooks: ["pre-push"] },
+  ],
+] as const)(
+  "METRO-92 statusFromGit decides from Git's answers (%#)",
+  (revParse, config, status) => {
+    expect(statusFromGit(revParse, config)).toEqual(status);
+  },
+);
 
 async function bootstrapOutput(cwd: string, extra: Record<string, string>) {
   const result = Bun.spawnSync([process.execPath, resolve("scripts/gates/tools.ts")], {
