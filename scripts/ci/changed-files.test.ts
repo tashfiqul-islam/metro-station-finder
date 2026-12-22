@@ -47,7 +47,9 @@ const product = (paths: readonly string[], env: Record<string, string | undefine
 
 test("planning#328 docs, scripts, GitHub and agent settings, root markdown and tool config are not product", () => {
   const paths = [
-    "AGENTS.md docs/diagram.png scripts/ci/install-playwright.test.ts scripts/gates/links.ts",
+    "README.md AGENTS.md docs/agents/testing.md docs/diagram.png docs/agents/skills.lock.json",
+    "scripts/ci/ci-results.ts scripts/ci/install-playwright.test.ts scripts/gates/links.ts scripts/release/preview.ts",
+    ".github/workflows/reviewer-record.yml .github/CODEOWNERS",
     ".github/workflows/codeql.yml .github/renovate.json5 .claude/agents/independent-reviewer.md",
     ".vscode/settings.json .vscode/extensions.json .editorconfig .gitignore .oxlintrc.json",
     ".oxfmtrc.json .dependency-cruiser.mts knip.json hk.pkl .mise/locks/x LICENSE",
@@ -63,14 +65,17 @@ test("planning#328 anything that can change what ships or what the browser jobs 
     "e2e/fare.e2e.ts scripts/build/prerender.ts scripts/smoke/smoke-port.ts scripts/lib/guards.ts",
     "scripts/ci/install-playwright.ts scripts/gates/bundle.ts scripts/gates/bundle-budget.ts",
     ".github/workflows/quality.yml playwright.config.ts package.json bun.lock bunfig.toml",
-    "mise.toml mise.lock .mise/config.toml tsconfig.json tsconfig.e2e.json vite.config.ts",
+    "mise.toml mise.lock .mise/config.toml tsconfig.json tsconfig.base.json tsconfig.e2e.json vite.config.ts",
     "wrangler.jsonc",
     // Not on the allow-list: unknown paths and `..` paths run everything.
-    ".vscode/tasks.json .gitattributes new-root-file.ts e2e docs/../apps/web/x.ts ../README.md",
+    ".vscode/tasks.json .vscode/launch.json .gitattributes new-root-file.ts e2e docs/../apps/web/x.ts ../README.md",
   ];
   for (const path of paths.join(" ").split(" "))
     expect(product(["README.md", path]), path).toBe(true);
   expect(isProductChange([])).toBe(true);
+  // An empty diff through the full path is doubt too; a list of only non-product paths is not product.
+  expect(product([])).toBe(true);
+  expect(isProductChange(["docs/a.md", "scripts/x.ts", ".github/workflows/x.yml"])).toBe(false);
 });
 
 test("planning#328 anything but a readable filtered range runs everything", () => {
@@ -80,6 +85,7 @@ test("planning#328 anything but a readable filtered range runs everything", () =
     { ...push, REF: "refs/heads/main-2" },
     { ...push, REF: "refs/tags/main" },
     { ...push, REF: "main" },
+    { ...push, REF: "" },
     { ...push, HEAD_SHA: ZERO },
     { ...push, HEAD_SHA: "" },
     { ...pr, BASE_SHA: ZERO },
@@ -87,6 +93,8 @@ test("planning#328 anything but a readable filtered range runs everything", () =
     { ...pr, BASE_SHA: "main" },
     { ...pr, EVENT_NAME: "workflow_dispatch", REF: "refs/heads/main" },
     { ...pr, EVENT_NAME: "merge_group" },
+    { ...pr, EVENT_NAME: "workflow_dispatch" },
+    { ...pr, EVENT_NAME: "" },
     { BASE_SHA: BASE, HEAD_SHA: HEAD },
     { EVENT_NAME: "pull_request" },
   ])

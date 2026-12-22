@@ -63,7 +63,13 @@ test("planning#328 a skip fails unless changes succeeded with product exactly fa
     expect(requiredJobsSucceeded(nonProduct(product), "pull_request"), product).toBe(false);
   for (const result of ["failure", "cancelled", "skipped"])
     expect(requiredJobsSucceeded(nonProduct("false", result), "pull_request"), result).toBe(false);
-  for (const changes of [{ result: "success" }, { result: "success", outputs: null }, null, "x"])
+  for (const changes of [
+    { result: "success" },
+    { result: "success", outputs: {} },
+    { result: "success", outputs: null },
+    null,
+    "x",
+  ])
     expect(
       requiredJobsSucceeded({ ...nonProduct(), changes }, "pull_request"),
       JSON.stringify(changes),
@@ -78,8 +84,10 @@ test("planning#328 a skip fails on every other event or ref, a dispatch on main 
     "refs/heads/main-2",
     "refs/tags/main",
     "main",
+    "",
+    undefined,
   ])
-    expect(requiredJobsSucceeded(nonProduct(), "push", ref), ref).toBe(false);
+    expect(requiredJobsSucceeded(nonProduct(), "push", ref), String(ref)).toBe(false);
   expect(requiredJobsSucceeded(nonProduct(), "workflow_dispatch", MAIN)).toBe(false);
 });
 
@@ -88,6 +96,9 @@ test("planning#203 a workflow_dispatch passes only on main, and the CLI says why
   for (const ref of [
     // planning#282: the retired integration branch is refused like any other.
     "refs/heads/feature/metro-rebuild",
+    "refs/heads/ticket/metro-203-ci-browser-tiers",
+    "refs/heads/feature/metro-rebuild-2",
+    "feature/metro-rebuild",
     "refs/heads/xmain",
     "refs/tags/main",
     "refs/pull/199/merge",
@@ -118,6 +129,11 @@ test("planning#203 the aggregate CLI reads the jobs, the event and the ref, and 
   }
   for (const env of [
     { REQUIRED_JOB_RESULTS: JSON.stringify(nonProduct()), EVENT_NAME: "push" },
+    {
+      REQUIRED_JOB_RESULTS: JSON.stringify(nonProduct()),
+      EVENT_NAME: "push",
+      REF: "refs/heads/feature/metro-rebuild",
+    },
     { REQUIRED_JOB_RESULTS: "null" },
     {},
   ])
