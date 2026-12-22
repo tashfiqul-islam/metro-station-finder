@@ -16,7 +16,7 @@ Every file used to need 100 percent per-file coverage, under Bun for `scripts/` 
 ## Consequences
 
 - Tests in `scripts/` and `apps/web` are written for behaviour; a defensive branch no longer fails CI.
-- The floor still fails a file its tests barely touch, and `coverage:scope` still fails a product file no test loads.
+- The floor still fails a file its tests barely touch, and a product file no test loads is reported at 0 percent and fails it (Vitest `coverage.include` lists every product source, planning#221).
 - Cost if wrong: a regression in a lightly tested `scripts/`, `apps/web` or `apps/api` path can reach `main`. The domain, contracts and browser journeys keep their full checks.
 
 Enforced by: `vitest.config.ts` `coverage.thresholds` and `bunfig.toml` `coverageThreshold`.
