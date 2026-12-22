@@ -17,7 +17,7 @@ Read when: adding or reading logs, traces or request signals, changing Workers L
 
 ## Enforced by
 
-- `scripts/policy/observability-config.test.ts`: fails if either environment's `observability` object differs from the list above. Change both together.
+- `scripts/gates/observability-config.test.ts`: fails if either environment's `observability` object differs from the list above. Change both together.
 - `apps/api/src/observability.test.ts`: fails if a log line gains a field outside the allow-list or a request id is not echoed or replaced.
 
 ## Read more

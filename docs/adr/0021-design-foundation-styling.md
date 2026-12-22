@@ -23,4 +23,4 @@ The owner-approved design handoff (Lagoon palette, glass panels, light and dark)
 - One token set drives every theme and contrast mode; a slice adds a CSS import, not tooling.
 - Tailwind, CSS-in-JS and CSS Modules stay rejected: a dependency or a rewrite of the handoff's classes.
 
-Enforced by: `scripts/gates/css-rules.ts` and its test, `scripts/gates/design-contrast.test.ts`, `e2e/design-foundation.e2e.ts`, `bun run bundle:check`.
+Enforced by: `scripts/gates/design-contrast.test.ts`, the `e2e/fixtures.ts` console guard (a CSP violation from an inline style fails), `e2e/design-foundation.e2e.ts`, `bun run bundle:check`.

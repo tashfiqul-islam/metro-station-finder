@@ -98,8 +98,7 @@ observability and the `VITALS_RATE_LIMITER` binding.
 ### Around the packages
 
 - `e2e/`: Playwright journeys with keyboard and axe checks against the built app.
-- `scripts/gates/`: the repository gates that `bun run check` runs, each with its test. `scripts/policy/`: tests
-  that pin rules such as layering and core purity. `scripts/build/`: brand assets, the Maps key check, the
+- `scripts/gates/`: the repository gates that `bun run check` runs, each with its test. `scripts/build/`: brand assets, the Maps key check, the
   service-worker build. `scripts/release/` and `scripts/ci/`: deploy and CI helpers.
 - `.dependency-cruiser.mts`: the import rules. `.github/workflows/`: CI and deploy.
 
@@ -125,8 +124,8 @@ Most are absences: things that must never appear, because nothing in the running
 - **No key or secret is in the repository.** The Maps key is public build-time configuration, protected by its
   referrer and API restrictions and daily quotas.
 
-Checked by: `bun run imports:check` (dependency-cruiser) with a failing fixture per rule in `scripts/policy/`;
-`scripts/policy/core-purity.test.ts`; `scripts/gates/google-containment.test.ts`; the secrets scan.
+Checked by: `bun run imports:check` (dependency-cruiser); the core rules in `.oxlintrc.json`;
+`scripts/gates/google-containment.test.ts`; the secrets scan.
 
 ## Cross-cutting concerns
 

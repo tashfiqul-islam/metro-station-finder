@@ -20,4 +20,4 @@ The project has one maintainer, and the review process had outgrown that: placeh
 - Ticking Renovate's rebase checkbox recreates the branch; a non-exempt Renovate pull request then needs a new review.
 - The release scope reads the Release field, which the owner sets by hand.
 
-Enforced by: `scripts/ci/reviewer-record.test.ts`, `scripts/ci/post-review.test.ts`, `scripts/ci/reviewer-record-workflow.test.ts`, `scripts/policy/renovate-config.test.ts`.
+Enforced by: `scripts/ci/reviewer-record.test.ts`, `scripts/ci/post-review.test.ts`, `scripts/ci/reviewer-record-workflow.test.ts`.

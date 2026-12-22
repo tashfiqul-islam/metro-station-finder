@@ -19,4 +19,4 @@ The React Compiler runs through `@vitejs/plugin-react`'s `reactCompilerPreset` a
 - More memoized components cost a few kilobytes of first-visit JS.
 - The gate's event types are written in the gate, not imported from the compiler, so it still type-checks when Babel 8 returns.
 
-Enforced by: `scripts/build/react-compiler-gate.test.ts`, `scripts/build/vite-config.test.ts` (the gate is wired in), `scripts/policy/renovate-config.test.ts` (the Babel 7 hold), `bun run build`.
+Enforced by: `scripts/build/react-compiler-gate.test.ts`, `scripts/build/vite-config.test.ts` (the gate is wired in), the Babel 7 hold in `.github/renovate.json5`, `bun run build`.

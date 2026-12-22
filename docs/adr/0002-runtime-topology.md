@@ -25,4 +25,4 @@ The web app and the Worker used to run as two servers on two ports, through an u
 - The compatibility date can rise only with a workerd that supports it.
 - The Renovate rule `allowedVersions: "<2"` for the plugin is removed in the ticket that approves `cf` and moves the deploys.
 
-Enforced by: `scripts/policy/compatibility-date.test.ts`, `scripts/policy/renovate-config.test.ts` (plugin hold), `apps-never-import-each-other` in `.dependency-cruiser.mts` (`scripts/policy/layering.test.ts`), `apps/api/src/index.test.ts`, the `e2e/` smoke against `vite preview`, and `bun run bundle:check`.
+Enforced by: the plugin hold in `.github/renovate.json5`, `apps-never-import-each-other` in `.dependency-cruiser.mts`, `apps/api/src/index.test.ts`, the `e2e/` smoke against `vite preview`, and `bun run bundle:check`.

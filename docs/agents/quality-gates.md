@@ -20,7 +20,7 @@ Read when: finishing or reviewing work, changing a check, hook, workflow or requ
 ## Enforced by
 
 - `scripts/ci/ci-results.ts` and `changes-workflow.test.ts`: fail the aggregate on a missing, cancelled or wrongly skipped job. `scripts/ci/changed-files.ts` decides `docs_only`, `editor_only` (fail to `false`) and `web` (fails to `true`); extend a list only via a reviewed, tested change.
-- `scripts/policy/hooks.test.ts`, `scripts/gates/hooks-status.ts`, `scripts/ci/timed-check.test.ts`: fail on hook, restoration or `check:timed` drift. `scripts/ci/workflows.ts` (`lint:workflows`) and `ci-hardening.test.ts`: fail on unpinned or over-privileged workflows or a secret read outside a listed step (`permissionViolations` forbids `checks: write`); fix the workflow.
+- `scripts/gates/hooks-status.ts`, `scripts/ci/timed-check.test.ts`: fail on hook, restoration or `check:timed` drift. `scripts/ci/workflows.ts` (`lint:workflows`) and `ci-hardening.test.ts`: fail on unpinned or over-privileged workflows or a secret read outside a listed step (`permissionViolations` forbids `checks: write`); fix the workflow.
 - `scripts/ci/advisory-workflows.test.ts`: fails if a security workflow or the token check changes triggers or stops scanning or failing as stated above.
 - `scripts/ci/required-checks.test.ts`: each required Actions check except `Reviewer record` must name a job in `codeql.yml`, `dependency-review.yml` or `quality.yml`; `cutover:preflight` needs each in an active ruleset on `main`.
 - `scripts/gates/fixture-coordinates.ts` (`check:fast`): fails a Dhaka lat/lng pair in tests, e2e files or fixtures unless it is a station point or on its `SYNTHETIC` list.

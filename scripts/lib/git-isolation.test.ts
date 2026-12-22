@@ -25,7 +25,7 @@ test("fixture suites never touch a repository named by an inherited GIT_DIR", as
   try {
     expect(Bun.spawnSync(["git", "init", decoy], { env: cleanGitEnv() }).exitCode).toBe(0);
     const config = git("config", "--local", "--list").stdout.toString();
-    const result = Bun.spawnSync(["bun", "test", "scripts/policy/hooks.test.ts"], {
+    const result = Bun.spawnSync(["bun", "test", "scripts/ci/commit-message.test.ts"], {
       env: { ...process.env, GIT_DIR: join(decoy, ".git"), GIT_WORK_TREE: decoy },
     });
     expect(result.stdout.toString() + result.stderr.toString()).toContain(" 0 fail");
