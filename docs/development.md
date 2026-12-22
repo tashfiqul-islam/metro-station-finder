@@ -15,8 +15,8 @@ mise exec -- bun run playwright install chromium   # add firefox webkit for the 
 
 ## Commands
 
-- `bun run check:fast`: pins, format, type-aware lint, fixture coordinates. The Stop hook runs it.
-- `bun run check`: `check:fast` plus layering, Knip, Markdown links, Worker types, workflow lint, Renovate config, the Bun and Vitest suites with coverage, and `tsc -b`.
+- `bun run check:fast`: pins, format, type-aware lint, fixture coordinates, `tsc -b`. The Stop hook runs it.
+- `bun run check`: `check:fast` plus layering, Knip, Markdown links, Worker types, workflow lint, Renovate config, and the Bun and Vitest suites with coverage.
 - `bun run build`: client in `apps/web/dist/client`, Worker in `apps/web/dist/metro_scaffold`, then a Wrangler dry run. Deploys nothing.
 - `bun run dev`: SPA and Worker on one origin, `http://127.0.0.1:5173`.
 - `bun run smoke`: after `build`, Playwright runs `e2e/*.e2e.ts` against `vite preview` (port from 4173, `SMOKE_PORT` fixes it). No retries; failures keep a trace and `playwright-report/`.

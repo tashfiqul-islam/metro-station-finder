@@ -130,7 +130,7 @@ test("METRO-57 a failed step rolls back to the previous version and smokes it", 
 });
 
 test("METRO-57 every step that holds a Cloudflare name only runs Wrangler or a presence test", () => {
-  // Which steps may read the token is `secretViolations` (workflow-policy.ts); this pins what those steps run.
+  // This pins what the steps that read the token run.
   const holders = job("deploy").steps.filter((s) =>
     Object.keys(isRecord(s["env"]) ? s["env"] : {}).some((key) => key.startsWith("CLOUDFLARE_")),
   );

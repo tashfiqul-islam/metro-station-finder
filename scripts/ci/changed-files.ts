@@ -126,7 +126,6 @@ const PRODUCT_PATH = new RegExp(
     String.raw`bun\.lock$`,
     String.raw`bunfig\.toml$`,
     String.raw`mise\.(?:toml|lock)$`,
-    String.raw`\.mise/`,
     String.raw`(?:.*/)?package\.json$`,
     String.raw`(?:.*/)?tsconfig[\w.-]*\.json$`,
     String.raw`(?:.*/)?(?:vite|wrangler)\.config\.[cm]?[jt]s$`,
@@ -144,6 +143,8 @@ const NON_PRODUCT_PATH = new RegExp(
   `^(?:${[
     "docs/",
     "scripts/",
+    // planning#330: per-platform tool lock files; `mise.toml` and `mise.lock` stay product.
+    String.raw`\.mise/locks/`,
     String.raw`\.github/`,
     String.raw`\.claude/`,
     String.raw`\.vscode/(?:settings|extensions)\.json$`,

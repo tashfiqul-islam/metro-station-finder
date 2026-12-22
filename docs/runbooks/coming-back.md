@@ -23,7 +23,7 @@ mise exec -- bun run playwright install chromium
 ## 2. Check
 
 ```powershell
-mise exec -- bun run check:fast   # format, lint, pins: seconds
+mise exec -- bun run check:fast   # format, lint, pins, types
 mise exec -- bun run check        # every local gate
 mise exec -- bun run build; mise exec -- bun run smoke
 ```
@@ -40,6 +40,7 @@ Push a stable tag `vX.Y.Z` on a merged `main` commit, or run `gh workflow run pr
 - **Renovate backlog.** Expect a pile of update pull requests. Merge the lockfile and patch updates first, one at a time, each on a green `Quality gates`. Close anything stale and let Renovate reopen it. A bump that fails on the mise lock needs `mise lock` on its branch.
 - **Expired Cloudflare token.** Preview deploys and Scheduled checks fail with a token error. Check the expiry table and rotate ([tokens runbook](maintenance-runbook.md)). The production token is checked before every deploy.
 - **Maps key quota.** The map or search stops working by the end of the day: the daily caps of [ADR-0039](../adr/0039-zero-cost-guardrails.md) are reached, or a key's restrictions changed. Check the quota page and the key restrictions in the Google console. Raise a cap only by that ADR's rule.
+- **Quota caps drift.** Nothing checks the caps automatically. On each return, compare the daily caps on the Google console quota page with the [ADR-0039](../adr/0039-zero-cost-guardrails.md) table; lower any that are higher.
 - **Disabled schedules.** GitHub turns off scheduled workflows after 60 days without activity. In Actions, re-enable Uptime probe and Scheduled checks, then dispatch each once ([uptime runbook](uptime-runbook.md)).
 - **GitHub settings drift.** Check in repository Settings that secret scanning, push protection, private vulnerability reporting, immutable releases, Dependabot alerts and SHA-pinned Actions are on, and that CodeQL default setup is off (`codeql.yml` owns scanning).
 

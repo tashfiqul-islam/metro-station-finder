@@ -1,0 +1,79 @@
+name: Scheduled checks
+# planning#325, planning#330: the Cloudflare token check and the dependency audit, weekly. Never add a pull request
+# trigger: pull request code would then hold the preview token. A failed run is announced by GitHub's workflow-failure
+# notifications. GitHub runs schedules from the default branch, `main`, only.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * 1"
+permissions: {}
+env:
+  # METRO-45: install tools only from mise.lock URLs and checksums.
+  MISE_LOCKED: "1"
+concurrency:
+  group: scheduled-checks
+  cancel-in-progress: false
+jobs:
+  token:
+    name: Check the Cloudflare API token
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    # The environment holds the Cloudflare deploy token (docs/runbooks/maintenance-runbook.md).
+    environment: preview
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # METRO-99: 2 attempts of at most 4 minutes, each only after a failed one; the last fails the job.
+      - name: Install pinned tools with mise
+        id: mise1
+        continue-on-error: true
+        timeout-minutes: 4
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.15
+          install_args: node
+          cache: false # this job holds the Cloudflare credential; never restore a cache into it
+      - name: Wait before the second tool install
+        if: ${{ steps.mise1.outcome == 'failure' }}
+        run: sleep 30
+      - name: Install pinned tools with mise (second attempt)
+        id: mise2
+        if: ${{ steps.mise1.outcome == 'failure' }}
+        timeout-minutes: 4
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.15
+          install_args: node
+          cache: false # this job holds the Cloudflare credential; never restore a cache into it
+      - name: Verify the token is active and not expiring within 14 days
+        timeout-minutes: 3 # a few API calls take seconds
+        run: node scripts/release/cloudflare-token-check.ts
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+
+  audit:
+    # METRO-175: `bun audit` with no ignore (ADR-0004), so an advisory published after a merge still surfaces.
+    # Advisory: Quality gates already audits every pull request. Holds no secret.
+    name: Audit dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned tools with mise
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.15
+      - name: Install dependencies
+        run: bun run bootstrap
+      - name: Audit dependencies
+        run: bun run scan:dependencies

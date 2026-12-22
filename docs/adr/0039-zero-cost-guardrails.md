@@ -13,24 +13,24 @@ We treat the daily quota caps as the spending limit.
 
 **The rule.** Each daily cap is floor(F / 31), where F is the lowest free monthly allowance of any SKU the capped quota metric can bill, from Google's pricing page. A 31-day month at the cap then stays at or under F whatever tier each request lands in. A method the app never calls is capped at 0.
 
-**The caps.** The expected values live in `scripts/release/google-quota-caps.json`, project `metro-station-finder-513617`.
+**The caps.** The expected values are this table, project `metro-station-finder-513617`.
 
-| Quota (service, quota id)                                                                                                   | Daily cap | Lowest SKU it can bill, free per month                |
-| --------------------------------------------------------------------------------------------------------------------------- | --------- | ----------------------------------------------------- |
-| Dynamic Maps (`maps-backend`, `BillableDefaultPerDayPerProject`)                                                            | 161       | Dynamic Street View, 5,000 (the metric may be shared) |
-| Autocomplete (`places`, `AutocompletePlacesRequestPerDayPerProject`)                                                        | 322       | Autocomplete Requests, 10,000                         |
-| Place Details (`places`, `GetPlaceRequestPerDayPerProject`)                                                                 | 32        | Place Details Enterprise, 1,000                       |
-| Compute Routes (`routes`, `ComputeRoutesRequestsPerDay`)                                                                    | 32        | Compute Routes Enterprise, 1,000                      |
-| Route Matrix cells (`routes`, `ComputeRouteMatrixCellsPerDay`)                                                              | 32        | Compute Route Matrix Enterprise, 1,000                |
-| Every other `places` method in the caps file, `MapsGroundingWidgetPerDayPerProject` and `3DBillableDefaultPerDayPerProject` | 0         | not used by the app                                   |
+| Quota (service, quota id)                                                                                  | Daily cap | Lowest SKU it can bill, free per month                |
+| ---------------------------------------------------------------------------------------------------------- | --------- | ----------------------------------------------------- |
+| Dynamic Maps (`maps-backend`, `BillableDefaultPerDayPerProject`)                                           | 161       | Dynamic Street View, 5,000 (the metric may be shared) |
+| Autocomplete (`places`, `AutocompletePlacesRequestPerDayPerProject`)                                       | 322       | Autocomplete Requests, 10,000                         |
+| Place Details (`places`, `GetPlaceRequestPerDayPerProject`)                                                | 32        | Place Details Enterprise, 1,000                       |
+| Compute Routes (`routes`, `ComputeRoutesRequestsPerDay`)                                                   | 32        | Compute Routes Enterprise, 1,000                      |
+| Route Matrix cells (`routes`, `ComputeRouteMatrixCellsPerDay`)                                             | 32        | Compute Route Matrix Enterprise, 1,000                |
+| Every other `places` method, `MapsGroundingWidgetPerDayPerProject` and `3DBillableDefaultPerDayPerProject` | 0         | not used by the app                                   |
 
 **Billing.** A dedicated billing account linked to the Metro project only, with a $1 budget alert (owner-reported). No spend cap until Google lists Maps as eligible.
 
 **Keys.** Every key is restricted to `maps-backend.googleapis.com`, `places.googleapis.com` and `routes.googleapis.com` and to HTTP referrers (development: localhost, 127.0.0.1 and `*.tashfiq61.workers.dev`; production: `metro-station-finder.com` and `www`). Agents never create or read keys.
 
-**Drift check.** `.github/workflows/google-quota-drift.yml` runs daily through Workload Identity Federation (`roles/cloudquotas.viewer` only) and fails when a live cap is above the file or a capped metric is missing. Setup: `scripts/release/google-quota-wizard.sh`.
+**No drift check.** planning#330 removed the daily drift workflow and its Workload Identity credential: only the owner can change a cap in the console, and Google enforces the caps whatever this repository says. The owner compares the console with this table when coming back ([coming back](../runbooks/coming-back.md)).
 
-**Changing a cap.** Raising any cap, or turning on a 0 row, needs the rule above applied to Google's pricing page read that day, and the owner's sign-off on the ticket, before the console changes. The same pull request edits `google-quota-caps.json` and this table. Lowering a cap needs neither.
+**Changing a cap.** Raising any cap, or turning on a 0 row, needs the rule above applied to Google's pricing page read that day, and the owner's sign-off on the ticket, before the console changes. The same pull request edits this table. Lowering a cap needs neither.
 
 ## Consequences
 
@@ -39,4 +39,4 @@ We treat the daily quota caps as the spending limit.
 - Open risk: development and production keys share one project, so development use spends production's allowance.
 - Re-read Google's pricing page on every Maps change.
 
-Enforced by: `scripts/release/google-quota-check.ts` in the drift workflow; the change rule by review and owner sign-off.
+Enforced by: Google's quota caps in the console; the change rule by review and owner sign-off.
