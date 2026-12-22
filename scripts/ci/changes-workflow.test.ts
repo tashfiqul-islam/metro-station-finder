@@ -54,8 +54,10 @@ test("planning#328 build and smoke wait for changes and run only when product is
   }
 });
 
-test("planning#328 six browser jobs: Chromium 1, Firefox 2, WebKit 2, mobile 1, each project's shards 1/N to N/N", () => {
-  expect(record(job("build")["strategy"], "strategy")["matrix"]).toEqual({ shard: ["1/1"] });
+test("planning#222 15 browser jobs: Chromium 3, Firefox 4, WebKit 5, mobile 3, each project's shards 1/N to N/N", () => {
+  expect(record(job("build")["strategy"], "strategy")["matrix"]).toEqual({
+    shard: ["1/3", "2/3", "3/3"],
+  });
   const matrix = record(record(job("smoke")["strategy"], "strategy")["matrix"], "matrix");
   const listed = matrix["include"];
   if (!Array.isArray(listed)) throw new Error("matrix.include is not a list");
@@ -64,9 +66,9 @@ test("planning#328 six browser jobs: Chromium 1, Firefox 2, WebKit 2, mobile 1, 
   for (const { project, shard } of include)
     shards.set(String(project), [...(shards.get(String(project)) ?? []), String(shard)]);
   expect(Object.fromEntries(shards)).toEqual({
-    firefox: ["1/2", "2/2"],
-    webkit: ["1/2", "2/2"],
-    "mobile-chrome": ["1/1"],
+    firefox: ["1/4", "2/4", "3/4", "4/4"],
+    webkit: ["1/5", "2/5", "3/5", "4/5", "5/5"],
+    "mobile-chrome": ["1/3", "2/3", "3/3"],
   });
 });
 
