@@ -6,7 +6,7 @@ linker = "isolated"
 saveTextLockfile = true
 # 3-day release cooldown in seconds; must equal the Renovate minimumReleaseAge.
 minimumReleaseAge = 259200
-# One-off owner exemption 2026-12-22 for Renovate PRs #396 #398 #399 #400 #402; remove after 2026-12-25 (planning#332).
+# One-off owner exemption 2026-12-22 for Renovate PRs #396 #398 #399 #400 #402; remove after 2026-12-25 (planning#289).
 minimumReleaseAgeExcludes = [
   "@cloudflare/vitest-plugin@1.13.2",
   "@cloudflare/workers-utils@0.67.1",
