@@ -1,10 +1,19 @@
 import { readFileSync } from "node:fs";
 
 import { isRecord } from "../lib/guards";
-import { REQUIRED_CHECKS } from "../release/cutover-preflight";
 
 // planning#273: a required check whose job is renamed, or whose CodeQL language is dropped, stays Pending on every
 // pull request. Each GitHub Actions context the rulesets require must be a job name one of these workflows produces.
+
+/** The contexts the `main` ruleset requires; GitHub Actions is app 15368, Advanced Security app 57789. */
+const REQUIRED_CHECKS: readonly { context: string; integrationId: number }[] = [
+  { context: "Quality gates", integrationId: 15368 },
+  { context: "Reviewer record", integrationId: 15368 },
+  { context: "Dependency review", integrationId: 15368 },
+  { context: "Analyze (javascript-typescript)", integrationId: 15368 },
+  { context: "Analyze (actions)", integrationId: 15368 },
+  { context: "CodeQL", integrationId: 57789 },
+];
 
 const WORKFLOWS = ["codeql.yml", "dependency-review.yml", "quality.yml"];
 

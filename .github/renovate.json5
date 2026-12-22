@@ -2,7 +2,7 @@
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
   extends: ["config:best-practices"],
   enabledManagers: ["bun", "mise", "github-actions", "custom.regex"],
-  // No baseBranchPatterns on purpose (ADR-0008, METRO-61): Renovate reads this file only from the default branch and, without the option, processes only that branch, so it targets main after the cutover with no edit. scripts/release/cutover-plan.test.ts enforces it.
+  // No baseBranchPatterns on purpose (ADR-0008, METRO-61): Renovate reads this file only from the default branch and, without the option, processes only that branch, so it targets main after the cutover with no edit.
   rangeStrategy: "pin",
   // Must equal bunfig.toml install.minimumReleaseAge (259200 seconds); scripts/gates/configuration.ts enforces it.
   minimumReleaseAge: "3 days",
@@ -12,6 +12,10 @@
   // strict ruleset, and each rebase is a new head that voids the review record. `gh pr update-branch` at merge time
   // brings the branch up to date with a base merge, which the record still binds to.
   rebaseWhen: "conflicted",
+  // planning#326: the automerge rules below use GitHub auto-merge, so the main ruleset's required checks gate every
+  // merge. The ruleset does not require branches to be up to date, so `conflicted` does not stall auto-merge.
+  automergeType: "pr",
+  platformAutomerge: true,
   prConcurrentLimit: 5,
   // planning#316: embed no release notes in any PR. Notes pushed bodies over the 32,768-character Reviewer record limit
   // three times: mise #324 (49,290 characters, planning#297), renovate #331 (49,729, planning#313) and the cloudflare
@@ -73,6 +77,21 @@
     { groupName: "typescript", matchPackageNames: ["typescript", "@typescript/**"] },
     { groupName: "hk", matchPackageNames: ["jdx/hk", "hk"] },
     { groupName: "playwright", matchPackageNames: ["playwright", "@playwright/**", "@axe-core/playwright"] },
+    // planning#326: automerge patch and minor updates of devDependencies, Actions (versions and digests), tools
+    // (mise and the regex-managed hk, mise and gcloud versions) and lockfile maintenance. Majors and runtime
+    // dependencies stay manual; a group automerges only when every update in it matches a rule here.
+    {
+      matchManagers: ["bun"],
+      matchDepTypes: ["devDependencies"],
+      matchUpdateTypes: ["minor", "patch"],
+      automerge: true,
+    },
+    {
+      matchManagers: ["github-actions", "mise", "custom.regex"],
+      matchUpdateTypes: ["minor", "patch", "digest"],
+      automerge: true,
+    },
+    { matchUpdateTypes: ["lockFileMaintenance"], automerge: true },
     {
       description: [
         "planning#296 (ADR-0032): hold @babel/core on 7. babel-plugin-react-compiler 1.0.0, the latest stable, depends on @babel/types ^7.26.0; under Babel 8 it skips every component with a destructuring default (Expected object property value to be an LVal, got: AssignmentPattern) and the skip gate fails the build (Renovate PR #327).",
