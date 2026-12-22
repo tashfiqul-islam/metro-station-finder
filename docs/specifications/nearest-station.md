@@ -1,17 +1,10 @@
-# METRO-40: station domain model and nearest-station specification
+# Station domain model and nearest-station specification
 
-- Identity: METRO-40; revision 1, 2026-11-05.
-- Source: Plane work item fd4e032f-19aa-4e38-89f2-87307ff45fe7.
-- Decision owner and approval: the owner delegated the station ID scheme and alias list to the implementing agent ("decide and justify in the spec"). Display-name choices below were proposals; the owner confirmed them on 2026-11-05 (see H1).
-- Baseline: legacy commit `af903d7a2c1bf08165cfcf4a00ca0c0d73eedead`, read with `git show` only (`src/utils/constants.ts`, `src/services/fareCalculation.ts`, `src/services/metroServices.ts`); no legacy code was run.
-- Research: **Repo-verified** legacy behavior is recorded in [feature parity](../product/feature-parity.md) and the [glossary](../product/glossary.md). Haversine on a 6371 km sphere and WGS84 latitude/longitude ranges are standard definitions needing no library (**Unverified** against a current official source; no dependency was added, so nothing in the lockfile depends on them). Datum, coordinate accuracy, fare publisher and effective date remain **Unknown**.
+Settled behavior of `packages/core` stations, distances and fares (METRO-40, METRO-67). Legacy behavior: [feature parity](../product/feature-parity.md).
+
 - Domain: [glossary](../product/glossary.md) (Station, Station identifier, Nearest, Geographic distance, Walking distance, Fare, Same station); parity requirements R2, R6, R7 and R8.
-- Problem and intended outcome: later slices (search, map, fare page, API) need one stable station identity and value types before feature code exists. The legacy app identifies stations by array position and exact strings, with five label mismatches between its two datasets.
-- Scope: core domain types (`Station`, `StationId`, `Coordinate`, `Fare`, `FareTable`, `UnknownFare`, `GeographicDistanceKm`, `WalkingDistanceMeters`), the pure functions `findNearestStation`, `resolveStation` and `findFare`, and the versioned baseline dataset `baselineDataset` (`baseline-v2`) under `packages/core/src/stations`.
 - Exclusions: database, map or UI code, walking-route computation, geocoding or provider calls, API contracts, unit formatting (km versus miles), correcting any legacy value except the three documented deviations (METRO-67).
 - Constraints and contracts: core stays dependency-free and the domain layer imports only itself (dependency-cruiser rule `core-domain-imports-only-domain`, plus the existing `core-imports-only-core`). Fixtures are synthetic or the legacy baseline; no personal location.
-- Grouping: module 02 foundation; release v1.0.0, nothing published by this ticket.
-- Open decisions: see HITL items at the end.
 
 ## Decision: station ID scheme
 
@@ -65,21 +58,7 @@ Owner-delegated decisions of 2026-11-05, based on [Dhaka MRT Line-6 research](..
 - **Tie-break unchanged:** first station in dataset order wins an exact tie.
 - **Dataset version:** `baseline-v1` (uncorrected copy) becomes `baseline-v2`.
 
-## Types
-
-- `Coordinate { lat, lng }` in degrees. `parseCoordinate(lat, lng)` returns `{ ok: true, coordinate }` or `{ ok: false, reason }` where reason is `not-finite-number`, `latitude-out-of-range` (outside [-90, 90]) or `longitude-out-of-range` (outside [-180, 180]). The legacy service validated nothing (parity: "No coordinate validation"); validation is a deliberate, recorded behavior change that parity requirement R8 asks for.
-- `GeographicDistanceKm` and `WalkingDistanceMeters` are distinct branded numbers. Neither is assignable to the other or to a bare `number`. Only the geographic one is produced here (`geographicDistanceKm`, Haversine, R = 6371 km, the legacy formula). `walkingDistanceMeters` only validates a finite non-negative value; no routing exists in this slice.
-- `Fare { amount, currency: "BDT" }`. Zero is a legitimate fare for the same station (legacy diagonal).
-- `FareResult = { kind: "fare", fare } | UnknownFare`. `UnknownFare { kind: "unknown-fare", reason: "unknown-station" | "no-fare-entry" }` has no amount property, so an unknown fare can never be read, summed or displayed as zero (R6).
-- `FareTable { order, amounts }`: a square matrix addressed through `order`, so lookup is by `StationId`, never by position.
-
-## Slice METRO-40
-
-- Title and outcome: stable station identity, value types and the first nearest-station behavior exist in core before feature code.
-- Blocked by: none.
-- Required tools/data: the legacy snapshot above; Bun test runner; no network.
-
-### Nearest-station behavior
+## Nearest-station behavior
 
 - Ranking is by geographic (Haversine) distance only. It is not walking distance, walking time, accessibility or service availability.
 - **Tie order:** on exactly equal distance the station that appears first in the dataset array wins (strict less-than, identical to legacy). Dataset array order is therefore part of the contract; `baseline-v2` keeps the legacy order, and the Bijoy Sarani correction (see Deliberate parity deviations above) changes which station is nearest only along its boundaries with Agargaon and Farmgate.
@@ -89,36 +68,9 @@ Owner-delegated decisions of 2026-11-05, based on [Dhaka MRT Line-6 research](..
 - **Same station:** `findFare(a, a)` is a real zero fare, kept distinct from "no selection" and from unknown (R6). The legacy UI could not reach this pair; the domain still defines it as a defensive default. The UI must not allow it (H3 below).
 - Success: `{ kind: "nearest", station, distance }` with `distance` a `GeographicDistanceKm`.
 
-### Acceptance
+## Owner decisions
 
-- A1: Given the core public entry `packages/core/src/index.ts`, then `Station`, `Coordinate` and `Fare` types are exported and geographic and walking distance are separate types that do not assign to each other (compile-time `@ts-expect-error` cases in `geo/distance.test.ts` and `stations/station.test.ts`, checked by `tsc -b`).
-- A2: Given `baselineDataset`, then it has 16 stations with unique IDs, no label shared by two stations, a 16x16 symmetric fare table with a zero diagonal and 256 finite cells, legacy order, and every legacy label from both arrays (including the old spellings `Shahbagh` and `Bijoy Sharani`) resolves to the station at its position. The dataset equals the legacy names and coordinates except the three documented deviations (A2a), and its aliases are exactly the reviewed set (`stations/dataset.test.ts`).
-- A2a: Given the legacy snapshot embedded in `stations/dataset.test.ts`, then the only differences from `baselineDataset` are the name of `shahbagh`, the name of `bijoy-sharani` and the coordinate of `bijoy-sharani`; any other drift fails. All 256 fare cells are also compared with the legacy matrix embedded in the test (generated from `fareMatrix` in `af903d7:src/services/fareCalculation.ts`); no fare deviates.
-- A3: Tests cover tie order (forward, reversed and duplicate-coordinate), invalid coordinates (NaN, out of range, both axes), empty dataset, unknown station, same-station fare and an unknown fare never being zero, including a malformed matrix cell (`stations.test.ts`).
-- A4: Given a core domain file that imports core application or data code, then dependency-cruiser fails with `core-domain-imports-only-domain` (`scripts/policy/layering.test.ts`); application and data importing the domain passes.
-
-### Hardening
-
-`geographicDistanceKm` clamps the Haversine term to [0, 1] so near-antipodal rounding cannot produce NaN. `findNearestStation` skips any station whose distance is not finite, so a NaN never becomes the result. `validateDataset(dataset)` returns `{ ok: true }` or `{ ok: false, problems }` without throwing: unique station ids, no label shared across names and aliases, fare `order` equal to the station id list, a square matrix, zero diagonal, finite non-negative cells.
-
-### Failure/boundary checks
-
-Latitude exactly ±90 and longitude exactly ±180 are accepted; just beyond is rejected. An exact-point origin returns that station at distance zero for all 16 stations. A fare cell that is missing, NaN or negative yields `no-fare-entry`, not zero. Differently cased or padded labels do not resolve.
-
-### Testing seams
-
-- S1: `packages/core/src/index.ts` public exports (`index.test.ts`).
-- S2: `findNearestStation`, `resolveStation`, `findFare` (`stations.test.ts`).
-- S3: `baselineDataset` fixture (`stations/dataset.test.ts`).
-- S4: dependency-cruiser layering (`scripts/policy/layering.test.ts`).
-
-### Check plan
-
-`mise exec -- bun run check` (format, type-aware lint, boundaries, import graph, Knip, tests with the per-file coverage gate under randomized order, coverage scope, `tsc -b`). Each acceptance fails on the base commit: the domain, application and data modules do not exist there and the layering rule is absent.
-
-## Open decisions (HITL)
-
-Owner answers given in chat on 2026-11-05. Numbering is kept for traceability.
+Owner answers of 2026-11-05.
 
 - H1: **Resolved 2026-11-05.** Display spelling for the five mismatched stations: Mirpur 11, Mirpur 10, Agargaon, Farmgate, Karwan Bazar. The proposed `name` column above stands. Bangla names: the owner said English only for now (see language below).
 - H2: **Partly resolved 2026-11-05.** Owner-stated: fares come from the Government, effective since the service launched. Publisher name and launch date not recorded. Datum and coordinate source remain Unknown.
@@ -126,7 +78,3 @@ Owner answers given in chat on 2026-11-05. Numbering is kept for traceability.
 - H4: not part of the owner answers. Tie-breaking by dataset order is parity; a future ranking by walking distance would need its own specification.
 
 **Language:** English only for now. Switching language (i18n) is a future feature and out of scope; the current goal is parity on the new architecture with better UI/UX.
-
-## Readiness record
-
-Reviewer: pending independent review. Acceptance is mapped to seams above. No unresolved blocker; H1 to H3 were answered by the owner on 2026-11-05 and H4 is parity, so none blocks this slice.

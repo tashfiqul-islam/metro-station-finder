@@ -4,7 +4,7 @@ import { promisify } from "node:util";
 import { isRecord } from "../lib/guards.ts";
 
 /**
- * Read-only preflight for a release from `main` (METRO-34, docs/runbooks/cutover-runbook-release.md step 4.1).
+ * Read-only preflight for a release from `main` (METRO-34, docs/runbooks/cutover-runbook.md step 1).
  * planning#285: `main` has been the default and only branch since 2026-12-15, so the checks that compared it with
  * `master` and the integration branch are gone.
  *

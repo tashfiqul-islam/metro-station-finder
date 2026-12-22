@@ -38,45 +38,52 @@ function on(file: string): unknown {
 // planning#282: main is the only integration branch since the default-branch switch.
 const BRANCHES = { branches: ["main"] };
 
-test("METRO-48, METRO-175, METRO-33 each workflow runs on exactly its triggers", () => {
-  // A pull request trigger on the token check would hand the preview token to pull request code.
-  expect(on("cloudflare-token-check.yml")).toEqual({
-    workflow_dispatch: null,
-    schedule: [{ cron: "17 6 * * 1" }],
-  });
-  expect(on("dependency-audit.yml")).toEqual({
-    workflow_dispatch: null,
-    schedule: [{ cron: "43 5 * * 1" }],
-  });
+test("METRO-48, METRO-175, METRO-33, planning#325 each workflow runs on exactly its triggers", () => {
   expect(on("codeql.yml")).toEqual({
     pull_request: BRANCHES,
     push: BRANCHES,
     schedule: [{ cron: "29 4 * * 2" }],
   });
-  expect(on("dependency-review.yml")).toEqual({ pull_request: BRANCHES });
-  // planning#299: never on pull requests, whose code would then hold the Google credential.
+  // planning#299: never on pull requests, whose code would then hold the Google credential or the preview token.
   expect(on("google-quota-drift.yml")).toEqual({
     workflow_dispatch: null,
-    schedule: [{ cron: "23 5 * * *" }],
+    schedule: [{ cron: "23 5 * * *" }, { cron: "17 6 * * 1" }],
   });
 });
 
+test("planning#325 the token check and the audit run weekly or by hand; the dependency review on pull requests", () => {
+  const doc = parse("google-quota-drift.yml");
+  const jobs = isRecord(doc) && isRecord(doc["jobs"]) ? doc["jobs"] : {};
+  for (const id of ["token", "audit"]) {
+    const job = jobs[id];
+    expect(isRecord(job) ? job["if"] : undefined, id).toBe(
+      "${{ github.event_name == 'workflow_dispatch' || github.event.schedule == '17 6 * * 1' }}",
+    );
+  }
+  const codeql = parse("codeql.yml");
+  const review =
+    isRecord(codeql) && isRecord(codeql["jobs"]) ? codeql["jobs"]["review"] : undefined;
+  expect(isRecord(review) ? review["if"] : undefined).toBe(
+    "${{ github.event_name == 'pull_request' }}",
+  );
+});
+
 test("METRO-48 dependency review fails a pull request that adds a high or critical vulnerability", () => {
-  expect(inputs("dependency-review.yml", "actions/dependency-review-action@")).toMatchObject({
+  expect(inputs("codeql.yml", "actions/dependency-review-action@")).toMatchObject({
     "fail-on-severity": "high",
   });
 });
 
 test("METRO-175, planning#214 the audit runs the audit script; neither it nor the review may continue on error", () => {
-  const review = stepUsing("dependency-review.yml", "actions/dependency-review-action@");
-  const audit = steps("dependency-audit.yml").find(
+  const review = stepUsing("codeql.yml", "actions/dependency-review-action@");
+  const audit = steps("google-quota-drift.yml").find(
     (step) => step["run"] === "bun run scan:dependencies",
   );
   for (const step of [review, audit]) {
     expect(step).toBeDefined();
     expect(step?.["continue-on-error"]).toBeUndefined();
   }
-  for (const file of ["dependency-review.yml", "dependency-audit.yml"]) {
+  for (const file of ["codeql.yml", "google-quota-drift.yml"]) {
     const doc = parse(file);
     const jobs = isRecord(doc) && isRecord(doc["jobs"]) ? Object.values(doc["jobs"]) : [];
     expect(jobs.length, file).toBeGreaterThan(0);

@@ -5,6 +5,8 @@ name: CodeQL
 # Renaming the job or a language breaks the required check; coordinate with the rulesets first.
 # It holds no secret, restores no cache and builds nothing: both languages use build-mode none, so there is no
 # install step and no repository code runs. Pull requests are analysed at their merge commit.
+# planning#325: the required `Dependency review` job (METRO-48) lives here too; keep its name. It needs no checkout:
+# the action compares the base and head dependency graphs through the dependency review API.
 on:
   pull_request:
     branches: [main]
@@ -50,3 +52,15 @@ jobs:
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: "/language:${{ matrix.language }}"
+  review:
+    name: Dependency review
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high

@@ -30,7 +30,7 @@ export const PULL_REQUEST_EVENT_TERM = "github.event_name == 'pull_request'";
  * (planning#214). Adding a step here is a reviewed change; a reader not listed fails `secretViolations`.
  */
 export const SECRET_STEPS: Readonly<Record<string, readonly string[]>> = {
-  "cloudflare-token-check.yml/check/Verify the token is active and not expiring within 14 days": [
+  "google-quota-drift.yml/token/Verify the token is active and not expiring within 14 days": [
     "CLOUDFLARE_API_TOKEN",
   ],
   "preview-cleanup.yml/cleanup/Require the Cloudflare secrets": ["CLOUDFLARE_API_TOKEN"],
@@ -70,7 +70,7 @@ export const SECRET_STEPS: Readonly<Record<string, readonly string[]>> = {
 
 /** The GitHub environment each job may use, keyed `file/job`; every other job uses none (planning#214). */
 export const JOB_ENVIRONMENTS: Readonly<Record<string, string>> = {
-  "cloudflare-token-check.yml/check": "preview",
+  "google-quota-drift.yml/token": "preview",
   "preview-cleanup.yml/cleanup": "preview",
   "production-deploy.yml/deploy": "production",
   "quality.yml/preview": "preview",

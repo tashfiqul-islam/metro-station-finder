@@ -6,7 +6,7 @@ import { REQUIRED_CHECKS } from "../release/cutover-preflight";
 // planning#273: a required check whose job is renamed, or whose CodeQL language is dropped, stays Pending on every
 // pull request. Each GitHub Actions context the rulesets require must be a job name one of these workflows produces.
 
-const WORKFLOWS = ["codeql.yml", "dependency-review.yml", "quality.yml"];
+const WORKFLOWS = ["codeql.yml", "quality.yml"];
 
 /** Required contexts no workflow job produces, and what reports them instead. */
 const NOT_JOBS: Record<string, string> = {
@@ -56,7 +56,7 @@ function missing(edit: (file: string, text: string) => string = (_, text) => tex
   return JOB_CONTEXTS.map((check) => check.context).filter((context) => !names.has(context));
 }
 
-test("planning#273 every required Actions check is a job name in codeql, dependency-review or quality", () => {
+test("planning#273 every required Actions check is a job name in codeql or quality", () => {
   expect(JOB_CONTEXTS.map((check) => check.context)).toEqual([
     "Quality gates",
     "Dependency review",
@@ -82,12 +82,7 @@ test("planning#273 renaming a required job, dropping a CodeQL language or adding
       "    name: Quality gates\n    strategy:\n      matrix:\n        include:\n          - os: ubuntu-24.04\n",
       ["Quality gates"],
     ],
-    [
-      "dependency-review.yml",
-      "    name: Dependency review\n",
-      "    name: Review\n",
-      ["Dependency review"],
-    ],
+    ["codeql.yml", "    name: Dependency review\n", "    name: Review\n", ["Dependency review"]],
     [
       "codeql.yml",
       "name: Analyze (",

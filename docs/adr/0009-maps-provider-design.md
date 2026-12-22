@@ -5,7 +5,7 @@
 
 ## Context
 
-The app needs a map, place search and walking routes. A browser key is public, so only restrictions and quotas protect the budget, and the user's position is sensitive ([specification](../specifications/maps-provider-design.md)).
+The app needs a map, place search and walking routes. A browser key is public, so only restrictions and quotas protect the budget, and the user's position is sensitive.
 
 ## Decision
 

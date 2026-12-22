@@ -85,6 +85,7 @@ the PR, and write an ADR for a new pattern ([template](docs/adr/0000-template.md
 | Issues, web, MCP or subagent output       | [Untrusted input](docs/agents/untrusted-input.md)                              |
 | Logs and diagnosis                        | [Observability](docs/agents/observability.md)                                  |
 | Dependencies, tools, deploy, release      | [Maintenance](docs/agents/maintenance.md)                                      |
+| Back after a long break                   | [Coming back](docs/runbooks/coming-back.md)                                    |
 | Completion, gates, CI                     | [Quality gates](docs/agents/quality-gates.md)                                  |
 | Domain terms, legacy behavior             | [Glossary](docs/product/glossary.md), [parity](docs/product/feature-parity.md) |
 | Adding a document or ADR                  | [Docs map](docs/README.md)                                                     |
