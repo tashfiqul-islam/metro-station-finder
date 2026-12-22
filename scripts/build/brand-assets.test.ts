@@ -94,6 +94,18 @@ describe("brand assets on disk (METRO-107)", () => {
       expect(pngSize(bytes(src.slice(1))), src).toBe(String(entry["sizes"]));
     }
     expect(isRecord(manifest) && manifest["display"]).toBe("standalone");
+    // What installability needs: non-empty names and URLs, #RRGGBB colours, root-path files, labelled screenshots.
+    const fields = isRecord(manifest) ? manifest : {};
+    for (const key of ["name", "short_name", "start_url", "scope", "id"])
+      expect(typeof fields[key] === "string" && fields[key] !== "", key).toBe(true);
+    for (const key of ["theme_color", "background_color"])
+      expect(String(fields[key]), key).toMatch(/^#[0-9A-Fa-f]{6}$/u);
+    for (const entry of entries) expect(String(entry["src"])).toMatch(/^\/[^/]/u);
+    for (const entry of entries.filter((item) => "form_factor" in item))
+      expect(
+        (typeof entry["label"] === "string" ? entry["label"] : "").trim(),
+        String(entry["src"]),
+      ).not.toBe("");
     expect(isRecord(manifest) && "serviceworker" in manifest).toBe(false);
   });
 
