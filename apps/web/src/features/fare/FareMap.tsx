@@ -93,10 +93,15 @@ export function FareMap({ stations, fares, from, to, onChoose }: FareMapProps): 
               ? fareCopy.fareMapPrompt
               : fareCopy.trip(rowStation.name, columnStation.name)}
           </p>
-          {/* The card fare, as the ticket on the same screen shows it (planning#363). */}
+          {/* The card fare, as the ticket on the same screen shows it (planning#363). Any other reading keeps the
+              line's space with a silent placeholder, so the head never changes height (planning#364). */}
           {reading?.kind === "fare" ? (
             <CardFare range={{ cheapest: reading.amount, dearest: reading.amount }} />
-          ) : null}
+          ) : (
+            <p className="fare-card" aria-hidden="true">
+              {"\u00a0"}
+            </p>
+          )}
         </div>
         {reading === null ? null : (
           <span className="fare-map__value" data-none={reading.kind === "fare" ? undefined : ""}>
