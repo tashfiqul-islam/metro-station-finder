@@ -9,7 +9,11 @@ import { useWalkingRoute } from "./walking-route";
 const [station] = baselineDataset.stations;
 if (station === undefined) throw new Error("The baseline dataset has no station");
 const origin: Coordinate = { lat: 23.87, lng: 90.367 };
-const answer: WalkingRoute = { distance: walkingDistanceMeters(1200), durationSeconds: 840 };
+const answer: WalkingRoute = {
+  distance: walkingDistanceMeters(1200),
+  durationSeconds: 840,
+  path: [origin, station.coordinate],
+};
 
 beforeAll(() => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);

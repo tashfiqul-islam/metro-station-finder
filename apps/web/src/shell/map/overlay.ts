@@ -6,7 +6,12 @@ import type { MapOverlay } from "./overlay-context";
 export type { MapOverlay } from "./overlay-context";
 
 /** A screen that shows nothing on the map. */
-export const NO_OVERLAY: MapOverlay = { highlighted: [], position: null, trip: null };
+export const NO_OVERLAY: MapOverlay = {
+  highlighted: [],
+  position: null,
+  trip: null,
+  walk: null,
+};
 
 /** Whether two overlays draw the same thing, so an unchanged one causes no update. */
 export function sameOverlay(a: MapOverlay, b: MapOverlay): boolean {
@@ -16,7 +21,11 @@ export function sameOverlay(a: MapOverlay, b: MapOverlay): boolean {
     a.position?.lat === b.position?.lat &&
     a.position?.lng === b.position?.lng &&
     a.trip?.from === b.trip?.from &&
-    a.trip?.to === b.trip?.to
+    a.trip?.to === b.trip?.to &&
+    a.walk?.origin.lat === b.walk?.origin.lat &&
+    a.walk?.origin.lng === b.walk?.origin.lng &&
+    // The path is one array per route answer, so the same answer is the same array.
+    a.walk?.path === b.walk?.path
   );
 }
 

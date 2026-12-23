@@ -6,6 +6,7 @@ import {
   MAX_ZOOM,
   MIN_ZOOM,
   ZOOM_STEP,
+  frameView,
   keyView,
   panBy,
   scaleOf,
@@ -103,4 +104,24 @@ test("METRO-115 units per pixel is the inverse of the scale, and 1 before layout
   expect(unitsPerPixel(FIT, { width: 470, height: 880 })).toBe(1);
   expect(unitsPerPixel(FIT, { width: 390, height: 234 })).toBeCloseTo(880 / 234, 6);
   expect(unitsPerPixel({ ...FIT, zoom: 2 }, { width: 470, height: 880 })).toBe(0.5);
+});
+
+test("planning#345 a walk's frame holds its points with a margin, centred, within the zoom range", () => {
+  const view = frameView([
+    { x: 300, y: 400 },
+    { x: 340, y: 480 },
+  ]);
+  expect(view.cx).toBe(320);
+  expect(view.cy).toBe(440);
+  // With the margin the box is 160 wide and 200 tall; the width binds: the 470-unit fit view zoomed 470 / 160 times.
+  expect(view.zoom).toBeCloseTo(470 / 160, 6);
+  // Two points on top of each other: as close as the map goes, never past it.
+  expect(frameView([{ x: 300, y: 400 }]).zoom).toBeLessThanOrEqual(MAX_ZOOM);
+  // A walk wider than the line: never wider than the whole line.
+  expect(
+    frameView([
+      { x: -2000, y: 0 },
+      { x: 2000, y: 0 },
+    ]).zoom,
+  ).toBe(1);
 });

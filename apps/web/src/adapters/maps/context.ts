@@ -34,6 +34,8 @@ export interface PlaceSearchService {
 export interface WalkingRoute {
   readonly distance: WalkingDistanceMeters;
   readonly durationSeconds: number;
+  /** The walk as drawn, from the origin to the station (at least two points). */
+  readonly path: readonly Coordinate[];
 }
 
 export interface RouteService {
@@ -82,6 +84,8 @@ export interface BaseMap {
   readonly zoomBy: (levels: number) => void;
   /** Fits the whole line inside the map frame (the element's parent). */
   readonly fit: () => void;
+  /** Fits these points inside the map frame, as `fit` does the line (a walk and its two ends, planning#345). */
+  readonly frame: (points: readonly Coordinate[]) => void;
   /** Detaches the marks layer and every listener. */
   readonly destroy: () => void;
 }

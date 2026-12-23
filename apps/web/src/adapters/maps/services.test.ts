@@ -26,7 +26,18 @@ const fakeLibraries = {
   routes: {
     Route: {
       computeRoutes: vi.fn<RouteApi["computeRoutes"]>(() =>
-        Promise.resolve({ routes: [{ distanceMeters: 1234, durationMillis: 900_000 }] }),
+        Promise.resolve({
+          routes: [
+            {
+              distanceMeters: 1234,
+              durationMillis: 900_000,
+              path: [
+                { lat: 12.34, lng: 56.78 },
+                { lat: 12.35, lng: 56.79 },
+              ],
+            },
+          ],
+        }),
       ),
     },
   },
@@ -63,6 +74,10 @@ test("METRO-177 loadMaps loads the libraries with the key and wraps them in the 
   ).resolves.toEqual({
     distance: 1234,
     durationSeconds: 900,
+    path: [
+      { lat: 12.34, lng: 56.78 },
+      { lat: 12.35, lng: 56.79 },
+    ],
   });
 });
 

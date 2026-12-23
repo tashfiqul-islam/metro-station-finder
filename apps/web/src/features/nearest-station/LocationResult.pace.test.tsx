@@ -44,7 +44,7 @@ function maps(walk: RouteService["walk"]): MapsState {
 test("planning#193 AC4 a 10 minute walk shows 16 minutes at Slower, in place, with no new route request", async () => {
   const { LocationResult, MapsContext, setPace } = await load();
   const walk = vi.fn<RouteService["walk"]>(() =>
-    Promise.resolve({ distance: walkingDistanceMeters(800), durationSeconds: 600 }),
+    Promise.resolve({ distance: walkingDistanceMeters(800), durationSeconds: 600, path: [] }),
   );
   render(
     <MapsContext value={maps(walk)}>
@@ -67,7 +67,7 @@ test("planning#193 AC4 a saved Slower applies to the first walking time shown", 
   localStorage.setItem("msf:v1:pace", "slower");
   const { LocationResult, MapsContext } = await load();
   const walk = vi.fn<RouteService["walk"]>(() =>
-    Promise.resolve({ distance: walkingDistanceMeters(800), durationSeconds: 600 }),
+    Promise.resolve({ distance: walkingDistanceMeters(800), durationSeconds: 600, path: [] }),
   );
   render(
     <MapsContext value={maps(walk)}>

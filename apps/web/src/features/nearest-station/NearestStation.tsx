@@ -1,4 +1,4 @@
-import type { Station } from "@metro/core";
+import type { Coordinate, Station } from "@metro/core";
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 
@@ -47,6 +47,8 @@ interface SliceProps {
    * (null). A place outside the area sends a no-station outcome, so it also replaces a picked station (planning#336).
    */
   readonly onLocation?: (outcome: LocationOutcome | null) => void;
+  /** The shown result's walking route path for the map (planning#345); null while loading or after a failure. */
+  readonly onPath?: (path: readonly Coordinate[] | null) => void;
   /** Locating began, a result appeared or a notice showed: the screen snaps its sheet to half. */
   readonly onSettle?: () => void;
   /**
@@ -96,6 +98,7 @@ export function NearestStation({
   after,
   suppressed = false,
   onLocation,
+  onPath,
   onSettle,
   onSearchEngage,
   onPickStation,
@@ -241,7 +244,7 @@ export function NearestStation({
 
       {shown !== null && !suppressed && (
         <div className="ns-section" key={shown.seq}>
-          <LocationResult origin={shown.origin} focus={shown.focus} />
+          <LocationResult origin={shown.origin} focus={shown.focus} onPath={onPath} />
         </div>
       )}
     </>

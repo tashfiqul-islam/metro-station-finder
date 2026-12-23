@@ -1,3 +1,4 @@
+import { walkingDistanceMeters } from "@metro/core";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import type { ComponentType, ReactNode } from "react";
@@ -7,6 +8,7 @@ import { assertNoUnexpectedConsoleError } from "../../../test-support/console-gu
 import { COLD_GRAPH_MS } from "../../../test-support/lazy";
 import { settleShell } from "../../../test-support/shell";
 import { MapsContext } from "../../adapters/maps/context";
+import type { WalkingRoute } from "../../adapters/maps/context";
 import { MapsProvider } from "../../adapters/maps/provider";
 import { AppShell } from "../../shell/AppShell";
 import MapLayer from "../../shell/map/MapLayer";
@@ -466,4 +468,77 @@ test("planning#336 a device fix outside Dhaka leaves a picked station as the cur
   expect(resultHeadings()).toEqual(["Farmgate"]);
   expect(mapDesc()).toContain("Highlighted: Farmgate.");
   expect(mapDesc()).not.toContain("Your position is shown.");
+});
+
+/**
+ * A provider whose place search lists one place inside the Dhaka area and whose walking route answers with `walk`
+ * (planning#345). The place and path are synthetic points, never a real address or street.
+ */
+function placeMaps(walk: () => Promise<WalkingRoute>) {
+  return function PlaceMaps({ children }: { readonly children: ReactNode }) {
+    return (
+      <MapsContext
+        value={{
+          status: "ready",
+          routes: { walk },
+          places: {
+            suggest: () =>
+              Promise.resolve([
+                { id: "synthetic", name: "Synthetic Area", detail: "", range: null },
+              ]),
+            choose: () => Promise.resolve(SYNTHETIC_PLACE),
+            abandon: noop,
+          },
+          load: noop,
+        }}
+      >
+        {children}
+      </MapsContext>
+    );
+  };
+}
+const SYNTHETIC_PLACE = { lat: 23.8, lng: 90.4 };
+
+async function choosePlace(): Promise<void> {
+  fireEvent.change(combo(), { target: { value: "Synthetic" } });
+  const option = await screen.findByRole("option", { name: /Synthetic Area/u });
+  // The place's location and the route answer in promises: let them settle inside act.
+  await act(async () => {
+    fireEvent.click(option);
+  });
+}
+
+test("planning#345 a chosen place draws the walk to its nearest station and marks both ends; a pick clears it", async () => {
+  const walk = vi.fn<() => Promise<WalkingRoute>>(() =>
+    Promise.resolve({
+      distance: walkingDistanceMeters(1200),
+      durationSeconds: 900,
+      path: [SYNTHETIC_PLACE, { lat: 23.81, lng: 90.41 }],
+    }),
+  );
+  render(<Harness Maps={placeMaps(walk)} />);
+  await choosePlace();
+  await screen.findByText("about 1.2 km, 15 min · est.");
+  await flush();
+  expect(mapDesc()).toContain("The place you chose is shown.");
+  expect(mapDesc()).toContain("A dashed walking path is drawn.");
+  expect(mapDesc()).not.toContain("Your position is shown.");
+  expect(document.querySelectorAll(".map__walk")).toHaveLength(1);
+  expect(walk).toHaveBeenCalledOnce();
+  pick("farm");
+  await flush();
+  expect(mapDesc()).not.toContain("The place you chose is shown.");
+  expect(document.querySelector(".map__walk")).toBeNull();
+});
+
+test("planning#345 a walking route that fails keeps its copy and marks both ends, with no path", async () => {
+  render(<Harness Maps={placeMaps(() => Promise.reject(new Error("no route")))} />);
+  await choosePlace();
+  await screen.findByText(
+    "The walking route is unavailable. The station and fare are still correct.",
+  );
+  await flush();
+  expect(mapDesc()).toMatch(/Highlighted: [^.]+\./u);
+  expect(mapDesc()).toContain("The place you chose is shown.");
+  expect(document.querySelector(".map__walk")).toBeNull();
 });
