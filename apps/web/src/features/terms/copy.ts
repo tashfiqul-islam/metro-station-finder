@@ -17,7 +17,7 @@ export const termsCopy = {
   googlePrivacy: "Google Privacy Policy",
   sentHeading: "What goes to Google",
   sent: [
-    "The map loads from Google when the app opens. Google then receives your IP address and the address of this page.",
+    "On screens with a map, the map loads from Google when the screen opens. With Data Saver on, it waits until you ask for it. Google then receives your IP address and the address of this site.",
     "What you type in the search goes to Google to suggest places. The place you choose goes to Google to find where it is.",
     "Your position, or the place you chose, goes to Google to work out the walking route.",
     "Directions opens Google Maps with the station as the destination.",
@@ -32,7 +32,7 @@ export const termsCopy = {
   device: [
     "The app sets no cookies.",
     "It keeps your theme, your walking pace and your recent stations in this browser. Recent stations are stations of the line only, never a place you searched.",
-    "It also keeps a copy of its own files, so it still opens without a connection.",
+    "It usually keeps a copy of its own files, so it still opens without a connection.",
     "Clear recent stations in Settings, or clear this site’s data in your browser to remove everything.",
   ],
   contactHeading: "Contact",

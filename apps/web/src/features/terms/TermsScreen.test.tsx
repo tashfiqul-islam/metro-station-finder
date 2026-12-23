@@ -51,4 +51,11 @@ test("planning#356 the page states what goes to Google, what reaches our server 
     expect(text).toContain(line);
   expect(text).toContain("never reach our server");
   expect(text).toContain("The app sets no cookies.");
+  // planning#353: Google loads on open only on map screens, and waits under Data Saver; the shell is not always kept.
+  expect(text).toContain(
+    "On screens with a map, the map loads from Google when the screen opens. With Data Saver on, it waits until you ask for it.",
+  );
+  expect(text).toContain("the address of this site");
+  expect(text).not.toContain("the address of this page");
+  expect(text).toContain("It usually keeps a copy of its own files");
 });
