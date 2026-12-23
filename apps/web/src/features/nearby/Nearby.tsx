@@ -37,13 +37,16 @@ function useTopCardKind(): void {
     let card: Element | null = null;
     let frame = 0;
     const fit = (): void => {
-      if (card === null) return;
+      // An open suggestion list covers the map anyway: the card's resting height is what the map frame follows.
+      if (card === null || card.querySelector('[aria-expanded="true"]') !== null) return;
       // The CSS height for this card (shell.css, the map layout: 7.75rem at rest, 10.25rem for directions), read
       // without touching the style, so a size report never changes a box in the same frame.
       const rem = shell.dataset["top"] === "directions" ? 10.25 : 7.75;
       const root = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
       const height = Math.ceil(card.getBoundingClientRect().height);
-      const want = height > rem * root ? `${height}px` : "";
+      // Only the phone's map layout reads `--top-h` (shell.css): the desktop panel never needs the value written.
+      const phone = matchMedia("(max-width: 767.98px)").matches;
+      const want = phone && height > rem * root ? `${height}px` : "";
       if (shell.style.getPropertyValue("--top-h") === want) return;
       // Written in the next frame: the map frame and the map's own observers resize with `--top-h`, and a write
       // inside this observer's callback would resize them in the same frame (a ResizeObserver loop, WebKit).
