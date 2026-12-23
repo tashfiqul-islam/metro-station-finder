@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { useSheet } from "../../shell/AppShell";
+import { useSheet } from "../../shell/use-sheet";
 
 /** Moves keyboard focus to the map (its one tab stop), where the current station is highlighted. */
 function focusMap(): void {

@@ -1,8 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { ComponentProps, ReactElement } from "react";
 
-import { looksLikePosition } from "./privacy";
-
 /**
  * Client-side navigation on the History API, no library (METRO-159, METRO-169, ADR-0028). The Navigation API is
  * Baseline only since 2026 and the app supports Safari 16.4, so it is not used. The URL is the state: it is read
@@ -82,7 +80,7 @@ export function useNavigations(): number {
 }
 
 /** A pathname without its trailing slashes (the root stays `/`), as the route table writes paths; a page of its own is its route's. */
-const routePath = (path: string): string =>
+export const routePath = (path: string): string =>
   path.length > 1 ? pageRoute(path).replace(/\/+$/u, "") : path;
 
 /** The route that owns `path` (a trailing slash does not matter), or the first route when none does. */
@@ -113,58 +111,33 @@ let arrivalTarget: string | null = null;
 /** The focus target of the latest navigation, or null for the screen's `h1`. */
 export const arrivalFocus = (): string | null => arrivalTarget;
 
-const SLUG_FRAGMENT = /^#[a-z][a-z0-9-]*$/u;
-
-/**
- * How many in-app entries lie behind the current one (planning#194). `navigate` stores it in `history.state`: one
- * more on a new entry, the same on a replaced one. A first load, or an entry another page made, has none: 0.
- */
-function depth(): number {
-  const state: unknown = window.history.state;
-  if (typeof state !== "object" || state === null || !("depth" in state)) return 0;
-  return typeof state.depth === "number" ? state.depth : 0;
+export interface NavigateOptions {
+  readonly replace?: boolean;
+  readonly focus?: string | null;
 }
 
 /**
- * Whether the browser's Back stays in this app: the current entry was reached by `navigate` from another entry of
- * this page. A deep link, and the deep-linked entry reached again with Back, answer false.
+ * How `navigate` checks a URL and changes history (`navigate.ts`; ADR-0035 amendment, planning#366): set when the route
+ * table module is evaluated, before any route table is registered and so before anything can navigate.
  */
-export const canGoBackInApp = (): boolean => depth() > 0;
+export const historyActions: { go?: (to: string, options?: NavigateOptions) => void } = {};
 
-/**
- * Goes to a same-origin path with a new history entry. `replace` corrects the current entry instead: no new entry
- * and no arrival, so focus stays. Checks the path, the query values and the fragment before the URL changes, and
- * throws on another origin, a path that is not a route's, a fragment that is not a lowercase slug, or a query value
- * that looks like a position: the user's position never goes into the URL (ADR-0009), and a caller that tries is a
- * bug. Each of those is a `RangeError`; a path with a malformed percent escape throws `decodeURIComponent`'s `URIError`,
- * also before the URL changes (planning#304). `focus` names a selector in the arriving screen that takes focus instead of its `h1`.
- */
-export function navigate(
-  to: string,
-  {
-    replace = false,
-    focus = null,
-  }: { readonly replace?: boolean; readonly focus?: string | null } = {},
-): void {
-  const url = new URL(to, window.location.href);
-  if (url.origin !== window.location.origin)
-    throw new RangeError("navigate() takes a same-origin path");
-  if (!routePaths.has(routePath(url.pathname)))
-    throw new RangeError("navigate() takes the path of a route");
-  if (url.hash !== "" && !SLUG_FRAGMENT.test(url.hash))
-    throw new RangeError("navigate() takes a fragment that is a lowercase slug");
-  // A decoded path segment too: a station's page carries its id in the path (planning#305).
-  const segments = url.pathname.split("/").map(decodeURIComponent);
-  if ([...[...url.searchParams].flat(), ...segments].some(looksLikePosition))
-    throw new RangeError("A position never goes into the URL");
+/** Records a navigation `navigate.ts` has made: its focus target, and one more navigation for a new entry. */
+export function navigated(focus: string | null, pushed: boolean): void {
   arrivalTarget = focus;
-  if (replace) window.history.replaceState({ depth: depth() }, "", url);
-  else {
-    window.history.pushState({ depth: depth() + 1 }, "", url);
-    navigations += 1;
-  }
+  if (pushed) navigations += 1;
   shown = place();
   changed();
+}
+
+/**
+ * Goes to a same-origin path of a route with a new history entry, or `replace`s the current one; `focus` names a
+ * selector in the arriving screen that takes focus instead of its `h1`. Throws on a URL it refuses (`navigate.ts`), and
+ * before the route table has loaded.
+ */
+export function navigate(to: string, options?: NavigateOptions): void {
+  if (historyActions.go === undefined) throw new Error("navigate() before the route table");
+  historyActions.go(to, options);
 }
 
 type LinkProps = Omit<ComponentProps<"a">, "href" | "onClick" | "target"> & {

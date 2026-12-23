@@ -1,9 +1,9 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { canGoBackInApp } from "./navigate";
 import {
   Link,
-  canGoBackInApp,
   navigate,
   setRoutePaths,
   useNavigations,

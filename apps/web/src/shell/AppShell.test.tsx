@@ -6,8 +6,9 @@ import { stubMatchMedia } from "../../test-support/match-media";
 import { settleShell } from "../../test-support/shell";
 import { locate } from "../icons/shapes/locate";
 import { search } from "../icons/shapes/search";
-import { AppShell, useSheet } from "./AppShell";
+import { AppShell } from "./AppShell";
 import { SectionNav } from "./SectionNav";
+import { useSheet } from "./use-sheet";
 
 // Loads the offline chip's lazy chunk (ADR-0035), with a hook timeout sized for a cold graph (METRO-125, planning#206).
 beforeAll(async () => {

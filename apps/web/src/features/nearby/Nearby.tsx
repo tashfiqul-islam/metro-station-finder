@@ -2,8 +2,8 @@ import type { Coordinate, Station } from "@metro/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactElement } from "react";
 
-import { useSheet } from "../../shell/AppShell";
 import { useMapOverlay } from "../../shell/map/overlay";
+import { useSheet } from "../../shell/use-sheet";
 import { NearestStation } from "../nearest-station/NearestStation";
 import type { LocationOutcome, ShownRoute } from "../nearest-station/NearestStation";
 import { PickedStation } from "../station-picker/PickedStation";

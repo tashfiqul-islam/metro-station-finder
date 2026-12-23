@@ -1,22 +1,19 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
-import type { PointerEvent, ReactElement, ReactNode, TransitionEvent, UIEvent } from "react";
+import { createContext, useEffect, useMemo, useRef, useState } from "react";
+import type {
+  FocusEvent,
+  KeyboardEvent,
+  PointerEvent,
+  ReactElement,
+  ReactNode,
+  TransitionEvent,
+  UIEvent,
+} from "react";
 
 import { useHydrated } from "../hydrated";
 import { lazyFeature } from "../lazy-feature";
 import { ThemeToggle } from "../theme/ThemeToggle";
 import { Brand } from "./Brand";
 import { shellCopy } from "./copy";
-import { mounted } from "./mounted";
-import {
-  DRAG_THRESHOLD_PX,
-  SHEET_KEY_SELECTOR,
-  clampHeight,
-  cycleSnap,
-  keySnap,
-  largerSnap,
-  nearestSnap,
-  smallerSnap,
-} from "./sheet";
 import type { Snap } from "./sheet";
 import { ToastLive, ToastProvider, ToastRegion } from "./toast";
 
@@ -34,64 +31,59 @@ const OfflineChip = lazyFeature(
   null,
 );
 
+/** A drag in progress on the grip. */
+interface Drag {
+  readonly pointerId: number;
+  readonly startY: number;
+  readonly startHeight: number;
+  moved: boolean;
+  height: number;
+}
+
+type ElementRef = { readonly current: HTMLElement | null };
+
+/** What a handle's action reads and writes: the shown snap, the shell's elements and the handle's own drag state. */
+export interface SheetScope {
+  readonly snap: Snap;
+  readonly setSnap: (snap: Snap) => void;
+  readonly app: ElementRef;
+  readonly panel: ElementRef;
+  /** A section nav is drawn, so the sheet leaves room for the tab bar under it. */
+  readonly hasNav: boolean;
+  readonly drag: { current: Drag | null };
+  /** A drag ends with a click on the grip; it must not also cycle the snap. */
+  readonly dragged: { current: boolean };
+}
+
+/** The sheet's behaviour (`sheet-actions.ts`): its drag, snap changes and content alignment. */
+export interface SheetActions {
+  readonly settle: (snap: Snap, drawn: boolean, app: ElementRef, panel: ElementRef) => void;
+  readonly settled: (event: TransitionEvent<HTMLElement>) => void;
+  readonly focus: (
+    event: FocusEvent<HTMLElement>,
+    snap: Snap,
+    setSnap: (snap: Snap) => void,
+    mapLayout: boolean,
+  ) => void;
+  readonly scroll: (event: UIEvent<HTMLElement>) => void;
+  readonly mount: (app: ElementRef, panel: ElementRef) => () => void;
+  readonly down: (event: PointerEvent<HTMLElement>, scope: SheetScope) => void;
+  readonly move: (event: PointerEvent<HTMLElement>, scope: SheetScope) => void;
+  readonly finish: (event: PointerEvent<HTMLElement>, scope: SheetScope) => void;
+  readonly tap: (scope: SheetScope) => void;
+  readonly key: (event: KeyboardEvent<HTMLElement>, scope: SheetScope) => void;
+  readonly smaller: (scope: SheetScope) => void;
+  readonly larger: (scope: SheetScope) => void;
+}
+
 /**
- * planning#301: the element that took focus in the sheet's content, while the rider has it in view. Module scope,
- * so its handlers below cost the first-visit entry no per-render cache (ADR-0035).
- * shortcut: one shell per page; an element scrolled out of view is not followed again until it takes focus again.
+ * ADR-0035 amendment (2026-12-24, planning#366): the sheet's behaviour loads with the route table, which hydration
+ * and every built page's first render wait for (ADR-0037), so the entry holds only the sheet's markup and state. Empty
+ * until `sheet-actions.ts` fills it; before that (a route table that could not load) the sheet does not move.
  */
-let seen: Element | null = null;
+export const sheetActions: Partial<SheetActions> = {};
 
-/**
- * Aligns the sheet's content to its height (`panel` is the `main`). planning#352: a peeking sheet shows its key
- * content, the slice's current result (`data-sheet-key`) at its top edge, or the top of the content before one, so
- * no control is left cut in half under the handle. Focus the rider has in view outside the result wins, and at half
- * and full only that focus is kept in view (planning#301).
- */
-function align(panel: HTMLElement): void {
-  const focused = seen === document.activeElement ? seen : null;
-  // A sidebar (768 px and up) draws no handle and has no peek, though the snap is kept for a narrower window.
-  const sheet = panel.querySelector(".panel__handle");
-  const drawn = sheet !== null && getComputedStyle(sheet).display !== "none";
-  if (drawn && panel.parentElement?.getAttribute("data-snap") === "peek") {
-    const scroller = panel.querySelector(".panel__scroll");
-    const key = scroller?.querySelector(SHEET_KEY_SELECTOR);
-    if (key && (focused === null || key.contains(focused))) {
-      key.scrollIntoView({ block: "start" });
-      return;
-    }
-    if (!key) scroller?.scrollTo({ top: 0 });
-  }
-  focused?.scrollIntoView({ block: "nearest" });
-}
-
-/** When the sheet's height change ends, its content is aligned to the new height. */
-function alignOnSettle(event: TransitionEvent<HTMLElement>): void {
-  if (event.target === event.currentTarget) align(event.currentTarget);
-}
-
-/**
- * WebKit's focus scroll ignores `scroll-padding` (planning#356): a control that takes focus in the band the scroller
- * keeps clear at its top, under the brand and the tabs (nav.css), stays covered (WCAG 2.4.11). Scrolling it into view
- * by script honours the padding; elsewhere the browser has already done so and nothing moves. Only keyboard focus
- * (`:focus-visible`) is moved.
- */
-function keepClearOfTop(scroller: HTMLElement, focused: Element): void {
-  // Keyboard focus only: a tap or click never scrolls, so a press on a half-faded control is never moved away.
-  if (!focused.matches(":focus-visible")) return;
-  const band = Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop);
-  if (focused.getBoundingClientRect().top - scroller.getBoundingClientRect().top < band)
-    focused.scrollIntoView({ block: "nearest" });
-}
-
-/** The rider scrolled the focused element out of view; a scroll while the sheet resizes is the resize's. */
-function forgetScrolledAway(event: UIEvent<HTMLElement>): void {
-  const own = seen?.getBoundingClientRect();
-  const box = event.currentTarget.getBoundingClientRect();
-  if (own && !event.currentTarget.parentElement?.getAnimations().length)
-    if (own.bottom <= box.top || own.top >= box.bottom) seen = null;
-}
-
-interface Sheet {
+export interface Sheet {
   readonly snap: Snap;
   /**
    * Slices apply their own snap rules (typing in search: full; a result or error: half; "show on map": peek).
@@ -105,14 +97,8 @@ interface Sheet {
   readonly setSheetShown: (shown: boolean) => void;
 }
 
-const SheetContext = createContext<Sheet | null>(null);
-
-/** The sheet state for a slice. Throws outside `AppShell`, so a misplaced slice fails visibly. */
-export function useSheet(): Sheet {
-  const sheet = useContext(SheetContext);
-  if (sheet === null) throw new Error("useSheet needs AppShell");
-  return sheet;
-}
+/** The sheet state for a slice, read with `useSheet` (`use-sheet.ts`, out of the entry, planning#366). */
+export const SheetContext = createContext<Sheet | null>(null);
 
 /**
  * How the shell draws the shown screen. `"page"` (planning#356): a full-width reading page with the map and the
@@ -182,21 +168,10 @@ export function AppShell({
     <PanelHandle snap={snap} setSnap={setSnap} app={app} panel={panel} hasNav={nav !== undefined} />
   );
 
-  // A full sheet hides the map (shell.css). Focus inside it moves to the sheet's grip, a visible control, so it
-  // is not left on a hidden element (the grip is not drawn at 768 px and up, where the map stays).
-  useEffect(() => {
-    if (snap !== "full") return;
-    const shell = mounted(app);
-    if (shell.querySelector(".app__map")?.contains(document.activeElement))
-      shell.querySelector<HTMLElement>(".panel__grip")?.focus();
-  }, [snap]);
-
-  // planning#352: a drop to peek aligns the content at once, so it moves with the sheet (and under reduced motion,
-  // with no transition, this is the only alignment); the transition's end aligns it again at the final height.
-  // planning#355: also when the map layout's sheet appears, which has no height transition to align at its end.
+  // A full sheet moves focus off the hidden map; a peeking one aligns its content (`sheet-actions.ts`).
   const sheetDrawn = !mapLayout || sheetShown;
   useEffect(() => {
-    if (snap === "peek" && sheetDrawn) align(mounted(panel));
+    sheetActions.settle?.(snap, sheetDrawn, app, panel);
   }, [snap, sheetDrawn]);
 
   return (
@@ -240,7 +215,7 @@ export function AppShell({
             // its heading as the sheet settles from full to half) can end up under the tab bar once the sheet has
             // shrunk. When the height change ends it is scrolled back into view, unless the rider scrolled it away.
             // Under reduced motion there is no transition and the focus scroll already sees the new height.
-            onTransitionEnd={alignOnSettle}
+            onTransitionEnd={(event) => sheetActions.settled?.(event)}
           >
             {mapLayout ? null : handle}
             {/* Slice-agnostic rule: keyboard focus entering the content of a peeking sheet opens it to half, so a
@@ -250,21 +225,9 @@ export function AppShell({
               className="panel__scroll"
               id="content"
               tabIndex={-1}
-              onFocus={(event) => {
-                // planning#355: in the map layout the top card floats outside the sheet's height, and a peeking sheet
-                // already shows its key content (a result's heading), so focus there keeps the map in view.
-                const kept =
-                  mapLayout &&
-                  event.target instanceof Element &&
-                  event.target.closest(`.top-card, ${SHEET_KEY_SELECTOR}`) !== null;
-                if (snap === "peek" && !kept) setSnap("half");
-                // Focus scrolls its element into view; the scroller itself is not content.
-                seen = event.target === event.currentTarget ? null : event.target;
-                if (seen !== null) keepClearOfTop(event.currentTarget, seen);
-              }}
+              onFocus={(event) => sheetActions.focus?.(event, snap, setSnap, mapLayout)}
               // A scroll while the sheet's height changes is the resize's, not the rider's.
-              // shortcut: an element scrolled out of view is not followed again until it takes focus again.
-              onScroll={forgetScrolledAway}
+              onScroll={(event) => sheetActions.scroll?.(event)}
             >
               <div className="panel__body">{children}</div>
             </div>
@@ -288,26 +251,10 @@ export function AppShell({
 interface HandleProps {
   readonly snap: Snap;
   readonly setSnap: (snap: Snap) => void;
-  readonly app: { readonly current: HTMLElement | null };
-  readonly panel: { readonly current: HTMLElement | null };
+  readonly app: ElementRef;
+  readonly panel: ElementRef;
   /** A section nav is drawn, so the sheet leaves room for the tab bar under it. */
   readonly hasNav: boolean;
-}
-
-/** Undoes a drag in the DOM: no `--sheet-h`, no empty style attribute, no `data-dragging`. */
-function clearDrag(shell: HTMLElement, panel: HTMLElement): void {
-  shell.style.removeProperty("--sheet-h");
-  // removeProperty leaves an empty style attribute behind; drop it so the page has none at rest.
-  if (shell.style.length === 0) shell.removeAttribute("style");
-  panel.removeAttribute("data-dragging");
-}
-
-interface Drag {
-  readonly pointerId: number;
-  readonly startY: number;
-  readonly startHeight: number;
-  moved: boolean;
-  height: number;
 }
 
 /**
@@ -316,72 +263,22 @@ interface Drag {
  * nearest snap. One pointer drags at a time: a second finger is ignored. A cancelled or lost pointer, or an
  * unmount, restores the sheet and changes no snap. A tap on the grip cycles peek, half, full. ArrowUp and
  * ArrowDown on the grip, or the two text buttons that show on focus, change the snap without a pointer.
- * Each snap change is announced politely through the status text.
+ * Each snap change is announced politely through the status text. What each control does is `sheet-actions.ts`.
  */
 function PanelHandle({ snap, setSnap, app, panel, hasNav }: HandleProps): ReactElement {
   const drag = useRef<Drag | null>(null);
-  /** A drag ends with a click on the grip; it must not also cycle the snap. */
   const dragged = useRef(false);
+  const scope: SheetScope = { snap, setSnap, app, panel, hasNav, drag, dragged };
 
-  useEffect(() => {
-    // Effects run after the refs are attached, so both elements exist here.
-    const shell = mounted(app);
-    const panelElement = mounted(panel);
-    return () => {
-      clearDrag(shell, panelElement);
-    };
-  }, [app, panel]);
+  useEffect(() => sheetActions.mount?.(app, panel), [app, panel]);
 
-  /**
-   * Ends the drag of the event's pointer (events of any other pointer are ignored). Only a release (`pointerup`)
-   * sets the nearest snap; a cancelled or lost pointer restores the sheet.
-   */
-  function finish(event: PointerEvent<HTMLElement>): void {
-    const current = drag.current;
-    if (current?.pointerId !== event.pointerId) return;
-    const commit = event.type === "pointerup";
-    drag.current = null;
-    clearDrag(mounted(app), mounted(panel));
-    if (current.moved) {
-      dragged.current = true;
-      if (commit) setSnap(nearestSnap(current.height, window.innerHeight, hasNav));
-    }
-  }
-
-  function down(event: PointerEvent<HTMLElement>): void {
-    if (drag.current !== null) return;
-    if (event.pointerType === "mouse" && event.button !== 0) return;
-    dragged.current = false;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    const height = mounted(panel).getBoundingClientRect().height;
-    drag.current = {
-      pointerId: event.pointerId,
-      startY: event.clientY,
-      startHeight: height,
-      moved: false,
-      height,
-    };
-  }
-
-  function move(event: PointerEvent<HTMLElement>): void {
-    const current = drag.current;
-    if (current?.pointerId !== event.pointerId) return;
-    const delta = current.startY - event.clientY;
-    if (!current.moved) {
-      if (Math.abs(delta) <= DRAG_THRESHOLD_PX) return;
-      current.moved = true;
-      mounted(panel).setAttribute("data-dragging", "");
-    }
-    current.height = clampHeight(current.startHeight + delta, window.innerHeight, hasNav);
-    mounted(app).style.setProperty("--sheet-h", `${current.height}px`);
-  }
-
+  const finish = (event: PointerEvent<HTMLElement>): void => sheetActions.finish?.(event, scope);
   return (
     <div className="panel__handle">
       <button
         type="button"
         className="panel__snap panel__snap--down"
-        onClick={() => setSnap(smallerSnap(snap))}
+        onClick={() => sheetActions.smaller?.(scope)}
       >
         {shellCopy.smaller}
       </button>
@@ -389,28 +286,18 @@ function PanelHandle({ snap, setSnap, app, panel, hasNav }: HandleProps): ReactE
         type="button"
         className="panel__grip"
         aria-label={shellCopy.gripLabel(shellCopy.snapName[snap])}
-        onPointerDown={down}
-        onPointerMove={move}
+        onPointerDown={(event) => sheetActions.down?.(event, scope)}
+        onPointerMove={(event) => sheetActions.move?.(event, scope)}
         onPointerUp={finish}
         onPointerCancel={finish}
         onLostPointerCapture={finish}
-        onClick={() => {
-          if (dragged.current) dragged.current = false;
-          else setSnap(cycleSnap(snap));
-        }}
-        onKeyDown={(event) => {
-          // A keyboard press after a drag that ended off the grip (so no click cleared the flag) still acts.
-          dragged.current = false;
-          const next = keySnap(event.key, snap);
-          if (next === null) return;
-          event.preventDefault();
-          setSnap(next);
-        }}
+        onClick={() => sheetActions.tap?.(scope)}
+        onKeyDown={(event) => sheetActions.key?.(event, scope)}
       />
       <button
         type="button"
         className="panel__snap panel__snap--up"
-        onClick={() => setSnap(largerSnap(snap))}
+        onClick={() => sheetActions.larger?.(scope)}
       >
         {shellCopy.larger}
       </button>

@@ -60,6 +60,8 @@ const modules = (paths: readonly string[]) =>
  * imports once so it is not copied into every chunk's stylesheet, planning#265) that the palette or the deferred shell
  * share too; `home-rest` holds the two stylesheets the map layer or the palette share. They are two groups because the map
  * layer needs only `home-rest`: one merged group measured 12,380 / 12,600 gzip in its bucket, against 11,299 with two.
+ * planning#366: `home-small` also holds the small modules that left the entry for the route table (`mounted.ts`, the
+ * theme and storage writers, `use-sheet.ts`, `use-toast.ts`), so no page gains a request.
  * Both are matched before `home-shared` (priority 2), so a module on two lists goes to the smaller group. The station
  * data stays in its own chunk: the map layer and the palette load it. `online.ts` stays in its own chunk:
  * `e2e/station-picker.e2e.ts` allows the `offline` event name only in a chunk named `online-*`. A module left off
@@ -94,6 +96,11 @@ const FIRST_SCREEN_GROUPS = [
       "apps/web/src/stations/stop.ts",
       "apps/web/src/stations/match.ts",
       "apps/web/src/ui/reveal-option.ts",
+      "apps/web/src/shell/mounted.ts",
+      "apps/web/src/theme/theme.ts",
+      "apps/web/src/storage.ts",
+      "apps/web/src/shell/use-sheet.ts",
+      "apps/web/src/shell/use-toast.ts",
       "apps/web/src/styles/components/empty-rest.css",
       "apps/web/src/styles/tokens-parts.css",
       "packages/core/src/geo/distance.ts",

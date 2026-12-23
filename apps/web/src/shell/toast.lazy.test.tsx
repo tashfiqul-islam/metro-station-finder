@@ -3,8 +3,8 @@ import { useEffect } from "react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { AppShell } from "./AppShell";
-import { useToast } from "./toast";
 import type { ToastApi } from "./toast";
+import { useToast } from "./use-toast";
 
 beforeAll(() => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);

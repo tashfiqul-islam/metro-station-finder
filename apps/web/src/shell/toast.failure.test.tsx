@@ -5,8 +5,8 @@ import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import { allowConsoleError } from "../../test-support/console-guard";
 import { stubMatchMedia } from "../../test-support/match-media";
 import { AppShell } from "./AppShell";
-import { useToast } from "./toast";
 import type { ToastApi } from "./toast";
+import { useToast } from "./use-toast";
 
 // The visible toast's chunk cannot be fetched (offline before the worker has cached it, a stale hashed name).
 vi.mock("./toast-view", () => {
