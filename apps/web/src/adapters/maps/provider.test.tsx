@@ -165,6 +165,24 @@ test("planning#353 loadOnOpen asks once when the app opens, under StrictMode too
   expect(keyless).not.toHaveBeenCalled();
 });
 
+test("planning#353 loadOnOpen waits for the window's load event when the page is still loading", async () => {
+  const load = vi.fn<Load>(() => Promise.resolve(loaded));
+  const loading = vi.spyOn(document, "readyState", "get").mockReturnValue("interactive");
+  try {
+    mount({ apiKey: "fake-key-for-tests", load, loadOnOpen: true, lean: () => false });
+    await chunkLoaded();
+    expect(screen.getByText("idle/no-routes/no-places")).toBeTruthy();
+    act(() => {
+      window.dispatchEvent(new Event("load"));
+    });
+  } finally {
+    loading.mockRestore();
+  }
+  await chunkLoaded();
+  expect(await screen.findByText("ready/routes/places")).toBeTruthy();
+  expect(load).toHaveBeenCalledTimes(1);
+});
+
 test("planning#353 loadOnOpen asks nothing on Data Saver or 2G, or offline; a later ask still loads", async () => {
   const load = vi.fn<Load>(() => Promise.resolve(loaded));
   mount({ apiKey: "fake-key-for-tests", load, loadOnOpen: true, lean: () => true });
