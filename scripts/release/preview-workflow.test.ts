@@ -29,7 +29,9 @@ test("METRO-13 closing a pull request deletes only that pull request's Worker", 
 
 test("METRO-13 the production config stays closed and only the preview env opens workers.dev", () => {
   const config = readFileSync("apps/api/wrangler.jsonc", "utf8");
-  expect(config).toMatch(/"workers_dev": false,\s*\n\s*"send_metrics"/u);
+  expect(config).toMatch(
+    /"workers_dev": false,\s*\n\s*"send_metrics": false,\s*\n\s*"preview_urls": false,/u,
+  );
   expect(config).toMatch(/"preview": \{[\s\S]*"workers_dev": true/u);
 });
 

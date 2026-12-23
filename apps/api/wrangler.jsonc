@@ -5,6 +5,7 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "send_metrics": false,
+  "preview_urls": false,
   // Production and preview each set every observability key explicitly instead of relying on inheritance
   // or platform defaults (METRO-43, docs/agents/observability.md). The app's own request line is the one log per request.
   "observability": {
