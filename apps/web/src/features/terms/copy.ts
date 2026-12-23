@@ -29,7 +29,7 @@ export const termsCopy = {
   heading: "Terms and privacy",
   dek: "What the app does with your data, and the terms for using it. Plain words, no small print.",
   // Bump with every change to this page (section "Changes to this page" says so).
-  updated: "Updated 23 December 2026 · 2 min read",
+  updated: "Updated 24 December 2026 · 2 min read",
   factsLabel: "Key facts",
   facts: [
     "Free, no accounts",
@@ -57,12 +57,12 @@ export const termsCopy = {
           text: "What you type goes to Google to suggest places. The place you choose goes to Google to find where it is.",
         },
         {
-          label: "Walking route.",
-          text: "Your position, or the place you chose, goes to Google to work out the walk to the station.",
+          label: "Routes.",
+          text: "Your position, or the place you chose, goes to Google to work out the walking or car route to the station.",
         },
         {
           label: "Directions.",
-          text: "This opens Google Maps with the station as the destination.",
+          text: "This opens Google Maps with the station as the start or the end of the route.",
         },
       ],
     },

@@ -6,7 +6,7 @@ import type { IconShapes } from "../../icons/Icon";
 
 import "../../styles/tokens-parts.css";
 import "../../styles/components/notice.css";
-import { SHEET_KEY } from "../../shell/sheet";
+import { SHEET_KEY } from "../../shell/sheet-key";
 
 interface LocationNoticeProps {
   /** `bad` for a refusal, `warn` for a position that could not be used. */

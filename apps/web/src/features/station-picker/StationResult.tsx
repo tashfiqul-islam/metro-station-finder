@@ -6,7 +6,7 @@ import { Icon } from "../../icons/Icon";
 import { externalLink } from "../../icons/shapes/external-link";
 import { mapPin } from "../../icons/shapes/map-pin";
 import { navigation } from "../../icons/shapes/navigation";
-import { SHEET_KEY } from "../../shell/sheet";
+import { SHEET_KEY } from "../../shell/sheet-key";
 import { CardFare } from "../fare/CardFare";
 import { copy as nearestCopy } from "../nearest-station/copy";
 import { formatIsoDate } from "../nearest-station/format";

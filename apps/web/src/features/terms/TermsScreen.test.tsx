@@ -51,7 +51,7 @@ test("planning#356 one h1, the dek, the updated line and the four key facts", ()
   expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual([
     "Terms and privacy",
   ]);
-  expect(screen.getByText(/^Updated 23 December 2026 · 2 min read$/u)).toBeTruthy();
+  expect(screen.getByText(/^Updated 24 December 2026 · 2 min read$/u)).toBeTruthy();
   const facts = within(screen.getByRole("list", { name: "Key facts" })).getAllByRole("listitem");
   expect(facts.map((fact) => fact.textContent)).toEqual([
     "Free, no accounts",
@@ -122,4 +122,18 @@ test("planning#356 the fare dates come from the dataset, and the page says to ch
   );
   expect(data).toContain("The notice at the station is the final word.");
   expect(region("No warranty").textContent).toContain("provided as is, without warranty");
+});
+
+test("planning#355 the Google section covers walking and car routes, and directions from or to the station", () => {
+  show();
+  expect(
+    screen.getByText(
+      "Your position, or the place you chose, goes to Google to work out the walking or car route to the station.",
+    ),
+  ).toBeTruthy();
+  expect(
+    screen.getByText(
+      "This opens Google Maps with the station as the start or the end of the route.",
+    ),
+  ).toBeTruthy();
 });

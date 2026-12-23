@@ -18,7 +18,7 @@ import { footprints } from "../../icons/shapes/footprints";
 import { swap } from "../../icons/shapes/swap";
 import { x } from "../../icons/shapes/x";
 import { usePace } from "../../preferences/pace";
-import { SHEET_KEY } from "../../shell/sheet";
+import { SHEET_KEY } from "../../shell/sheet-key";
 import { CardFare } from "../fare/CardFare";
 import { pickerCopy } from "../station-picker/copy";
 import { FareRangeText } from "../station-picker/FareRangeText";

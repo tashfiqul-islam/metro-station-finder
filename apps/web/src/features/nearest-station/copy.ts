@@ -13,7 +13,7 @@ export const copy = {
   searchLabel: "Search for a place",
   locateButton: "Use my location",
   consent:
-    "Your position and the place you choose are not sent to our server. What you type in the search goes to Google to suggest places. Your position goes to Google only to work out the walking route. The map loads from Google when you open Nearby (with Data Saver on or on a slow connection, only when you search, move the map or ask for it), so Google receives your IP address and the address of this site.",
+    "Your position and the place you choose are not sent to our server. What you type in the search goes to Google to suggest places. Your position goes to Google only to work out the route to the station. The map loads from Google when you open Nearby (with Data Saver on or on a slow connection, only when you search, move the map or ask for it), so Google receives your IP address and the address of this site.",
   // planning#356: the link after the consent line.
   termsLink: "Terms and privacy",
   // METRO-113: the handoff's locating status (nearby-locating.light.html): a title and one line under it.
