@@ -152,6 +152,11 @@
   stroke-dasharray: 2 6;
   animation: walk-march 1.1s linear infinite;
 }
+/* planning#355: a car route, solid and wider, as Google Maps draws a drive. */
+.map__walk--drive {
+  stroke-dasharray: none;
+  animation: none;
+}
 @keyframes walk-march {
   to {
     stroke-dashoffset: -16;

@@ -6,6 +6,8 @@ export const mapCopy = {
   zoomIn: "Zoom in",
   zoomOut: "Zoom out",
   fit: "Show whole line",
+  /** The same button in the directions view (planning#355): it frames the route again. */
+  fitRoute: "Show the route",
   /** The keys the focused map takes (ARIA key shortcuts syntax). */
   shortcuts: "ArrowUp ArrowDown ArrowLeft ArrowRight Plus Minus 0",
   title: "Schematic map of MRT Line 6",
@@ -23,15 +25,27 @@ export const mapCopy = {
     readonly position: boolean;
     readonly place: boolean;
     readonly walk: boolean;
+    /** planning#355: only the route and its two ends are drawn. */
+    readonly directions?: boolean;
+    /** The drawn route is a car route. */
+    readonly drive?: boolean;
     readonly trip: { readonly from: string; readonly to: string } | null;
   }): string => {
-    const sentences = [`All ${parts.stations} stations from ${parts.first} to ${parts.last}.`];
+    const sentences = [
+      parts.directions === true
+        ? "Only the route and its two ends are shown."
+        : `All ${parts.stations} stations from ${parts.first} to ${parts.last}.`,
+    ];
     if (parts.highlighted.length > 0) {
       sentences.push(`Highlighted: ${parts.highlighted.join(", ")}.`);
     }
     if (parts.position) sentences.push("Your position is shown.");
     if (parts.place) sentences.push("The place you chose is shown.");
-    if (parts.walk) sentences.push("A dashed walking path is drawn.");
+    if (parts.walk) {
+      sentences.push(
+        parts.drive === true ? "A solid car route is drawn." : "A dashed walking path is drawn.",
+      );
+    }
     if (parts.trip !== null) sentences.push(`Trip from ${parts.trip.from} to ${parts.trip.to}.`);
     sentences.push("The station list after the map names every station as text.");
     return sentences.join(" ");

@@ -116,7 +116,9 @@ export default function MapLayer({
     highlighted: overlay?.highlighted ?? [],
     ...(position === null ? {} : { position }),
     ...(trip === null ? {} : { trip }),
-    ...(walk === null ? {} : { origin: walk.origin, walk: walk.path }),
+    ...(walk === null
+      ? {}
+      : { origin: walk.origin, walk: walk.path, ...(walk.drive === true ? { drive: true } : {}) }),
   };
   return (
     <MapBoundary>
