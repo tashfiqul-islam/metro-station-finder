@@ -2,8 +2,9 @@
 <!--
   Release poster template (owner rule: every release ships one; see docs/agents/workflow.md, Releases).
   Render at 1600 x 900, deviceScaleFactor 2, once per theme: open this file with ?theme=light or ?theme=dark
-  and ?shot=<folder> naming a local folder that holds phone-light.png and phone-dark.png (390 x 844 captures
-  of the live app at deviceScaleFactor 3). Nothing here loads from the network: fonts are the app's own
+  and ?shot=<folder>, the name (a-z, 0-9, hyphen) of an uncommitted folder next to this file that holds
+  phone-light.png and phone-dark.png (390 x 844 captures of the live app at deviceScaleFactor 3); the
+  default is "shots". Nothing here loads from the network: fonts are the app's own
   self-hosted files, read by relative path from this repository; the line is drawn from the station
   coordinates in packages/core/src/stations/dataset.ts. For a new release change the version and the labels.
 -->
@@ -299,7 +300,13 @@
       const params = new URLSearchParams(location.search);
       const theme = params.get("theme") === "dark" ? "dark" : "light";
       document.documentElement.dataset.theme = theme;
-      document.getElementById("shot").src = `${params.get("shot") ?? "shots"}/phone-${theme}.png`;
+      // Only a plain folder name next to this file is accepted; anything else falls back to "shots".
+      const shotParam = params.get("shot") ?? "";
+      const shot = /^[a-z0-9-]{1,40}$/u.test(shotParam) ? shotParam : "shots";
+      document.getElementById("shot").src = new URL(
+        `./${shot}/phone-${theme}.png`,
+        document.baseURI,
+      ).href;
 
       // Line 6, north to south: [name, latitude, longitude] from packages/core/src/stations/dataset.ts.
       const stations = [
