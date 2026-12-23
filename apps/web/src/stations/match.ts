@@ -12,14 +12,15 @@ const IGNORED = /\s|-|\u200C|\u200D/u;
 /**
  * NFC, lower case, Bangla digits as ASCII digits, spaces, hyphens and zero-width joiners removed: "Mirpur - 11",
  * "mirpur11", "মিরপুর-১১" and "মিরপুর 11" each compare equal to their own kind. NFC makes a typed precomposed
- * letter (U+09DC "ড়") equal to the stored decomposed one.
+ * letter (U+09DC "ড়") equal to the stored decomposed one. The ignored characters go first: a joiner left in place
+ * blocks NFC from composing a vowel sign typed in two parts (U+09C7 U+200D U+09BE stays apart from U+09CB).
  */
 export function normalizeName(text: string): string {
   return text
+    .replaceAll(new RegExp(IGNORED.source, "gu"), "")
     .normalize("NFC")
     .toLowerCase()
-    .replaceAll(/[\u09E6-\u09EF]/gu, (digit) => String(digit.charCodeAt(0) - 0x09e6))
-    .replaceAll(new RegExp(IGNORED.source, "gu"), "");
+    .replaceAll(/[\u09E6-\u09EF]/gu, (digit) => String(digit.charCodeAt(0) - 0x09e6));
 }
 
 /** The station's other spellings searched without a highlight: its aliases and its Bangla name. */

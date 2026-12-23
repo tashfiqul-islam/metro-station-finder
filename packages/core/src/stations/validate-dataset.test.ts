@@ -51,6 +51,18 @@ describe("validateDataset", () => {
     expect(byAlias.some((p) => p.includes("duplicate label"))).toBe(true);
   });
 
+  test("planning#362 rejects labels on two stations that differ only in case, spaces, underscores or hyphens", () => {
+    const [first, second, ...rest] = base.stations;
+    if (!first || !second) throw new Error("fixture");
+    const folded = `${first.name.toUpperCase().replaceAll(" ", "_")}-`;
+    const result = problems(withStations([first, { ...second, aliases: [folded] }, ...rest]));
+    expect(result).toEqual([`duplicate label: ${folded}`]);
+    // Two spellings of one station that fold together are not a collision.
+    expect(
+      problems(withStations([{ ...first, aliases: [first.name.toLowerCase()] }, second, ...rest])),
+    ).toEqual([]);
+  });
+
   test("planning#359 rejects a Bangla name that is not NFC Bangla text, or is shared", () => {
     const [first, second, ...rest] = base.stations;
     if (!first || !second) throw new Error("fixture");

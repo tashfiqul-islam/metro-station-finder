@@ -86,6 +86,12 @@ test("planning#359 Bangla digits read as ASCII digits; spaces, hyphens and zero-
   );
 });
 
+test("planning#362 a vowel sign typed in two parts around a zero-width joiner equals the precomposed sign", () => {
+  // U+09C7 U+200D U+09BE: the joiner would block NFC composition if it were removed after it.
+  expect(normalizeName("\u09C7\u200D\u09BE")).toBe("\u09CB");
+  expect(normalizeName("\u09AE\u09C7\u200C\u09BE")).toBe(normalizeName("\u09AE\u09CB"));
+});
+
 test("planning#359 common romanised spellings find their station", () => {
   expect(names("Motijhil")).toEqual(["Motijheel"]);
   expect(names("uttara centre")).toEqual(["Uttara Center"]);
