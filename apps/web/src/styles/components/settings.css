@@ -138,3 +138,7 @@
 .choice-group > .btn {
   align-self: flex-start;
 }
+/* planning#356: the Terms and privacy link sits at its own width, not the column's. */
+.settings__terms {
+  align-self: flex-start;
+}

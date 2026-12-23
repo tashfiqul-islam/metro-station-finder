@@ -303,3 +303,10 @@ test("planning#308 with nothing to clear the press still says so, with no Undo",
   await screen.findByText("Recent stations cleared", { selector: ".toast *" });
   expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
 });
+
+test("planning#356 the screen links the Terms and privacy page", async () => {
+  const { SettingsScreen } = await load();
+  render(<SettingsScreen />);
+  const terms = screen.getByRole("link", { name: "Terms and privacy" });
+  expect(terms.getAttribute("href")).toBe("/terms");
+});

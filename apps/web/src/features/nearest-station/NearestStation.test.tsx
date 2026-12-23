@@ -197,12 +197,16 @@ test("METRO-88 idle: search, the location button and the consent line, and no re
   expect(fieldProps().stations).toHaveLength(16);
   expect(screen.queryByText("Suggestions favor places in Dhaka.")).toBeNull();
   const button = screen.getByRole("button", { name: copy.locateButton });
-  expect(button.getAttribute("aria-describedby")).toBe("consent");
   // planning#355: one sentence beside the button, today's full text behind Details.
   expect(document.getElementById("consent")?.textContent).toBe(copy.privacy);
   const details = screen.getByText(copy.privacyDetails).closest("details");
   expect(details?.textContent).toContain("not sent to our server");
   expect(details?.textContent).toContain("goes to Google");
+  // planning#356: the full text links the Terms and privacy page; the button is described by the text only.
+  const terms = details?.querySelector<HTMLAnchorElement>("a");
+  expect(terms?.textContent).toBe("Terms and privacy");
+  expect(terms?.getAttribute("href")).toBe("/terms");
+  expect(button.getAttribute("aria-describedby")).toBe("consent consent-full");
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByRole("heading", { name: copy.resultHeading })).toBeNull();
 });

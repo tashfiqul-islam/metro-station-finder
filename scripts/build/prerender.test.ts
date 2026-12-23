@@ -368,6 +368,7 @@ test("planning#244 planning#300 renderInNode draws every route's screen without 
     ["/line", branded("Line 6")],
     ["/settings", branded("Settings")],
     ["/station", branded("Station")],
+    ["/terms", branded("Terms and privacy")],
     // planning#305: every station's own page, titled with its name.
     ...baselineDataset.stations.map(({ id, name }) => [
       `/station/${id}`,
@@ -383,9 +384,10 @@ test("planning#244 planning#300 renderInNode draws every route's screen without 
   // planning#348 m4: each kind of page has a description of its own; a pair's names the pair and its fare.
   const described = new Map(pages.map(({ path, description }) => [path, description]));
   expect(
-    new Set(["/", "/fare", "/line", "/settings", "/station"].map((path) => described.get(path)))
-      .size,
-  ).toBe(5);
+    new Set(
+      ["/", "/fare", "/line", "/settings", "/station", "/terms"].map((path) => described.get(path)),
+    ).size,
+  ).toBe(6);
   expect(described.get("/station/farmgate")).toContain("Farmgate station");
   expect(described.get("/fare/uttara-north/motijheel")).toContain(
     "from Uttara North to Motijheel is 100 taka",

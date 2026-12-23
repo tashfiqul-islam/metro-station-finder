@@ -10,6 +10,7 @@ import { locate as locateIcon } from "../../icons/shapes/locate";
 import { locateOff } from "../../icons/shapes/locate-off";
 import { refresh } from "../../icons/shapes/refresh";
 import { search } from "../../icons/shapes/search";
+import { Link } from "../../navigation";
 import { PlaceSearch, SEARCH_INPUT_ID } from "../place-search/PlaceSearch";
 import { usePlacesAvailable } from "../place-search/use-places-available";
 import { copy } from "./copy";
@@ -260,7 +261,8 @@ export function NearestStation({
               aria-label={copy.locateButton}
               onClick={findMe}
               aria-disabled={locating}
-              aria-describedby="consent"
+              // The privacy sentence and the full consent text, never the Terms link (planning#356 review).
+              aria-describedby="consent consent-full"
             >
               <Icon icon={locateIcon} size={22} />
             </button>
@@ -271,7 +273,11 @@ export function NearestStation({
             </p>
             <details className="ns-privacy__more">
               <summary>{copy.privacyDetails}</summary>
-              <p className="consent">{copy.consent}</p>
+              <p className="consent">
+                <span id="consent-full">{copy.consent}</span>{" "}
+                {/* planning#356: the full privacy facts and the Google Maps notice. */}
+                <Link href="/terms">{copy.termsLink}</Link>
+              </p>
             </details>
           </div>
         </section>
