@@ -100,11 +100,10 @@ export interface Sheet {
 export const SheetContext = createContext<Sheet | null>(null);
 
 /**
- * How the shell draws the shown screen. `"page"` (planning#356): a full-width reading page with the map and the
- * sheet's handle hidden; the header and the section nav stay. `"map"` (planning#355, ADR-0042): the map owns the
- * screen, the screen floats its own top card, and the sheet is drawn only while the screen has content for it.
+ * How the shell draws the shown screen. `"map"` (planning#355, ADR-0042): the map owns the screen, the screen floats
+ * its own top card, and the sheet is drawn only while the screen has content for it.
  */
-export type ShellLayout = "map" | "page";
+export type ShellLayout = "map";
 
 interface AppShellProps {
   readonly children: ReactNode;

@@ -61,28 +61,33 @@ test("planning#356 one h1, the dek, the updated line and the four key facts", ()
   ]);
 });
 
-test("planning#356 the jump nav links each numbered section, in order, to its h2", () => {
+test("planning#368 each section is an h2 in order with its icon; its detail sits in a disclosure named for it, under the In short line", () => {
   show();
-  // Two navs with the same links: the rail (wide screens) and the collapsed list (phones); CSS shows one.
-  const navs = screen.getAllByRole("navigation", { name: "On this page" });
-  expect(navs).toHaveLength(2);
-  for (const nav of navs)
-    expect(
-      within(nav)
-        .getAllByRole("link")
-        .map((a) => [a.getAttribute("href"), a.textContent]),
-    ).toEqual(
-      SECTIONS.map(([id, title], index) => [
-        `#${id}`,
-        `${String(index + 1).padStart(2, "0")}${title}`,
-      ]),
-    );
-  expect(navs[1]?.querySelector("details summary")?.textContent).toBe("On this page");
-  for (const [id, title] of SECTIONS) {
-    const heading = document.getElementById(id);
-    expect(heading?.tagName).toBe("H2");
-    expect(heading?.textContent).toContain(title);
+  expect(screen.getAllByRole("heading", { level: 2 }).map((h) => [h.id, h.textContent])).toEqual(
+    SECTIONS.map(([id, title]) => [id, title]),
+  );
+  for (const [, title] of SECTIONS)
+    expect(region(title).querySelector(".terms__section-head svg")).not.toBeNull();
+  // Sections with an In short line and more to say: the In short line shows, the rest is one disclosure.
+  const disclosed = [
+    "What goes to Google",
+    "What reaches our server",
+    "On your device",
+    "What the app is",
+    "Fares and stations",
+    "No warranty",
+  ];
+  expect(
+    [...document.querySelectorAll("details > summary")].map((summary) => summary.textContent),
+  ).toEqual(disclosed.map((title) => `Details: ${title}`));
+  for (const title of disclosed) {
+    const section = region(title);
+    expect(section.querySelector(":scope > .terms__short")?.textContent).toMatch(/^In short: /u);
+    expect(section.querySelector("details")?.open).toBe(false);
   }
+  // Changes has only its In short line; Google Maps and Contact show their text, never behind a disclosure.
+  for (const title of ["Changes to this page", "Google Maps", "Contact"])
+    expect(region(title).querySelector("details")).toBeNull();
 });
 
 test("planning#356 the Google Maps notice of Maps Platform Terms §3.2.2(a)(i) names and links both documents", () => {
@@ -121,14 +126,23 @@ test("planning#356 the fare dates come from the dataset, and the page says to ch
     "From the DTCA fare notice dated 8 September 2022, last checked against the official table on 5 November 2026.",
   );
   expect(data).toContain("The notice at the station is the final word.");
+  // planning#368: the map data attribution and the station notice show without opening the disclosure; the fare
+  // dates are its detail.
+  expect(link("OpenStreetMap contributors").closest("details")).toBeNull();
+  expect(
+    screen.getByText(/The notice at the station is the final word\./u).closest("details"),
+  ).toBeNull();
+  expect(screen.getByText(/From the DTCA fare notice dated/u).closest("details")).not.toBeNull();
+  for (const name of ["Google Maps End User Additional Terms of Service", "Google Privacy Policy"])
+    expect(link(name).closest("details")).toBeNull();
   expect(region("No warranty").textContent).toContain("provided as is, without warranty");
 });
 
-test("planning#355 the Google section covers walking and car routes, and directions from or to the station", () => {
+test("planning#355 planning#367 the Google section covers walking and car routes either way, and directions from or to the station", () => {
   show();
   expect(
     screen.getByText(
-      "Your position, or the place you chose, goes to Google to work out the walking or car route to the station.",
+      "Your position, or the place you chose, goes to Google to work out the walking or car route between it and the station.",
     ),
   ).toBeTruthy();
   expect(

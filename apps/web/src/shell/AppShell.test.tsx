@@ -715,14 +715,7 @@ test("planning#348 m10 the skip link comes first and moves focus into the conten
   expect(location.href).toBe(before);
 });
 
-test("planning#356 a page layout marks the shell for the reading page; none leaves the map layout", () => {
-  const { container, rerender } = render(<AppShell layout="page">x</AppShell>);
-  expect(container.querySelector(".app")?.getAttribute("data-layout")).toBe("page");
-  rerender(<AppShell>x</AppShell>);
-  expect(container.querySelector(".app")?.hasAttribute("data-layout")).toBe(false);
-});
-
-test("planning#356 a control focused in the band the scroller keeps clear at its top is scrolled into view", () => {
+test("planning#356 a control focused in the band the scroller keeps clear at its top is scrolled into view", async () => {
   render(
     <AppShell>
       <button type="button">in the band</button>
@@ -748,14 +741,18 @@ test("planning#356 a control focused in the band the scroller keeps clear at its
   });
   // The control's top is 40 px into the scroller, inside its 124 px band (WebKit leaves it there).
   fireEvent.focus(button);
+  // planning#355: the check runs in the next frame.
+  await new Promise((resolve) => requestAnimationFrame(resolve));
   expect(into.mock.calls).toEqual([[{ block: "nearest" }]]);
   // Below the band nothing moves.
   top = 300;
   fireEvent.focus(button);
+  // planning#355: the check runs in the next frame.
+  await new Promise((resolve) => requestAnimationFrame(resolve));
   expect(into.mock.calls).toHaveLength(1);
 });
 
-test("planning#355 pointer focus in the band is never scrolled; keyboard focus there still is", () => {
+test("planning#355 pointer focus in the band is never scrolled; keyboard focus there still is", async () => {
   render(
     <AppShell>
       <button type="button">in the band</button>
@@ -779,8 +776,12 @@ test("planning#355 pointer focus in the band is never scrolled; keyboard focus t
   });
   // A tap or click: no :focus-visible, so the control stays where the pointer pressed it.
   fireEvent.focus(button);
+  // planning#355: the check runs in the next frame.
+  await new Promise((resolve) => requestAnimationFrame(resolve));
   expect(into).not.toHaveBeenCalled();
   keyboard = true;
   fireEvent.focus(button);
+  // planning#355: the check runs in the next frame.
+  await new Promise((resolve) => requestAnimationFrame(resolve));
   expect(into.mock.calls).toEqual([[{ block: "nearest" }]]);
 });

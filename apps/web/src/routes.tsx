@@ -65,9 +65,9 @@ export interface AppRoute {
    */
   readonly mapLoadsGoogle?: true;
   /**
-   * How the shell draws the screen (`AppShell` `layout`, ADR-0028): `"map"` (planning#355) floats the screen's own top
-   * card over the map, with a sheet only while it has content; `"page"` (planning#356) is a full-width reading page.
-   * Left out, the screen sits in the panel over the map.
+   * `"map"` (planning#355, ADR-0042): the map owns the screen, the screen floats its own top card over the map and the
+   * sheet is drawn only while it has content (`AppShell` `layout`, ADR-0028). Left out, the screen sits in the panel
+   * over the map.
    */
   readonly layout?: ShellLayout;
   readonly load: FeatureLoader<RouteProps>;
@@ -178,12 +178,11 @@ export const routes: RouteTable = [
     params: { station: stationEndParam },
     load: () => import("./features/station/StationScreen"),
   }),
-  // planning#356: the Google Maps notice and the privacy facts; no tab, reached from Settings; a reading page.
+  // planning#356: the Google Maps notice and the privacy facts; no tab, reached from Settings; in the panel (planning#368).
   defineRoute({
     path: "/terms",
     title: "Terms and privacy",
     params: {},
-    layout: "page",
     load: () => import("./features/terms/TermsScreen"),
   }),
 ];
