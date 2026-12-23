@@ -3,6 +3,7 @@ import type { WalkingPace } from "@metro/core";
 import { useSyncExternalStore } from "react";
 import type { ReactElement } from "react";
 
+import { Link } from "../../navigation";
 import { setPace, usePace } from "../../preferences/pace";
 import { shellCopy } from "../../shell/copy";
 import { useToast } from "../../shell/toast";
@@ -135,6 +136,10 @@ export default function SettingsScreen(): ReactElement {
           </p>
           <p className="footnote">{settingsCopy.about}</p>
         </div>
+        {/* planning#356: the Google Maps notice and the privacy facts live on their own page. */}
+        <Link className="btn btn--quiet btn--sm settings__terms" href="/terms">
+          {settingsCopy.terms}
+        </Link>
       </div>
     </>
   );

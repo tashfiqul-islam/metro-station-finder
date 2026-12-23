@@ -549,6 +549,7 @@ test.describe("station picker", () => {
         "line.html",
         "settings.html",
         "station.html",
+        "terms.html",
         ...stations.map(({ id }) => `${id}.html`),
         ...stations.flatMap((from) =>
           stations.filter((to) => to !== from).map((to) => `${to.id}.html`),

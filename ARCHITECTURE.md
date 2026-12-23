@@ -72,10 +72,10 @@ is an error ([ADR-0003](docs/adr/0003-contracts.md)).
 The React app, built with Vite.
 
 - `main.tsx` starts and hydrates the app. `routes.tsx` is the route table (`routes`, `defineRoute`,
-  `parseSearch`): Nearby at `/`, Route and fare at `/fare`, Line at `/line`, Settings at `/settings` and Station
-  detail at `/station`, each station at its own `/station/<id>` and each fare pair at `/fare/<from>/<to>` (`navigation.tsx` reads both as the route's query). `AppRoutes.tsx` draws the current screen and keeps visited ones alive.
+  `parseSearch`): Nearby at `/`, Route and fare at `/fare`, Line at `/line`, Settings at `/settings`, Station
+  detail at `/station` and Terms and privacy at `/terms`, each station at its own `/station/<id>` and each fare pair at `/fare/<from>/<to>` (`navigation.tsx` reads both as the route's query). `AppRoutes.tsx` draws the current screen and keeps visited ones alive.
 - `features/`: one folder per screen or part of one: `nearby`, `nearest-station`, `place-search`,
-  `station-picker`, `fare`, `line`, `station` and `settings`.
+  `station-picker`, `fare`, `line`, `station`, `settings` and `terms`.
 - `shell/`: the frame every screen shares: `AppShell`, the map layer in `shell/map`, the command palette in
   `shell/palette`, the section navigation and toasts ([ADR-0028](docs/adr/0028-screen-composition.md),
   [ADR-0030](docs/adr/0030-persistent-map-layer-and-app-maps-provider.md),

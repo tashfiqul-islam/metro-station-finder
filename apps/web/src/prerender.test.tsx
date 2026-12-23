@@ -54,6 +54,7 @@ test("planning#244 the prerender draws the home screen with no Suspense boundary
     "/line",
     "/settings",
     "/station",
+    "/terms",
     ...stations.map(({ id }) => `/station/${id}`),
     ...stations.flatMap((from) =>
       stations.filter((to) => to !== from).map((to) => `/fare/${from.id}/${to.id}`),

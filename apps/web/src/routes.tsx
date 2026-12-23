@@ -169,6 +169,13 @@ export const routes: RouteTable = [
     params: { station: stationEndParam },
     load: () => import("./features/station/StationScreen"),
   }),
+  // planning#356: the Google Maps notice and the privacy facts; no tab, reached from Settings.
+  defineRoute({
+    path: "/terms",
+    title: "Terms and privacy",
+    params: {},
+    load: () => import("./features/terms/TermsScreen"),
+  }),
 ];
 
 // The entry matches paths before this lazy module has loaded (planning#207), so the matcher lives with navigation.

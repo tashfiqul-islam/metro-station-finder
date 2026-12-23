@@ -1,0 +1,24 @@
+/* terms.css: Terms and privacy screen. Colours only via var(--…). Breakpoint 768px. */
+
+/* ════════════ Terms and privacy ════════════ */
+.terms {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: 0 4px;
+  font-size: var(--fs-15);
+  line-height: 1.55;
+  max-width: 40rem;
+}
+.terms__part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.terms__title {
+  font-size: var(--fs-11);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--color-muted-fg);
+}

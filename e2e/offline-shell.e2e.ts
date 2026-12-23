@@ -265,6 +265,21 @@ test.describe("offline shell on the real server", () => {
     await expect(page).toHaveTitle("Farmgate station · Metro Station Finder");
   });
 
+  test("planning#356 offline, the Terms and privacy page opens from the cache with its own markup", async ({
+    page,
+    context,
+    browserName,
+  }) => {
+    test.skip(browserName === "firefox", FIREFOX_OFFLINE);
+    await open(page);
+    await shellReady(page);
+    await context.setOffline(true);
+    await page.goto("/terms");
+    await expect(page.locator("main h1")).toHaveText("Terms and privacy");
+    await screenReady(page);
+    await expect(page).toHaveTitle("Terms and privacy · Metro Station Finder");
+  });
+
   test("planning#306 offline, a fare pair's link opens the cached /fare page, which draws the pair; no pair page is precached", async ({
     page,
     context,
