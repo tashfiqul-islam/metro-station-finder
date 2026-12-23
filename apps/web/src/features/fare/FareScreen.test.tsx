@@ -99,6 +99,12 @@ test("planning#190 AC1 two different stations show the ticket with the fare, sto
   expect(card?.querySelector(".ticket__amount")?.textContent).toBe("৳50 50 taka");
   expect(card?.querySelector(".ticket__amount .visually-hidden")?.textContent).toBe("50 taka");
   expect(card?.querySelector(".ticket__toward")?.textContent).toBe("Towards Motijheel");
+  // planning#361: 10% off with a card (45), and 25% off rounded down to a multiple of 5 (37.5 to 35).
+  expect(card?.querySelector(".fare-card")?.textContent).toBe("With MRT or Rapid Pass ৳45 45 taka");
+  expect(card?.querySelector(".fare-card + .footnote")?.textContent).toBe(
+    "Age 65 or over, or with a disability: ৳35 35 taka at the ticket office (25% off)",
+  );
+  expect(card?.textContent).not.toMatch(/No pass/u);
   const roundels = [...(card?.querySelectorAll(".roundel") ?? [])].map((node) => node.textContent);
   expect(roundels).toEqual(["05", "13"]);
   expect(card?.querySelector(".ticket__note")?.textContent).toMatch(

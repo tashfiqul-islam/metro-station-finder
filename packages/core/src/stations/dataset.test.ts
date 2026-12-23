@@ -237,6 +237,11 @@ describe("dataset provenance (docs/evidence/dhaka-mrt-line-6.md, METRO-65)", () 
         cellsCompared: 256,
         officialTableRetrieved: "2026-11-05",
       },
+      discounts: {
+        cardPercentOff: 10,
+        concessionPercentOff: 25,
+        concessionTableSigned: "2026-05-25",
+      },
       operator: { name: "DMTCL", firstServiceDate: "2022-12-28" },
       coordinates: {
         sources: ["OpenStreetMap", "Wikidata"],

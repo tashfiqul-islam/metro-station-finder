@@ -26,6 +26,11 @@ export const fareCopy = {
   single: "Single journey",
   stops: (count: number): string => (count === 1 ? "1 stop" : `${count} stops`),
   towards: (terminus: string): string => `Towards ${terminus}`,
+  /** Leads the card fare line, "With MRT or Rapid Pass ৳63" (planning#361). */
+  card: "With MRT or Rapid Pass",
+  /** Leads the concession note on the ticket, then its price and `concessionWhere` (DMTCL table of 25.05.2026). */
+  concession: "Age 65 or over, or with a disability:",
+  concessionWhere: "at the ticket office (25% off)",
   along: "Stations on this trip",
   showMore: (count: number): string => `Show ${count} more`,
   same: "Same station picked twice. Choose a different destination to see the fare.",
