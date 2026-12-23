@@ -52,19 +52,26 @@ function align(panel: HTMLElement): void {
 }
 
 /**
- * WebKit's focus scroll ignores `scroll-padding` (planning#356): a control that takes focus in the band the scroller
- * keeps clear at its top, under the brand and the tabs (nav.css), stays covered (WCAG 2.4.11). Scrolling it into view
- * by script honours the padding; elsewhere the browser has already done so and nothing moves. Only keyboard focus
- * (`:focus-visible`) is moved.
+ * Keeps keyboard focus wholly in the scroller's view (WCAG 2.4.11). WebKit's focus scroll ignores `scroll-padding`
+ * (planning#356), so a control that takes focus in the band the scroller keeps clear at its top, under the brand and
+ * the tabs (nav.css), stays covered; and it may not scroll a focused `<summary>` into view at all, which leaves a Terms
+ * Details control below the panel's view, under the map (planning#369). Scrolling it into view by script honours the
+ * padding at both edges; elsewhere the browser has already done so and nothing moves. Only keyboard focus
+ * (`:focus-visible`) is moved: a tap or click never scrolls, so a press on a half-faded control is never moved away.
+ * Read in the next frame: WebKit does not match `:focus-visible` yet while the focus event runs (planning#355).
  */
-function keepClearOfTop(scroller: HTMLElement, focused: Element): void {
-  // Keyboard focus only: a tap or click never scrolls, so a press on a half-faded control is never moved away.
-  if (!focused.matches(":focus-visible")) return;
-  const band = Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop);
-  if (focused.getBoundingClientRect().top - scroller.getBoundingClientRect().top < band)
-    focused.scrollIntoView({ block: "nearest" });
+function keepInView(scroller: HTMLElement, focused: Element): void {
+  requestAnimationFrame(() => {
+    if (!focused.matches(":focus-visible")) return;
+    const style = getComputedStyle(scroller);
+    const view = scroller.getBoundingClientRect();
+    const box = focused.getBoundingClientRect();
+    // `auto` (no padding set) reads as 0.
+    const top = view.top + (Number.parseFloat(style.scrollPaddingTop) || 0);
+    const bottom = view.bottom - (Number.parseFloat(style.scrollPaddingBottom) || 0);
+    if (box.top < top || box.bottom > bottom) focused.scrollIntoView({ block: "nearest" });
+  });
 }
-
 /** Undoes a drag in the DOM: no `--sheet-h`, no empty style attribute, no `data-dragging`. */
 function clearDrag(shell: HTMLElement, panel: HTMLElement): void {
   shell.style.removeProperty("--sheet-h");
@@ -124,7 +131,7 @@ const actions: SheetActions = {
     if (snap === "peek" && !kept) setSnap("half");
     // Focus scrolls its element into view; the scroller itself is not content.
     seen = event.target === event.currentTarget ? null : event.target;
-    if (seen !== null) keepClearOfTop(event.currentTarget, seen);
+    if (seen !== null) keepInView(event.currentTarget, seen);
   },
   // The rider scrolled the focused element out of view; a scroll while the sheet resizes is the resize's.
   scroll: (event: UIEvent<HTMLElement>) => {

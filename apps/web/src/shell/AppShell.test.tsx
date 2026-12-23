@@ -752,6 +752,71 @@ test("planning#356 a control focused in the band the scroller keeps clear at its
   expect(into.mock.calls).toHaveLength(1);
 });
 
+test("planning#355 :focus-visible is read a frame after the focus event, when WebKit first matches it", async () => {
+  render(
+    <AppShell>
+      <button type="button">in the band</button>
+    </AppShell>,
+  );
+  const scroller = document.querySelector<HTMLElement>(".panel__scroll");
+  if (scroller === null) throw new Error("no scroller");
+  scroller.style.setProperty("scroll-padding-top", "124px");
+  const button = screen.getByRole("button", { name: "in the band" });
+  const into = vi.fn<(options?: ScrollIntoViewOptions) => void>();
+  button.scrollIntoView = into;
+  // As in WebKit: the control does not match :focus-visible while its focus event runs, only once it has returned.
+  let keyboard = false;
+  const own = button.matches.bind(button);
+  Object.defineProperty(button, "matches", {
+    value: (query: string) => (query === ":focus-visible" ? keyboard : own(query)),
+  });
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function rect(
+    this: HTMLElement,
+  ) {
+    return this === button ? new DOMRect(0, 40, 100, 44) : new DOMRect(0, 0, 400, 800);
+  });
+  fireEvent.focus(button);
+  keyboard = true;
+  expect(into).not.toHaveBeenCalled();
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  expect(into.mock.calls).toEqual([[{ block: "nearest" }]]);
+});
+
+test("planning#369 keyboard focus below the scroller's view is scrolled into view; a tap there is not", async () => {
+  render(
+    <AppShell>
+      <button type="button">below the view</button>
+    </AppShell>,
+  );
+  const button = screen.getByRole("button", { name: "below the view" });
+  const into = vi.fn<(options?: ScrollIntoViewOptions) => void>();
+  button.scrollIntoView = into;
+  let keyboard = false;
+  const own = button.matches.bind(button);
+  Object.defineProperty(button, "matches", {
+    value: (query: string) => (query === ":focus-visible" ? keyboard : own(query)),
+  });
+  let top = 780;
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function rect(
+    this: HTMLElement,
+  ) {
+    return this === button ? new DOMRect(0, top, 100, 44) : new DOMRect(0, 0, 400, 800);
+  });
+  // The control's bottom (824 px) is past the scroller's bottom edge (800 px), as WebKit leaves a focused summary.
+  fireEvent.focus(button);
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  expect(into).not.toHaveBeenCalled();
+  keyboard = true;
+  fireEvent.focus(button);
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  expect(into.mock.calls).toEqual([[{ block: "nearest" }]]);
+  // Wholly inside the view nothing moves.
+  top = 600;
+  fireEvent.focus(button);
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  expect(into.mock.calls).toHaveLength(1);
+});
+
 test("planning#355 pointer focus in the band is never scrolled; keyboard focus there still is", async () => {
   render(
     <AppShell>
