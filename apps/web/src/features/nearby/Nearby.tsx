@@ -8,6 +8,7 @@ import { NearestStation } from "../nearest-station/NearestStation";
 import type { LocationOutcome, ShownRoute } from "../nearest-station/NearestStation";
 import { PickedStation } from "../station-picker/PickedStation";
 import { useShowOnMap } from "../station-picker/show-on-map";
+import { topHeight } from "./top-card";
 
 import "../../styles/tokens-parts.css";
 import "./nearby-screen.css";
@@ -24,9 +25,11 @@ function dropTopHeight(shell: HTMLElement): void {
 /**
  * planning#355: marks the shell with `data-top="directions"` while the directions card is drawn, so the map layout's CSS
  * gives the map frame (the camera's clear area), the header and the full sheet the taller card's height (a rem value).
- * A card that grows past it (a notice in the search, a list, larger text) writes its own height to `--top-h`, so no map
- * control sits under it; at the usual size no style attribute is written (METRO-31, METRO-88 A5). The card changes with
- * the slice's own state, so the panel's subtree and the viewport are watched for it.
+ * On a phone, a card that grows past it (a notice in the search, larger text) writes its own height to `--top-h`, so no
+ * map control sits under it; nothing is written on a wider screen, nor while the suggestion list is open (it covers the
+ * map anyway), and at the usual size no style attribute is written (METRO-31, METRO-88 A5). The card changes with the
+ * slice's own state, so the panel's subtree (including a Details `open` and the list's `aria-expanded`) and the
+ * viewport are watched for it.
  * shortcut: one shell per page, found by its class; a second shell would need the shell to pass its element.
  */
 function useTopCardKind(): void {
@@ -43,13 +46,13 @@ function useTopCardKind(): void {
         if (card === null) dropTopHeight(shell);
         return;
       }
-      // The CSS height for this card (shell.css, the map layout: 7.75rem at rest, 10.25rem for directions).
-      const rem = shell.dataset["top"] === "directions" ? 10.25 : 7.75;
-      const root = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-      const height = Math.ceil(card.getBoundingClientRect().height);
-      // Only the phone's map layout reads `--top-h` (shell.css): the desktop panel never needs the value written.
-      const phone = matchMedia("(max-width: 767.98px)").matches;
-      const want = phone && height > rem * root ? `${height}px` : "";
+      // Only the phone's map layout reads `--top-h` (shell.css): anywhere else nothing is written (`top-card.ts`).
+      const want = topHeight(Math.ceil(card.getBoundingClientRect().height), {
+        phone: matchMedia("(max-width: 767.98px)").matches,
+        mapLayout: shell.dataset["layout"] === "map",
+        directions: shell.dataset["top"] === "directions",
+        rootPx: Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+      });
       if (shell.style.getPropertyValue("--top-h") === want) return;
       if (want === "") dropTopHeight(shell);
       else shell.style.setProperty("--top-h", want);
@@ -67,7 +70,14 @@ function useTopCardKind(): void {
       later();
     };
     const tree = new MutationObserver(watch);
-    tree.observe(panel, { childList: true, subtree: true, characterData: true });
+    tree.observe(panel, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      // A Details opening or the suggestion list opening changes the card's height with no node added.
+      attributes: true,
+      attributeFilter: ["open", "aria-expanded"],
+    });
     addEventListener("resize", later);
     watch();
     return () => {

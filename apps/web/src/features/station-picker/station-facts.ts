@@ -26,9 +26,10 @@ export function fareRange(
 }
 
 /**
- * The Google Maps directions link for a station. The destination is the station's own public coordinate and
- * nothing else: no origin, no user position (ADR-0009). The travel mode is walking (planning#348 m3) unless the
- * directions view chose the car (planning#355); the mode carries no user data.
+ * The Google Maps directions link for a station. The station's own public coordinate is the only point in it: the
+ * destination, or the origin after the directions view's Swap (`from`, planning#355); the other end and the user's
+ * position are never in the link (ADR-0009). The travel mode is walking (planning#348 m3) unless the directions view
+ * chose the car (planning#355); the mode carries no user data.
  */
 export function directionsUrl(
   station: Station,
