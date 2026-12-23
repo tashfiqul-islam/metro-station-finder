@@ -9,6 +9,7 @@ test.each([
   ["/station/bijoy-sarani", "", "/station/bijoy-sharani"],
   ["/station/Bijoy Sarani", "", "/station/bijoy-sharani"],
   ["/station/mirpur_11", "", "/station/mirpur-11"],
+  ["/station/Motijhil", "", "/station/motijheel"],
   ["/station/shahbag", "?a=1", "/station/shahbagh?a=1"],
   ["/fare/farmgate/farmgate", "", "/fare?from=farmgate&to=farmgate"],
   ["/fare/farmgate/farmgate/", "?a=1&from=x", "/fare?a=1&from=farmgate&to=farmgate"],
