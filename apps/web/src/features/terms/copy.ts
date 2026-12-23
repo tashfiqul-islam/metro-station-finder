@@ -32,7 +32,7 @@ export const termsCopy = {
   device: [
     "The app sets no cookies.",
     "It keeps your theme, your walking pace and your recent stations in this browser. Recent stations are stations of the line only, never a place you searched.",
-    "It also keeps a copy of its own files, so it works offline.",
+    "It also keeps a copy of its own files, so it still opens without a connection.",
     "Clear recent stations in Settings, or clear this site’s data in your browser to remove everything.",
   ],
   contactHeading: "Contact",
