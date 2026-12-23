@@ -693,3 +693,78 @@ test("planning#230 under reduced motion the fit's zoom stays within the handoff'
     expect(fake.moveCamera.mock.calls[0]?.[0].zoom).toBe(zoom);
   }
 });
+
+/** A walk's ends and path (planning#345): synthetic points, never a real street. */
+const WALK = [
+  { lat: 23.8, lng: 90.4 },
+  { lat: 23.81, lng: 90.41 },
+  { lat: 23.75, lng: 90.39 },
+];
+
+test("planning#345 a walk is framed with fitBounds on its own extent and the frame's padding, the line untouched", () => {
+  const fake = fakeLibrary();
+  const frame = element();
+  const host = element();
+  frame.append(host);
+  host.getBoundingClientRect = boxOf(0, 0, 1280, 800);
+  frame.getBoundingClientRect = boxOf(396, 84, 1204, 780);
+  const map = createBaseMap(
+    fake.library,
+    host,
+    "light",
+    vi.fn<() => void>(),
+    tokens().read,
+    noFail,
+    LINE,
+    moving,
+  );
+  map?.frame(WALK);
+  expect(fake.fitBounds).toHaveBeenLastCalledWith(
+    { north: 23.81, south: 23.75, east: 90.41, west: 90.39 },
+    { top: 84, right: 76, bottom: 20, left: 396 },
+  );
+  expect(fake.moveCamera).not.toHaveBeenCalled();
+  // Show whole line still fits the line, not the walk.
+  map?.fit();
+  expect(fake.fitBounds).toHaveBeenLastCalledWith(
+    expect.objectContaining({ north: Math.max(...LINE.map((point) => point.lat)) }),
+    expect.anything(),
+  );
+});
+
+test("planning#345 under reduced motion a walk is framed at once: the largest whole zoom that holds it, centred", () => {
+  const fake = fakeLibrary({ pixelsPerDegree: 5000 });
+  const frame = element();
+  const host = element();
+  frame.append(host);
+  host.getBoundingClientRect = boxOf(0, 0, 1280, 800);
+  frame.getBoundingClientRect = boxOf(396, 84, 1204, 780);
+  const map = createBaseMap(
+    fake.library,
+    host,
+    "light",
+    vi.fn<() => void>(),
+    tokens().read,
+    noFail,
+    LINE,
+    still,
+  );
+  map?.frame(WALK);
+  expect(fake.fitBounds).toHaveBeenCalledTimes(1);
+  const camera = fake.moveCamera.mock.lastCall?.[0];
+  const zoom = camera?.zoom ?? Number.NaN;
+  const centre = camera?.center ?? { lat: Number.NaN, lng: Number.NaN };
+  const onScreen = (level: number) =>
+    WALK.map(({ lat, lng }) => ({
+      x: 640 + (lng - centre.lng) * 5000 * 2 ** (level - 12),
+      y: 400 - (lat - centre.lat) * 5000 * 2 ** (level - 12),
+    }));
+  const inFrame = (level: number) =>
+    onScreen(level).every(
+      ({ x, y }) => x >= 396 - 1e-6 && x <= 1204 + 1e-6 && y >= 84 - 1e-6 && y <= 780 + 1e-6,
+    );
+  expect(inFrame(zoom)).toBe(true);
+  expect(inFrame(zoom + 1)).toBe(false);
+  const xs = onScreen(zoom).map((point) => point.x);
+  expect((Math.min(...xs) + Math.max(...xs)) / 2).toBeCloseTo((396 + 1204) / 2, 6);
+});

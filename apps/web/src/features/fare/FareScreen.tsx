@@ -198,6 +198,7 @@ export default function FareScreen({
     highlighted: [...new Set([fromId, toId].filter((id) => id !== null))],
     position: null,
     trip: fromId !== null && toId !== null ? { from: fromId, to: toId } : null,
+    walk: null,
   });
 
   const buttonOf = (end: End) => (end === "from" ? fromButton : toButton);

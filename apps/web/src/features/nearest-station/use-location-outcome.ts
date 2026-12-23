@@ -9,6 +9,8 @@ export interface LocationOutcome {
   readonly stationId: StationId | null;
   /** The device position, for the map pin; null for a searched place (it is not where the user is). */
   readonly position: Coordinate | null;
+  /** Where the walk to the station starts (the device position or the searched place); null with no station. */
+  readonly origin: Coordinate | null;
 }
 
 /** A refusal or a position that could not be used. `meters` is the rough fix's radius, null when unknown. */
@@ -125,6 +127,7 @@ export function useLocationOutcome({ onLocation, onSettle }: Arguments) {
       onLocation?.({
         stationId: next.kind === "nearest" ? next.station.id : null,
         position: source === "device" && next.kind === "nearest" ? origin : null,
+        origin: next.kind === "nearest" ? origin : null,
       });
       if (focus) onSettle?.();
     },
@@ -137,7 +140,7 @@ export function useLocationOutcome({ onLocation, onSettle }: Arguments) {
     showOutside(focus: boolean, source: LocationSource): void {
       setSearchFailed(false);
       setShown(null);
-      onLocation?.(source === "place" ? { stationId: null, position: null } : null);
+      onLocation?.(source === "place" ? { stationId: null, position: null, origin: null } : null);
       showNotice({ kind: "outside", focus, place: source === "place" });
     },
     /** A rough fix clears the earlier location result, requests no route and keeps no pin. */

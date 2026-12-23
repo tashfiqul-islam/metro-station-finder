@@ -121,7 +121,12 @@ test("planning#194 AC1 Farmgate: h1, Stop 11 of 16, both neighbours as links, th
   expect(info?.querySelector("dd")?.textContent).toBe(`${lat.toFixed(5)}, ${lng.toFixed(5)}`);
   // No "From you" row (decision 3): the coordinate is the only fact.
   expect(info?.querySelectorAll("dt")).toHaveLength(1);
-  expect(lastOverlay).toEqual({ highlighted: [idOf("Farmgate")], position: null, trip: null });
+  expect(lastOverlay).toEqual({
+    highlighted: [idOf("Farmgate")],
+    position: null,
+    trip: null,
+    walk: null,
+  });
   expect(
     screen.getByRole("application", { name: "Schematic map of MRT Line 6" }).textContent,
   ).toContain("Farmgate");

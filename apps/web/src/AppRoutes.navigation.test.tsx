@@ -55,6 +55,7 @@ const HOME_OVERLAY: MapOverlay = {
   highlighted: [knownStation("mirpur-11")],
   position: null,
   trip: null,
+  walk: null,
 };
 
 function Home() {

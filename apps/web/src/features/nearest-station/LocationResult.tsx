@@ -5,7 +5,7 @@ import {
   walkingSeconds,
 } from "@metro/core";
 import type { Coordinate } from "@metro/core";
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import type { ReactElement } from "react";
 
 import { useMaps } from "../../adapters/maps/context";
@@ -34,6 +34,8 @@ interface LocationResultProps {
   readonly origin: Coordinate;
   /** Whether the result heading takes focus when this mounts (false when a late result lands while typing). */
   readonly focus: boolean;
+  /** The walking route's path once Google answers, for the map (planning#345); null while loading or after a failure. */
+  readonly onPath?: ((path: readonly Coordinate[] | null) => void) | undefined;
 }
 
 /**
@@ -45,11 +47,13 @@ interface LocationResultProps {
  * mounts a new one per result, so the heading takes focus once per result. The walking time follows the rider's
  * pace (planning#193): a change re-renders it in place and asks for no new route.
  */
-export function LocationResult({ origin, focus }: LocationResultProps): ReactElement {
+export function LocationResult({ origin, focus, onPath }: LocationResultProps): ReactElement {
   const maps = useMaps();
   const nearest = findNearestStation(stations, origin);
   const found = nearest.kind === "nearest" ? nearest : null;
   const route = useWalkingRoute(maps, origin, found?.station ?? null);
+  const path = route.phase === "success" ? route.route.path : null;
+  useEffect(() => onPath?.(path), [onPath, path]);
   const pace = usePace();
   /** Stable, so focus moves when the heading mounts and not on every render. */
   const focusHeading = useCallback(

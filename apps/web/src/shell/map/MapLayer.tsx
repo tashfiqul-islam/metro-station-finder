@@ -111,10 +111,12 @@ export default function MapLayer({
   };
   const position = overlay?.position ?? null;
   const trip = overlay?.trip ?? null;
+  const walk = overlay?.walk ?? null;
   const marks: LineMapProps = {
     highlighted: overlay?.highlighted ?? [],
     ...(position === null ? {} : { position }),
     ...(trip === null ? {} : { trip }),
+    ...(walk === null ? {} : { origin: walk.origin, walk: walk.path }),
   };
   return (
     <MapBoundary>

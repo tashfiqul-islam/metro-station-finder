@@ -13,6 +13,12 @@ export interface MapOverlay {
   readonly position: Coordinate | null;
   /** A trip between two stations, drawn over the dimmed line. */
   readonly trip: { readonly from: StationId; readonly to: StationId } | null;
+  /**
+   * The walk to the highlighted station (planning#345): its start (a chosen place or the device position), marked and
+   * framed with the station, and the walking route Google returned, empty until it answers or when it failed. Drawn
+   * only, as `position`.
+   */
+  readonly walk: { readonly origin: Coordinate; readonly path: readonly Coordinate[] } | null;
 }
 
 /** The shown screen's setter, provided per route by `AppRoutes`. */

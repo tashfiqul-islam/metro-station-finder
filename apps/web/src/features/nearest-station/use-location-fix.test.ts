@@ -162,6 +162,7 @@ test("METRO-103 a precise fix gives the station and the pin, with no notice", as
   expect(onLocation).toHaveBeenCalledWith({
     stationId: Core.stationId("uttara-north"),
     position: { lat: 23.87, lng: 90.367 },
+    origin: { lat: 23.87, lng: 90.367 },
   });
 });
 
