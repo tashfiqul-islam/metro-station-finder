@@ -262,3 +262,20 @@ test("planning#335 a page's own shape keeps its method on the way to the assets"
   expect(seen).toEqual(["HEAD /station/farmgate"]);
   expect(response.status).toBe(200);
 });
+
+test.each([
+  ["/station/Farmgate", "/station/farmgate"],
+  ["/station/bijoy-sarani", "/station/bijoy-sharani"],
+  ["/station/Bijoy%20Sarani", "/station/bijoy-sharani"],
+  ["/fare/farmgate/farmgate", "/fare?from=farmgate&to=farmgate"],
+])(
+  "planning#348 m5 m6 %s is a permanent redirect to %s, with the security headers, and fetches no asset",
+  async (path, target) => {
+    const seen: string[] = [];
+    const response = await createApp().request(path, {}, pages(seen));
+    expect(response.status).toBe(301);
+    expect(response.headers.get("location")).toBe(target);
+    expectSecurityHeaders(response);
+    expect(seen).toEqual([]);
+  },
+);
