@@ -1,26 +1,18 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { expect, test } from "vitest";
 
-import { COLD_GRAPH_MS, preloadLazy, settleImports } from "../test-support/lazy";
+import { setupAppRoutes } from "../test-support/app-routes";
 import { AppRoutes, loadRouteTable } from "./AppRoutes";
 
-// The first screen's chunk is in before the app renders, as the built HTML's preload makes it (planning#244).
-beforeAll(async () => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-  await preloadLazy(
-    async () => loadRouteTable(),
-    () => import("./features/nearby/Nearby"),
-    () => import("./shell/map/MapLayer"),
-    () => import("./shell/SectionNav"),
-  );
-}, COLD_GRAPH_MS);
-afterEach(async () => {
-  await settleImports();
-  cleanup();
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-});
+// The first screen's chunk is in before the app renders, as the built HTML's preload makes it (planning#244). A file of
+// its own: `AppRoutes` keeps the first screen's import in module state, one per test file, so another test that renders
+// the app's own table first would warm it and this test would no longer check the chain.
+setupAppRoutes([
+  async () => loadRouteTable(),
+  () => import("./features/nearby/Nearby"),
+  () => import("./shell/map/MapLayer"),
+  () => import("./shell/SectionNav"),
+]);
 
 test("planning#244 a first screen whose chunk is in is drawn without its lazy boundary's pending status", async () => {
   // Every pending status that reaches the page. A lazy boundary always suspends on its first render, so the screen's

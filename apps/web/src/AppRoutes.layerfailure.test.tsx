@@ -1,8 +1,8 @@
-import { act, cleanup, render, screen, within } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { act, render, screen, within } from "@testing-library/react";
+import { beforeEach, expect, test, vi } from "vitest";
 
+import { RELOAD_REGION, setupAppRoutes } from "../test-support/app-routes";
 import { allowConsoleError } from "../test-support/console-guard";
-import { settleImports } from "../test-support/lazy";
 import { AppRoutes } from "./AppRoutes";
 import { ErrorBoundary } from "./error-boundary";
 import { navigate } from "./navigation";
@@ -44,19 +44,9 @@ const table: RouteTable = [
   },
 ];
 
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
+setupAppRoutes();
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
-});
-afterEach(async () => {
-  await settleImports();
-  cleanup();
-  vi.restoreAllMocks();
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 test("METRO-177 a map layer chunk that fails shows its failure without taking focus from the screen's h1, as a polite status", async () => {
@@ -77,9 +67,7 @@ test("METRO-177 a map layer chunk that fails shows its failure without taking fo
     gate.handle.open?.();
     await vi.dynamicImportSettled();
   });
-  const failure = await screen.findByText(
-    "This part of the page could not be loaded. Reload the page to try again.",
-  );
+  const failure = await screen.findByText(RELOAD_REGION);
   // Secondary to the screen: announced politely once, and focus stays where the navigation put it.
   const map = failure.closest<HTMLElement>(".app__map");
   if (map === null) throw new Error("the failure is not in the map frame");

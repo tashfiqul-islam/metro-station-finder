@@ -24,4 +24,4 @@ We compose screens without a library, on the History API.
 - Kept screens cost memory and low-priority re-renders; effects must clean up fully.
 - A new stored format is a `v2` key with the old key as `legacyKey`.
 
-Enforced by: `apps/web/src/AppRoutes.nav.test.tsx`, `apps/web/src/routes.test.tsx`, `apps/web/src/navigation.test.tsx`, `apps/web/src/storage.test.ts`, `apps/web/src/privacy.test.ts`, `e2e/navigation.e2e.ts`, `e2e/fixtures.ts`.
+Enforced by: `apps/web/src/AppRoutes.navigation.test.tsx`, `apps/web/src/routes.test.tsx`, `apps/web/src/navigation.test.tsx`, `apps/web/src/storage.test.ts`, `apps/web/src/privacy.test.ts`, `e2e/navigation.e2e.ts`, `e2e/fixtures.ts`.

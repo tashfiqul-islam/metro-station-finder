@@ -8,7 +8,7 @@ import { installMapsStub } from "./maps-stub";
  * planning#160: the revision 10 shell chrome in the real build. No header bar at any width: a brand chip and the
  * "App controls" cluster over the map below 768 px; from 768 px the brand on the sidebar's top row and the cluster
  * floating top-right. Two routes have a tab since planning#193 (Nearby, Settings), so the section nav is drawn with
- * two tabs; the one-route state without a nav is unit-tested (AppRoutes.tabs.test.tsx). The offline
+ * two tabs; the one-route state without a nav is unit-tested (AppRoutes.table.test.tsx). The offline
  * chip follows `navigator.onLine`, which the page reads through a getter this spec controls, so every browser sees
  * the same events (Playwright's `setOffline` differs between engines).
  */

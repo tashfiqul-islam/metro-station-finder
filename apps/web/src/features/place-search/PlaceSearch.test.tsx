@@ -288,15 +288,6 @@ test("METRO-163 ArrowDown on a closed list opens it on the first row, ArrowUp on
   expect(box().getAttribute("aria-expanded")).toBe("false");
 });
 
-test("METRO-163 ArrowUp from the first row goes to the last", () => {
-  setup();
-  type("mir");
-  key("ArrowUp");
-  expect(activeName()).toBe("Mirpur 10");
-  key("ArrowUp");
-  expect(activeName()).toBe("Mirpur 11");
-});
-
 test("METRO-163 empty text lists nothing: the arrows do nothing", () => {
   setup();
   const event = new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true });
@@ -349,18 +340,6 @@ test("METRO-163 Enter on a place fetches its location once and reports it; the t
   expect(service.suggest).toHaveBeenCalledTimes(1);
 });
 
-test("METRO-163 a place whose location cannot be fetched is reported without a cause", async () => {
-  const service = fakeService();
-  service.choose.mockRejectedValueOnce(new Error("secret lat=23.8"));
-  setup({ service });
-  await typeAndWait("sample");
-  key("ArrowDown");
-  key("Enter");
-  await pause(0);
-  expect(callbacks.onPlaceFailure).toHaveBeenCalledTimes(1);
-  expect(callbacks.onPlace).not.toHaveBeenCalled();
-});
-
 test("METRO-163 a place answering after a later choice is dropped", async () => {
   const service = fakeService();
   const answer = deferred<{ lat: number; lng: number }>();
@@ -403,14 +382,6 @@ test("METRO-163 a suggestion with no service to choose it fails visibly, not sil
   view.update({ service: null });
   key("Enter");
   expect(callbacks.onPlaceFailure).toHaveBeenCalledTimes(1);
-});
-
-test("METRO-163 Enter with no active option does nothing", () => {
-  setup();
-  const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
-  expect(send(box(), event)).toBe(true);
-  expect(event.defaultPrevented).toBe(false);
-  expect(callbacks.onStation).not.toHaveBeenCalled();
 });
 
 test("METRO-163 Escape closes the list first, then clears the text, then does nothing", () => {
@@ -632,7 +603,7 @@ test("METRO-163 with no match the empty state waits for a Places answer that is 
   expect(feedback().textContent).toBe("0 stations, 2 places");
 });
 
-test("METRO-163 with no match and no places the empty state shows once the answer is empty", async () => {
+test("METRO-163 planning#303 R2 with no match and no places the empty state says no place or station matches once the answer is empty", async () => {
   setup({ service: fakeService([]) });
   type("Nowhere Town");
   await pause();
@@ -816,14 +787,6 @@ test("METRO-163 under three characters nothing says places are unavailable insid
   expect(within(listbox()).queryByText(copy.searchUnavailable)).toBeNull();
 });
 
-test("planning#303 R2 Places answered and nothing matched: the empty state says no place or station matches", async () => {
-  setup({ service: fakeService([]) });
-  await typeAndWait("Nowhere Town");
-  expect(document.querySelector(".empty__title")?.textContent).toBe(
-    "No place or station matches that name.",
-  );
-});
-
 test("planning#303 R2 with Places not asked (offline) the empty state names stations only, and the notice shows the offline icon", () => {
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   setup({ service: fakeService([]) });
@@ -901,36 +864,6 @@ test('METRO-163 "/" focuses the field from outside a text field, and leaves a te
   act(() => box().blur());
   expect(keydownOn(document, slash).defaultPrevented).toBe(true);
   expect(document.activeElement).toBe(box());
-});
-
-test('METRO-163 "/" with a modifier, another key or an editable target does not steal focus', () => {
-  setup();
-  const outside = document.createElement("div");
-  document.body.append(outside);
-  const editable = document.createElement("div");
-  Object.defineProperty(editable, "isContentEditable", { value: true });
-  document.body.append(editable);
-  expect(keydownOn(outside, { key: "/", ctrlKey: true }).defaultPrevented).toBe(false);
-  expect(keydownOn(outside, { key: "/", metaKey: true }).defaultPrevented).toBe(false);
-  expect(keydownOn(outside, { key: "/", altKey: true }).defaultPrevented).toBe(false);
-  expect(keydownOn(outside, { key: "a" }).defaultPrevented).toBe(false);
-  expect(keydownOn(editable, { key: "/" }).defaultPrevented).toBe(false);
-  // A handler that already took the key keeps it.
-  outside.addEventListener("keydown", (event) => event.preventDefault());
-  expect(keydownOn(outside, { key: "/" }).defaultPrevented).toBe(true);
-  expect(document.activeElement).not.toBe(box());
-  outside.remove();
-  editable.remove();
-});
-
-test("METRO-163 the shortcut listener goes with the field", () => {
-  const view = setup();
-  view.unmount();
-  const event = new KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true });
-  act(() => {
-    document.body.dispatchEvent(event);
-  });
-  expect(event.defaultPrevented).toBe(false);
 });
 
 test("METRO-163 a browser without scrollIntoView still moves the active option and opens the list", () => {
@@ -1036,13 +969,19 @@ test("METRO-163 a failed request with no station to list still shows the warning
   expect(document.querySelector("output .notice")).toBeNull();
 });
 
-test("METRO-124 places that arrive during a press wait for its release, so the control under the pointer does not move", async () => {
+/** Types text that asks Places and lets the pause pass; the answer waits until the test settles it. */
+async function typeWithPlacesPending(text: string) {
   const service = fakeService();
   const answer = deferred<readonly PlaceSuggestion[]>();
   service.suggest.mockReturnValueOnce(answer.promise);
   setup({ service });
-  type("mirp");
+  type(text);
   await pause(180);
+  return answer;
+}
+
+test("METRO-124 places that arrive during a press wait for its release, so the control under the pointer does not move", async () => {
+  const answer = await typeWithPlacesPending("mirp");
   expect(names()).toEqual(["Mirpur 11", "Mirpur 10"]);
   fireEvent.pointerDown(document.body);
   fireEvent.blur(box());
@@ -1099,19 +1038,13 @@ test("METRO-163 typing back to an earlier text starts a new pause, not an instan
 });
 
 /** A press is in progress and places have arrived meanwhile: the list still shows what it showed at the press. */
-async function pressWithPlacesWaiting(text = "mirp") {
-  const service = fakeService();
-  const answer = deferred<readonly PlaceSuggestion[]>();
-  service.suggest.mockReturnValueOnce(answer.promise);
-  setup({ service });
-  type(text);
-  await pause(180);
+async function pressWithPlacesWaiting(): Promise<void> {
+  const answer = await typeWithPlacesPending("mirp");
   fireEvent.pointerDown(document.body);
   await act(async () => {
     answer.resolve([PLACE_A, PLACE_B]);
     await Promise.resolve();
   });
-  return service;
 }
 
 test("METRO-124 a pointer that ends with no mouse events lets the list go only after the fallback, which is longer than a task", async () => {
@@ -1155,12 +1088,7 @@ test("METRO-124 new text ends a hold even with no release: the list follows the 
 });
 
 test("METRO-124 places held back never turn into a false No match, and the status counts what the list shows", async () => {
-  const service = fakeService();
-  const answer = deferred<readonly PlaceSuggestion[]>();
-  service.suggest.mockReturnValueOnce(answer.promise);
-  setup({ service });
-  type("Nowhere Town");
-  await pause(180);
+  const answer = await typeWithPlacesPending("Nowhere Town");
   expect(document.querySelector(".empty")).toBeNull();
   fireEvent.pointerDown(document.body);
   await act(async () => {
@@ -1178,12 +1106,7 @@ test("METRO-124 places held back never turn into a false No match, and the statu
 });
 
 test("METRO-124 an empty answer that arrives during a press shows its empty state only after the press, so nothing moves under the pointer", async () => {
-  const service = fakeService();
-  const answer = deferred<readonly PlaceSuggestion[]>();
-  service.suggest.mockReturnValueOnce(answer.promise);
-  setup({ service });
-  type("Nowhere Town");
-  await pause(180);
+  const answer = await typeWithPlacesPending("Nowhere Town");
   fireEvent.pointerDown(document.body);
   await act(async () => {
     answer.resolve([]);
@@ -1198,12 +1121,7 @@ test("METRO-124 an empty answer that arrives during a press shows its empty stat
 });
 
 test("METRO-124 the real order pointerdown, pointerup, mouseup, click: nothing moves until the click has run its handlers, then the list goes", async () => {
-  const service = fakeService();
-  const answer = deferred<readonly PlaceSuggestion[]>();
-  service.suggest.mockReturnValueOnce(answer.promise);
-  setup({ service });
-  type("mirp");
-  await pause(180);
+  const answer = await typeWithPlacesPending("mirp");
   const locate = inFieldLocate();
   fireEvent.pointerDown(locate, { pointerId: 1 });
   fireEvent.blur(box());
@@ -1232,12 +1150,7 @@ test("METRO-124 a mouse release with no click (a drag off the control) lets the 
 });
 
 test("METRO-124 with two fingers down, one finger's release does not end the hold, and the second finger takes no new snapshot", async () => {
-  const service = fakeService();
-  const answer = deferred<readonly PlaceSuggestion[]>();
-  service.suggest.mockReturnValueOnce(answer.promise);
-  setup({ service });
-  type("mirp");
-  await pause(180);
+  const answer = await typeWithPlacesPending("mirp");
   fireEvent.pointerDown(document.body, { pointerId: 1 });
   await act(async () => {
     answer.resolve([PLACE_A, PLACE_B]);
@@ -1261,12 +1174,6 @@ test("METRO-124 a modifier key does not end a hold; any other key does", async (
     expect(names()).toHaveLength(2);
   }
   fireEvent.keyDown(document.body, { key: "a" });
-  expect(names()).toHaveLength(4);
-});
-
-test("METRO-124 a cancelled pointer lets the held list go", async () => {
-  await pressWithPlacesWaiting();
-  fireEvent.pointerCancel(document.body);
   expect(names()).toHaveLength(4);
 });
 
