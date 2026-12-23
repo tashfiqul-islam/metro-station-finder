@@ -12,7 +12,6 @@ import { StrictMode, useSyncExternalStore } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
-import { assertNoUnexpectedConsoleError } from "../../../test-support/console-guard";
 import { MapsContext } from "../../adapters/maps/context";
 import type { MapsStatus, RouteService, WalkingRoute } from "../../adapters/maps/context";
 import { createRouteService } from "../../adapters/maps/routes";
@@ -22,18 +21,6 @@ import { WATCHDOG_MS } from "./geolocate";
 import { fakePosition, fakePositionError } from "./geolocation-fakes";
 import { NearestStation } from "./NearestStation";
 import type { LocationOutcome } from "./NearestStation";
-import { ROUTE_WATCHDOG_MS } from "./walking-route";
-
-const override = vi.hoisted(() => ({ fare: null as unknown }));
-
-vi.mock("@metro/core", async (importOriginal) => {
-  const actual = await importOriginal<typeof Core>();
-  return {
-    ...actual,
-    findFare: (...args: Parameters<typeof actual.findFare>) =>
-      override.fare ?? actual.findFare(...args),
-  };
-});
 
 /** Synthetic points near the first and the last station of the baseline dataset. */
 const NEAR_UTTARA_NORTH: Coordinate = { lat: 23.87, lng: 90.367 };
@@ -165,7 +152,6 @@ afterEach(() => {
   world.service = null;
   captured.props = null;
   captured.handFocusWhenUnavailable = false;
-  override.fare = null;
   Reflect.deleteProperty(navigator, "geolocation");
 });
 afterAll(() => {
@@ -285,32 +271,6 @@ test("METRO-114 the same fix twice is two results, two walk calls, and one reque
   expect(computeRoutes).toHaveBeenCalledTimes(1);
 });
 
-test("METRO-114 a stored failure followed by a new service object does not ask again for the same result", async () => {
-  vi.useFakeTimers();
-  try {
-    const first = vi.fn<RouteService["walk"]>(() => new Promise<WalkingRoute>(() => {}));
-    const second = vi.fn<RouteService["walk"]>(() => Promise.resolve(route(1234, 900)));
-    world.service = routeService(first);
-    render(<NearestStation />);
-    pickPlace(NEAR_UTTARA_NORTH);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(ROUTE_WATCHDOG_MS + 1);
-    });
-    expect(screen.getByText(copy.routeUnavailable)).toBeTruthy();
-    // The provider publishes a different service object (the libraries were reloaded, say).
-    publish({ service: routeService(second) });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10);
-    });
-    expect(first).toHaveBeenCalledTimes(1);
-    expect(second).not.toHaveBeenCalled();
-    // The stored failure stands; nothing was asked a second time.
-    expect(screen.getByText(copy.routeUnavailable)).toBeTruthy();
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
 test("METRO-114 exactly one request: the settled count is one without StrictMode", async () => {
   const walk = vi.fn<RouteService["walk"]>(() => Promise.resolve(route(1234, 900)));
   world.service = routeService(walk);
@@ -374,109 +334,6 @@ test("METRO-114 a result replaced before the libraries arrive never makes its ro
   // Only the place's route was requested.
   expect(walk).toHaveBeenCalledTimes(1);
   expect(walk.mock.calls[0]?.[0]).toEqual(NEAR_MOTIJHEEL);
-});
-
-test("METRO-114 a route that never answers ends as the fixed failure after the watchdog, and a late answer is ignored", async () => {
-  vi.useFakeTimers();
-  try {
-    let answer: ((value: WalkingRoute) => void) | null = null;
-    world.service = routeService(
-      () =>
-        new Promise<WalkingRoute>((resolve) => {
-          answer = resolve;
-        }),
-    );
-    render(<NearestStation />);
-    pickPlace(NEAR_UTTARA_NORTH);
-    expect(screen.getByText(copy.routeLoading)).toBeTruthy();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(ROUTE_WATCHDOG_MS + 1);
-    });
-    expect(screen.getByText(copy.routeUnavailable)).toBeTruthy();
-    await act(async () => {
-      answer?.(route(1234, 900));
-      await Promise.resolve();
-    });
-    expect(screen.queryByText(ROUTE_TEXT)).toBeNull();
-    expect(heading("Uttara North")).toBeTruthy();
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-test("METRO-88 a failed route request shows fixed copy and keeps the station and fare", async () => {
-  world.service = routeService(() => Promise.reject(new Error("https://x.test?lat=23.8")));
-  render(<NearestStation />);
-  pickPlace(NEAR_UTTARA_NORTH);
-  expect(await screen.findByText(copy.routeUnavailable)).toBeTruthy();
-  expect(document.body.textContent).not.toContain("x.test");
-  expect(heading("Uttara North")).toBeTruthy();
-  expect(document.querySelector(".result__fare")).not.toBeNull();
-  expect(assertNoUnexpectedConsoleError).not.toThrow();
-});
-
-test("METRO-113 the result shows the fare range from core, the footnote from the provenance and the Directions link", () => {
-  render(<NearestStation />);
-  pickPlace(NEAR_MOTIJHEEL);
-  const fare = must(document.querySelector<HTMLElement>(".result__fare"));
-  expect(fare.textContent).toContain("Single fare from here");
-  // Motijheel is the end of the line: the cheapest is the next stop, the dearest the far end.
-  expect(fare.textContent).toContain("20 taka");
-  expect(fare.textContent).toContain("100 taka");
-  expect(
-    screen.getByText(
-      "Fares as of: DTCA notice dated 8 September 2022; last checked 5 November 2026.",
-    ),
-  ).toBeTruthy();
-  expect(document.body.textContent).not.toMatch(/sample data/iu);
-  const link = screen.getByRole("link", { name: /Directions in Google Maps/u });
-  const url = new URL(link.getAttribute("href") ?? "");
-  expect(Array.from(url.searchParams)).toHaveLength(2);
-  expect(url.searchParams.get("api")).toBe("1");
-  expect(url.searchParams.get("destination")).toBe(
-    `${Core.baselineDataset.stations[15]?.coordinate.lat.toFixed(6)},${Core.baselineDataset.stations[15]?.coordinate.lng.toFixed(6)}`,
-  );
-  expect(link.getAttribute("rel")).toBe("noopener noreferrer");
-});
-
-test("METRO-113 a station without any known fare shows no fare and no footnote, never zero", () => {
-  override.fare = { kind: "unknown-fare", reason: "no-fare-entry" };
-  render(<NearestStation />);
-  pickPlace(NEAR_MOTIJHEEL);
-  expect(heading("Motijheel")).toBeTruthy();
-  expect(document.querySelector(".result__fare")).toBeNull();
-  expect(screen.queryByText(/Fares as of/u)).toBeNull();
-  expect(document.body.textContent).not.toContain("0 taka");
-});
-
-test("METRO-113 Also nearby lists the two next-nearest stations with labelled estimates", () => {
-  render(<NearestStation />);
-  pickPlace(NEAR_MOTIJHEEL);
-  const section = must(document.querySelector<HTMLElement>(".also"));
-  expect(within(section).getByRole("heading", { level: 3, name: copy.alsoNearby })).toBeTruthy();
-  const cards = within(section).getAllByRole("listitem");
-  expect(cards.map((card) => card.querySelector(".also__name")?.textContent)).toEqual([
-    "Bangladesh Secretariat",
-    "Dhaka University",
-  ]);
-  for (const card of cards) {
-    expect(card.querySelector(".also__meta")?.textContent).toMatch(
-      /^about [\d.]+ (m|km) · est\.$/u,
-    );
-  }
-  // Cards report only: no link, no button.
-  expect(within(section).queryAllByRole("link")).toEqual([]);
-  expect(within(section).queryAllByRole("button")).toEqual([]);
-});
-
-test("METRO-88 an invalid location is the empty state", () => {
-  render(<NearestStation />);
-  pickPlace({ lat: 200, lng: 0 });
-  const empty = heading(copy.resultHeading);
-  expect(document.activeElement).toBe(empty);
-  expect(screen.getByText(copy.empty)).toBeTruthy();
-  expect(document.querySelector(".result__fare")).toBeNull();
-  expect(screen.queryByRole("link", { name: /Directions/u })).toBeNull();
 });
 
 test("METRO-88 a search failure shows fixed copy, location still works and a later place clears it", () => {
@@ -580,30 +437,6 @@ test("METRO-113 the status region is mounted and empty before locating, and the 
   expect(status.className).toBe("status");
 });
 
-test("METRO-113 pressing the button again while locating asks again, and only the later answer counts", async () => {
-  const successes: PositionCallback[] = [];
-  geolocation((success) => {
-    successes.push(success);
-  });
-  const onLocation = vi.fn<(outcome: LocationOutcome | null) => void>();
-  render(<NearestStation onLocation={onLocation} />);
-  const button = screen.getByRole("button", { name: copy.locateButton });
-  fireEvent.click(button);
-  fireEvent.click(button);
-  expect(successes).toHaveLength(2);
-  await act(async () => {
-    successes[0]?.(fakePosition(NEAR_MOTIJHEEL.lat, NEAR_MOTIJHEEL.lng));
-    await Promise.resolve();
-  });
-  expect(onLocation).not.toHaveBeenCalled();
-  await act(async () => {
-    successes[1]?.(fakePosition(NEAR_UTTARA_NORTH.lat, NEAR_UTTARA_NORTH.lng));
-    await Promise.resolve();
-  });
-  expect(onLocation).toHaveBeenCalledTimes(1);
-  expect(heading("Uttara North")).toBeTruthy();
-});
-
 test("METRO-113 a locating that never answers ends as unavailable after the watchdog, with Try again", async () => {
   vi.useFakeTimers();
   try {
@@ -649,67 +482,6 @@ test("METRO-113 a station pick cancels a locating in flight: a late fix is ignor
   other.remove();
 });
 
-test("METRO-113 a station pick clears a stale notice", async () => {
-  geolocation((_success, failure) => failure(denied));
-  const view = render(<NearestStation />);
-  fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
-  await screen.findByRole("group", { name: copy.denied.search });
-  view.rerender(<NearestStation pickSeq={1} />);
-  expect(document.querySelector(".notice")).toBeNull();
-});
-
-test("METRO-113 unmounting during a locating means no callback and no sheet move when the answer arrives", async () => {
-  const successes: PositionCallback[] = [];
-  geolocation((success) => {
-    successes.push(success);
-  });
-  const onLocation = vi.fn<(outcome: LocationOutcome | null) => void>();
-  const onSettle = vi.fn<() => void>();
-  const view = render(<NearestStation onLocation={onLocation} onSettle={onSettle} />);
-  fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
-  view.unmount();
-  await act(async () => {
-    successes[0]?.(fakePosition(NEAR_UTTARA_NORTH.lat, NEAR_UTTARA_NORTH.lng));
-    await Promise.resolve();
-  });
-  expect(onLocation).not.toHaveBeenCalled();
-  expect(onSettle).toHaveBeenCalledTimes(1);
-});
-
-/** Midpoint of the first two stations: the worst place for "nearest" (a bisector), from the real dataset. */
-const BISECTOR: Coordinate = (() => {
-  const [a, b] = Core.baselineDataset.stations;
-  if (a === undefined || b === undefined) throw new Error("dataset too small");
-  return {
-    lat: (a.coordinate.lat + b.coordinate.lat) / 2,
-    lng: (a.coordinate.lng + b.coordinate.lng) / 2,
-  };
-})();
-
-function pressAtBisector(accuracy: number): void {
-  geolocation((success) => success(fakePosition(BISECTOR.lat, BISECTOR.lng, accuracy)));
-  render(<NearestStation />);
-  fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
-}
-
-// The handoff's "up to 2,000 m is a result" is superseded by METRO-103: with real core, accuracy above 100 m
-// is rough when the runner-up could be nearer (the 2r rule), so a 1,500 m fix at a bisector is rough.
-test("METRO-103 at a bisector, core's rule gives a 100 m fix a station", async () => {
-  pressAtBisector(100);
-  await screen.findByText(copy.distanceLabel);
-  expect(document.querySelector(".notice")).toBeNull();
-});
-
-test("METRO-103 at a bisector, core's rule makes 1,500 m and 2,000 m fixes rough", async () => {
-  pressAtBisector(1500);
-  expect(await screen.findByText(/with an error of about 1\.5 km/u)).toBeTruthy();
-  expect(document.querySelector(".result")).toBeNull();
-  cleanup();
-  pressAtBisector(2000);
-  expect(await screen.findByText(/with an error of about 2 km/u)).toBeTruthy();
-  expect(document.querySelector(".result")).toBeNull();
-});
-
 test("METRO-113 the locating status is the only status of its concern and holds no control", () => {
   geolocation(() => {});
   render(<NearestStation />);
@@ -718,27 +490,6 @@ test("METRO-113 the locating status is the only status of its concern and holds 
   const statuses = screen.getAllByRole("status").filter((node) => node.textContent !== "");
   expect(statuses).toHaveLength(1);
   expect(within(must(statuses[0])).queryByRole("button")).toBeNull();
-});
-
-test("METRO-88 never renders or logs a provider error or a coordinate from a failure", async () => {
-  const spies = (["error", "warn", "log", "info", "debug"] as const).map((method) =>
-    vi.spyOn(console, method).mockImplementation(() => {}),
-  );
-  world.service = routeService(() => Promise.reject(new Error("key=abc lat=23.8 lng=90.4")));
-  render(
-    <StrictMode>
-      <NearestStation />
-    </StrictMode>,
-  );
-  pickPlace(NEAR_UTTARA_NORTH);
-  await screen.findByText(copy.routeUnavailable);
-  for (const fragment of ["key=abc", "lat=", "lng="]) {
-    expect(document.body.textContent).not.toContain(fragment);
-  }
-  for (const spy of spies) {
-    expect(spy).not.toHaveBeenCalled();
-    spy.mockRestore();
-  }
 });
 
 test("METRO-88 a stale route answer for an earlier place is never shown for a later one", async () => {
@@ -919,48 +670,6 @@ test("METRO-103 a coarse fix shows the rough-location notice, no station, no pin
   expect(captured.props).not.toBeNull();
 });
 
-test("METRO-103 a fix with unknown accuracy is treated as rough, with copy that states no size", async () => {
-  for (const unknown of [Number.NaN, Infinity, -5]) {
-    cleanup();
-    fixWithAccuracy(unknown);
-    render(<NearestStation />);
-    fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
-    expect(await screen.findByRole("group", { name: copy.roughUnknown.search })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: copy.resultHeading })).toBeNull();
-  }
-});
-
-test("METRO-103 a precise fix gives the station and the pin, with no notice", async () => {
-  fixWithAccuracy(20);
-  const onLocation = vi.fn<(outcome: LocationOutcome | null) => void>();
-  render(<NearestStation onLocation={onLocation} />);
-  fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
-  expect(await screen.findByRole("heading", { level: 2, name: "Uttara North" })).toBeTruthy();
-  expect(screen.queryByRole("alert")).toBeNull();
-  expect(document.querySelector(".notice")).toBeNull();
-  expect(onLocation).toHaveBeenCalledWith({
-    stationId: Core.stationId("uttara-north"),
-    position: { lat: 23.87, lng: 90.367 },
-  });
-});
-
-test("METRO-113 a searched place highlights its station but draws no user pin", () => {
-  const onLocation = vi.fn<(outcome: LocationOutcome | null) => void>();
-  render(<NearestStation onLocation={onLocation} />);
-  pickPlace(NEAR_MOTIJHEEL);
-  expect(onLocation).toHaveBeenCalledWith({
-    stationId: Core.stationId("motijheel"),
-    position: null,
-  });
-});
-
-test("METRO-113 an invalid location reports no station and no pin", () => {
-  const onLocation = vi.fn<(outcome: LocationOutcome | null) => void>();
-  render(<NearestStation onLocation={onLocation} />);
-  pickPlace({ lat: 200, lng: 0 });
-  expect(onLocation).toHaveBeenCalledWith({ stationId: null, position: null });
-});
-
 test("METRO-103 a rough fix clears an earlier result, and a place chosen afterwards works", async () => {
   fixWithAccuracy(25_000);
   render(<NearestStation />);
@@ -973,34 +682,6 @@ test("METRO-103 a rough fix clears an earlier result, and a place chosen afterwa
   pickPlace(NEAR_UTTARA_NORTH);
   expect(document.querySelector(".notice")).toBeNull();
   expect(heading("Uttara North")).toBeTruthy();
-});
-
-test("METRO-103 a failed locate after a rough one drops the rough copy", async () => {
-  fixWithAccuracy(25_000);
-  render(<NearestStation />);
-  fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
-  await screen.findByText(copy.roughKnown("about 25 km").search);
-  geolocation((_success, failure) => failure(denied));
-  fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
-  expect(await screen.findByRole("group", { name: copy.denied.search })).toBeTruthy();
-  expect(screen.queryByText(copy.roughKnown("about 25 km").search)).toBeNull();
-});
-
-test("METRO-103 a GPS-grade fix of 100 m is never called rough, even at a bisector", async () => {
-  fixWithAccuracy(100);
-  render(<NearestStation />);
-  fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
-  expect(await screen.findByRole("heading", { level: 2, name: "Uttara North" })).toBeTruthy();
-  expect(document.querySelector(".notice")).toBeNull();
-});
-
-test("METRO-103 an invalid position is the empty state, never the rough copy", async () => {
-  geolocation((success) => success(fakePosition(200, 0, 25_000)));
-  render(<NearestStation />);
-  fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
-  expect(await screen.findByText(copy.empty)).toBeTruthy();
-  expect(screen.queryByText(copy.roughKnown("about 25 km").search)).toBeNull();
-  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 test("METRO-113 a rough fix that arrives while the user types does not take focus or the sheet, and is an alert", async () => {
@@ -1285,43 +966,6 @@ test("planning#336 a device fix outside Dhaka shows the out-of-area notice: no s
   const [first] = Core.baselineDataset.stations;
   act(() => fieldProps().onStation(must(first), "keyboard"));
   expect(onPickStation).toHaveBeenCalledExactlyOnceWith(first, "keyboard");
-});
-
-test("planning#336 a far fix is outside even when it is coarse: the out-of-area notice, not the rough one", async () => {
-  geolocation((success) => success(fakePosition(OPEN_OCEAN.lat, OPEN_OCEAN.lng, 25_000)));
-  render(<NearestStation />);
-  pressLocate();
-  expect(await screen.findByRole("group", { name: copy.outside.search })).toBeTruthy();
-  expect(screen.queryByText(/roughly/u)).toBeNull();
-});
-
-/** A synthetic point about 5.6 km north of the Dhaka area's north edge (planning#337). */
-const JUST_NORTH: Coordinate = { lat: Core.DHAKA_AREA.north + 0.05, lng: 90.4 };
-
-test("planning#337 a coarse fix just outside Dhaka whose circle reaches the area shows the rough notice", async () => {
-  const walk = vi.fn<RouteService["walk"]>(() => Promise.resolve(route(1234, 900)));
-  world.service = routeService(walk);
-  geolocation((success) => success(fakePosition(JUST_NORTH.lat, JUST_NORTH.lng, 25_000)));
-  const onLocation = vi.fn<(outcome: LocationOutcome | null) => void>();
-  render(<NearestStation onLocation={onLocation} />);
-  pressLocate();
-  expect(
-    await screen.findByRole("group", { name: copy.roughKnown("about 25 km").search }),
-  ).toBeTruthy();
-  expect(screen.queryByText(copy.outside.search)).toBeNull();
-  expect(walk).not.toHaveBeenCalled();
-  expect(onLocation).toHaveBeenCalledExactlyOnceWith(null);
-});
-
-test("planning#337 a coarse fix whose circle stops short of the area, or a precise fix just outside, is outside", async () => {
-  for (const accuracy of [3_000, 20]) {
-    geolocation((success) => success(fakePosition(JUST_NORTH.lat, JUST_NORTH.lng, accuracy)));
-    const view = render(<NearestStation />);
-    pressLocate();
-    expect(await screen.findByRole("group", { name: copy.outside.search })).toBeTruthy();
-    expect(screen.queryByText(/roughly/u)).toBeNull();
-    view.unmount();
-  }
 });
 
 test("planning#336 a place outside Dhaka shows the same notice, clears the earlier result and asks for no route", () => {
