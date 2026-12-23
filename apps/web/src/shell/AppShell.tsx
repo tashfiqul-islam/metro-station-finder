@@ -9,6 +9,7 @@ import { shellCopy } from "./copy";
 import { mounted } from "./mounted";
 import {
   DRAG_THRESHOLD_PX,
+  SHEET_KEY_SELECTOR,
   clampHeight,
   cycleSnap,
   keySnap,
@@ -53,7 +54,7 @@ function align(panel: HTMLElement): void {
   const drawn = sheet !== null && getComputedStyle(sheet).display !== "none";
   if (drawn && panel.parentElement?.getAttribute("data-snap") === "peek") {
     const scroller = panel.querySelector(".panel__scroll");
-    const key = scroller?.querySelector("[data-sheet-key]");
+    const key = scroller?.querySelector(SHEET_KEY_SELECTOR);
     if (key && (focused === null || key.contains(focused))) {
       key.scrollIntoView({ block: "start" });
       return;
@@ -241,7 +242,7 @@ export function AppShell({
                 const kept =
                   mapLayout &&
                   event.target instanceof Element &&
-                  event.target.closest(".top-card, [data-sheet-key]") !== null;
+                  event.target.closest(`.top-card, ${SHEET_KEY_SELECTOR}`) !== null;
                 if (snap === "peek" && !kept) setSnap("half");
                 // Focus scrolls its element into view; the scroller itself is not content.
                 seen = event.target === event.currentTarget ? null : event.target;

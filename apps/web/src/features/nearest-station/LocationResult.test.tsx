@@ -335,3 +335,47 @@ test("METRO-88 never renders or logs a provider error or a coordinate from a fai
     spy.mockRestore();
   }
 });
+
+test("planning#355 after Car and back to Walk, a swap or another station asks for no car route", async () => {
+  const walk = vi.fn<RouteService["walk"]>(() => Promise.resolve(route(1234, 900)));
+  const drive = vi.fn<RouteService["drive"]>(() => Promise.resolve(route(2600, 360)));
+  render(result(maps(walk, drive), NEAR_MOTIJHEEL));
+  await act(async () => screen.getByRole("button", { name: /Car/u }).click());
+  await screen.findByText("6 min", { selector: ".dir-summary__time" });
+  await act(async () => screen.getByRole("button", { name: /Walk/u }).click());
+  // The car time of this trip stays on its button.
+  expect(screen.getByRole("button", { name: /Car/u }).textContent).toContain("6 min");
+  await act(async () => screen.getByRole("button", { name: copy.swap }).click());
+  await act(async () =>
+    screen.getByRole("button", { name: /^Route to Bangladesh Secretariat/u }).click(),
+  );
+  await act(async () => {});
+  expect(drive).toHaveBeenCalledTimes(1);
+  // Car again asks for the new trip's car route.
+  await act(async () => screen.getByRole("button", { name: /Car/u }).click());
+  expect(drive).toHaveBeenCalledTimes(2);
+});
+
+test("planning#355 after Swap the start field names the place as the end; the station field is the start", async () => {
+  render(
+    result(
+      maps(() => Promise.resolve(route(1234, 900))),
+      NEAR_MOTIJHEEL,
+    ),
+  );
+  expect(
+    screen.getByRole("button", { name: "From: Your location, change the start" }),
+  ).toBeTruthy();
+  expect(screen.getByRole("combobox", { name: copy.to })).toBeTruthy();
+  await act(async () => screen.getByRole("button", { name: copy.swap }).click());
+  expect(screen.getByRole("button", { name: "To: Your location, change the end" })).toBeTruthy();
+  expect(screen.getByRole("combobox", { name: copy.from })).toBeTruthy();
+});
+
+test("planning#355, planning#359 the station's Bangla name shows under its name, marked as Bangla", () => {
+  render(result(maps(null), NEAR_MOTIJHEEL));
+  const motijheel = must(Core.baselineDataset.stations[15]);
+  const bn = must(document.querySelector<HTMLElement>(".result .station-bn"));
+  expect(bn.textContent).toBe(motijheel.bn);
+  expect(bn.getAttribute("lang")).toBe("bn");
+});

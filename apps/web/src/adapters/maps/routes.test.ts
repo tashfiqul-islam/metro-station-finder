@@ -142,3 +142,13 @@ test("planning#355 a car route asks DRIVING without traffic, the same three fiel
     fields: ["distanceMeters", "durationMillis", "path"],
   });
 });
+
+test("planning#355 a car route with an end outside Dhaka is refused before any request", async () => {
+  const { api, calls } = fakeApi({ routes: [{ distanceMeters: 10, durationMillis: 1000, path }] });
+  const service = createRouteService(api);
+  // Synthetic: the open Atlantic.
+  const offshore = { lat: 0, lng: -30 };
+  await expect(service.drive(offshore, destination)).rejects.toThrow("Outside the Dhaka area");
+  await expect(service.drive(origin, offshore)).rejects.toThrow("Outside the Dhaka area");
+  expect(calls).not.toHaveBeenCalled();
+});

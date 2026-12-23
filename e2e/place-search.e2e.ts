@@ -578,7 +578,13 @@ test.describe("the list and the keys (METRO-163)", () => {
     await expect(page.getByRole("option").first()).toBeVisible();
     await settle(page);
     const sizes = await page.evaluate(() =>
-      [".search__input", ".search__clear", "[role=option]", "button.ns-locate"].map((selector) => {
+      [
+        ".search__input",
+        ".search__clear",
+        "[role=option]",
+        "button.ns-locate",
+        ".ns-privacy__more summary",
+      ].map((selector) => {
         const box = document.querySelector(selector)?.getBoundingClientRect();
         return { selector, width: box?.width ?? 0, height: box?.height ?? 0 };
       }),

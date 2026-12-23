@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { isRecord } from "../scripts/lib/guards";
-import { expect, mapReady, screenReady, test } from "./fixtures";
+import { animationsSettled, expect, mapReady, screenReady, test } from "./fixtures";
 import {
   expectNoCoordinateInApi,
   installMapsStub,
@@ -205,19 +205,28 @@ test.describe("directions view on a phone (planning#355)", () => {
 
   test("planning#355 the sheet's grip drags it with touch between peek and half", async ({
     page,
+    browserName,
   }) => {
+    // Touch input goes through the DevTools protocol, which only Chromium (and mobile-chrome) has; WebKit covers the
+    // sheet with the keyboard in sheet-peek.e2e.ts.
+    test.skip(browserName !== "chromium", "touch input through CDP exists only in Chromium");
     await open(page);
     await searchForPlace(page, "motijheel");
     await expect(page.locator(".app")).toHaveAttribute("data-snap", "peek");
-    const grip = page.getByRole("button", { name: /^Resize panel/u });
-    const box = await grip.boundingBox();
+    await animationsSettled(page);
+    const box = await page.getByRole("button", { name: /^Resize panel/u }).boundingBox();
     if (box === null) throw new Error("the grip has no box");
     const x = box.x + box.width / 2;
     const y = box.y + box.height / 2;
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x, y - 200, { steps: 8 });
-    await page.mouse.up();
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", at: number): Promise<unknown> =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: type === "touchEnd" ? [] : [{ x, y: at }],
+      });
+    await touch("touchStart", y);
+    for (let step = 1; step <= 8; step += 1) await touch("touchMove", y - step * 25);
+    await touch("touchEnd", y - 200);
     await expect(page.locator(".app")).toHaveAttribute("data-snap", "half");
   });
 });

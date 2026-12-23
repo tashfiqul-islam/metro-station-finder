@@ -16,7 +16,7 @@
 .ns-privacy {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   column-gap: var(--space-2);
   padding: 0 var(--space-3);
   font-size: var(--fs-12);
@@ -26,10 +26,12 @@
 .ns-privacy__line {
   margin: 0;
 }
+/* 44 px, the repo's touch target (docs/agents/ui.md). */
 .ns-privacy__more summary {
   display: inline-flex;
   align-items: center;
-  min-height: 24px;
+  min-height: var(--target);
+  min-width: var(--target);
   font-weight: var(--fw-semibold);
   color: var(--color-accent);
   text-decoration: underline;

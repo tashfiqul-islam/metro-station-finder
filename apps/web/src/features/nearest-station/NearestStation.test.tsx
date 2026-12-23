@@ -1089,3 +1089,26 @@ test("planning#355 a device fix starts at Your location; the sheet reports conte
   expect(onSheet).toHaveBeenLastCalledWith(false);
   expect(screen.queryByRole("heading", { level: 2, name: "Uttara North" })).toBeNull();
 });
+
+test("planning#355 Back to directions puts focus on the start field; a station picked while editing leaves no Back", async () => {
+  world.service = routeService(
+    vi.fn<RouteService["walk"]>(() => Promise.resolve(route(1234, 900))),
+  );
+  const onPickStation = vi.fn<(station: Station, source: "keyboard" | "pointer") => void>();
+  const { rerender } = render(<NearestStation onPickStation={onPickStation} />);
+  act(() => fieldProps().onPlace(NEAR_UTTARA_NORTH, "Sample Place"));
+  await act(async () => {});
+  fireEvent.click(screen.getByRole("button", { name: /Sample Place, change the start/u }));
+  fireEvent.click(screen.getByRole("button", { name: copy.backToDirections }));
+  expect(document.activeElement).toBe(
+    screen.getByRole("button", { name: /Sample Place, change the start/u }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: /Sample Place, change the start/u }));
+  const [station] = fieldProps().stations;
+  if (station === undefined) throw new Error("no station");
+  act(() => fieldProps().onStation(station, "keyboard"));
+  expect(onPickStation).toHaveBeenCalledTimes(1);
+  // The screen makes the pick the current result (suppressing the directions): no stale Back remains.
+  rerender(<NearestStation onPickStation={onPickStation} suppressed />);
+  expect(screen.queryByRole("button", { name: copy.backToDirections })).toBeNull();
+});

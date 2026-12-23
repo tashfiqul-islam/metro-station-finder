@@ -116,6 +116,12 @@ function Detail({
         <div className="detail-head__text">
           <p className="eyebrow">{stationCopy.stop(position, stations.length)}</p>
           <h1 className="detail-head__name">{station.name}</h1>
+          {/* planning#359: the operator's Bangla name, under the English one. */}
+          {station.bn === undefined ? null : (
+            <p className="station-bn" lang="bn">
+              {station.bn}
+            </p>
+          )}
         </div>
       </div>
       <Neighbours station={station} stations={stations} />

@@ -60,7 +60,8 @@ export const copy = {
   resultHeading: "Nearest station",
   empty: "No station could be found for that location.",
   // METRO-113: a location result. The distance is an estimate: the device position is a circle, not a point.
-  // planning#354: Google's Routes reference requires this warning on every walking route an app shows.
+  // planning#354: Google's Routes reference requires this warning on every walking route an app shows
+  // (https://developers.google.com/maps/documentation/routes/reference/rest/v2/RouteTravelMode, read 2026-12-23).
   walkWarning: "Walking routes are in beta and can miss clear sidewalks or paths.",
   routeLoading: "Finding the walking route…",
   routeUnavailable: "The walking route is unavailable. The station and fare are still correct.",
@@ -72,6 +73,8 @@ export const copy = {
   to: "To",
   yourLocation: "Your location",
   changeStart: ", change the start",
+  // After Swap the place is the end of the route.
+  changeEnd: ", change the end",
   backToDirections: "Back to directions",
   swap: "Swap start and station",
   travelMode: "Travel mode",

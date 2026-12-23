@@ -324,7 +324,7 @@
   .app[data-layout="map"] {
     /* The floating card's height: the rest card (field, privacy line, padding), or the directions card (two fields,
        the modes, padding) while the screen marks it. In rem, so it grows with the text size. */
-    --top-h: 6.25rem;
+    --top-h: 7.75rem;
     --sheet-top: calc(var(--top-h) + env(safe-area-inset-top) + 16px);
   }
   .app[data-layout="map"][data-top="directions"] {
@@ -335,6 +335,10 @@
   }
   .app[data-layout="map"][data-sheet="none"] .app__map-frame {
     bottom: calc(var(--sheet-reserve) + 8px);
+  }
+  /* With no sheet the base map, and Google's logo and terms at its bottom, reach down to the tab bar. */
+  .app[data-layout="map"][data-sheet="none"] .gmap {
+    bottom: calc(var(--sheet-reserve) + env(safe-area-inset-bottom));
   }
   /* The card takes the header's place: no brand chip or controls (theme lives in Settings); the offline chip shows
      under the card. */

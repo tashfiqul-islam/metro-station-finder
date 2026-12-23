@@ -10,8 +10,12 @@ export function requireInDhaka(...points: readonly Coordinate[]): void {
   if (!points.every(isInDhakaArea)) throw new Error("Outside the Dhaka area");
 }
 
-/** Refuses an area that reaches outside `DHAKA_AREA` (both corners inside means the whole box is). */
+/**
+ * Refuses an area that reaches outside `DHAKA_AREA` (both corners inside means the whole box is), and an inverted box
+ * (`east < west` or `north < south`), whose corners can both be inside while it wraps the rest of the world.
+ */
 export function requireDhakaBox({ north, south, east, west }: AreaBox): void {
+  if (east < west || north < south) throw new Error("Not an area box");
   requireInDhaka({ lat: north, lng: east }, { lat: south, lng: west });
 }
 

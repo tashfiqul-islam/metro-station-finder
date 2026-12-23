@@ -41,6 +41,9 @@ We will draw the Nearby screen as Google Maps draws directions.
   requested only when Car is chosen, once per (start, station, mode), cached in memory with the walk.
 - **Swap** routes from the station to the start; the Google Maps link then names the station as its origin. The link
   never carries the user's position or place (ADR-0009).
+- **Screen-to-sheet contract.** A screen spreads `SHEET_KEY` (`shell/sheet.ts`) on the one element a peeking sheet
+  scrolls to its top edge: the directions view's whole result card, or a notice, so no card edge or control is cut
+  there; the shell finds it with `SHEET_KEY_SELECTOR`.
 - **Sheet rules (Nearby).** A result, a status, a notice or a pick settles the sheet at peek; typing opens nothing (the
   list is in the card); in the map layout focus on the card or on a peeking sheet's key content keeps the peek.
 - **Compute Routes cap stays 32 a day** (ADR-0039's floor of 1,000 Enterprise events / 31). Walk and Car share it: a
@@ -51,7 +54,7 @@ We will draw the Nearby screen as Google Maps draws directions.
 - The home screen gives the map most of the phone; the line disappears while directions show and returns on Close.
 - The shell gains a second layout. A new map-first screen sets `layout: "map"` and draws its own `.top-card`.
 - Car routes spend the same 32-a-day Routes cap as walks; on a busy day later results show the route-unavailable copy.
-- Screen-reader output of the card and the mode radios, and the fixed card under 200% text zoom, are unverified by hand.
+- Screen-reader output of the card and the mode toggle buttons, and the fixed card under 200% text zoom, are unverified by hand.
 
 Enforced by: `apps/web/src/features/nearest-station/{LocationResult,NearestStation}.test.tsx`,
 `apps/web/src/features/nearby/Nearby.test.tsx`, `apps/web/src/adapters/maps/routes.test.ts`, `e2e/directions.e2e.ts`.

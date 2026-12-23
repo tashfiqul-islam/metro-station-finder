@@ -11,14 +11,28 @@ import { installMapsStub, searchForPlace, stubGeolocation } from "./maps-stub";
 /** planning#355: the directions sheet's summary of the walk. */
 const summary = (page: Page): Locator => page.locator(".dir-summary__time");
 
-/** Every control of the sheet's content (the floating card is not in the sheet) that its top edge cuts. */
+/** planning#354: Google's walking-route warning, shown with the walk. */
+const WALK_WARNING = "Walking routes are in beta and can miss clear sidewalks or paths.";
+
+/**
+ * Every control or card of the sheet's content (the floating card is not in the sheet) that its top edge cuts
+ * (planning#349: no control or card edge at the sheet's top edge).
+ */
 async function cutControls(page: Page): Promise<number> {
   return page.evaluate(() => {
     const box = document.querySelector(".panel__scroll")?.getBoundingClientRect();
     if (box === undefined) throw new Error("no sheet");
     return [
       ...document.querySelectorAll(
-        ".panel__scroll a, .panel__scroll button, .panel__scroll select",
+        [
+          ".panel__scroll a",
+          ".panel__scroll button",
+          ".panel__scroll select",
+          ".panel__scroll .result",
+          ".panel__scroll .result__fare",
+          ".panel__scroll .notice",
+          ".panel__scroll .also__card",
+        ].join(", "),
       ),
     ]
       .filter((node) => node.closest(".top-card") === null)
@@ -74,6 +88,7 @@ test("planning#352, planning#355 after a place search, the peeking sheet shows t
   await animationsSettled(page);
   expect(await placement(heading)).toBe("inside");
   expect(await placement(summary(page))).toBe("inside");
+  expect(await placement(page.getByText(WALK_WARNING))).toBe("inside");
   expect(await cutControls(page)).toBe(0);
   // Half and back: the same.
   await page.getByRole("button", { name: /^Resize panel\./u }).press("ArrowUp");

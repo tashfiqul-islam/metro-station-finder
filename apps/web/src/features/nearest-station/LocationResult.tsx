@@ -18,6 +18,7 @@ import { footprints } from "../../icons/shapes/footprints";
 import { swap } from "../../icons/shapes/swap";
 import { x } from "../../icons/shapes/x";
 import { usePace } from "../../preferences/pace";
+import { SHEET_KEY } from "../../shell/sheet";
 import { CardFare } from "../fare/CardFare";
 import { pickerCopy } from "../station-picker/copy";
 import { FareRangeText } from "../station-picker/FareRangeText";
@@ -26,7 +27,6 @@ import { alsoNearby } from "./also-nearby";
 import { copy } from "./copy";
 import { formatEstimate, formatIsoDate, formatMinutes } from "./format";
 import { useWalkingRoute } from "./walking-route";
-import type { RouteView } from "./walking-route";
 
 import "../../styles/tokens-parts.css";
 import "../../styles/fonts-mono.css";
@@ -35,6 +35,7 @@ import "../../styles/components/roundel.css";
 import "../../styles/components/result.css";
 import "../../styles/components/also.css";
 import "./directions.css";
+import type { RouteView } from "./walking-route";
 
 const { stations, fares } = baselineDataset;
 
@@ -102,14 +103,22 @@ export function LocationResult({
   const [mode, setMode] = useState<TravelMode>("walk");
   /** The route runs from the station to the start (the swap). */
   const [reversed, setReversed] = useState(false);
-  /** Car was chosen once: its time is known from then on, and no request is made before (ADR-0009). */
-  const [driveAsked, setDriveAsked] = useState(false);
   const station: Station | null =
     stations.find((one) => one.id === chosen) ?? found?.station ?? null;
   const target = station?.coordinate ?? null;
   const [from, to] = reversed ? [target, origin] : [origin, target];
+  /** This trip: its station and direction. */
+  const trip = `${station?.id ?? ""}:${String(reversed)}`;
+  /**
+   * The trip Car was chosen for: its car time stays on the chip after going back to Walk. A car route is requested
+   * only while Car is chosen (ADR-0009), so a new station or a swap while on Walk asks for none.
+   */
+  const [driveTrip, setDriveTrip] = useState<string | null>(null);
+  // A new station or a swap while on Car is that trip's car route: its time stays after going back to Walk.
+  if (mode === "drive" && driveTrip !== trip) setDriveTrip(trip);
+  const driving = mode === "drive" || driveTrip === trip;
   const walk = useWalkingRoute(maps, from, to, "walk");
-  const drive = useWalkingRoute(maps, driveAsked ? from : null, driveAsked ? to : null, "drive");
+  const drive = useWalkingRoute(maps, driving ? from : null, driving ? to : null, "drive");
   const route = mode === "walk" ? walk : drive;
   const path = route.phase === "success" ? route.route.path : null;
   const stationId = station?.id ?? null;
@@ -126,7 +135,7 @@ export function LocationResult({
 
   if (found === null || station === null) {
     return (
-      <section aria-labelledby="res-name" data-sheet-key>
+      <section aria-labelledby="res-name" {...SHEET_KEY}>
         <h2 className="result__name" id="res-name" tabIndex={-1} ref={focusHeading}>
           {copy.resultHeading}
         </h2>
@@ -146,7 +155,7 @@ export function LocationResult({
   const summary = summaryOf(route, mode, pace);
   const choose = (next: TravelMode): void => {
     setMode(next);
-    if (next === "drive") setDriveAsked(true);
+    if (next === "drive") setDriveTrip(trip);
   };
   /** Another station from the sheet: it becomes the destination and its name takes focus. */
   const routeTo = (id: StationId): void => {
@@ -162,7 +171,7 @@ export function LocationResult({
       className="dir-field"
       onClick={onEdit}
       // The visible name is part of it (WCAG 2.5.3): "From: Your location, change the start".
-      aria-label={`${reversed ? copy.to : copy.from}: ${startText}${copy.changeStart}`}
+      aria-label={`${reversed ? copy.to : copy.from}: ${startText}${reversed ? copy.changeEnd : copy.changeStart}`}
     >
       <span className="dir-field__mark dir-field__mark--start" aria-hidden="true" />
       <span className="dir-field__text">{startText}</span>
@@ -239,16 +248,26 @@ export function LocationResult({
           </fieldset>
         </section>
       )}
-      <article className="result" aria-labelledby="res-name">
+      {/* planning#352: a peeking sheet scrolls the whole card to its top edge: the station and time show, no edge cut. */}
+      <article className="result" aria-labelledby="res-name" {...SHEET_KEY}>
         <div className="result__main dir-sheet">
-          {/* planning#352: a peeking sheet scrolls this to its top edge, so the station and the time show. */}
-          <div className="result__head" data-sheet-key>
+          <div className="result__head">
             <div className="result__titles">
               <p className="eyebrow">{isNearest ? copy.resultHeading : copy.chosenStation}</p>
               <h2 className="result__name" id="res-name" tabIndex={-1} ref={focusHeading}>
                 {station.name}
               </h2>
+              {/* planning#359: the operator's Bangla name under the English one, on the stop line, so a peeking
+                sheet still shows the time and the walking warning. */}
               <p className="metric__about">
+                {station.bn === undefined ? null : (
+                  <>
+                    <span className="station-bn station-bn--inline" lang="bn">
+                      {station.bn}
+                    </span>
+                    {" · "}
+                  </>
+                )}
                 {pickerCopy.stop(position, stations.length)}
                 {" · "}
                 {copy.straightLine(

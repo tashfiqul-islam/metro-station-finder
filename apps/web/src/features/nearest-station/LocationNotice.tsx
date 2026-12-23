@@ -6,6 +6,7 @@ import type { IconShapes } from "../../icons/Icon";
 
 import "../../styles/tokens-parts.css";
 import "../../styles/components/notice.css";
+import { SHEET_KEY } from "../../shell/sheet";
 
 interface LocationNoticeProps {
   /** `bad` for a refusal, `warn` for a position that could not be used. */
@@ -44,7 +45,7 @@ export function LocationNotice({
       ref={box}
       className="notice"
       data-tone={tone}
-      data-sheet-key
+      {...SHEET_KEY}
       {...(takeFocus
         ? { role: "group", "aria-labelledby": "location-notice-text" }
         : { role: "alert" })}

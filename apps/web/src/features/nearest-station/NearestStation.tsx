@@ -1,6 +1,7 @@
 import type { Station } from "@metro/core";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { flushSync } from "react-dom";
 
 import { Icon } from "../../icons/Icon";
 import { alert } from "../../icons/shapes/alert";
@@ -96,6 +97,11 @@ function noticeText(notice: Notice, searchAvailable: boolean): string {
             ? copy.roughUnknown
             : copy.roughKnown(formatAccuracy(notice.meters));
   return searchAvailable ? variants.search : variants.pick;
+}
+
+/** The directions card's start field (planning#355). */
+function focusStart(): void {
+  document.querySelector<HTMLElement>(".dir-card button.dir-field")?.focus();
 }
 
 /** "Search for a place" in a notice: moves focus into the search field. */
@@ -211,7 +217,11 @@ export function NearestStation({
                 type="button"
                 className="dir-card__btn"
                 aria-label={copy.backToDirections}
-                onClick={() => setEditing(false)}
+                onClick={() => {
+                  // The Back button is gone with the search: focus goes to the start field it came from, drawn now.
+                  flushSync(() => setEditing(false));
+                  focusStart();
+                }}
               >
                 <Icon icon={chevronLeft} size={20} />
               </button>
@@ -224,7 +234,11 @@ export function NearestStation({
             >
               <PlaceSearch
                 stations={stations}
-                onStation={(station, source) => onPickStation?.(station, source)}
+                onStation={(station, source) => {
+                  // A picked station replaces the directions: nothing is left to go back to.
+                  setEditing(false);
+                  onPickStation?.(station, source);
+                }}
                 onPlace={place.choose}
                 onPlaceFailure={place.fail}
                 focusOnMount={editing}
@@ -286,27 +300,23 @@ export function NearestStation({
         </p>
       )}
       {notice !== null && (
-        // planning#352, planning#355: a peeking sheet shows the notice at its top edge, and its focused action keeps
-        // the peek in the map layout.
-        <div data-sheet-key>
-          <LocationNotice
-            tone={notice.kind === "denied" ? "bad" : "warn"}
-            icon={notice.kind === "denied" ? locateOff : alert}
-            text={noticeText(notice, searchAvailable)}
-            takeFocus={notice.focus}
-            actions={
-              // Denied and outside offer no Try again: asking the device again gives the same answer.
-              notice.kind === "denied" || notice.kind === "outside" ? (
-                searchLink
-              ) : (
-                <>
-                  {retry}
-                  {searchLink}
-                </>
-              )
-            }
-          />
-        </div>
+        <LocationNotice
+          tone={notice.kind === "denied" ? "bad" : "warn"}
+          icon={notice.kind === "denied" ? locateOff : alert}
+          text={noticeText(notice, searchAvailable)}
+          takeFocus={notice.focus}
+          actions={
+            // Denied and outside offer no Try again: asking the device again gives the same answer.
+            notice.kind === "denied" || notice.kind === "outside" ? (
+              searchLink
+            ) : (
+              <>
+                {retry}
+                {searchLink}
+              </>
+            )
+          }
+        />
       )}
       {/* Mounted from the start and empty, so the status is announced when it fills (a region inserted with its text is announced less reliably). Empty it takes no room. */}
       <output className={locating ? "status" : "visually-hidden"}>

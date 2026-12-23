@@ -1,3 +1,11 @@
+/**
+ * The screen-to-sheet contract (planning#352, planning#355, ADR-0042): a screen spreads `SHEET_KEY` on the one element
+ * a peeking sheet scrolls to its top edge (its current result or notice); the shell finds it with `SHEET_KEY_SELECTOR`.
+ * In the map layout, focus inside it keeps the peek.
+ */
+export const SHEET_KEY = { "data-sheet-key": "" } as const;
+export const SHEET_KEY_SELECTOR = "[data-sheet-key]";
+
 /** Bottom-sheet snap points (handoff `interactions.md`). Below 768 px the panel is a sheet; above, a sidebar. */
 const SNAPS = ["peek", "half", "full"] as const;
 export type Snap = (typeof SNAPS)[number];
