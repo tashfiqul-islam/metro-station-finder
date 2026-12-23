@@ -63,11 +63,16 @@ test.describe("line map", () => {
     expect(await map.evaluate((node) => node.matches(":focus-visible")), "focus-visible").toBe(
       true,
     );
-    // The map itself is the one [tabindex] stop; the only other controls are the three buttons.
+    // The map itself is the one [tabindex] stop; the only other controls are the three buttons. Since planning#353 the
+    // Google base map (the stub's) is drawn on open: its inline styles are Google's (ADR-0009, `style-src`), not ours.
     expect(await page.locator(".app__map [tabindex]").count()).toBe(1);
     expect(await page.locator(".app__map a, .app__map input, .app__map select").count()).toBe(0);
     expect(await page.locator(".app__map button").count()).toBe(3);
-    expect(await page.locator(".app__map [style]").count()).toBe(0);
+    expect(
+      await page
+        .locator(".app__map [style]")
+        .evaluateAll((nodes) => nodes.filter((node) => node.closest(".gmap") === null).length),
+    ).toBe(0);
   });
 
   for (const theme of ["light", "dark"] as const) {

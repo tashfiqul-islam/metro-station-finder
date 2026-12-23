@@ -40,3 +40,7 @@ We treat the daily quota caps as the spending limit.
 - Re-read Google's pricing page on every Maps change.
 
 Enforced by: Google's quota caps in the console; the change rule by review and owner sign-off.
+
+## Amendments
+
+- 2026-12-23, planning#353: the map loads when the app opens ([ADR-0009](0009-maps-provider-design.md) amendment, owner decision recorded on planning#349). Every visit to Nearby is now one Dynamic Maps load, so the 161 a day cap, shared by production, development and previews, is the real limit on map views: about 161 visits a day. The cap is unchanged; raising it follows "Changing a cap". Past the cap Google refuses the load. Whether a used-up cap calls `gm_authFailure`, as a refused key does, is Unverified; either way the provider reports Maps unavailable, the schematic is drawn and stations, fares and the line keep working (`e2e/base-map.e2e.ts`, "a refused map load"). On Data Saver or a 2G connection the map waits for "Show Google map", which also spares the cap.

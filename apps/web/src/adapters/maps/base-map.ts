@@ -90,7 +90,7 @@ export type MakeBaseMap = (
 ) => BaseMap | null;
 
 /**
- * How long Google may take, while its element has a size, to report its first visible tiles before the base map is
+ * How long Google may take, while its frame has room for the line, to report its first visible tiles before the base map is
  * given up (planning#241). Giving up drops only the base map: the schematic stays, and place search and routes keep
  * working. The schematic is drawn the whole time, so a long wait costs nothing visible, while a short one would drop
  * the base map on a slow but working connection for the rest of the visit. 20 s is the budget the script itself gets
@@ -155,11 +155,12 @@ const made = new WeakMap<
  *
  * Ready is Google's first `tilesloaded` ("when the visible tiles have finished loading", Maps JavaScript reference
  * "Map", Context7, read 2026-12-15), not `idle`, which the owner's run saw reported over an empty map (planning#241).
- * A map that reports no tiles within a `TILES_WATCHDOG_MS` window that began, and ended, with its element sized calls
+ * A map that reports no tiles within a `TILES_WATCHDOG_MS` window that began, and ended, with room in its frame calls
  * `onFail`: the map layer then drops the base map alone and keeps the schematic, never an empty map area. While the
- * element has no size (a short viewport) Google is not expected to draw, so windows only wait. The first window that
- * starts with a size is a fresh one, so a map gets the whole budget from then: at least 20 s after it gains its size,
- * and at most 40 s, as the size is read when each window starts and ends.
+ * frame has no room (a short viewport, or a full sheet over a phone's map, planning#353) the line is not fitted and
+ * Google has no camera to draw, so windows only wait. The first window that starts with room is a fresh one, so a map
+ * gets the whole budget from then: at least 20 s after it gains its room, and at most 40 s, as the room is read when
+ * each window starts and ends.
  *
  * The styles are read before the map is made, so a missing token throws here (`MissingMapToken`) and the map layer's
  * boundary shows it. A constructor that throws gives null, and the caller reports Maps unavailable. A second call for
@@ -218,18 +219,25 @@ export function createBaseMap<M extends MapLike>(
     }
   }
   const marks = new Marks();
-  const hasSize = (): boolean => {
+  // planning#353: room in the frame, not only a sized element. The line is fitted only once the frame has room, and
+  // until then Google has no camera and draws no tiles: on a phone a full sheet leaves the map 64 px tall and the frame
+  // none, and the live site gave the base map up during a search longer than the watchdog.
+  const hasRoom = (): boolean => {
+    const padding = framePadding(element);
     const box = element.getBoundingClientRect();
-    return box.width > 0 && box.height > 0;
+    return (
+      box.width - padding.left - padding.right > 0 && box.height - padding.top - padding.bottom > 0
+    );
   };
-  // Only a window that began with the element sized can give the map up. A window that began with no size is
-  // followed by a fresh one, so a map that gains its size late (a phone turned upright) still gets the whole budget.
+  // Only a window that began with room in the frame can give the map up. A window that began with none is followed
+  // by a fresh one, so a map that gains its room late (a phone turned upright, a sheet let down) still gets the whole
+  // budget.
   const arm = (): void => {
     if (painted || watchdog !== undefined) return;
-    const counting = hasSize();
+    const counting = hasRoom();
     watchdog = setTimeout(() => {
       watchdog = undefined;
-      if (counting && hasSize()) for (const fail of failing) fail();
+      if (counting && hasRoom()) for (const fail of failing) fail();
       else arm();
     }, TILES_WATCHDOG_MS);
   };
@@ -252,10 +260,7 @@ export function createBaseMap<M extends MapLike>(
     // while a full sheet covers it, and the Maps stub recorded that first fit with no room; a map with no size yet has
     // none either. Live QA then saw the map centred about 5 degrees north of the line until Show whole line; how Google
     // fits with no room was observed there, not reproduced.
-    if (
-      box.width - padding.left - padding.right <= 0 ||
-      box.height - padding.top - padding.bottom <= 0
-    ) {
+    if (!hasRoom()) {
       pending = points;
       return;
     }
