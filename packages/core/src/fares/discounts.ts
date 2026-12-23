@@ -2,10 +2,11 @@ import { createFare } from "./fare.ts";
 import type { Fare } from "./fare.ts";
 
 /**
- * The fare paid with an MRT Pass or Rapid Pass: 10% off the single-journey fare. Sources: the DTCA notice of
- * 8 September 2022, clause (gha), 10% off when paying by smart card (evidence S3); the DMTCL Fare Collection
- * Guidelines, sections 2a and 5b, 10% off with the MRT Pass (evidence S4). Every official fare is a multiple of
- * 10 taka, so the result is a whole taka; anything else is a data error and throws rather than round.
+ * The fare paid with an MRT Pass or Rapid Pass: 10% off the single-journey fare. Sources: the DTCA notice of 8
+ * September 2022, clause (gha), 10% off when paying by smart card (evidence S3); the DMTCL Fare Collection Guidelines,
+ * sections 2a and 5b, 10% off with the MRT Pass (evidence S4); the DTCA Rapid Pass site, 10% off every metro rail
+ * journey with Rapid Pass (evidence S21, rapidpass.com.bd, read 2026-12-23). Every official fare is a multiple of 10
+ * taka, so the result is a whole taka; anything else is a data error and throws rather than round.
  */
 export function cardFare(fare: Fare): Fare {
   // Integer arithmetic: `70 * 0.9` is 63.00000000000001 in floating point, `70 * 9 / 10` is 63.
