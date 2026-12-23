@@ -214,6 +214,79 @@ test("planning#353 opened offline, loadOnOpen waits, then loads once the connect
   expect(load).toHaveBeenCalledTimes(1);
 });
 
+test("planning#365 opened offline while the page is still loading, the connection back waits for the load event", async () => {
+  const load = vi.fn<Load>(() => Promise.resolve(loaded));
+  const offline = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  const loading = vi.spyOn(document, "readyState", "get").mockReturnValue("interactive");
+  try {
+    mount({ apiKey: "fake-key-for-tests", load, loadOnOpen: true, lean: () => false });
+    offline.mockReturnValue(true);
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+    await chunkLoaded();
+    expect(screen.getByText("idle/no-routes/no-places")).toBeTruthy();
+    expect(load).not.toHaveBeenCalled();
+    loading.mockReturnValue("complete");
+    act(() => {
+      window.dispatchEvent(new Event("load"));
+    });
+  } finally {
+    offline.mockRestore();
+    loading.mockRestore();
+  }
+  await chunkLoaded();
+  expect(await screen.findByText("ready/routes/places")).toBeTruthy();
+  expect(load).toHaveBeenCalledTimes(1);
+});
+
+/** How many of these listener calls are for `online`. */
+const onlineCalls = (calls: unknown[][]): number =>
+  calls.filter(([type]) => type === "online").length;
+
+test("planning#365 opened offline under StrictMode, loadOnOpen leaves one online listener and loads once", async () => {
+  const load = vi.fn<Load>(() => Promise.resolve(loaded));
+  const offline = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  const added = vi.spyOn(window, "addEventListener");
+  const removed = vi.spyOn(window, "removeEventListener");
+  try {
+    mount({ apiKey: "fake-key-for-tests", load, loadOnOpen: true, lean: () => false }, true);
+    expect(onlineCalls(added.mock.calls) - onlineCalls(removed.mock.calls)).toBe(1);
+    offline.mockReturnValue(true);
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+  } finally {
+    offline.mockRestore();
+    added.mockRestore();
+    removed.mockRestore();
+  }
+  await chunkLoaded();
+  expect(await screen.findByText("ready/routes/places")).toBeTruthy();
+  expect(load).toHaveBeenCalledTimes(1);
+});
+
+test("planning#365 opened offline and unmounted before the connection returns, loadOnOpen loads nothing", async () => {
+  const load = vi.fn<Load>(() => Promise.resolve(loaded));
+  const offline = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  const removed = vi.spyOn(window, "removeEventListener");
+  try {
+    const view = mount({ apiKey: "fake-key-for-tests", load, loadOnOpen: true, lean: () => false });
+    view.unmount();
+    expect(removed.mock.calls.some(([type]) => type === "online")).toBe(true);
+    offline.mockReturnValue(true);
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+      window.dispatchEvent(new Event("load"));
+    });
+  } finally {
+    offline.mockRestore();
+    removed.mockRestore();
+  }
+  await chunkLoaded();
+  expect(load).not.toHaveBeenCalled();
+});
+
 test("METRO-114 asking loads once (however often it is asked), shows loading, then publishes routes and places", async () => {
   const pending = deferred<Loaded>();
   const load = vi.fn<Load>(() => pending.promise);
