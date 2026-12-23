@@ -126,5 +126,14 @@ test("planning#356 the fare dates come from the dataset, and the page says to ch
     "From the DTCA fare notice dated 8 September 2022, last checked against the official table on 5 November 2026.",
   );
   expect(data).toContain("The notice at the station is the final word.");
+  // planning#368: the map data attribution and the station notice show without opening the disclosure; the fare
+  // dates are its detail.
+  expect(link("OpenStreetMap contributors").closest("details")).toBeNull();
+  expect(
+    screen.getByText(/The notice at the station is the final word\./u).closest("details"),
+  ).toBeNull();
+  expect(screen.getByText(/From the DTCA fare notice dated/u).closest("details")).not.toBeNull();
+  for (const name of ["Google Maps End User Additional Terms of Service", "Google Privacy Policy"])
+    expect(link(name).closest("details")).toBeNull();
   expect(region("No warranty").textContent).toContain("provided as is, without warranty");
 });

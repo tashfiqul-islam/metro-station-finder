@@ -81,6 +81,23 @@ const points = (list: readonly TermsPoint[] | undefined): ReactNode =>
   );
 
 /**
+ * What a section shows under its "In short" line without a disclosure: Fares and stations keeps the map data's
+ * attribution (OpenStreetMap contributors and Wikidata) and the station notice in view.
+ */
+function shown(id: string): ReactNode {
+  if (id !== "terms-data") return null;
+  return (
+    <ul className="terms__points">
+      <Point label={termsCopy.stationsLabel}>
+        {termsCopy.stationsBefore} <a href={termsLinks.osm}>{termsCopy.stationsOsm}</a>{" "}
+        {termsCopy.stationsAfter}
+      </Point>
+      <Point label={termsCopy.changeLabel}>{termsCopy.change}</Point>
+    </ul>
+  );
+}
+
+/**
  * A section's body: the Google Maps notice and Contact always show (the notice is never behind a disclosure); the
  * other bodies are the detail under the "In short" line.
  */
@@ -96,11 +113,6 @@ function body(id: string, list: readonly TermsPoint[] | undefined): ReactNode {
               formatIsoDate(fares.officialTableRetrieved),
             )}
           </Point>
-          <Point label={termsCopy.stationsLabel}>
-            {termsCopy.stationsBefore} <a href={termsLinks.osm}>{termsCopy.stationsOsm}</a>{" "}
-            {termsCopy.stationsAfter}
-          </Point>
-          <Point label={termsCopy.changeLabel}>{termsCopy.change}</Point>
         </ul>
       );
     case "terms-maps":
@@ -146,6 +158,7 @@ function Section({ section }: { readonly section: TermsSection }): ReactElement 
           <p className="terms__short">
             <span className="terms__short-label">{termsCopy.shortLabel}</span> {short}
           </p>
+          {shown(id)}
           {detail === null ? null : (
             <details className="terms__more">
               <summary className="terms__more-summary">

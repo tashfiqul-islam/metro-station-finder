@@ -5,9 +5,10 @@ import { expectTabReachesEveryControl, linksAreTabbable } from "./keyboard";
 import { installMapsStub } from "./maps-stub";
 
 /**
- * planning#356, planning#368: the Terms and privacy screen in the real build, in the panel over the map. It carries the Google Maps notice of Google Maps
- * Platform Terms §3.2.2(a)(i) with both documents linked, is reached from Settings, and is in the sitemap. The
- * prerendered page, its title and its offline copy are covered in `route-pages.e2e.ts` and `offline-shell.e2e.ts`.
+ * planning#356, planning#368: the Terms and privacy screen in the real build, in the panel over the map. It carries
+ * the Google Maps notice of Google Maps Platform Terms §3.2.2(a)(i) with both documents linked, is reached from
+ * Settings, and is in the sitemap. The prerendered page, its title and its offline copy are covered in
+ * `route-pages.e2e.ts` and `offline-shell.e2e.ts`.
  */
 const heading = (page: Page) =>
   page.getByRole("heading", { level: 1, name: "Terms and privacy", exact: true });
@@ -55,15 +56,25 @@ for (const scheme of ["light", "dark"] as const)
     expect((await axeBuilder(page).analyze()).violations).toEqual([]);
   });
 
-test("planning#368 a section's Details opens its detail in place; the Google Maps notice needs no disclosure", async ({
+test("planning#368 a section's Details opens its detail in place; the Google Maps notice and the map data attribution need no disclosure", async ({
   page,
 }) => {
   await open(page, "/terms");
   const main = page.getByRole("main");
-  await expect(link(page, "Google Maps End User Additional Terms of Service")).toBeAttached();
-  await expect(main.locator("details:has(a)")).toHaveCount(1); // Fares and stations, with its OpenStreetMap link
+  for (const name of [
+    "Google Maps End User Additional Terms of Service",
+    "Google Privacy Policy",
+    "OpenStreetMap contributors",
+  ]) {
+    await link(page, name).scrollIntoViewIfNeeded();
+    await expect(link(page, name)).toBeVisible();
+  }
+  await expect(main.locator("details a")).toHaveCount(0);
   const fares = main.getByRole("region", { name: "Fares and stations" });
-  const detail = fares.getByText("The notice at the station is the final word.", { exact: false });
+  await expect(
+    fares.getByText("The notice at the station is the final word.", { exact: false }),
+  ).toBeVisible();
+  const detail = fares.getByText("From the DTCA fare notice dated", { exact: false });
   await expect(detail).toBeHidden();
   await fares.locator("summary").click();
   await expect(detail).toBeVisible();
@@ -117,11 +128,10 @@ for (const width of [390, 1280])
   }) => {
     await page.setViewportSize({ width, height: 844 });
     await open(page, "/terms");
-    // Six Details disclosures; Back, the two Google documents and GitHub are links (OpenStreetMap is in a closed
-    // disclosure).
+    // Six Details disclosures; Back, OpenStreetMap, the two Google documents and GitHub are links.
     const links = await linksAreTabbable(page);
     await expectTabReachesEveryControl(page, {
-      expected: (await shellStops(page)) + 6 + (links ? 4 : 0),
+      expected: (await shellStops(page)) + 6 + (links ? 5 : 0),
     });
   });
 
