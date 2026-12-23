@@ -96,7 +96,7 @@ test("METRO-112 the result shows the station, the fare range, the footnote from 
   );
 });
 
-test("METRO-112 a picked station's result says nothing about a distance, a walk or the nearest station, and shows no pass price", () => {
+test("METRO-112 a picked station's result says nothing about a distance, a walk or the nearest station, and shows no concession price", () => {
   setup({ station: named("Karwan Bazar"), picks: 1 });
   const text = screen.getByRole("article").parentElement?.textContent ?? "";
   for (const word of [
@@ -107,8 +107,8 @@ test("METRO-112 a picked station's result says nothing about a distance, a walk 
     /nearest/iu,
     /distance/iu,
     /also nearby/iu,
-    /pass/iu,
     /concession/iu,
+    /65 or over/iu,
     /sample data/iu,
   ]) {
     expect(text).not.toMatch(word);
@@ -120,6 +120,15 @@ test("METRO-112 the terminus stations show their own range", () => {
   setup({ station: named("Motijheel"), picks: 1 });
   expect(spoken(screen.getByRole("article")).replaceAll(/\s+/gu, " ")).toContain(
     "20 taka to 100 taka",
+  );
+});
+
+test("planning#361 the picked station shows its range with an MRT or Rapid Pass as a second line", () => {
+  setup({ station: named("Motijheel"), picks: 1 });
+  const line = screen.getByRole("article").querySelector(".fare-card");
+  expect(line?.querySelector("[aria-hidden]")?.textContent).toBe("৳18–৳90");
+  expect(spoken(line ?? document.body).replaceAll(/\s+/gu, " ")).toBe(
+    "With MRT or Rapid Pass 18 taka to 90 taka",
   );
 });
 

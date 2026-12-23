@@ -119,6 +119,15 @@ export interface DatasetProvenance {
     /** Date the official table was retrieved for the comparison (ISO 8601). */
     readonly officialTableRetrieved: string;
   };
+  /** The discounts `cardFare` and `concessionFare` apply, and the documents that set them. */
+  readonly discounts: {
+    /** DTCA notice of 8 September 2022, clause (gha): 10% off when paying by smart card. */
+    readonly cardPercentOff: 10;
+    /** DMTCL concession fare table for seniors (65+) and passengers with disabilities. */
+    readonly concessionPercentOff: 25;
+    /** Date the DMTCL officers signed the concession table (ISO 8601). */
+    readonly concessionTableSigned: string;
+  };
   readonly operator: {
     readonly name: "DMTCL";
     /** First section opened (DMTCL FAQ), ISO 8601. */
@@ -144,6 +153,14 @@ export const datasetProvenance: DatasetProvenance = Object.freeze({
     cellsMatchingOfficialTable: 256,
     cellsCompared: 256,
     officialTableRetrieved: "2026-11-05",
+  }),
+  discounts: Object.freeze({
+    // DTCA notice 8 September 2022 clause (gha) (evidence S3) and DMTCL Fare Collection Guidelines 2a and 5b
+    // (evidence S4): 10% off with the MRT Pass. DMTCL concession table signed 25.05.2026 (evidence S5): 25% off
+    // for seniors (65+) and passengers with disabilities, superseding the guideline's 15% for disabilities.
+    cardPercentOff: 10,
+    concessionPercentOff: 25,
+    concessionTableSigned: "2026-05-25",
   }),
   operator: Object.freeze({
     // Dhaka Mass Transit Company Limited; first section (Uttara North to Agargaon) opened 28 December 2022.

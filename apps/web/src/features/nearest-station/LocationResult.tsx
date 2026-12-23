@@ -13,6 +13,7 @@ import { Icon } from "../../icons/Icon";
 import { externalLink } from "../../icons/shapes/external-link";
 import { navigation } from "../../icons/shapes/navigation";
 import { usePace } from "../../preferences/pace";
+import { CardFare } from "../fare/CardFare";
 import { pickerCopy } from "../station-picker/copy";
 import { FareRangeText } from "../station-picker/FareRangeText";
 import { directionsUrl, fareRange, stopLabel } from "../station-picker/station-facts";
@@ -134,6 +135,7 @@ export function LocationResult({ origin, focus, onPath }: LocationResultProps): 
                   <FareRangeText range={range} />
                 </span>
               </div>
+              <CardFare range={range} />
               <p className="footnote">
                 {copy.faresAsOf(
                   formatIsoDate(datasetProvenance.fares.noticeDate),

@@ -169,6 +169,10 @@ test("METRO-113 the result shows the fare range from core, the footnote from the
   // Motijheel is the end of the line: the cheapest is the next stop, the dearest the far end.
   expect(fare.textContent).toContain("20 taka");
   expect(fare.textContent).toContain("100 taka");
+  // planning#361: the same range with a card, 10% off, as a second line.
+  expect(document.querySelector(".fare-card")?.textContent).toBe(
+    "With MRT or Rapid Pass ৳18–৳9018 taka to 90 taka",
+  );
   expect(
     screen.getByText(
       "Fares as of: DTCA notice dated 8 September 2022; last checked 5 November 2026.",
@@ -191,6 +195,7 @@ test("METRO-113 a station without any known fare shows no fare and no footnote, 
   render(result(maps(null), NEAR_MOTIJHEEL));
   expect(heading("Motijheel")).toBeTruthy();
   expect(document.querySelector(".result__fare")).toBeNull();
+  expect(document.querySelector(".fare-card")).toBeNull();
   expect(screen.queryByText(/Fares as of/u)).toBeNull();
   expect(document.body.textContent).not.toContain("0 taka");
 });
