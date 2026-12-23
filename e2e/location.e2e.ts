@@ -43,7 +43,7 @@ async function open(page: Page, saved?: "light" | "dark"): Promise<MapsStub> {
   return stub;
 }
 
-const locate = (page: Page): Locator => page.locator("button.locate");
+const locate = (page: Page): Locator => page.locator("button.ns-locate");
 const combo = (page: Page): Locator =>
   page.getByRole("combobox", { name: "Search a place or station" });
 const heading = (page: Page, name: string): Locator =>

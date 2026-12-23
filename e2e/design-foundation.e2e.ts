@@ -273,7 +273,7 @@ test.describe("user preferences", () => {
     await emulateMedia(page, { forcedColors: "active" });
     await open(page);
     expect(await page.evaluate(() => matchMedia("(forced-colors: active)").matches)).toBe(true);
-    const button = page.locator("button.locate");
+    const button = page.locator("button.ns-locate");
     expect(await button.evaluate((node) => getComputedStyle(node).borderTopWidth)).toBe("1px");
     await button.focus();
     await page.keyboard.press("Shift+Tab");

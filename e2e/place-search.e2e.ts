@@ -62,7 +62,7 @@ const heading = (page: Page, name: string): Locator =>
 const listbox = (page: Page): Locator => page.getByRole("listbox", { name: "Suggestions" });
 const stationOptions = (page: Page): Locator =>
   page.getByRole("group", { name: "Stations", exact: true }).getByRole("option");
-const locateButton = (page: Page): Locator => page.locator("button.locate");
+const locateButton = (page: Page): Locator => page.locator("button.ns-locate");
 const inFieldLocate = (page: Page): Locator => page.locator("button.search__locate");
 const snap = (page: Page): Promise<string | null> => page.locator(".app").getAttribute("data-snap");
 const calls = async (stub: MapsStub) => (await stub.calls()).autocomplete;
@@ -545,12 +545,16 @@ test.describe("the list and the keys (METRO-163)", () => {
     await expect(page.getByRole("option").first()).toBeVisible();
     await settle(page);
     const sizes = await page.evaluate(() =>
-      [".search__input", ".search__clear", ".search__locate", "[role=option]", "button.locate"].map(
-        (selector) => {
-          const box = document.querySelector(selector)?.getBoundingClientRect();
-          return { selector, width: box?.width ?? 0, height: box?.height ?? 0 };
-        },
-      ),
+      [
+        ".search__input",
+        ".search__clear",
+        ".search__locate",
+        "[role=option]",
+        "button.ns-locate",
+      ].map((selector) => {
+        const box = document.querySelector(selector)?.getBoundingClientRect();
+        return { selector, width: box?.width ?? 0, height: box?.height ?? 0 };
+      }),
     );
     for (const { selector, width, height } of sizes) {
       expect(width, `${selector} width`).toBeGreaterThanOrEqual(44);

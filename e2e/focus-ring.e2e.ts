@@ -11,7 +11,7 @@ import { installMapsStub, stubGeolocation } from "./maps-stub";
 const NEAR_UTTARA_NORTH = { lat: 23.87, lng: 90.367 } as const;
 const MAP_NAME = "Schematic map of MRT Line 6";
 
-const locate = (page: Page): Locator => page.locator("button.locate");
+const locate = (page: Page): Locator => page.locator("button.ns-locate");
 const combo = (page: Page): Locator =>
   page.getByRole("combobox", { name: "Search a place or station" });
 const resultName = (page: Page): Locator => page.locator("h2.result__name");

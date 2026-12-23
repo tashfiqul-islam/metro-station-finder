@@ -118,7 +118,7 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
   }) => {
     await stubGeolocation(page, "denied");
     await openSlice(page);
-    await page.locator("button.locate").click();
+    await page.locator("button.ns-locate").click();
     // METRO-113: focus moves to the notice's first action, so the notice is a labelled group, not also an alert.
     const notice = page.getByRole("group", {
       name: "Location is turned off. Search for a place instead.",
@@ -138,7 +138,7 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
     await stubGeolocation(page, { lat: 23.87, lng: 90.367 });
     const stub = await openSlice(page);
     const apiRequests = trackApiRequests(page);
-    await page.locator("button.locate").click();
+    await page.locator("button.ns-locate").click();
     await expect(station(page, "Uttara North")).toBeFocused();
     await expect(page.getByText("straight-line distance · est.")).toBeVisible();
     // A good fix asks for exactly one route, shown as an estimate; no place search was needed.
@@ -161,7 +161,7 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
       await stubGeolocation(page, { lat: 23.87, lng: 90.367, accuracy: 25_000 });
       const stub = await openSlice(page);
       const apiRequests = trackApiRequests(page);
-      await page.locator("button.locate").click();
+      await page.locator("button.ns-locate").click();
       const notice = page.getByRole("group", { name: /found your position only roughly/u });
       await expect(notice).toHaveText(
         /Your device found your position only roughly, with an error of about 25 km\. The nearest station could be wrong, so none is shown\. Search for a place instead\./u,
@@ -185,7 +185,7 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
     }) => {
       await stubGeolocation(page, { lat: 23.87, lng: 90.367, accuracy: 20 });
       const stub = await openSlice(page);
-      await page.locator("button.locate").click();
+      await page.locator("button.ns-locate").click();
       await expect(station(page, "Uttara North")).toBeVisible();
       await expect(page.getByRole("alert")).toHaveCount(0);
       await stub.routed();
@@ -207,7 +207,7 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
         "Place search is unavailable right now. Station names still work.",
       );
       await expect(page.locator("body")).not.toContainText("secret");
-      await page.locator("button.locate").click();
+      await page.locator("button.ns-locate").click();
       await expect(station(page, "Motijheel")).toBeVisible();
       await expect(page.locator(".result__fare")).toContainText("Single fare from here");
     });
@@ -238,7 +238,7 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
       await openSlice(page, { scriptFails: true });
       // Nothing was asked of Google yet, so no notice shows yet; the field is there.
       await expect(placeSearch(page)).toBeVisible();
-      await page.locator("button.locate").click();
+      await page.locator("button.ns-locate").click();
       await expect(station(page, "Uttara North")).toBeVisible();
       // The route needed the script, the script failed: the result stays with the fixed copy.
       await expect(page.getByRole("alert")).toHaveText(

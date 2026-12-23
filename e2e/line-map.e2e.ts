@@ -136,7 +136,7 @@ test.describe("line map", () => {
     page,
   }) => {
     await open(page);
-    await expect(page.locator("button.locate")).toBeVisible();
+    await expect(page.locator("button.ns-locate")).toBeVisible();
     await page.evaluate(() => {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     });

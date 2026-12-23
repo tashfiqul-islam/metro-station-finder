@@ -44,7 +44,7 @@ const CASES: readonly {
   },
 ];
 
-const locate = (page: Page): Locator => page.locator("button.locate");
+const locate = (page: Page): Locator => page.locator("button.ns-locate");
 const smallNotice = (page: Page): Locator => page.locator(".notice[data-size='sm']");
 
 /** Pretends the browser reports no connection, until `reconnect` runs. */

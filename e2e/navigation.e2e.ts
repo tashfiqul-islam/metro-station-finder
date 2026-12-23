@@ -96,7 +96,7 @@ test("METRO-169 AC4 after a location fix, no position appears in location.href",
   await installMapsStub(page);
   await page.goto("/");
   await screenReady(page);
-  await page.locator("button.locate").click();
+  await page.locator("button.ns-locate").click();
   await expect(page.getByRole("heading", { level: 2, name: "Uttara North" })).toBeFocused();
   for (const url of await urlsAfter(page)) {
     expect(positionInUrl(url), url).toBe(false);
