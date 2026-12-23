@@ -65,7 +65,7 @@ export function LocationResult({ origin, focus, onPath }: LocationResultProps): 
 
   if (found === null) {
     return (
-      <section aria-labelledby="res-name">
+      <section aria-labelledby="res-name" data-sheet-key>
         <h2 className="result__name" id="res-name" tabIndex={-1} ref={focusHeading}>
           {copy.resultHeading}
         </h2>
@@ -83,7 +83,8 @@ export function LocationResult({ origin, focus, onPath }: LocationResultProps): 
       <article className="result" aria-labelledby="res-name">
         <div className="result__main">
           <div className="result__head">
-            <div className="result__titles">
+            {/* planning#352: a peeking sheet scrolls this to its top edge, so the station and the walk show. */}
+            <div className="result__titles" data-sheet-key>
               <p className="eyebrow">{copy.resultHeading}</p>
               <h2 className="result__name" id="res-name" tabIndex={-1} ref={focusHeading}>
                 {station.name}

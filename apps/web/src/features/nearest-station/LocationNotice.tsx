@@ -44,6 +44,7 @@ export function LocationNotice({
       ref={box}
       className="notice"
       data-tone={tone}
+      data-sheet-key
       {...(takeFocus
         ? { role: "group", "aria-labelledby": "location-notice-text" }
         : { role: "alert" })}

@@ -40,10 +40,32 @@ const OfflineChip = lazyFeature(
  */
 let seen: Element | null = null;
 
-/** When the sheet's height change ends, the focused element the rider had in view is scrolled back into it. */
-function scrollFocusBack(event: TransitionEvent<HTMLElement>): void {
-  if (event.target === event.currentTarget && seen === document.activeElement)
-    seen?.scrollIntoView({ block: "nearest" });
+/**
+ * Aligns the sheet's content to its height (`panel` is the `main`). planning#352: a peeking sheet shows its key
+ * content, the slice's current result (`data-sheet-key`) at its top edge, or the top of the content before one, so
+ * no control is left cut in half under the handle. Focus the rider has in view outside the result wins, and at half
+ * and full only that focus is kept in view (planning#301).
+ */
+function align(panel: HTMLElement): void {
+  const focused = seen === document.activeElement ? seen : null;
+  // A sidebar (768 px and up) draws no handle and has no peek, though the snap is kept for a narrower window.
+  const sheet = panel.querySelector(".panel__handle");
+  const drawn = sheet !== null && getComputedStyle(sheet).display !== "none";
+  if (drawn && panel.parentElement?.getAttribute("data-snap") === "peek") {
+    const scroller = panel.querySelector(".panel__scroll");
+    const key = scroller?.querySelector("[data-sheet-key]");
+    if (key && (focused === null || key.contains(focused))) {
+      key.scrollIntoView({ block: "start" });
+      return;
+    }
+    if (!key) scroller?.scrollTo({ top: 0 });
+  }
+  focused?.scrollIntoView({ block: "nearest" });
+}
+
+/** When the sheet's height change ends, its content is aligned to the new height. */
+function alignOnSettle(event: TransitionEvent<HTMLElement>): void {
+  if (event.target === event.currentTarget) align(event.currentTarget);
 }
 
 /** The rider scrolled the focused element out of view; a scroll while the sheet resizes is the resize's. */
@@ -132,6 +154,12 @@ export function AppShell({
       shell.querySelector<HTMLElement>(".panel__grip")?.focus();
   }, [snap]);
 
+  // planning#352: a drop to peek aligns the content at once, so it moves with the sheet (and under reduced motion,
+  // with no transition, this is the only alignment); the transition's end aligns it again at the final height.
+  useEffect(() => {
+    if (snap === "peek") align(mounted(panel));
+  }, [snap]);
+
   return (
     <SheetContext value={sheet}>
       <ToastProvider>
@@ -167,7 +195,7 @@ export function AppShell({
             // its heading as the sheet settles from full to half) can end up under the tab bar once the sheet has
             // shrunk. When the height change ends it is scrolled back into view, unless the rider scrolled it away.
             // Under reduced motion there is no transition and the focus scroll already sees the new height.
-            onTransitionEnd={scrollFocusBack}
+            onTransitionEnd={alignOnSettle}
           >
             <PanelHandle
               snap={snap}
