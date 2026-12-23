@@ -23,7 +23,7 @@ const SEARCH_STEPS: Readonly<Record<string, string>> = { outsidePlace: "Try a pl
  * clear button (METRO-163). A new key that mentions search must be a `{ search, pick }` pair or be added here on purpose.
  */
 const MAY_MENTION_SEARCH: Record<string, readonly string[]> = {
-  nearest: ["searchLabel", "consent", "searchUnavailable", "searchNoConnection"],
+  nearest: ["searchLabel", "consent", "privacy", "searchUnavailable", "searchNoConnection"],
   search: ["label", "placeholder", "clear"],
   picker: [],
 };

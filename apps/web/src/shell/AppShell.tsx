@@ -83,6 +83,11 @@ interface Sheet {
    * The shell itself only opens a peeking sheet to half when focus enters its content.
    */
   readonly setSnap: (snap: Snap) => void;
+  /**
+   * planning#355: in the map layout the screen says whether it has sheet content; with none no sheet is drawn and the
+   * map owns the screen. Other layouts always draw their sheet and ignore it.
+   */
+  readonly setSheetShown: (shown: boolean) => void;
 }
 
 const SheetContext = createContext<Sheet | null>(null);
@@ -107,6 +112,8 @@ interface AppShellProps {
   /** Map region slot. */
   readonly map?: ReactNode;
   readonly initialSnap?: Snap;
+  /** The shown route's layout (`routes.tsx`): `map` floats the screen's top card over the map (planning#355). */
+  readonly layout?: "map" | undefined;
 }
 
 // Static, so module-level: the React Compiler adds no per-instance cache for them (first-visit budget, planning#294).
@@ -135,15 +142,23 @@ export function AppShell({
   nav,
   map,
   initialSnap = "half",
+  layout,
 }: AppShellProps): ReactElement {
   const [snap, setSnap] = useState<Snap>(initialSnap);
+  // No content until the screen says so: the map layout's first paint (the prerender) draws no sheet.
+  const [sheetShown, setSheetShown] = useState(false);
   const app = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
 
-  const sheet = useMemo(() => ({ snap, setSnap }), [snap]);
+  const sheet = useMemo(() => ({ snap, setSnap, setSheetShown }), [snap]);
+  const mapLayout = layout === "map";
   // The lazy parts (chip, palette trigger, nav, map) mount once the page is React's own: the prerender of `/` holds no
   // Suspense boundary, and they load after first paint anyway (planning#244, ADR-0037).
   const hydrated = useHydrated();
+
+  const handle = (
+    <PanelHandle snap={snap} setSnap={setSnap} app={app} panel={panel} hasNav={nav !== undefined} />
+  );
 
   // A full sheet hides the map (shell.css). Focus inside it moves to the sheet's grip, a visible control, so it
   // is not left on a hidden element (the grip is not drawn at 768 px and up, where the map stays).
@@ -163,7 +178,13 @@ export function AppShell({
   return (
     <SheetContext value={sheet}>
       <ToastProvider>
-        <div className={nav === undefined ? "app app--plain" : "app"} data-snap={snap} ref={app}>
+        <div
+          className={nav === undefined ? "app app--plain" : "app"}
+          data-snap={snap}
+          data-layout={layout}
+          data-sheet={mapLayout && !sheetShown ? "none" : undefined}
+          ref={app}
+        >
           {/* planning#348 m10: the first Tab stop moves focus past the header and the tabs into the content. The
             click handler focuses it, so the URL keeps no fragment and the router sees no change. */}
           <a
@@ -197,13 +218,7 @@ export function AppShell({
             // Under reduced motion there is no transition and the focus scroll already sees the new height.
             onTransitionEnd={alignOnSettle}
           >
-            <PanelHandle
-              snap={snap}
-              setSnap={setSnap}
-              app={app}
-              panel={panel}
-              hasNav={nav !== undefined}
-            />
+            {mapLayout ? null : handle}
             {/* Slice-agnostic rule: keyboard focus entering the content of a peeking sheet opens it to half, so a
               keyboard user never sits in a clipped control. Typing, a result, "show on map" and the like are
               slice rules (METRO-15) that call `useSheet().setSnap`. */}
@@ -212,7 +227,13 @@ export function AppShell({
               id="content"
               tabIndex={-1}
               onFocus={(event) => {
-                if (snap === "peek") setSnap("half");
+                // planning#355: in the map layout the top card floats outside the sheet's height, and a peeking sheet
+                // already shows its key content (a result's heading), so focus there keeps the map in view.
+                const kept =
+                  mapLayout &&
+                  event.target instanceof Element &&
+                  event.target.closest(".top-card, [data-sheet-key]") !== null;
+                if (snap === "peek" && !kept) setSnap("half");
                 // Focus scrolls its element into view; the scroller itself is not content.
                 seen = event.target === event.currentTarget ? null : event.target;
               }}
@@ -222,6 +243,9 @@ export function AppShell({
             >
               <div className="panel__body">{children}</div>
             </div>
+            {/* In the map layout the screen's top card comes first in the focus order, so the grip follows the
+              content; CSS draws it at the top of the sheet. */}
+            {mapLayout && sheetShown ? handle : null}
           </main>
           {/* After the panel in the DOM, so the focus order is header, nav, panel, map (handoff). The painted
             stack does not depend on DOM order: the map is z-map (0), the panel z-sheet or z-panel, the header

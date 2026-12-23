@@ -15,7 +15,7 @@ interface Arguments {
   readonly stations: readonly Station[];
   readonly input: RefObject<HTMLInputElement | null>;
   readonly onStation: (station: Station, source: "keyboard" | "pointer") => void;
-  readonly onPlace: (location: Coordinate) => void;
+  readonly onPlace: (location: Coordinate, name: string) => void;
   readonly onPlaceFailure: () => void;
   readonly onEngage: () => void;
 }

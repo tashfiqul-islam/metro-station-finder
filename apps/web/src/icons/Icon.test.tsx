@@ -19,11 +19,11 @@ const icons = Object.entries(modules).flatMap(([file, exports]) =>
   Object.entries(exports).map(([name, shapes]) => ({ file, name, shapes })),
 );
 
-// planning#311: 28 shape modules, the ones the app imports; `bun run unused:production` (Knip) fails a shape module
+// planning#311, planning#355: 30 shape modules, the ones the app imports; `bun run unused:production` (Knip) fails a shape module
 // that no production import reaches, so an unused one is deleted rather than counted here.
-test("METRO-105 the icon set has 28 shape modules, one icon each, with at least one shape", () => {
-  expect(Object.keys(modules)).toHaveLength(28);
-  expect(icons).toHaveLength(28);
+test("METRO-105 the icon set has 30 shape modules, one icon each, with at least one shape", () => {
+  expect(Object.keys(modules)).toHaveLength(30);
+  expect(icons).toHaveLength(30);
   for (const { file, name, shapes } of icons) {
     // The file name is the export name in kebab case: `locate-off.ts` exports `locateOff`.
     const kebab = name.replaceAll(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`);

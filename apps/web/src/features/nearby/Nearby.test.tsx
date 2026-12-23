@@ -71,6 +71,7 @@ function Harness({
   return (
     <Maps>
       <AppShell
+        layout="map"
         map={<MapLayer overlay={overlay} />}
         {...(initialSnap === undefined ? {} : { initialSnap })}
       >
@@ -80,8 +81,15 @@ function Harness({
   );
 }
 
-const combo = (): HTMLElement =>
-  screen.getByRole("combobox", { name: "Search a place or station" });
+/** planning#355: over the directions view the search opens from the start field, as in Google Maps. */
+function openSearch(): void {
+  const start = screen.queryByRole("button", { name: /change the start/u });
+  if (start !== null) fireEvent.click(start);
+}
+const combo = (): HTMLElement => {
+  openSearch();
+  return screen.getByRole("combobox", { name: "Search a place or station" });
+};
 
 test("METRO-112 the shell's map slot shows the line map, nothing highlighted yet", () => {
   render(<Harness />);
@@ -114,9 +122,8 @@ test("METRO-177 the map is the shell's: it stays, the same element, when the scr
 
 test("METRO-112 the one search field comes before the location button, and the map region follows the panel", () => {
   render(<Harness />);
-  const locate = must(document.querySelector<HTMLElement>("button.locate"));
   const picker = combo();
-  const order = picker.compareDocumentPosition(locate);
+  const order = picker.compareDocumentPosition(locate());
   expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   // Header, then panel handle, then the screen; the map region comes after the panel.
   const main = screen.getByRole("main");
@@ -140,6 +147,8 @@ test("METRO-115 Show on map from a full sheet focuses the map only after the she
   render(<Harness />);
   fireEvent.change(combo(), { target: { value: "farm" } });
   fireEvent.keyDown(combo(), { key: "Enter" });
+  // planning#355: a pick peeks, so two steps make the sheet full.
+  fireEvent.click(screen.getByRole("button", { name: "Make panel larger" }));
   fireEvent.click(screen.getByRole("button", { name: "Make panel larger" }));
   expect(document.querySelector(".app")?.getAttribute("data-snap")).toBe("full");
   // A hidden map (full sheet) cannot take focus: record the sheet snap at the moment focus is asked for.
@@ -183,11 +192,11 @@ function must<T>(value: T | null | undefined): T {
   if (value === null || value === undefined) throw new Error("missing");
   return value;
 }
-/** The page's own "Use my location" button; the field has a twin inside it (`.search__locate`). */
-const locate = (): HTMLElement => must(document.querySelector<HTMLElement>("button.locate"));
-/** The twin inside the field: hidden from assistive technology, so it is found by its class (planning#304). */
-const inFieldLocate = (): HTMLElement =>
-  must(document.querySelector<HTMLElement>("button.search__locate"));
+/** The screen's one "Use my location" button, beside the field (planning#355: the field draws no twin). */
+const locate = (): HTMLElement => {
+  openSearch();
+  return must(document.querySelector<HTMLElement>("button.ns-locate"));
+};
 const mapDesc = (): string => document.querySelector(".line-map svg desc")?.textContent ?? "";
 const resultHeadings = (): string[] =>
   screen
@@ -196,9 +205,9 @@ const resultHeadings = (): string[] =>
     .map((h) => h.textContent);
 const sheet = (): string =>
   screen.getByRole("button", { name: /^Resize panel\./u }).getAttribute("aria-label") ?? "";
-/** The locating status: the `output` right under the page's own button (the shell and the field have theirs). */
+/** The locating status: the screen's own `output` after the search card (the shell and the field have theirs). */
 const locatingStatus = (): HTMLElement =>
-  must(document.querySelector<HTMLElement>("button.locate + output"));
+  must(document.querySelector<HTMLElement>(".ns-search ~ output"));
 /** Lets the map's passive effect run: `findBy*` can resolve before it. */
 async function flush(): Promise<void> {
   await act(async () => {});
@@ -210,10 +219,10 @@ function pick(text: string): void {
   fireEvent.keyDown(combo(), { key: "Enter" });
 }
 
-test("METRO-113 a location fix shows one result, the highlight and the user pin, and the sheet goes to half", async () => {
+test("planning#355 a location fix shows one result, the highlight and the user pin, and the sheet peeks", async () => {
   geolocation(20);
   render(<Harness initialSnap="peek" />);
-  expect(sheet()).toContain("peek");
+  expect(document.querySelector(".app")?.getAttribute("data-sheet")).toBe("none");
   fireEvent.click(locate());
   const heading = await screen.findByRole("heading", { level: 2, name: "Uttara North" });
   expect(document.activeElement).toBe(heading);
@@ -221,7 +230,7 @@ test("METRO-113 a location fix shows one result, the highlight and the user pin,
   expect(resultHeadings()).toEqual(["Uttara North"]);
   expect(mapDesc()).toContain("Highlighted: Uttara North.");
   expect(mapDesc()).toContain("Your position is shown.");
-  expect(sheet()).toContain("half");
+  expect(sheet()).toContain("peek");
 });
 
 test("METRO-113 order A: a station picked after a location result replaces it (one heading, highlight, no pin, focus)", async () => {
@@ -238,7 +247,7 @@ test("METRO-113 order A: a station picked after a location result replaces it (o
   // One ticket and no location result.
   expect(document.querySelectorAll(".ticket")).toHaveLength(1);
   expect(document.querySelectorAll(".result")).toHaveLength(0);
-  expect(sheet()).toContain("half");
+  expect(sheet()).toContain("peek");
 });
 
 test("METRO-113 order B: a location fix after a pick replaces it (one heading, highlight and pin, focus)", async () => {
@@ -263,7 +272,7 @@ test("METRO-113 picking the same station again after a fix brings its result bac
   render(<Harness />);
   pick("uttara");
   fireEvent.click(locate());
-  await screen.findByText("straight-line distance · est.");
+  await screen.findByText(/straight-line$/u);
   pick("uttara");
   expect(document.querySelectorAll(".result")).toHaveLength(0);
   expect(document.activeElement).toBe(
@@ -283,7 +292,7 @@ test("METRO-113 a rough fix shows no station, no pin and no highlight, and clear
   expect(resultHeadings()).toEqual([]);
   expect(mapDesc()).not.toContain("Highlighted");
   expect(mapDesc()).not.toContain("Your position is shown.");
-  expect(sheet()).toContain("half");
+  expect(sheet()).toContain("peek");
 });
 
 test("METRO-113 a rough fix leaves a picked station as the current result", async () => {
@@ -298,27 +307,21 @@ test("METRO-113 a rough fix leaves a picked station as the current result", asyn
   expect(mapDesc()).not.toContain("Your position is shown.");
 });
 
-test("METRO-163 the page order is the search field, its locate button, Use my location, then the result", async () => {
+test("planning#355 the page order is the search field, Use my location, then the directions card and the result", async () => {
   geolocation(20);
   render(<Harness Maps={ReadyMaps} />);
-  const inField = inFieldLocate();
+  expect(follows(combo(), locate())).toBe(true);
+  // The field draws no locate twin: one control for the action.
+  expect(document.querySelector("button.search__locate")).toBeNull();
   fireEvent.click(locate());
   const result = await screen.findByRole("heading", { level: 2, name: "Uttara North" });
-  expect(follows(combo(), must(inField))).toBe(true);
-  expect(follows(must(inField), locate())).toBe(true);
-  expect(follows(locate(), result)).toBe(true);
-  // One field for stations and places: no second search and no separate station field.
+  const card = screen.getByRole("region", { name: "Directions" });
+  expect(follows(card, result)).toBe(true);
+  // The directions card replaces the search: one field, and it comes back to change the start.
+  expect(screen.queryAllByRole("combobox", { name: "Search a place or station" })).toHaveLength(0);
   expect(screen.getAllByRole("combobox")).toHaveLength(1);
   expect(screen.queryByText("Or pick a station")).toBeNull();
   expect(document.querySelector("gmp-place-autocomplete, .place-slot")).toBeNull();
-});
-
-test("METRO-163 the locate button in the field finds the nearest station like Use my location", async () => {
-  geolocation(20);
-  render(<Harness Maps={ReadyMaps} />);
-  fireEvent.click(inFieldLocate());
-  await screen.findByRole("heading", { level: 2, name: "Uttara North" });
-  expect(resultHeadings()).toEqual(["Uttara North"]);
 });
 
 test("METRO-113 a fix sends no request of any kind and logs nothing", async () => {
@@ -349,7 +352,7 @@ test("METRO-113 a station picked while locating cancels it: the late fix neither
   });
   render(<Harness initialSnap="peek" />);
   fireEvent.click(locate());
-  expect(sheet()).toContain("half");
+  expect(sheet()).toContain("peek");
   expect(locatingStatus().textContent).toContain("Finding your position");
   pick("farm");
   await flush();
@@ -404,22 +407,29 @@ test("METRO-113 unmounting the screen during a locating leaves the shell alone w
     await Promise.resolve();
   });
   expect(assertNoUnexpectedConsoleError).not.toThrow();
-  expect(sheet()).toContain("half");
+  expect(sheet()).toContain("peek");
   expect(screen.queryByRole("heading", { level: 2, name: "Uttara North" })).toBeNull();
 });
 
-test("METRO-114 typing in the search field opens the sheet to full, focus alone does not", () => {
+test("planning#355 at rest no sheet is drawn, and typing opens none: the list opens in the top card", () => {
   render(<Harness Maps={ReadyMaps} initialSnap="half" />);
+  const app = must(document.querySelector(".app"));
+  expect(app.getAttribute("data-sheet")).toBe("none");
+  expect(screen.queryByRole("button", { name: /^Resize panel\./u })).toBeNull();
   act(() => combo().focus());
-  expect(sheet()).toContain("half height");
   fireEvent.change(combo(), { target: { value: "mot" } });
-  expect(sheet()).toContain("full height");
+  expect(app.getAttribute("data-sheet")).toBe("none");
+  expect(app.getAttribute("data-snap")).toBe("half");
+  // A pick is content: the sheet appears, peeking.
+  fireEvent.keyDown(combo(), { key: "Enter" });
+  expect(app.getAttribute("data-sheet")).toBeNull();
+  expect(sheet()).toContain("peek");
 });
 
-test("METRO-163 picking a station settles the sheet at half from a full one, and picking is by name or alias", () => {
+test("planning#355 picking a station settles the sheet at peek from a full one, and picking is by name or alias", () => {
   render(<Harness initialSnap="full" />);
   pick("agaragaon");
-  expect(sheet()).toContain("half");
+  expect(sheet()).toContain("peek");
   expect(screen.getByRole("heading", { level: 2, name: "Agargaon" })).toBeTruthy();
 });
 
@@ -522,7 +532,7 @@ function placeMaps(walk: () => Promise<WalkingRoute>) {
       <MapsContext
         value={{
           status: "ready",
-          routes: { walk },
+          routes: { walk, drive: walk },
           places: {
             suggest: () =>
               Promise.resolve([
@@ -560,7 +570,7 @@ test("planning#345 a chosen place draws the walk to its nearest station and mark
   );
   render(<Harness Maps={placeMaps(walk)} />);
   await choosePlace();
-  await screen.findByText("about 1.2 km, 15 min · est.");
+  await screen.findByText("15 min", { selector: ".dir-summary__time" });
   await flush();
   expect(mapDesc()).toContain("The place you chose is shown.");
   expect(mapDesc()).toContain("A dashed walking path is drawn.");
@@ -585,7 +595,7 @@ test("planning#345 a walking route that fails keeps its copy and marks both ends
   expect(document.querySelector(".map__walk")).toBeNull();
 });
 
-test("planning#348 M3 Clear search drops a chosen place's result, its walk and both of its marks", async () => {
+test("planning#355 Close drops a chosen place's directions, its walk and both of its marks; the whole line is back", async () => {
   const walk = vi.fn<() => Promise<WalkingRoute>>(() =>
     Promise.resolve({
       distance: walkingDistanceMeters(1200),
@@ -595,14 +605,22 @@ test("planning#348 M3 Clear search drops a chosen place's result, its walk and b
   );
   render(<Harness Maps={placeMaps(walk)} />);
   await choosePlace();
-  await screen.findByText("about 1.2 km, 15 min · est.");
+  await screen.findByText("15 min", { selector: ".dir-summary__time" });
   await flush();
   expect(document.querySelectorAll(".map__walk")).toHaveLength(1);
-  clearSearch();
+  // The directions view: only the route and its two ends, never the rest of the line.
+  expect(mapDesc()).toContain("Only the route and its two ends are shown.");
+  expect(document.querySelectorAll(".map__line")).toHaveLength(0);
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Close directions" }));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  });
   await flush();
   expect(resultHeadings()).toEqual([]);
   expect(mapDesc()).not.toContain("The place you chose is shown.");
   expect(mapDesc()).not.toContain("Highlighted");
+  expect(mapDesc()).toContain("All 16 stations");
   expect(document.querySelector(".map__walk")).toBeNull();
   expect(document.activeElement).toBe(combo());
+  expect(document.querySelector(".app")?.getAttribute("data-sheet")).toBe("none");
 });

@@ -63,6 +63,16 @@ test("METRO-112, planning#348 m3 the directions link carries the station's coord
   );
 });
 
+test("planning#355 the car and the swapped link keep the station as the only point", () => {
+  const station = named("Karwan Bazar");
+  expect(directionsUrl(station, "drive")).toBe(
+    "https://www.google.com/maps/dir/?api=1&destination=23.751353,90.392977&travelmode=driving",
+  );
+  expect(directionsUrl(station, "walk", true)).toBe(
+    "https://www.google.com/maps/dir/?api=1&origin=23.751353,90.392977&travelmode=walking",
+  );
+});
+
 test("METRO-112 the stop label has two digits", () => {
   expect(stopLabel(5)).toBe("05");
   expect(stopLabel(12)).toBe("12");

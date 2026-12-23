@@ -1,7 +1,8 @@
-import type { Coordinate, Station } from "@metro/core";
+import type { Coordinate } from "@metro/core";
 import { useEffect, useRef, useState } from "react";
 
 import type { MapsState, WalkingRoute } from "../../adapters/maps/context";
+import type { TravelMode } from "../../adapters/maps/routes";
 
 export type RouteView =
   | { readonly phase: "idle" }
@@ -41,9 +42,10 @@ async function settle(
 }
 
 /**
- * The walking route of one result (METRO-114): exactly one request per mounted result, made from this effect
+ * The walking (or, planning#355, car) route of one result (METRO-114): exactly one request per key, made from this effect
  * and nowhere else. The caller mounts it only for a good device fix or a chosen place (never for a rough
- * position or a picked station), so a null origin or station asks for nothing. The first request also asks the
+ * position or a picked station), so a null origin or destination asks for nothing. A car route is asked for only
+ * once its mode is chosen (the caller passes null ends until then). The first request also asks the
  * provider to load the Maps libraries. A result that was replaced unmounts this hook: the request is then never
  * made (if the libraries were still loading) or its answer is ignored (if it was in flight). The view is
  * derived from the key, so a stale answer is never shown. Nothing here keeps the error: its message can carry
@@ -52,7 +54,8 @@ async function settle(
 export function useWalkingRoute(
   maps: MapsState,
   origin: Coordinate | null,
-  station: Station | null,
+  destination: Coordinate | null,
+  mode: TravelMode = "walk",
 ): RouteView {
   const { routes: service, status, load } = maps;
   const [result, setResult] = useState<RouteResult | null>(null);
@@ -66,16 +69,21 @@ export function useWalkingRoute(
     readonly pending: Promise<WalkingRoute>;
   } | null>(null);
   const key =
-    origin === null || station === null ? null : `${origin.lat},${origin.lng}>${station.id}`;
+    origin === null || destination === null
+      ? null
+      : `${mode}:${origin.lat},${origin.lng}>${destination.lat},${destination.lng}`;
 
   useEffect(() => {
-    if (key === null || origin === null || station === null) return noop;
+    if (key === null || origin === null || destination === null) return noop;
     if (service === null) {
       load();
       return noop;
     }
     if (requested.current?.key !== key) {
-      requested.current = { key, pending: service.walk(origin, station.coordinate) };
+      requested.current = {
+        key,
+        pending: (mode === "walk" ? service.walk : service.drive)(origin, destination),
+      };
     }
     const { pending } = requested.current;
     let current = true;
@@ -95,7 +103,7 @@ export function useWalkingRoute(
       current = false;
       clearTimeout(timer);
     };
-  }, [service, key, origin, station, load]);
+  }, [service, key, origin, destination, mode, load]);
 
   if (key === null) return { phase: "idle" };
   if (result?.key === key) {

@@ -30,6 +30,8 @@ type LocationSource = "device" | "place";
 
 interface ShownResult {
   readonly origin: Coordinate;
+  /** The chosen place's name, the start of the directions view; null for the device position (planning#355). */
+  readonly label: string | null;
   readonly focus: boolean;
   /** Counts results, so a second result at the same point still mounts a new one and moves focus. */
   readonly seq: number;
@@ -117,13 +119,18 @@ export function useLocationOutcome({ onLocation, onSettle }: Arguments) {
       setSearchFailed(true);
     },
     /** The result for a good device fix or a chosen place; `focus` false keeps focus and the sheet where they are. */
-    show(origin: Coordinate, source: LocationSource, focus: boolean): void {
+    show(
+      origin: Coordinate,
+      source: LocationSource,
+      focus: boolean,
+      label: string | null = null,
+    ): void {
       const next = findNearestStation(stations, origin);
       results.current += 1;
       setSearchFailed(false);
       setLocating(false);
       setNotice(null);
-      setShown({ origin, focus, seq: results.current });
+      setShown({ origin, label: source === "place" ? label : null, focus, seq: results.current });
       onLocation?.({
         stationId: next.kind === "nearest" ? next.station.id : null,
         position: source === "device" && next.kind === "nearest" ? origin : null,

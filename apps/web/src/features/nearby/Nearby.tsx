@@ -1,11 +1,11 @@
 import type { Coordinate, Station } from "@metro/core";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactElement } from "react";
 
 import { useSheet } from "../../shell/AppShell";
 import { useMapOverlay } from "../../shell/map/overlay";
 import { NearestStation } from "../nearest-station/NearestStation";
-import type { LocationOutcome } from "../nearest-station/NearestStation";
+import type { LocationOutcome, ShownRoute } from "../nearest-station/NearestStation";
 import { PickedStation } from "../station-picker/PickedStation";
 import { useShowOnMap } from "../station-picker/show-on-map";
 
@@ -14,6 +14,40 @@ import "./nearby-screen.css";
 
 /** No walking route yet (loading or failed): the walk's two ends are still marked and framed. */
 const NO_PATH: readonly Coordinate[] = [];
+
+/**
+ * planning#355: writes the floating top card's height to `--top-h` on the shell, so the map frame (the camera's clear
+ * area), the header and the full sheet start under it. The card changes (search, directions, a list while typing), so
+ * the panel's subtree is watched for it. The map layout's CSS reads the value only on a phone.
+ * shortcut: one shell per page, found by its class; a second shell would need the shell to pass its element.
+ */
+function useTopCardHeight(): void {
+  useEffect(() => {
+    const shell = document.querySelector<HTMLElement>(".app");
+    const panel = document.getElementById("panel");
+    if (shell === null || panel === null) return () => {};
+    let card: Element | null = null;
+    const sizes = new ResizeObserver(() => {
+      if (card !== null)
+        shell.style.setProperty("--top-h", `${Math.round(card.getBoundingClientRect().height)}px`);
+    });
+    const watch = (): void => {
+      const next = panel.querySelector(".top-card");
+      if (next === card) return;
+      if (card !== null) sizes.unobserve(card);
+      card = next;
+      if (card !== null) sizes.observe(card);
+    };
+    const tree = new MutationObserver(watch);
+    tree.observe(panel, { childList: true, subtree: true });
+    watch();
+    return () => {
+      tree.disconnect();
+      sizes.disconnect();
+      shell.style.removeProperty("--top-h");
+    };
+  }, []);
+}
 
 /**
  * The one current result of the screen (METRO-113): a station the user picked by name, or the nearest station
@@ -37,13 +71,29 @@ export default function Nearby(): ReactElement {
   /** How the last station pick was made: a click on an option keeps the field's ring off the result heading. */
   const [source, setSource] = useState<"keyboard" | "pointer">("keyboard");
   const showOnMap = useShowOnMap();
-  /** The current location result's walking route, for the map; reset with each new result. */
-  const [path, setPath] = useState<readonly Coordinate[] | null>(null);
+  /** The directions view's station and route, for the map; reset with each new result. */
+  const [route, setRoute] = useState<ShownRoute | null>(null);
+  /** Whether the slice has sheet content; a picked station is content too (planning#355). */
+  const [ownSheet, setOwnSheet] = useState(false);
+  const { setSheetShown } = useSheet();
+  const sheetShown = ownSheet || current?.kind === "pick";
+  useEffect(() => {
+    setSheetShown(sheetShown);
+  }, [setSheetShown, sheetShown]);
 
-  const highlightedId =
-    current?.kind === "pick" ? current.station.id : (current?.outcome.stationId ?? null);
-  const position = current?.kind === "location" ? current.outcome.position : null;
+  useTopCardHeight();
+
   const origin = current?.kind === "location" ? current.outcome.origin : null;
+  // The directions view routes to the station the rider chose, the nearest one until then.
+  const highlightedId =
+    current?.kind === "pick"
+      ? current.station.id
+      : origin !== null && route !== null
+        ? route.station
+        : (current?.outcome.stationId ?? null);
+  const position = current?.kind === "location" ? current.outcome.position : null;
+  const path = route?.path ?? null;
+  const drive = route?.drive ?? false;
 
   useMapOverlay(
     useMemo(
@@ -51,34 +101,34 @@ export default function Nearby(): ReactElement {
         highlighted: highlightedId === null ? [] : [highlightedId],
         position,
         trip: null,
-        walk: origin === null ? null : { origin, path: path ?? NO_PATH },
+        walk: origin === null ? null : { origin, path: path ?? NO_PATH, drive },
       }),
-      [highlightedId, position, origin, path],
+      [highlightedId, position, origin, path, drive],
     ),
   );
 
   const onLocation = useCallback((outcome: LocationOutcome | null): void => {
     // A rough fix or a device fix outside the Dhaka area (null) clears a location result and never a pick: the user
     // asked for nothing new. A place outside the area is an outcome with no station, so it replaces a pick.
-    setPath(null);
+    setRoute(null);
     setCurrent((now) => {
       if (outcome !== null) return { kind: "location", outcome };
       return now?.kind === "location" ? null : now;
     });
   }, []);
-  const settle = useCallback((): void => setSnap("half"), [setSnap]);
+  // planning#355: a result, a status or a notice shows in a peeking sheet, so the map keeps most of the screen.
+  const settle = useCallback((): void => setSnap("peek"), [setSnap]);
   const pickStation = useCallback(
     (station: Station, how: "keyboard" | "pointer"): void => {
       setSource(how);
       setPicks((count) => count + 1);
       setCurrent({ kind: "pick", station });
-      setSnap("half");
+      setSnap("peek");
     },
     [setSnap],
   );
-  const engageSearch = useCallback((): void => setSnap("full"), [setSnap]);
   const clear = useCallback((): void => {
-    setPath(null);
+    setRoute(null);
     setCurrent(null);
   }, []);
 
@@ -87,9 +137,9 @@ export default function Nearby(): ReactElement {
       suppressed={current?.kind === "pick"}
       pickSeq={picks}
       onLocation={onLocation}
-      onPath={setPath}
+      onRoute={setRoute}
+      onSheet={setOwnSheet}
       onSettle={settle}
-      onSearchEngage={engageSearch}
       onPickStation={pickStation}
       onClear={clear}
       after={

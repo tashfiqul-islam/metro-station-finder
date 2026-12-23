@@ -2,16 +2,21 @@ import {
   baselineDataset,
   datasetProvenance,
   findNearestStation,
+  geographicDistanceKm,
   walkingSeconds,
 } from "@metro/core";
-import type { Coordinate } from "@metro/core";
-import { useCallback, useEffect } from "react";
+import type { Coordinate, Station, StationId } from "@metro/core";
+import { useCallback, useEffect, useId, useState } from "react";
 import type { ReactElement } from "react";
 
 import { useMaps } from "../../adapters/maps/context";
+import type { TravelMode } from "../../adapters/maps/routes";
 import { Icon } from "../../icons/Icon";
+import { car } from "../../icons/shapes/car";
 import { externalLink } from "../../icons/shapes/external-link";
-import { navigation } from "../../icons/shapes/navigation";
+import { footprints } from "../../icons/shapes/footprints";
+import { swap } from "../../icons/shapes/swap";
+import { x } from "../../icons/shapes/x";
 import { usePace } from "../../preferences/pace";
 import { pickerCopy } from "../station-picker/copy";
 import { FareRangeText } from "../station-picker/FareRangeText";
@@ -20,6 +25,7 @@ import { alsoNearby } from "./also-nearby";
 import { copy } from "./copy";
 import { formatEstimate, formatIsoDate, formatMinutes } from "./format";
 import { useWalkingRoute } from "./walking-route";
+import type { RouteView } from "./walking-route";
 
 import "../../styles/tokens-parts.css";
 import "../../styles/fonts-mono.css";
@@ -27,34 +33,89 @@ import "../../styles/components/typography.css";
 import "../../styles/components/roundel.css";
 import "../../styles/components/result.css";
 import "../../styles/components/also.css";
+import "./directions.css";
 
 const { stations, fares } = baselineDataset;
+
+/** What the map shows of the directions view: the destination station and the route once Google answers. */
+export interface ShownRoute {
+  readonly station: StationId;
+  /** The route as drawn, origin to station; null while loading or after a failure. */
+  readonly path: readonly Coordinate[] | null;
+  readonly drive: boolean;
+}
 
 interface LocationResultProps {
   readonly origin: Coordinate;
   /** Whether the result heading takes focus when this mounts (false when a late result lands while typing). */
   readonly focus: boolean;
-  /** The walking route's path once Google answers, for the map (planning#345); null while loading or after a failure. */
-  readonly onPath?: ((path: readonly Coordinate[] | null) => void) | undefined;
+  /** The chosen place's name; null for the device position ("Your location"). */
+  readonly label?: string | null | undefined;
+  /** The route the map shows, on every change (planning#345, planning#355). */
+  readonly onRoute?: ((route: ShownRoute) => void) | undefined;
+  /** The origin field was pressed: the screen shows the search to choose another start. */
+  readonly onEdit?: (() => void) | undefined;
+  /** Close: the screen goes back to rest and the map shows the whole line again. */
+  readonly onClose?: (() => void) | undefined;
+  /** While the search is open to change the start, the directions card is not drawn (the sheet stays). */
+  readonly editing?: boolean | undefined;
+}
+
+/** "12 min · 850 m" for a route, the walk at the rider's pace; null while it is not known. */
+function summaryOf(view: RouteView, mode: TravelMode, pace: ReturnType<typeof usePace>) {
+  if (view.phase !== "success") return null;
+  const seconds =
+    mode === "walk" ? walkingSeconds(view.route.durationSeconds, pace) : view.route.durationSeconds;
+  return {
+    minutes: formatMinutes(seconds),
+    distance: formatEstimate(view.route.distance / 1000),
+  };
 }
 
 /**
- * The one location result (METRO-113, METRO-114): the nearest station to the origin, the straight-line distance as
- * a labelled estimate, the fare range with the footnote built from `datasetProvenance.fares`, the Directions link
- * (the station's own coordinate only, no origin, ADR-0009) and the two next-nearest stations. The walking route is
- * requested once, here, for this result: the parent mounts this only for a good device fix or a chosen place, never
- * for a rough position or a picked station. If the route fails the result stays with a fixed message. The parent
- * mounts a new one per result, so the heading takes focus once per result. The walking time follows the rider's
- * pace (planning#193): a change re-renders it in place and asks for no new route.
+ * The directions view (planning#355, the Google Maps pattern): a top card with the start ("Your location" or the
+ * chosen place, pressed to change it), the destination station (the nearest, changeable to any station), a swap,
+ * close and the Walk and Car modes with their times; and the sheet with the time, the distance, the fare from that
+ * station, "Open in Google Maps" for the chosen mode and the other nearby stations to route to instead.
+ *
+ * Routes (ADR-0009): one walking route per (start, station) pair, asked for as this mounts; a car route only once
+ * the Car mode is chosen (DRIVING without traffic, Compute Routes Essentials), both cached by the adapter. The walk
+ * follows the rider's pace (planning#193) with no new request. A failed route keeps the station and fare with fixed
+ * copy. The parent mounts a new one per result, so the heading takes focus once per result.
  */
-export function LocationResult({ origin, focus, onPath }: LocationResultProps): ReactElement {
+export function LocationResult({
+  origin,
+  focus,
+  label = null,
+  onRoute,
+  onEdit,
+  onClose,
+  editing = false,
+}: LocationResultProps): ReactElement {
   const maps = useMaps();
+  const pace = usePace();
+  const ids = useId();
   const nearest = findNearestStation(stations, origin);
   const found = nearest.kind === "nearest" ? nearest : null;
-  const route = useWalkingRoute(maps, origin, found?.station ?? null);
+  /** The destination the rider chose; null is the nearest station. */
+  const [chosen, setChosen] = useState<StationId | null>(null);
+  const [mode, setMode] = useState<TravelMode>("walk");
+  /** The route runs from the station to the start (the swap). */
+  const [reversed, setReversed] = useState(false);
+  /** Car was chosen once: its time is known from then on, and no request is made before (ADR-0009). */
+  const [driveAsked, setDriveAsked] = useState(false);
+  const station: Station | null =
+    stations.find((one) => one.id === chosen) ?? found?.station ?? null;
+  const target = station?.coordinate ?? null;
+  const [from, to] = reversed ? [target, origin] : [origin, target];
+  const walk = useWalkingRoute(maps, from, to, "walk");
+  const drive = useWalkingRoute(maps, driveAsked ? from : null, driveAsked ? to : null, "drive");
+  const route = mode === "walk" ? walk : drive;
   const path = route.phase === "success" ? route.route.path : null;
-  useEffect(() => onPath?.(path), [onPath, path]);
-  const pace = usePace();
+  const stationId = station?.id ?? null;
+  useEffect(() => {
+    if (stationId !== null) onRoute?.({ station: stationId, path, drive: mode === "drive" });
+  }, [onRoute, stationId, path, mode]);
   /** Stable, so focus moves when the heading mounts and not on every render. */
   const focusHeading = useCallback(
     (node: HTMLElement | null): void => {
@@ -63,7 +124,7 @@ export function LocationResult({ origin, focus, onPath }: LocationResultProps): 
     [focus],
   );
 
-  if (found === null) {
+  if (found === null || station === null) {
     return (
       <section aria-labelledby="res-name" data-sheet-key>
         <h2 className="result__name" id="res-name" tabIndex={-1} ref={focusHeading}>
@@ -74,52 +135,158 @@ export function LocationResult({ origin, focus, onPath }: LocationResultProps): 
     );
   }
 
-  const { station, distance } = found;
   const position = stations.indexOf(station) + 1;
   const range = fareRange(fares, stations, station);
   const others = alsoNearby(stations, origin, station.id);
+  const isNearest = station.id === found.station.id;
+  const times: Record<TravelMode, string | null> = {
+    walk: summaryOf(walk, "walk", pace)?.minutes ?? null,
+    drive: summaryOf(drive, "drive", pace)?.minutes ?? null,
+  };
+  const summary = summaryOf(route, mode, pace);
+  const choose = (next: TravelMode): void => {
+    setMode(next);
+    if (next === "drive") setDriveAsked(true);
+  };
+  /** Another station from the sheet: it becomes the destination and its name takes focus. */
+  const routeTo = (id: StationId): void => {
+    setChosen(id);
+    // After the commit, so the heading already names the new station.
+    requestAnimationFrame(() => document.getElementById("res-name")?.focus());
+  };
+
+  const startText = label ?? copy.yourLocation;
+  const startField = (
+    <button
+      type="button"
+      className="dir-field"
+      onClick={onEdit}
+      // The visible name is part of it (WCAG 2.5.3): "From: Your location, change the start".
+      aria-label={`${reversed ? copy.to : copy.from}: ${startText}${copy.changeStart}`}
+    >
+      <span className="dir-field__mark dir-field__mark--start" aria-hidden="true" />
+      <span className="dir-field__text">{startText}</span>
+    </button>
+  );
+  const stationField = (
+    <label className="dir-field dir-field--select">
+      <span className="dir-field__mark dir-field__mark--station" aria-hidden="true" />
+      <span className="visually-hidden">{reversed ? copy.from : copy.to}</span>
+      <select
+        className="dir-field__text"
+        value={station.id}
+        onChange={(event) => {
+          const { value } = event.currentTarget;
+          setChosen(stations.find((one) => one.id === value)?.id ?? null);
+        }}
+      >
+        {stations.map((one) => (
+          <option key={one.id} value={one.id}>
+            {one.id === found.station.id ? copy.nearestOption(one.name) : one.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+
   return (
     <>
+      {editing ? null : (
+        <section className="top-card dir-card" aria-label={copy.directions}>
+          <div className="dir-card__ends">
+            {reversed ? stationField : startField}
+            {reversed ? startField : stationField}
+          </div>
+          <div className="dir-card__side">
+            <button
+              type="button"
+              className="dir-card__btn"
+              aria-label={copy.close}
+              onClick={onClose}
+            >
+              <Icon icon={x} size={20} />
+            </button>
+            <button
+              type="button"
+              className="dir-card__btn"
+              aria-label={copy.swap}
+              onClick={() => setReversed((now) => !now)}
+            >
+              <Icon icon={swap} size={20} />
+            </button>
+          </div>
+          <fieldset className="dir-modes">
+            <legend className="visually-hidden">{copy.travelMode}</legend>
+            {(["walk", "drive"] as const).map((one) => (
+              <label className={mode === one ? "dir-mode dir-mode--on" : "dir-mode"} key={one}>
+                <input
+                  type="radio"
+                  className="dir-mode__input"
+                  name={`${ids}-mode`}
+                  checked={mode === one}
+                  onChange={() => choose(one)}
+                />
+                <Icon icon={one === "walk" ? footprints : car} size={18} />
+                <span>{one === "walk" ? copy.walkMode : copy.driveMode}</span>
+                {times[one] === null ? null : <span className="dir-mode__time">{times[one]}</span>}
+              </label>
+            ))}
+          </fieldset>
+        </section>
+      )}
       <article className="result" aria-labelledby="res-name">
-        <div className="result__main">
-          <div className="result__head">
-            {/* planning#352: a peeking sheet scrolls this to its top edge, so the station and the walk show. */}
-            <div className="result__titles" data-sheet-key>
-              <p className="eyebrow">{copy.resultHeading}</p>
+        <div className="result__main dir-sheet">
+          {/* planning#352: a peeking sheet scrolls this to its top edge, so the station and the time show. */}
+          <div className="result__head" data-sheet-key>
+            <div className="result__titles">
+              <p className="eyebrow">{isNearest ? copy.resultHeading : copy.chosenStation}</p>
               <h2 className="result__name" id="res-name" tabIndex={-1} ref={focusHeading}>
                 {station.name}
               </h2>
-              <p className="metric__about">{pickerCopy.stop(position, stations.length)}</p>
+              <p className="metric__about">
+                {pickerCopy.stop(position, stations.length)}
+                {" · "}
+                {copy.straightLine(
+                  formatEstimate(geographicDistanceKm(origin, station.coordinate)),
+                )}
+              </p>
             </div>
             <span className="roundel roundel--lg" data-stop={position} aria-hidden="true">
               {stopLabel(position)}
             </span>
           </div>
-          <div className="result__metrics">
-            <div className="metric">
-              <span className="metric__about">{copy.distanceAbout}</span>
-              <span className="metric__value">
-                <span className="metric__unit">{formatEstimate(distance)}</span>
-              </span>
-              <span className="metric__label">{copy.distanceLabel}</span>
-            </div>
-          </div>
-          <p className="result__walk">
-            <span className="metric__about">{copy.walking}: </span>
+          <p className="dir-summary">
             <output>
-              {route.phase === "loading" && copy.routeLoading}
-              {route.phase === "success" &&
-                copy.walkEstimate(
-                  formatEstimate(route.route.distance / 1000),
-                  formatMinutes(walkingSeconds(route.route.durationSeconds, pace)),
-                )}
+              {route.phase === "loading" &&
+                (mode === "walk" ? copy.routeLoading : copy.driveLoading)}
+              {summary !== null && (
+                <>
+                  <span className="dir-summary__time">{summary.minutes}</span>{" "}
+                  <span className="dir-summary__meta">
+                    {copy.routeMeta(
+                      mode === "walk" ? copy.walkVerb : copy.driveVerb,
+                      summary.distance,
+                    )}
+                  </span>
+                </>
+              )}
             </output>
             {route.phase === "failure" && (
               <span className="ns-alert-inline" role="alert">
-                {copy.routeUnavailable}
+                {mode === "walk" ? copy.routeUnavailable : copy.driveUnavailable}
               </span>
             )}
           </p>
+          <a
+            className="btn btn--primary dir-open"
+            href={directionsUrl(station, mode, reversed)}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <Icon icon={externalLink} size={16} />
+            {copy.openInMaps}
+            <span className="visually-hidden">{pickerCopy.newTab}</span>
+          </a>
           {range === null ? null : (
             <>
               <div className="result__fare">
@@ -137,38 +304,29 @@ export function LocationResult({ origin, focus, onPath }: LocationResultProps): 
             </>
           )}
         </div>
-        <div className="result__links">
-          <a
-            className="link-ext"
-            href={directionsUrl(station)}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Icon icon={navigation} size={16} />
-            {pickerCopy.directions}
-            <Icon icon={externalLink} size={14} />
-            <span className="visually-hidden">{pickerCopy.newTab}</span>
-          </a>
-        </div>
       </article>
       <section className="also" aria-labelledby="also-t">
-        <div className="also__head">
-          <h3 className="section-label" id="also-t">
-            {copy.alsoNearby}
-          </h3>
-        </div>
-        <ul className="also__grid also__list">
+        <h3 className="section-label" id="also-t">
+          {copy.alsoNearby}
+        </h3>
+        <ul className="also__list">
           {others.map(({ station: other, km }) => {
             const stop = stations.indexOf(other) + 1;
             return (
-              <li className="also__card" key={other.id}>
-                <span className="roundel roundel--md" data-stop={stop} aria-hidden="true">
-                  {stopLabel(stop)}
-                </span>
-                <span className="also__text">
-                  <span className="also__name">{other.name}</span>
-                  <span className="also__meta">{copy.alsoMeta(formatEstimate(km))}</span>
-                </span>
+              <li key={other.id}>
+                <button
+                  type="button"
+                  className="also__card dir-alt"
+                  onClick={() => routeTo(other.id)}
+                >
+                  <span className="roundel roundel--md" data-stop={stop} aria-hidden="true">
+                    {stopLabel(stop)}
+                  </span>
+                  <span className="also__text">
+                    <span className="also__name">{copy.routeTo(other.name)}</span>
+                    <span className="also__meta">{copy.alsoMeta(formatEstimate(km))}</span>
+                  </span>
+                </button>
               </li>
             );
           })}

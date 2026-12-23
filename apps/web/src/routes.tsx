@@ -63,6 +63,11 @@ export interface AppRoute {
    * planning#197). Left out, it never does: the Fare page must never load Google.
    */
   readonly mapLoadsGoogle?: true;
+  /**
+   * `map`: the map owns the screen (planning#355, ADR-0042): the screen floats its own top card over the map and the
+   * sheet is drawn only while it has content. Left out, the panel is the usual sheet or sidebar.
+   */
+  readonly layout?: "map";
   readonly load: FeatureLoader<RouteProps>;
 }
 
@@ -99,6 +104,7 @@ interface RouteSpec<S extends ParamSpec> {
   /** The query parameters the screen takes, by name. */
   readonly params: S;
   readonly mapLoadsGoogle?: true;
+  readonly layout?: "map";
   readonly load: FeatureLoader<ScreenProps<ParamValues<S>>>;
 }
 
@@ -140,6 +146,7 @@ export const routes: RouteTable = [
     nav: { label: "Nearby", icon: locate },
     params: {},
     mapLoadsGoogle: true,
+    layout: "map",
     load: () => import("./features/nearby/Nearby"),
   }),
   defineRoute({

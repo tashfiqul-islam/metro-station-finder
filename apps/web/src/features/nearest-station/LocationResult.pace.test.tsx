@@ -38,7 +38,8 @@ afterAll(() => {
 });
 
 function maps(walk: RouteService["walk"]): MapsState {
-  return { status: "ready", routes: { walk }, places: null, load: () => {} };
+  const drive = vi.fn<RouteService["drive"]>();
+  return { status: "ready", routes: { walk, drive }, places: null, load: () => {} };
 }
 
 test("planning#193 AC4 a 10 minute walk shows 16 minutes at Slower, in place, with no new route request", async () => {
@@ -51,15 +52,15 @@ test("planning#193 AC4 a 10 minute walk shows 16 minutes at Slower, in place, wi
       <LocationResult origin={NEAR_UTTARA_NORTH} focus={false} />
     </MapsContext>,
   );
-  const shown = await screen.findByText("about 800 m, 10 min · est.");
+  const shown = await screen.findByText("10 min", { selector: ".dir-summary__time" });
   await act(async () => {
     setPace("slower");
   });
-  expect(shown.textContent).toBe("about 800 m, 16 min · est.");
+  expect(shown.textContent).toBe("16 min");
   await act(async () => {
     setPace("normal");
   });
-  expect(shown.textContent).toBe("about 800 m, 10 min · est.");
+  expect(shown.textContent).toBe("10 min");
   expect(walk).toHaveBeenCalledOnce();
 });
 
@@ -74,7 +75,7 @@ test("planning#193 AC4 a saved Slower applies to the first walking time shown", 
       <LocationResult origin={NEAR_UTTARA_NORTH} focus={false} />
     </MapsContext>,
   );
-  expect(await screen.findByText("about 800 m, 16 min · est.")).toBeTruthy();
+  expect(await screen.findByText("16 min", { selector: ".dir-summary__time" })).toBeTruthy();
 });
 
 test("planning#193 AC4 the shown minutes round once, after the pace: 449 s at Slower is 12 min, not 11", async () => {

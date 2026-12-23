@@ -313,3 +313,68 @@
     padding-top: 16px;
   }
 }
+
+/* ════════════ Map layout (planning#355, ADR-0042) ════════════ */
+/* The Google Maps pattern on a phone: the map owns the screen, the screen's own top card (`.top-card`, the search or
+   the directions card) floats at the top, and the sheet is drawn only while the screen has content for it
+   (`data-sheet="none"` otherwise). `--top-h` is the top card's height, set by the screen as it changes. The fixed card
+   stays inside `main`, so the focus and reading order are the card, then the sheet; the panel therefore takes no
+   backdrop filter here, which would make it the card's containing block. */
+@media (max-width: 767.98px) {
+  .app[data-layout="map"] {
+    --sheet-top: calc(var(--top-h, 120px) + env(safe-area-inset-top) + 16px);
+  }
+  .app[data-layout="map"] .app__map-frame {
+    top: calc(var(--top-h, 120px) + env(safe-area-inset-top) + 8px);
+  }
+  .app[data-layout="map"][data-sheet="none"] .app__map-frame {
+    bottom: calc(var(--sheet-reserve) + 8px);
+  }
+  /* The card takes the header's place: no brand chip or controls (theme lives in Settings); the offline chip shows
+     under the card. */
+  .app[data-layout="map"] .app-header {
+    top: calc(var(--top-h, 120px) + env(safe-area-inset-top));
+  }
+  .app[data-layout="map"] .brand,
+  .app[data-layout="map"] .ctl-cluster {
+    display: none;
+  }
+  .app[data-layout="map"] .panel {
+    background: var(--color-glass-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  /* The grip follows the content in the DOM (focus order) and is drawn at the sheet's top. */
+  .app[data-layout="map"] .panel__handle {
+    order: -1;
+  }
+  /* No sheet: the panel only spans the floating card (so `main` keeps a box) and lets the map take every touch. */
+  .app[data-layout="map"][data-sheet="none"] .panel {
+    top: 0;
+    bottom: auto;
+    height: calc(var(--top-h, 120px) + env(safe-area-inset-top) + 8px);
+    background: none;
+    box-shadow: none;
+    pointer-events: none;
+  }
+  .app[data-layout="map"] .top-card {
+    pointer-events: auto;
+  }
+  .app[data-layout="map"] .top-card {
+    position: fixed;
+    z-index: 1;
+    top: calc(env(safe-area-inset-top) + var(--space-2));
+    right: var(--space-2);
+    left: var(--space-2);
+    max-height: calc(100dvh - env(safe-area-inset-top) - var(--sheet-reserve) - 16px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+/* Desktop: the same model in the left panel, as Google Maps desktop. At rest the panel is only as tall as its
+   content; with directions it runs the full height. */
+@media (min-width: 768px) {
+  .app[data-layout="map"][data-sheet="none"] .panel {
+    bottom: auto;
+  }
+}

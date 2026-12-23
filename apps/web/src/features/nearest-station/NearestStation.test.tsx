@@ -34,10 +34,11 @@ const OPEN_OCEAN: Coordinate = { lat: 0, lng: -30 };
 interface FakeSearchProps {
   readonly stations: readonly Station[];
   readonly onStation: (station: Station, source: "keyboard" | "pointer") => void;
-  readonly onPlace: (location: Coordinate) => void;
+  readonly onPlace: (location: Coordinate, name?: string) => void;
   readonly onPlaceFailure: () => void;
-  readonly onLocate: () => void;
+  readonly onLocate?: () => void;
   readonly onEngage: () => void;
+  readonly focusOnMount?: boolean;
 }
 
 const captured = vi.hoisted(() => ({
@@ -120,8 +121,11 @@ function FakeProvider({ children }: { readonly children: ReactNode }) {
 /** The slice under the test's provider, as the app's one provider sits above every screen (planning#177). */
 const render = (ui: ReactElement) => renderPlain(ui, { wrapper: FakeProvider });
 
-function routeService(walk: RouteService["walk"]): RouteService {
-  return { walk };
+function routeService(
+  walk: RouteService["walk"],
+  drive: RouteService["drive"] = () => Promise.reject(new Error("no car route in this test")),
+): RouteService {
+  return { walk, drive };
 }
 
 function route(meters: number, durationSeconds: number): WalkingRoute {
@@ -171,10 +175,18 @@ function must<T>(value: T | null | undefined): T {
 const locatingStatus = (): HTMLElement => must(document.querySelector("output"));
 
 const good = (): void => geolocation((success) => success(fakePosition(23.87, 90.367, 20)));
+/** planning#355: over the directions view, Use my location is reached through the start field, as in Google Maps. */
 const pressLocate = (): void => {
+  const start = screen.queryByRole("button", { name: new RegExp(copy.changeStart, "u") });
+  if (start !== null) fireEvent.click(start);
   fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
 };
-const ROUTE_TEXT = "about 1.2 km, 15 min · est.";
+/** The route summary as one text (its time, mode and distance are separate spans). */
+const summary =
+  (text: string) =>
+  (_content: string, element: Element | null): boolean =>
+    element?.tagName === "OUTPUT" && element.textContent === text;
+const ROUTE_TEXT = summary("15 min walk · about 1.2 km · est.");
 
 test("METRO-88 idle: search, the location button and the consent line, and no result", () => {
   render(<NearestStation />);
@@ -185,9 +197,11 @@ test("METRO-88 idle: search, the location button and the consent line, and no re
   expect(screen.queryByText("Suggestions favor places in Dhaka.")).toBeNull();
   const button = screen.getByRole("button", { name: copy.locateButton });
   expect(button.getAttribute("aria-describedby")).toBe("consent");
-  const consent = document.getElementById("consent")?.textContent ?? "";
-  expect(consent).toContain("not sent to our server");
-  expect(consent).toContain("goes to Google");
+  // planning#355: one sentence beside the button, today's full text behind Details.
+  expect(document.getElementById("consent")?.textContent).toBe(copy.privacy);
+  const details = screen.getByText(copy.privacyDetails).closest("details");
+  expect(details?.textContent).toContain("not sent to our server");
+  expect(details?.textContent).toContain("goes to Google");
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByRole("heading", { name: copy.resultHeading })).toBeNull();
 });
@@ -213,7 +227,8 @@ test("METRO-114 a good device fix asks for exactly one walking route and shows i
   const [from, to] = walk.mock.calls[0] ?? [];
   expect(from).toEqual({ lat: 23.87, lng: 90.367 });
   expect(to).toEqual(Core.baselineDataset.stations[0]?.coordinate);
-  expect(screen.getByText(copy.walking + ":")).toBeTruthy();
+  // planning#355: the Walk mode is chosen, its time on its chip.
+  expect(screen.getByRole<HTMLInputElement>("radio", { name: /Walk/u }).checked).toBe(true);
 });
 
 /** The real route service over a counted fake of Google's `Route.computeRoutes`, wrapped to count `walk` too. */
@@ -352,7 +367,7 @@ test("METRO-88 a search failure shows fixed copy, location still works and a lat
 test("METRO-113 denied: a labelled group with the search action, focus on that first action, no alert role", async () => {
   geolocation((_success, failure) => failure(denied));
   render(<NearestStation />);
-  fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
+  pressLocate();
   const group = await screen.findByRole("group", { name: copy.denied.search });
   expect(group.textContent).toContain(copy.denied.search);
   const action = within(group).getByRole("button", { name: copy.searchLabel });
@@ -373,7 +388,7 @@ test("METRO-113 denied with Maps unavailable has no action: focus goes to the no
   world.status = "unavailable";
   geolocation((_success, failure) => failure(denied));
   render(<NearestStation />);
-  fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
+  pressLocate();
   const group = await screen.findByRole("group", { name: copy.denied.pick });
   expect(within(group).queryByRole("button")).toBeNull();
   expect(document.activeElement).toBe(group);
@@ -382,7 +397,7 @@ test("METRO-113 denied with Maps unavailable has no action: focus goes to the no
 test("METRO-113 a timeout and a missing API show the unavailable copy with Try again first", async () => {
   geolocation((_success, failure) => failure(timeout));
   render(<NearestStation />);
-  fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
+  pressLocate();
   const group = await screen.findByRole("group", { name: copy.unavailable.search });
   const retry = within(group).getByRole("button", { name: copy.tryAgain });
   expect(document.activeElement).toBe(retry);
@@ -399,7 +414,7 @@ test("METRO-113 Try again asks again, keeps focus on a control and the second an
     answers.push(failure);
   });
   render(<NearestStation />);
-  fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
+  pressLocate();
   act(() => answers[0]?.(timeout));
   const retry = await screen.findByRole("button", { name: copy.tryAgain });
   retry.focus();
@@ -435,7 +450,7 @@ test("METRO-113 the status region is mounted and empty before locating, and the 
   const status = locatingStatus();
   expect(status.textContent).toBe("");
   expect(status.className).toBe("visually-hidden");
-  fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
+  pressLocate();
   expect(locatingStatus()).toBe(status);
   expect(status.textContent).toContain(copy.locating);
   expect(status.className).toBe("status");
@@ -446,7 +461,7 @@ test("METRO-113 a locating that never answers ends as unavailable after the watc
   try {
     geolocation(() => {});
     render(<NearestStation />);
-    fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
+    pressLocate();
     expect(locatingStatus().textContent).toContain(copy.locating);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(WATCHDOG_MS);
@@ -467,7 +482,7 @@ test("METRO-113 a station pick cancels a locating in flight: a late fix is ignor
   const onLocation = vi.fn<(outcome: LocationOutcome | null) => void>();
   const onSettle = vi.fn<() => void>();
   const view = render(<NearestStation onLocation={onLocation} onSettle={onSettle} />);
-  fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
+  pressLocate();
   expect(locatingStatus().textContent).toContain(copy.locating);
   expect(onSettle).toHaveBeenCalledTimes(1);
   const other = document.body.appendChild(document.createElement("button"));
@@ -489,7 +504,7 @@ test("METRO-113 a station pick cancels a locating in flight: a late fix is ignor
 test("METRO-113 the locating status is the only status of its concern and holds no control", () => {
   geolocation(() => {});
   render(<NearestStation />);
-  fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
+  pressLocate();
   // The place-search notice has its own (empty) status region; only the locating one has text.
   const statuses = screen.getAllByRole("status").filter((node) => node.textContent !== "");
   expect(statuses).toHaveLength(1);
@@ -517,7 +532,7 @@ test("METRO-88 a stale route answer for an earlier place is never shown for a la
     resolvers[1]?.(route(222, 120));
     await Promise.resolve();
   });
-  expect(screen.getByText("about 220 m, 2 min · est.")).toBeTruthy();
+  expect(screen.getByText(summary("2 min walk · about 220 m · est."))).toBeTruthy();
 });
 
 test("METRO-88 a late route failure for an earlier place is ignored", async () => {
@@ -557,7 +572,7 @@ test("METRO-88 a position fix that arrives after a place was chosen does not ove
     pending.success = success;
   });
   render(<NearestStation />);
-  fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
+  pressLocate();
   pickPlace(NEAR_MOTIJHEEL);
   await act(async () => {
     pending.success?.(fakePosition(NEAR_UTTARA_NORTH.lat, NEAR_UTTARA_NORTH.lng));
@@ -570,12 +585,12 @@ test("METRO-88 a position fix that arrives after a place was chosen does not ove
 test("METRO-88 a place chosen after a position fix wins, and a denial after a place changes nothing", async () => {
   geolocation((success) => success(fakePosition(NEAR_UTTARA_NORTH.lat, NEAR_UTTARA_NORTH.lng)));
   render(<NearestStation />);
-  fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
+  pressLocate();
   expect(await screen.findByRole("heading", { level: 2, name: "Uttara North" })).toBeTruthy();
   pickPlace(NEAR_MOTIJHEEL);
   expect(heading("Motijheel")).toBeTruthy();
   geolocation((_success, failure) => failure(denied));
-  fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
+  pressLocate();
   pickPlace(NEAR_UTTARA_NORTH);
   await act(async () => {
     await Promise.resolve();
@@ -590,7 +605,7 @@ test("METRO-88 a late position fix does not pull focus out of the search box the
   });
   const onSettle = vi.fn<() => void>();
   render(<NearestStation onSettle={onSettle} />);
-  fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
+  pressLocate();
   const box = screen.getByRole("textbox", { name: "fake search box" });
   box.focus();
   expect(onSettle).toHaveBeenCalledTimes(1);
@@ -610,7 +625,7 @@ test("METRO-88 a place chosen in the search box still moves focus to the result,
   screen.getByRole("textbox", { name: "fake search box" }).focus();
   pickPlace(NEAR_MOTIJHEEL);
   expect(document.activeElement).toBe(heading("Motijheel"));
-  fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
+  pressLocate();
   const fixed = await screen.findByRole("heading", { level: 2, name: "Uttara North" });
   expect(document.activeElement).toBe(fixed);
 });
@@ -623,7 +638,7 @@ test("METRO-88 where a button click leaves focus in the search box, the fix stil
   const box = screen.getByRole("textbox", { name: "fake search box" });
   box.focus();
   // Safari and macOS Firefox do not move focus to a clicked button; fireEvent.click does not either.
-  fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
+  pressLocate();
   expect(document.activeElement).toBe(box);
   await act(async () => {
     pending.success?.(fakePosition(NEAR_UTTARA_NORTH.lat, NEAR_UTTARA_NORTH.lng));
@@ -639,7 +654,7 @@ test("METRO-88 typing in the search box after the click still wins over a late f
   render(<NearestStation />);
   const box = screen.getByRole("textbox", { name: "fake search box" });
   box.focus();
-  fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
+  pressLocate();
   fireEvent.keyDown(box, { key: "m" });
   await act(async () => {
     pending.success?.(fakePosition(NEAR_UTTARA_NORTH.lat, NEAR_UTTARA_NORTH.lng));
@@ -659,7 +674,7 @@ test("METRO-103 a coarse fix shows the rough-location notice, no station, no pin
   fixWithAccuracy(25_000);
   const onLocation = vi.fn<(outcome: LocationOutcome | null) => void>();
   render(<NearestStation onLocation={onLocation} />);
-  fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
+  pressLocate();
   const group = await screen.findByRole("group", { name: copy.roughKnown("about 25 km").search });
   expect(group.textContent).toContain("with an error of about 25 km");
   expect(document.activeElement).toBe(within(group).getByRole("button", { name: copy.tryAgain }));
@@ -678,7 +693,7 @@ test("METRO-103 a rough fix clears an earlier result, and a place chosen afterwa
   fixWithAccuracy(25_000);
   render(<NearestStation />);
   pickPlace(NEAR_MOTIJHEEL);
-  fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
+  pressLocate();
   expect(
     await screen.findByRole("group", { name: copy.roughKnown("about 25 km").search }),
   ).toBeTruthy();
@@ -695,7 +710,7 @@ test("METRO-113 a rough fix that arrives while the user types does not take focu
   });
   const onSettle = vi.fn<() => void>();
   render(<NearestStation onSettle={onSettle} />);
-  fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
+  pressLocate();
   const input = screen.getByLabelText("fake search box");
   act(() => input.focus());
   expect(document.activeElement).toBe(input);
@@ -719,7 +734,7 @@ test("METRO-103 an earlier in-flight route can never appear after a rough fix cl
   render(<NearestStation />);
   pickPlace(NEAR_UTTARA_NORTH);
   expect(walk).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
+  pressLocate();
   await screen.findByText(copy.roughKnown("about 25 km").search);
   await act(async () => {
     resolvers[0]?.(route(1234, 900));
@@ -737,7 +752,7 @@ test("METRO-113 a late denial while the user types does not take focus but is an
     fixCallbacks.push(failure);
   });
   render(<NearestStation />);
-  fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
+  pressLocate();
   const input = screen.getByLabelText("fake search box");
   act(() => input.focus());
   act(() => fixCallbacks[0]?.(denied));
@@ -760,7 +775,7 @@ test("METRO-113 locating and every notice or result ask the sheet to settle at h
   const onSettle = vi.fn<() => void>();
   geolocation((_success, failure) => failure(timeout));
   render(<NearestStation onSettle={onSettle} />);
-  fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
+  pressLocate();
   await screen.findByRole("group", { name: copy.unavailable.search });
   // Locating, then the error.
   expect(onSettle).toHaveBeenCalledTimes(2);
@@ -911,10 +926,11 @@ test("METRO-120 place search failing leaves focus alone when it already moved to
   publish({ status: "unavailable" });
   const now = screen.getByRole("group", { name: copy.unavailable.pick });
   expect(document.activeElement).not.toBe(now);
-  // The field handed focus to the page's first button as the action left; the notice did not take it back.
+  // The field handed focus to the page's first button as the action left; the notice did not take it back. Since
+  // planning#355 the first button is the one Use my location beside the field, before the notice.
   const first = must(document.querySelector<HTMLElement>("button"));
   expect(document.activeElement).toBe(first);
-  expect(first.textContent).toBe(copy.tryAgain);
+  expect(first.getAttribute("aria-label")).toBe(copy.locateButton);
 });
 
 test("METRO-163 a station chosen in the field is handed to the screen with how it was chosen", () => {
@@ -933,10 +949,12 @@ test("METRO-163 a station chosen with no screen listening does nothing", () => {
   expect(() => act(() => fieldProps().onStation(station, "keyboard"))).not.toThrow();
 });
 
-test("METRO-163 the locate button in the field does what Use my location does", async () => {
+test("planning#355 the field draws no locate twin: the screen's one Use my location sits beside it", async () => {
   geolocation((success) => success(fakePosition(NEAR_UTTARA_NORTH.lat, NEAR_UTTARA_NORTH.lng, 20)));
   render(<NearestStation />);
-  act(() => fieldProps().onLocate());
+  expect(fieldProps().onLocate).toBeUndefined();
+  expect(screen.getAllByRole("button", { name: copy.locateButton })).toHaveLength(1);
+  pressLocate();
   expect(await screen.findByRole("heading", { level: 2, name: "Uttara North" })).toBeTruthy();
 });
 
@@ -1028,4 +1046,45 @@ test("planning#336 a late out-of-area fix while the user types takes no focus an
   });
   expect((await screen.findByRole("alert")).textContent).toContain(copy.outside.search);
   expect(document.activeElement).toBe(box);
+});
+
+test("planning#355 the start field opens the search for another start; Back returns; a new place routes from it", async () => {
+  world.service = routeService(
+    vi.fn<RouteService["walk"]>(() => Promise.resolve(route(1234, 900))),
+  );
+  render(<NearestStation />);
+  act(() => fieldProps().onPlace(NEAR_UTTARA_NORTH, "Sample Place"));
+  await act(async () => {});
+  expect(document.activeElement).toBe(heading("Uttara North"));
+  // The directions card replaces the search: the start names the chosen place.
+  expect(screen.queryByRole("textbox", { name: "fake search box" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Sample Place, change the start/u }));
+  expect(screen.getByRole("textbox", { name: "fake search box" })).toBeTruthy();
+  expect(fieldProps().focusOnMount).toBe(true);
+  // The result stays in the sheet while the start is being changed.
+  expect(heading("Uttara North")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: copy.backToDirections }));
+  expect(screen.queryByRole("textbox", { name: "fake search box" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /change the start/u }));
+  act(() => fieldProps().onPlace(NEAR_MOTIJHEEL, "Other Place"));
+  await act(async () => {});
+  expect(document.activeElement).toBe(heading("Motijheel"));
+  expect(screen.getByRole("button", { name: /Other Place, change the start/u })).toBeTruthy();
+});
+
+test("planning#355 a device fix starts at Your location; the sheet reports content only while there is some", async () => {
+  good();
+  const onSheet = vi.fn<(has: boolean) => void>();
+  render(<NearestStation onSheet={onSheet} />);
+  expect(onSheet).toHaveBeenLastCalledWith(false);
+  pressLocate();
+  await screen.findByRole("heading", { level: 2, name: "Uttara North" });
+  expect(screen.getByRole("button", { name: /Your location, change the start/u })).toBeTruthy();
+  expect(onSheet).toHaveBeenLastCalledWith(true);
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: copy.close }));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  });
+  expect(onSheet).toHaveBeenLastCalledWith(false);
+  expect(screen.queryByRole("heading", { level: 2, name: "Uttara North" })).toBeNull();
 });

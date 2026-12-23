@@ -31,6 +31,7 @@ export interface PlaceSearchService {
   readonly abandon: () => void;
 }
 
+/** A walking or driving route (planning#355): the same three Essentials fields either way. */
 export interface WalkingRoute {
   readonly distance: WalkingDistanceMeters;
   readonly durationSeconds: number;
@@ -41,6 +42,8 @@ export interface WalkingRoute {
 export interface RouteService {
   /** Rejects (without a usable message) when no walking route could be computed. */
   readonly walk: (origin: Coordinate, destination: Coordinate) => Promise<WalkingRoute>;
+  /** A car route without traffic (`DRIVING`, `TRAFFIC_UNAWARE`: Compute Routes Essentials, planning#355); rejects as `walk`. */
+  readonly drive: (origin: Coordinate, destination: Coordinate) => Promise<WalkingRoute>;
 }
 
 /**
