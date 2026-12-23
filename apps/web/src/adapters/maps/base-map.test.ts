@@ -852,6 +852,51 @@ test("planning#347 a fit with room replaces one still waiting, so a later resize
   );
 });
 
+test("planning#353 the watchdog waits while a full sheet leaves the frame no room (a long phone search), then gives a full window", () => {
+  vi.useFakeTimers();
+  try {
+    const resize = stubResize();
+    const fake = fakeLibrary();
+    const ready = vi.fn<() => void>();
+    const fail = vi.fn<() => void>();
+    const { host, half } = phone();
+    createBaseMap(fake.library, host, "light", ready, tokens().read, fail, LINE);
+    // The map is 64 px tall above the full sheet, but the frame has no room: no camera, so Google draws no tiles.
+    // The live site gave the base map up here, and a station picked after 45 s showed only the schematic.
+    vi.advanceTimersByTime(TILES_WATCHDOG_MS * 3);
+    expect(fail).not.toHaveBeenCalled();
+    half();
+    resize();
+    vi.advanceTimersByTime(TILES_WATCHDOG_MS);
+    for (const handler of fake.tiles) handler();
+    expect(fail).not.toHaveBeenCalled();
+    expect(ready).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("planning#353 once the frame has room, a map with no tiles is still given up after a full window", () => {
+  vi.useFakeTimers();
+  try {
+    const resize = stubResize();
+    const fake = fakeLibrary();
+    const fail = vi.fn<() => void>();
+    const { host, half } = phone();
+    createBaseMap(fake.library, host, "light", vi.fn<() => void>(), tokens().read, fail, LINE);
+    vi.advanceTimersByTime(TILES_WATCHDOG_MS);
+    half();
+    resize();
+    // The window that began with no room ends and the next, the first that counts, starts with room.
+    vi.advanceTimersByTime(TILES_WATCHDOG_MS);
+    expect(fail).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(TILES_WATCHDOG_MS);
+    expect(fail).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("planning#347 a map with no size yet fits nothing until it has one", () => {
   const resize = stubResize();
   const fake = fakeLibrary();
