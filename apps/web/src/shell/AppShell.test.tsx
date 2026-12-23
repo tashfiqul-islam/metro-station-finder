@@ -720,3 +720,31 @@ test("planning#356 a page layout marks the shell for the reading page; none leav
   rerender(<AppShell>x</AppShell>);
   expect(container.querySelector(".app")?.hasAttribute("data-layout")).toBe(false);
 });
+
+test("planning#356 a control focused in the band the scroller keeps clear at its top is scrolled into view", () => {
+  render(
+    <AppShell>
+      <button type="button">in the band</button>
+    </AppShell>,
+  );
+  const scroller = document.querySelector<HTMLElement>(".panel__scroll");
+  if (scroller === null) throw new Error("no scroller");
+  scroller.style.setProperty("scroll-padding-top", "124px");
+  const button = screen.getByRole("button", { name: "in the band" });
+  const into = vi.fn<(options?: ScrollIntoViewOptions) => void>();
+  button.scrollIntoView = into;
+  let top = 40;
+  // The shell's setup mocks the prototype's rect; this one answers for the scroller and the control by element.
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function rect(
+    this: HTMLElement,
+  ) {
+    return this === button ? new DOMRect(0, top, 100, 44) : new DOMRect(0, 0, 400, 800);
+  });
+  // The control's top is 40 px into the scroller, inside its 124 px band (WebKit leaves it there).
+  fireEvent.focus(button);
+  expect(into.mock.calls).toEqual([[{ block: "nearest" }]]);
+  // Below the band nothing moves.
+  top = 300;
+  fireEvent.focus(button);
+  expect(into.mock.calls).toHaveLength(1);
+});

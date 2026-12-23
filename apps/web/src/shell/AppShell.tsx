@@ -68,6 +68,17 @@ function alignOnSettle(event: TransitionEvent<HTMLElement>): void {
   if (event.target === event.currentTarget) align(event.currentTarget);
 }
 
+/**
+ * WebKit's focus scroll ignores `scroll-padding` (planning#356): a control that takes focus in the band the scroller
+ * keeps clear at its top, under the brand and the tabs (nav.css), stays covered (WCAG 2.4.11). Scrolling it into view
+ * by script honours the padding; elsewhere the browser has already done so and nothing moves.
+ */
+function keepClearOfTop(scroller: HTMLElement, focused: Element): void {
+  const band = Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop);
+  if (focused.getBoundingClientRect().top - scroller.getBoundingClientRect().top < band)
+    focused.scrollIntoView({ block: "nearest" });
+}
+
 /** The rider scrolled the focused element out of view; a scroll while the sheet resizes is the resize's. */
 function forgetScrolledAway(event: UIEvent<HTMLElement>): void {
   const own = seen?.getBoundingClientRect();
@@ -229,6 +240,7 @@ export function AppShell({
                 if (snap === "peek") setSnap("half");
                 // Focus scrolls its element into view; the scroller itself is not content.
                 seen = event.target === event.currentTarget ? null : event.target;
+                if (seen !== null) keepClearOfTop(event.currentTarget, seen);
               }}
               // A scroll while the sheet's height changes is the resize's, not the rider's.
               // shortcut: an element scrolled out of view is not followed again until it takes focus again.
