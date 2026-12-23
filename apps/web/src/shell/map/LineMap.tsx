@@ -35,7 +35,7 @@ export interface LineMapProps {
   readonly trip?: { readonly from: StationId; readonly to: StationId };
   /** The Google base map once it has painted (planning#197): the marks are then drawn over it. */
   readonly base?: BaseMap | null;
-  /** The first interaction with the schematic may load the base map (ADR-0009 amendment 3). */
+  /** An interaction with the schematic asks for the base map, if opening the map did not (offline then, planning#353). */
   readonly onInteract?: () => void;
   /** The Google map's element, inside the map's region so Google's own text (logo, terms) is in a landmark. */
   readonly children?: ReactNode;

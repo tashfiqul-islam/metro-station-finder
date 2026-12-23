@@ -108,8 +108,9 @@ Most are absences: things that must never appear, because nothing in the running
 
 - **The user's position never reaches the Worker.** It is not stored, logged or put in a URL; the route table
   refuses a query value that looks like a position ([ADR-0009](docs/adr/0009-maps-provider-design.md)).
-- **Google never loads with the page or at app start**, only on the first interaction that needs it. The Fare
-  page never loads it ([ADR-0009](docs/adr/0009-maps-provider-design.md)).
+- **Google loads only on a route that opts in** (Nearby): when the app opens there, after the window's load event
+  (planning#353, owner decision), or on Data Saver or 2G when the visitor asks. Fare, Line, Settings and Station
+  never load it ([ADR-0009](docs/adr/0009-maps-provider-design.md)).
 - **Nothing outside `apps/web/src/adapters/maps` imports a Google Maps library** or uses `google.maps`.
 - **`@metro/core` has no dependencies, no I/O and no browser or runtime globals.**
 - **`apps/web` and `apps/api` never import each other**, and no package is reached except through its

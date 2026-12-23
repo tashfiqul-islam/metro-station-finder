@@ -8,6 +8,8 @@ export const mapCopy = {
   fit: "Show whole line",
   /** The same button in the directions view (planning#355): it frames the route again. */
   fitRoute: "Show the route",
+  /** planning#353: on Data Saver or a 2G connection the Google map waits for this button (or a map interaction). */
+  showGoogleMap: "Show Google map",
   /** The keys the focused map takes (ARIA key shortcuts syntax). */
   shortcuts: "ArrowUp ArrowDown ArrowLeft ArrowRight Plus Minus 0",
   title: "Schematic map of MRT Line 6",

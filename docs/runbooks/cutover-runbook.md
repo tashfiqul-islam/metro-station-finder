@@ -101,10 +101,10 @@ The tag push runs the deploy again: approve it and wait for green. The freeze en
 Create a draft from the existing tag ([ADR-0027](../adr/0027-github-native-releases.md)); `--verify-tag` stops if the tag is missing:
 
 ```powershell
-gh release create $TAG --repo $R --verify-tag --draft --generate-notes --notes-start-tag v0.0.2 --title $TAG
+gh release create $TAG --repo $R --verify-tag --draft --notes-file notes.md --title "Metro Station Finder $TAG"
 ```
 
-Edit the draft: keep the generated list, add a `Deferred` heading naming every in-scope issue not Done. Immutable releases are on, so check the target before publishing; a published tag name can never be reused.
+Before the draft, merge a docs PR with the version poster: `docs/assets/releases/$TAG-poster.png` (light) and `$TAG-poster-dark.png`, laid out at 1600 x 900, captured at device scale 2 and reduced to 256 colours (as for the share image in [brand](../product/brand.md)), from the template `docs/assets/releases/v1.0.0-poster.html` (no network references, no keys; swap the version, the promise and the feature labels). The poster title and the release title both read `Metro Station Finder vX.Y.Z`. `notes.md` opens with the poster as a `<picture>` (dark source for `prefers-color-scheme: dark`, light `<img>`) linked as `https://github.com/$R/raw/main/docs/assets/releases/...`, then a hand-written summary by feature area. No commit or PR list and no private ticket references: name deferred work in plain words under a `Deferred` heading. Immutable releases are on, so check the target before publishing; a published tag name can never be reused.
 
 ```powershell
 gh release edit $TAG --repo $R --draft=false --latest

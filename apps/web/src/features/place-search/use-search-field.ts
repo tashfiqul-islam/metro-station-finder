@@ -215,7 +215,7 @@ export function useSearchField({
       setOpen(true);
       if (stationMatches.length > 0) onEngage();
     }
-    // The first focus of the search field loads Google (ADR-0009 amendment 3); idempotent. Offline it asks
+    // The first focus of the search field loads Google if the map has not already (planning#353); idempotent. Offline it asks
     // nothing, so nothing loads without an interaction made online (planning#197 AC7).
     if (online) load();
   }

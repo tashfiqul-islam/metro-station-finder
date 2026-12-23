@@ -63,6 +63,18 @@ describe("validateDataset", () => {
     ).toEqual([]);
   });
 
+  test("planning#363 rejects an alias on one station that folds equal to another station's id", () => {
+    const [first, second, ...rest] = base.stations;
+    if (!first || !second) throw new Error("fixture");
+    // The first station keeps its id but gets labels that do not fold to it, so only the id can collide.
+    const { bn: _bn, ...plain } = first;
+    const renamed = { ...plain, name: "Renamed", aliases: [] };
+    const alias = first.id.toUpperCase();
+    expect(problems(withStations([renamed, { ...second, aliases: [alias] }, ...rest]))).toEqual([
+      `duplicate label: ${alias}`,
+    ]);
+  });
+
   test("planning#359 rejects a Bangla name that is not NFC Bangla text, or is shared", () => {
     const [first, second, ...rest] = base.stations;
     if (!first || !second) throw new Error("fixture");

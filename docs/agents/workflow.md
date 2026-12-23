@@ -25,9 +25,10 @@ Read when: preparing or implementing a ticket, opening or reviewing a PR, commit
 
 ### Releases
 
-- Tags are SemVer `v<major>.<minor>.<patch>[-<prerelease>]`, no leading zeros, no `+build`; the tag and the GitHub release share the string. `package.json` versions stay `0.0.0`. The first rebuild release is `v1.0.0`. An HTTP contract or documented behavior change is MAJOR.
+- Tags are SemVer `v<major>.<minor>.<patch>[-<prerelease>]`, no leading zeros, no `+build`; the GitHub release is titled `Metro Station Finder vX.Y.Z` with the tag's string. `package.json` versions stay `0.0.0`. The first rebuild release is `v1.0.0`. An HTTP contract or documented behavior change is MAJOR.
 - A stable tag points at a `main` commit that passed `Quality gates`. Never move or reuse a published tag; retract a faulty release with `gh release delete <tag> --cleanup-tag` and release the next number.
-- The owner chooses the version and does every release write; agents never tag or release. Procedure ([ADR-0027](../adr/0027-github-native-releases.md)): signed tag, `production-deploy` green, then draft from the tag with `--verify-tag --generate-notes`, edit, publish ([runbook](../runbooks/cutover-runbook.md) steps 3 and 4).
+- The owner chooses the version and does every release write; agents never tag or release. Procedure ([ADR-0027](../adr/0027-github-native-releases.md)): signed tag, `production-deploy` green, then draft from the tag with `--verify-tag`, write the notes, publish ([runbook](../runbooks/cutover-runbook.md) steps 3 to 5).
+- Owner rule: every release ships a version poster, `docs/assets/releases/vX.Y.Z-poster.png` (light) and `vX.Y.Z-poster-dark.png`, made from the template `docs/assets/releases/v1.0.0-poster.html` (no network references, no keys) and shown at the top of the notes; its title reads `Metro Station Finder vX.Y.Z`. The notes are a hand-written summary by feature area: no commit or PR list and no private ticket references.
 
 ## Enforced by
 

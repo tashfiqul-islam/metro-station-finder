@@ -33,7 +33,7 @@ export interface Loader<Places, Routes, Maps> {
 }
 
 /**
- * Loads the Maps JavaScript API once, when the first caller asks (METRO-114: never at page load). The first call sets the options (key and pinned
+ * Loads the Maps JavaScript API once, when the first caller asks (METRO-114: never by the page itself; planning#353: the map layer asks when it opens). The first call sets the options (key and pinned
  * version) and imports the `places`, `routes` and `maps` libraries
  * together (planning#197: `maps` for the base map), so one script request serves all three; every later call, a
  * StrictMode re-run or a remount returns the same promise. A failure is kept, not retried: a page reload is

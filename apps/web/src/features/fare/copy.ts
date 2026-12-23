@@ -30,6 +30,7 @@ export const fareCopy = {
   card: "With MRT or Rapid Pass",
   /** Leads the concession note on the ticket, then its price and `concessionWhere` (DMTCL table of 25.05.2026). */
   concession: "Age 65 or over, or with a disability:",
+  // No document to show is named: no official DMTCL or DTCA source states one (evidence, planning#363).
   concessionWhere: "at the ticket office (25% off)",
   along: "Stations on this trip",
   showMore: (count: number): string => `Show ${count} more`,

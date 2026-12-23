@@ -119,7 +119,7 @@ export interface MapsState {
   readonly routes: RouteService | null;
   /** Null until the places library is ready. */
   readonly places: PlaceSearchService | null;
-  /** Asks for the Maps libraries (the first search focus, the first route, or the first map interaction). */
+  /** Asks for the Maps libraries (the map opening on a route that loads Google, a search focus, a route, a map interaction). */
   readonly load: () => void;
   /** Present once the `maps` library is ready (planning#197); absent before, and whenever Maps is unavailable. */
   readonly baseMap?: BaseMapFactory;

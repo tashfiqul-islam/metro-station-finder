@@ -96,6 +96,33 @@ async function expectStylesMatchTokens(page: Page, styles: unknown): Promise<voi
   }
 }
 
+/**
+ * planning#365: the colour that shows through the seams between Google's raster tiles is the first painted background
+ * from Google's frame (the stub's `.stub-gm-style`, where Google writes `backgroundColor` inline) up to `.gmap`. It must
+ * be the shown theme's `--color-map-bg`, after a theme switch too.
+ */
+async function expectSeamsMatchToken(page: Page): Promise<void> {
+  const [value] = await liveTokens(page, ["--color-map-bg"]);
+  const hex = (value ?? "").toLowerCase();
+  const full = hex.length === 4 ? `#${hex.slice(1).replaceAll(/./gu, "$&$&")}` : hex;
+  expect(full).toMatch(/^#[0-9a-f]{6}$/u);
+  const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(full.slice(at, at + 2), 16));
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        let node = document.querySelector(".gmap .stub-gm-style");
+        while (node !== null) {
+          const colour = getComputedStyle(node).backgroundColor;
+          if (colour !== "rgba(0, 0, 0, 0)" && colour !== "transparent") return colour;
+          if (node.classList.contains("gmap")) return "none";
+          node = node.parentElement;
+        }
+        return "no frame";
+      }),
+    )
+    .toBe(`rgb(${String(r)}, ${String(g)}, ${String(b)})`);
+}
+
 const onlyMap = async (stub: MapsStub): Promise<MapRecord> => {
   const { maps } = await stub.calls();
   expect(maps).toHaveLength(1);
@@ -104,13 +131,20 @@ const onlyMap = async (stub: MapsStub): Promise<MapRecord> => {
   return map;
 };
 
-test("planning#197 AC1 the app loads with no Google request and draws the schematic", async ({
+test("planning#353 the app opens on the schematic and loads one script and one map by itself, with no interaction", async ({
   page,
 }) => {
-  const stub = await open(page);
+  // planning#353 (owner decision) replaces planning#197 AC1's "no Google request on load". The schematic is the
+  // placeholder while the script is held.
+  const script = page.waitForRequest(MAPS_SCRIPT);
+  const stub = await open(page, { holdScript: true });
+  await script;
   await expectSchematic(page);
-  await expect(gmap(page)).toHaveCount(0);
-  expect((await stub.calls()).scriptUrls).toEqual([]);
+  stub.releaseScript();
+  await expectOverlay(page);
+  const calls = await stub.calls();
+  expect(calls.scriptUrls).toHaveLength(1);
+  expect(calls.maps).toHaveLength(1);
   expect(stub.blocked).toEqual([]);
 });
 
@@ -226,6 +260,7 @@ test("planning#197 AC4 the theme toggle restyles the same map with setOptions({ 
   const [dark] = map.setOptions;
   expect(Object.keys(dark ?? {})).toEqual(["styles"]);
   await expectStylesMatchTokens(page, dark?.["styles"]);
+  await expectSeamsMatchToken(page);
   expect((await stub.calls()).scriptUrls).toHaveLength(1);
 });
 
@@ -241,6 +276,7 @@ test("planning#197 AC4 under System an OS change to dark restyles the same map",
   expect(await mediaMatches(page, "(prefers-color-scheme: dark)")).toBe(true);
   await expect.poll(async () => (await onlyMap(stub)).setOptions.length).toBe(1);
   await expectStylesMatchTokens(page, (await onlyMap(stub)).setOptions[0]?.["styles"]);
+  await expectSeamsMatchToken(page);
   expect((await stub.calls()).maps).toHaveLength(1);
 });
 
@@ -254,6 +290,13 @@ test("planning#197 AC2 a map made in dark carries the dark scheme and the dark t
   const map = await onlyMap(stub);
   expect(map.options["colorScheme"]).toBe("DARK");
   await expectStylesMatchTokens(page, map.options["styles"]);
+  await expectSeamsMatchToken(page);
+  // planning#365: Dark cycles to System, which is light here, so a map made in dark follows the switch too.
+  await page.emulateMedia({ colorScheme: "light" });
+  await toggle(page).click();
+  await expect(page.locator("html")).not.toHaveAttribute("data-theme", "dark");
+  await expect.poll(async () => (await onlyMap(stub)).setOptions.length).toBe(1);
+  await expectSeamsMatchToken(page);
 });
 
 test.describe("failures fall back to the schematic", () => {
@@ -262,10 +305,9 @@ test.describe("failures fall back to the schematic", () => {
   test("planning#197 AC6 a script that fails leaves the schematic and is not retried by a later interaction", async ({
     page,
   }) => {
-    const stub = await open(page, { scriptFails: true });
-    // planning#281: the focus asks through a lazy chunk with no loading state; wait for the request itself.
+    // planning#353: the app asks for the script when it opens.
     const script = page.waitForRequest(MAPS_SCRIPT);
-    await placeSearch(page).focus();
+    const stub = await open(page, { scriptFails: true });
     await script;
     await expect.poll(async () => (await stub.calls()).scriptUrls.length).toBe(1);
     await page.locator("body").click({ position: { x: 1, y: 1 } });
@@ -307,46 +349,84 @@ test("planning#197 AC6 a Map constructor that throws leaves the schematic, with 
   expect((await stub.calls()).maps).toEqual([]);
 });
 
-test("planning#197 AC7 offline, nothing loads until an interaction, and going online loads nothing by itself", async ({
+test("planning#197 AC7 opened offline, nothing loads, not even on an interaction; the connection back loads the map", async ({
   page,
-  context,
 }) => {
+  // planning#353: the map loads when the app opens, so the browser reports itself offline from the start. The network
+  // itself stays up, so the page's own files load; only `navigator.onLine` and the "online" event are the test's.
+  await page.addInitScript(() => {
+    let online = false;
+    Object.defineProperty(Navigator.prototype, "onLine", {
+      configurable: true,
+      get: () => online,
+    });
+    Reflect.set(window, "__metroGoOnline", () => {
+      online = true;
+      window.dispatchEvent(new Event("online"));
+    });
+  });
   const loads = watchMapsLoads(page);
   const stub = await open(page);
-  // The page's after-load work (web vitals, worker registration) fetches three chunks once it is idle, about 1 s
-  // after load in WebKit. Cutting the network while they are in flight fails them, and WebKit logs each failure
-  // (planning#245), so the network goes only once they are in. A resource entry exists once its response has ended.
-  await page.waitForFunction(() => {
-    const names = performance.getEntriesByType("resource").map((entry) => entry.name);
-    return ["/assets/register-", "/assets/web-vitals-", "/assets/vitals-report-"].every((part) =>
-      names.some((name) => name.includes(part)),
-    );
-  });
-  await context.setOffline(true);
-  // Offline, an interaction asks nothing (no adapter chunk, no script).
+  await expectSchematic(page);
+  // Offline, an interaction asks nothing either (no adapter chunk, no script).
   await dragMap(page);
   await expectSchematic(page);
-  // The page's own "online" handlers have run once a listener added after them has. The listener is in place before
-  // the network comes back, and the test then waits for the flag it sets.
-  await page.evaluate(() => {
-    window.addEventListener(
-      "online",
-      () => document.documentElement.setAttribute("data-test-online", ""),
-      {
-        once: true,
-      },
-    );
-  });
-  await context.setOffline(false);
-  await page.waitForFunction(() => document.documentElement.hasAttribute("data-test-online"));
-  expect((await stub.calls()).scriptUrls).toEqual([]);
-  expect(stub.blocked).toEqual([]);
-  await expectSchematic(page);
-  // Control: an interaction online now loads it. Every load from the page's start is checked at the end.
+  expect(loads).toEqual([]);
+  // planning#353 (owner intent: the map loads when the app opens): the connection coming back loads it, with no
+  // interaction. Every load from the page's start is checked at the end.
   const control = Date.now();
-  await dragMap(page);
+  await page.evaluate(() => {
+    const goOnline: unknown = Reflect.get(window, "__metroGoOnline");
+    if (typeof goOnline === "function") Reflect.apply(goOnline, undefined, []);
+  });
   await expectOverlay(page);
+  expect((await stub.calls()).scriptUrls).toHaveLength(1);
+  expect(stub.blocked).toEqual([]);
   expectNoLoadBefore(loads, control);
+});
+
+test("planning#353 on Data Saver the map does not load on open; Show Google map loads it", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "connection", {
+      configurable: true,
+      value: { saveData: true },
+    });
+  });
+  const loads = watchMapsLoads(page);
+  const stub = await open(page);
+  const offer = page.getByRole("button", { name: "Show Google map", exact: true });
+  await expect(offer).toBeVisible();
+  await expectSchematic(page);
+  expect((await stub.calls()).scriptUrls).toEqual([]);
+  const control = Date.now();
+  await offer.click();
+  await expectOverlay(page);
+  await expect(offer).toHaveCount(0);
+  expectNoLoadBefore(loads, control);
+});
+
+test("planning#353 a refused map load (a used-up daily cap) leaves the schematic, and stations and fares still work", async ({
+  page,
+}) => {
+  const stub = await open(page);
+  await expectOverlay(page);
+  // Google calls gm_authFailure when it refuses the key; the daily map-load cap is Unverified to do the same (ADR-0039).
+  await stub.failAuth();
+  await expectSchematic(page);
+  await expect(gmap(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Show Google map" })).toHaveCount(0);
+  await placeSearch(page).fill("farm");
+  await placeSearch(page).press("Enter");
+  await expect(page.getByRole("heading", { level: 2, name: "Farmgate" })).toBeFocused();
+  await page
+    .getByRole("navigation", { name: "Sections" })
+    .getByRole("link", { name: "Fare" })
+    .click();
+  await expect(page.getByRole("heading", { level: 1, name: "Route and fare" })).toBeVisible();
+  await expectSchematic(page);
+  expect((await stub.calls()).maps).toHaveLength(1);
 });
 
 /** A direct visit to /fare, then the Fare screen's own actions and every way to use its map. */

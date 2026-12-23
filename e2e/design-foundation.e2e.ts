@@ -164,7 +164,11 @@ test.describe("script and style delivery under the enforced CSP", () => {
         bootDeferred: boot?.hasAttribute("defer") === true || boot?.hasAttribute("async") === true,
         inlineScripts: scripts.filter((script) => !script.hasAttribute("src")).length,
         styleElements: document.querySelectorAll("style").length,
-        styleAttributes: document.querySelectorAll("[style]").length,
+        // planning#353: Google's map element (`.gmap`, the stub's) is drawn on open and writes inline styles; ours
+        // never do. Our marks svg inside it is still counted.
+        styleAttributes: document.querySelectorAll(
+          "[style]:not(.gmap, .gmap *), .map__marks[style], .map__marks [style]",
+        ).length,
       };
     });
     expect(structure).toEqual({
@@ -540,7 +544,15 @@ test.describe("user preferences", () => {
       await expect(app).toHaveAttribute("data-snap", "half");
       expect(await app.evaluate((node) => node.style.getPropertyValue("--sheet-h"))).toBe("");
       await expect(page.locator(".panel")).not.toHaveAttribute("data-dragging", /.*/u);
-      expect(await page.evaluate(() => document.querySelectorAll("[style]").length)).toBe(0);
+      // planning#353: Google's map element writes inline styles (the stub's too); ours never do.
+      expect(
+        await page.evaluate(
+          () =>
+            document.querySelectorAll(
+              "[style]:not(.gmap, .gmap *), .map__marks[style], .map__marks [style]",
+            ).length,
+        ),
+      ).toBe(0);
     });
 
     test("METRO-105 Tab from the handle into the content of a peeking sheet opens it to half", async ({
