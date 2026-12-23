@@ -113,12 +113,6 @@ test("METRO-169 the app's routes each have a title; Nearby's is the page's first
   expect(routes[0].accepts("?from=pallabi")).toBe(false);
 });
 
-test("planning#356 only Terms and privacy is a reading page; every other route sits over the map", () => {
-  expect(routes.filter(({ layout }) => layout === "page").map(({ path }) => path)).toEqual([
-    "/terms",
-  ]);
-});
-
 test("planning#197 only Nearby lets a map interaction load Google; a route that leaves the flag out never does", () => {
   expect(routes.filter((route) => route.mapLoadsGoogle === true).map(({ path }) => path)).toEqual([
     "/",

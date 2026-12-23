@@ -1,9 +1,9 @@
 /**
  * All fixed text of the Terms and privacy screen (planning#356, English only, for riders in Dhaka). Each statement is
  * a fact of the code or an ADR: what goes to Google (ADR-0009; Google's map loads on open only on Nearby, the one
- * route with `mapLoadsGoogle`, and waits for the visitor under Data Saver or 2G, planning#353; Fare, Line, Station and
- * Settings draw our own map and never load Google, and this page hides the map), the speed reports (ADR-0019), what the browser keeps (`storage.ts`; the
- * offline worker of ADR-0024 skips its copy under Save-Data), the data sources (`datasetProvenance` in core). The
+ * route with `mapLoadsGoogle`, and waits for the visitor under Data Saver or 2G, planning#353; Fare, Line, Station,
+ * Settings and this page draw our own map and never load Google), the speed reports (ADR-0019), what the browser keeps
+ * (`storage.ts`; the offline worker of ADR-0024 skips its copy under Save-Data), the data sources (`datasetProvenance` in core). The
  * Google Maps section is the notice of Google Maps Platform Terms §3.2.2(a)(i). No legal claim beyond these facts.
  */
 
@@ -13,7 +13,7 @@ export interface TermsPoint {
   readonly text: string;
 }
 
-/** One numbered section of the page. `id` is its anchor in the jump nav. */
+/** One section of the page. `id` is its h2's id, which names the section. */
 export interface TermsSection {
   readonly id: string;
   readonly title: string;
@@ -37,9 +37,10 @@ export const termsCopy = {
     "Your position never reaches our server",
     "Dhaka only",
   ],
-  tocLabel: "On this page",
   back: "Back",
   shortLabel: "In short:",
+  // planning#368: the disclosure under a section's "In short" line; its section's title follows for screen readers.
+  details: "Details",
   privacyLabel: "Privacy",
   termsLabel: "Terms",
   privacy: sections([
