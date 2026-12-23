@@ -34,12 +34,18 @@ async function shellControls(page: Page): Promise<number> {
   // The nav is a deferred shell chunk: wait for it before counting its links.
   const tabs = page.getByRole("navigation", { name: "Sections" }).getByRole("link");
   await expect(tabs.first()).toBeVisible();
+  const tabbable = await linksAreTabbable(page);
+  if (width < 768) {
+    // planning#355: Nearby on a phone floats its search card in the header's place (no Home link, theme button or
+    // palette trigger) and draws no sheet, so no handle, at rest: the skip link and the tabs.
+    return tabbable ? 1 + (await tabs.count()) : 0;
+  }
   // planning#195: the palette trigger is a lazy chunk too.
   await triggerReady(page);
   await expect(page.getByRole("button", { name: "Search stations and actions" })).toBeVisible();
   // The skip link (planning#348 m10) and the Home link, then the tabs, where this browser Tabs to links.
-  const links = (await linksAreTabbable(page)) ? 2 + (await tabs.count()) : 0;
-  return links + (width < 768 ? 5 : 2);
+  const links = tabbable ? 2 + (await tabs.count()) : 0;
+  return links + 2;
 }
 
 // METRO-163: the one search field; the places behind it are covered in place-search.e2e.ts.
@@ -280,7 +286,9 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
     // planning#355: the directions card replaces the search (start, station, close, swap and the Walk and Car
     // buttons), the sheet adds Open in Google Maps (where this browser Tabs to links) and two other stations.
     const link = (await linksAreTabbable(page)) ? 1 : 0;
-    await expectTabReachesEveryControl(page, { expected: shell + 6 + link + 2 });
+    // On a phone the sheet appears with the result: its grip and its two snap buttons.
+    const handle = (await page.evaluate(() => window.innerWidth)) < 768 ? 3 : 0;
+    await expectTabReachesEveryControl(page, { expected: shell + 6 + link + 2 + handle });
   });
 
   test("METRO-88 idle page: accessibility tree of main", async ({ page }) => {
