@@ -21,7 +21,16 @@ test.use({ serviceWorkers: "allow" });
  * origin, and every test fails if one is seen.
  */
 const leftTheMachine = new WeakMap<Page, string[]>();
-test.beforeEach(({ page }) => {
+test.beforeEach(async ({ page, context }) => {
+  // planning#353: the map loads from Google when the app opens, except on Data Saver. These visitors use Data Saver,
+  // so no page here reaches Google on open; the route stubs could not be relied on under a worker (above). Set on
+  // the context, so a second tab is one too. The worker reads its own navigator, so its precache is unchanged.
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, "connection", {
+      configurable: true,
+      value: { saveData: true },
+    });
+  });
   const seen: string[] = [];
   leftTheMachine.set(page, seen);
   workerMayControl(page);

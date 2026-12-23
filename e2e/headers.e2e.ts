@@ -224,15 +224,13 @@ test.describe("security headers and caching (METRO-31)", () => {
     page,
   }) => {
     test.fail();
+    // planning#353: the app asks Google for the Maps script when it opens.
+    const reached = page.waitForRequest(/^https:\/\/maps\.googleapis\.com\//u);
     await page.goto("/");
     await screenReady(page);
     await expect(
       page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
     ).toBeVisible();
-    const reached = page.waitForRequest(/^https:\/\/maps\.googleapis\.com\//u);
-    await page
-      .getByRole("combobox", { name: "Search a place or station", exact: true })
-      .fill("Sample");
     await reached;
   });
 

@@ -284,15 +284,49 @@ test("planning#197 a missing map token draws the schematic alone, with no messag
   expect(document.body.textContent).not.toContain("--color-map");
 });
 
-test("planning#197 AC2 a map interaction asks for Google only on a route that opts in", () => {
+test("planning#353 a route that opts in asks for Google when the map opens; another never does, even when used", () => {
   const load = vi.fn<() => void>();
   const view = render(withMaps(state({ status: "idle", load }), <MapLayer overlay={NO_OVERLAY} />));
   fireEvent.pointerDown(map(), { button: 0, pointerId: 1 });
   fireEvent.keyDown(map(), { key: "ArrowUp" });
   expect(load).not.toHaveBeenCalled();
   view.rerender(
-    withMaps(state({ status: "idle", load }), <MapLayer overlay={NO_OVERLAY} loadsOnInteraction />),
+    withMaps(state({ status: "idle", load }), <MapLayer overlay={NO_OVERLAY} loadsGoogle />),
   );
+  expect(load).toHaveBeenCalledWith();
+});
+
+test("planning#353 on Data Saver the map does not load on open: a Show Google map button asks, and goes once asked", () => {
+  Object.defineProperty(navigator, "connection", {
+    value: { saveData: true },
+    configurable: true,
+  });
+  try {
+    const load = vi.fn<() => void>();
+    const view = render(
+      withMaps(state({ status: "idle", load }), <MapLayer overlay={NO_OVERLAY} loadsGoogle />),
+    );
+    expect(load).not.toHaveBeenCalled();
+    const button = document.querySelector<HTMLButtonElement>("button.map-load");
+    expect(button?.textContent).toBe("Show Google map");
+    fireEvent.click(button ?? map());
+    expect(load).toHaveBeenCalledTimes(1);
+    view.rerender(
+      withMaps(state({ status: "loading", load }), <MapLayer overlay={NO_OVERLAY} loadsGoogle />),
+    );
+    expect(document.querySelector("button.map-load")).toBeNull();
+    // A route that does not load Google offers nothing.
+    view.rerender(withMaps(state({ status: "idle", load }), <MapLayer overlay={NO_OVERLAY} />));
+    expect(document.querySelector("button.map-load")).toBeNull();
+  } finally {
+    Reflect.deleteProperty(navigator, "connection");
+  }
+});
+
+test("planning#197 AC2 on a route that opts in, each map interaction asks again (the provider keeps it to one load)", () => {
+  const load = vi.fn<() => void>();
+  render(withMaps(state({ status: "idle", load }), <MapLayer overlay={NO_OVERLAY} loadsGoogle />));
+  load.mockClear();
   fireEvent.keyDown(map(), { key: "Tab" });
   expect(load).not.toHaveBeenCalled();
   fireEvent.keyDown(map(), { key: "ArrowUp" });
@@ -414,15 +448,12 @@ test("planning#197 AC4 under System the OS preference picks the theme the map is
   }
 });
 
-test("planning#197 AC7 offline, a map interaction asks for nothing", () => {
+test("planning#197 AC7 offline, opening the map and interacting with it ask for nothing", () => {
   const load = vi.fn<() => void>();
   const offline = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   try {
     render(
-      withMaps(
-        state({ status: "idle", load }),
-        <MapLayer overlay={NO_OVERLAY} loadsOnInteraction />,
-      ),
+      withMaps(state({ status: "idle", load }), <MapLayer overlay={NO_OVERLAY} loadsGoogle />),
     );
     fireEvent.keyDown(map(), { key: "ArrowUp" });
     expect(load).not.toHaveBeenCalled();

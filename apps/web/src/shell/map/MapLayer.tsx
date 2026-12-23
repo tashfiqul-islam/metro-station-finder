@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 
 import { useMaps } from "../../adapters/maps/context";
 import type { BaseMap } from "../../adapters/maps/context";
+import { mapCopy } from "./copy";
+import { leanConnection } from "./lean";
 import { LineMap } from "./LineMap";
 import type { LineMapProps } from "./LineMap";
 import { MapBoundary } from "./MapBoundary";
@@ -29,7 +31,13 @@ const hasSize = ({ width, height }: { readonly width: number; readonly height: n
  * keyboard can leave none above the sheet), so the schematic is never swapped for an empty area. A map that never
  * shows its tiles is dropped alone: place search and routes keep working.
  */
-function MapView(props: LineMapProps): ReactElement {
+function MapView({
+  offer,
+  ...props
+}: LineMapProps & {
+  /** Shows the "Show Google map" button, which asks for Google (planning#353: Data Saver or a 2G connection). */
+  readonly offer?: (() => void) | undefined;
+}): ReactElement {
   const { baseMap: factory } = useMaps();
   const theme = useMapTheme();
   // State, not a ref: the map and its size follow `.gmap` as it mounts and as it is dropped.
@@ -80,6 +88,11 @@ function MapView(props: LineMapProps): ReactElement {
   }, [base, theme]);
   return (
     <LineMap {...props} base={sized ? base : null}>
+      {offer === undefined ? null : (
+        <button type="button" className="map-load" onClick={offer}>
+          {mapCopy.showGoogleMap}
+        </button>
+      )}
       {factory === undefined || failed ? null : (
         <div className="gmap" ref={setElement} data-ready={base === null ? undefined : ""} />
       )}
@@ -94,21 +107,30 @@ function MapView(props: LineMapProps): ReactElement {
  */
 export default function MapLayer({
   overlay,
-  loadsOnInteraction = false,
+  loadsGoogle = false,
 }: {
   /** The shown route's overlay; none when it set none (the bare line). */
   readonly overlay: MapOverlay | undefined;
   /**
-   * Whether an interaction with the map on the shown route asks for Google (ADR-0009 amendment 3). Off unless the
-   * route opts in, so a screen that must never load Google (the Fare page) never does through the map.
+   * Whether the shown route loads Google (ADR-0009, owner decision 2026-12-23, planning#353): when the map layer
+   * opens on it, as Google Maps does. Off unless the route opts in, so a screen that must never load Google (the Fare
+   * page) never does through the map.
    */
-  readonly loadsOnInteraction?: boolean | undefined;
+  readonly loadsGoogle?: boolean | undefined;
 }): ReactElement {
-  const { load } = useMaps();
-  // Offline nothing is asked: a later interaction online asks then (AC7).
+  const { load, status } = useMaps();
+  // Read once: a lazy chunk, never in the prerendered page, so no hydration mismatch.
+  const [lean] = useState(() => leanConnection());
+  // Offline nothing is asked: a later interaction online asks then (planning#197 AC7).
   const interact = (): void => {
     if (navigator.onLine) load();
   };
+  // planning#353: the map loads when the app opens on a route that loads Google, not on the first interaction. This
+  // lazy chunk mounts after hydration, so the prerendered first screen has painted; the schematic stays the placeholder.
+  // On Data Saver or a 2G connection the map waits for the visitor: the schematic and a "Show Google map" button.
+  useEffect(() => {
+    if (loadsGoogle && !lean && navigator.onLine) load();
+  }, [loadsGoogle, lean, load]);
   const position = overlay?.position ?? null;
   const trip = overlay?.trip ?? null;
   const walk = overlay?.walk ?? null;
@@ -121,7 +143,11 @@ export default function MapLayer({
   return (
     <MapBoundary>
       <MapBoundary fallback={<LineMap {...marks} />}>
-        <MapView {...marks} {...(loadsOnInteraction ? { onInteract: interact } : {})} />
+        <MapView
+          {...marks}
+          {...(loadsGoogle ? { onInteract: interact } : {})}
+          {...(loadsGoogle && lean && status === "idle" ? { offer: interact } : {})}
+        />
       </MapBoundary>
     </MapBoundary>
   );

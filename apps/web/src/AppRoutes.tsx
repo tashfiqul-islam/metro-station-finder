@@ -205,7 +205,7 @@ export function AppRoutes({ routes: given }: AppRoutesProps) {
         map={
           <MapLayer
             overlay={shownPath === undefined ? undefined : overlays[shownPath]}
-            loadsOnInteraction={route?.mapLoadsGoogle}
+            loadsGoogle={route?.mapLoadsGoogle}
           />
         }
         nav={

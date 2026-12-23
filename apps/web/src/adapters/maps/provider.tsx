@@ -18,7 +18,7 @@ interface ProviderProps extends LoaderFakes {
 /**
  * The app's one Maps provider (planning#177, ADR-0030), above every screen, so hiding or showing a screen never
  * asks again. Only this small part is in the entry: the first `load()` (the first focus of the search field, the
- * first route request, or the first map interaction on a route that opts in; ADR-0009 amendment 3) fetches the
+ * first route request, or the map layer opening on a route that loads Google, planning#353) fetches the
  * adapter chunk, whose `startMaps` loads the Maps JavaScript API once and reports
  * each state here. Mounting it loads nothing (METRO-114). With no key nothing ever loads and the status is
  * `unavailable`; a chunk that cannot be fetched reads as unavailable too (visible states, never silent ones), and
