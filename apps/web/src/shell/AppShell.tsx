@@ -99,6 +99,13 @@ export function useSheet(): Sheet {
   return sheet;
 }
 
+/**
+ * How the shell draws the shown screen. `"page"` (planning#356): a full-width reading page with the map and the
+ * sheet's handle hidden; the header and the section nav stay. `"map"` (planning#355, ADR-0042): the map owns the
+ * screen, the screen floats its own top card, and the sheet is drawn only while the screen has content for it.
+ */
+export type ShellLayout = "map" | "page";
+
 interface AppShellProps {
   readonly children: ReactNode;
   /** Accessible name of the `main` landmark (the screen name). */
@@ -112,8 +119,8 @@ interface AppShellProps {
   /** Map region slot. */
   readonly map?: ReactNode;
   readonly initialSnap?: Snap;
-  /** The shown route's layout (`routes.tsx`): `map` floats the screen's top card over the map (planning#355). */
-  readonly layout?: "map" | undefined;
+  /** The shown route's layout; left out, the screen sits in the panel over the map. */
+  readonly layout?: ShellLayout | undefined;
 }
 
 // Static, so module-level: the React Compiler adds no per-instance cache for them (first-visit budget, planning#294).

@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-23
-- Amends: ADR-0009 (car routes and the Compute Routes cap), ADR-0022 (sheet rules of the Nearby screen), ADR-0039 (the Compute Routes cap)
+- Amends: ADR-0009 (car routes), ADR-0022 (sheet rules of the Nearby screen), ADR-0028 (the `map` route layout)
 
 ## Context
 
@@ -18,7 +18,7 @@ DRIVE without traffic; motorbike is Enterprise and bicycle has no Bangladesh cov
 
 We will draw the Nearby screen as Google Maps draws directions.
 
-- **Map layout.** A route may set `layout: "map"` (`routes.tsx`); only `/` does. The shell then marks `.app` with
+- **Map layout.** A route may set `layout: "map"` (the route layout of [ADR-0028](0028-screen-composition.md)); only `/` does. The shell then marks `.app` with
   `data-layout="map"`. On a phone the screen's `.top-card` floats over the map (`position: fixed` inside `main`, so the
   focus and reading order stay card, then sheet, then map; the panel takes no backdrop filter, which would make it the
   card's containing block), the header shows only the offline chip under the card, and the sheet is drawn only while the
@@ -43,16 +43,14 @@ We will draw the Nearby screen as Google Maps draws directions.
   never carries the user's position or place (ADR-0009).
 - **Sheet rules (Nearby).** A result, a status, a notice or a pick settles the sheet at peek; typing opens nothing (the
   list is in the card); in the map layout focus on the card or on a peeking sheet's key content keeps the peek.
-- **Compute Routes cap: 64 a day** (owner, 2026-12-23), for a walk and a car route per result. This is an exception to
-  ADR-0039's rule (floor of 1,000 Enterprise events / 31 = 32): at 64 a day a 31-day month can reach 1,984 events, over
-  the Enterprise free 1,000 if every request were Enterprise, which the app never sends; only a copied key could. The
-  owner accepts that risk by merging this ADR and sets the cap in the console.
+- **Compute Routes cap stays 32 a day** (ADR-0039's floor of 1,000 Enterprise events / 31). Walk and Car share it: a
+  result asks for one walk, and one car route only if Car is chosen, so a day serves at least 16 results that use both.
 
 ## Consequences
 
 - The home screen gives the map most of the phone; the line disappears while directions show and returns on Close.
 - The shell gains a second layout. A new map-first screen sets `layout: "map"` and draws its own `.top-card`.
-- A copied browser key could bill Enterprise route requests above the free allowance up to the 64-a-day cap.
+- Car routes spend the same 32-a-day Routes cap as walks; on a busy day later results show the route-unavailable copy.
 - Screen-reader output of the card and the mode radios, and the fixed card under 200% text zoom, are unverified by hand.
 
 Enforced by: `apps/web/src/features/nearest-station/{LocationResult,NearestStation}.test.tsx`,

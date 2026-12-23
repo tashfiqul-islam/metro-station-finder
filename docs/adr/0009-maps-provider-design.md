@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-05
-- Amended by: ADR-0041 (place search is restricted to the Dhaka area); planning#345 (route path); ADR-0042 (car routes, the Compute Routes cap)
+- Amended by: ADR-0041 (place search is restricted to the Dhaka area); planning#345 (route path); ADR-0042 (car routes)
 
 ## Context
 
@@ -20,7 +20,7 @@ The app needs a map, place search and walking routes. A browser key is public, s
 - **Storage.** Only station ids and Google Place IDs may be stored. Recent stations keep station ids only, on the device.
 - **Attribution.** Place suggestions without a map are followed by a plain "Google Maps" row (`translate="no"`, 4.5:1 contrast). Google's logo and terms are never covered.
 - **Keys.** `metro-station-key-dev` and `metro-station-key-prod` (`metro-station-finder.com` and `www`), each restricted to HTTP referrers and the Maps JavaScript, Places (New) and Routes APIs. Agents never create or read keys; no key value enters the repository, logs or tests.
-- **Quota.** Shared daily caps of 161 map loads, 322 Autocomplete requests, 32 Place Details requests, 64 Compute Routes requests ([ADR-0042](0042-directions-view-and-map-layout.md)) and 32 Route Matrix elements, every unused method at 0, and a $1 budget alert ([ADR-0039](0039-zero-cost-guardrails.md)).
+- **Quota.** Shared daily caps of 161 map loads, 322 Autocomplete requests, 32 Place Details requests, 32 Compute Routes requests (walks and car routes together, [ADR-0042](0042-directions-view-and-map-layout.md)) and 32 Route Matrix elements, every unused method at 0, and a $1 budget alert ([ADR-0039](0039-zero-cost-guardrails.md)).
 - **Accessibility.** The map is one focusable SVG (`apps/web/src/shell/map/LineMap.tsx`), one tab stop. The station list is the primary reading path and needs no Google.
 - **Content security** is [ADR-0011](0011-security-headers.md)'s.
 
@@ -34,5 +34,5 @@ Enforced by: the Google-global rules in `.oxlintrc.json` (`apps/web/src/**`, off
 
 - 2026-12-23, planning#336: place search is restricted to the Dhaka area ([ADR-0041](0041-dhaka-service-area.md)).
 - 2026-12-23, planning#345: the route request adds `path`, drawn as our SVG walk between the chosen place or device position and the nearest station, both ends marked and framed by the camera (`BaseMap.frame`); no marker library. Google's Routes SKU details (<https://developers.google.com/maps/billing-and-pricing/sku-details/routes>, read 2026-12-23) bill a request as Compute Routes Essentials unless it uses a Pro or Enterprise feature (11 to 25 waypoints, waypoint optimization, traffic-aware routing, side of road, heading, vehicle stopover; toll, two-wheeler, large vehicle, traffic on polylines); the path is none of these. The Essentials free cap is 10,000 events a month (<https://developers.google.com/maps/documentation/routes/usage-and-billing>, read 2026-12-23), and the 32-a-day Compute Routes quota stays. The owner approved a higher SKU with a free monthly cap if one had applied (2026-12-23).
-- 2026-12-23, planning#355: car routes (DRIVING, TRAFFIC_UNAWARE, the same three fields: Compute Routes Essentials) when Car is chosen, and a Compute Routes cap of 64 a day ([ADR-0042](0042-directions-view-and-map-layout.md)).
+- 2026-12-23, planning#355: car routes (DRIVING, TRAFFIC_UNAWARE, the same three fields: Compute Routes Essentials) when Car is chosen, sharing the 32-a-day Compute Routes cap ([ADR-0042](0042-directions-view-and-map-layout.md)).
 - 2026-12-23, planning#340: oxlint rules replace the `scripts/gates/google-containment.ts` text scan for the Google global; `google-global.test.ts` proves them and keeps a text scan for the type-only form.

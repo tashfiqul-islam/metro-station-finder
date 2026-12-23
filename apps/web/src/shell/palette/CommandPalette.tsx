@@ -161,7 +161,9 @@ export default function CommandPalette({
     } else if (row.action === "locate") {
       // Decision 4: Nearby with its button focused; no position is asked for here.
       setSnap("half");
-      navigate(PATHS.locate, { focus: ".ns-locate" });
+      // planning#355: Use my location at rest; over the directions view, the start field, which opens the search
+      // with Use my location beside it. Focus only: the palette never asks for a position.
+      navigate(PATHS.locate, { focus: ".ns-locate, button.dir-field" });
     } else navigate(PATHS[row.action]);
   }
 

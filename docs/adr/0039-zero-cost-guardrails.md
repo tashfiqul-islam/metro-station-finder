@@ -2,7 +2,6 @@
 
 - Status: Accepted
 - Date: 2026-12-16
-- Amended by: ADR-0042 (the Compute Routes cap)
 
 ## Context
 
@@ -16,14 +15,14 @@ We treat the daily quota caps as the spending limit.
 
 **The caps.** The expected values are this table, project `metro-station-finder-513617`.
 
-| Quota (service, quota id)                                                                                  | Daily cap | Lowest SKU it can bill, free per month                 |
-| ---------------------------------------------------------------------------------------------------------- | --------- | ------------------------------------------------------ |
-| Dynamic Maps (`maps-backend`, `BillableDefaultPerDayPerProject`)                                           | 161       | Dynamic Street View, 5,000 (the metric may be shared)  |
-| Autocomplete (`places`, `AutocompletePlacesRequestPerDayPerProject`)                                       | 322       | Autocomplete Requests, 10,000                          |
-| Place Details (`places`, `GetPlaceRequestPerDayPerProject`)                                                | 32        | Place Details Enterprise, 1,000                        |
-| Compute Routes (`routes`, `ComputeRoutesRequestsPerDay`)                                                   | 64        | Compute Routes Enterprise, 1,000 (exception, ADR-0042) |
-| Route Matrix cells (`routes`, `ComputeRouteMatrixCellsPerDay`)                                             | 32        | Compute Route Matrix Enterprise, 1,000                 |
-| Every other `places` method, `MapsGroundingWidgetPerDayPerProject` and `3DBillableDefaultPerDayPerProject` | 0         | not used by the app                                    |
+| Quota (service, quota id)                                                                                  | Daily cap | Lowest SKU it can bill, free per month                |
+| ---------------------------------------------------------------------------------------------------------- | --------- | ----------------------------------------------------- |
+| Dynamic Maps (`maps-backend`, `BillableDefaultPerDayPerProject`)                                           | 161       | Dynamic Street View, 5,000 (the metric may be shared) |
+| Autocomplete (`places`, `AutocompletePlacesRequestPerDayPerProject`)                                       | 322       | Autocomplete Requests, 10,000                         |
+| Place Details (`places`, `GetPlaceRequestPerDayPerProject`)                                                | 32        | Place Details Enterprise, 1,000                       |
+| Compute Routes (`routes`, `ComputeRoutesRequestsPerDay`)                                                   | 32        | Compute Routes Enterprise, 1,000                      |
+| Route Matrix cells (`routes`, `ComputeRouteMatrixCellsPerDay`)                                             | 32        | Compute Route Matrix Enterprise, 1,000                |
+| Every other `places` method, `MapsGroundingWidgetPerDayPerProject` and `3DBillableDefaultPerDayPerProject` | 0         | not used by the app                                   |
 
 **Billing.** A dedicated billing account linked to the Metro project only, with a $1 budget alert (owner-reported). No spend cap until Google lists Maps as eligible.
 
@@ -36,12 +35,8 @@ We treat the daily quota caps as the spending limit.
 ## Consequences
 
 - A copied key, a bug or a traffic spike stops at the caps; no month can bill.
-- The caps are small: 64 route requests and 32 place searches a day. The route cap breaks the rule on purpose ([ADR-0042](0042-directions-view-and-map-layout.md)): the app sends only Essentials requests, so only a copied key making Enterprise requests could pass the free allowance. Growth is the owner's cost decision.
+- The caps are small: 32 route requests and 32 place searches a day. Growth is the owner's cost decision.
 - Open risk: development and production keys share one project, so development use spends production's allowance.
 - Re-read Google's pricing page on every Maps change.
 
 Enforced by: Google's quota caps in the console; the change rule by review and owner sign-off.
-
-## Amendments
-
-- 2026-12-23, planning#355: the Compute Routes cap is 64 a day, an owner-accepted exception to the rule ([ADR-0042](0042-directions-view-and-map-layout.md)).

@@ -11,6 +11,7 @@ import { startLazyHooks } from "./lazy-hooks";
 import { looksLikePosition } from "./privacy";
 import { sheetsApplied } from "./route-screens";
 import type { RouteProps } from "./route-screens";
+import type { ShellLayout } from "./shell/AppShell";
 
 /** Reads one query value: the typed value, or null when the text is not one. */
 type Param<T> = (raw: string) => T | null;
@@ -64,10 +65,11 @@ export interface AppRoute {
    */
   readonly mapLoadsGoogle?: true;
   /**
-   * `map`: the map owns the screen (planning#355, ADR-0042): the screen floats its own top card over the map and the
-   * sheet is drawn only while it has content. Left out, the panel is the usual sheet or sidebar.
+   * How the shell draws the screen (`AppShell` `layout`, ADR-0028): `"map"` (planning#355) floats the screen's own top
+   * card over the map, with a sheet only while it has content; `"page"` (planning#356) is a full-width reading page.
+   * Left out, the screen sits in the panel over the map.
    */
-  readonly layout?: "map";
+  readonly layout?: ShellLayout;
   readonly load: FeatureLoader<RouteProps>;
 }
 
@@ -104,7 +106,7 @@ interface RouteSpec<S extends ParamSpec> {
   /** The query parameters the screen takes, by name. */
   readonly params: S;
   readonly mapLoadsGoogle?: true;
-  readonly layout?: "map";
+  readonly layout?: ShellLayout;
   readonly load: FeatureLoader<ScreenProps<ParamValues<S>>>;
 }
 

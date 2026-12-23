@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-13
+- Amended: 2026-12-23 (planning#356, route layout)
 
 ## Context
 
@@ -25,3 +26,8 @@ We compose screens without a library, on the History API.
 - A new stored format is a `v2` key with the old key as `legacyKey`.
 
 Enforced by: `apps/web/src/AppRoutes.navigation.test.tsx`, `apps/web/src/routes.test.tsx`, `apps/web/src/navigation.test.tsx`, `apps/web/src/storage.test.ts`, `apps/web/src/privacy.test.ts`, `e2e/navigation.e2e.ts`, `e2e/fixtures.ts`.
+
+## Amendments
+
+- 2026-12-23, planning#356: a route may set `layout: "page"` in its `defineRoute` entry. `AppRoutes` passes the shown route's layout to `AppShell`, which marks `.app` with `data-layout="page"`; `shell.css` then hides the map and the sheet's handle and lets the panel fill the screen under the header, above the phone tab bar, so the screen reads as a full-width page. The map stays mounted (ADR-0030) and comes back when the rider leaves the route. Only Terms and privacy uses it; a screen that shows anything on the map must not. Enforced by `apps/web/src/routes.test.tsx` and `apps/web/src/shell/AppShell.test.tsx`.
+- 2026-12-23, planning#355: the same field takes `layout: "map"` (`ShellLayout`), and `AppShell` marks `.app` with `data-layout="map"`: the map owns the screen, the screen floats its own `.top-card` over it on a phone, and the sheet is drawn only while the screen reports content (`useSheet().setSheetShown`, `data-sheet="none"` otherwise). Only Nearby uses it ([ADR-0042](0042-directions-view-and-map-layout.md)). Enforced by `apps/web/src/features/nearby/Nearby.test.tsx` and `e2e/directions.e2e.ts`.

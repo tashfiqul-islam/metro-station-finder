@@ -431,7 +431,7 @@ test("planning#195 AC6 Use my location goes to Nearby with the sheet at half and
   await key("Enter");
   expect(window.location.pathname).toBe("/");
   expect(snapOf()).toBe("half");
-  expect(arrivalFocus()).toBe(".ns-locate");
+  expect(arrivalFocus()).toBe(".ns-locate, button.dir-field");
   expect(getCurrentPosition).not.toHaveBeenCalled();
   expect(watchPosition).not.toHaveBeenCalled();
 });
