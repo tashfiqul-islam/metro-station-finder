@@ -95,15 +95,7 @@ export function LocationResult({ origin, focus, onPath }: LocationResultProps): 
               {stopLabel(position)}
             </span>
           </div>
-          <div className="result__metrics">
-            <div className="metric">
-              <span className="metric__about">{copy.distanceAbout}</span>
-              <span className="metric__value">
-                <span className="metric__unit">{formatEstimate(distance)}</span>
-              </span>
-              <span className="metric__label">{copy.distanceLabel}</span>
-            </div>
-          </div>
+          {/* planning#354: the walk and its warning come before the straight-line distance, so a peeking sheet shows both. */}
           <p className="result__walk">
             <span className="metric__about">{copy.walking}: </span>
             <output>
@@ -125,6 +117,15 @@ export function LocationResult({ origin, focus, onPath }: LocationResultProps): 
               </span>
             )}
           </p>
+          <div className="result__metrics">
+            <div className="metric">
+              <span className="metric__about">{copy.distanceAbout}</span>
+              <span className="metric__value">
+                <span className="metric__unit">{formatEstimate(distance)}</span>
+              </span>
+              <span className="metric__label">{copy.distanceLabel}</span>
+            </div>
+          </div>
           {range === null ? null : (
             <>
               <div className="result__fare">

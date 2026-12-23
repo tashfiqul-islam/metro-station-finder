@@ -63,7 +63,7 @@ export const copy = {
   distanceAbout: "about",
   distanceLabel: "straight-line distance · est.",
   walking: "Walking route",
-  // METRO-114: the route is an estimate too ("about ... est."), like the straight-line distance above it.
+  // METRO-114: the route is an estimate too ("about ... est."), like the straight-line distance below it.
   walkEstimate: (distance: string, minutes: string): string =>
     `about ${distance}, ${minutes} · est.`,
   // planning#354: Google's Routes reference requires this warning on every walking route an app shows.
