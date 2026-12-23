@@ -95,6 +95,28 @@ export function LocationResult({ origin, focus, onPath }: LocationResultProps): 
               {stopLabel(position)}
             </span>
           </div>
+          {/* planning#354: the walk and its warning come before the straight-line distance, so a peeking sheet shows both. */}
+          <p className="result__walk">
+            <span className="metric__about">{copy.walking}: </span>
+            <output>
+              {route.phase === "loading" && copy.routeLoading}
+              {route.phase === "success" && (
+                <>
+                  {copy.walkEstimate(
+                    formatEstimate(route.route.distance / 1000),
+                    formatMinutes(walkingSeconds(route.route.durationSeconds, pace)),
+                  )}
+                  {/* planning#354: inside the output, so the warning is announced with the route it qualifies. */}
+                  <span className="result__walk-note"> {copy.walkWarning}</span>
+                </>
+              )}
+            </output>
+            {route.phase === "failure" && (
+              <span className="ns-alert-inline" role="alert">
+                {copy.routeUnavailable}
+              </span>
+            )}
+          </p>
           <div className="result__metrics">
             <div className="metric">
               <span className="metric__about">{copy.distanceAbout}</span>
@@ -104,22 +126,6 @@ export function LocationResult({ origin, focus, onPath }: LocationResultProps): 
               <span className="metric__label">{copy.distanceLabel}</span>
             </div>
           </div>
-          <p className="result__walk">
-            <span className="metric__about">{copy.walking}: </span>
-            <output>
-              {route.phase === "loading" && copy.routeLoading}
-              {route.phase === "success" &&
-                copy.walkEstimate(
-                  formatEstimate(route.route.distance / 1000),
-                  formatMinutes(walkingSeconds(route.route.durationSeconds, pace)),
-                )}
-            </output>
-            {route.phase === "failure" && (
-              <span className="ns-alert-inline" role="alert">
-                {copy.routeUnavailable}
-              </span>
-            )}
-          </p>
           {range === null ? null : (
             <>
               <div className="result__fare">
