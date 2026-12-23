@@ -26,7 +26,7 @@ function dropTopHeight(shell: HTMLElement): void {
  * gives the map frame (the camera's clear area), the header and the full sheet the taller card's height (a rem value).
  * A card that grows past it (a notice in the search, a list, larger text) writes its own height to `--top-h`, so no map
  * control sits under it; at the usual size no style attribute is written (METRO-31, METRO-88 A5). The card changes with
- * the slice's own state, so the panel's subtree is watched for it.
+ * the slice's own state, so the panel's subtree and the viewport are watched for it.
  * shortcut: one shell per page, found by its class; a second shell would need the shell to pass its element.
  */
 function useTopCardKind(): void {
@@ -34,13 +34,16 @@ function useTopCardKind(): void {
     const shell = document.querySelector<HTMLElement>(".app");
     const panel = document.getElementById("panel");
     if (shell === null || panel === null) return () => {};
-    let card: Element | null = null;
     let frame = 0;
+    /** Measures the card and writes `--top-h` only when it must change. */
     const fit = (): void => {
+      const card = panel.querySelector(".top-card");
       // An open suggestion list covers the map anyway: the card's resting height is what the map frame follows.
-      if (card === null || card.querySelector('[aria-expanded="true"]') !== null) return;
-      // The CSS height for this card (shell.css, the map layout: 7.75rem at rest, 10.25rem for directions), read
-      // without touching the style, so a size report never changes a box in the same frame.
+      if (card === null || card.querySelector('[aria-expanded="true"]') !== null) {
+        if (card === null) dropTopHeight(shell);
+        return;
+      }
+      // The CSS height for this card (shell.css, the map layout: 7.75rem at rest, 10.25rem for directions).
       const rem = shell.dataset["top"] === "directions" ? 10.25 : 7.75;
       const root = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
       const height = Math.ceil(card.getBoundingClientRect().height);
@@ -48,36 +51,29 @@ function useTopCardKind(): void {
       const phone = matchMedia("(max-width: 767.98px)").matches;
       const want = phone && height > rem * root ? `${height}px` : "";
       if (shell.style.getPropertyValue("--top-h") === want) return;
-      // Written in the next frame: the map frame and the map's own observers resize with `--top-h`, and a write
-      // inside this observer's callback would resize them in the same frame (a ResizeObserver loop, WebKit).
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        if (want === "") dropTopHeight(shell);
-        else shell.style.setProperty("--top-h", want);
-      });
+      if (want === "") dropTopHeight(shell);
+      else shell.style.setProperty("--top-h", want);
     };
-    const sizes = new ResizeObserver(fit);
+    // No ResizeObserver on the card: the map frame and the map's own observers resize with `--top-h`, and WebKit
+    // reported a ResizeObserver loop with one. The card changes size only with its content (watched below) or the
+    // viewport, so it is measured once per frame after either.
+    const later = (): void => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(fit);
+    };
     const watch = (): void => {
       if (panel.querySelector(".dir-card") === null) delete shell.dataset["top"];
       else shell.dataset["top"] = "directions";
-      const next = panel.querySelector(".top-card");
-      // The CSS height may have changed with the card's kind, the card's size not.
-      if (next === card) {
-        fit();
-        return;
-      }
-      if (card !== null) sizes.unobserve(card);
-      card = next;
-      if (card === null) dropTopHeight(shell);
-      else sizes.observe(card);
+      later();
     };
     const tree = new MutationObserver(watch);
-    tree.observe(panel, { childList: true, subtree: true });
+    tree.observe(panel, { childList: true, subtree: true, characterData: true });
+    addEventListener("resize", later);
     watch();
     return () => {
       cancelAnimationFrame(frame);
       tree.disconnect();
-      sizes.disconnect();
+      removeEventListener("resize", later);
       delete shell.dataset["top"];
       dropTopHeight(shell);
     };
