@@ -51,6 +51,36 @@ describe("validateDataset", () => {
     expect(byAlias.some((p) => p.includes("duplicate label"))).toBe(true);
   });
 
+  test("planning#362 rejects labels on two stations that differ only in case, spaces, underscores or hyphens", () => {
+    const [first, second, ...rest] = base.stations;
+    if (!first || !second) throw new Error("fixture");
+    const folded = `${first.name.toUpperCase().replaceAll(" ", "_")}-`;
+    const result = problems(withStations([first, { ...second, aliases: [folded] }, ...rest]));
+    expect(result).toEqual([`duplicate label: ${folded}`]);
+    // Two spellings of one station that fold together are not a collision.
+    expect(
+      problems(withStations([{ ...first, aliases: [first.name.toLowerCase()] }, second, ...rest])),
+    ).toEqual([]);
+  });
+
+  test("planning#359 rejects a Bangla name that is not NFC Bangla text, or is shared", () => {
+    const [first, second, ...rest] = base.stations;
+    if (!first || !second) throw new Error("fixture");
+    const notNfc = "\u0995\u09BE\u099C\u09C0\u09AA\u09BE\u09DC\u09BE"; // precomposed U+09DC
+    expect(problems(withStations([{ ...first, bn: notNfc }, second, ...rest]))).toEqual([
+      `Bangla name is not NFC Bangla text: ${first.id}`,
+    ]);
+    expect(problems(withStations([{ ...first, bn: "Uttara" }, second, ...rest]))).toEqual([
+      `Bangla name is not NFC Bangla text: ${first.id}`,
+    ]);
+    // A station without a Bangla name is valid.
+    const { bn, ...noBangla } = first;
+    if (bn === undefined) throw new Error("fixture");
+    expect(problems(withStations([noBangla, second, ...rest]))).toEqual([]);
+    const shared = problems(withStations([first, { ...second, bn }, ...rest]));
+    expect(shared.some((p) => p.includes("duplicate label"))).toBe(true);
+  });
+
   test("rejects a fare order that differs from the station list", () => {
     const rotated = [...base.fares.order.slice(1), ...base.fares.order.slice(0, 1)];
     const result = problems({ ...base, fares: { ...base.fares, order: rotated } });

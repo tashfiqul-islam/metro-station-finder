@@ -18,6 +18,7 @@ import { footprints } from "../../icons/shapes/footprints";
 import { swap } from "../../icons/shapes/swap";
 import { x } from "../../icons/shapes/x";
 import { usePace } from "../../preferences/pace";
+import { CardFare } from "../fare/CardFare";
 import { pickerCopy } from "../station-picker/copy";
 import { FareRangeText } from "../station-picker/FareRangeText";
 import { directionsUrl, fareRange, stopLabel } from "../station-picker/station-facts";
@@ -303,6 +304,7 @@ export function LocationResult({
                   <FareRangeText range={range} />
                 </span>
               </div>
+              <CardFare range={range} />
               <p className="footnote">
                 {copy.faresAsOf(
                   formatIsoDate(datasetProvenance.fares.noticeDate),

@@ -5,11 +5,12 @@ import type { StationDataset } from "./validate-dataset.ts";
 function station(
   id: string,
   name: string,
+  bn: string,
   lat: number,
   lng: number,
-  aliases: readonly string[] = [],
+  aliases: readonly string[],
 ): Station {
-  return { id: stationId(id), name, coordinate: { lat, lng }, aliases };
+  return { id: stationId(id), name, bn, coordinate: { lat, lng }, aliases };
 }
 
 /**
@@ -22,30 +23,57 @@ function station(
  * is the tie-break order. v1 was the uncorrected copy. Publisher and notice date are recorded in `datasetProvenance`.
  */
 const stations: readonly Station[] = [
-  station("uttara-north", "Uttara North", 23.869076247909604, 90.36749888965423),
-  station("uttara-center", "Uttara Center", 23.859883689540986, 90.36556301505676),
-  station("uttara-south", "Uttara South", 23.846047963992312, 90.36348791360157),
-  station("pallabi", "Pallabi", 23.826621696895067, 90.36462316050813),
-  station("mirpur-11", "Mirpur 11", 23.81948730985004, 90.36569306050733, ["Mirpur - 11"]),
-  station("mirpur-10", "Mirpur 10", 23.808676721197994, 90.36828918315457, ["Mirpur - 10"]),
-  station("kazipara", "Kazipara", 23.79997213706531, 90.37178936075442),
-  station("shewrapara", "Shewrapara", 23.79073133067589, 90.37573063390592),
-  station("agargaon", "Agargaon", 23.778528454849155, 90.38010541953432, ["Agaragaon"]),
-  station("bijoy-sharani", "Bijoy Sarani", 23.7663936, 90.3830971, [
+  station("uttara-north", "Uttara North", "উত্তরা উত্তর", 23.869076247909604, 90.36749888965423, [
+    "Uttora North",
+  ]),
+  station("uttara-center", "Uttara Center", "উত্তরা সেন্টার", 23.859883689540986, 90.36556301505676, [
+    "Uttara Centre",
+    "Uttora Center",
+  ]),
+  station("uttara-south", "Uttara South", "উত্তরা দক্ষিণ", 23.846047963992312, 90.36348791360157, [
+    "Uttora South",
+  ]),
+  station("pallabi", "Pallabi", "পল্লবী", 23.826621696895067, 90.36462316050813, ["Pallobi"]),
+  station("mirpur-11", "Mirpur 11", "মিরপুর-১১", 23.81948730985004, 90.36569306050733, [
+    "Mirpur - 11",
+  ]),
+  station("mirpur-10", "Mirpur 10", "মিরপুর-১০", 23.808676721197994, 90.36828918315457, [
+    "Mirpur - 10",
+  ]),
+  station("kazipara", "Kazipara", "কাজীপাড়া", 23.79997213706531, 90.37178936075442, ["Kajipara"]),
+  station("shewrapara", "Shewrapara", "শেওড়াপাড়া", 23.79073133067589, 90.37573063390592, [
+    "Sheorapara",
+  ]),
+  station("agargaon", "Agargaon", "আগারগাঁও", 23.778528454849155, 90.38010541953432, ["Agaragaon"]),
+  station("bijoy-sharani", "Bijoy Sarani", "বিজয় সরণি", 23.7663936, 90.3830971, [
     "Bijoy Sharani",
     "Bijoy Sarawni",
+    "Bijoy Soroni",
   ]),
-  station("farmgate", "Farmgate", 23.75934419275316, 90.38721707002716, ["Farmagate"]),
-  station("karwan-bazar", "Karwan Bazar", 23.751352896226248, 90.39297658085276, ["Kawran Bazar"]),
-  station("shahbagh", "Shahbag", 23.739700935527747, 90.39608626094417, ["Shahbagh"]),
-  station("dhaka-university", "Dhaka University", 23.73202420199298, 90.39661487611298),
+  station("farmgate", "Farmgate", "ফার্মগেট", 23.75934419275316, 90.38721707002716, ["Farmagate"]),
+  station("karwan-bazar", "Karwan Bazar", "কারওয়ান বাজার", 23.751352896226248, 90.39297658085276, [
+    "Kawran Bazar",
+    "Karwan Bazaar",
+    "Kawran Bazaar",
+  ]),
+  station("shahbagh", "Shahbag", "শাহবাগ", 23.739700935527747, 90.39608626094417, ["Shahbagh"]),
+  station(
+    "dhaka-university",
+    "Dhaka University",
+    "ঢাকা বিশ্ববিদ্যালয়",
+    23.73202420199298,
+    90.39661487611298,
+    ["DU"],
+  ),
   station(
     "bangladesh-secretariat",
     "Bangladesh Secretariat",
+    "বাংলাদেশ সচিবালয়",
     23.730111326763332,
     90.40669330669668,
+    ["Sachibalay"],
   ),
-  station("motijheel", "Motijheel", 23.728141228055236, 90.41934126299398),
+  station("motijheel", "Motijheel", "মতিঝিল", 23.728141228055236, 90.41934126299398, ["Motijhil"]),
 ];
 
 const amounts: readonly (readonly number[])[] = [
@@ -91,6 +119,15 @@ export interface DatasetProvenance {
     /** Date the official table was retrieved for the comparison (ISO 8601). */
     readonly officialTableRetrieved: string;
   };
+  /** The discounts `cardFare` and `concessionFare` apply, and the documents that set them. */
+  readonly discounts: {
+    /** DTCA notice of 8 September 2022, clause (gha): 10% off when paying by smart card. */
+    readonly cardPercentOff: 10;
+    /** DMTCL concession fare table for seniors (65+) and passengers with disabilities. */
+    readonly concessionPercentOff: 25;
+    /** Date the DMTCL officers signed the concession table (ISO 8601). */
+    readonly concessionTableSigned: string;
+  };
   readonly operator: {
     readonly name: "DMTCL";
     /** First section opened (DMTCL FAQ), ISO 8601. */
@@ -116,6 +153,14 @@ export const datasetProvenance: DatasetProvenance = Object.freeze({
     cellsMatchingOfficialTable: 256,
     cellsCompared: 256,
     officialTableRetrieved: "2026-11-05",
+  }),
+  discounts: Object.freeze({
+    // DTCA notice 8 September 2022 clause (gha) (evidence S3) and DMTCL Fare Collection Guidelines 2a and 5b
+    // (evidence S4): 10% off with the MRT Pass. DMTCL concession table signed 25.05.2026 (evidence S5): 25% off
+    // for seniors (65+) and passengers with disabilities, superseding the guideline's 15% for disabilities.
+    cardPercentOff: 10,
+    concessionPercentOff: 25,
+    concessionTableSigned: "2026-05-25",
   }),
   operator: Object.freeze({
     // Dhaka Mass Transit Company Limited; first section (Uttara North to Agargaon) opened 28 December 2022.
