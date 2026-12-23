@@ -13,11 +13,13 @@ mise exec -- bun run playwright install chromium   # add firefox webkit for the 
 
 `setup` runs `mise install --locked`, `mise exec -- bun run bootstrap` and `mise exec -- hk install --mise`, and is safe to rerun. It points `MISE_GLOBAL_CONFIG_FILE` at the empty `.local/mise-global-empty.toml` and sets `MISE_CEILING_PATHS` to the checkout's parent, so personal mise configs cannot break `--locked`. `bootstrap` installs `bun.lock` frozen. A mise older than `min_version` fails: `mise self-update`, then `mise install`.
 
+A bare `bun` runs whichever Bun comes first on PATH, which can be another install. Prefix commands with `mise exec --`, or make `(&mise activate pwsh) | Out-String | Invoke-Expression` the last line of `$PROFILE` so the pinned Bun leads PATH in this folder. Under WSL, make `eval "$(mise activate bash)"` the last line of `~/.bashrc`. If `bun --version` still differs from `mise exec -- bun --version`, `Get-Command bun -All` (bash: `type -a bun`) lists what comes first: remove that install, or set `$env:MISE_ACTIVATE_AGGRESSIVE = "1"` (bash: `export MISE_ACTIVATE_AGGRESSIVE=1`) before the activation line.
+
 ## Commands
 
 - `bun run check:fast`: pins, format, type-aware lint, fixture coordinates, `tsc -b`. The Stop hook runs it.
 - `bun run check`: `check:fast` plus layering, Knip, Markdown links, Worker types, workflow lint, Renovate config, and the Bun and Vitest suites with coverage.
-- `bun run build`: client in `apps/web/dist/client`, Worker in `apps/web/dist/metro_scaffold`, then a Wrangler dry run. Deploys nothing.
+- `bun run build`: client in `apps/web/dist/client`, Worker in `apps/web/dist/metro_station_finder`, then a Wrangler dry run. Deploys nothing.
 - `bun run dev`: SPA and Worker on one origin, `http://127.0.0.1:5173`.
 - `bun run smoke`: after `build`, Playwright runs `e2e/*.e2e.ts` against `vite preview` (port from 4173, `SMOKE_PORT` fixes it). No retries; failures keep a trace and `playwright-report/`.
 

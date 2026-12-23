@@ -14,7 +14,7 @@ import {
 } from "./preview";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
-const base = "https://metro-scaffold-pr-7.example.workers.dev";
+const base = "https://metro-station-finder-pr-7.example.workers.dev";
 
 interface Routes {
   page?: Response;
@@ -39,19 +39,19 @@ const serve = (routes: Routes) => {
 const fast = { attempts: 1, delayMs: 0 };
 
 test("METRO-13 worker names accept only positive integers", () => {
-  expect(previewWorkerName("7")).toBe("metro-scaffold-pr-7");
+  expect(previewWorkerName("7")).toBe("metro-station-finder-pr-7");
   for (const bad of ["", "0", "07", "1; rm", "1234567890"])
     expect(() => previewWorkerName(bad)).toThrow("positive integer");
 });
 
 test("METRO-13 the URL must belong to the Worker that was deployed", () => {
-  const output = `Uploaded\nhttps://other.acct.workers.dev\nhttps://metro-scaffold-pr-7.acct.workers.dev\n`;
-  expect(extractWorkerUrl(output, "metro-scaffold-pr-7")).toBe(
-    "https://metro-scaffold-pr-7.acct.workers.dev",
+  const output = `Uploaded\nhttps://other.acct.workers.dev\nhttps://metro-station-finder-pr-7.acct.workers.dev\n`;
+  expect(extractWorkerUrl(output, "metro-station-finder-pr-7")).toBe(
+    "https://metro-station-finder-pr-7.acct.workers.dev",
   );
-  expect(() => extractWorkerUrl("https://other.acct.workers.dev", "metro-scaffold-pr-7")).toThrow(
-    "No workers.dev URL",
-  );
+  expect(() =>
+    extractWorkerUrl("https://other.acct.workers.dev", "metro-station-finder-pr-7"),
+  ).toThrow("No workers.dev URL");
 });
 
 test("METRO-13 smoke passes for a healthy preview serving the checked commit, after retrying an unresolvable hostname", async () => {
@@ -107,13 +107,13 @@ test("METRO-13 the CLI runs each command, records step outputs and fails the ste
     const output = join(directory, "output");
     await previewMain(["name"], { PR_NUMBER: "9", GITHUB_OUTPUT: output });
     const log3 = join(directory, "deploy.log");
-    await writeFile(log3, "ok https://metro-scaffold-pr-3.acct.workers.dev done");
-    await previewMain(["url", log3, "metro-scaffold-pr-3"], { GITHUB_OUTPUT: output });
+    await writeFile(log3, "ok https://metro-station-finder-pr-3.acct.workers.dev done");
+    await previewMain(["url", log3, "metro-station-finder-pr-3"], { GITHUB_OUTPUT: output });
     const deployments = join(directory, "deployments.json");
     await writeFile(deployments, '[{"id":"a"},{"id":"b"}]');
     await previewMain(["deployments", deployments], { GITHUB_OUTPUT: output });
     expect(await readFile(output, "utf8")).toBe(
-      "name=metro-scaffold-pr-9\nurl=https://metro-scaffold-pr-3.acct.workers.dev\ndeployments=2\n",
+      "name=metro-station-finder-pr-9\nurl=https://metro-station-finder-pr-3.acct.workers.dev\ndeployments=2\n",
     );
     await previewMain(["secrets"], { CLOUDFLARE_API_TOKEN: "a", CLOUDFLARE_ACCOUNT_ID: "b" });
     expect(process.exitCode).toBe(0);

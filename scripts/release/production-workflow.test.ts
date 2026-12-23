@@ -55,7 +55,7 @@ test("METRO-57 the deploy job holds the production environment and is off until 
 });
 
 test("METRO-57 the production Worker is the only target, and no other workflow targets it", () => {
-  expect(workflow).not.toContain("metro-scaffold-pr");
+  expect(workflow).not.toContain("metro-station-finder-pr");
   expect(workflow.replaceAll("PREVIEW_SHA", "")).not.toMatch(/preview/iu);
   expect(workflow).not.toMatch(/CLOUDFLARE_ENVs*:/u);
   expect(record(deploy["env"], "env")["WORKER"]).toBe(PRODUCTION_WORKER);
@@ -67,11 +67,13 @@ test("METRO-57 the production Worker is the only target, and no other workflow t
   expect(workflow).not.toMatch(/wrangler (deploy\b|delete)/u);
   for (const file of readdirSync(DIR).filter((name) => name !== "production-deploy.yml")) {
     const text = readFileSync(`${DIR}/${file}`, "utf8");
-    expect(text).not.toMatch(/WORKER:\s*metro-scaffold\s*$/mu);
-    expect(text).not.toMatch(/--name\s+"?metro-scaffold"?(\s|$)/u);
+    expect(text).not.toMatch(/WORKER:\s*metro-station-finder\s*$/mu);
+    expect(text).not.toMatch(/--name\s+"?metro-station-finder"?(\s|$)/u);
   }
   expect(readFileSync(`${DIR}/quality.yml`, "utf8")).toContain("scripts/release/preview.ts name");
-  expect(readFileSync("scripts/release/preview.ts", "utf8")).toContain('"metro-scaffold-pr-"');
+  expect(readFileSync("scripts/release/preview.ts", "utf8")).toContain(
+    '"metro-station-finder-pr-"',
+  );
 });
 
 test("METRO-57 the rollout uploads a version, stages it, smokes it, then rolls it out and smokes again", () => {

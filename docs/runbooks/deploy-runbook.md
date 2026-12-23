@@ -38,8 +38,8 @@ The job checks the Cloudflare token (active, more than 14 days left), records th
 For a problem found after the automatic smokes:
 
 ```powershell
-mise exec -- bunx wrangler deployments list --name metro-scaffold
-mise exec -- bunx wrangler rollback <version-id> --name metro-scaffold --message "reason"
+mise exec -- bunx wrangler deployments list --name metro-station-finder
+mise exec -- bunx wrangler rollback <version-id> --name metro-station-finder --message "reason"
 ```
 
 A rollback does not change bindings or stored data. `main` is never rewritten: fix forward with a reviewed pull request. To retract a published release, see the [release runbook](cutover-runbook.md#rollback).
@@ -63,7 +63,7 @@ Rotate by replacing the secret, then redeploy. Revoke the old key in the Google 
 
 ## Domain and redirect
 
-The Worker `metro-scaffold` serves the apex `metro-station-finder.com` (canonical, `scripts/build/site-origin.ts`) and `www`. A Cloudflare Redirect Rule sends `www` to the apex with a 301, keeping path and query. Keep both names attached to the Worker. Check: `curl.exe -sI https://www.metro-station-finder.com/` shows `301` and `location: https://metro-station-finder.com/`. To undo, disable that one rule in the dashboard (zone, Rules, Redirect Rules); never delete the whole ruleset.
+The Worker `metro-station-finder` serves the apex `metro-station-finder.com` (canonical, `scripts/build/site-origin.ts`) and `www`, once the [release runbook](cutover-runbook.md) step 2 has moved them from `metro-scaffold`. A Cloudflare Redirect Rule sends `www` to the apex with a 301, keeping path and query. Keep both names attached to the Worker. Check: `curl.exe -sI https://www.metro-station-finder.com/` shows `301` and `location: https://metro-station-finder.com/`. To undo, disable that one rule in the dashboard (zone, Rules, Redirect Rules); never delete the whole ruleset.
 
 Share image: `https://metro-station-finder.com/og/og-default.png` must answer 200 `image/png`. After changing `apps/web/brand/og-default.svg`, paste the page URL into the Facebook Sharing Debugger and LinkedIn Post Inspector and scrape again.
 

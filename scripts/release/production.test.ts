@@ -58,7 +58,7 @@ test("METRO-57 the production URL must be a bare https origin that is not a prev
     "http://metro.example.com",
     "https://metro.example.com/path",
     "https://user@metro.example.com",
-    "https://metro-scaffold-pr-7.acct.workers.dev",
+    "https://metro-station-finder-pr-7.acct.workers.dev",
     "not a url",
   ])
     expect(() => checkDeployRequest({ ...ok, PRODUCTION_URL: url })).toThrow("PRODUCTION_URL");
@@ -82,7 +82,7 @@ test("METRO-57 the uploaded version id comes from the Wrangler output file for t
   expect(uploadedVersionId(`${JSON.stringify({ type: "wrangler-session" })}\n${line({})}\n`)).toBe(
     NEW,
   );
-  expect(() => uploadedVersionId(line({ worker_name: "metro-scaffold-pr-7" }))).toThrow(
+  expect(() => uploadedVersionId(line({ worker_name: "metro-station-finder-pr-7" }))).toThrow(
     "version-upload",
   );
   expect(() => uploadedVersionId(line({ version_id: "not-a-uuid" }))).toThrow("version id");

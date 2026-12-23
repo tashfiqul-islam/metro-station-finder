@@ -8,8 +8,8 @@ import { smokePreview } from "./preview.ts";
  * fail lives here so it is unit tested; `.github/workflows/production-deploy.yml` only orchestrates.
  */
 
-/** The production Worker: the `name` in apps/api/wrangler.jsonc. Previews are `metro-scaffold-pr-<n>`. */
-export const PRODUCTION_WORKER = "metro-scaffold";
+/** The production Worker: the `name` in apps/api/wrangler.jsonc. Previews are `metro-station-finder-pr-<n>`. */
+export const PRODUCTION_WORKER = "metro-station-finder";
 
 const STABLE_TAG = /^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/u;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
@@ -31,7 +31,7 @@ function productionOrigin(value: string | undefined): string {
   const clean = url.protocol === "https:" && url.username === "" && url.password === "" && bare;
   if (
     !clean ||
-    url.hostname.startsWith("metro-scaffold-pr-") ||
+    url.hostname.startsWith("metro-station-finder-pr-") ||
     !(value ?? "").startsWith("https://")
   )
     return fail();

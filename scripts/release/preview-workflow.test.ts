@@ -29,7 +29,9 @@ test("METRO-13 closing a pull request deletes only that pull request's Worker", 
 
 test("METRO-13 the production config stays closed and only the preview env opens workers.dev", () => {
   const config = readFileSync("apps/api/wrangler.jsonc", "utf8");
-  expect(config).toMatch(/"workers_dev": false,\s*\n\s*"send_metrics"/u);
+  expect(config).toMatch(
+    /"workers_dev": false,\s*\n\s*"send_metrics": false,\s*\n\s*"preview_urls": false,/u,
+  );
   expect(config).toMatch(/"preview": \{[\s\S]*"workers_dev": true/u);
 });
 
@@ -50,6 +52,6 @@ test("the api dry-run ignores CLOUDFLARE_ENV so a preview build prints no missin
   // `env` section; an inherited CLOUDFLARE_ENV=preview made Wrangler warn about a missing "preview" environment.
   const apiPackage = readFileSync("apps/api/package.json", "utf8");
   expect(apiPackage).toMatch(
-    /"build": "wrangler deploy --dry-run --env= --config \.\.\/web\/dist\/metro_scaffold\/wrangler\.json/u,
+    /"build": "wrangler deploy --dry-run --env= --config \.\.\/web\/dist\/metro_station_finder\/wrangler\.json/u,
   );
 });

@@ -9,7 +9,7 @@ import { parseErrorEnvelope } from "@metro/contracts";
  */
 
 const REQUIRED_SECRETS = ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"] as const;
-const PREFIX = "metro-scaffold-pr-";
+const PREFIX = "metro-station-finder-pr-";
 
 /** Worker name for a pull request. Digits only, so the name can never carry shell or URL syntax. */
 export function previewWorkerName(pullRequest: string): string {

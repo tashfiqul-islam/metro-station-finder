@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 
@@ -6,6 +6,10 @@ import { delimiter, dirname, join, resolve } from "node:path";
  * planning#340: runs `cloudflare-token-check.sh` against a stub `curl` on PATH. The stub records its argv and the
  * header it read on stdin, answers the account endpoint with ACCOUNT_CODE and the user endpoint with 200, and
  * writes BODY as the response.
+ *
+ * planning#342: every case starts at once in `beforeAll`, each in its own folder with its own stub and environment,
+ * and each test awaits and checks its own run. Run one after another they took over 10 seconds on Windows, where each
+ * case starts several Git Bash processes.
  */
 const TOKEN = "stub-secret-token-value";
 /** Forward slashes: Git Bash on Windows reads them, and backslashes would be escapes. */
@@ -209,7 +213,60 @@ const CASES: readonly Case[] = [
   },
 ];
 
+interface Run {
+  readonly dir: string;
+  readonly exitCode: number;
+  readonly output: string;
+}
+
+/** Starts one case in its own folder under `root`; the stub and every input file live only there. */
+async function runCase(root: string, index: number, kase: Case): Promise<Run> {
+  const { response = "", accountCode = "200", userCode = "200", env = {} } = kase;
+  const dir = join(root, String(index));
+  mkdirSync(dir);
+  writeFileSync(join(dir, "curl"), STUB, { mode: 0o755 });
+  writeFileSync(join(dir, "argv"), "");
+  writeFileSync(join(dir, "stdin"), "");
+  const child = Bun.spawn([bash ?? "bash", SCRIPT], {
+    stdout: "pipe",
+    stderr: "pipe",
+    env: {
+      ...process.env,
+      PATH: pathFor(bash ?? "bash", dir),
+      STUB_DIR: dir,
+      ACCOUNT_CODE: accountCode,
+      USER_CODE: userCode,
+      BODY: response,
+      CLOUDFLARE_API_TOKEN: `${TOKEN}\n`,
+      CLOUDFLARE_ACCOUNT_ID: ACCOUNT,
+      ...env,
+    },
+  });
+  const [stdout, stderr, exitCode] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  return { dir, exitCode, output: `${stdout}${stderr}` };
+}
+
 describe("cloudflare-token-check.sh with a stub curl (METRO-33, METRO-174)", () => {
+  let root = "";
+  /** One run per case, at the case's index in CASES. */
+  const runs: Promise<Run>[] = [];
+  beforeAll(() => {
+    root = mkdtempSync(join(tmpdir(), "token-check-"));
+    CASES.forEach((kase, index) => {
+      const run = runCase(root, index, kase);
+      run.catch(() => null); // awaited by its own test; this only stops an unhandled-rejection report first
+      runs[index] = run;
+    });
+  });
+  afterAll(async () => {
+    await Promise.allSettled(runs);
+    rmSync(root, { recursive: true, force: true });
+  });
+
   test("a bash with jq, mktemp and date is available", () => {
     // Never skip silently: this suite is the only proof of the token check (planning#340).
     expect(
@@ -218,49 +275,26 @@ describe("cloudflare-token-check.sh with a stub curl (METRO-33, METRO-174)", () 
     ).not.toBeNull();
   });
 
-  test.each(CASES)(
-    "$name",
-    ({
-      response = "",
-      accountCode = "200",
-      userCode = "200",
-      env = {},
-      exitCode,
-      message,
-      urls,
-    }) => {
-      const dir = mkdtempSync(join(tmpdir(), "token-check-"));
-      try {
-        writeFileSync(join(dir, "curl"), STUB, { mode: 0o755 });
-        writeFileSync(join(dir, "argv"), "");
-        writeFileSync(join(dir, "stdin"), "");
-        const run = Bun.spawnSync([bash ?? "bash", SCRIPT], {
-          env: {
-            ...process.env,
-            PATH: pathFor(bash ?? "bash", dir),
-            STUB_DIR: dir,
-            ACCOUNT_CODE: accountCode,
-            USER_CODE: userCode,
-            BODY: response,
-            CLOUDFLARE_API_TOKEN: `${TOKEN}\n`,
-            CLOUDFLARE_ACCOUNT_ID: ACCOUNT,
-            ...env,
-          },
-        });
-        const output = `${run.stdout.toString()}${run.stderr.toString()}`;
-        expect(run.exitCode, output).toBe(exitCode);
-        expect(output).toMatch(message);
-        // The token reaches curl only on stdin, trimmed, and is never printed or put on a command line.
-        const argv = readFileSync(join(dir, "argv"), "utf8");
-        expect(output).not.toContain(TOKEN);
-        expect(argv).not.toContain(TOKEN);
-        expect(readFileSync(join(dir, "stdin"), "utf8")).toBe(
-          `Authorization: Bearer ${TOKEN}\n`.repeat(urls.length),
-        );
-        expect([...(argv.match(/\/client\/v4\/\S+/gu) ?? [])]).toEqual([...urls]);
-      } finally {
-        rmSync(dir, { recursive: true, force: true });
-      }
+  // Every case starts at once, so one can wait behind the others: allow far more than the ~2 s suite time on Windows.
+  test.each(CASES.map((kase, index) => [kase.name, index] as const))(
+    "%s",
+    async (name, index) => {
+      const kase = CASES[index];
+      const run = runs[index];
+      if (kase === undefined || run === undefined) throw new Error(`No run started for "${name}"`);
+      const { exitCode, message, urls } = kase;
+      const { dir, exitCode: actual, output } = await run;
+      expect(actual, output).toBe(exitCode);
+      expect(output).toMatch(message);
+      // The token reaches curl only on stdin, trimmed, and is never printed or put on a command line.
+      const argv = readFileSync(join(dir, "argv"), "utf8");
+      expect(output).not.toContain(TOKEN);
+      expect(argv).not.toContain(TOKEN);
+      expect(readFileSync(join(dir, "stdin"), "utf8")).toBe(
+        `Authorization: Bearer ${TOKEN}\n`.repeat(urls.length),
+      );
+      expect([...(argv.match(/\/client\/v4\/\S+/gu) ?? [])]).toEqual([...urls]);
     },
+    30_000,
   );
 });

@@ -240,7 +240,7 @@ describe("planning#300 prerenderPlugin", () => {
     expect(fare).not.toContain("assets/nearby");
     expect(fare).toContain("<title>Route and fare</title>");
     expect(plugin.applyToEnvironment({ name: "client" })).toBe(true);
-    expect(plugin.applyToEnvironment({ name: "metro_scaffold" })).toBe(false);
+    expect(plugin.applyToEnvironment({ name: "metro_station_finder" })).toBe(false);
   });
 
   test("fails the build on an unresolved asset placeholder, and with no index.html", async () => {
