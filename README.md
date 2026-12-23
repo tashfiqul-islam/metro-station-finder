@@ -10,6 +10,10 @@
   the fare between any two stations, and the line itself.
 </p>
 
+<p align="center">
+  <strong>Try it: <a href="https://metro-station-finder.com">metro-station-finder.com</a></strong>
+</p>
+
 <div align="center">
 
 [![Quality workflow status on main](https://github.com/tashfiqul-islam/metro-station-finder/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/tashfiqul-islam/metro-station-finder/actions/workflows/quality.yml)
@@ -25,15 +29,19 @@
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/divider-dark.svg"><img alt="" src="docs/assets/readme/divider-light.svg"></picture></p>
 
 > [!NOTE]
-> **Not deployed yet.** There is no public address to try the app at. [Run it locally](#run-it-locally) to see it
-> as it stands on `main`.
+> **The app is live** at [metro-station-finder.com](https://metro-station-finder.com). [Run it locally](#run-it-locally)
+> to see `main` as it stands.
 
 ## What it does
 
 - **Nearest station.** Search for a place or press **Use my location**, and the app names the closest Line 6
-  station and shows the walk there.
+  station and draws the walking route there on the map.
+- **Dhaka only.** Place search suggests places in Dhaka city only. A position or place outside Dhaka gets a short
+  notice instead of a station ([ADR-0041](docs/adr/0041-dhaka-service-area.md)).
 - **Fare between two stations.** Pick a From and a To station and read the fare in taka.
 - **The whole line.** The Line screen lists all 16 stations, and each station has its own page.
+- **Works offline.** After the first visit, stations and fares work without a connection. Place search, the walking
+  route and the Google map need one.
 - **Yours to set.** Light, dark or your system's theme, and a slower walking pace if you want one.
 
 Station and fare data live in the app, versioned. Every fare matches the DTCA fare notice of 8 September 2022 (all
