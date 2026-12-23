@@ -382,6 +382,27 @@ test("planning#191 AC4 AC5 the fare map reads each cell aloud as the arrows move
   await expect(page.locator(".fare-map__scale")).toHaveText("৳20 20 taka৳100 100 taka");
 });
 
+for (const width of [390, 1280]) {
+  test(`planning#364 the fare map head keeps its height across the neutral, same-station and fare readings, at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await open(page);
+    const head = page.locator(".fare-map__head");
+    const height = async (): Promise<number> => (await head.boundingBox())?.height ?? Number.NaN;
+    await fareMap(page).focus();
+    await expect(head.locator(".fare-map__read")).toHaveText("Choose a trip to see its fare");
+    const neutral = await height();
+    for (let step = 0; step < 15; step += 1) await page.keyboard.press("ArrowLeft");
+    await expect(head.locator(".fare-map__read")).toHaveText("Uttara North to Uttara North");
+    expect(await height()).toBe(neutral);
+    await page.keyboard.press("ArrowRight");
+    await expect(head.locator(".fare-map__read")).toHaveText("Uttara North to Uttara Center");
+    await expect(head.locator(".fare-card")).toHaveText("With MRT or Rapid Pass ৳18 18 taka");
+    expect(await height()).toBe(neutral);
+  });
+}
+
 test("planning#191 AC7 under reduced motion the fill and the handles do not animate", async ({
   page,
 }) => {
