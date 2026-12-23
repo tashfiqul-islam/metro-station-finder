@@ -93,6 +93,21 @@ export interface StubCalls {
    * once). A new map's first fit is a `fitBounds`.
    */
   readonly camera: readonly string[];
+  /** Each `fitBounds` call, in order: what it framed and the room it had (planning#347). */
+  readonly fits: readonly FitRecord[];
+}
+
+/** One `fitBounds` call as the stub saw it. */
+export interface FitRecord {
+  readonly north: number;
+  readonly south: number;
+  readonly east: number;
+  readonly west: number;
+  /**
+   * The room the fit left in CSS pixels: the smaller of the map's width and height less the padding (planning#347: a
+   * fit with no room is what the QA run saw before the live map centred far north of the line).
+   */
+  readonly room: number;
 }
 
 /**
@@ -219,8 +234,13 @@ const STUB_SCRIPT = `
     redraw() {
       for (const overlay of this.overlays) overlay.draw();
     }
-    fitBounds() {
+    fitBounds(bounds, padding) {
       state.camera.push("fitBounds");
+      const box = this.element.getBoundingClientRect();
+      state.fits.push({
+        ...bounds,
+        room: Math.min(box.width - padding.left - padding.right, box.height - padding.top - padding.bottom),
+      });
       this.redraw();
     }
     // Both move the pane by the same pixels: panBy as Google's animated pan, moveCamera at once (one projection
@@ -358,6 +378,20 @@ const STUB_SCRIPT = `
 
 const keep = (item: unknown): unknown => item;
 
+function toFit(item: unknown): FitRecord {
+  if (!isRecord(item)) throw new Error("the Maps stub recorded a malformed fit");
+  const { north, south, east, west, room } = item;
+  if (
+    typeof north !== "number" ||
+    typeof south !== "number" ||
+    typeof east !== "number" ||
+    typeof west !== "number" ||
+    typeof room !== "number"
+  )
+    throw new Error("the Maps stub recorded a malformed fit");
+  return { north, south, east, west, room };
+}
+
 function toMapRecord(item: unknown): MapRecord {
   if (!isRecord(item) || !isRecord(item["options"]) || !Array.isArray(item["setOptions"]))
     throw new Error("the Maps stub recorded a malformed map");
@@ -486,6 +520,7 @@ export async function installMapsStub(page: Page, options: StubOptions = {}): Pr
       librariesImported: [],
       maps: [],
       camera: [],
+      fits: [],
       routeGate,
       idleGate,
       overlayGate,
@@ -555,15 +590,24 @@ export async function installMapsStub(page: Page, options: StubOptions = {}): Pr
       const raw = await page.evaluate(() => JSON.stringify(Reflect.get(window, "__metroStub")));
       const recorded: unknown = JSON.parse(raw);
       if (!isRecord(recorded)) throw new Error("the Maps stub recorded nothing");
-      const { autocomplete, fetchFields, routes, librariesImported, routesAnswered, maps, camera } =
-        recorded;
+      const {
+        autocomplete,
+        fetchFields,
+        routes,
+        librariesImported,
+        routesAnswered,
+        maps,
+        camera,
+        fits,
+      } = recorded;
       if (
         !Array.isArray(autocomplete) ||
         !Array.isArray(fetchFields) ||
         !Array.isArray(routes) ||
         !Array.isArray(librariesImported) ||
         !Array.isArray(maps) ||
-        !Array.isArray(camera)
+        !Array.isArray(camera) ||
+        !Array.isArray(fits)
       )
         throw new Error("the Maps stub recorded no call lists");
       if (typeof routesAnswered !== "number") throw new Error("the Maps stub recorded no progress");
@@ -576,6 +620,7 @@ export async function installMapsStub(page: Page, options: StubOptions = {}): Pr
         routesAnswered,
         maps: maps.map(toMapRecord),
         camera: camera.map(String),
+        fits: fits.map(toFit),
       };
     },
   };
