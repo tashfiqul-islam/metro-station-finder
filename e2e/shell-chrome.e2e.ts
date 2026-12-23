@@ -109,7 +109,15 @@ test.describe("below 768 px", () => {
     expect(await app.evaluate((node) => node.style.getPropertyValue("--sheet-h"))).toBe("262px");
     await page.mouse.up();
     await expect(app).toHaveAttribute("data-snap", "peek");
-    expect(await page.evaluate(() => document.querySelectorAll("[style]").length)).toBe(0);
+    // planning#353: Google's map element writes inline styles (the stub's too); ours never do.
+    expect(
+      await page.evaluate(
+        () =>
+          document.querySelectorAll(
+            "[style]:not(.gmap, .gmap *), .map__marks[style], .map__marks [style]",
+          ).length,
+      ),
+    ).toBe(0);
   });
 
   // handoff.md "Offline chip (rev 3)": "Phone: in the header row, directly after the brand chip."
