@@ -53,6 +53,13 @@ async function open(page: Page, options: StubOptions = {}, theme?: "light" | "da
 async function openOnPausedClock(page: Page, options: StubOptions = {}) {
   await page.clock.install({ time: START });
   const stub = await open(page, options);
+  // planning#353: the libraries load when the app opens. They must be in the app's hands before the pause jumps the
+  // clock a minute ahead, or that jump fires the 20 s load watchdog and Maps reads as unavailable.
+  await stub.loaded();
+  await expect
+    .poll(async () => (await stub.calls()).librariesImported.toSorted())
+    .toEqual(["maps", "places", "routes"]);
+  await expect(page.locator(".gmap[data-ready]")).toHaveCount(1);
   await page.clock.pauseAt(PAUSED_AT);
   return stub;
 }
