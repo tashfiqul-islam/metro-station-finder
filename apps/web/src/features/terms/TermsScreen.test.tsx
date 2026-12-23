@@ -124,11 +124,11 @@ test("planning#356 the fare dates come from the dataset, and the page says to ch
   expect(region("No warranty").textContent).toContain("provided as is, without warranty");
 });
 
-test("planning#355 the Google section covers walking and car routes, and directions from or to the station", () => {
+test("planning#355 planning#367 the Google section covers walking and car routes either way, and directions from or to the station", () => {
   show();
   expect(
     screen.getByText(
-      "Your position, or the place you chose, goes to Google to work out the walking or car route to the station.",
+      "Your position, or the place you chose, goes to Google to work out the walking or car route between it and the station.",
     ),
   ).toBeTruthy();
   expect(

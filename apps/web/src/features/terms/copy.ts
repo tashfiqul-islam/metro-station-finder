@@ -58,7 +58,7 @@ export const termsCopy = {
         },
         {
           label: "Routes.",
-          text: "Your position, or the place you chose, goes to Google to work out the walking or car route to the station.",
+          text: "Your position, or the place you chose, goes to Google to work out the walking or car route between it and the station.",
         },
         {
           label: "Directions.",

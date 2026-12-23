@@ -202,8 +202,8 @@ test("METRO-88 idle: search, the location button and the consent line, and no re
   const details = screen.getByText(copy.privacyDetails).closest("details");
   expect(details?.textContent).toContain("not sent to our server");
   expect(details?.textContent).toContain("goes to Google");
-  // planning#355: the position works out the route to the station, by walk or by car.
-  expect(details?.textContent).toContain("only to work out the route to the station");
+  // planning#367: the route runs between the position and the station, either way after Swap, by walk or by car.
+  expect(details?.textContent).toContain("only to work out the route between it and the station");
   // planning#356: the full text links the Terms and privacy page; the button is described by the text only.
   expect(details?.querySelector("a")).toBeNull();
   act(() => {
