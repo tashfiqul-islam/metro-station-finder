@@ -50,7 +50,8 @@ export function StationResult({
       <article className="ticket" aria-labelledby={headingId}>
         <div className="ticket__top">
           <div className="result__head">
-            <div className="result__titles">
+            {/* planning#352: a peeking sheet scrolls this to its top edge. */}
+            <div className="result__titles" data-sheet-key>
               <p className="eyebrow">{pickerCopy.resultEyebrow}</p>
               <h2 className="result__name" id={headingId} tabIndex={-1} ref={headingRef}>
                 {station.name}
