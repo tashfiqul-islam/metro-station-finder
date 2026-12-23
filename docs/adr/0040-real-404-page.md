@@ -37,3 +37,4 @@ Enforced by: `e2e/not-found.e2e.ts` (status 404, the heading, both themes, the s
 ## Amendments
 
 - 2026-12-23, planning#335: a path deeper than any page under `station/` or `fare/` (`/fare/a/b/c`) got that route's page as its nearest `404.html` and drew Nearby at the bad URL; `run_worker_first` gained `/station/*/*` and `/fare/*/*/*`.
+- 2026-12-23, planning#348: `/station/*` with a `!/station/<id>` exception per station replaces `/station/*/*`, and each `/fare/<id>/<id>` goes to the Worker. A deeper path still gets the 404 page; `/station/` and a page's own shape still go to the assets; another spelling of a station's page and a same-station pair get a 301 to the canonical URL instead of the route's 404.

@@ -46,8 +46,11 @@ const WORKER_FIRST_ASSETS = ["/assets/*", "/sw.js"] as const;
  * own shape (`PAGE_SHAPE`) goes on to the assets as before; a deeper one gets the 404 page.
  */
 const DEEP_PAGES = ["/station/*", "/fare/*"] as const;
-/** A station's page or a fare pair's page, with or without a trailing slash. */
-const PAGE_SHAPE = /^\/(?:station\/[^/]+|fare\/[^/]+\/[^/]+)\/?$/u;
+/**
+ * A station's page or a fare pair's page, with or without a trailing slash; and `/station/`, the route's own page,
+ * which `/station/*` sends here since planning#348 and the assets answer as before.
+ */
+const PAGE_SHAPE = /^\/(?:station\/?|station\/[^/]+\/?|fare\/[^/]+\/[^/]+\/?)$/u;
 /** Where the assets serve the 404 page with a 200 (Cloudflare serves `404.html` at its own path, ADR-0040). */
 const NOT_FOUND_PAGE = "/404";
 
@@ -166,10 +169,10 @@ export function createApp(log: Logger = consoleLogger, register: (app: ApiApp) =
   }
   for (const path of DEEP_PAGES) {
     app.all(path, async (context) => {
-      // planning#348 m5, m6: another spelling of a station's or a pair's page, or the same station twice, is a
-      // permanent redirect to the page's canonical URL. wrangler.jsonc sends only those paths here (`/station/*` with
-      // each station's own page excepted, and `/fare/<id>/<id>`), so a canonical page never costs a Worker request.
-      const target = canonicalPage(context.req.path);
+      // planning#348 m5, m6: another spelling of a station's page, or the same station twice, is a permanent redirect
+      // to the canonical URL, query kept. wrangler.jsonc sends only those paths here (`/station/*` with each station's
+      // own page excepted, and `/fare/<id>/<id>`), so a canonical page never costs a Worker request.
+      const target = canonicalPage(context.req.path, new URL(context.req.url).search);
       if (target !== null) return context.redirect(target, 301);
       // The fetcher's response has immutable headers; a copy lets secureHeaders add its own beside `_headers`.
       if (PAGE_SHAPE.test(context.req.path)) {

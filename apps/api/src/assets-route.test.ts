@@ -268,6 +268,9 @@ test.each([
   ["/station/bijoy-sarani", "/station/bijoy-sharani"],
   ["/station/Bijoy%20Sarani", "/station/bijoy-sharani"],
   ["/fare/farmgate/farmgate", "/fare?from=farmgate&to=farmgate"],
+  // The query string is kept.
+  ["/station/Farmgate?utm_source=x", "/station/farmgate?utm_source=x"],
+  ["/fare/farmgate/farmgate?utm_source=x", "/fare?utm_source=x&from=farmgate&to=farmgate"],
 ])(
   "planning#348 m5 m6 %s is a permanent redirect to %s, with the security headers, and fetches no asset",
   async (path, target) => {
@@ -277,5 +280,16 @@ test.each([
     expect(response.headers.get("location")).toBe(target);
     expectSecurityHeaders(response);
     expect(seen).toEqual([]);
+  },
+);
+
+test.each(["/station/", "/station"])(
+  "planning#348 %s, the route's own page, is answered by the assets as before, never the 404 page",
+  async (path) => {
+    const seen: string[] = [];
+    const response = await createApp().request(path, {}, pages(seen));
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(`<h1>page ${path}</h1>`);
+    expect(seen).toEqual([`GET ${path}`]);
   },
 );

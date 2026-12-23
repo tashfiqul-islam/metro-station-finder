@@ -44,6 +44,7 @@ async function fixture(
     _headers: "/*",
     ".assetsignore": ".vite",
     "robots.txt": "User-agent: *",
+    "sitemap.xml": "<urlset/>",
     "licenses.txt": "OFL",
     "assets/index-a1.js.map": "{}",
     ...changes,
@@ -167,6 +168,9 @@ test("METRO-106 writeWorker writes sw.js with the list and a content version, ki
     expect(config.kill).toBe(false);
     expect(config.precache[0]).toBe("/");
     expect(config.precache).not.toContain("/sw.js");
+    // planning#348: crawler-only files are never precached.
+    expect(config.precache).not.toContain("/robots.txt");
+    expect(config.precache).not.toContain("/sitemap.xml");
     const written = await readFile(join(root, "sw.js"), "utf8");
     expect(written).toContain(`"version":"${config.version}"`);
     // A rebuild with identical content gives the same version; a changed shell file gives another.

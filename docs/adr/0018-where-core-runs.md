@@ -24,3 +24,7 @@
 - Revisit through a new ADR when: a second consumer cannot run core; the bundle runs short of its limits ([ADR-0035](0035-bundle-limits-from-a-performance-target.md)); fares or stations change often enough that stale tabs show wrong fares (then fares through the API come first); Routes rejects a browser key; or nearest selection differs between browsers.
 
 Enforced by: `.dependency-cruiser.mts` rule `web-imports-core-public-entry-only`, run by `bun run imports:check`.
+
+## Amendments
+
+- 2026-12-23, planning#348: the API imports `@metro/core`'s public entry only for the station list, to send other spellings of a station's page to its canonical URL. It repeats no computation the browser does.
