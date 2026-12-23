@@ -1,7 +1,9 @@
+import type { Coordinate } from "@metro/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
 
 import type { BaseMap } from "../../adapters/maps/context";
+import { project } from "./projection";
 import {
   ARROW,
   FIT,
@@ -9,6 +11,7 @@ import {
   ZOOM_STEP,
   keyView,
   panPx,
+  frameView,
   toMap,
   unitsPerPixel,
   wheelPixels,
@@ -191,6 +194,16 @@ export function useMapView(base: BaseMap | null = null, onInteract?: () => void)
     fit: () => {
       if (base !== null) return base.fit();
       onInteract?.();
+      return setView(FIT);
+    },
+    /** Frames these coordinates (a walk and its ends, planning#345) on the base map or the schematic. Not an interaction. */
+    frame: (points: readonly Coordinate[]) => {
+      if (base !== null) return base.frame(points);
+      return setView(frameView(points.map(project)));
+    },
+    /** Shows the whole line again without counting as an interaction (a framed walk went away). */
+    unframe: () => {
+      if (base !== null) return base.fit();
       return setView(FIT);
     },
   };

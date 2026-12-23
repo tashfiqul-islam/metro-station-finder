@@ -1,4 +1,4 @@
-import type { Station } from "@metro/core";
+import type { Coordinate, Station } from "@metro/core";
 import { useCallback, useMemo, useState } from "react";
 import type { ReactElement } from "react";
 
@@ -17,6 +17,9 @@ import "./nearby-screen.css";
  * to a location. A new pick replaces a location result and a new location result replaces a pick; the map
  * highlight, the user pin, focus and the sheet snap all follow this one value.
  */
+/** No walking route yet (loading or failed): the walk's two ends are still marked and framed. */
+const NO_PATH: readonly Coordinate[] = [];
+
 type Current =
   | { readonly kind: "pick"; readonly station: Station }
   | { readonly kind: "location"; readonly outcome: LocationOutcome };
@@ -34,21 +37,30 @@ export default function Nearby(): ReactElement {
   /** How the last station pick was made: a click on an option keeps the field's ring off the result heading. */
   const [source, setSource] = useState<"keyboard" | "pointer">("keyboard");
   const showOnMap = useShowOnMap();
+  /** The current location result's walking route, for the map; reset with each new result. */
+  const [path, setPath] = useState<readonly Coordinate[] | null>(null);
 
   const highlightedId =
     current?.kind === "pick" ? current.station.id : (current?.outcome.stationId ?? null);
   const position = current?.kind === "location" ? current.outcome.position : null;
+  const origin = current?.kind === "location" ? current.outcome.origin : null;
 
   useMapOverlay(
     useMemo(
-      () => ({ highlighted: highlightedId === null ? [] : [highlightedId], position, trip: null }),
-      [highlightedId, position],
+      () => ({
+        highlighted: highlightedId === null ? [] : [highlightedId],
+        position,
+        trip: null,
+        walk: origin === null ? null : { origin, path: path ?? NO_PATH },
+      }),
+      [highlightedId, position, origin, path],
     ),
   );
 
   const onLocation = useCallback((outcome: LocationOutcome | null): void => {
     // A rough fix or a device fix outside the Dhaka area (null) clears a location result and never a pick: the user
     // asked for nothing new. A place outside the area is an outcome with no station, so it replaces a pick.
+    setPath(null);
     setCurrent((now) => {
       if (outcome !== null) return { kind: "location", outcome };
       return now?.kind === "location" ? null : now;
@@ -71,6 +83,7 @@ export default function Nearby(): ReactElement {
       suppressed={current?.kind === "pick"}
       pickSeq={picks}
       onLocation={onLocation}
+      onPath={setPath}
       onSettle={settle}
       onSearchEngage={engageSearch}
       onPickStation={pickStation}

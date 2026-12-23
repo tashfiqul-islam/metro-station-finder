@@ -23,6 +23,7 @@ const handle: BaseMap = {
   panBy: vi.fn<BaseMap["panBy"]>(),
   zoomBy: vi.fn<BaseMap["zoomBy"]>(),
   fit: vi.fn<BaseMap["fit"]>(),
+  frame: vi.fn<BaseMap["frame"]>(),
   destroy: vi.fn<BaseMap["destroy"]>(),
 };
 

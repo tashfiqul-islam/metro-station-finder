@@ -131,7 +131,7 @@ test("planning#190 AC3 nothing picked: both ends read Choose station, swap is di
   expect(document.querySelector(".notice")).toBeNull();
   expect(document.querySelector(".along")).toBeNull();
   expect(window.location.search).toBe("");
-  expect(lastOverlay).toEqual({ highlighted: [], position: null, trip: null });
+  expect(lastOverlay).toEqual({ highlighted: [], position: null, trip: null, walk: null });
 });
 
 test("planning#190 AC3 only From set: no ticket, swap still disabled, the map highlights From alone", () => {
@@ -139,7 +139,12 @@ test("planning#190 AC3 only From set: no ticket, swap still disabled, the map hi
   expect(end("From: Farmgate")).toBeTruthy();
   expect(swapButton().disabled).toBe(true);
   expect(ticket()).toBeNull();
-  expect(lastOverlay).toEqual({ highlighted: [idOf("Farmgate")], position: null, trip: null });
+  expect(lastOverlay).toEqual({
+    highlighted: [idOf("Farmgate")],
+    position: null,
+    trip: null,
+    walk: null,
+  });
   expect(window.location.search).toBe("?from=farmgate");
 });
 

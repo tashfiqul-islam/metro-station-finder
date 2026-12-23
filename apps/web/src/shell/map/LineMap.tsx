@@ -1,5 +1,5 @@
 import type { Coordinate, StationId } from "@metro/core";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 
@@ -22,6 +22,11 @@ export interface LineMapProps {
   readonly highlighted?: readonly StationId[];
   /** The user's position, drawn only; never stored or sent anywhere. */
   readonly position?: Coordinate;
+  /**
+   * Where a walk to the highlighted station starts (a chosen place or the device position, planning#345): marked,
+   * and framed with the station and the walk.
+   */
+  readonly origin?: Coordinate;
   /** A walking path, as coordinates from the position to the station. */
   readonly walk?: readonly Coordinate[];
   /** A trip between two stations; the stretch between them is drawn over the dimmed line. */
@@ -93,6 +98,17 @@ function nameOf(id: StationId): string {
   return STOPS.find((stop) => stop.id === id)?.name ?? "";
 }
 
+/** The points a walk frames: its start, the highlighted stations and the path; null when there is no walk to frame. */
+function walkFocus(
+  origin: Coordinate | undefined,
+  highlighted: readonly StationId[],
+  walk: readonly Coordinate[] | undefined,
+): readonly Coordinate[] | null {
+  const ends = STOPS.filter((stop) => highlighted.includes(stop.id)).map((stop) => stop.coordinate);
+  if (origin === undefined || ends.length === 0) return null;
+  return [origin, ...ends, ...(walk ?? [])];
+}
+
 function tripStops(stops: readonly LineStop[], trip: LineMapProps["trip"]): readonly LineStop[] {
   if (trip === undefined) return [];
   const a = stops.findIndex((stop) => stop.id === trip.from);
@@ -117,6 +133,7 @@ function tripStops(stops: readonly LineStop[], trip: LineMapProps["trip"]): read
 export function LineMap({
   highlighted = NONE,
   position,
+  origin,
   walk,
   trip,
   base = null,
@@ -132,7 +149,21 @@ export function LineMap({
     zoomIn,
     zoomOut,
     fit,
+    frame: frameWalk,
+    unframe,
   } = useMapView(base, onInteract);
+  // A walk is framed when it appears, when its route answers and when the base map takes over; the whole line is
+  // shown again when it goes away (planning#345). The camera moves only then, so a pan or zoom of the user's stays.
+  const focus = walkFocus(origin, highlighted, walk);
+  const focusKey = focus === null ? null : focus.map((c) => `${c.lat},${c.lng}`).join(" ");
+  const framed = useRef(false);
+  // The arguments only say when to run: the event reads the current focus itself.
+  const reframe = useEffectEvent((_key: string | null, _base: BaseMap | null): void => {
+    if (focus !== null) frameWalk(focus);
+    else if (framed.current) unframe();
+    framed.current = focus !== null;
+  });
+  useEffect(() => reframe(focusKey, base), [focusKey, base]);
   const frame = useFrame(base);
   const over = frame === null || frame.pane === null ? null : overStops(frame);
   const stops = over === null ? STOPS : over;
@@ -145,6 +176,8 @@ export function LineMap({
   const marked = new Set<StationId>(highlighted);
   const stretch = tripStops(stops, trip);
   const user = position === undefined ? null : place(position);
+  // A chosen place is marked as the device position is, but without the pulse: it is not where the user is.
+  const start = origin === undefined || position !== undefined ? null : place(origin);
   const path = walk === undefined || walk.length < 2 ? null : walk.map((c) => place(c));
   const all = points(stops);
   const head = place(FIRST.coordinate);
@@ -155,6 +188,7 @@ export function LineMap({
     last: LAST.name,
     highlighted: highlighted.map(nameOf).filter((name) => name !== ""),
     position: user !== null,
+    place: start !== null,
     walk: path !== null,
     trip:
       stretch.length > 0 && trip !== undefined
@@ -229,6 +263,11 @@ export function LineMap({
           strokeLinecap="round"
           strokeLinejoin="round"
         />
+      )}
+      {start === null ? null : (
+        <g transform={placeAt(start, unit)}>
+          <circle className="map__place" r="8" strokeWidth="3" />
+        </g>
       )}
       {user === null ? null : (
         <g transform={placeAt(user, unit)}>

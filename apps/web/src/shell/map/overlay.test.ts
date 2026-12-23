@@ -17,10 +17,13 @@ const full: MapOverlay = {
   highlighted: [pallabi, mirpur11],
   position: { lat: 12.34, lng: 56.78 },
   trip: { from: pallabi, to: mirpur11 },
+  walk: { origin: { lat: 12.34, lng: 56.78 }, path: [] },
 };
 
 test("METRO-177 overlays that draw the same thing are the same, whatever their identity", () => {
-  expect(sameOverlay(NO_OVERLAY, { highlighted: [], position: null, trip: null })).toBe(true);
+  expect(sameOverlay(NO_OVERLAY, { highlighted: [], position: null, trip: null, walk: null })).toBe(
+    true,
+  );
   expect(sameOverlay(full, { ...full, highlighted: [...full.highlighted] })).toBe(true);
 });
 
@@ -34,6 +37,11 @@ test("METRO-177 any drawn difference makes overlays differ", () => {
     { ...full, trip: null },
     { ...full, trip: { from: mirpur11, to: mirpur11 } },
     { ...full, trip: { from: pallabi, to: pallabi } },
+    { ...full, walk: null },
+    { ...full, walk: { origin: { lat: 12.34, lng: 56.79 }, path: full.walk?.path ?? [] } },
+    { ...full, walk: { origin: { lat: 12.35, lng: 56.78 }, path: full.walk?.path ?? [] } },
+    // A new route answer is a new array, even with the same points.
+    { ...full, walk: { origin: { lat: 12.34, lng: 56.78 }, path: [] } },
   ] satisfies MapOverlay[]) {
     expect(sameOverlay(full, other)).toBe(false);
     expect(sameOverlay(other, full)).toBe(false);

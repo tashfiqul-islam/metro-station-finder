@@ -134,7 +134,9 @@
   font-family: var(--font-sans);
   font-weight: var(--fw-strong);
 }
-.map__me {
+/* A chosen place (planning#345) is marked like the device position, without its pulse. */
+.map__me,
+.map__place {
   fill: var(--color-accent);
   stroke: var(--color-map-pin);
 }
@@ -267,7 +269,8 @@
   .map__pill--term + .map__pill-text {
     fill: Canvas;
   }
-  .map__me {
+  .map__me,
+  .map__place {
     fill: Highlight;
     stroke: CanvasText;
   }

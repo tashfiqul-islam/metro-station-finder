@@ -25,6 +25,8 @@ import type { LocationOutcome } from "./NearestStation";
 /** Synthetic points near the first and the last station of the baseline dataset. */
 const NEAR_UTTARA_NORTH: Coordinate = { lat: 23.87, lng: 90.367 };
 const NEAR_MOTIJHEEL: Coordinate = { lat: 23.728, lng: 90.419 };
+/** A walking route's path, as the adapter gives it: synthetic points, never a real street. */
+const PATH: readonly Coordinate[] = [NEAR_UTTARA_NORTH, NEAR_MOTIJHEEL];
 /** A synthetic point in the open Atlantic, far outside the Dhaka area (planning#336). */
 const OPEN_OCEAN: Coordinate = { lat: 0, lng: -30 };
 
@@ -123,7 +125,7 @@ function routeService(walk: RouteService["walk"]): RouteService {
 }
 
 function route(meters: number, durationSeconds: number): WalkingRoute {
-  return { distance: Core.walkingDistanceMeters(meters), durationSeconds };
+  return { distance: Core.walkingDistanceMeters(meters), durationSeconds, path: PATH };
 }
 
 function geolocation(run: (success: PositionCallback, failure: PositionErrorCallback) => void) {
@@ -217,7 +219,9 @@ test("METRO-114 a good device fix asks for exactly one walking route and shows i
 /** The real route service over a counted fake of Google's `Route.computeRoutes`, wrapped to count `walk` too. */
 function countedRealService() {
   const computeRoutes = vi.fn<RouteApi["computeRoutes"]>(() =>
-    Promise.resolve({ routes: [{ distanceMeters: 1234, durationMillis: 900_000 }] }),
+    Promise.resolve({
+      routes: [{ distanceMeters: 1234, durationMillis: 900_000, path: [...PATH] }],
+    }),
   );
   const real = createRouteService({ computeRoutes });
   const walk = vi.fn<RouteService["walk"]>((origin, destination) => real.walk(origin, destination));
@@ -987,7 +991,11 @@ test("planning#336 a place outside Dhaka shows the same notice, clears the earli
   expect(screen.queryByText(copy.searchUnavailable)).toBeNull();
   expect(walk).toHaveBeenCalledTimes(1);
   // A chosen place is the new current result: "no station", so the screen drops a picked station too.
-  expect(onLocation).toHaveBeenLastCalledWith({ stationId: null, position: null });
+  expect(onLocation).toHaveBeenLastCalledWith({
+    stationId: null,
+    position: null,
+    origin: null,
+  });
   // A place in Dhaka afterwards replaces the notice with its result.
   pickPlace(NEAR_UTTARA_NORTH);
   expect(screen.queryByText(copy.outside.search)).toBeNull();

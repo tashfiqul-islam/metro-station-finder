@@ -99,8 +99,11 @@ export const TILES_WATCHDOG_MS = 20_000;
 const MIN_ZOOM = 10;
 const MAX_ZOOM = 18;
 
-/** The line's extent, from the station coordinates the caller passes (planning#265: no station data in this chunk). */
-function lineBounds(points: LinePoints): {
+/**
+ * The extent of some points: the line's, from the station coordinates the caller passes (planning#265: no station
+ * data in this chunk), or a walk's and its two ends (planning#345).
+ */
+function lineBounds(points: readonly Coordinate[]): {
   north: number;
   south: number;
   east: number;
@@ -235,14 +238,14 @@ export function createBaseMap<M extends MapLike>(
   // Under reduced motion the camera moves at once (`moveCamera`) to the fit worked out on the projection: the largest
   // whole zoom at which the line fits the frame, the line centred in it. Div pixels scale by 2 per zoom level.
   // `setZoom`'s entry says nothing on animation, so the zoom keys keep it.
-  const fit = (): void => {
+  const fitTo = (points: readonly Coordinate[]): void => {
     const padding = framePadding(element);
     // The projection exists once the marks are on the map (`pane`). The new map's first fit comes before that, and has
     // no earlier view to animate from. Whenever the camera cannot be worked out, the fit is `fitBounds`, as without
     // reduced motion, so Show whole line never does nothing.
     const projection = pane && reduced() ? marks.getProjection() : null;
     const zoom = map.getZoom();
-    const bounds = lineBounds(line);
+    const bounds = lineBounds(points);
     const { north, south, east, west } = bounds;
     const a = projection?.fromLatLngToDivPixel({ lat: north, lng: west });
     const b = projection?.fromLatLngToDivPixel({ lat: south, lng: east });
@@ -269,6 +272,7 @@ export function createBaseMap<M extends MapLike>(
     if (center) map.moveCamera({ center, zoom: fits });
     else map.fitBounds(bounds, padding);
   };
+  const fit = (): void => fitTo(line);
   const setTheme = (next: MapTheme): void => {
     if (next === shown) return;
     // The tokens already show `next` (the theme attribute or the OS preference changed first).
@@ -318,6 +322,7 @@ export function createBaseMap<M extends MapLike>(
         if (zoom !== undefined) map.setZoom(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom + levels)));
       },
       fit,
+      frame: fitTo,
       destroy: () => {
         if (!attached) return;
         attached = false;

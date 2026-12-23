@@ -62,6 +62,35 @@ export function zoomBy(view: View, factor: number, anchor?: Point): View {
   });
 }
 
+/** Map units kept clear around framed points, so their pins and labels are not cut off. */
+const FRAME_MARGIN = 60;
+
+/**
+ * The view that shows these points (map units) with a margin, centred (planning#345: a walk and its two ends). As
+ * close as `MAX_ZOOM` allows, and never wider than the whole line.
+ */
+export function frameView(points: readonly Point[]): View {
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
+  const [left, right, top, bottom] = [
+    Math.min(...xs),
+    Math.max(...xs),
+    Math.min(...ys),
+    Math.max(...ys),
+  ];
+  return clampView({
+    cx: (left + right) / 2,
+    cy: (top + bottom) / 2,
+    zoom: Math.max(
+      1,
+      Math.min(
+        FIT_VIEW.width / (right - left + 2 * FRAME_MARGIN),
+        FIT_VIEW.height / (bottom - top + 2 * FRAME_MARGIN),
+      ),
+    ),
+  });
+}
+
 /** Moves the centre by map units. */
 export function panBy(view: View, dx: number, dy: number): View {
   return clampView({ ...view, cx: view.cx + dx, cy: view.cy + dy });

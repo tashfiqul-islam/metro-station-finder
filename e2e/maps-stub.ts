@@ -330,7 +330,16 @@ const STUB_SCRIPT = `
           if (state.options.holdRoute) await state.routeGate;
           state.routesAnswered += 1;
           if (state.options.routeFails) throw new Error("secret key=abc");
-          return { routes: [{ distanceMeters: 1234, durationMillis: 900000 }] };
+          // planning#345: the path as Google gives it (LatLngAltitude getters), with one bend between the ends so a
+          // drawn route is not merely the straight line. Derived from the request, never a real street.
+          const { origin, destination } = request;
+          const point = (lat, lng) => ({ get lat() { return lat; }, get lng() { return lng; }, altitude: 0 });
+          const path = [
+            point(origin.lat, origin.lng),
+            point(origin.lat, destination.lng),
+            point(destination.lat, destination.lng),
+          ];
+          return { routes: [{ distanceMeters: 1234, durationMillis: 900000, path }] };
         },
       },
     },

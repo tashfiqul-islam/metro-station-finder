@@ -75,7 +75,7 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
     expect(calls.routes).toEqual([
       expect.objectContaining({
         travelMode: "WALKING",
-        fields: ["distanceMeters", "durationMillis"],
+        fields: ["distanceMeters", "durationMillis", "path"],
       }),
     ]);
     expect(calls.scriptUrls).toHaveLength(1);

@@ -26,6 +26,8 @@ vi.mock("@metro/core", async (importOriginal) => {
 /** Synthetic points near the first and the last station of the baseline dataset. */
 const NEAR_UTTARA_NORTH: Coordinate = { lat: 23.87, lng: 90.367 };
 const NEAR_MOTIJHEEL: Coordinate = { lat: 23.728, lng: 90.419 };
+/** A walking route's path, as the adapter gives it: synthetic points, never a real street. */
+const PATH: readonly Coordinate[] = [NEAR_UTTARA_NORTH, NEAR_MOTIJHEEL];
 
 beforeAll(() => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
@@ -44,7 +46,7 @@ function maps(walk: RouteService["walk"] | null): MapsState {
 }
 
 function route(meters: number, durationSeconds: number): WalkingRoute {
-  return { distance: Core.walkingDistanceMeters(meters), durationSeconds };
+  return { distance: Core.walkingDistanceMeters(meters), durationSeconds, path: PATH };
 }
 
 /** A result for a chosen place, as the slice mounts it: the heading takes focus. */

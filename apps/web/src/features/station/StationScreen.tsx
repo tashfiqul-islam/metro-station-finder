@@ -220,7 +220,7 @@ export default function StationScreen({
   }, [title]);
 
   // `useMapOverlay` sends only an overlay that draws something new, so a fresh object per render costs nothing.
-  useMapOverlay({ highlighted: id === null ? [] : [id], position: null, trip: null });
+  useMapOverlay({ highlighted: id === null ? [] : [id], position: null, trip: null, walk: null });
 
   return station === null ? (
     <NoStation unknown={unknown} />

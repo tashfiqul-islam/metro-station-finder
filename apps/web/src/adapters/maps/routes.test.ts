@@ -5,27 +5,44 @@ import type { RouteApi, RouteResponse } from "./routes";
 
 const origin = { lat: 23.8, lng: 90.4 };
 const destination = { lat: 23.7, lng: 90.41 };
+/** Google's `LatLngAltitude`s: `lat` and `lng` are getters, and there is an altitude the app drops. */
+const path = [origin, destination].map(({ lat, lng }) => ({
+  get lat() {
+    return lat;
+  },
+  get lng() {
+    return lng;
+  },
+  altitude: 0,
+}));
 
 function fakeApi(result: RouteResponse) {
   const calls = vi.fn<RouteApi["computeRoutes"]>(() => Promise.resolve(result));
   return { api: { computeRoutes: calls }, calls };
 }
 
-test("METRO-88 asks for WALKING with only distance and duration and returns plain values", async () => {
-  const { api, calls } = fakeApi({ routes: [{ distanceMeters: 1234, durationMillis: 900_400 }] });
+test("planning#345 asks for WALKING with only distance, duration and path, and returns plain values", async () => {
+  const { api, calls } = fakeApi({
+    routes: [{ distanceMeters: 1234, durationMillis: 900_400, path }],
+  });
   const route = await createRouteService(api).walk(origin, destination);
-  expect(route).toEqual({ distance: 1234, durationSeconds: 900 });
+  expect(route).toEqual({ distance: 1234, durationSeconds: 900, path: [origin, destination] });
+  // Plain objects: nothing Google-shaped (no getter, no altitude) leaves the adapter.
+  expect(route.path.map((point) => Object.keys(point))).toEqual([
+    ["lat", "lng"],
+    ["lat", "lng"],
+  ]);
   expect(calls).toHaveBeenCalledTimes(1);
   expect(calls).toHaveBeenCalledWith({
     origin,
     destination,
     travelMode: "WALKING",
-    fields: ["distanceMeters", "durationMillis"],
+    fields: ["distanceMeters", "durationMillis", "path"],
   });
 });
 
 test("METRO-88 one request per pair: repeats and StrictMode re-runs share the result", async () => {
-  const { api, calls } = fakeApi({ routes: [{ distanceMeters: 10, durationMillis: 1000 }] });
+  const { api, calls } = fakeApi({ routes: [{ distanceMeters: 10, durationMillis: 1000, path }] });
   const first = createRouteService(api);
   const second = createRouteService(api);
   const [a, b, c] = await Promise.all([
@@ -41,7 +58,7 @@ test("METRO-88 one request per pair: repeats and StrictMode re-runs share the re
 });
 
 test("METRO-88 a repeated position fix in the same rounding cell reuses the route; a farther one asks again", async () => {
-  const { api, calls } = fakeApi({ routes: [{ distanceMeters: 10, durationMillis: 1000 }] });
+  const { api, calls } = fakeApi({ routes: [{ distanceMeters: 10, durationMillis: 1000, path }] });
   const service = createRouteService(api);
   await service.walk(origin, destination);
   // Each "Use my location" press returns a slightly different fix (here 0.00002 degrees, about 2 m).
@@ -59,6 +76,8 @@ test("METRO-88 an empty or incomplete result is a failure with no usable message
     { routes: undefined },
     { routes: [{ distanceMeters: 5 }] },
     { routes: [{ durationMillis: 5 }] },
+    { routes: [{ distanceMeters: 5, durationMillis: 5 }] },
+    { routes: [{ distanceMeters: 5, durationMillis: 5, path: path.slice(0, 1) }] },
   ]) {
     const { api } = fakeApi(result);
     await expect(createRouteService(api).walk(origin, destination)).rejects.toThrow(
@@ -71,7 +90,7 @@ test("METRO-88 a rejected request is not cached and not retried by itself", asyn
   const calls = vi
     .fn<RouteApi["computeRoutes"]>()
     .mockRejectedValueOnce(new Error("secret https://example.test?lat=23.8"))
-    .mockResolvedValueOnce({ routes: [{ distanceMeters: 7, durationMillis: 7000 }] });
+    .mockResolvedValueOnce({ routes: [{ distanceMeters: 7, durationMillis: 7000, path }] });
   const service = createRouteService({ computeRoutes: calls });
   await expect(service.walk(origin, destination)).rejects.toThrow("secret");
   expect(calls).toHaveBeenCalledTimes(1);
@@ -79,12 +98,13 @@ test("METRO-88 a rejected request is not cached and not retried by itself", asyn
   await expect(service.walk(origin, destination)).resolves.toEqual({
     distance: 7,
     durationSeconds: 7,
+    path: [origin, destination],
   });
   expect(calls).toHaveBeenCalledTimes(2);
 });
 
 test("METRO-88 a negative distance from the provider is a failure, not a value", async () => {
-  const { api } = fakeApi({ routes: [{ distanceMeters: -1, durationMillis: 1000 }] });
+  const { api } = fakeApi({ routes: [{ distanceMeters: -1, durationMillis: 1000, path }] });
   await expect(createRouteService(api).walk(origin, destination)).rejects.toThrow(
     "Walking distance must be",
   );

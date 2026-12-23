@@ -37,6 +37,7 @@ const FIRST_OVERLAY: MapOverlay = {
   highlighted: [knownStation("pallabi")],
   position: null,
   trip: null,
+  walk: null,
 };
 
 function First() {

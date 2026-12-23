@@ -29,9 +29,14 @@ test("METRO-113 a searched place highlights its station but draws no user pin", 
   expect(choose(NEAR_MOTIJHEEL)).toHaveBeenCalledWith({
     stationId: Core.stationId("motijheel"),
     position: null,
+    origin: NEAR_MOTIJHEEL,
   });
 });
 
 test("METRO-113 an invalid location reports no station and no pin", () => {
-  expect(choose({ lat: 200, lng: 0 })).toHaveBeenCalledWith({ stationId: null, position: null });
+  expect(choose({ lat: 200, lng: 0 })).toHaveBeenCalledWith({
+    stationId: null,
+    position: null,
+    origin: null,
+  });
 });

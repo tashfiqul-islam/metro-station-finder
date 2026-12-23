@@ -21,6 +21,7 @@ export const mapCopy = {
     readonly last: string;
     readonly highlighted: readonly string[];
     readonly position: boolean;
+    readonly place: boolean;
     readonly walk: boolean;
     readonly trip: { readonly from: string; readonly to: string } | null;
   }): string => {
@@ -29,6 +30,7 @@ export const mapCopy = {
       sentences.push(`Highlighted: ${parts.highlighted.join(", ")}.`);
     }
     if (parts.position) sentences.push("Your position is shown.");
+    if (parts.place) sentences.push("The place you chose is shown.");
     if (parts.walk) sentences.push("A dashed walking path is drawn.");
     if (parts.trip !== null) sentences.push(`Trip from ${parts.trip.from} to ${parts.trip.to}.`);
     sentences.push("The station list after the map names every station as text.");

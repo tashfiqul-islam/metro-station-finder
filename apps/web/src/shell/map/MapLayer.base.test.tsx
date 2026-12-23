@@ -100,6 +100,7 @@ function fakeHandle(scale = 100) {
     panBy: vi.fn<BaseMap["panBy"]>(),
     zoomBy: vi.fn<BaseMap["zoomBy"]>(),
     fit: vi.fn<BaseMap["fit"]>(),
+    frame: vi.fn<BaseMap["frame"]>(),
     destroy: vi.fn<BaseMap["destroy"]>(),
     draw: () => {
       for (const listener of listeners) listener();
@@ -525,4 +526,33 @@ test("planning#197 a Google draw is committed at once: the marks never lag a zoo
   } finally {
     Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   }
+});
+
+test("planning#345 over the base map a walk is drawn in Google's pane and framed by Google's camera, then let go", () => {
+  const handle = fakeHandle();
+  let ready: (() => void) | null = null;
+  const factory = vi.fn<BaseMapFactory>((_element, _theme, onReady) => {
+    ready = onReady;
+    return handle;
+  });
+  const pallabi = baselineDataset.stations.find((station) => station.id === "pallabi");
+  if (pallabi === undefined) throw new Error("no Pallabi");
+  // A synthetic place and path, never a real street.
+  const origin = { lat: 23.8, lng: 90.4 };
+  const path = [origin, { lat: 23.81, lng: 90.41 }, pallabi.coordinate];
+  const overlay = { highlighted: [pallabi.id], position: null, trip: null, walk: { origin, path } };
+  const { rerender } = render(
+    withMaps(state({ baseMap: factory }), <MapLayer overlay={overlay} />),
+  );
+  expect(handle.frame).not.toHaveBeenCalled();
+  act(() => ready?.());
+  expect(handle.frame).toHaveBeenCalledExactlyOnceWith([origin, pallabi.coordinate, ...path]);
+  act(() => handle.draw());
+  expect(document.querySelectorAll(".fake-pane .map__walk")).toHaveLength(1);
+  // A Google draw (a drag, a zoom) never moves the camera again.
+  act(() => handle.draw());
+  expect(handle.frame).toHaveBeenCalledTimes(1);
+  rerender(withMaps(state({ baseMap: factory }), <MapLayer overlay={NO_OVERLAY} />));
+  expect(handle.fit).toHaveBeenCalledTimes(1);
+  expect(document.querySelector(".fake-pane .map__walk")).toBeNull();
 });

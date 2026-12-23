@@ -3,7 +3,10 @@ import type { Coordinate } from "@metro/core";
 
 import type { RouteService, WalkingRoute } from "./context";
 
-/** What we send: WALKING with the cheapest field mask, and nothing else. */
+/**
+ * What we send: WALKING with distance, duration and the path, and nothing else. The path is not a billing trigger:
+ * no Pro or Enterprise feature is asked for, so the request stays Compute Routes Essentials (planning#345).
+ */
 interface RouteRequest {
   readonly origin: Coordinate;
   readonly destination: Coordinate;
@@ -16,6 +19,8 @@ export interface RouteResponse {
     | readonly {
         readonly distanceMeters?: number | null | undefined;
         readonly durationMillis?: number | null | undefined;
+        /** `google.maps.LatLngAltitude`s: `lat` and `lng` are number getters. */
+        readonly path?: readonly { readonly lat: number; readonly lng: number }[] | undefined;
       }[]
     | undefined;
 }
@@ -42,18 +47,32 @@ async function compute(
   origin: Coordinate,
   destination: Coordinate,
 ): Promise<WalkingRoute> {
-  // Minimal fields keep the request in the cheapest tier: no path, no traffic, no alternatives.
+  // Essentials fields only (Google's SKU details for Compute Routes, read 2026-12-23): the path is not a Pro or
+  // Enterprise trigger; traffic, waypoint options and traffic on polylines are, and none is asked for.
   const { routes } = await api.computeRoutes({
     origin: { lat: origin.lat, lng: origin.lng },
     destination: { lat: destination.lat, lng: destination.lng },
     travelMode: "WALKING",
-    fields: ["distanceMeters", "durationMillis"],
+    fields: ["distanceMeters", "durationMillis", "path"],
   });
   const first = routes?.[0];
   const meters = first?.distanceMeters;
   const millis = first?.durationMillis;
-  if (typeof meters !== "number" || typeof millis !== "number") throw new Error("No walking route");
-  return { distance: walkingDistanceMeters(meters), durationSeconds: Math.round(millis / 1000) };
+  const path = first?.path;
+  if (
+    typeof meters !== "number" ||
+    typeof millis !== "number" ||
+    path === undefined ||
+    path.length < 2
+  ) {
+    throw new Error("No walking route");
+  }
+  return {
+    distance: walkingDistanceMeters(meters),
+    durationSeconds: Math.round(millis / 1000),
+    // Plain coordinates: nothing Google-shaped leaves the adapter.
+    path: path.map(({ lat, lng }) => ({ lat, lng })),
+  };
 }
 
 /**
