@@ -110,7 +110,7 @@ Most are absences: things that must never appear, because nothing in the running
   refuses a query value that looks like a position ([ADR-0009](docs/adr/0009-maps-provider-design.md)).
 - **Google loads only on a route that opts in** (Nearby): when the app opens there, after the window's load event
   (planning#353, owner decision), or on Data Saver or 2G when the visitor asks. If the app opens offline on Nearby,
-  Google loads once the connection returns. Fare, Line, Settings and Station never load it ([ADR-0009](docs/adr/0009-maps-provider-design.md)).
+  Google loads once the connection returns. Fare, Line, Settings, Station and Terms and privacy never load it ([ADR-0009](docs/adr/0009-maps-provider-design.md)).
 - **Nothing outside `apps/web/src/adapters/maps` imports a Google Maps library** or uses `google.maps`.
 - **`@metro/core` has no dependencies, no I/O and no browser or runtime globals.**
 - **`apps/web` and `apps/api` never import each other**, and no package is reached except through its

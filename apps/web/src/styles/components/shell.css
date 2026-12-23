@@ -317,7 +317,9 @@
 /* ════════════ Page layout (planning#356) ════════════ */
 /* A route with `layout: "page"` (a reading page such as Terms and privacy) fills the screen: no map, no sheet or side
    panel. The header and the section nav keep their places; the content scrolls in a full-width column. */
-.app[data-layout="page"] .app__map {
+.app[data-layout="page"] .app__map,
+.app[data-layout="page"] .app__map-frame {
+  /* The frame too: a full sheet kept from another route sets it visible at 768px and up (planning#356 review I1). */
   visibility: hidden;
 }
 .app[data-layout="page"] .panel {

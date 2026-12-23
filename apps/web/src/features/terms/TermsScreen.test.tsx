@@ -14,15 +14,15 @@ afterAll(() => {
 });
 
 const SECTIONS = [
-  ["google", "What goes to Google"],
-  ["server", "What reaches our server"],
-  ["device", "On your device"],
-  ["about", "What the app is"],
-  ["data", "Fares and stations"],
-  ["warranty", "No warranty"],
-  ["maps", "Google Maps"],
-  ["changes", "Changes to this page"],
-  ["contact", "Contact"],
+  ["terms-google", "What goes to Google"],
+  ["terms-server", "What reaches our server"],
+  ["terms-device", "On your device"],
+  ["terms-about", "What the app is"],
+  ["terms-data", "Fares and stations"],
+  ["terms-warranty", "No warranty"],
+  ["terms-maps", "Google Maps"],
+  ["terms-changes", "Changes to this page"],
+  ["terms-contact", "Contact"],
 ] as const;
 
 const show = () => render(<TermsScreen params={{}} />);
@@ -55,7 +55,7 @@ test("planning#356 one h1, the dek, the updated line and the four key facts", ()
   const facts = within(screen.getByRole("list", { name: "Key facts" })).getAllByRole("listitem");
   expect(facts.map((fact) => fact.textContent)).toEqual([
     "Free, no accounts",
-    "No cookies",
+    "No cookies of ours",
     "Your position never reaches our server",
     "Dhaka only",
   ]);
@@ -102,7 +102,7 @@ test("planning#356 the privacy facts match planning#353 and the offline worker",
   show();
   const google = region("What goes to Google").textContent;
   expect(google).toContain(
-    "The map loads from Google when the app opens (with Data Saver on or on a slow connection, when you search, move the map or ask for it), so Google receives your IP address and the address of this site.",
+    "The map loads from Google when you open Nearby (with Data Saver on or on a slow connection, only when you search, move the map or ask for it), so Google receives your IP address and the address of this site.",
   );
   expect(google).toContain("the address of this site");
   expect(google).not.toContain("the address of this page");

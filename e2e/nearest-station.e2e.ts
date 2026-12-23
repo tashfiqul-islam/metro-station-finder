@@ -272,13 +272,14 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
     // (planning#301): it is the pointer twin of the location button that follows it.
     // The line map adds four tab stops (METRO-111): the map and its three zoom buttons, after the panel's content.
     const shell = (await shellControls(page)) + 4;
-    await expectTabReachesEveryControl(page, { expected: shell + 2 });
+    // planning#356: the consent line's Terms and privacy link, where this browser Tabs to links.
+    const link = (await linksAreTabbable(page)) ? 1 : 0;
+    await expectTabReachesEveryControl(page, { expected: shell + 2 + link });
     await searchFor(page, "motijheel");
     await expect(page.getByText(ROUTE_TEXT)).toBeVisible();
     // METRO-113: the result adds its Directions link (counted where this browser Tabs to links). METRO-163: the
     // field now holds the chosen place's name, so its Clear button is a control too.
-    const link = (await linksAreTabbable(page)) ? 1 : 0;
-    await expectTabReachesEveryControl(page, { expected: shell + 2 + 1 + link });
+    await expectTabReachesEveryControl(page, { expected: shell + 2 + link + 1 + link });
   });
 
   test("METRO-88 idle page: accessibility tree of main", async ({ page }) => {
@@ -295,7 +296,10 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
           - status
           - button "Use my location"
           - status
-          - paragraph: /Your position and the place you choose are not sent to our server.*/
+          - paragraph:
+            - text: /Your position and the place you choose are not sent to our server.*/
+            - link "Terms and privacy":
+              - /url: /terms
     `);
   });
 });

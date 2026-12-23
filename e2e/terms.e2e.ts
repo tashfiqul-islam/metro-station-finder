@@ -65,7 +65,7 @@ test("planning#356 a jump link scrolls its numbered section into view and stays 
   if (await summary.isVisible()) await summary.click();
   await expect(nav.getByRole("link")).toHaveCount(9);
   await nav.getByRole("link", { name: "Fares and stations" }).click();
-  await expect(page).toHaveURL(/\/terms#data$/u);
+  await expect(page).toHaveURL(/\/terms#terms-data$/u);
   await expect(
     page.getByRole("heading", { level: 2, name: "Fares and stations" }),
   ).toBeInViewport();
@@ -84,6 +84,33 @@ for (const width of [390, 1280])
     const box = await page.locator("main").boundingBox();
     expect(box?.width).toBeGreaterThanOrEqual(width - 1);
   });
+
+test("planning#356 a full sheet kept from Nearby never shows the map or its controls under the page, on desktop", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, "/");
+  // Typing in the search opens the sheet to full, a state the shell keeps across routes.
+  await page.getByRole("combobox", { name: "Search a place or station" }).fill("Farm");
+  await expect(page.locator(".app")).toHaveAttribute("data-snap", "full");
+  await page
+    .getByRole("navigation", { name: "Sections" })
+    .getByRole("link", { name: "Settings" })
+    .click();
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Terms and privacy", exact: true })
+    .click();
+  await expect(heading(page)).toBeFocused();
+  await expect(page.locator(".app__map-frame")).toBeHidden();
+  // Tab through every stop of the page and back to the start: none is inside the map.
+  for (let stop = 0; stop < 40; stop += 1) {
+    await page.keyboard.press("Tab");
+    expect(await page.evaluate(() => document.activeElement?.closest(".app__map") !== null)).toBe(
+      false,
+    );
+  }
+});
 
 test("planning#356 the sitemap lists the Terms and privacy page", async ({ request }) => {
   const sitemap = await (await request.get("/sitemap.xml")).text();

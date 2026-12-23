@@ -137,7 +137,7 @@ export default function SettingsScreen(): ReactElement {
           <p className="footnote">{settingsCopy.about}</p>
         </div>
         {/* planning#356: the Google Maps notice and the privacy facts live on their own page. */}
-        <Link className="btn btn--quiet btn--sm settings__terms" href="/terms">
+        <Link className="btn btn--quiet settings__terms" href="/terms">
           {settingsCopy.terms}
         </Link>
       </div>

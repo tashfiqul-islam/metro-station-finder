@@ -49,7 +49,7 @@ const points = (list: readonly TermsPoint[] | undefined): ReactNode =>
 function Body({ id, list }: { readonly id: string; readonly list: ReactNode }): ReactNode {
   const { fares } = datasetProvenance;
   switch (id) {
-    case "data":
+    case "terms-data":
       return (
         <ul className="terms__points">
           <Point label={termsCopy.faresLabel}>
@@ -65,7 +65,7 @@ function Body({ id, list }: { readonly id: string; readonly list: ReactNode }): 
           <Point label={termsCopy.changeLabel}>{termsCopy.change}</Point>
         </ul>
       );
-    case "maps":
+    case "terms-maps":
       return (
         <p>
           {termsCopy.mapsIncludes} {termsCopy.mapsSubjectTo}{" "}
@@ -73,7 +73,7 @@ function Body({ id, list }: { readonly id: string; readonly list: ReactNode }): 
           <a href={termsLinks.googlePrivacy}>{termsCopy.mapsPrivacy}</a>.
         </p>
       );
-    case "contact":
+    case "terms-contact":
       return (
         <p>
           {termsCopy.contactBefore} <a href={termsLinks.issues}>{termsCopy.contactLink}</a>.

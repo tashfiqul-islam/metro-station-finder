@@ -1,7 +1,8 @@
 /**
  * All fixed text of the Terms and privacy screen (planning#356, English only, for riders in Dhaka). Each statement is
- * a fact of the code or an ADR: what goes to Google (ADR-0009; the map loads on open only on screens with a map, and
- * waits under Data Saver, planning#353), the speed reports (ADR-0019), what the browser keeps (`storage.ts`; the
+ * a fact of the code or an ADR: what goes to Google (ADR-0009; Google's map loads on open only on Nearby, the one
+ * route with `mapLoadsGoogle`, and waits for the visitor under Data Saver or 2G, planning#353; Fare, Line, Station and
+ * this page draw our own map and never load Google), the speed reports (ADR-0019), what the browser keeps (`storage.ts`; the
  * offline worker of ADR-0024 skips its copy under Save-Data), the data sources (`datasetProvenance` in core). The
  * Google Maps section is the notice of Google Maps Platform Terms §3.2.2(a)(i). No legal claim beyond these facts.
  */
@@ -32,7 +33,7 @@ export const termsCopy = {
   factsLabel: "Key facts",
   facts: [
     "Free, no accounts",
-    "No cookies",
+    "No cookies of ours",
     "Your position never reaches our server",
     "Dhaka only",
   ],
@@ -43,13 +44,13 @@ export const termsCopy = {
   termsLabel: "Terms",
   privacy: sections([
     {
-      id: "google",
+      id: "terms-google",
       title: "What goes to Google",
       short: "Google sees what it needs to draw the map, suggest places and plan the walk.",
       points: [
         {
           label: "The map.",
-          text: "The map loads from Google when the app opens (with Data Saver on or on a slow connection, when you search, move the map or ask for it), so Google receives your IP address and the address of this site.",
+          text: "The map loads from Google when you open Nearby (with Data Saver on or on a slow connection, only when you search, move the map or ask for it), so Google receives your IP address and the address of this site.",
         },
         {
           label: "Search.",
@@ -66,13 +67,13 @@ export const termsCopy = {
       ],
     },
     {
-      id: "server",
+      id: "terms-server",
       title: "What reaches our server",
       short: "Never your position or the place you choose.",
       points: [
         {
           label: "Speed measurements.",
-          text: "After a page loads, the app sends our server how fast the page drew, how quickly it answered a tap and how much it moved while loading. They hold no position, place or page address.",
+          text: "After a page loads, the app sends our server how fast the page drew, how quickly it answered a tap and how much the page moved while loading. They hold no position, place or page address.",
         },
         { label: "Logs.", text: "Our logs keep no IP address." },
         {
@@ -82,7 +83,7 @@ export const termsCopy = {
       ],
     },
     {
-      id: "device",
+      id: "terms-device",
       title: "On your device",
       short: "No cookies and no accounts. A few choices stay in this browser.",
       points: [
@@ -104,7 +105,7 @@ export const termsCopy = {
   ]),
   terms: sections([
     {
-      id: "about",
+      id: "terms-about",
       title: "What the app is",
       short: "A free guide to Dhaka MRT Line 6.",
       points: [
@@ -119,12 +120,12 @@ export const termsCopy = {
       ],
     },
     {
-      id: "data",
+      id: "terms-data",
       title: "Fares and stations",
       short: "Check the fare at the station before you travel.",
     },
     {
-      id: "warranty",
+      id: "terms-warranty",
       title: "No warranty",
       short: "Use it as a guide, not a guarantee.",
       points: [
@@ -138,13 +139,13 @@ export const termsCopy = {
         },
       ],
     },
-    { id: "maps", title: "Google Maps" },
+    { id: "terms-maps", title: "Google Maps" },
     {
-      id: "changes",
+      id: "terms-changes",
       title: "Changes to this page",
       short: "When this page changes, the date at the top changes too.",
     },
-    { id: "contact", title: "Contact" },
+    { id: "terms-contact", title: "Contact" },
   ]),
   // Fares and stations (`datasetProvenance`): the dates are formatted from the dataset, never typed here.
   faresLabel: "Fares.",

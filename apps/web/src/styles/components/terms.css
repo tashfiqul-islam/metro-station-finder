@@ -150,13 +150,14 @@
   }
   .terms__rail {
     position: sticky;
-    /* Sticks under the scroller's top padding, below the brand row and the tabs (shell.css). */
+    /* Sticky offsets count from inside the scroller's 130px top padding (shell.css), below the band the tabs'
+       mask fades (opaque from 124px, nav.css), so 0 keeps the rail fully drawn. */
     top: 0;
     align-self: start;
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    padding-top: 64px;
+    padding-top: var(--space-4);
   }
   .terms__toc {
     display: none;
