@@ -11,6 +11,7 @@ import { mapPin } from "../../icons/shapes/map-pin";
 import { navigation } from "../../icons/shapes/navigation";
 import { Link, canGoBackInApp, navigate, useNavigations } from "../../navigation";
 import { useSheet } from "../../shell/AppShell";
+import { shellCopy } from "../../shell/copy";
 import { useMapOverlay } from "../../shell/map/overlay";
 import { pickerCopy } from "../station-picker/copy";
 import { useShowOnMap } from "../station-picker/show-on-map";
@@ -216,7 +217,7 @@ export default function StationScreen({
   // runs before this one, so a station's name wins on each arrival and each show of the kept screen.
   const title = station === null ? stationCopy.title : stationCopy.pageTitle(station.name);
   useEffect(() => {
-    document.title = title;
+    document.title = shellCopy.documentTitle(title);
   }, [title]);
 
   // `useMapOverlay` sends only an overlay that draws something new, so a fresh object per render costs nothing.

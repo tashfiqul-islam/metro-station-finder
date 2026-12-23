@@ -78,8 +78,10 @@ test("planning#345 a chosen place draws the walking route over the base map, mar
   const walked = await walkBounds(stub);
   await expect.poll(() => lastFit(stub)).toEqual(walked);
   expect((await stub.calls()).camera.at(-1)).toBe("fitBounds");
-  // Show whole line still shows the whole line: wider than the walk.
+  // Show whole line still shows the whole line: a new fit, wider than the walk.
+  const fitsBefore = (await stub.calls()).fits.length;
   await page.getByRole("button", { name: "Show whole line" }).click();
+  await expect.poll(async () => (await stub.calls()).fits.length).toBeGreaterThan(fitsBefore);
   await expect.poll(async () => (await lastFit(stub))?.north ?? 0).toBeGreaterThan(walked.north);
 });
 
@@ -106,11 +108,14 @@ test("planning#347 on a 390 x 844 phone every fit of the base map has room, so t
   const stub = await chooseMotijheelArea(page);
   await expect(marks(page).locator("polyline.map__walk")).toHaveCount(1);
   // The map is made while the search holds the sheet full, which leaves the frame no height. A fit then would be
-  // Google's fit with no room, which on the live map centred about 5 degrees north of the line.
+  // Google's fit with no room; live QA observed the map centred about 5 degrees north of the line after one (observed,
+  // not reproduced here).
   const walked = await walkBounds(stub);
   await expect.poll(() => lastFit(stub)).toEqual(walked);
-  // Show whole line fits the line with room too.
+  // Show whole line fits the line with room too: a new fit, wider than the walk.
+  const fitsBefore = (await stub.calls()).fits.length;
   await page.getByRole("button", { name: "Show whole line" }).click();
+  await expect.poll(async () => (await stub.calls()).fits.length).toBeGreaterThan(fitsBefore);
   await expect.poll(async () => (await lastFit(stub))?.north ?? 0).toBeGreaterThan(walked.north);
   const { camera, fits } = await stub.calls();
   expect(camera.filter((call) => call === "fitBounds")).toHaveLength(fits.length);

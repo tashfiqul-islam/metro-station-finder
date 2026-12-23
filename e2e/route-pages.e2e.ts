@@ -5,14 +5,18 @@ import { expect, screenReady, test } from "./fixtures";
 import { installMapsStub } from "./maps-stub";
 import { builtManifest } from "./stylesheets";
 
-/** Every route of the app, with its title and the h1 its prerendered page paints (planning#300). */
+/** Every route of the app, with its title (the brand after it, planning#348 m4) and the h1 its prerendered page paints. */
 const ROUTES = [
-  { path: "/", title: "Nearest Metro station", h1: "Nearest Metro station" },
-  { path: "/fare", title: "Route and fare", h1: "Route and fare" },
-  { path: "/line", title: "Line 6", h1: "Line 6" },
-  { path: "/settings", title: "Settings", h1: "Settings" },
-  { path: "/station", title: "Station", h1: "Station" },
+  { path: "/", title: "Nearest Metro station · Metro Station Finder", h1: "Nearest Metro station" },
+  { path: "/fare", title: "Route and fare · Metro Station Finder", h1: "Route and fare" },
+  { path: "/line", title: "Line 6 · Metro Station Finder", h1: "Line 6" },
+  { path: "/settings", title: "Settings · Metro Station Finder", h1: "Settings" },
+  { path: "/station", title: "Station · Metro Station Finder", h1: "Station" },
 ] as const;
+
+/** The content of one meta tag of a served page, written across lines or not. */
+const metaContent = (html: string, attribute: string): string | undefined =>
+  new RegExp(`<meta\\s+(?:name|property)="${attribute}"\\s+content="([^"]*)"`, "u").exec(html)?.[1];
 
 test("planning#300 the route list here is the build's: every route with a screen module has a case", () => {
   expect(ROUTES.map(({ path }) => path)).toEqual(Object.keys(ROUTE_SCREENS));
@@ -26,6 +30,12 @@ for (const { path, title, h1 } of ROUTES)
     // An unresolved Vite placeholder is requested as a URL and answered with the SPA page (the audit's font 307).
     expect(html).not.toContain("__VITE_ASSET__");
     expect(html).toContain(`<title>${title}</title>`);
+    // planning#348 m4: the page's own description in all three tags, and its title as og:title.
+    const description = metaContent(html, "description");
+    expect(description).toBeTruthy();
+    expect(metaContent(html, "og:description")).toBe(description);
+    expect(metaContent(html, "twitter:description")).toBe(description);
+    expect(metaContent(html, "og:title")).toBe(title);
     expect(html).toMatch(new RegExp(`<link rel="canonical" href="https?://[^"/]+${path}" />`, "u"));
     expect(html).toMatch(
       new RegExp(`<meta property="og:url" content="https?://[^"/]+${path}" />`, "u"),
@@ -59,7 +69,8 @@ test("planning#305 every station has its own prerendered page with its name, tit
     const response = await page.request.get(path);
     expect(response.status(), path).toBe(200);
     const html = await response.text();
-    expect(html, path).toContain(`<title>${name} station</title>`);
+    expect(html, path).toContain(`<title>${name} station · Metro Station Finder</title>`);
+    expect(metaContent(html, "description"), path).toContain(`${name} station`);
     expect(html, path).toMatch(
       new RegExp(`<link rel="canonical" href="https?://[^"/]+${path}" />`, "u"),
     );
@@ -88,7 +99,10 @@ test("planning#306 fare pair pages are served prerendered with their ticket and 
     const response = await page.request.get(path);
     expect(response.status(), path).toBe(200);
     const html = await response.text();
-    expect(html, path).toContain("<title>Route and fare</title>");
+    expect(html, path).toContain(
+      `<title>${from.name} to ${to.name} fare · Metro Station Finder</title>`,
+    );
+    expect(metaContent(html, "og:description"), path).toContain(`from ${from.name} to ${to.name}`);
     expect(html, path).toMatch(
       new RegExp(`<link rel="canonical" href="https?://[^"/]+${path}" />`, "u"),
     );
@@ -165,7 +179,45 @@ test("planning#305 a station's page hydrates without a mismatch and keeps its pa
   await expect(
     page.getByRole("heading", { level: 1, name: "Farmgate", exact: true }),
   ).toBeVisible();
-  await expect(page).toHaveTitle("Farmgate station");
+  await expect(page).toHaveTitle("Farmgate station · Metro Station Finder");
   // Hydration adopts the painted node; a render afresh would have replaced it.
   expect(await page.evaluate((node) => node?.isConnected, painted)).toBe(true);
+});
+
+test("planning#348 m4 the sitemap lists every page at the site's origin, and robots.txt points at it", async ({
+  page,
+}) => {
+  const response = await page.request.get("/sitemap.xml");
+  expect(response.status()).toBe(200);
+  const xml = await response.text();
+  const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/gu)].map(
+    (match) => new URL(match[1] ?? "").pathname,
+  );
+  const { stations } = baselineDataset;
+  expect(locs).toHaveLength(
+    ROUTES.length + stations.length + stations.length * (stations.length - 1),
+  );
+  expect(locs).toContain("/fare/uttara-north/motijheel");
+  expect(locs).toContain("/station/farmgate");
+  const robots = await (await page.request.get("/robots.txt")).text();
+  expect(robots).toMatch(/^Sitemap: https:\/\/[^/]+\/sitemap\.xml$/mu);
+});
+
+for (const [path, target] of [
+  ["/station/Farmgate", "/station/farmgate"],
+  ["/station/shahbag", "/station/shahbagh"],
+  ["/station/bijoy-sarani", "/station/bijoy-sharani"],
+  ["/fare/farmgate/farmgate", "/fare?from=farmgate&to=farmgate"],
+] as const)
+  test(`planning#348 m5 m6 ${path} is a permanent redirect to ${target}`, async ({ page }) => {
+    const response = await page.request.get(path, { maxRedirects: 0 });
+    expect(response.status()).toBe(301);
+    expect(response.headers()["location"]).toBe(target);
+  });
+
+test("planning#348 m5 a station's own page is served from the assets, never redirected", async ({
+  page,
+}) => {
+  const response = await page.request.get("/station/farmgate", { maxRedirects: 0 });
+  expect(response.status()).toBe(200);
 });

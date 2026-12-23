@@ -46,6 +46,26 @@
 /* One <header>, two placements (handoff rev 10). Below 768px it is a row over the map: brand chip left, controls
    right. From 768px there is no bar: the controls float top-right over the map and the brand sits at the top of
    the sidebar. Same DOM and focus order at every width. */
+/* planning#348 m10: off screen until it has keyboard focus, then above the header at its start. */
+.skip-link {
+  position: absolute;
+  z-index: var(--z-dialog);
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  top: var(--space-2);
+  left: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-card);
+  color: var(--color-fg);
+  box-shadow: var(--shadow-2);
+  font-weight: var(--fw-bold);
+  transform: translateY(-200%);
+}
+.skip-link:focus-visible {
+  transform: none;
+}
 .app-header {
   position: absolute;
   z-index: var(--z-header);

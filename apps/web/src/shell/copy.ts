@@ -4,6 +4,10 @@ import type { Snap } from "./sheet";
 /** All fixed text of the layout shell (English only). Slices keep their own copy in their feature `copy.ts`. */
 export const shellCopy = {
   home: "Metro Station Finder, home",
+  /** planning#348 m4: every document title names the page, then the brand. */
+  documentTitle: (page: string): string => `${page} · Metro Station Finder`,
+  // planning#348 m10: the first Tab stop of every page.
+  skip: "Skip to content",
   brandName: ["Metro", "Station Finder"] as const,
   toastRegion: "Notifications",
   controls: "App controls",

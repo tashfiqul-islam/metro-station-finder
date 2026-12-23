@@ -58,3 +58,13 @@ test("METRO-122 the image is declared as a 1200 x 630 PNG with the approved alt 
   // The offline sentence is not repeated in the head beyond the image's alt text.
   expect(built.replaceAll(alt, "")).not.toMatch(/offline/iu);
 });
+
+test("planning#348 m4 robots.txt points at the sitemap at the one origin", () => {
+  const robots = readFileSync(
+    join(import.meta.dir, "..", "..", "apps/web/public/robots.txt"),
+    "utf8",
+  );
+  expect(robots.split("\n").filter((line) => line.startsWith("Sitemap:"))).toEqual([
+    `Sitemap: ${SITE_ORIGIN}/sitemap.xml`,
+  ]);
+});

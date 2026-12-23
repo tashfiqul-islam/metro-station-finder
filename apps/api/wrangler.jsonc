@@ -32,8 +32,50 @@
     "binding": "ASSETS",
     // /assets/* and /sw.js go through the Worker only so a missing file is a JSON 404 that is never marked immutable,
     // not an HTML page (ADR-0011, ADR-0024). A path deeper than a station's or a fare pair's page goes through it so
-    // it gets the 404 page, not that route's page (planning#335).
-    "run_worker_first": ["/api/*", "/assets/*", "/sw.js", "/station/*/*", "/fare/*/*/*"],
+    // it gets the 404 page, not that route's page (planning#335). The station and same-station lists must match the
+    // dataset (scripts/gates/worker-first-pages.test.ts).
+    "run_worker_first": [
+      "/api/*",
+      "/assets/*",
+      "/sw.js",
+      "/fare/*/*/*",
+      // `*` spans segments, so this also covers every path deeper than a station's page (planning#335). planning#348
+      // m5: any other spelling of a station's page is redirected to it; each station's own page, excepted below, is
+      // served straight from the assets. m6: the same station twice redirects to the query form.
+      "/station/*",
+      "!/station/uttara-north",
+      "!/station/uttara-center",
+      "!/station/uttara-south",
+      "!/station/pallabi",
+      "!/station/mirpur-11",
+      "!/station/mirpur-10",
+      "!/station/kazipara",
+      "!/station/shewrapara",
+      "!/station/agargaon",
+      "!/station/bijoy-sharani",
+      "!/station/farmgate",
+      "!/station/karwan-bazar",
+      "!/station/shahbagh",
+      "!/station/dhaka-university",
+      "!/station/bangladesh-secretariat",
+      "!/station/motijheel",
+      "/fare/uttara-north/uttara-north",
+      "/fare/uttara-center/uttara-center",
+      "/fare/uttara-south/uttara-south",
+      "/fare/pallabi/pallabi",
+      "/fare/mirpur-11/mirpur-11",
+      "/fare/mirpur-10/mirpur-10",
+      "/fare/kazipara/kazipara",
+      "/fare/shewrapara/shewrapara",
+      "/fare/agargaon/agargaon",
+      "/fare/bijoy-sharani/bijoy-sharani",
+      "/fare/farmgate/farmgate",
+      "/fare/karwan-bazar/karwan-bazar",
+      "/fare/shahbagh/shahbagh",
+      "/fare/dhaka-university/dhaka-university",
+      "/fare/bangladesh-secretariat/bangladesh-secretariat",
+      "/fare/motijheel/motijheel",
+    ],
   },
   // Per-pull-request preview Workers: build with CLOUDFLARE_ENV=preview and deploy with --name
   // metro-station-finder-pr-<number>. Only previews are reachable on workers.dev; the default stays closed.

@@ -37,6 +37,8 @@ const NOT_SHELL = new Set([
   "_headers",
   ".assetsignore",
   "robots.txt",
+  // planning#348: read only by crawlers, like robots.txt.
+  "sitemap.xml",
   "licenses.txt",
   "wrangler.json",
   ".dev.vars",

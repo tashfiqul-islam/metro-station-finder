@@ -25,3 +25,7 @@ Each lazy loader costs entry bytes and adds its own pending status and failure r
 - Screen-reader behaviour (NVDA, VoiceOver) of the combobox is unverified.
 
 Enforced by: `apps/web/src/features/station-picker/*.test.ts(x)`, `apps/web/src/features/nearby/Nearby.test.tsx`, `e2e/station-picker.e2e.ts`, `bun run bundle:check`.
+
+## Amendments
+
+- 2026-12-23, planning#348: the Directions link also carries `travelmode=walking`. It holds no user data, so the link still carries no position or origin (ADR-0009).

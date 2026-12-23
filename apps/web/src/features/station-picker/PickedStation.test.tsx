@@ -79,8 +79,9 @@ test("METRO-112 the result shows the station, the fare range, the footnote from 
   expect(within(result).getByText("Stop 12 of 16")).toBeTruthy();
   expect(within(result).getByText("Single fare from here")).toBeTruthy();
   expect(spoken(result).replaceAll(/\s+/gu, " ")).toContain("20 taka to 80 taka");
-  expect(result.textContent).toContain("৳20");
-  expect(result.textContent).toContain("৳80");
+  // planning#348 c2: the visible range has no space around the dash.
+  const visible = result.querySelector(".ticket__amount [aria-hidden='true']");
+  expect(visible?.textContent).toBe("৳20–৳80");
   expect(
     within(result).getByText(
       "Fares as of: DTCA notice dated 8 September 2022; last checked 5 November 2026.",
@@ -91,7 +92,7 @@ test("METRO-112 the result shows the station, the fare range, the footnote from 
   expect(link.getAttribute("target")).toBe("_blank");
   expect(link.getAttribute("rel")).toBe("noopener noreferrer");
   expect(link.getAttribute("href")).toBe(
-    "https://www.google.com/maps/dir/?api=1&destination=23.751353,90.392977",
+    "https://www.google.com/maps/dir/?api=1&destination=23.751353,90.392977&travelmode=walking",
   );
 });
 

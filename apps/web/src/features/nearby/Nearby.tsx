@@ -12,14 +12,14 @@ import { useShowOnMap } from "../station-picker/show-on-map";
 import "../../styles/tokens-parts.css";
 import "./nearby-screen.css";
 
+/** No walking route yet (loading or failed): the walk's two ends are still marked and framed. */
+const NO_PATH: readonly Coordinate[] = [];
+
 /**
  * The one current result of the screen (METRO-113): a station the user picked by name, or the nearest station
  * to a location. A new pick replaces a location result and a new location result replaces a pick; the map
  * highlight, the user pin, focus and the sheet snap all follow this one value.
  */
-/** No walking route yet (loading or failed): the walk's two ends are still marked and framed. */
-const NO_PATH: readonly Coordinate[] = [];
-
 type Current =
   | { readonly kind: "pick"; readonly station: Station }
   | { readonly kind: "location"; readonly outcome: LocationOutcome };
@@ -77,6 +77,10 @@ export default function Nearby(): ReactElement {
     [setSnap],
   );
   const engageSearch = useCallback((): void => setSnap("full"), [setSnap]);
+  const clear = useCallback((): void => {
+    setPath(null);
+    setCurrent(null);
+  }, []);
 
   return (
     <NearestStation
@@ -87,6 +91,7 @@ export default function Nearby(): ReactElement {
       onSettle={settle}
       onSearchEngage={engageSearch}
       onPickStation={pickStation}
+      onClear={clear}
       after={
         <PickedStation
           station={current?.kind === "pick" ? current.station : null}

@@ -49,7 +49,7 @@ test("planning#194 AC1 AC4 a linked station: its stop, neighbours, coordinates a
   page,
 }) => {
   await open(page);
-  await expect(page).toHaveTitle("Farmgate station");
+  await expect(page).toHaveTitle("Farmgate station · Metro Station Finder");
   await expect(page.getByText("Stop 11 of 16", { exact: true })).toBeVisible();
   await expect(position(page).getByRole("link")).toHaveText(["Bijoy Sarani", "Karwan Bazar"]);
   // The coordinate shown is the station's own, the Directions destination, to five decimals.
@@ -200,7 +200,7 @@ test.describe("an unknown station's page, answered with a 404 (planning#324)", (
     await expect(
       page.getByRole("heading", { level: 1, name: "Farmgate", exact: true }),
     ).toBeVisible();
-    await expect(page).toHaveTitle("Farmgate station");
+    await expect(page).toHaveTitle("Farmgate station · Metro Station Finder");
     await expect.poll(() => path(page)).toBe("/station/farmgate");
     // In place: the load is the one new entry.
     expect(await page.evaluate(() => window.history.length)).toBe(entries + 1);
@@ -227,7 +227,8 @@ async function shellStops(page: Page): Promise<number> {
   // planning#195: the palette trigger, a lazy chunk, is one more stop in the controls cluster.
   await triggerReady(page);
   await expect(page.getByRole("button", { name: "Search stations and actions" })).toBeVisible();
-  const links = (await linksAreTabbable(page)) ? 1 + (await tabs.count()) : 0;
+  // The skip link (planning#348 m10) and the Home link, then the tabs, where this browser Tabs to links.
+  const links = (await linksAreTabbable(page)) ? 2 + (await tabs.count()) : 0;
   const narrow = (await page.evaluate(() => window.innerWidth)) < 768;
   return links + 2 + (narrow ? 3 : 0) + 4;
 }

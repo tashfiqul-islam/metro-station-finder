@@ -154,6 +154,10 @@ test.describe("focus rings (planning#301)", () => {
         outline: own.outlineStyle !== "none" && Number.parseFloat(own.outlineWidth) > 0,
         // The field draws no second ring in the focus colour.
         fieldRingInFocusColour: box.boxShadow.includes(own.outlineColor),
+        // planning#348 c3: nor a halo around it; only its inset hairline.
+        fieldOuterShadow: box.boxShadow
+          .split(/,(?![^(]*\))/u)
+          .some((part) => !part.includes("inset")),
         // The ring (inset, so the input's own box) lies inside the field, with the field's pill corners.
         insideField:
           a.top >= b.top && a.left >= b.left && a.bottom <= b.bottom && a.right <= b.right,
@@ -165,6 +169,7 @@ test.describe("focus rings (planning#301)", () => {
       focusVisible: true,
       outline: true,
       fieldRingInFocusColour: false,
+      fieldOuterShadow: false,
       insideField: true,
       sameCorners: true,
       inset: true,

@@ -13,6 +13,7 @@ import {
 import type { Overlays, RouteProps } from "./route-screens";
 import type { Kept, RouteTable, routes } from "./routes";
 import { AppShell } from "./shell/AppShell";
+import { shellCopy } from "./shell/copy";
 import type { LauncherProps } from "./shell/palette/PaletteLauncher";
 
 // The trigger-hiding rules stay in the entry while the launcher is lazy (planning#195, planning#307).
@@ -180,7 +181,7 @@ export function AppRoutes({ routes: given }: AppRoutesProps) {
   const title = route?.title;
   // A layout effect, so a screen's own passive effect can name its page after it (Station detail, planning#300).
   useLayoutEffect(() => {
-    if (title !== undefined) document.title = title;
+    if (title !== undefined) document.title = shellCopy.documentTitle(title);
   }, [title]);
   // A refused query never stays in the address bar or in history; the URL becomes the route's own path.
   const shownPath = route?.path;

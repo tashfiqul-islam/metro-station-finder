@@ -41,6 +41,7 @@
       "name": "@metro/api",
       "dependencies": {
         "@metro/contracts": "workspace:*",
+        "@metro/core": "workspace:*",
         "hono": "5.0.4",
       },
     },

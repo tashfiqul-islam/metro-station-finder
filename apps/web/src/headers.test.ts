@@ -184,9 +184,10 @@ test("METRO-88 the CSP allows exactly the justified Google hosts and nothing bro
   expect(refusedSources(csp)).toEqual([]);
 });
 
-test("METRO-31 only hashed /assets/* is immutable; pages never set Cache-Control", () => {
+test("METRO-31, planning#348 m11 only hashed /assets/* is immutable; the share image is cached; pages never set Cache-Control", () => {
   const all = rules();
   expect(all["/assets/*"]?.["cache-control"]).toBe("public, max-age=31536000, immutable");
+  expect(all["/og/*"]?.["cache-control"]).toBe("public, max-age=2592000");
   expect(all["/*"]?.["cache-control"]).toBeUndefined();
-  expect(Object.keys(all)).toEqual(["/*", "/assets/*"]);
+  expect(Object.keys(all)).toEqual(["/*", "/assets/*", "/og/*"]);
 });

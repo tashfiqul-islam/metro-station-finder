@@ -470,6 +470,48 @@ test("planning#336 a device fix outside Dhaka leaves a picked station as the cur
   expect(mapDesc()).not.toContain("Your position is shown.");
 });
 
+const clearSearch = (): void => {
+  fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+};
+
+test("planning#348 M3 Clear search drops a picked station and its highlight, and focus returns to the field", async () => {
+  render(<Harness />);
+  pick("farm");
+  expect(resultHeadings()).toEqual(["Farmgate"]);
+  clearSearch();
+  await flush();
+  expect(resultHeadings()).toEqual([]);
+  expect(document.querySelectorAll(".ticket")).toHaveLength(0);
+  expect(mapDesc()).not.toContain("Highlighted");
+  expect(document.activeElement).toBe(combo());
+});
+
+test("planning#348 M3 Clear search drops a location result, its pin and its highlight", async () => {
+  geolocation(20);
+  render(<Harness />);
+  fireEvent.click(locate());
+  await screen.findByRole("heading", { level: 2, name: "Uttara North" });
+  fireEvent.change(combo(), { target: { value: "zzz" } });
+  clearSearch();
+  await flush();
+  expect(resultHeadings()).toEqual([]);
+  expect(document.querySelectorAll(".result")).toHaveLength(0);
+  expect(mapDesc()).not.toContain("Highlighted");
+  expect(mapDesc()).not.toContain("Your position is shown.");
+  expect(document.activeElement).toBe(combo());
+});
+
+test("planning#348 M3 Clear search drops the out-of-area notice of a place", async () => {
+  render(<Harness Maps={OffshoreMaps} />);
+  fireEvent.change(combo(), { target: { value: "Offshore" } });
+  fireEvent.click(await screen.findByRole("option", { name: /Offshore Area/u }));
+  await screen.findByRole("group", { name: /outside Dhaka/u });
+  clearSearch();
+  await flush();
+  expect(screen.queryByRole("group", { name: /outside Dhaka/u })).toBeNull();
+  expect(document.activeElement).toBe(combo());
+});
+
 /**
  * A provider whose place search lists one place inside the Dhaka area and whose walking route answers with `walk`
  * (planning#345). The place and path are synthetic points, never a real address or street.
@@ -541,4 +583,26 @@ test("planning#345 a walking route that fails keeps its copy and marks both ends
   expect(mapDesc()).toMatch(/Highlighted: [^.]+\./u);
   expect(mapDesc()).toContain("The place you chose is shown.");
   expect(document.querySelector(".map__walk")).toBeNull();
+});
+
+test("planning#348 M3 Clear search drops a chosen place's result, its walk and both of its marks", async () => {
+  const walk = vi.fn<() => Promise<WalkingRoute>>(() =>
+    Promise.resolve({
+      distance: walkingDistanceMeters(1200),
+      durationSeconds: 900,
+      path: [SYNTHETIC_PLACE, { lat: 23.81, lng: 90.41 }],
+    }),
+  );
+  render(<Harness Maps={placeMaps(walk)} />);
+  await choosePlace();
+  await screen.findByText("about 1.2 km, 15 min · est.");
+  await flush();
+  expect(document.querySelectorAll(".map__walk")).toHaveLength(1);
+  clearSearch();
+  await flush();
+  expect(resultHeadings()).toEqual([]);
+  expect(mapDesc()).not.toContain("The place you chose is shown.");
+  expect(mapDesc()).not.toContain("Highlighted");
+  expect(document.querySelector(".map__walk")).toBeNull();
+  expect(document.activeElement).toBe(combo());
 });

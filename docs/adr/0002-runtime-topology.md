@@ -32,3 +32,4 @@ Enforced by: the plugin hold in `.github/renovate.json5`, `apps-never-import-eac
 
 - 2026-12-22, planning#324: `not_found_handling` is `"404-page"`, not `"single-page-application"` ([ADR-0040](0040-real-404-page.md)).
 - 2026-12-23, planning#335: `run_worker_first` gained `/station/*/*` and `/fare/*/*/*`.
+- 2026-12-23, planning#348: `/station/*` (which spans segments, so it replaces `/station/*/*`) with a `!/station/<id>` exception per station, and `/fare/<id>/<id>` per station. The Worker sends another spelling of a station's page (name, alias, any case) and a same-station pair to the canonical URL with a 301; each station's own page stays asset-first.

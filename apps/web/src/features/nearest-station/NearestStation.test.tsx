@@ -972,7 +972,7 @@ test("planning#336 a device fix outside Dhaka shows the out-of-area notice: no s
   expect(onPickStation).toHaveBeenCalledExactlyOnceWith(first, "keyboard");
 });
 
-test("planning#336 a place outside Dhaka shows the same notice, clears the earlier result and asks for no route", () => {
+test("planning#336, planning#348 c1 a place outside Dhaka shows its notice, clears the earlier result and asks for no route", () => {
   // The route never answers, so the earlier result changes nothing after the test.
   const walk = vi.fn<RouteService["walk"]>(() => new Promise<WalkingRoute>(() => {}));
   world.service = routeService(walk);
@@ -983,7 +983,9 @@ test("planning#336 a place outside Dhaka shows the same notice, clears the earli
   expect(walk).toHaveBeenCalledTimes(1);
   act(() => fieldProps().onPlaceFailure());
   pickPlace(OPEN_OCEAN);
-  const group = screen.getByRole("group", { name: copy.outside.search });
+  // The user just searched for a place: the notice does not tell them to search for one instead.
+  const group = screen.getByRole("group", { name: copy.outsidePlace.search });
+  expect(copy.outsidePlace.search).not.toContain("Search for a place");
   expect(document.activeElement).toBe(
     within(group).getByRole("button", { name: copy.searchLabel }),
   );
@@ -998,7 +1000,7 @@ test("planning#336 a place outside Dhaka shows the same notice, clears the earli
   });
   // A place in Dhaka afterwards replaces the notice with its result.
   pickPlace(NEAR_UTTARA_NORTH);
-  expect(screen.queryByText(copy.outside.search)).toBeNull();
+  expect(screen.queryByText(copy.outsidePlace.search)).toBeNull();
   expect(heading("Uttara North")).toBeTruthy();
 });
 
@@ -1006,7 +1008,7 @@ test("planning#336 a place outside Dhaka with place search unavailable names the
   world.status = "unavailable";
   render(<NearestStation />);
   pickPlace(OPEN_OCEAN);
-  const group = screen.getByRole("group", { name: copy.outside.pick });
+  const group = screen.getByRole("group", { name: copy.outsidePlace.pick });
   expect(within(group).queryByRole("button")).toBeNull();
   expect(document.activeElement).toBe(group);
 });

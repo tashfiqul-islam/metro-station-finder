@@ -54,8 +54,8 @@ const CAPS: Record<string, number> = {
   // METRO-105: third-party notices (fonts, icons) and the pre-paint theme script; fonts stay in src/, hashed.
   "licenses.txt": 14_500,
   "manifest.webmanifest": 2_000,
-  // METRO-122: the 1200 x 630 share image (503,569 bytes committed; a link preview needs well under 5 MB).
-  "og/og-default.png": 600_000,
+  // METRO-122: the 1200 x 630 share image; planning#348 m11 quantized it to 256 colours (164,703 bytes, from 503,569).
+  "og/og-default.png": 200_000,
   "robots.txt": 200,
   // planning#303: the manifest screenshots, captured from the built app (docs/product/brand.md).
   "screenshots/fare-narrow.png": 72_000,

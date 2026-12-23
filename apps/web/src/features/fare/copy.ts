@@ -5,6 +5,8 @@ export const fareCopy = {
   eyebrow: "Plan a trip",
   // The tab is "Fare"; the heading and every other mention is "Route and fare" (handoff, Names).
   title: "Route and fare",
+  /** The document title of a fare pair's page (planning#348 m4): "Uttara North to Motijheel fare". */
+  pairTitle: (from: string, to: string): string => `${from} to ${to} fare`,
   from: "From",
   to: "To",
   choose: "Choose station",
@@ -36,6 +38,8 @@ export const fareCopy = {
   fareMapLabel: "Fares between all stations. Use the arrow keys to move, Enter to choose the trip.",
   /** The fare map's reading of a cell: "Mirpur 11 to Shahbag". */
   trip: (from: string, to: string): string => `${from} to ${to}`,
+  /** The fare map's reading with no trip picked and no cell reached yet (planning#348 m6). */
+  fareMapPrompt: "Choose a trip to see its fare",
   sameStation: "Same station",
   noFareShort: "No fare",
   legend: "Rows: from · Columns: to",

@@ -144,7 +144,7 @@ test.describe("use my location (METRO-113)", () => {
     await expect(also.getByRole("listitem").first()).toContainText("Uttara Center");
     await expect(page.getByRole("link", { name: /Directions in Google Maps/u })).toHaveAttribute(
       "href",
-      /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&destination=[\d.]+,[\d.]+$/u,
+      /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&destination=[\d.]+,[\d.]+&travelmode=walking$/u,
     );
     await expect(mapMarks(page, ".map__pin--hl")).toHaveCount(1);
     await expect(mapMarks(page, ".map__me")).toHaveCount(1);

@@ -11,6 +11,11 @@ import type { NoticeVariants } from "./copy";
  */
 const SEARCH_STEP = "Search for a place instead.";
 const PICK_STEP = "Pick a station instead.";
+/**
+ * planning#348 c1: a place the user just searched for is outside Dhaka, so its search variant asks for a place in
+ * Dhaka instead of telling the user to search for a place. The one pair with another search step.
+ */
+const SEARCH_STEPS: Readonly<Record<string, string>> = { outsidePlace: "Try a place in Dhaka." };
 
 /**
  * Plain strings that may mention search because they are not a suggested next step: the action's own label, the
@@ -72,18 +77,19 @@ test("METRO-120 guard: every entry is text or a { search, pick } pair, nothing e
 });
 
 test("METRO-120 guard: the notices that name a next step each have a search and a pick variant", () => {
-  // The four location notices of METRO-103/113 and the out-of-area one of planning#336. A new notice with a next
-  // step must be a pair, so it joins this list and the guards below; a plain string that suggests a step fails the
-  // plain-string guard.
+  // The four location notices of METRO-103/113 and the two out-of-area ones of planning#336 and planning#348. A new
+  // notice with a next step must be a pair, so it joins this list and the guards below; a plain string that suggests
+  // a step fails the plain-string guard.
   expect(new Set(variants.map((e) => e.key))).toEqual(
-    new Set(["denied", "outside", "roughKnown", "roughUnknown", "unavailable"]),
+    new Set(["denied", "outside", "outsidePlace", "roughKnown", "roughUnknown", "unavailable"]),
   );
   for (const { key, value } of variants) {
-    expect(value.search, key).toMatch(/Search for a place instead\.$/u);
+    const searchStep = SEARCH_STEPS[key] ?? SEARCH_STEP;
+    expect(value.search.endsWith(` ${searchStep}`), key).toBe(true);
     expect(value.pick, key).toMatch(/Pick a station instead\.$/u);
     // The reason before the step is the same in both: only the last sentence differs.
     expect(value.pick.slice(0, -PICK_STEP.length), key).toBe(
-      value.search.slice(0, -SEARCH_STEP.length),
+      value.search.slice(0, -searchStep.length),
     );
   }
 });

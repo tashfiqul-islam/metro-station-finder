@@ -50,14 +50,16 @@ export function FareMap({ stations, fares, from, to, onChoose }: FareMapProps): 
   }, [stations, fares]);
   const trip =
     from === null || to === null ? null : stations.indexOf(from) * count + stations.indexOf(to);
-  // The cell the pointer or the arrows last reached; until then the trip, else the whole line.
+  // The cell the pointer or the arrows last reached; until then the trip, else none: with nothing picked the
+  // reading is neutral (planning#348 m6), and the first arrow starts from the whole line.
   const [active, setActive] = useState<number | null>(null);
-  const at = active ?? trip ?? count - 1;
-  const row = Math.floor(at / count);
-  const column = at % count;
+  const at = active ?? trip;
+  const cursor = at ?? count - 1;
+  const row = Math.floor(cursor / count);
+  const column = cursor % count;
   const rowStation = stationAt(stations, row);
   const columnStation = stationAt(stations, column);
-  const reading = fareCell(fares, rowStation.id, columnStation.id);
+  const reading = at === null ? null : fareCell(fares, rowStation.id, columnStation.id);
 
   /** Sets the trip of a cell; the same station is no trip, and the trip already set is not set again. */
   function choose(index: number): void {
@@ -68,7 +70,7 @@ export function FareMap({ stations, fares, from, to, onChoose }: FareMapProps): 
   function key(event: KeyboardEvent<HTMLDivElement>): void {
     if (event.key === "Enter") {
       event.preventDefault();
-      choose(at);
+      if (at !== null) choose(at);
       return;
     }
     const step = STEPS[event.key];
@@ -85,17 +87,23 @@ export function FareMap({ stations, fares, from, to, onChoose }: FareMapProps): 
           <p className="eyebrow" id="fare-map">
             {fareCopy.fareMap}
           </p>
-          <p className="fare-map__read">{fareCopy.trip(rowStation.name, columnStation.name)}</p>
+          <p className="fare-map__read">
+            {reading === null
+              ? fareCopy.fareMapPrompt
+              : fareCopy.trip(rowStation.name, columnStation.name)}
+          </p>
         </div>
-        <span className="fare-map__value" data-none={reading.kind === "fare" ? undefined : ""}>
-          {reading.kind === "fare" ? (
-            <Price amount={reading.amount} />
-          ) : reading.kind === "same" ? (
-            fareCopy.sameStation
-          ) : (
-            fareCopy.noFareShort
-          )}
-        </span>
+        {reading === null ? null : (
+          <span className="fare-map__value" data-none={reading.kind === "fare" ? undefined : ""}>
+            {reading.kind === "fare" ? (
+              <Price amount={reading.amount} />
+            ) : reading.kind === "same" ? (
+              fareCopy.sameStation
+            ) : (
+              fareCopy.noFareShort
+            )}
+          </span>
+        )}
       </div>
       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- role="application": a custom 2-D grid widget that takes the arrows and Enter (handoff) */}
       <div

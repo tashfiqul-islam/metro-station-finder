@@ -48,17 +48,18 @@ test("METRO-112 a station with no known fare has no range, and an unknown cell i
   expect(fareRange({ order: [], amounts: [] }, three, first)).toBeNull();
 });
 
-test("METRO-112 the directions link carries the station's coordinate and no other parameter", () => {
+test("METRO-112, planning#348 m3 the directions link carries the station's coordinate and the walking mode, nothing else", () => {
   for (const station of stations) {
     const url = new URL(directionsUrl(station));
     expect(url.origin + url.pathname).toBe("https://www.google.com/maps/dir/");
-    expect(new Set(url.searchParams.keys())).toEqual(new Set(["api", "destination"]));
+    expect(new Set(url.searchParams.keys())).toEqual(new Set(["api", "destination", "travelmode"]));
+    expect(url.searchParams.get("travelmode")).toBe("walking");
     const [lat, lng] = (url.searchParams.get("destination") ?? "").split(",").map(Number);
     expect(lat).toBeCloseTo(station.coordinate.lat, 6);
     expect(lng).toBeCloseTo(station.coordinate.lng, 6);
   }
   expect(directionsUrl(named("Karwan Bazar"))).toBe(
-    "https://www.google.com/maps/dir/?api=1&destination=23.751353,90.392977",
+    "https://www.google.com/maps/dir/?api=1&destination=23.751353,90.392977&travelmode=walking",
   );
 });
 

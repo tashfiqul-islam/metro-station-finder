@@ -27,11 +27,12 @@ export function fareRange(
 
 /**
  * The Google Maps directions link for a station. The destination is the station's own public coordinate and
- * nothing else: no origin, no user position (ADR-0009). No travel mode either, so the link does not suggest a walk.
+ * nothing else: no origin, no user position (ADR-0009). The travel mode is walking (planning#348 m3): the pages
+ * quote a walk to the station, and the mode carries no user data.
  */
 export function directionsUrl(station: Station): string {
   const { lat, lng } = station.coordinate;
-  return `https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lng.toFixed(6)}`;
+  return `https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lng.toFixed(6)}&travelmode=walking`;
 }
 
 /** "05" for the fifth station of the line, as the roundel shows it. */

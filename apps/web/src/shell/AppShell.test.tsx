@@ -606,3 +606,15 @@ test("planning#160 a chip chunk that cannot load leaves the header with no extra
     vi.doUnmock("./OfflineChip");
   }
 });
+
+test("planning#348 m10 the skip link comes first and moves focus into the content, leaving the URL alone", () => {
+  const { container } = render(<AppShell>x</AppShell>);
+  const skip = screen.getByRole("link", { name: "Skip to content" });
+  const [first] = container.querySelectorAll("a[href], button");
+  expect(first).toBe(skip);
+  const before = location.href;
+  fireEvent.click(skip);
+  expect(document.activeElement).toBe(document.getElementById("content"));
+  expect(document.getElementById("content")?.closest("main")).not.toBeNull();
+  expect(location.href).toBe(before);
+});

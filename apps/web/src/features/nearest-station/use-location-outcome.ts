@@ -18,7 +18,12 @@ export type Notice =
   | { readonly kind: "denied"; readonly focus: boolean }
   | { readonly kind: "unavailable"; readonly focus: boolean }
   | { readonly kind: "rough"; readonly meters: number | null; readonly focus: boolean }
-  | { readonly kind: "outside"; readonly focus: boolean };
+  | {
+      readonly kind: "outside";
+      readonly focus: boolean;
+      /** A searched place, not the device position: the notice does not suggest searching for a place again. */
+      readonly place: boolean;
+    };
 
 /** Where a location result came from: a good device fix or a place the user searched for. Both ask for one walking route. */
 type LocationSource = "device" | "place";
@@ -100,6 +105,14 @@ export function useLocationOutcome({ onLocation, onSettle }: Arguments) {
       setLocating(false);
       setNotice(null);
     },
+    /** Clear search (planning#348 M3): no result, notice or status, and an answer still on its way is ignored. */
+    clear(): void {
+      latestAction.current += 1;
+      setLocating(false);
+      setNotice(null);
+      setShown(null);
+      setSearchFailed(false);
+    },
     failSearch(): void {
       setSearchFailed(true);
     },
@@ -128,7 +141,7 @@ export function useLocationOutcome({ onLocation, onSettle }: Arguments) {
       setSearchFailed(false);
       setShown(null);
       onLocation?.(source === "place" ? { stationId: null, position: null, origin: null } : null);
-      showNotice({ kind: "outside", focus });
+      showNotice({ kind: "outside", focus, place: source === "place" });
     },
     /** A rough fix clears the earlier location result, requests no route and keeps no pin. */
     showRough(meters: number | null, focus: boolean): void {
