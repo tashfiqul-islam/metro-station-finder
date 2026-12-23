@@ -194,7 +194,8 @@ async function shellStops(page: Page): Promise<number> {
   // planning#195: the palette trigger, a lazy chunk, is one more stop in the controls cluster.
   await triggerReady(page);
   await expect(page.getByRole("button", { name: "Search stations and actions" })).toBeVisible();
-  const links = (await linksAreTabbable(page)) ? 1 + (await tabs.count()) : 0;
+  // The skip link (planning#348 m10) and the Home link, then the tabs, where this browser Tabs to links.
+  const links = (await linksAreTabbable(page)) ? 2 + (await tabs.count()) : 0;
   const narrow = (await page.evaluate(() => window.innerWidth)) < 768;
   return links + 2 + (narrow ? 3 : 0) + 4;
 }

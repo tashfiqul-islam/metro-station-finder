@@ -262,7 +262,7 @@ test.describe("offline shell on the real server", () => {
     // The painted page is the station's (ADR-0024 amendment): the home screen's heading never shows.
     await expect(page.locator("main h1")).toHaveText("Farmgate");
     await screenReady(page);
-    await expect(page).toHaveTitle("Farmgate station");
+    await expect(page).toHaveTitle("Farmgate station · Metro Station Finder");
   });
 
   test("planning#306 offline, a fare pair's link opens the cached /fare page, which draws the pair; no pair page is precached", async ({

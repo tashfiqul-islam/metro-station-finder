@@ -1,2 +1,3 @@
 User-agent: *
 Allow: /
+Sitemap: https://metro-station-finder.com/sitemap.xml

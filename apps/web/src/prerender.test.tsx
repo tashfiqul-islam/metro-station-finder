@@ -33,7 +33,7 @@ test("planning#244 the prerender draws the home screen with no Suspense boundary
   vi.resetModules();
   const { prerender } = await import("./prerender");
   const { html, title, paths } = await prerender();
-  expect(title).toBe("Nearest Metro station");
+  expect(title).toBe("Nearest Metro station · Metro Station Finder");
   const page = document.createElement("div");
   page.innerHTML = html;
   expect(page.querySelector("main h1")?.textContent).toBe("Nearest Metro station");
@@ -99,7 +99,7 @@ test("planning#300 the prerendered Settings page hydrates without a mismatch, th
   vi.resetModules();
   const { prerender } = await import("./prerender");
   const { html, title } = await prerender();
-  expect(title).toBe("Settings");
+  expect(title).toBe("Settings · Metro Station Finder");
   const page = document.createElement("div");
   page.innerHTML = html;
   // Firefox would restore a reloaded page's choice over the saved one, which hydration keeps: no control lets it.
@@ -180,7 +180,7 @@ test("planning#305 a station's own page is prerendered with its name and title, 
   vi.resetModules();
   const { prerender } = await import("./prerender");
   const { html, title } = await prerender();
-  expect(title).toBe("Farmgate station");
+  expect(title).toBe("Farmgate station · Metro Station Finder");
   const root = document.createElement("div");
   mounted = root;
   root.id = "root";
@@ -205,7 +205,7 @@ test("planning#306 a fare pair's own page is prerendered with its ticket, and hy
   vi.resetModules();
   const { prerender } = await import("./prerender");
   const { html, title } = await prerender();
-  expect(title).toBe("Route and fare");
+  expect(title).toBe("Uttara North to Motijheel fare · Metro Station Finder");
   const root = document.createElement("div");
   mounted = root;
   root.id = "root";

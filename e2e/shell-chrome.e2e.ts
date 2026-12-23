@@ -200,6 +200,9 @@ test.describe("from 768 px", () => {
     // button, so the Home stop is asserted only where links are tabbable, as in the other specs.
     await expect(search(page)).toBeVisible();
     if (await linksAreTabbable(page)) {
+      // The skip link comes first (planning#348 m10).
+      await page.keyboard.press("Tab");
+      await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
       await page.keyboard.press("Tab");
       await expect(home(page)).toBeFocused();
     }
@@ -255,4 +258,23 @@ test.describe("from 768 px", () => {
       expect(results.violations.map((violation) => violation.id)).toEqual([]);
     });
   }
+});
+
+test("planning#348 m10 the first Tab stop is a skip link that moves focus into the content", async ({
+  page,
+}) => {
+  test.skip(!(await linksAreTabbable(page)), "this browser does not Tab to links by default");
+  await installMapsStub(page);
+  await page.goto("/fare");
+  await screenReady(page);
+  await page.keyboard.press("Tab");
+  const skip = page.getByRole("link", { name: "Skip to content" });
+  await expect(skip).toBeFocused();
+  await expect(skip).toBeInViewport();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#content")).toBeFocused();
+  expect(new URL(page.url()).hash).toBe("");
+  // The next Tab is the first control of the page's content, not the header's.
+  await page.keyboard.press("Tab");
+  expect(await page.evaluate(() => document.activeElement?.closest("main") !== null)).toBe(true);
 });

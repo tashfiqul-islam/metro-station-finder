@@ -1022,3 +1022,24 @@ test.describe("axe on the new field (METRO-163)", () => {
     }
   }
 });
+
+test("planning#348 M3 Clear search drops the place's result, its walk and its marks, and focus returns to the field", async ({
+  page,
+}) => {
+  await open(page);
+  await searchForPlace(page, "motijheel");
+  await expect(page.getByRole("heading", { level: 2, name: "Motijheel" })).toBeFocused();
+  await expect(page.locator(".gmap svg.map__marks polyline.map__walk")).toHaveCount(1);
+  await page.getByRole("button", { name: "Clear search" }).click();
+  await expect(placeSearch(page)).toBeFocused();
+  await expect(placeSearch(page)).toHaveValue("");
+  await expect(page.locator(".result")).toHaveCount(0);
+  await expect(page.getByText("Also nearby")).toHaveCount(0);
+  await expect(page.locator(".gmap svg.map__marks polyline.map__walk")).toHaveCount(0);
+  await expect(page.locator(".gmap svg.map__marks circle.map__place")).toHaveCount(0);
+  // A search with no match afterwards shows its message alone, with no stale result beside it (two letters ask
+  // Places nothing, so only the stations answer).
+  await placeSearch(page).fill("zq");
+  await expect(page.locator(".empty")).toBeVisible();
+  await expect(page.locator(".result")).toHaveCount(0);
+});

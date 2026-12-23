@@ -43,7 +43,7 @@ test("planning#193 AC1 choosing Dark applies it at once and renames the header b
   await open(page, "/settings");
   await page.evaluate(() => Reflect.set(window, "metroKept", true));
   await expect(settingsHeading(page)).toBeVisible();
-  await expect(page).toHaveTitle("Settings");
+  await expect(page).toHaveTitle("Settings · Metro Station Finder");
   await expect(option(page, "Theme", "System")).toBeChecked();
   await choose(page, "Theme", "Dark");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");

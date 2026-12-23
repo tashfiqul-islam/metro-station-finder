@@ -37,7 +37,8 @@ async function shellControls(page: Page): Promise<number> {
   // planning#195: the palette trigger is a lazy chunk too.
   await triggerReady(page);
   await expect(page.getByRole("button", { name: "Search stations and actions" })).toBeVisible();
-  const links = (await linksAreTabbable(page)) ? 1 + (await tabs.count()) : 0;
+  // The skip link (planning#348 m10) and the Home link, then the tabs, where this browser Tabs to links.
+  const links = (await linksAreTabbable(page)) ? 2 + (await tabs.count()) : 0;
   return links + (width < 768 ? 5 : 2);
 }
 

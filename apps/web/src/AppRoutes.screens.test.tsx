@@ -140,12 +140,12 @@ describe("Nearby and the shell's map", () => {
 });
 
 describe("Route and fare", () => {
-  test("planning#190 AC1 an arrival at /fare titles the page Route and fare and focuses its h1", async () => {
+  test("planning#190 AC1, planning#348 m4 an arrival at /fare with a pair titles the page with the pair and focuses its h1", async () => {
     render(<AppRoutes />);
     await nearbyHeading();
     await popTo("/fare?from=mirpur-11&to=shahbagh");
     const heading = await fareHeading();
-    expect(document.title).toBe("Route and fare");
+    expect(document.title).toBe("Mirpur 11 to Shahbag fare · Metro Station Finder");
     expect(document.activeElement).toBe(heading);
     expect(screen.getByRole("button", { name: "From: Mirpur 11" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "To: Shahbag" })).toBeTruthy();
@@ -278,7 +278,7 @@ describe("Station detail", () => {
     await nearbyHeading();
     await popTo("/station/farmgate");
     const heading = await stationHeading("Farmgate");
-    expect(document.title).toBe("Farmgate station");
+    expect(document.title).toBe("Farmgate station · Metro Station Finder");
     expect(document.activeElement).toBe(heading);
     await screen.findByRole("region", { name: "Line map" });
     expect(mapDesc()).toContain("Highlighted: Farmgate.");
@@ -322,7 +322,7 @@ describe("Station detail", () => {
       expect(url()).toBe("/station/farmgate");
     });
     expect(window.history.length).toBe(entries);
-    expect(document.title).toBe("Farmgate station");
+    expect(document.title).toBe("Farmgate station · Metro Station Finder");
   });
 
   test("planning#304 a Back or Forward to an old query link of the station already shown also becomes its page", async () => {

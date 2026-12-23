@@ -11,6 +11,7 @@ import {
   renderInNode,
   routePage,
   runTimeoutMs,
+  sitemap,
   type RenderedPage,
 } from "./prerender.ts";
 
@@ -19,10 +20,19 @@ const SHELL =
   '<meta property="og:url" content="https://example.test/" />' +
   '<link rel="preload" href="/assets/font.woff2" as="font" type="font/woff2" crossorigin />' +
   "<title>Nearest Metro station</title>" +
+  '<meta\n      name="description"\n      content="Home text."\n    />' +
+  '<meta property="og:title" content="Metro Station Finder" />' +
+  '<meta property="og:description" content="Home text." />' +
+  '<meta name="twitter:description" content="Home text." />' +
   '<link rel="stylesheet" crossorigin href="/assets/index-a.css">' +
   '</head><body><div id="root"></div></body></html>';
 const MARKUP = '<div class="app"><main><h1>Route and fare</h1></main></div>';
-const FARE: RenderedPage = { path: "/fare", title: "Route and fare", html: MARKUP };
+const FARE: RenderedPage = {
+  path: "/fare",
+  title: "Route and fare",
+  description: "Fare text.",
+  html: MARKUP,
+};
 const PRELOADS = {
   modules: ["assets/routes-r.js", "assets/FareScreen-f.js"],
   styles: ["assets/shared-s.css", "assets/FareScreen-g.css"],
@@ -50,13 +60,43 @@ describe("planning#244 planning#300 routePage", () => {
     expect(page).toContain('href="/assets/font.woff2" as="font"');
   });
 
+  test("planning#348 m4 writes the page's description into the three description tags and its title into og:title", () => {
+    const page = routePage(SHELL, { ...FARE, description: 'Fares <b> & "c"' }, PRELOADS);
+    expect(page).not.toContain("Home text.");
+    expect(page).toContain(
+      'name="description"\n      content="Fares &lt;b&gt; &amp; &quot;c&quot;"',
+    );
+    expect(page).toContain(
+      '<meta property="og:description" content="Fares &lt;b&gt; &amp; &quot;c&quot;" />',
+    );
+    expect(page).toContain(
+      '<meta name="twitter:description" content="Fares &lt;b&gt; &amp; &quot;c&quot;" />',
+    );
+    expect(page).toContain('<meta property="og:title" content="Route and fare" />');
+    fails(SHELL.replace(/<meta name="twitter:description"[^>]*>/u, ""), "no single description");
+    fails(SHELL.replace(/<meta property="og:title"[^>]*>/u, ""), "no single og:title");
+  });
+
+  test("planning#348 m4 the sitemap lists every page at the site's origin", () => {
+    expect(sitemap(["/", "/fare/a/b"], "https://example.test")).toBe(
+      '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+        "  <url><loc>https://example.test/</loc></url>\n" +
+        "  <url><loc>https://example.test/fare/a/b</loc></url>\n</urlset>\n",
+    );
+    expect(sitemap(["/"])).toContain("<loc>https://metro-station-finder.com/</loc>");
+  });
+
   test("allows a control that turns the browser's restore off", () => {
     const html = `${MARKUP}<input type="radio" name="a" autoComplete="off" value="b"/>`;
     expect(routePage(SHELL, { ...FARE, html }, PRELOADS)).toContain(html);
   });
 
   test("keeps the root URL for / and escapes the title", () => {
-    const page = routePage(SHELL, { path: "/", title: 'A <b> & "c"', html: MARKUP }, PRELOADS);
+    const page = routePage(
+      SHELL,
+      { path: "/", title: 'A <b> & "c"', description: "d", html: MARKUP },
+      PRELOADS,
+    );
     expect(page).toContain('<link rel="canonical" href="https://example.test/" />');
     expect(page).toContain('<meta property="og:url" content="https://example.test/" />');
     expect(page).toContain("<title>A &lt;b&gt; &amp; &quot;c&quot;</title>");
@@ -110,7 +150,7 @@ test.each([
   ["planning#305 a station's page", "/station/farmgate", "Farmgate station"],
   ["planning#306 a fare pair's page", "/fare/alder-gate/birch-row", "Route and fare"],
 ])("%s gets its own URL, title and file under its route's folder", (_name, path, title) => {
-  const page = routePage(SHELL, { path, title, html: MARKUP }, PRELOADS);
+  const page = routePage(SHELL, { path, title, description: "d", html: MARKUP }, PRELOADS);
   expect(page).toContain(`<link rel="canonical" href="https://example.test${path}" />`);
   expect(page).toContain(`<meta property="og:url" content="https://example.test${path}" />`);
   expect(page).toContain(`<title>${title}</title>`);
@@ -211,7 +251,12 @@ const bundle = () => ({
 });
 
 describe("planning#300 prerenderPlugin", () => {
-  const HOME: RenderedPage = { path: "/", title: "Nearest Metro station", html: MARKUP };
+  const HOME: RenderedPage = {
+    path: "/",
+    title: "Nearest Metro station",
+    description: "d",
+    html: MARKUP,
+  };
 
   test("writes index.html in place and every other route's page, each with its own screen only", async () => {
     const roots: string[] = [];
@@ -233,7 +278,11 @@ describe("planning#300 prerenderPlugin", () => {
     const index = built["index.html"].source;
     expect(index).toContain('href="/assets/nearby.css"');
     expect(index).not.toContain("assets/fare");
-    expect(emitted.map(({ fileName }) => fileName)).toEqual(["fare.html"]);
+    expect(emitted.map(({ fileName }) => fileName)).toEqual(["fare.html", "sitemap.xml"]);
+    // planning#348 m4: the sitemap lists every page written.
+    const map = emitted[1]?.source ?? "";
+    expect(map).toContain("<loc>https://metro-station-finder.com/</loc>");
+    expect(map).toContain("<loc>https://metro-station-finder.com/fare</loc>");
     const fare = emitted[0]?.source ?? "";
     expect(fare).toContain('<link rel="modulepreload" crossorigin href="/assets/fare.js">');
     expect(fare).toContain('<link rel="stylesheet" crossorigin href="/assets/fare.css">');
@@ -275,7 +324,7 @@ describe("planning#300 prerenderPlugin", () => {
 });
 
 test("planning#306 pagesOf reads one process's pages in the order asked, and refuses any other shape", () => {
-  const page = { html: "<main></main>", title: "Route and fare", paths: [] };
+  const page = { html: "<main></main>", title: "Route and fare", description: "d", paths: [] };
   const out = JSON.stringify([
     { path: "/fare/a/b", page },
     { path: "/fare/b/a", page },
@@ -301,6 +350,9 @@ test("planning#304 a prerender run's timeout grows with the pages it renders", (
   expect(runTimeoutMs(261)).toBe(82_200);
 });
 
+/** planning#348 m4: every title names the page, then the brand. */
+const branded = (page: string): string => `${page} · Metro Station Finder`;
+
 /** A fare page's end, as the ticket draws it. */
 const endName = (name: string): string => `<span class="ticket__end-name">${name}</span>`;
 
@@ -311,20 +363,33 @@ test("planning#244 planning#300 renderInNode draws every route's screen without 
   const before = Object.getOwnPropertyDescriptor(globalThis, "document");
   const pages = await renderInNode(join(import.meta.dir, "..", "..", "apps", "web"));
   expect(pages.map(({ path, title }) => [path, title])).toEqual([
-    ["/", "Nearest Metro station"],
-    ["/fare", "Route and fare"],
-    ["/line", "Line 6"],
-    ["/settings", "Settings"],
-    ["/station", "Station"],
+    ["/", branded("Nearest Metro station")],
+    ["/fare", branded("Route and fare")],
+    ["/line", branded("Line 6")],
+    ["/settings", branded("Settings")],
+    ["/station", branded("Station")],
     // planning#305: every station's own page, titled with its name.
-    ...baselineDataset.stations.map(({ id, name }) => [`/station/${id}`, `${name} station`]),
-    // planning#306: every ordered pair's fare page, under the route's title.
+    ...baselineDataset.stations.map(({ id, name }) => [
+      `/station/${id}`,
+      branded(`${name} station`),
+    ]),
+    // planning#306, planning#348 m4: every ordered pair's fare page, titled with the pair.
     ...baselineDataset.stations.flatMap((from) =>
       baselineDataset.stations
         .filter((to) => to !== from)
-        .map((to) => [`/fare/${from.id}/${to.id}`, "Route and fare"]),
+        .map((to) => [`/fare/${from.id}/${to.id}`, branded(`${from.name} to ${to.name} fare`)]),
     ),
   ]);
+  // planning#348 m4: each kind of page has a description of its own; a pair's names the pair and its fare.
+  const described = new Map(pages.map(({ path, description }) => [path, description]));
+  expect(
+    new Set(["/", "/fare", "/line", "/settings", "/station"].map((path) => described.get(path)))
+      .size,
+  ).toBe(5);
+  expect(described.get("/station/farmgate")).toContain("Farmgate station");
+  expect(described.get("/fare/uttara-north/motijheel")).toContain(
+    "from Uttara North to Motijheel is 100 taka",
+  );
   for (const { path, html } of pages) {
     expect(html, path).toMatch(/<h1 class="[a-z_-]+"( id="[^"]+")?>/u);
     expect(html, path).not.toContain("<!--$");

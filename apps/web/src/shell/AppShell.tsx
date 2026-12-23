@@ -136,6 +136,18 @@ export function AppShell({
     <SheetContext value={sheet}>
       <ToastProvider>
         <div className={nav === undefined ? "app app--plain" : "app"} data-snap={snap} ref={app}>
+          {/* planning#348 m10: the first Tab stop moves focus past the header and the tabs into the content. The
+            click handler focuses it, so the URL keeps no fragment and the router sees no change. */}
+          <a
+            className="skip-link"
+            href="#content"
+            onClick={(event) => {
+              event.preventDefault();
+              document.getElementById("content")?.focus();
+            }}
+          >
+            {shellCopy.skip}
+          </a>
           <header className="app-header">
             {brand ?? <Brand />}
             {hydrated && <OfflineChip />}
@@ -169,6 +181,7 @@ export function AppShell({
               slice rules (METRO-15) that call `useSheet().setSnap`. */}
             <div
               className="panel__scroll"
+              id="content"
               tabIndex={-1}
               onFocus={(event) => {
                 if (snap === "peek") setSnap("half");

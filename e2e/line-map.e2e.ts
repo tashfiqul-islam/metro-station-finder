@@ -141,7 +141,7 @@ test.describe("line map", () => {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     });
     const regions: string[] = [];
-    let first = "";
+    const names: string[] = [];
     for (let press = 0; press < 25; press += 1) {
       await page.keyboard.press("Tab");
       const stop = await page.evaluate(() => {
@@ -156,13 +156,17 @@ test.describe("line map", () => {
               : "other";
         return { region, name: element.getAttribute("aria-label") ?? element.textContent ?? "" };
       });
-      if (press === 0) first = stop.name;
+      names.push(stop.name);
       regions.push(stop.region);
       if (stop.name === "Show whole line") break;
     }
-    // The first stop is in the header (the Home link where this browser Tabs to links, else the theme button).
-    expect(regions[0]).toBe("header");
-    if (await linksAreTabbable(page)) expect(first).toMatch(/home/iu);
+    // Where this browser Tabs to links, the skip link comes first (planning#348 m10), then the Home link in the
+    // header; else the first stop is in the header (the theme button).
+    if (await linksAreTabbable(page)) {
+      expect(names[0]).toBe("Skip to content");
+      expect(regions[1]).toBe("header");
+      expect(names[1]).toMatch(/home/iu);
+    } else expect(regions[0]).toBe("header");
     const firstMap = regions.indexOf("map");
     const lastPanel = regions.lastIndexOf("panel");
     expect(lastPanel, "the panel has stops").toBeGreaterThanOrEqual(2);

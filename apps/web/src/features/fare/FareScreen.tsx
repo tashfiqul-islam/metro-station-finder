@@ -9,6 +9,7 @@ import { info } from "../../icons/shapes/info";
 import { swap } from "../../icons/shapes/swap";
 import { navigate, useNavigations } from "../../navigation";
 import { useSheet } from "../../shell/AppShell";
+import { shellCopy } from "../../shell/copy";
 import { useMapOverlay } from "../../shell/map/overlay";
 import { mounted } from "../../shell/mounted";
 import { useToast } from "../../shell/toast";
@@ -69,6 +70,11 @@ const unknownEnds = (
 
 /** An end param as a station id: "unknown" sets no station. */
 const known = (value: EndParam | null): StationId | null => (value === "unknown" ? null : value);
+
+/** Sets the document title. Outside the component: the React Compiler refuses this write inside FareScreen. */
+function nameDocument(title: string): void {
+  document.title = shellCopy.documentTitle(title);
+}
 
 interface FareScreenProps {
   /** The route's typed query: station ids only (ADR-0028), or "unknown" for an id the line lacks. */
@@ -192,6 +198,14 @@ export default function FareScreen({
     if (pathname + search !== url) navigate(url, { replace: true });
   });
   useEffect(() => toPage(navigations), [navigations]);
+
+  // planning#348 m4: a pair's page names the pair, as its prerendered title does. `AppRoutes` sets the route's title
+  // in a layout effect, which runs before this one (as on Station detail).
+  const title =
+    from !== null && to !== null && from !== to
+      ? fareCopy.pairTitle(from.name, to.name)
+      : fareCopy.title;
+  useEffect(() => nameDocument(title), [title]);
 
   // `useMapOverlay` sends only an overlay that draws something new, so a fresh object per render costs nothing.
   useMapOverlay({

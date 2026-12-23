@@ -33,7 +33,7 @@ test.describe("page", () => {
     });
     await installMapsStub(page);
     await page.goto("/");
-    await expect(page).toHaveTitle("Nearest Metro station");
+    await expect(page).toHaveTitle("Nearest Metro station · Metro Station Finder");
     await screenReady(page);
     await expect(
       page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),

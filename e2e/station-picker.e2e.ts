@@ -181,10 +181,9 @@ test.describe("station picker", () => {
     await expect(result.getByRole("heading", { level: 2, name: "Karwan Bazar" })).toBeFocused();
     await expect(result).toContainText("Stop 12 of 16");
     await expect(result).toContainText("Single fare from here");
-    await expect(result).toContainText("৳20");
-    await expect(result).toContainText("৳80");
-    await expect(result.getByText("20 taka", { exact: true })).toBeAttached();
-    await expect(result.getByText("80 taka", { exact: true })).toBeAttached();
+    // planning#348 c2: one visible range with no space around the dash, and the spoken range beside it.
+    await expect(result.locator(".ticket__amount [aria-hidden='true']")).toHaveText("৳20–৳80");
+    await expect(result.getByText("20 taka to 80 taka", { exact: true })).toBeAttached();
     await expect(result).toContainText(
       "Fares as of: DTCA notice dated 8 September 2022; last checked 5 November 2026.",
     );
@@ -360,8 +359,12 @@ test.describe("station picker", () => {
       stops.push(stop);
       if (stop.name === "Show whole line") break;
     }
-    expect(stops[0]?.region).toBe("header");
-    if (await linksAreTabbable(page)) expect(stops[0]?.name).toMatch(/home/iu);
+    // Where this browser Tabs to links, the skip link comes first (planning#348 m10), then the Home link in the header.
+    if (await linksAreTabbable(page)) {
+      expect(stops[0]?.name).toBe("Skip to content");
+      expect(stops[1]?.region).toBe("header");
+      expect(stops[1]?.name).toMatch(/home/iu);
+    } else expect(stops[0]?.region).toBe("header");
     const names = stops.map((stop) => stop.name);
     // METRO-163: the one field comes first, then the page's Use my location. The field's own locate button is its
     // pointer twin and no Tab stop, so Tab meets "Use my location" once (planning#301).

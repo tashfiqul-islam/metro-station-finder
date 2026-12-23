@@ -5,6 +5,8 @@ export const fareCopy = {
   eyebrow: "Plan a trip",
   // The tab is "Fare"; the heading and every other mention is "Route and fare" (handoff, Names).
   title: "Route and fare",
+  /** The document title of a fare pair's page (planning#348 m4): "Uttara North to Motijheel fare". */
+  pairTitle: (from: string, to: string): string => `${from} to ${to} fare`,
   from: "From",
   to: "To",
   choose: "Choose station",

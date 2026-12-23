@@ -64,7 +64,7 @@ test("planning#192 AC1 the head reads the dataset, rows start at the first stati
   page,
 }) => {
   await open(page);
-  await expect(page).toHaveTitle("Line 6");
+  await expect(page).toHaveTitle("Line 6 · Metro Station Finder");
   await expect(tab(page, "Line")).toHaveAttribute("aria-current", "page");
   await expect(page.locator(".line-head .eyebrow")).toHaveText("MRT · Dhaka Metro Rail");
   const { count, first, last } = await head(page);

@@ -20,6 +20,7 @@ import { build } from "vite";
 import { baselineDataset } from "../../packages/core/src/stations/dataset.ts";
 import { routeTablePreloads, screenChunk } from "./route-table-preload.ts";
 import type { Output } from "./route-table-preload.ts";
+import { SITE_ORIGIN } from "./site-origin.ts";
 
 const run = promisify(execFile);
 
@@ -27,13 +28,15 @@ const run = promisify(execFile);
 export interface Prerendered {
   readonly html: string;
   readonly title: string;
+  readonly description: string;
   readonly paths: readonly string[];
 }
 
-/** One route's prerender: its path, its document title and the markup of `#root`. */
+/** One route's prerender: its path, its document title, its description and the markup of `#root`. */
 export interface RenderedPage {
   readonly path: string;
   readonly title: string;
+  readonly description: string;
   readonly html: string;
 }
 
@@ -45,6 +48,10 @@ const EMPTY_ROOT = '<div id="root"></div>';
 const ROUTE_PATH =
   /^(?:\/[a-z][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)?|\/fare\/[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*)$/u;
 const TITLE = /<title>[^<]*<\/title>/gu;
+/** planning#348 m4: the three description tags (meta, Open Graph, X) and `og:title`, each written across lines or not. */
+const DESCRIPTIONS =
+  /(<meta\s+(?:name="description"|property="og:description"|name="twitter:description")\s+content=")[^"]*"/gu;
+const OG_TITLE = /(<meta\s+property="og:title"\s+content=")[^"]*"/gu;
 /** The canonical link and `og:url`, both at the site root in the source `index.html` (`%SITE_ORIGIN%/`). */
 const PAGE_URL =
   /(<link rel="canonical" href="|<meta property="og:url" content=")(https?:\/\/[^"/]+)\/"/gu;
@@ -71,13 +78,17 @@ export const pageFile = (path: string) => (path === "/" ? "index.html" : `${path
  */
 export function routePage(
   shell: string,
-  { path, title, html }: RenderedPage,
+  { path, title, description, html }: RenderedPage,
   preloads: { readonly modules: readonly string[]; readonly styles: readonly string[] },
 ): string {
   if (path !== "/" && !ROUTE_PATH.test(path))
     throw new Error(`Not a route, station or fare page path: ${path}`);
   if (shell.split(EMPTY_ROOT).length !== 2) throw new Error("index.html has no single empty #root");
   if ((shell.match(TITLE) ?? []).length !== 1) throw new Error("index.html has no single <title>");
+  if ((shell.match(DESCRIPTIONS) ?? []).length !== 3)
+    throw new Error("index.html has no single description, og:description and twitter:description");
+  if ((shell.match(OG_TITLE) ?? []).length !== 1)
+    throw new Error("index.html has no single og:title");
   if ((shell.match(PAGE_URL) ?? []).length !== 2)
     throw new Error("index.html has no single root canonical link and og:url");
   if (html === "") throw new Error(`The prerender of ${path} drew nothing`);
@@ -104,6 +115,8 @@ export function routePage(
   return (
     shell
       .replaceAll(TITLE, () => `<title>${escapeHtml(title)}</title>`)
+      .replaceAll(DESCRIPTIONS, (_all, before: string) => `${before}${escapeHtml(description)}"`)
+      .replaceAll(OG_TITLE, (_all, before: string) => `${before}${escapeHtml(title)}"`)
       .replaceAll(PAGE_URL, (_all, before: string, origin: string) =>
         path === "/" ? `${before}${origin}/"` : `${before}${origin}${path}"`,
       )
@@ -166,6 +179,15 @@ export function missingFarePages(
 }
 
 /**
+ * planning#348 m4: `sitemap.xml`, every prerendered page at the site's origin, in the order the pages were rendered.
+ * Paths are the build's own (`ROUTE_PATH` shapes), so they need no escaping.
+ */
+export function sitemap(paths: readonly string[], origin: string = SITE_ORIGIN): string {
+  const urls = paths.map((path) => `  <url><loc>${origin}${path}</loc></url>\n`).join("");
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}</urlset>\n`;
+}
+
+/**
  * The longest one prerender process may run before the build fails: a fixed allowance for the start, plus a share for
  * each page it renders, so a dataset with more stations (pairs grow as its square) does not outgrow it.
  */
@@ -206,9 +228,10 @@ export async function renderInNode(root: string): Promise<RenderedPage[]> {
     const [home] = await renderAll(["/"]);
     if (home === undefined) throw new Error("The prerender returned an unexpected shape");
     const others = await renderAll(home.paths);
-    return [home, ...others].map(({ path, title, html }) => ({
+    return [home, ...others].map(({ path, title, description, html }) => ({
       path,
       title,
+      description,
       html,
     }));
   } finally {
@@ -247,10 +270,12 @@ function isPrerendered(value: unknown): value is Prerendered {
   if (typeof value !== "object" || value === null) return false;
   const html: unknown = Reflect.get(value, "html");
   const title: unknown = Reflect.get(value, "title");
+  const description: unknown = Reflect.get(value, "description");
   const paths: unknown = Reflect.get(value, "paths");
   return (
     typeof html === "string" &&
     typeof title === "string" &&
+    typeof description === "string" &&
     Array.isArray(paths) &&
     paths.every((path: unknown) => typeof path === "string")
   );
@@ -327,6 +352,11 @@ export function prerenderPlugin(
         for (const [path, page] of pages)
           if (path === "/") shell.source = page;
           else this.emitFile({ type: "asset", fileName: pageFile(path), source: page });
+        this.emitFile({
+          type: "asset",
+          fileName: "sitemap.xml",
+          source: sitemap([...pages.keys()]),
+        });
       },
     },
   };

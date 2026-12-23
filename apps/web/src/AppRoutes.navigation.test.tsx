@@ -138,7 +138,7 @@ test("METRO-169 AC2 the first load sets the route's title and moves no focus or 
   const { AppRoutes: FirstLoad } = await import("./AppRoutes");
   render(<FirstLoad routes={table} />);
   const heading = await screen.findByRole("heading", { name: "Trip screen" });
-  expect(document.title).toBe("Trip title");
+  expect(document.title).toBe("Trip title · Metro Station Finder");
   expect(document.activeElement).not.toBe(heading);
   expect(status()).toBe("");
 });
@@ -148,7 +148,7 @@ test("METRO-169 AC2 after a navigation the title is the route's, focus is on its
   await screen.findByRole("heading", { name: "Home screen" });
   await go("/trip");
   const trip = await screen.findByRole("heading", { name: "Trip screen" });
-  expect(document.title).toBe("Trip title");
+  expect(document.title).toBe("Trip title · Metro Station Finder");
   expect(document.activeElement).toBe(trip);
   // Focusable by script, never a Tab stop.
   expect(trip.tabIndex).toBe(-1);
@@ -161,7 +161,7 @@ test("METRO-169 AC2 after a navigation the title is the route's, focus is on its
     window.dispatchEvent(new PopStateEvent("popstate"));
   });
   const home = await screen.findByRole("heading", { name: "Home screen" });
-  expect(document.title).toBe("Home title");
+  expect(document.title).toBe("Home title · Metro Station Finder");
   expect(document.activeElement).toBe(home);
   expect(status()).toBe("Home title");
 });
@@ -412,7 +412,7 @@ test("planning#192 overlapping loads: the last navigation focuses its own h1 onc
     release({ default: OverlapSlow });
   });
   expect(document.activeElement).toBe(first);
-  expect(document.title).toBe("First");
+  expect(document.title).toBe("First · Metro Station Finder");
 });
 
 test("planning#192 overlapping loads: a sheet that fails still lets focus land, and a navigation before it settles wins", async () => {
