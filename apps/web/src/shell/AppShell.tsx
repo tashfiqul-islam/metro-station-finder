@@ -76,11 +76,16 @@ function alignOnSettle(event: TransitionEvent<HTMLElement>): void {
  * (`:focus-visible`) is moved.
  */
 function keepClearOfTop(scroller: HTMLElement, focused: Element): void {
-  // Keyboard focus only: a tap or click never scrolls, so a press on a half-faded control is never moved away.
-  if (!focused.matches(":focus-visible")) return;
-  const band = Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop);
-  if (focused.getBoundingClientRect().top - scroller.getBoundingClientRect().top < band)
-    focused.scrollIntoView({ block: "nearest" });
+  // Keyboard focus only: a tap or click never scrolls, so a press on a half-faded control is never moved away. Read in
+  // the next frame: WebKit does not match `:focus-visible` yet while the focus event runs (planning#355).
+  requestAnimationFrame(() => {
+    if (
+      focused.matches(":focus-visible") &&
+      focused.getBoundingClientRect().top - scroller.getBoundingClientRect().top <
+        Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop)
+    )
+      focused.scrollIntoView({ block: "nearest" });
+  });
 }
 
 /** The rider scrolled the focused element out of view; a scroll while the sheet resizes is the resize's. */
