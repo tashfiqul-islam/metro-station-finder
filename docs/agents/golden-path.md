@@ -4,7 +4,7 @@ Read when: starting a new feature, slice, adapter or screen. Copy the reference 
 
 ## Rules
 
-- Flow: pure rule in `packages/core` (public entry only), then the adapter in `apps/web/src/adapters/<provider>`, then the feature in `apps/web/src/features/<name>`, then one `defineRoute({ path, title, params, load })` entry in `routes.tsx` ([ADR-0028](../adr/0028-screen-composition.md)); a text page with no map adds `layout: "page"`. Only `AppRoutes` imports `routes.tsx`, as `import("./routes")` or types.
+- Flow: pure rule in `packages/core` (public entry only), then the adapter in `apps/web/src/adapters/<provider>`, then the feature in `apps/web/src/features/<name>`, then one `defineRoute({ path, title, params, load })` entry in `routes.tsx` ([ADR-0028](../adr/0028-screen-composition.md)). Only `AppRoutes` imports `routes.tsx`, as `import("./routes")` or types.
 - Screens: visited screens stay mounted under a hidden `Activity`, so clean up in effects. Hand state over with `navigate` or `Link` and typed params (station ids, never a position or place). One `h1`, focused on arrival, and no `main`. Map data goes through `useMapOverlay`; storage through `storage.ts`.
 - Only `adapters/maps` touches Google libraries, `google.maps` or `window.google`. Features read status and routes through `useMaps()`; tests use a fake provider. Convert every Google value to a plain `Coordinate` or number before it leaves the adapter.
 - Privacy: the position and the chosen place never reach `/api/*` or a log (ADR-0009). Ask for the device position only after a button press, with the consent line beside it.

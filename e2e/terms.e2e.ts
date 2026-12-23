@@ -1,10 +1,11 @@
 import type { Page } from "@playwright/test";
 
-import { axeBuilder, emulateMedia, expect, screenReady, test } from "./fixtures";
+import { axeBuilder, emulateMedia, expect, screenReady, test, triggerReady } from "./fixtures";
+import { expectTabReachesEveryControl, linksAreTabbable } from "./keyboard";
 import { installMapsStub } from "./maps-stub";
 
 /**
- * planning#356: the Terms and privacy page in the real build. It carries the Google Maps notice of Google Maps
+ * planning#356, planning#368: the Terms and privacy screen in the real build, in the panel over the map. It carries the Google Maps notice of Google Maps
  * Platform Terms §3.2.2(a)(i) with both documents linked, is reached from Settings, and is in the sitemap. The
  * prerendered page, its title and its offline copy are covered in `route-pages.e2e.ts` and `offline-shell.e2e.ts`.
  */
@@ -54,63 +55,75 @@ for (const scheme of ["light", "dark"] as const)
     expect((await axeBuilder(page).analyze()).violations).toEqual([]);
   });
 
-test("planning#356 a jump link scrolls its numbered section into view and stays on the page", async ({
+test("planning#368 a section's Details opens its detail in place; the Google Maps notice needs no disclosure", async ({
   page,
 }) => {
   await open(page, "/terms");
-  // One of the two jump navs shows: the rail on a wide screen, the collapsed list (opened here) on a phone.
-  const nav = page.getByRole("navigation", { name: "On this page" });
-  await expect(nav).toHaveCount(1);
-  const summary = nav.locator("summary");
-  if (await summary.isVisible()) await summary.click();
-  await expect(nav.getByRole("link")).toHaveCount(9);
-  await nav.getByRole("link", { name: "Fares and stations" }).click();
-  await expect(page).toHaveURL(/\/terms#terms-data$/u);
-  await expect(
-    page.getByRole("heading", { level: 2, name: "Fares and stations" }),
-  ).toBeInViewport();
+  const main = page.getByRole("main");
+  await expect(link(page, "Google Maps End User Additional Terms of Service")).toBeAttached();
+  await expect(main.locator("details:has(a)")).toHaveCount(1); // Fares and stations, with its OpenStreetMap link
+  const fares = main.getByRole("region", { name: "Fares and stations" });
+  const detail = fares.getByText("The notice at the station is the final word.", { exact: false });
+  await expect(detail).toBeHidden();
+  await fares.locator("summary").click();
+  await expect(detail).toBeVisible();
   await expect(heading(page)).toBeAttached();
 });
 
-for (const width of [390, 1280])
-  test(`planning#356 at ${width} px the page fills the screen: no map, no sheet handle`, async ({
+for (const [width, height] of [
+  [390, 844],
+  [360, 740],
+  [1280, 800],
+] as const)
+  test(`planning#368 at ${width}x${height} the screen sits in the panel over the map, its Back and title shown`, async ({
     page,
   }) => {
-    await page.setViewportSize({ width, height: 800 });
+    await page.setViewportSize({ width, height });
     await open(page, "/terms");
-    await expect(page.locator(".app")).toHaveAttribute("data-layout", "page");
-    await expect(page.locator(".app__map")).toBeHidden();
-    await expect(page.locator(".panel__handle")).toBeHidden();
-    const box = await page.locator("main").boundingBox();
-    expect(box?.width).toBeGreaterThanOrEqual(width - 1);
+    await expect(page.locator(".app")).not.toHaveAttribute("data-layout", /./u);
+    await expect(page.locator(".app__map")).toBeVisible();
+    if (width < 768) await expect(page.locator(".panel__handle")).toBeVisible();
+    await expect(page.getByRole("main").getByRole("link", { name: "Back" })).toBeInViewport();
+    await expect(heading(page)).toBeInViewport();
   });
 
-test("planning#356 a full sheet kept from Nearby never shows the map or its controls under the page, on desktop", async ({
+test("planning#368 at the phone's peek height the screen's Back and title stay in view", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await open(page, "/");
-  // Typing in the search opens the sheet to full, a state the shell keeps across routes.
-  await page.getByRole("combobox", { name: "Search a place or station" }).fill("Farm");
-  await expect(page.locator(".app")).toHaveAttribute("data-snap", "full");
-  await page
-    .getByRole("navigation", { name: "Sections" })
-    .getByRole("link", { name: "Settings" })
-    .click();
-  await page
-    .getByRole("main")
-    .getByRole("link", { name: "Terms and privacy", exact: true })
-    .click();
-  await expect(heading(page)).toBeFocused();
-  await expect(page.locator(".app__map-frame")).toBeHidden();
-  // Tab through every stop of the page and back to the start: none is inside the map.
-  for (let stop = 0; stop < 40; stop += 1) {
-    await page.keyboard.press("Tab");
-    expect(await page.evaluate(() => document.activeElement?.closest(".app__map") !== null)).toBe(
-      false,
-    );
-  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, "/terms");
+  await page.getByRole("button", { name: "Make panel smaller" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".app")).toHaveAttribute("data-snap", "peek");
+  await expect(page.getByRole("main").getByRole("link", { name: "Back" })).toBeInViewport();
+  await expect(heading(page)).toBeInViewport();
 });
+
+/** The shell's own stops, as in `station.e2e.ts`. */
+async function shellStops(page: Page): Promise<number> {
+  const tabs = page.getByRole("navigation", { name: "Sections" }).getByRole("link");
+  await expect(tabs.first()).toBeVisible();
+  await triggerReady(page);
+  await expect(page.getByRole("button", { name: "Search stations and actions" })).toBeVisible();
+  // The skip link and the Home link, then the tabs, where this browser Tabs to links.
+  const links = (await linksAreTabbable(page)) ? 2 + (await tabs.count()) : 0;
+  const narrow = (await page.evaluate(() => window.innerWidth)) < 768;
+  return links + 2 + (narrow ? 3 : 0) + 4;
+}
+
+for (const width of [390, 1280])
+  test(`planning#368 at ${width} px Tab reaches every control of the screen with a visible focus ring`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await open(page, "/terms");
+    // Six Details disclosures; Back, the two Google documents and GitHub are links (OpenStreetMap is in a closed
+    // disclosure).
+    const links = await linksAreTabbable(page);
+    await expectTabReachesEveryControl(page, {
+      expected: (await shellStops(page)) + 6 + (links ? 4 : 0),
+    });
+  });
 
 test("planning#356 the sitemap lists the Terms and privacy page", async ({ request }) => {
   const sitemap = await (await request.get("/sitemap.xml")).text();
