@@ -23,6 +23,26 @@ const mapSvg = (page: Page) => page.locator(".line-map svg.map");
 const gmap = (page: Page) => page.locator(".gmap");
 const toggle = (page: Page) => page.getByRole("button", { name: /^Theme: /u });
 
+/**
+ * Moves the theme one step (Light, Dark, System) while the base map is on Nearby: with the header's theme button,
+ * or on a phone, where Nearby floats its search card in the header's place (planning#355), with Settings' Theme
+ * choice and back to Nearby, the map kept the whole time.
+ */
+async function switchTheme(page: Page, to: "Dark" | "System"): Promise<void> {
+  if (await toggle(page).isVisible()) {
+    await toggle(page).click();
+    return;
+  }
+  const nav = page.getByRole("navigation", { name: "Sections" });
+  await nav.getByRole("link", { name: "Settings", exact: true }).click();
+  await page
+    .getByRole("group", { name: "Theme", exact: true })
+    .locator("label")
+    .filter({ has: page.getByRole("radio", { name: to, exact: true }) })
+    .click();
+  await nav.getByRole("link", { name: "Nearby", exact: true }).click();
+}
+
 async function open(page: Page, options: StubOptions = {}, path = "/"): Promise<MapsStub> {
   const stub = await installMapsStub(page, options);
   await page.goto(path);
@@ -252,7 +272,7 @@ test("planning#197 AC4 the theme toggle restyles the same map with setOptions({ 
   await placeSearch(page).focus();
   await expectOverlay(page);
   expect((await onlyMap(stub)).setOptions).toEqual([]);
-  await toggle(page).click();
+  await switchTheme(page, "Dark");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect.poll(async () => (await onlyMap(stub)).setOptions.length).toBe(1);
   const map = await onlyMap(stub);
@@ -293,7 +313,7 @@ test("planning#197 AC2 a map made in dark carries the dark scheme and the dark t
   await expectSeamsMatchToken(page);
   // planning#365: Dark cycles to System, which is light here, so a map made in dark follows the switch too.
   await page.emulateMedia({ colorScheme: "light" });
-  await toggle(page).click();
+  await switchTheme(page, "System");
   await expect(page.locator("html")).not.toHaveAttribute("data-theme", "dark");
   await expect.poll(async () => (await onlyMap(stub)).setOptions.length).toBe(1);
   await expectSeamsMatchToken(page);

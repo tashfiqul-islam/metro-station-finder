@@ -431,8 +431,11 @@ test.describe("use my location (METRO-113)", () => {
     await expect(locate(page)).toBeFocused();
     await locate(page).click();
     await expect(heading(page, "Uttara North")).toBeFocused();
-    // Start from the Home link (the first stop of the page, before the result took focus) and walk on.
-    await page.locator("a.brand").focus();
+    // Start from the Home link (the first stop of the page, before the result took focus) and walk on. Nearby on a
+    // phone draws no Home link (its card takes the header's place), so the walk starts at the skip link there.
+    const brand = page.locator("a.brand");
+    if (await brand.isVisible()) await brand.focus();
+    else await page.locator(".skip-link").focus();
     const stops: string[] = ["Home"];
     for (let i = 0; i < 40; i += 1) {
       await page.keyboard.press("Tab");

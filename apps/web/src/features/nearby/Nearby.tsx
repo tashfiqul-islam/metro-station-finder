@@ -15,11 +15,18 @@ import "./nearby-screen.css";
 /** No walking route yet (loading or failed): the walk's two ends are still marked and framed. */
 const NO_PATH: readonly Coordinate[] = [];
 
+/** Drops the shell's measured card height, and the style attribute with it when nothing else is inline. */
+function dropTopHeight(shell: HTMLElement): void {
+  shell.style.removeProperty("--top-h");
+  if (shell.style.length === 0) shell.removeAttribute("style");
+}
+
 /**
  * planning#355: marks the shell with `data-top="directions"` while the directions card is drawn, so the map layout's CSS
- * gives the map frame (the camera's clear area), the header and the full sheet the taller card's height. A data
- * attribute, not a measured inline value: the page carries no style attribute (METRO-31, METRO-88 A5). The card changes
- * with the slice's own state, so the panel's subtree is watched for it.
+ * gives the map frame (the camera's clear area), the header and the full sheet the taller card's height (a rem value).
+ * A card that grows past it (a notice in the search, a list, larger text) writes its own height to `--top-h`, so no map
+ * control sits under it; at the usual size no style attribute is written (METRO-31, METRO-88 A5). The card changes with
+ * the slice's own state, so the panel's subtree is watched for it.
  * shortcut: one shell per page, found by its class; a second shell would need the shell to pass its element.
  */
 function useTopCardKind(): void {
@@ -27,16 +34,41 @@ function useTopCardKind(): void {
     const shell = document.querySelector<HTMLElement>(".app");
     const panel = document.getElementById("panel");
     if (shell === null || panel === null) return () => {};
+    let card: Element | null = null;
+    const fit = (): void => {
+      if (card === null) return;
+      dropTopHeight(shell);
+      // The CSS height for this card, in rem (only the map layout's phone rules read it).
+      const rem = Number.parseFloat(getComputedStyle(shell).getPropertyValue("--top-h"));
+      const root = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const height = card.getBoundingClientRect().height;
+      if (Number.isFinite(rem) && height > rem * root) {
+        shell.style.setProperty("--top-h", `${Math.ceil(height)}px`);
+      }
+    };
+    const sizes = new ResizeObserver(fit);
     const watch = (): void => {
       if (panel.querySelector(".dir-card") === null) delete shell.dataset["top"];
       else shell.dataset["top"] = "directions";
+      const next = panel.querySelector(".top-card");
+      // The CSS height may have changed with the card's kind, the card's size not.
+      if (next === card) {
+        fit();
+        return;
+      }
+      if (card !== null) sizes.unobserve(card);
+      card = next;
+      if (card === null) dropTopHeight(shell);
+      else sizes.observe(card);
     };
     const tree = new MutationObserver(watch);
     tree.observe(panel, { childList: true, subtree: true });
     watch();
     return () => {
       tree.disconnect();
+      sizes.disconnect();
       delete shell.dataset["top"];
+      dropTopHeight(shell);
     };
   }, []);
 }

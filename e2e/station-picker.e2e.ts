@@ -360,7 +360,13 @@ test.describe("station picker", () => {
       if (stop.name === "Show whole line") break;
     }
     // Where this browser Tabs to links, the skip link comes first (planning#348 m10), then the Home link in the header.
-    if (await linksAreTabbable(page)) {
+    // planning#355: Nearby on a phone floats its search card in the header's place: no header stop there, and the
+    // first stop after the skip link and the tabs is the card, in the panel.
+    const phone = (page.viewportSize()?.width ?? 0) < 768;
+    if (phone) {
+      expect(stops.map((stop) => stop.region)).not.toContain("header");
+      expect(stops.find((stop) => stop.region !== "other")?.region).toBe("panel");
+    } else if (await linksAreTabbable(page)) {
       expect(stops[0]?.name).toBe("Skip to content");
       expect(stops[1]?.region).toBe("header");
       expect(stops[1]?.name).toMatch(/home/iu);

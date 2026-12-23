@@ -72,10 +72,9 @@ test("planning#193 AC2 a header press while Settings is kept hidden shows on its
 }) => {
   await open(page, "/settings");
   await expect(option(page, "Theme", "System")).toBeChecked();
-  await tab(page, "Nearby").click();
-  await expect(
-    page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
-  ).toBeVisible();
+  // planning#355: Line keeps the header's theme button at every width (Nearby on a phone does not draw it).
+  await tab(page, "Line").click();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await toggle(page).click();
   await expect(toggle(page)).toHaveAccessibleName("Theme: Light. Switch to Dark");
   await settled(page);

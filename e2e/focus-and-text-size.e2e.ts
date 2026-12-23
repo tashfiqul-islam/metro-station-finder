@@ -70,7 +70,12 @@ function ringClippedBy(target: Locator): Promise<string[]> {
     const clippers: string[] = [];
     for (let node = element.parentElement; node !== null; node = node.parentElement) {
       const own = getComputedStyle(node);
-      if (own.overflowX === "visible" && own.overflowY === "visible") continue;
+      // Past a fixed box (Nearby's floating search card on a phone, planning#355) no ancestor's overflow clips.
+      const fixed = own.position === "fixed";
+      if (own.overflowX === "visible" && own.overflowY === "visible") {
+        if (fixed) break;
+        continue;
+      }
       const box = node.getBoundingClientRect();
       // The padding box: the border is outside the clip.
       const top = box.top + node.clientTop;
@@ -81,6 +86,7 @@ function ringClippedBy(target: Locator): Promise<string[]> {
         ring.bottom <= top + node.clientHeight + 0.5 &&
         ring.right <= left + node.clientWidth + 0.5;
       if (!fits) clippers.push([node.tagName.toLowerCase(), ...node.classList].join("."));
+      if (fixed) break;
     }
     return clippers;
   });

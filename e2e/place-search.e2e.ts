@@ -665,9 +665,22 @@ test.describe("places and routes together (METRO-163)", () => {
     await expect(summary(page)).toContainText(ROUTE_TEXT);
     expect((await stub.calls()).routes).toHaveLength(1);
     const theme = page.getByRole("button", { name: /theme/iu });
-    const before = (await theme.getAttribute("aria-label")) ?? "";
-    await theme.click();
-    await expect(theme).not.toHaveAttribute("aria-label", before);
+    if (await theme.isVisible()) {
+      const before = (await theme.getAttribute("aria-label")) ?? "";
+      await theme.click();
+      await expect(theme).not.toHaveAttribute("aria-label", before);
+    } else {
+      // planning#355: Nearby on a phone draws no header theme button; the theme changes in Settings, kept result and all.
+      const nav = page.getByRole("navigation", { name: "Sections" });
+      await nav.getByRole("link", { name: "Settings", exact: true }).click();
+      await page
+        .getByRole("group", { name: "Theme", exact: true })
+        .locator("label")
+        .filter({ has: page.getByRole("radio", { name: "Dark", exact: true }) })
+        .click();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+      await nav.getByRole("link", { name: "Nearby", exact: true }).click();
+    }
     await afterRender(page);
     expect((await stub.calls()).routes).toHaveLength(1);
     await openStart(page);
