@@ -16,9 +16,10 @@ We will define the Dhaka area once, in `@metro/core` (`DHAKA_AREA`, `isInDhakaAr
 
 The area is one constant with one cited source, tested to hold every station. A box admits a few edge areas outside the city; a boundary polygon would replace it if riders there get wrong answers. A new way for a place to reach the screen must go through the same check (`useChosenPlace().choose` in `apps/web/src/features/nearest-station/use-chosen-place.ts` and `useLocationFix().findMe` in `use-location-fix.ts`).
 
-Enforced by: `packages/core/src/geo/dhaka-area.test.ts`, `apps/web/src/features/nearest-station/NearestStation.test.tsx`, `apps/web/src/features/nearest-station/use-location-fix.test.ts`, `e2e/out-of-area.e2e.ts`.
+Enforced by: `packages/core/src/geo/dhaka-area.test.ts`, `apps/web/src/adapters/maps/{routes,place-search,base-map}.test.ts`, `e2e/base-map.e2e.ts`, `apps/web/src/features/nearest-station/NearestStation.test.tsx`, `apps/web/src/features/nearest-station/use-location-fix.test.ts`, `e2e/out-of-area.e2e.ts`.
 
 ## Amendments
 
 - 2026-12-23, planning#337: a rough device fix is outside only when its accuracy circle cannot reach the box (`mayReachDhakaArea`); one that can reach it gets the rough-location notice.
 - 2026-12-23, planning#357: owner audience rule; every guideline is chosen for Bangladesh, mainly Dhaka city (privacy and terms, local conventions, device and network budgets).
+- 2026-12-23, planning#358: Dhaka-only applies to every Google feature, enforced in the Maps adapter by one guard (`apps/web/src/adapters/maps/dhaka-guard.ts`). Every Routes request (any travel mode) refuses an origin or destination outside `DHAKA_AREA` before any network call, and place autocomplete refuses an area that reaches outside it. Place Details is not checked first, because a place's location is unknown until that fetch: only a prediction from a guarded, `locationRestriction`-bounded autocomplete is fetched, and a place that still lands outside gets the out-of-area notice. The base map is made with `restriction: { latLngBounds: DHAKA_AREA plus 0.05 degrees, strictBounds: false }` and `minZoom: 10` (Context7-verified, Maps JavaScript reference `MapRestriction`): the camera cannot pan out of the box, and the relaxed bounds let a wide screen show the whole box, so the line still fits; strict bounds would force a closer zoom there.

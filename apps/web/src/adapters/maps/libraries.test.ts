@@ -3,7 +3,7 @@ import { expect, test, vi } from "vitest";
 import { MAPS_VERSION } from "./config";
 import { createLoader, loadLibraries, resetLibraries } from "./libraries";
 
-type SetOptions = (options: { key: string; v: string }) => void;
+type SetOptions = (options: { key: string; v: string; region: string }) => void;
 
 const loader = vi.hoisted(() => ({
   setOptions: vi.fn<SetOptions>(),
@@ -16,7 +16,7 @@ vi.mock("@googlemaps/js-api-loader", () => loader);
 
 const mapsLibrary = (): Promise<string> => Promise.resolve("maps-library");
 
-test("planning#197 the loader sets the key and pinned version once and imports the three libraries", async () => {
+test("planning#197 planning#358 the loader sets the key, pinned version and Bangladesh region once and imports the three libraries", async () => {
   const setOptions = vi.fn<SetOptions>();
   const places = vi.fn<() => Promise<string>>(() => Promise.resolve("places-library"));
   const routes = vi.fn<() => Promise<string>>(() => Promise.resolve("routes-library"));
@@ -33,6 +33,7 @@ test("planning#197 the loader sets the key and pinned version once and imports t
   expect(setOptions).toHaveBeenCalledExactlyOnceWith({
     key: "fake-key-for-tests",
     v: MAPS_VERSION,
+    region: "BD",
   });
   expect(places).toHaveBeenCalledTimes(1);
   expect(routes).toHaveBeenCalledTimes(1);
@@ -65,6 +66,7 @@ test("planning#197 the real loader is wired to js-api-loader v2 setOptions and i
   expect(loader.setOptions).toHaveBeenCalledExactlyOnceWith({
     key: "fake-key-for-tests",
     v: MAPS_VERSION,
+    region: "BD",
   });
   expect(loader.importLibrary.mock.calls).toEqual([["places"], ["routes"], ["maps"]]);
 });
