@@ -35,16 +35,23 @@ function useTopCardKind(): void {
     const panel = document.getElementById("panel");
     if (shell === null || panel === null) return () => {};
     let card: Element | null = null;
+    let frame = 0;
     const fit = (): void => {
       if (card === null) return;
-      dropTopHeight(shell);
-      // The CSS height for this card, in rem (only the map layout's phone rules read it).
-      const rem = Number.parseFloat(getComputedStyle(shell).getPropertyValue("--top-h"));
+      // The CSS height for this card (shell.css, the map layout: 7.75rem at rest, 10.25rem for directions), read
+      // without touching the style, so a size report never changes a box in the same frame.
+      const rem = shell.dataset["top"] === "directions" ? 10.25 : 7.75;
       const root = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-      const height = card.getBoundingClientRect().height;
-      if (Number.isFinite(rem) && height > rem * root) {
-        shell.style.setProperty("--top-h", `${Math.ceil(height)}px`);
-      }
+      const height = Math.ceil(card.getBoundingClientRect().height);
+      const want = height > rem * root ? `${height}px` : "";
+      if (shell.style.getPropertyValue("--top-h") === want) return;
+      // Written in the next frame: the map frame and the map's own observers resize with `--top-h`, and a write
+      // inside this observer's callback would resize them in the same frame (a ResizeObserver loop, WebKit).
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (want === "") dropTopHeight(shell);
+        else shell.style.setProperty("--top-h", want);
+      });
     };
     const sizes = new ResizeObserver(fit);
     const watch = (): void => {
@@ -65,6 +72,7 @@ function useTopCardKind(): void {
     tree.observe(panel, { childList: true, subtree: true });
     watch();
     return () => {
+      cancelAnimationFrame(frame);
       tree.disconnect();
       sizes.disconnect();
       delete shell.dataset["top"];
