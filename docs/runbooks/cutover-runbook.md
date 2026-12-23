@@ -26,37 +26,50 @@ planning#342 renamed the production Worker from `metro-scaffold` to `metro-stati
 
 1. In a clean checkout of `MAIN_SHA`, build and deploy the new Worker with both domains in one command. Wrangler asks "Custom Domains already exist for these domains ... Update them to point to this script instead?": answer yes. That re-points each domain in place (`override_existing_origin`), with no gap and no removal. Checked in the locked Wrangler 4.176.2, `publishCustomDomains`; without a terminal it overrides without asking.
 
-   Every native step is checked, so a failed switch, install or build stops the block before anything deploys. Deleting `apps/web/dist` first means a stale build can never be deployed.
+   Paste the whole block at once. It runs as one script block, so any failure ends it before anything deploys, and its error settings stay inside it. It refuses a missing `MAIN_SHA`, a dirty tree, a checkout that is not `MAIN_SHA` and an empty key. It deletes `apps/web/dist` before building, so a stale build can never be deployed.
 
    ```powershell
-   $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true
-   git fetch origin; if ($LASTEXITCODE) { throw "git fetch failed" }
-   git switch --detach $MAIN_SHA; if ($LASTEXITCODE) { throw "git switch failed: is the tree clean?" }
-   mise exec -- bun run bootstrap; if ($LASTEXITCODE) { throw "bootstrap failed" }
-   mise exec -- bunx wrangler login; if ($LASTEXITCODE) { throw "wrangler login failed" }
-   try {
-     $env:VITE_GOOGLE_MAPS_API_KEY = Read-Host -MaskInput "production Maps key"
-     if ([string]::IsNullOrWhiteSpace($env:VITE_GOOGLE_MAPS_API_KEY)) { throw "empty Maps key: nothing built or deployed" }
-     $env:METRO_REQUIRE_MAPS_KEY = "1"
-     Remove-Item -LiteralPath apps/web/dist -Recurse -Force -ErrorAction Ignore
-     mise exec -- bun run build; if ($LASTEXITCODE) { throw "build failed: nothing deployed" }
-     mise exec -- bunx wrangler deploy --config apps/web/dist/metro_station_finder/wrangler.json --var "PREVIEW_SHA:$MAIN_SHA" --domain metro-station-finder.com --domain www.metro-station-finder.com
-     if ($LASTEXITCODE) { throw "wrangler deploy failed" }
-   } finally {
-     Remove-Item Env:VITE_GOOGLE_MAPS_API_KEY, Env:METRO_REQUIRE_MAPS_KEY -ErrorAction Ignore
+   & {
+     $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true
+     if ($MAIN_SHA -notmatch '^[0-9a-f]{40}$') { throw 'MAIN_SHA is not set: run step 1 in this session' }
+     if (git status --porcelain) { throw 'The working tree is not clean' }
+     git fetch origin; if ($LASTEXITCODE) { throw 'git fetch failed' }
+     git switch --detach $MAIN_SHA; if ($LASTEXITCODE) { throw 'git switch failed' }
+     if ((git rev-parse HEAD) -ne $MAIN_SHA) { throw 'HEAD is not MAIN_SHA' }
+     mise exec -- bun run bootstrap; if ($LASTEXITCODE) { throw 'bootstrap failed' }
+     mise exec -- bunx wrangler login; if ($LASTEXITCODE) { throw 'wrangler login failed' }
+     try {
+       $env:VITE_GOOGLE_MAPS_API_KEY = Read-Host -MaskInput 'production Maps key'
+       if ([string]::IsNullOrWhiteSpace($env:VITE_GOOGLE_MAPS_API_KEY)) { throw 'empty Maps key: nothing built or deployed' }
+       $env:METRO_REQUIRE_MAPS_KEY = '1'
+       if (Test-Path apps/web/dist) { Remove-Item -LiteralPath apps/web/dist -Recurse -Force }
+       mise exec -- bun run build; if ($LASTEXITCODE) { throw 'build failed: nothing deployed' }
+       mise exec -- bunx wrangler deploy --config apps/web/dist/metro_station_finder/wrangler.json --var "PREVIEW_SHA:$MAIN_SHA" --domain metro-station-finder.com --domain www.metro-station-finder.com
+       if ($LASTEXITCODE) { throw 'wrangler deploy failed' }
+     } finally {
+       Remove-Item Env:VITE_GOOGLE_MAPS_API_KEY, Env:METRO_REQUIRE_MAPS_KEY -ErrorAction Ignore
+     }
    }
    ```
 
    `PREVIEW_SHA` makes the API answer `x-preview-sha`, so step 2 can prove which commit serves. Step 3 uploads its own version with its own `PREVIEW_SHA`, which replaces this one.
 
-2. Check that both domains reach the new Worker and serve `MAIN_SHA`:
+2. Check that both domains reach the new Worker and serve `MAIN_SHA`. The block throws on the first mismatch:
 
    ```powershell
-   curl.exe -sI https://metro-station-finder.com/                                     # 200
-   curl.exe -sI https://www.metro-station-finder.com/                                 # 301, location https://metro-station-finder.com/
-   curl.exe -s -D - -o NUL https://metro-station-finder.com/api/does-not-exist | Select-String x-preview-sha   # must equal $MAIN_SHA
-   mise exec -- bunx wrangler logout
+   & {
+     $apex = curl.exe -s -o NUL -w '%{http_code}' https://metro-station-finder.com/
+     if ($apex -ne '200') { throw "apex answered $apex, expected 200" }
+     $www = curl.exe -s -o NUL -w '%{http_code} %{redirect_url}' https://www.metro-station-finder.com/
+     if ($www -ne '301 https://metro-station-finder.com/') { throw "www answered '$www', expected a 301 to the apex" }
+     $line = curl.exe -s -D - -o NUL https://metro-station-finder.com/api/does-not-exist | Select-String '^x-preview-sha:\s*(\S+)'
+     $sha = if ($line) { $line.Matches[0].Groups[1].Value } else { '' }
+     if ($sha -ne $MAIN_SHA) { throw "x-preview-sha is '$sha', expected $MAIN_SHA" }
+     'Step 2 checks passed'
+   }
    ```
+
+3. Log out of Wrangler when step 2 is done, whether it succeeded or failed (after any fallback below): `mise exec -- bunx wrangler logout`.
 
 Fallback if the deploy fails at the domains: run the same deploy again and answer yes to the prompt. Last resort only: Dashboard, Workers & Pages, `metro-scaffold`, Settings, Domains & Routes, remove both custom domains. Then open `metro-station-finder` straight away and add both (Add, Custom domain). The site is down between the two.
 
