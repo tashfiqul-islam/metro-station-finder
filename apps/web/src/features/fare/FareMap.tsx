@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import type { KeyboardEvent, MouseEvent, PointerEvent, ReactElement } from "react";
 
 import { Price } from "../../ui/Price";
+import { CardFare } from "./CardFare";
 import { fareCopy } from "./copy";
 import { cellBand, fareCell, fareRange } from "./fare-bands";
 import { stationAt } from "./scrub";
@@ -31,10 +32,10 @@ function cellOf(event: MouseEvent<HTMLDivElement> | PointerEvent<HTMLDivElement>
 }
 
 /**
- * The fare map (handoff `interactions.md`, Route and fare: Fare map): every trip of the line as one cell, shaded
- * in bands by its fare from core `findFare`. The grid is one `role="application"` tab stop; the arrows move the
- * active cell and the reading above it (a polite live region) names the trip and its fare; Enter, or a click, sets
- * the trip. Hovering a cell reads it too. A same-station cell is not a fare; a gap has no band, never a zero.
+ * The fare map (handoff `interactions.md`, Route and fare: Fare map): every trip of the line as one cell, shaded in
+ * bands by its fare from core `findFare`. The grid is one `role="application"` tab stop; the arrows move the active
+ * cell and the reading above it (a polite live region) names the trip, its fare and its card fare; Enter, or a click,
+ * sets the trip. Hovering a cell reads it too. A same-station cell is not a fare; a gap has no band, never a zero.
  */
 export function FareMap({ stations, fares, from, to, onChoose }: FareMapProps): ReactElement {
   const count = stations.length;
@@ -92,6 +93,10 @@ export function FareMap({ stations, fares, from, to, onChoose }: FareMapProps): 
               ? fareCopy.fareMapPrompt
               : fareCopy.trip(rowStation.name, columnStation.name)}
           </p>
+          {/* The card fare, as the ticket on the same screen shows it (planning#363). */}
+          {reading?.kind === "fare" ? (
+            <CardFare range={{ cheapest: reading.amount, dearest: reading.amount }} />
+          ) : null}
         </div>
         {reading === null ? null : (
           <span className="fare-map__value" data-none={reading.kind === "fare" ? undefined : ""}>

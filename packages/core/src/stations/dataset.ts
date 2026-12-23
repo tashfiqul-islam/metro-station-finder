@@ -121,7 +121,7 @@ export interface DatasetProvenance {
   };
   /** The discounts `cardFare` and `concessionFare` apply, and the documents that set them. */
   readonly discounts: {
-    /** DTCA notice of 8 September 2022, clause (gha): 10% off when paying by smart card. */
+    /** DTCA notice of 8 September 2022, clause (gha): 10% off by smart card (MRT Pass or Rapid Pass). */
     readonly cardPercentOff: 10;
     /** DMTCL concession fare table for seniors (65+) and passengers with disabilities. */
     readonly concessionPercentOff: 25;
@@ -155,9 +155,10 @@ export const datasetProvenance: DatasetProvenance = Object.freeze({
     officialTableRetrieved: "2026-11-05",
   }),
   discounts: Object.freeze({
-    // DTCA notice 8 September 2022 clause (gha) (evidence S3) and DMTCL Fare Collection Guidelines 2a and 5b
-    // (evidence S4): 10% off with the MRT Pass. DMTCL concession table signed 25.05.2026 (evidence S5): 25% off
-    // for seniors (65+) and passengers with disabilities, superseding the guideline's 15% for disabilities.
+    // DTCA notice 8 September 2022 clause (gha) (evidence S3) and DMTCL Fare Collection Guidelines 2a and 5b (evidence
+    // S4): 10% off with the MRT Pass. DTCA Rapid Pass site (evidence S21, rapidpass.com.bd, read 2026-12-23): 10% off
+    // every metro rail journey with Rapid Pass. DMTCL concession table signed 25.05.2026 (evidence S5): 25% off for
+    // seniors (65+) and passengers with disabilities, superseding the guideline's 15% for disabilities.
     cardPercentOff: 10,
     concessionPercentOff: 25,
     concessionTableSigned: "2026-05-25",

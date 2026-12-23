@@ -7,24 +7,6 @@ import { findFare } from "./quote-fare.ts";
 
 const { stations, fares } = baselineDataset;
 
-/**
- * Concession price per standard fare, read from the DMTCL concession table signed 25.05.2026 (evidence S5),
- * e.g. Uttara North to Uttara Center 20 to 15, to Pallabi 30 to 20, to Shewrapara 50 to 35, to Farmgate 70 to 50,
- * to Dhaka University 90 to 65, to Motijheel 100 to 75.
- */
-const officialConcession: Readonly<Record<number, number>> = {
-  0: 0,
-  20: 15,
-  30: 20,
-  40: 30,
-  50: 35,
-  60: 45,
-  70: 50,
-  80: 60,
-  90: 65,
-  100: 75,
-};
-
 const pairs = stations.flatMap((from) =>
   stations.map((to) => {
     const quote = findFare(fares, from.id, to.id);
@@ -33,17 +15,14 @@ const pairs = stations.flatMap((from) =>
   }),
 );
 
-describe("discounted fares over every pair of the baseline matrix", () => {
+// The concession fare of every pair is checked cell by cell against the DMTCL table in concession-table.test.ts.
+describe("the card fare over every pair of the baseline matrix", () => {
   test("covers all 256 pairs", () => {
     expect(pairs).toHaveLength(256);
   });
 
   test.each(pairs)("$label: the card fare is exactly 90% of the fare", ({ fare }) => {
     expect(cardFare(fare)).toEqual(createFare((fare.amount / 10) * 9));
-  });
-
-  test.each(pairs)("$label: the concession fare matches the DMTCL table", ({ fare }) => {
-    expect(concessionFare(fare)).toEqual(createFare(officialConcession[fare.amount] ?? Number.NaN));
   });
 });
 

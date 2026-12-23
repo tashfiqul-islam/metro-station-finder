@@ -36,7 +36,13 @@ export function validateDataset(dataset: StationDataset): DatasetValidation {
     if (bn !== undefined && (bn !== bn.normalize("NFC") || !/^[\p{Script=Bengali}\s-]+$/u.test(bn)))
       problems.push(`Bangla name is not NFC Bangla text: ${station.id}`);
     const own = new Map<string, string>();
-    for (const label of [station.name, ...station.aliases, ...(bn === undefined ? [] : [bn])])
+    // The id too: the station-page redirect matches ids, so no other station's label may fold equal to it.
+    for (const label of [
+      station.name,
+      ...station.aliases,
+      ...(bn === undefined ? [] : [bn]),
+      station.id,
+    ])
       if (!own.has(fold(label))) own.set(fold(label), label);
     for (const [folded, label] of own) {
       if (labels.has(folded)) problems.push(`duplicate label: ${label}`);
