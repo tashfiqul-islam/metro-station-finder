@@ -24,3 +24,7 @@ The shell draws one map, and screens give it plain data.
 - Whether the late failure status is announced by screen readers is unverified.
 
 Enforced by: `apps/web/src/AppRoutes.{kept,maps,routes,layerfailure}.test.tsx`, `apps/web/src/adapters/maps/provider.test.tsx`, `scripts/gates/bundle-budget.test.ts`.
+
+## Amendments
+
+- 2026-12-23, planning#353 (owner decision, [ADR-0009](0009-maps-provider-design.md) amendment): Google now loads when the app opens, but only on a route that opts in (`mapLoadsGoogle`: Nearby). `MapsProvider` asks after hydration and the window's load event (`loadOnOpen` from `AppRoutes`), or once the browser reports the connection back if it opened offline; on Data Saver or 2G the map layer offers "Show Google map". Fare, Line, Settings and Station still never load Google. The Context line "Nothing from Google may load with the page" and the "first `load()`" of the Decision hold for every other route.

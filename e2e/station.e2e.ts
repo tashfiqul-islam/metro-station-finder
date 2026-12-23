@@ -63,7 +63,10 @@ test("planning#194 AC1 AC4 a linked station: its stop, neighbours, coordinates a
   const rows = page.locator(".fares__row");
   await expect(rows).toHaveCount(15);
   await expect(rows.first()).toHaveAttribute("href", "/fare/farmgate/uttara-north");
-  await expect(rows.first()).toHaveAccessibleName("Uttara North 70 taka");
+  // planning#361: each row also speaks its MRT or Rapid Pass fare, 10% off.
+  await expect(rows.first()).toHaveAccessibleName(
+    "Uttara North 70 taka With MRT or Rapid Pass 63 taka",
+  );
   await expect(page.getByRole("list", { name: /^Stations on MRT Line 6/u })).toContainText(
     "Farmgate, highlighted",
   );

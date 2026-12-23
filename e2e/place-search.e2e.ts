@@ -1,4 +1,4 @@
-import type { Locator, Page, Request } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import {
   chromiumGroupChildren,
@@ -32,6 +32,8 @@ const NO_CONNECTION =
 const ROUTE_TEXT = "about 1.2 km, 15 min · est.";
 const GOOD_FIX = { lat: 23.87, lng: 90.367, accuracy: 20 } as const;
 const DEBOUNCE_MS = 180;
+/** "Agargaon" in Bangla, as DMTCL writes it (planning#359). */
+const AGARGAON_BN = "\u0986\u0997\u09BE\u09B0\u0997\u09BE\u0981\u0993";
 const START = new Date("2026-01-01T00:00:00Z");
 const PAUSED_AT = new Date("2026-01-01T00:01:00Z");
 
@@ -53,6 +55,13 @@ async function open(page: Page, options: StubOptions = {}, theme?: "light" | "da
 async function openOnPausedClock(page: Page, options: StubOptions = {}) {
   await page.clock.install({ time: START });
   const stub = await open(page, options);
+  // planning#353: the libraries load when the app opens. They must be in the app's hands before the pause jumps the
+  // clock a minute ahead, or that jump fires the 20 s load watchdog and Maps reads as unavailable.
+  await stub.loaded();
+  await expect
+    .poll(async () => (await stub.calls()).librariesImported.toSorted())
+    .toEqual(["maps", "places", "routes"]);
+  await expect(page.locator(".gmap[data-ready]")).toHaveCount(1);
   await page.clock.pauseAt(PAUSED_AT);
   return stub;
 }
@@ -142,6 +151,8 @@ test.describe("volume rules (METRO-163)", () => {
       "karwan bazar",
       "mirpur-11",
       "Farmagate",
+      // planning#359: Agargaon's Bangla name, typed whole.
+      AGARGAON_BN,
     ]) {
       await field.fill(text);
       await expect(stationOptions(page).first()).toBeVisible();
@@ -157,25 +168,19 @@ test.describe("volume rules (METRO-163)", () => {
     expect((await calls(stub))[1]?.input).toBe("Sample");
   });
 
-  // planning#197: ADR-0009 amendment 3 names the first focus of the field an interaction, so it loads the Maps script;
-  // that supersedes METRO-163's "nothing loads until a text asks for places" for the script (CTO ruling, 2026-12-14).
-  // Places is still asked nothing until a text wants places.
-  test("METRO-163 AC1 nothing from Google loads before the field is focused, and Places is asked nothing until a text wants places", async ({
+  // planning#353 (owner decision, ADR-0009): the Maps script loads when the app opens, which supersedes the first focus
+  // of the field (planning#197) and METRO-163's "nothing loads until a text asks for places" for the script. Places is
+  // still asked nothing until a text wants places.
+  test("METRO-163 AC1 the Maps script loads once when the app opens, and Places is asked nothing until a text wants places", async ({
     page,
   }) => {
-    const hosts: string[] = [];
-    page.on("request", (request: Request) => hosts.push(new URL(request.url()).host));
     const stub = await open(page);
-    await expect
-      .poll(() => hosts.length, { message: "the page loaded its assets" })
-      .toBeGreaterThan(5);
-    await afterRender(page);
-    expect(hosts.filter((host) => host !== new URL(page.url()).host)).toEqual([]);
-    expect((await stub.calls()).scriptUrls).toEqual([]);
-    const field = placeSearch(page);
-    await field.focus();
     await stub.loaded();
     await expect.poll(async () => (await stub.calls()).scriptUrls.length).toBe(1);
+    const field = placeSearch(page);
+    await field.focus();
+    await afterRender(page);
+    expect((await stub.calls()).scriptUrls).toHaveLength(1);
     await field.fill("mo");
     await expect(stationOptions(page).first()).toBeVisible();
     await field.fill("Karwan Bazar");
@@ -453,6 +458,22 @@ test.describe("the list and the keys (METRO-163)", () => {
     expect(seen.routes).toEqual([]);
   });
 
+  test("planning#359 a station's Bangla name, or a part of it, lists the station and Enter shows its result", async ({
+    page,
+  }) => {
+    await open(page);
+    const field = placeSearch(page);
+    // The first four letters of the Bangla name: a part matches, with no part of the English name marked.
+    await field.fill(AGARGAON_BN.slice(0, 4));
+    await expect(stationOptions(page).locator(".option__name")).toHaveText(["Agargaon"]);
+    await expect(stationOptions(page).locator(".option__match")).toHaveCount(0);
+    await field.fill(AGARGAON_BN);
+    await expect(stationOptions(page).locator(".option__name")).toHaveText(["Agargaon"]);
+    await field.press("Enter");
+    await expect(heading(page, "Agargaon")).toBeFocused();
+    await expect(field).toHaveValue("Agargaon");
+  });
+
   test("METRO-163 AC5 Enter on a place fetches its location once and plans the walking route", async ({
     page,
   }) => {
@@ -640,16 +661,19 @@ test.describe("places and routes together (METRO-163)", () => {
     expect((await stub.calls()).routes).toHaveLength(1);
   });
 
-  test("METRO-163 a rough fix asks Google for nothing: no script, no route", async ({ page }) => {
+  test("METRO-163 a rough fix asks Google for nothing more: the script the app opened with, no route", async ({
+    page,
+  }) => {
     await stubGeolocation(page, { lat: 23.87, lng: 90.367, accuracy: 25_000 });
     const stub = await open(page);
+    await stub.loaded();
     await locateButton(page).click();
     await expect(
       page.getByRole("group", { name: /found your position only roughly/u }),
     ).toBeVisible();
     await afterRender(page);
     const seen = await stub.calls();
-    expect(seen.scriptUrls).toEqual([]);
+    expect(seen.scriptUrls).toHaveLength(1);
     expect(seen.routes).toEqual([]);
   });
 
@@ -657,9 +681,9 @@ test.describe("places and routes together (METRO-163)", () => {
     page,
   }) => {
     await stubGeolocation(page, GOOD_FIX);
-    const stub = await open(page, { holdScript: true });
-    // planning#281: the fix asks through a lazy chunk with no state of its own; wait for the script request itself.
+    // planning#353: the app asks for the script when it opens; the held script is still in flight below.
     const script = page.waitForRequest(MAPS_SCRIPT);
+    const stub = await open(page, { holdScript: true });
     await locateButton(page).click();
     await expect(heading(page, "Uttara North")).toBeFocused();
     await expect(page.getByText("Finding the walking route…")).toBeVisible();
@@ -681,9 +705,9 @@ test.describe("places and routes together (METRO-163)", () => {
     page,
   }) => {
     await stubGeolocation(page, GOOD_FIX);
-    const stub = await open(page, { holdRoute: true });
-    // planning#281: the route is asked after a lazy chunk with no state of its own; wait for the script request first.
+    // planning#353: the app asks for the script when it opens.
     const script = page.waitForRequest(MAPS_SCRIPT);
+    const stub = await open(page, { holdRoute: true });
     await locateButton(page).click();
     await expect(heading(page, "Uttara North")).toBeFocused();
     await script;
@@ -702,10 +726,10 @@ test.describe("places and routes together (METRO-163)", () => {
   test("METRO-163 typing while the script loads is kept; the places arrive after it", async ({
     page,
   }) => {
+    // planning#353: the app asks for the script when it opens; it is held while the user types.
+    const script = page.waitForRequest(MAPS_SCRIPT);
     const stub = await open(page, { holdScript: true });
     const field = placeSearch(page);
-    // planning#281: the focus asks through a lazy chunk with no loading state; wait for the script request itself.
-    const script = page.waitForRequest(MAPS_SCRIPT);
     await field.fill(placeQuery("uttara"));
     await script;
     await expect.poll(async () => (await stub.calls()).scriptUrls.length).toBe(1);

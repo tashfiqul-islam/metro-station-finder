@@ -4,6 +4,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import type { MapsState, RouteService } from "../../adapters/maps/context";
+import { copy } from "./copy";
 import { formatMinutes } from "./format";
 
 /** A synthetic point near the first station of the baseline dataset. */
@@ -55,11 +56,11 @@ test("planning#193 AC4 a 10 minute walk shows 16 minutes at Slower, in place, wi
   await act(async () => {
     setPace("slower");
   });
-  expect(shown.textContent).toBe("about 800 m, 16 min · est.");
+  expect(shown.textContent).toBe(`about 800 m, 16 min · est. ${copy.walkWarning}`);
   await act(async () => {
     setPace("normal");
   });
-  expect(shown.textContent).toBe("about 800 m, 10 min · est.");
+  expect(shown.textContent).toBe(`about 800 m, 10 min · est. ${copy.walkWarning}`);
   expect(walk).toHaveBeenCalledOnce();
 });
 

@@ -12,6 +12,8 @@ import type { FitRecord, MapsStub } from "./maps-stub";
  */
 
 const ROUTE_TEXT = "about 1.2 km, 15 min · est.";
+/** planning#354: Google's Routes reference requires this warning wherever a walking route is shown. */
+const WALK_WARNING = "Walking routes are in beta and can miss clear sidewalks or paths.";
 const marks = (page: Page) => page.locator(".gmap svg.map__marks");
 
 async function chooseMotijheelArea(page: Page): Promise<MapsStub> {
@@ -85,6 +87,16 @@ test("planning#345 a chosen place draws the walking route over the base map, mar
   await expect.poll(async () => (await lastFit(stub))?.north ?? 0).toBeGreaterThan(walked.north);
 });
 
+test("planning#354 the walking route carries Google's beta warning, visible and in the same status as the estimate", async ({
+  page,
+}) => {
+  await chooseMotijheelArea(page);
+  const status = page.locator(".result__walk output");
+  await expect(status).toHaveRole("status");
+  await expect(status).toHaveText(`${ROUTE_TEXT} ${WALK_WARNING}`);
+  await expect(status.getByText(WALK_WARNING, { exact: true })).toBeVisible();
+});
+
 test("planning#345 under reduced motion the walk is framed at once, never with an animated fitBounds", async ({
   page,
 }) => {
@@ -93,11 +105,13 @@ test("planning#345 under reduced motion the walk is framed at once, never with a
   await expect(marks(page).locator("polyline.map__walk")).toHaveCount(1);
   await expect.poll(async () => (await stub.calls()).camera.at(-1)).toBe("moveCamera");
   const { camera } = await stub.calls();
-  // Only the new map's first fit is a fitBounds: it has no earlier view to animate from. On a phone (below 768 px) the
-  // map is made under a full sheet, so that fit waits for room and the walk's framing, at once, replaces it
-  // (planning#347).
-  const phone = (page.viewportSize()?.width ?? 0) < 768;
-  expect(camera.filter((call) => call === "fitBounds")).toEqual(phone ? [] : ["fitBounds"]);
+  // Only the new map's first fit is a fitBounds: it has no earlier view to animate from. Since planning#353 the map is
+  // made when the app opens, so on a phone (below 768 px) that first fit lands before the search's full sheet or, when
+  // the search comes first, waits for room and the walk's framing, at once, replaces it (planning#347). No later call
+  // is a fitBounds either way.
+  const fits = camera.filter((call) => call === "fitBounds");
+  if ((page.viewportSize()?.width ?? 0) < 768) expect(fits.length).toBeLessThanOrEqual(1);
+  else expect(fits).toEqual(["fitBounds"]);
   expect(camera.slice(1)).not.toContain("fitBounds");
 });
 

@@ -2,6 +2,7 @@ import { walkingDistanceMeters } from "@metro/core";
 import type { Coordinate } from "@metro/core";
 
 import type { RouteService, WalkingRoute } from "./context";
+import { requireInDhaka } from "./dhaka-guard";
 
 /**
  * What we send: WALKING with distance, duration and the path, and nothing else. The path is not a billing trigger:
@@ -47,6 +48,8 @@ async function compute(
   origin: Coordinate,
   destination: Coordinate,
 ): Promise<WalkingRoute> {
+  // planning#358: the one place a route request is made, so every travel mode passes this guard first.
+  requireInDhaka(origin, destination);
   // Essentials fields only (Google's SKU details for Compute Routes, read 2026-12-23): the path is not a Pro or
   // Enterprise trigger; traffic, waypoint options and traffic on polylines are, and none is asked for.
   const { routes } = await api.computeRoutes({

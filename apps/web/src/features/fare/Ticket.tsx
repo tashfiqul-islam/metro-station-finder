@@ -1,4 +1,4 @@
-import { datasetProvenance } from "@metro/core";
+import { concessionFare, createFare, datasetProvenance } from "@metro/core";
 import type { Station } from "@metro/core";
 import type { ReactElement } from "react";
 
@@ -9,6 +9,7 @@ import { Price } from "../../ui/Price";
 import { copy as nearestCopy } from "../nearest-station/copy";
 import { formatIsoDate } from "../nearest-station/format";
 import { stopLabel } from "../station-picker/station-facts";
+import { CardFare } from "./CardFare";
 import { fareCopy } from "./copy";
 
 interface TicketProps {
@@ -51,7 +52,8 @@ function End({
 /**
  * The single-journey fare ticket (handoff `screens/route-fare`, Fare ticket): the chip, the stop count, the fare
  * with `Price`, both ends with their roundels, the terminus the train runs towards and the fare-source line on the
- * stub, built from `datasetProvenance.fares`. No pass or concession price (handoff, Later).
+ * stub, built from `datasetProvenance.fares`. Under the fare, the MRT or Rapid Pass fare and the senior and
+ * disability concession with its price, from core `cardFare` and `concessionFare` (planning#361).
  */
 export function Ticket({ stations, from, to, amount }: TicketProps): ReactElement {
   const a = stations.indexOf(from);
@@ -74,6 +76,11 @@ export function Ticket({ stations, from, to, amount }: TicketProps): ReactElemen
           <span className="ticket__amount">
             <Price amount={amount} />
           </span>
+        </p>
+        <CardFare range={{ cheapest: amount, dearest: amount }} />
+        <p className="footnote">
+          {fareCopy.concession} <Price amount={concessionFare(createFare(amount)).amount} />{" "}
+          {fareCopy.concessionWhere}
         </p>
         <div className="ticket__trip">
           <End station={from} label={fareCopy.from} position={a + 1} />

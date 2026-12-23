@@ -13,7 +13,7 @@ export const copy = {
   searchLabel: "Search for a place",
   locateButton: "Use my location",
   consent:
-    "Your position and the place you choose are not sent to our server. What you type in the search goes to Google to suggest places. Your position goes to Google only to work out the walking route. Searching or moving the map loads Google’s map service, which receives your IP address and the address of this page.",
+    "Your position and the place you choose are not sent to our server. What you type in the search goes to Google to suggest places. Your position goes to Google only to work out the walking route. The map loads from Google when the app opens (with Data Saver on, when you search or ask for it), so Google receives your IP address and the address of this site.",
   // METRO-113: the handoff's locating status (nearby-locating.light.html): a title and one line under it.
   locating: "Finding your position",
   locatingSub: "This can take a few seconds indoors.",
@@ -63,9 +63,11 @@ export const copy = {
   distanceAbout: "about",
   distanceLabel: "straight-line distance · est.",
   walking: "Walking route",
-  // METRO-114: the route is an estimate too ("about ... est."), like the straight-line distance above it.
+  // METRO-114: the route is an estimate too ("about ... est."), like the straight-line distance below it.
   walkEstimate: (distance: string, minutes: string): string =>
     `about ${distance}, ${minutes} · est.`,
+  // planning#354: Google's Routes reference requires this warning on every walking route an app shows.
+  walkWarning: "Walking routes are in beta and can miss clear sidewalks or paths.",
   routeLoading: "Finding the walking route…",
   routeUnavailable: "The walking route is unavailable. The station and fare are still correct.",
   alsoNearby: "Also nearby",

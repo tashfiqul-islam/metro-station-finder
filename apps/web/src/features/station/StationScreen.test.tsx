@@ -1,4 +1,4 @@
-import { baselineDataset, findFare, stationId } from "@metro/core";
+import { baselineDataset, cardFare, findFare, stationId } from "@metro/core";
 import type { StationDataset, StationId } from "@metro/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
@@ -179,13 +179,17 @@ test("planning#194 AC4 Fares from here lists the 15 other stations in line order
     const quote = findFare(baselineDataset.fares, idOf("Agargaon"), other.id);
     if (quote.kind !== "fare") throw new Error("the bundled table has every pair");
     const { amount } = quote.fare;
+    const card = cardFare(quote.fare).amount;
     expect(row.querySelector(".fares__name")?.textContent).toBe(other.name);
     expect(row.querySelector(".fares__bar")?.getAttribute("data-fare")).toBe(String(amount));
-    expect(row.querySelector(".fares__value")?.textContent).toBe(`৳${amount} ${amount} taka`);
+    expect(row.querySelector(".fares__value")?.textContent).toBe(
+      `৳${amount} ${amount} taka With MRT or Rapid Pass ৳${card} ${card} taka`,
+    );
+    expect(row.querySelector(".fares__card [aria-hidden]")?.textContent).toBe(`৳${card}`);
     expect(row.getAttribute("href")).toBe(`/fare/agargaon/${other.id}`);
   });
   expect(document.querySelector(".along .footnote")?.textContent).toMatch(
-    /^Fares as of: DTCA notice dated /u,
+    /^Lower figure: with MRT or Rapid Pass\. Fares as of: DTCA notice dated /u,
   );
   fireEvent.click(rows[0] ?? document.body);
   expect(window.location.pathname + window.location.search).toBe("/fare/agargaon/uttara-north");

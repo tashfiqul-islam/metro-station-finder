@@ -1,3 +1,4 @@
+import { DHAKA_AREA } from "@metro/core";
 import { beforeEach, expect, test, vi } from "vitest";
 
 import type { PlacesApi } from "./place-search";
@@ -49,8 +50,8 @@ const fakeLibraries = {
   },
 };
 
-/** A fictional area the caller passes (planning#336). */
-const AREA = { north: 12.5, south: 12.3, east: 56.9, west: 56.7 };
+/** The area the caller passes (planning#336); the adapter refuses any other (planning#358). */
+const AREA = DHAKA_AREA;
 
 /** A fictional line the caller passes (planning#265). */
 const line = [
@@ -70,7 +71,8 @@ test("METRO-177 loadMaps loads the libraries with the key and wraps them in the 
     fakeLibraries.places.AutocompleteSuggestion.fetchAutocompleteSuggestions,
   ).toHaveBeenCalledWith(expect.objectContaining({ input: "Fictional Lane" }));
   await expect(
-    routes.walk({ lat: 12.34, lng: 56.78 }, { lat: 12.35, lng: 56.79 }),
+    // Synthetic ends inside the Dhaka area: the adapter asks Google for no route outside it (planning#358).
+    routes.walk({ lat: 23.8, lng: 90.4 }, { lat: 23.7, lng: 90.41 }),
   ).resolves.toEqual({
     distance: 1234,
     durationSeconds: 900,

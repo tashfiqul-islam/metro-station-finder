@@ -1,4 +1,4 @@
-import { baselineDataset } from "@metro/core";
+import { baselineDataset, DHAKA_AREA } from "@metro/core";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { TILES_WATCHDOG_MS, createBaseMap } from "./base-map";
@@ -205,6 +205,16 @@ test("planning#197 AC2 the map is the Map class with the shown theme's styles an
     gestureHandling: "greedy",
     minZoom: 10,
     maxZoom: 18,
+    // planning#358: the Dhaka area with a 0.05 degree margin, relaxed bounds.
+    restriction: {
+      latLngBounds: {
+        north: DHAKA_AREA.north + 0.05,
+        south: DHAKA_AREA.south - 0.05,
+        east: DHAKA_AREA.east + 0.05,
+        west: DHAKA_AREA.west - 0.05,
+      },
+      strictBounds: false,
+    },
   });
   expect(options).not.toHaveProperty("mapId");
   expect(options?.styles).toHaveLength(28);
@@ -850,6 +860,51 @@ test("planning#347 a fit with room replaces one still waiting, so a later resize
     { north: 23.81, south: 23.75, east: 90.41, west: 90.39 },
     expect.anything(),
   );
+});
+
+test("planning#353 the watchdog waits while a full sheet leaves the frame no room (a long phone search), then gives a full window", () => {
+  vi.useFakeTimers();
+  try {
+    const resize = stubResize();
+    const fake = fakeLibrary();
+    const ready = vi.fn<() => void>();
+    const fail = vi.fn<() => void>();
+    const { host, half } = phone();
+    createBaseMap(fake.library, host, "light", ready, tokens().read, fail, LINE);
+    // The map is 64 px tall above the full sheet, but the frame has no room: no camera, so Google draws no tiles.
+    // The live site gave the base map up here, and a station picked after 45 s showed only the schematic.
+    vi.advanceTimersByTime(TILES_WATCHDOG_MS * 3);
+    expect(fail).not.toHaveBeenCalled();
+    half();
+    resize();
+    vi.advanceTimersByTime(TILES_WATCHDOG_MS);
+    for (const handler of fake.tiles) handler();
+    expect(fail).not.toHaveBeenCalled();
+    expect(ready).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("planning#353 once the frame has room, a map with no tiles is still given up after a full window", () => {
+  vi.useFakeTimers();
+  try {
+    const resize = stubResize();
+    const fake = fakeLibrary();
+    const fail = vi.fn<() => void>();
+    const { host, half } = phone();
+    createBaseMap(fake.library, host, "light", vi.fn<() => void>(), tokens().read, fail, LINE);
+    vi.advanceTimersByTime(TILES_WATCHDOG_MS);
+    half();
+    resize();
+    // The window that began with no room ends and the next, the first that counts, starts with room.
+    vi.advanceTimersByTime(TILES_WATCHDOG_MS);
+    expect(fail).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(TILES_WATCHDOG_MS);
+    expect(fail).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("planning#347 a map with no size yet fits nothing until it has one", () => {

@@ -217,22 +217,20 @@ test.describe("security headers and caching (METRO-31)", () => {
     ]);
   });
 
-  // Fail closed: a test that forgets the Maps stub must not reach Google. Since METRO-114 the slice loads the Maps
-  // script only when something asks (a text that wants places, METRO-163), so this test asks; without a stub
-  // the fixture aborts that request and reports it, and this test fails by design (`test.fail`).
+  // Fail closed: a test that forgets the Maps stub must not reach Google. Since planning#353 Nearby asks for the Maps
+  // script when the app opens; without a stub the fixture aborts that request and reports it, and this test fails by
+  // design (`test.fail`).
   test("METRO-88 the fixture fails a test that reaches a Google host without a stub", async ({
     page,
   }) => {
     test.fail();
+    // planning#353: the app asks Google for the Maps script when it opens.
+    const reached = page.waitForRequest(/^https:\/\/maps\.googleapis\.com\//u);
     await page.goto("/");
     await screenReady(page);
     await expect(
       page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
     ).toBeVisible();
-    const reached = page.waitForRequest(/^https:\/\/maps\.googleapis\.com\//u);
-    await page
-      .getByRole("combobox", { name: "Search a place or station", exact: true })
-      .fill("Sample");
     await reached;
   });
 

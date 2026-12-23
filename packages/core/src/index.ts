@@ -15,6 +15,7 @@ export { findNearestStation, resolveStation } from "./stations/find-nearest.ts";
 export type { NearestStationResult } from "./stations/find-nearest.ts";
 export { validateDataset } from "./stations/validate-dataset.ts";
 export type { DatasetValidation, StationDataset } from "./stations/validate-dataset.ts";
+export { cardFare, concessionFare } from "./fares/discounts.ts";
 export { createFare } from "./fares/fare.ts";
 export type { Fare, FareResult, UnknownFare } from "./fares/fare.ts";
 export type { FareTable } from "./fares/fare-matrix.ts";

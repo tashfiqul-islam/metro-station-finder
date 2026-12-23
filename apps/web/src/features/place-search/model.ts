@@ -1,7 +1,7 @@
 import type { Station, StationId } from "@metro/core";
 
 import type { PlaceSuggestion } from "../../adapters/maps/context";
-import { matchStations, normalizeName } from "../../stations/match";
+import { matchStations, normalizeName, otherNames } from "../../stations/match";
 import type { StationMatch } from "../../stations/match";
 import { searchCopy } from "./copy";
 
@@ -14,14 +14,14 @@ const MAX_STATIONS = 5;
 /** The pause in typing before a Places request (ADR-0009 amendment 5). */
 export const DEBOUNCE_MS = 180;
 
-/** True when the text, ignoring case, spaces and hyphens, is a whole station name or alias. */
+/** True when the text, compared by `normalizeName`, is a whole station name, alias or Bangla name. */
 export function hasExactStation(stations: readonly Station[], text: string): boolean {
   const needle = normalizeName(text);
   if (needle === "") return false;
   return stations.some(
     (station) =>
       normalizeName(station.name) === needle ||
-      station.aliases.some((alias) => normalizeName(alias) === needle),
+      otherNames(station).some((other) => normalizeName(other) === needle),
   );
 }
 
