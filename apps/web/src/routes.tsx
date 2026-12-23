@@ -11,7 +11,6 @@ import { startLazyHooks } from "./lazy-hooks";
 import { looksLikePosition } from "./privacy";
 import { sheetsApplied } from "./route-screens";
 import type { RouteProps } from "./route-screens";
-import type { ShellLayout } from "./shell/AppShell";
 
 /** Reads one query value: the typed value, or null when the text is not one. */
 type Param<T> = (raw: string) => T | null;
@@ -64,11 +63,6 @@ export interface AppRoute {
    * 2026-12-23, planning#353). Left out, it never does: the Fare page must never load Google.
    */
   readonly mapLoadsGoogle?: true;
-  /**
-   * planning#356: `"page"` draws the screen as a full-width reading page, with no map and no sheet or side panel
-   * (`AppShell` `layout`). Left out, the screen sits in the panel over the map.
-   */
-  readonly layout?: ShellLayout;
   readonly load: FeatureLoader<RouteProps>;
 }
 
@@ -105,7 +99,6 @@ interface RouteSpec<S extends ParamSpec> {
   /** The query parameters the screen takes, by name. */
   readonly params: S;
   readonly mapLoadsGoogle?: true;
-  readonly layout?: ShellLayout;
   readonly load: FeatureLoader<ScreenProps<ParamValues<S>>>;
 }
 
@@ -176,12 +169,11 @@ export const routes: RouteTable = [
     params: { station: stationEndParam },
     load: () => import("./features/station/StationScreen"),
   }),
-  // planning#356: the Google Maps notice and the privacy facts; no tab, reached from Settings; a reading page.
+  // planning#356: the Google Maps notice and the privacy facts; no tab, reached from Settings; in the panel (planning#368).
   defineRoute({
     path: "/terms",
     title: "Terms and privacy",
     params: {},
-    layout: "page",
     load: () => import("./features/terms/TermsScreen"),
   }),
 ];

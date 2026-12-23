@@ -2,9 +2,19 @@ import { datasetProvenance } from "@metro/core";
 import type { ReactElement, ReactNode } from "react";
 
 import { Icon } from "../../icons/Icon";
+import type { IconShapes } from "../../icons/Icon";
+import { alert } from "../../icons/shapes/alert";
 import { check } from "../../icons/shapes/check";
 import { chevronLeft } from "../../icons/shapes/chevron-left";
 import { chevronRight } from "../../icons/shapes/chevron-right";
+import { externalLink } from "../../icons/shapes/external-link";
+import { info } from "../../icons/shapes/info";
+import { locateOff } from "../../icons/shapes/locate-off";
+import { mapPin } from "../../icons/shapes/map-pin";
+import { monitor } from "../../icons/shapes/monitor";
+import { refresh } from "../../icons/shapes/refresh";
+import { search } from "../../icons/shapes/search";
+import { ticket } from "../../icons/shapes/ticket";
 import { canGoBackInApp, navigate } from "../../navigation";
 import { formatIsoDate } from "../nearest-station/format";
 import { termsCopy, termsLinks } from "./copy";
@@ -19,10 +29,31 @@ interface TermsScreenProps {
   readonly params: Readonly<Record<string, never>>;
 }
 
-/** Every section in page order, Privacy first; each one's number is its place here. */
-const ALL: readonly TermsSection[] = [...termsCopy.privacy, ...termsCopy.terms];
-const numberOf = (id: string): string =>
-  String(ALL.findIndex((s) => s.id === id) + 1).padStart(2, "0");
+/** Each key fact's icon. */
+const FACT_ICONS: Readonly<Record<(typeof termsCopy.facts)[number], IconShapes>> = {
+  "Free, no accounts": ticket,
+  "No cookies of ours": check,
+  "Your position never reaches our server": locateOff,
+  "Dhaka only": mapPin,
+};
+
+/** Each section's icon, by its id; `iconOf` throws for a section added to the copy without one. */
+const SECTION_ICONS: Readonly<Record<string, IconShapes>> = {
+  "terms-google": search,
+  "terms-server": locateOff,
+  "terms-device": monitor,
+  "terms-about": info,
+  "terms-data": ticket,
+  "terms-warranty": alert,
+  "terms-maps": mapPin,
+  "terms-changes": refresh,
+  "terms-contact": externalLink,
+};
+function iconOf(id: string): IconShapes {
+  const icon = SECTION_ICONS[id];
+  if (icon === undefined) throw new Error(`Terms section ${id} has no icon`);
+  return icon;
+}
 
 function Point({
   label,
@@ -39,14 +70,38 @@ function Point({
 }
 
 const points = (list: readonly TermsPoint[] | undefined): ReactNode =>
-  list?.map(({ label, text }) => (
-    <Point key={label} label={label}>
-      {text}
-    </Point>
-  ));
+  list === undefined ? null : (
+    <ul className="terms__points">
+      {list.map(({ label, text }) => (
+        <Point key={label} label={label}>
+          {text}
+        </Point>
+      ))}
+    </ul>
+  );
 
-/** The body of the sections whose text holds links or dataset dates; the others are their points only. */
-function Body({ id, list }: { readonly id: string; readonly list: ReactNode }): ReactNode {
+/**
+ * What a section shows under its "In short" line without a disclosure: Fares and stations keeps the map data's
+ * attribution (OpenStreetMap contributors and Wikidata) and the station notice in view.
+ */
+function shown(id: string): ReactNode {
+  if (id !== "terms-data") return null;
+  return (
+    <ul className="terms__points">
+      <Point label={termsCopy.stationsLabel}>
+        {termsCopy.stationsBefore} <a href={termsLinks.osm}>{termsCopy.stationsOsm}</a>{" "}
+        {termsCopy.stationsAfter}
+      </Point>
+      <Point label={termsCopy.changeLabel}>{termsCopy.change}</Point>
+    </ul>
+  );
+}
+
+/**
+ * A section's body: the Google Maps notice and Contact always show (the notice is never behind a disclosure); the
+ * other bodies are the detail under the "In short" line.
+ */
+function body(id: string, list: readonly TermsPoint[] | undefined): ReactNode {
   const { fares } = datasetProvenance;
   switch (id) {
     case "terms-data":
@@ -58,16 +113,11 @@ function Body({ id, list }: { readonly id: string; readonly list: ReactNode }): 
               formatIsoDate(fares.officialTableRetrieved),
             )}
           </Point>
-          <Point label={termsCopy.stationsLabel}>
-            {termsCopy.stationsBefore} <a href={termsLinks.osm}>{termsCopy.stationsOsm}</a>{" "}
-            {termsCopy.stationsAfter}
-          </Point>
-          <Point label={termsCopy.changeLabel}>{termsCopy.change}</Point>
         </ul>
       );
     case "terms-maps":
       return (
-        <p>
+        <p className="terms__text">
           {termsCopy.mapsIncludes} {termsCopy.mapsSubjectTo}{" "}
           <a href={termsLinks.googleTerms}>{termsCopy.mapsTerms}</a> {termsCopy.mapsAnd}{" "}
           <a href={termsLinks.googlePrivacy}>{termsCopy.mapsPrivacy}</a>.
@@ -75,31 +125,52 @@ function Body({ id, list }: { readonly id: string; readonly list: ReactNode }): 
       );
     case "terms-contact":
       return (
-        <p>
+        <p className="terms__text">
           {termsCopy.contactBefore} <a href={termsLinks.issues}>{termsCopy.contactLink}</a>.
         </p>
       );
     default:
-      return list === undefined ? null : <ul className="terms__points">{list}</ul>;
+      return points(list);
   }
 }
 
+/**
+ * One section: its icon and h2, the "In short" line, then the detail. With a short line the detail sits in a native
+ * disclosure, named for its section, so the panel scans as a list of short lines; without one it shows as is.
+ */
 function Section({ section }: { readonly section: TermsSection }): ReactElement {
   const { id, title, short } = section;
+  const detail = body(id, section.points);
   return (
     <section className="terms__section" aria-labelledby={id}>
-      <h2 className="terms__title" id={id}>
-        <span className="terms__num" aria-hidden="true">
-          {numberOf(id)}
+      <div className="terms__section-head">
+        <span className="terms__chip">
+          <Icon icon={iconOf(id)} size={16} />
         </span>
-        {title}
-      </h2>
-      {short === undefined ? null : (
-        <p className="terms__short">
-          <span className="terms__short-label">{termsCopy.shortLabel}</span> {short}
-        </p>
+        <h2 className="terms__title" id={id}>
+          {title}
+        </h2>
+      </div>
+      {short === undefined ? (
+        detail
+      ) : (
+        <>
+          <p className="terms__short">
+            <span className="terms__short-label">{termsCopy.shortLabel}</span> {short}
+          </p>
+          {shown(id)}
+          {detail === null ? null : (
+            <details className="terms__more">
+              <summary className="terms__more-summary">
+                {termsCopy.details}
+                <span className="visually-hidden">: {title}</span>
+                <Icon icon={chevronRight} size={16} />
+              </summary>
+              <div className="terms__more-body">{detail}</div>
+            </details>
+          )}
+        </>
       )}
-      <Body id={id} list={points(section.points)} />
     </section>
   );
 }
@@ -114,9 +185,11 @@ function Part({
   return (
     <div className="terms__part">
       <p className="terms__part-label">{label}</p>
-      {list.map((section) => (
-        <Section key={section.id} section={section} />
-      ))}
+      <div className="terms__group">
+        {list.map((section) => (
+          <Section key={section.id} section={section} />
+        ))}
+      </div>
     </div>
   );
 }
@@ -144,61 +217,36 @@ function Back(): ReactElement {
   );
 }
 
-const tocLinks = ALL.map(({ id, title }) => (
-  <li key={id}>
-    <a className="terms__toc-link" href={`#${id}`}>
-      <span className="terms__num" aria-hidden="true">
-        {numberOf(id)}
-      </span>
-      {title}
-    </a>
-  </li>
-));
-
 /**
- * The Terms and privacy screen (planning#356), a reading page (`layout: "page"`): Back, a title block with the key
- * facts, the jump nav (a collapsed list on a phone, a sticky rail beside the text on a wide screen; CSS shows one),
- * then Privacy (what goes to Google, to our server, what the device keeps) and Terms (what the app is, its data, no
- * warranty, the Google Maps notice of Google Maps Platform Terms §3.2.2(a)(i), changes, contact). Static text with no
- * state and no map overlay, so it prerenders and the offline worker keeps it like every route page (ADR-0037,
- * ADR-0024).
+ * The Terms and privacy screen (planning#356, planning#368), in the panel over our own map like every other screen:
+ * Back, a compact header (title, summary, updated date), the key facts as icon rows, then Privacy (what goes to
+ * Google, to our server, what the device keeps) and Terms (what the app is, its data, no warranty, the Google Maps
+ * notice of Google Maps Platform Terms §3.2.2(a)(i), changes, contact) as grouped sections: each an icon, its title
+ * and its "In short" line, with the detail in a disclosure. The Google Maps notice and its two links always show.
+ * Static text with no state and no map overlay, so it prerenders and the offline worker keeps it like every route
+ * page (ADR-0037, ADR-0024).
  */
 export default function TermsScreen(_props: TermsScreenProps): ReactElement {
   return (
     <div className="terms">
-      <nav className="terms__rail" aria-label={termsCopy.tocLabel}>
-        <p className="terms__part-label" aria-hidden="true">
-          {termsCopy.tocLabel}
-        </p>
-        <ol className="terms__toc-list">{tocLinks}</ol>
-      </nav>
-      <div className="terms__doc">
-        <Back />
-        <header className="terms__head">
-          <h1 className="terms__heading">{termsCopy.heading}</h1>
-          <p className="terms__dek">{termsCopy.dek}</p>
-          <p className="terms__meta">{termsCopy.updated}</p>
-          <ul className="terms__facts" aria-label={termsCopy.factsLabel}>
-            {termsCopy.facts.map((fact) => (
-              <li className="terms__fact" key={fact}>
-                <Icon icon={check} size={14} />
-                {fact}
-              </li>
-            ))}
-          </ul>
-        </header>
-        <nav className="terms__toc" aria-label={termsCopy.tocLabel}>
-          <details className="terms__toc-box">
-            <summary className="terms__toc-summary">
-              {termsCopy.tocLabel}
-              <Icon icon={chevronRight} size={16} />
-            </summary>
-            <ol className="terms__toc-list">{tocLinks}</ol>
-          </details>
-        </nav>
-        <Part label={termsCopy.privacyLabel} list={termsCopy.privacy} />
-        <Part label={termsCopy.termsLabel} list={termsCopy.terms} />
-      </div>
+      <Back />
+      <header className="terms__head">
+        <h1 className="terms__heading">{termsCopy.heading}</h1>
+        <p className="terms__dek">{termsCopy.dek}</p>
+        <p className="terms__meta">{termsCopy.updated}</p>
+      </header>
+      <ul className="terms__facts" aria-label={termsCopy.factsLabel}>
+        {termsCopy.facts.map((fact) => (
+          <li className="terms__fact" key={fact}>
+            <span className="terms__chip">
+              <Icon icon={FACT_ICONS[fact]} size={16} />
+            </span>
+            {fact}
+          </li>
+        ))}
+      </ul>
+      <Part label={termsCopy.privacyLabel} list={termsCopy.privacy} />
+      <Part label={termsCopy.termsLabel} list={termsCopy.terms} />
     </div>
   );
 }
