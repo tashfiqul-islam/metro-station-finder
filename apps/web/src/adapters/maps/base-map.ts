@@ -149,8 +149,9 @@ const made = new WeakMap<
  * styler arrays apply. Our marks stay our own SVG, drawn by the shell inside this overlay's pane (`overlayLayer`)
  * and placed with `fromLatLngToDivPixel`, as the handoff asks: the pane moves with the map during a drag, and each
  * `draw()` tells the shell to place them again. A theme switch calls `setOptions({ styles })` and nothing else
- * (`colorScheme` and `backgroundColor` are initial-only), and never makes another map, because each new map is a
- * billable map load. No click handler and no marker library (ADR-0009 amendment 4).
+ * (`colorScheme` and `backgroundColor` are initial-only; `map.css` clears Google's frame so `.gmap`'s own themed
+ * background shows between tiles, planning#365), and never makes another map, because each new map is a billable map
+ * load. No click handler and no marker library (ADR-0009 amendment 4).
  *
  * Ready is Google's first `tilesloaded` ("when the visible tiles have finished loading", Maps JavaScript reference
  * "Map", Context7, read 2026-12-15), not `idle`, which the owner's run saw reported over an empty map (planning#241).

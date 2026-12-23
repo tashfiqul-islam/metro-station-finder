@@ -30,6 +30,14 @@
   left: 0;
   background: var(--color-map-bg);
 }
+/* planning#365: Google paints its frame (the element's first child) with the backgroundColor the map was made with,
+   inline and once: backgroundColor is initial-only (Maps JavaScript reference "MapOptions"). That colour shows
+   through the hairline seams between raster tiles, so after a theme switch the dark map had a light grid. A clear
+   frame lets .gmap's own background, which follows the theme's token, show through instead. Important, as above:
+   it must win over Google's inline declaration. */
+.gmap > div {
+  background-color: transparent !important;
+}
 @media (min-width: 768px) {
   .gmap {
     bottom: 0;

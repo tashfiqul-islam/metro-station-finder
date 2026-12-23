@@ -96,6 +96,33 @@ async function expectStylesMatchTokens(page: Page, styles: unknown): Promise<voi
   }
 }
 
+/**
+ * planning#365: the colour that shows through the seams between Google's raster tiles is the first painted background
+ * from Google's frame (the stub's `.stub-gm-style`, where Google writes `backgroundColor` inline) up to `.gmap`. It must
+ * be the shown theme's `--color-map-bg`, after a theme switch too.
+ */
+async function expectSeamsMatchToken(page: Page): Promise<void> {
+  const [value] = await liveTokens(page, ["--color-map-bg"]);
+  const hex = (value ?? "").toLowerCase();
+  const full = hex.length === 4 ? `#${hex.slice(1).replaceAll(/./gu, "$&$&")}` : hex;
+  expect(full).toMatch(/^#[0-9a-f]{6}$/u);
+  const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(full.slice(at, at + 2), 16));
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        let node = document.querySelector(".gmap .stub-gm-style");
+        while (node !== null) {
+          const colour = getComputedStyle(node).backgroundColor;
+          if (colour !== "rgba(0, 0, 0, 0)" && colour !== "transparent") return colour;
+          if (node.classList.contains("gmap")) return "none";
+          node = node.parentElement;
+        }
+        return "no frame";
+      }),
+    )
+    .toBe(`rgb(${String(r)}, ${String(g)}, ${String(b)})`);
+}
+
 const onlyMap = async (stub: MapsStub): Promise<MapRecord> => {
   const { maps } = await stub.calls();
   expect(maps).toHaveLength(1);
@@ -233,6 +260,7 @@ test("planning#197 AC4 the theme toggle restyles the same map with setOptions({ 
   const [dark] = map.setOptions;
   expect(Object.keys(dark ?? {})).toEqual(["styles"]);
   await expectStylesMatchTokens(page, dark?.["styles"]);
+  await expectSeamsMatchToken(page);
   expect((await stub.calls()).scriptUrls).toHaveLength(1);
 });
 
@@ -248,6 +276,7 @@ test("planning#197 AC4 under System an OS change to dark restyles the same map",
   expect(await mediaMatches(page, "(prefers-color-scheme: dark)")).toBe(true);
   await expect.poll(async () => (await onlyMap(stub)).setOptions.length).toBe(1);
   await expectStylesMatchTokens(page, (await onlyMap(stub)).setOptions[0]?.["styles"]);
+  await expectSeamsMatchToken(page);
   expect((await stub.calls()).maps).toHaveLength(1);
 });
 
@@ -261,6 +290,13 @@ test("planning#197 AC2 a map made in dark carries the dark scheme and the dark t
   const map = await onlyMap(stub);
   expect(map.options["colorScheme"]).toBe("DARK");
   await expectStylesMatchTokens(page, map.options["styles"]);
+  await expectSeamsMatchToken(page);
+  // planning#365: Dark cycles to System, which is light here, so a map made in dark follows the switch too.
+  await page.emulateMedia({ colorScheme: "light" });
+  await toggle(page).click();
+  await expect(page.locator("html")).not.toHaveAttribute("data-theme", "dark");
+  await expect.poll(async () => (await onlyMap(stub)).setOptions.length).toBe(1);
+  await expectSeamsMatchToken(page);
 });
 
 test.describe("failures fall back to the schematic", () => {

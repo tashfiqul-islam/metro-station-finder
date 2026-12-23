@@ -65,22 +65,22 @@ export function MapsProvider({
   };
   const loadOnce = useEffectEvent(load);
   // On Data Saver or a 2G connection the map layer offers "Show Google map" instead. Opened offline, the map loads
-  // once the browser reports the connection back: it still loads when the app opens. Online, it waits for the window's
-  // load event: a script added before it holds the event back, and the page's after-load work (the worker's
+  // once the browser reports the connection back: it still loads when the app opens. Either way, it waits for the
+  // window's load event: a script added before it holds the event back, and the page's after-load work (the worker's
   // registration, web vitals) with it.
   useEffect(() => {
     if (!loadOnOpen || lean()) return () => {};
     const ask = (): void => loadOnce();
-    if (!navigator.onLine) {
-      window.addEventListener("online", ask, { once: true });
-      return () => window.removeEventListener("online", ask);
-    }
-    if (document.readyState === "complete") {
-      loadOnce();
-      return () => {};
-    }
-    window.addEventListener("load", ask, { once: true });
-    return () => window.removeEventListener("load", ask);
+    const afterLoad = (): void => {
+      if (document.readyState === "complete") loadOnce();
+      else window.addEventListener("load", ask, { once: true });
+    };
+    if (navigator.onLine) afterLoad();
+    else window.addEventListener("online", afterLoad, { once: true });
+    return () => {
+      window.removeEventListener("online", afterLoad);
+      window.removeEventListener("load", ask);
+    };
   }, [loadOnOpen, lean]);
   return (
     <MapsContext
