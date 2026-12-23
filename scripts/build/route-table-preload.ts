@@ -29,6 +29,7 @@ export const ROUTE_SCREENS: Readonly<Record<string, RegExp>> = {
   "/line": feature("line", "LineScreen"),
   "/settings": feature("settings", "SettingsScreen"),
   "/station": feature("station", "StationScreen"),
+  "/terms": feature("terms", "TermsScreen"),
 };
 
 /**

@@ -248,6 +248,7 @@ test("planning#324 the API, the station and fare subtrees and the legacy station
     "/line",
     "/settings",
     "/station",
+    "/terms",
     "/station/farmgate",
     "/station?station=farmgate",
   ]) {

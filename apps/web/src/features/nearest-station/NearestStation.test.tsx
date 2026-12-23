@@ -188,6 +188,10 @@ test("METRO-88 idle: search, the location button and the consent line, and no re
   const consent = document.getElementById("consent")?.textContent ?? "";
   expect(consent).toContain("not sent to our server");
   expect(consent).toContain("goes to Google");
+  // planning#356: the consent line links the Terms and privacy page.
+  const terms = document.querySelector<HTMLAnchorElement>("#consent a");
+  expect(terms?.textContent).toBe("Terms and privacy");
+  expect(terms?.getAttribute("href")).toBe("/terms");
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByRole("heading", { name: copy.resultHeading })).toBeNull();
 });

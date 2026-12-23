@@ -9,6 +9,7 @@ import { locate as locateIcon } from "../../icons/shapes/locate";
 import { locateOff } from "../../icons/shapes/locate-off";
 import { refresh } from "../../icons/shapes/refresh";
 import { search } from "../../icons/shapes/search";
+import { Link } from "../../navigation";
 import { PlaceSearch, SEARCH_INPUT_ID } from "../place-search/PlaceSearch";
 import { usePlacesAvailable } from "../place-search/use-places-available";
 import { copy } from "./copy";
@@ -248,7 +249,9 @@ export function NearestStation({
           )}
         </output>
         <p className="consent" id="consent">
-          {copy.consent}
+          <span>{copy.consent}</span>{" "}
+          {/* planning#356: the full privacy facts and the Google Maps notice, inline so it is not a separate target. */}
+          <Link href="/terms">{copy.termsLink}</Link>
         </p>
       </section>
 

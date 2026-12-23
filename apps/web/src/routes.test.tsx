@@ -20,13 +20,21 @@ const table: RouteTable = [
   defineRoute({ path: "/line", title: "Line", params: {}, load }),
 ];
 
-test("METRO-159 the app's route table has Nearby at the root, then Route and fare (planning#190), Line (planning#192), Settings (planning#193) and Station detail (planning#194), which is no tab", () => {
-  expect(routes.map(({ path }) => path)).toEqual(["/", "/fare", "/line", "/settings", "/station"]);
+test("METRO-159 the app's route table has Nearby at the root, then Route and fare (planning#190), Line (planning#192), Settings (planning#193), Station detail (planning#194) and Terms and privacy (planning#356), the last two no tab", () => {
+  expect(routes.map(({ path }) => path)).toEqual([
+    "/",
+    "/fare",
+    "/line",
+    "/settings",
+    "/station",
+    "/terms",
+  ]);
   expect(routes.map(({ nav }) => nav?.label)).toEqual([
     "Nearby",
     "Fare",
     "Line",
     "Settings",
+    undefined,
     undefined,
   ]);
 });
@@ -99,9 +107,16 @@ test("METRO-169 the app's routes each have a title; Nearby's is the page's first
     "Line 6",
     "Settings",
     "Station",
+    "Terms and privacy",
   ]);
   expect(routes[0].accepts("")).toBe(true);
   expect(routes[0].accepts("?from=pallabi")).toBe(false);
+});
+
+test("planning#356 only Terms and privacy is a reading page; every other route sits over the map", () => {
+  expect(routes.filter(({ layout }) => layout === "page").map(({ path }) => path)).toEqual([
+    "/terms",
+  ]);
 });
 
 test("planning#197 only Nearby lets a map interaction load Google; a route that leaves the flag out never does", () => {

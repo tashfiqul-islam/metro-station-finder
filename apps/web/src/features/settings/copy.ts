@@ -19,4 +19,6 @@ export const settingsCopy = {
   // handoff.md, Data sources: "About line (rev 3)".
   about:
     "Station positions and the fare table are bundled with the app. Routes, place search and the base map come from Google.",
+  // planning#356: the link to the Terms and privacy page.
+  terms: "Terms and privacy",
 } as const;

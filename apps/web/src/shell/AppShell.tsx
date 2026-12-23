@@ -68,6 +68,17 @@ function alignOnSettle(event: TransitionEvent<HTMLElement>): void {
   if (event.target === event.currentTarget) align(event.currentTarget);
 }
 
+/**
+ * WebKit's focus scroll ignores `scroll-padding` (planning#356): a control that takes focus in the band the scroller
+ * keeps clear at its top, under the brand and the tabs (nav.css), stays covered (WCAG 2.4.11). Scrolling it into view
+ * by script honours the padding; elsewhere the browser has already done so and nothing moves.
+ */
+function keepClearOfTop(scroller: HTMLElement, focused: Element): void {
+  const band = Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop);
+  if (focused.getBoundingClientRect().top - scroller.getBoundingClientRect().top < band)
+    focused.scrollIntoView({ block: "nearest" });
+}
+
 /** The rider scrolled the focused element out of view; a scroll while the sheet resizes is the resize's. */
 function forgetScrolledAway(event: UIEvent<HTMLElement>): void {
   const own = seen?.getBoundingClientRect();
@@ -94,6 +105,12 @@ export function useSheet(): Sheet {
   return sheet;
 }
 
+/**
+ * How the shell draws the shown screen (planning#356). `"page"`: a full-width reading page with the map and the
+ * sheet's handle hidden; the header and the section nav stay.
+ */
+export type ShellLayout = "page";
+
 interface AppShellProps {
   readonly children: ReactNode;
   /** Accessible name of the `main` landmark (the screen name). */
@@ -107,6 +124,8 @@ interface AppShellProps {
   /** Map region slot. */
   readonly map?: ReactNode;
   readonly initialSnap?: Snap;
+  /** The shown route's layout; left out, the screen sits in the panel over the map. */
+  readonly layout?: ShellLayout | undefined;
 }
 
 // Static, so module-level: the React Compiler adds no per-instance cache for them (first-visit budget, planning#294).
@@ -135,6 +154,7 @@ export function AppShell({
   nav,
   map,
   initialSnap = "half",
+  layout,
 }: AppShellProps): ReactElement {
   const [snap, setSnap] = useState<Snap>(initialSnap);
   const app = useRef<HTMLDivElement>(null);
@@ -163,7 +183,12 @@ export function AppShell({
   return (
     <SheetContext value={sheet}>
       <ToastProvider>
-        <div className={nav === undefined ? "app app--plain" : "app"} data-snap={snap} ref={app}>
+        <div
+          className={nav === undefined ? "app app--plain" : "app"}
+          data-snap={snap}
+          data-layout={layout}
+          ref={app}
+        >
           {/* planning#348 m10: the first Tab stop moves focus past the header and the tabs into the content. The
             click handler focuses it, so the URL keeps no fragment and the router sees no change. */}
           <a
@@ -215,6 +240,7 @@ export function AppShell({
                 if (snap === "peek") setSnap("half");
                 // Focus scrolls its element into view; the scroller itself is not content.
                 seen = event.target === event.currentTarget ? null : event.target;
+                if (seen !== null) keepClearOfTop(event.currentTarget, seen);
               }}
               // A scroll while the sheet's height changes is the resize's, not the rider's.
               // shortcut: an element scrolled out of view is not followed again until it takes focus again.

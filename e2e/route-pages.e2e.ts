@@ -12,6 +12,11 @@ const ROUTES = [
   { path: "/line", title: "Line 6 · Metro Station Finder", h1: "Line 6" },
   { path: "/settings", title: "Settings · Metro Station Finder", h1: "Settings" },
   { path: "/station", title: "Station · Metro Station Finder", h1: "Station" },
+  {
+    path: "/terms",
+    title: "Terms and privacy · Metro Station Finder",
+    h1: "Terms and privacy",
+  },
 ] as const;
 
 /** The content of one meta tag of a served page, written across lines or not. */

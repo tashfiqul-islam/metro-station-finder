@@ -41,6 +41,8 @@ const ROUTE_DESCRIPTIONS: Readonly<Record<string, string>> = {
     "Choose the theme and walking pace, and clear the recent stations, of Metro Station Finder.",
   "/station":
     "Each Dhaka MRT Line 6 station: the fares from it, the stations next to it and directions.",
+  "/terms":
+    "The terms and privacy of Metro Station Finder: the Google Maps notice, what goes to Google and what stays on your device.",
 };
 const DESCRIPTION = {
   station: (name: string): string =>
