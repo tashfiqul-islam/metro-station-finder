@@ -136,6 +136,32 @@ test("METRO-88 a failed route request shows fixed copy and keeps the station and
   expect(assertNoUnexpectedConsoleError).not.toThrow();
 });
 
+test("planning#354 a shown walking route carries Google's beta warning inside the same status as the estimate", async () => {
+  render(
+    result(
+      maps(() => Promise.resolve(route(1234, 900))),
+      NEAR_UTTARA_NORTH,
+    ),
+  );
+  const status = screen.getByRole("status");
+  // While the route loads there is no route, so no warning.
+  expect(screen.queryByText(copy.walkWarning)).toBeNull();
+  await screen.findByText(ROUTE_TEXT);
+  expect(status.textContent).toBe(`${ROUTE_TEXT} ${copy.walkWarning}`);
+  expect(within(status).getByText(copy.walkWarning).className).toBe("result__walk-note");
+});
+
+test("planning#354 a failed route shows no walking-route warning: no route is shown", async () => {
+  render(
+    result(
+      maps(() => Promise.reject(new Error("failed"))),
+      NEAR_UTTARA_NORTH,
+    ),
+  );
+  await screen.findByText(copy.routeUnavailable);
+  expect(screen.queryByText(copy.walkWarning)).toBeNull();
+});
+
 test("METRO-113 the result shows the fare range from core, the footnote from the provenance and the Directions link", () => {
   render(result(maps(null), NEAR_MOTIJHEEL));
   const fare = must(document.querySelector<HTMLElement>(".result__fare"));
@@ -143,6 +169,10 @@ test("METRO-113 the result shows the fare range from core, the footnote from the
   // Motijheel is the end of the line: the cheapest is the next stop, the dearest the far end.
   expect(fare.textContent).toContain("20 taka");
   expect(fare.textContent).toContain("100 taka");
+  // planning#361: the same range with a card, 10% off, as a second line.
+  expect(document.querySelector(".fare-card")?.textContent).toBe(
+    "With MRT or Rapid Pass ৳18–৳9018 taka to 90 taka",
+  );
   expect(
     screen.getByText(
       "Fares as of: DTCA notice dated 8 September 2022; last checked 5 November 2026.",
@@ -165,6 +195,7 @@ test("METRO-113 a station without any known fare shows no fare and no footnote, 
   render(result(maps(null), NEAR_MOTIJHEEL));
   expect(heading("Motijheel")).toBeTruthy();
   expect(document.querySelector(".result__fare")).toBeNull();
+  expect(document.querySelector(".fare-card")).toBeNull();
   expect(screen.queryByText(/Fares as of/u)).toBeNull();
   expect(document.body.textContent).not.toContain("0 taka");
 });

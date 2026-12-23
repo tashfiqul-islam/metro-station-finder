@@ -2,9 +2,15 @@ import { importLibrary, setOptions } from "@googlemaps/js-api-loader";
 
 import { MAPS_VERSION } from "./config";
 
+/**
+ * planning#358: the loader's `region` (a Unicode region subtag, Context7-verified, Maps JavaScript "Localization"): map
+ * tiles and labels, and Places biasing, follow Bangladesh, never the browser's IP locale. No `language`: a separate call.
+ */
+const MAPS_REGION = "BD";
+
 /** The parts of `@googlemaps/js-api-loader` v2 that are used, so a test can supply a fake. */
 interface LoaderDeps<Places, Routes, Maps> {
-  readonly setOptions: (options: { key: string; v: string }) => void;
+  readonly setOptions: (options: { key: string; v: string; region: string }) => void;
   readonly places: () => Promise<Places>;
   readonly routes: () => Promise<Routes>;
   readonly maps: () => Promise<Maps>;
@@ -47,7 +53,7 @@ export function createLoader<Places, Routes, Maps>(
         if (!navigator.onLine) throw new Error("no network connection");
         if (!optionsSet) {
           optionsSet = true;
-          deps.setOptions({ key: apiKey, v: MAPS_VERSION });
+          deps.setOptions({ key: apiKey, v: MAPS_VERSION, region: MAPS_REGION });
         }
         const [places, routes, maps] = await Promise.all([
           deps.places(),

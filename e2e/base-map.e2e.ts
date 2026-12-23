@@ -1,5 +1,6 @@
 import type { Page, Request } from "@playwright/test";
 
+import { DHAKA_AREA } from "../packages/core/src/geo/dhaka-area.ts";
 import { isRecord } from "../scripts/lib/guards";
 import {
   animationsSettled,
@@ -770,6 +771,37 @@ test("planning#197 AC8 with motion allowed the map keys pan with Google's panBy 
   await expect
     .poll(async () => (await stub.calls()).camera)
     .toEqual(["fitBounds", "panBy", "fitBounds"]);
+});
+
+test("planning#358 the map is made restricted to the Dhaka area, and panning past its edge stops there", async ({
+  page,
+}) => {
+  await emulateMedia(page, { reducedMotion: "no-preference" });
+  const stub = await open(page);
+  await dragMap(page);
+  await expectOverlay(page);
+  const { north, south, east, west } = DHAKA_AREA;
+  expect((await onlyMap(stub)).options["restriction"]).toEqual({
+    latLngBounds: {
+      north: north + 0.05,
+      south: south - 0.05,
+      east: east + 0.05,
+      west: west - 0.05,
+    },
+    strictBounds: false,
+  });
+  const pin = page.locator(".gmap svg.map__marks circle.map__pin").first();
+  const pinX = async (): Promise<number> => (await pin.boundingBox())?.x ?? Number.NaN;
+  await mapSvg(page).focus();
+  // Each key pans 60 px, 0.012 degrees in the stub: 20 presses would carry the centre past the east edge.
+  for (let press = 0; press < 20; press += 1) await page.keyboard.press("ArrowRight");
+  const stopped = await pinX();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  expect(await pinX()).toBe(stopped);
+  // The keys still work inside the box: back west, the marks move again.
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(pinX).toBeCloseTo(stopped + 60, 0);
 });
 
 test("planning#197 AC8 in forced colours the marks over the base map stay drawn and the map passes axe", async ({

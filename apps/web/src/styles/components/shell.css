@@ -266,6 +266,8 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 4px 18px 32px;
+  /* planning#352: content scrolled to the top edge (a result at peek) keeps a gap under the handle. */
+  scroll-padding-top: var(--space-3);
   scroll-padding-bottom: 96px;
 }
 /* tabindex="-1" keeps Firefox from making the scroller its own Tab stop; a click on it must not draw a ring

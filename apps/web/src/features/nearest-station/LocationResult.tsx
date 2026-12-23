@@ -13,6 +13,7 @@ import { Icon } from "../../icons/Icon";
 import { externalLink } from "../../icons/shapes/external-link";
 import { navigation } from "../../icons/shapes/navigation";
 import { usePace } from "../../preferences/pace";
+import { CardFare } from "../fare/CardFare";
 import { pickerCopy } from "../station-picker/copy";
 import { FareRangeText } from "../station-picker/FareRangeText";
 import { directionsUrl, fareRange, stopLabel } from "../station-picker/station-facts";
@@ -65,7 +66,7 @@ export function LocationResult({ origin, focus, onPath }: LocationResultProps): 
 
   if (found === null) {
     return (
-      <section aria-labelledby="res-name">
+      <section aria-labelledby="res-name" data-sheet-key>
         <h2 className="result__name" id="res-name" tabIndex={-1} ref={focusHeading}>
           {copy.resultHeading}
         </h2>
@@ -83,7 +84,8 @@ export function LocationResult({ origin, focus, onPath }: LocationResultProps): 
       <article className="result" aria-labelledby="res-name">
         <div className="result__main">
           <div className="result__head">
-            <div className="result__titles">
+            {/* planning#352: a peeking sheet scrolls this to its top edge, so the station and the walk show. */}
+            <div className="result__titles" data-sheet-key>
               <p className="eyebrow">{copy.resultHeading}</p>
               <h2 className="result__name" id="res-name" tabIndex={-1} ref={focusHeading}>
                 {station.name}
@@ -94,6 +96,28 @@ export function LocationResult({ origin, focus, onPath }: LocationResultProps): 
               {stopLabel(position)}
             </span>
           </div>
+          {/* planning#354: the walk and its warning come before the straight-line distance, so a peeking sheet shows both. */}
+          <p className="result__walk">
+            <span className="metric__about">{copy.walking}: </span>
+            <output>
+              {route.phase === "loading" && copy.routeLoading}
+              {route.phase === "success" && (
+                <>
+                  {copy.walkEstimate(
+                    formatEstimate(route.route.distance / 1000),
+                    formatMinutes(walkingSeconds(route.route.durationSeconds, pace)),
+                  )}
+                  {/* planning#354: inside the output, so the warning is announced with the route it qualifies. */}
+                  <span className="result__walk-note"> {copy.walkWarning}</span>
+                </>
+              )}
+            </output>
+            {route.phase === "failure" && (
+              <span className="ns-alert-inline" role="alert">
+                {copy.routeUnavailable}
+              </span>
+            )}
+          </p>
           <div className="result__metrics">
             <div className="metric">
               <span className="metric__about">{copy.distanceAbout}</span>
@@ -103,22 +127,6 @@ export function LocationResult({ origin, focus, onPath }: LocationResultProps): 
               <span className="metric__label">{copy.distanceLabel}</span>
             </div>
           </div>
-          <p className="result__walk">
-            <span className="metric__about">{copy.walking}: </span>
-            <output>
-              {route.phase === "loading" && copy.routeLoading}
-              {route.phase === "success" &&
-                copy.walkEstimate(
-                  formatEstimate(route.route.distance / 1000),
-                  formatMinutes(walkingSeconds(route.route.durationSeconds, pace)),
-                )}
-            </output>
-            {route.phase === "failure" && (
-              <span className="ns-alert-inline" role="alert">
-                {copy.routeUnavailable}
-              </span>
-            )}
-          </p>
           {range === null ? null : (
             <>
               <div className="result__fare">
@@ -127,6 +135,7 @@ export function LocationResult({ origin, focus, onPath }: LocationResultProps): 
                   <FareRangeText range={range} />
                 </span>
               </div>
+              <CardFare range={range} />
               <p className="footnote">
                 {copy.faresAsOf(
                   formatIsoDate(datasetProvenance.fares.noticeDate),

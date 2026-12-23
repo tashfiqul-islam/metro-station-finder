@@ -51,3 +51,11 @@
   color: var(--color-muted-fg);
   padding: 0 4px;
 }
+/* The MRT or Rapid Pass fare, a second line under a fare (planning#361). */
+.fare-card {
+  font-size: var(--fs-13);
+  font-weight: var(--fw-semibold);
+  color: var(--color-muted-fg);
+  font-variant-numeric: tabular-nums;
+  padding: 0 4px;
+}

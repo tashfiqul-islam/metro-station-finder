@@ -37,6 +37,8 @@ Positional correspondence is **Inferred**, not proven, that the five differing l
 
 The other eleven stations have identical labels in both legacy arrays and need no alias.
 
+**Update (planning#359, 2026-12-23):** every station also carries `Station.bn`, its Bangla name exactly as the DMTCL stations page writes it, stored in NFC, and common romanised spellings (`Motijhil`, `Uttara Centre`, `Karwan Bazaar` and others; the reviewed list is the `aliasesById` fixture in `dataset.test.ts`) join the aliases. `resolveStation` still compares exactly. Station search in the web app compares names, aliases and Bangla names after NFC, case folding, Bangla digits read as ASCII digits, and spaces, hyphens and zero-width joiners removed. The dataset validator rejects a Bangla name that is not NFC Bangla text or that repeats another label.
+
 **Recorded mismatch (not silently changed):** the legacy Home result card would have shown `Agaragaon`, `Farmagate` and `Kawran Bazar` (coordinate labels) while the fare dropdown showed `Agargaon`, `Farmgate` and `Karwan Bazar`. The dataset's single `name` picks the fare-array spelling for those three (the conventional English spellings) and the coordinate-array form for the two Mirpur stations (no hyphen, matching the glossary). Coordinates and fares are copied unchanged. Both legacy labels stay resolvable as aliases, so no legacy lookup string becomes unknown. The owner confirmed the `name` column as the displayed label (H1 below).
 
 ## Deliberate parity deviations (METRO-67, dataset `baseline-v2`)

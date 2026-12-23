@@ -356,6 +356,101 @@ test("planning#301 a scroll while the sheet's height is changing is the resize's
   transitionEnd(panel);
   expect(seen).toEqual([button]);
 });
+/**
+ * A sheet with a search field and, when `result` is set, a result marked as the key content (`data-sheet-key`).
+ * scrollIntoView and the scroller's scrollTo calls are recorded.
+ */
+function sheetWithResult(result: boolean) {
+  const calls: string[] = [];
+  vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(function record(
+    this: HTMLElement,
+    options?: boolean | ScrollIntoViewOptions,
+  ) {
+    const block = typeof options === "object" ? options.block : undefined;
+    calls.push(`${this.id} ${String(block)}`);
+  });
+  vi.spyOn(HTMLElement.prototype, "scrollTo").mockImplementation(function record(
+    this: HTMLElement,
+  ) {
+    calls.push(`${this.id} top`);
+  });
+  render(
+    <AppShell>
+      <input id="field" aria-label="field" />
+      {result && (
+        <article id="result" data-sheet-key>
+          <h2 id="heading" tabIndex={-1}>
+            result
+          </h2>
+        </article>
+      )}
+    </AppShell>,
+  );
+  return { panel: screen.getByRole("main"), calls };
+}
+
+/** The grip's ArrowDown, twice: from half (or full) to peek. */
+function lower(): void {
+  act(() => grip().focus());
+  fireEvent.keyDown(grip(), { key: "ArrowDown" });
+  fireEvent.keyDown(grip(), { key: "ArrowDown" });
+}
+
+/** A drag on the grip: dispatched pointer events move no focus, as a touch in WebKit does not. */
+function drag(from: number, to: number): void {
+  pointer("pointerdown", { clientY: from });
+  pointer("pointermove", { clientY: to });
+  pointer("pointerup", { clientY: to });
+}
+
+test("planning#352 a drop to peek shows the result at the sheet's top edge, and again when the height settles", () => {
+  const { panel, calls } = sheetWithResult(true);
+  lower();
+  expect(document.querySelector(".app")?.getAttribute("data-snap")).toBe("peek");
+  expect(calls).toEqual(["result start"]);
+  transitionEnd(panel);
+  expect(calls).toEqual(["result start", "result start"]);
+});
+
+test("planning#352 before a result a drop to peek scrolls the content back to its top (heading and field)", () => {
+  const { panel, calls } = sheetWithResult(false);
+  lower();
+  transitionEnd(panel);
+  expect(calls).toEqual(["content top", "content top"]);
+});
+
+test("planning#352 focus on the result heading keeps the result aligned at peek; focus elsewhere in view wins", () => {
+  const { calls } = sheetWithResult(true);
+  act(() => screen.getByRole("heading", { name: "result" }).focus());
+  drag(300, 600);
+  expect(document.querySelector(".app")?.getAttribute("data-snap")).toBe("peek");
+  expect(calls).toEqual(["result start"]);
+  drag(600, 300);
+  act(() => screen.getByRole("textbox", { name: "field" }).focus());
+  drag(300, 600);
+  expect(calls).toEqual(["result start", "field nearest"]);
+});
+
+test("planning#352 a sidebar (no handle drawn) keeps its scroll when a slice sets peek", () => {
+  const { panel, calls } = sheetWithResult(true);
+  // shell.css hides the handle at 768 px and up; happy-dom has no stylesheet, so the test hides it inline.
+  must(document.querySelector<HTMLElement>(".panel__handle")).style.display = "none";
+  // The hidden grip is out of the accessibility tree; its key handler stands in for a slice's setSnap("peek").
+  const hiddenGrip = must(document.querySelector(".panel__grip"));
+  fireEvent.keyDown(hiddenGrip, { key: "ArrowDown" });
+  expect(document.querySelector(".app")?.getAttribute("data-snap")).toBe("peek");
+  transitionEnd(panel);
+  expect(calls).toEqual([]);
+});
+
+test("planning#352 at half or full the content keeps its scroll: only the focused element is followed", () => {
+  const { panel, calls } = sheetWithResult(true);
+  transitionEnd(panel);
+  fireEvent.keyDown(grip(), { key: "ArrowUp" });
+  transitionEnd(panel);
+  expect(calls).toEqual([]);
+});
+
 test("METRO-105 the toast region is present and empty, and no element has a style attribute at rest", () => {
   const { container } = render(<AppShell>x</AppShell>);
   expect(screen.getByRole("region", { name: "Notifications" }).textContent).toBe("");

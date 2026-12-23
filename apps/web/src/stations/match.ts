@@ -6,11 +6,26 @@ export interface StationMatch {
   readonly range: readonly [number, number] | null;
 }
 
-const IGNORED = /[\s-]/u;
+/** Spaces, hyphens and the zero-width joiners Bangla keyboards insert. */
+const IGNORED = /\s|-|\u200C|\u200D/u;
 
-/** Lower case, spaces and hyphens removed: "Mirpur - 11" and "mirpur11" compare equal. */
+/**
+ * NFC, lower case, Bangla digits as ASCII digits, spaces, hyphens and zero-width joiners removed: "Mirpur - 11",
+ * "mirpur11", "মিরপুর-১১" and "মিরপুর 11" each compare equal to their own kind. NFC makes a typed precomposed
+ * letter (U+09DC "ড়") equal to the stored decomposed one. The ignored characters go first: a joiner left in place
+ * blocks NFC from composing a vowel sign typed in two parts (U+09C7 U+200D U+09BE stays apart from U+09CB).
+ */
 export function normalizeName(text: string): string {
-  return text.toLowerCase().replaceAll(/[\s-]/gu, "");
+  return text
+    .replaceAll(new RegExp(IGNORED.source, "gu"), "")
+    .normalize("NFC")
+    .toLowerCase()
+    .replaceAll(/[\u09E6-\u09EF]/gu, (digit) => String(digit.charCodeAt(0) - 0x09e6));
+}
+
+/** The station's other spellings searched without a highlight: its aliases and its Bangla name. */
+export function otherNames(station: Station): readonly string[] {
+  return station.bn === undefined ? station.aliases : [...station.aliases, station.bn];
 }
 
 /** The matched part of `name` for a normalized `needle`: indexes into the original text, so the match can be wrapped. */
@@ -32,7 +47,7 @@ function nameRange(name: string, needle: string): readonly [number, number] | nu
 }
 
 /**
- * Case-insensitive substring match over names and aliases, ignoring spaces and hyphens (handoff
+ * Case-insensitive substring match over names, aliases and Bangla names, compared by `normalizeName` (handoff
  * `interactions.md`). Dataset order is kept. Empty text matches every station.
  */
 export function matchStations(
@@ -45,7 +60,7 @@ export function matchStations(
   for (const station of stations) {
     const range = nameRange(station.name, needle);
     if (range !== null) found.push({ station, range });
-    else if (station.aliases.some((alias) => normalizeName(alias).includes(needle))) {
+    else if (otherNames(station).some((other) => normalizeName(other).includes(needle))) {
       found.push({ station, range: null });
     }
   }

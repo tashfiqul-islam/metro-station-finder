@@ -81,6 +81,9 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
     ]);
     expect(calls.scriptUrls).toHaveLength(1);
     expect(calls.scriptUrls[0]).toContain("v=3.66");
+    // planning#358: labels and Places biasing follow Bangladesh; no language is set.
+    expect(calls.scriptUrls[0]).toContain("region=BD");
+    expect(calls.scriptUrls[0]).not.toContain("language=");
     expect(stub.blocked).toEqual([]);
   });
 

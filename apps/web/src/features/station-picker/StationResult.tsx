@@ -6,6 +6,7 @@ import { Icon } from "../../icons/Icon";
 import { externalLink } from "../../icons/shapes/external-link";
 import { mapPin } from "../../icons/shapes/map-pin";
 import { navigation } from "../../icons/shapes/navigation";
+import { CardFare } from "../fare/CardFare";
 import { copy as nearestCopy } from "../nearest-station/copy";
 import { formatIsoDate } from "../nearest-station/format";
 import { pickerCopy } from "./copy";
@@ -35,7 +36,7 @@ const { stations, fares } = baselineDataset;
  * The result of picking a station by name (METRO-112). A pick gives no user position, so it shows the station,
  * its fare range and a Directions link, and nothing that implies a distance, a walk or a nearest station.
  * The fare footnote on the ticket stub is built from `datasetProvenance.fares`, never from a literal here.
- * No pass or concession price.
+ * Under the range, the same range with an MRT or Rapid Pass (planning#361).
  */
 export function StationResult({
   station,
@@ -50,7 +51,8 @@ export function StationResult({
       <article className="ticket" aria-labelledby={headingId}>
         <div className="ticket__top">
           <div className="result__head">
-            <div className="result__titles">
+            {/* planning#352: a peeking sheet scrolls this to its top edge. */}
+            <div className="result__titles" data-sheet-key>
               <p className="eyebrow">{pickerCopy.resultEyebrow}</p>
               <h2 className="result__name" id={headingId} tabIndex={-1} ref={headingRef}>
                 {station.name}
@@ -71,6 +73,7 @@ export function StationResult({
                   <FareRangeText range={range} />
                 </span>
               </p>
+              <CardFare range={range} />
             </>
           )}
         </div>

@@ -118,6 +118,21 @@ test("planning#336 the request carries the input, the region, the caller's area 
   expect(request?.sessionToken).toBeInstanceOf(FakeToken);
 });
 
+test("planning#358 an area reaching outside Dhaka is refused before any token or request", async () => {
+  FakeToken.made = 0;
+  const { api, fetchAutocompleteSuggestions } = fakeApi([]);
+  const search = createPlaceSearch(api);
+  // Synthetic boxes: one wider than the Dhaka area, one far outside it.
+  await expect(search.suggest("sam", { ...AREA, north: AREA.north + 1 })).rejects.toThrow(
+    "Outside the Dhaka area",
+  );
+  await expect(search.suggest("sam", { north: 1, south: 0, east: 1, west: 0 })).rejects.toThrow(
+    "Outside the Dhaka area",
+  );
+  expect(fetchAutocompleteSuggestions).not.toHaveBeenCalled();
+  expect(FakeToken.made).toBe(0);
+});
+
 test("METRO-163 requests of one search share a token; the next search after a selection uses a new one", async () => {
   FakeToken.made = 0;
   const { api, requests } = fakeApi([prediction("p1", "Sample Place A", place(23.8, 90.4))]);

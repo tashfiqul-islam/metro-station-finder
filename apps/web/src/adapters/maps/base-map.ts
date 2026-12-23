@@ -2,6 +2,7 @@ import type { Coordinate } from "@metro/core";
 
 import { reducedMotion } from "../../motion";
 import type { BaseMap, LinePoints, MapTheme, PanePoint } from "./context";
+import { DHAKA_RESTRICTION } from "./dhaka-guard";
 import { mapToken, resolveMapStyle } from "./map-style";
 import type { MapStyleRule, ReadToken } from "./map-style";
 
@@ -17,6 +18,8 @@ export interface BaseMapOptions {
   gestureHandling: "greedy";
   minZoom: number;
   maxZoom: number;
+  /** planning#358: the camera stays over Dhaka (`MapOptions.restriction`, Maps JavaScript reference "Map"). */
+  restriction: typeof DHAKA_RESTRICTION;
 }
 
 interface Padding {
@@ -184,6 +187,7 @@ export function createBaseMap<M extends MapLike>(
     gestureHandling: "greedy",
     minZoom: MIN_ZOOM,
     maxZoom: MAX_ZOOM,
+    restriction: DHAKA_RESTRICTION,
   };
   let map: M;
   try {

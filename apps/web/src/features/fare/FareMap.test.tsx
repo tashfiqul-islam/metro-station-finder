@@ -74,6 +74,18 @@ function show(params: { readonly from?: StationId; readonly to?: StationId } = {
 const live = (): Element | null => document.querySelector('.fare-map [aria-live="polite"]');
 const reading = (): string => live()?.querySelector(".fare-map__read")?.textContent ?? "";
 const value = (): string => live()?.querySelector(".fare-map__value")?.textContent ?? "";
+/** The spoken card fare line of the reading (planning#363), or null when the reading has none. */
+const card = (): string | null =>
+  live()?.querySelector(".fare-card:not([aria-hidden])")?.textContent ?? null;
+/**
+ * planning#364: the reading always holds exactly one card line, so the head keeps its height; a reading with no card
+ * fare holds a placeholder hidden from screen readers. True when that one line is the placeholder.
+ */
+const cardPlaceholder = (): boolean => {
+  const lines = live()?.querySelectorAll(".fare-card") ?? [];
+  expect(lines).toHaveLength(1);
+  return lines[0]?.getAttribute("aria-hidden") === "true";
+};
 const cells = (): Element[] => [...document.querySelectorAll(".fare-map__cell")];
 const cell = (row: number, column: number): Element => {
   const found = cells()[(row - 1) * COUNT + (column - 1)];
@@ -92,6 +104,8 @@ test("planning#191 the grid is one tab stop named for its keys, with a cell for 
   expect(document.querySelectorAll(".fare-map__cell[data-selected]")).toHaveLength(1);
   expect(reading()).toBe("Station 2 to Station 5");
   expect(value()).toBe("৳40 40 taka");
+  expect(card()).toBe("With MRT or Rapid Pass ৳36 36 taka");
+  expect(cardPlaceholder()).toBe(false);
   expect(screen.getByRole("region", { name: fareCopy.fareMap })).toBeTruthy();
   // Focus brings the whole grid into view, nearest edge first.
   const scroll = vi.spyOn(grid, "scrollIntoView");
@@ -103,6 +117,9 @@ test("planning#191 AC5 arrows move the active cell and the polite reading follow
   const grid = show({ from: stop(2), to: stop(5) });
   fireEvent.keyDown(grid, { key: "ArrowRight" });
   expect([reading(), value()]).toEqual(["Station 2 to Station 6", "৳50 50 taka"]);
+  // planning#363: the card fare follows the active cell, 10% off.
+  expect(card()).toBe("With MRT or Rapid Pass ৳45 45 taka");
+  expect(cardPlaceholder()).toBe(false);
   expect(cell(2, 6).hasAttribute("data-active")).toBe(true);
   fireEvent.keyDown(grid, { key: "ArrowRight" });
   expect(reading()).toBe("Station 2 to Station 6");
@@ -155,10 +172,14 @@ test("planning#191 AC5 the diagonal is the same station with no fare; a gap read
   const grid = show({ from: stop(2), to: stop(5) });
   for (let step = 0; step < 3; step += 1) fireEvent.keyDown(grid, { key: "ArrowLeft" });
   expect([reading(), value()]).toEqual(["Station 2 to Station 2", fareCopy.sameStation]);
+  expect(card()).toBeNull();
+  expect(cardPlaceholder()).toBe(true);
   expect(cell(2, 2).getAttribute("data-band")).toBe("0");
   fireEvent.keyDown(grid, { key: "ArrowRight" });
   fireEvent.keyDown(grid, { key: "ArrowRight" });
   expect([reading(), value()]).toEqual(["Station 2 to Station 4", fareCopy.noFareShort]);
+  expect(card()).toBeNull();
+  expect(cardPlaceholder()).toBe(true);
   expect(cell(2, 4).hasAttribute("data-band")).toBe(false);
   expect(live()?.querySelector(".fare-map__value")?.hasAttribute("data-none")).toBe(true);
   // A fare's band is never 0: the lowest fare is band 1, the highest band 9.
@@ -178,6 +199,8 @@ test("planning#191, planning#348 m6 with no trip the reading is neutral; the poi
   const grid = show();
   expect(reading()).toBe(fareCopy.fareMapPrompt);
   expect(document.querySelector(".fare-map__value")).toBeNull();
+  expect(card()).toBeNull();
+  expect(cardPlaceholder()).toBe(true);
   expect(document.querySelector(".fare-map__cell[data-active]")).toBeNull();
   // Enter with no cell reached sets nothing.
   await act(async () => {
@@ -186,6 +209,8 @@ test("planning#191, planning#348 m6 with no trip the reading is neutral; the poi
   expect(screen.getByRole("button", { name: "From: Choose station" })).toBeTruthy();
   fireEvent.pointerMove(cell(4, 1), { pointerId: 1 });
   expect(reading()).toBe("Station 4 to Station 1");
+  expect(card()).toBe("With MRT or Rapid Pass ৳36 36 taka");
+  expect(cardPlaceholder()).toBe(false);
   // The grid's own gaps are no cell.
   fireEvent.pointerMove(grid, { pointerId: 1 });
   fireEvent.click(grid);
