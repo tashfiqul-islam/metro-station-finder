@@ -87,7 +87,7 @@ export const copy = {
   openInMaps: "Open in Google Maps",
   routeTo: (name: string): string => `Route to ${name}`,
   // planning#355: the one-sentence privacy line beside Use my location, with today's full text behind Details.
-  privacy: "Your position and searches go only to Google, never to our server.",
+  privacy: "Your position and searches go only to Google.",
   privacyDetails: "Details",
   alsoMeta: (size: string): string => `about ${size} · est.`,
   faresAsOf: (notice: string, checked: string): string =>

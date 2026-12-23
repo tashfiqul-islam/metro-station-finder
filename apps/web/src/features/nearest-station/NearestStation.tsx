@@ -286,23 +286,27 @@ export function NearestStation({
         </p>
       )}
       {notice !== null && (
-        <LocationNotice
-          tone={notice.kind === "denied" ? "bad" : "warn"}
-          icon={notice.kind === "denied" ? locateOff : alert}
-          text={noticeText(notice, searchAvailable)}
-          takeFocus={notice.focus}
-          actions={
-            // Denied and outside offer no Try again: asking the device again gives the same answer.
-            notice.kind === "denied" || notice.kind === "outside" ? (
-              searchLink
-            ) : (
-              <>
-                {retry}
-                {searchLink}
-              </>
-            )
-          }
-        />
+        // planning#352, planning#355: a peeking sheet shows the notice at its top edge, and its focused action keeps
+        // the peek in the map layout.
+        <div data-sheet-key>
+          <LocationNotice
+            tone={notice.kind === "denied" ? "bad" : "warn"}
+            icon={notice.kind === "denied" ? locateOff : alert}
+            text={noticeText(notice, searchAvailable)}
+            takeFocus={notice.focus}
+            actions={
+              // Denied and outside offer no Try again: asking the device again gives the same answer.
+              notice.kind === "denied" || notice.kind === "outside" ? (
+                searchLink
+              ) : (
+                <>
+                  {retry}
+                  {searchLink}
+                </>
+              )
+            }
+          />
+        </div>
       )}
       {/* Mounted from the start and empty, so the status is announced when it fills (a region inserted with its text is announced less reliably). Empty it takes no room. */}
       <output className={locating ? "status" : "visually-hidden"}>

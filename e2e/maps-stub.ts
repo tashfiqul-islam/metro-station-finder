@@ -359,6 +359,10 @@ const STUB_SCRIPT = `
             point(origin.lat, destination.lng),
             point(destination.lat, destination.lng),
           ];
+          // planning#355: a car route answers its own numbers, so a test can tell the modes apart.
+          if (request.travelMode === "DRIVING") {
+            return { routes: [{ distanceMeters: 2600, durationMillis: 360000, path }] };
+          }
           return { routes: [{ distanceMeters: 1234, durationMillis: 900000, path }] };
         },
       },

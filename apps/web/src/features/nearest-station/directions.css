@@ -62,7 +62,8 @@
   border-radius: var(--radius-field);
   background: var(--color-card);
   box-shadow: inset 0 0 0 1px var(--color-ctl-line);
-  font-size: var(--fs-15);
+  /* 16 px: iOS Safari zooms the page into a smaller select or field on focus. */
+  font-size: var(--fs-16);
   font-weight: var(--fw-medium);
   color: var(--color-fg);
   text-align: start;
@@ -176,4 +177,17 @@
 }
 .dir-alt:hover {
   background: var(--color-muted);
+}
+
+/* planning#355 arrival: the sheet's height transition is the lead; the card swap rides with it, one short fade and
+   6 px drop that start together and end inside the sheet's move. Under reduced motion base.css cuts it to the end
+   state at once. */
+.dir-card {
+  animation: dir-card-in var(--dur-base) var(--ease-out) both;
+}
+@keyframes dir-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
 }
