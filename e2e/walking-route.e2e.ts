@@ -1,8 +1,9 @@
 import type { Page } from "@playwright/test";
 
+import { isRecord } from "../scripts/lib/guards";
 import { emulateMedia, expect, screenReady, test } from "./fixtures";
 import { installMapsStub, searchForPlace } from "./maps-stub";
-import type { MapsStub } from "./maps-stub";
+import type { FitRecord, MapsStub } from "./maps-stub";
 
 /**
  * planning#345: a chosen place draws the walking route to its nearest station over the base map, marks both ends and
@@ -24,6 +25,35 @@ async function chooseMotijheelArea(page: Page): Promise<MapsStub> {
   return stub;
 }
 
+type Bounds = Omit<FitRecord, "room">;
+
+function pointOf(value: unknown): { lat: number; lng: number } {
+  if (!isRecord(value) || typeof value["lat"] !== "number" || typeof value["lng"] !== "number")
+    throw new Error("the route request has no point");
+  return { lat: value["lat"], lng: value["lng"] };
+}
+
+/** The walk's extent: the stub's path runs from the route's origin to its destination, bending between them. */
+async function walkBounds(stub: MapsStub): Promise<Bounds> {
+  const [request] = (await stub.calls()).routes;
+  if (!isRecord(request)) throw new Error("no route was asked for");
+  const [a, b] = [pointOf(request["origin"]), pointOf(request["destination"])];
+  return {
+    north: Math.max(a.lat, b.lat),
+    south: Math.min(a.lat, b.lat),
+    east: Math.max(a.lng, b.lng),
+    west: Math.min(a.lng, b.lng),
+  };
+}
+
+/** What the last `fitBounds` framed, without its room; null before any. */
+async function lastFit(stub: MapsStub): Promise<Bounds | null> {
+  const last = (await stub.calls()).fits.at(-1);
+  if (last === undefined) return null;
+  const { room: _room, ...bounds } = last;
+  return bounds;
+}
+
 test("planning#345 a chosen place draws the walking route over the base map, marks both ends and frames them", async ({
   page,
 }) => {
@@ -40,17 +70,17 @@ test("planning#345 a chosen place draws the walking route over the base map, mar
   await expect(desc).toContainText("Highlighted: Motijheel.");
   await expect(desc).toContainText("The place you chose is shown.");
   await expect(desc).toContainText("A dashed walking path is drawn.");
-  // The new map's fit of the line, then the walk framed on Google's camera.
-  const { camera, routes } = await stub.calls();
-  expect(camera[0]).toBe("fitBounds");
-  expect(camera.length).toBeGreaterThan(1);
-  expect(camera.at(-1)).toBe("fitBounds");
-  expect(routes).toEqual([
+  expect((await stub.calls()).routes).toEqual([
     expect.objectContaining({ fields: ["distanceMeters", "durationMillis", "path"] }),
   ]);
-  // Show whole line still shows the whole line.
+  // The camera ends on the walk and both its ends, whatever order the sheet's resize and the route's answer took
+  // (planning#347: on a phone the map's first fit waits for room, and the walk's framing replaces it).
+  const walked = await walkBounds(stub);
+  await expect.poll(() => lastFit(stub)).toEqual(walked);
+  expect((await stub.calls()).camera.at(-1)).toBe("fitBounds");
+  // Show whole line still shows the whole line: wider than the walk.
   await page.getByRole("button", { name: "Show whole line" }).click();
-  await expect.poll(async () => (await stub.calls()).camera.length).toBe(camera.length + 1);
+  await expect.poll(async () => (await lastFit(stub))?.north ?? 0).toBeGreaterThan(walked.north);
 });
 
 test("planning#345 under reduced motion the walk is framed at once, never with an animated fitBounds", async ({
@@ -59,8 +89,30 @@ test("planning#345 under reduced motion the walk is framed at once, never with a
   await emulateMedia(page, { reducedMotion: "reduce" });
   const stub = await chooseMotijheelArea(page);
   await expect(marks(page).locator("polyline.map__walk")).toHaveCount(1);
+  await expect.poll(async () => (await stub.calls()).camera.at(-1)).toBe("moveCamera");
   const { camera } = await stub.calls();
-  // Only the new map's first fit is a fitBounds: it has no earlier view to animate from.
-  expect(camera.filter((call) => call === "fitBounds")).toEqual(["fitBounds"]);
-  expect(camera.at(-1)).toBe("moveCamera");
+  // Only the new map's first fit is a fitBounds: it has no earlier view to animate from. On a phone (below 768 px) the
+  // map is made under a full sheet, so that fit waits for room and the walk's framing, at once, replaces it
+  // (planning#347).
+  const phone = (page.viewportSize()?.width ?? 0) < 768;
+  expect(camera.filter((call) => call === "fitBounds")).toEqual(phone ? [] : ["fitBounds"]);
+  expect(camera.slice(1)).not.toContain("fitBounds");
+});
+
+test("planning#347 on a 390 x 844 phone every fit of the base map has room, so the camera never leaves Dhaka", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const stub = await chooseMotijheelArea(page);
+  await expect(marks(page).locator("polyline.map__walk")).toHaveCount(1);
+  // The map is made while the search holds the sheet full, which leaves the frame no height. A fit then would be
+  // Google's fit with no room, which on the live map centred about 5 degrees north of the line.
+  const walked = await walkBounds(stub);
+  await expect.poll(() => lastFit(stub)).toEqual(walked);
+  // Show whole line fits the line with room too.
+  await page.getByRole("button", { name: "Show whole line" }).click();
+  await expect.poll(async () => (await lastFit(stub))?.north ?? 0).toBeGreaterThan(walked.north);
+  const { camera, fits } = await stub.calls();
+  expect(camera.filter((call) => call === "fitBounds")).toHaveLength(fits.length);
+  for (const { room } of fits) expect(room).toBeGreaterThan(0);
 });
