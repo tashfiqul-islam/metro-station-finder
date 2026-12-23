@@ -13,11 +13,11 @@ vi.mock("./features/nearby/Nearby", () => {
 
 // Loads the lazy chunks the tests render, with a hook timeout sized for a cold graph (METRO-125, planning#206). The
 // route table is one of them: left cold, its import alone outran the first `findBy` on a loaded machine (planning#253).
-setupAppRoutes(
+setupAppRoutes([
   async () => loadRouteTable(),
   () => import("./shell/map/MapLayer"),
   () => import("./shell/SectionNav"),
-);
+]);
 
 test("METRO-112 when the Nearby chunk cannot load, the contained reload region shows and the shell's map still does", async () => {
   allowConsoleError("error when mocking a module");

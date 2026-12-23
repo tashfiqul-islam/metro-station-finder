@@ -12,7 +12,7 @@ vi.mock("./routes", () => {
 });
 
 // Loads the lazy chunks the tests render, with a hook timeout sized for a cold graph (METRO-125, planning#206).
-setupAppRoutes(() => import("./shell/map/MapLayer"));
+setupAppRoutes([() => import("./shell/map/MapLayer")]);
 
 /** The statuses that say "Loading": none, at any phase, so the failure region is the one thing announced. */
 const loadingStatuses = () =>

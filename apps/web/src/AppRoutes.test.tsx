@@ -7,11 +7,11 @@ import { AppRoutes } from "./AppRoutes";
 // Loads the lazy chunks the tests render, with a hook timeout sized for a cold graph (METRO-125, planning#206).
 // The pending status below is still seen first: the lazy boundary has not rendered yet, and a loaded module does
 // not make it resolve at once.
-setupAppRoutes(
+setupAppRoutes([
   () => import("./features/nearby/Nearby"),
   () => import("./shell/map/MapLayer"),
   () => import("./shell/SectionNav"),
-);
+]);
 
 test("METRO-93 the app renders the nearest-station slice with the real adapter and no key", async () => {
   render(<AppRoutes />);

@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { useLayoutEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 
 import {
   RELOAD_REGION,
@@ -25,22 +25,27 @@ import type { MapOverlay } from "./shell/map/overlay";
  * overlapping loads (planning#192), and screen imports that are held, slow or fail (planning#259, planning#276).
  */
 setupAppRoutes(
-  () => import("./shell/map/MapLayer"),
-  () => import("./shell/SectionNav"),
-  // The route table module, which draws the screens (planning#207), loaded before any test resets the modules: a
-  // reset before its first load would give this file's AppRoutes the reset graph's overlay context.
-  async () => loadRouteTable(),
+  [
+    () => import("./shell/map/MapLayer"),
+    () => import("./shell/SectionNav"),
+    // The route table module, which draws the screens (planning#207), loaded before any test resets the modules: a
+    // reset before its first load would give this file's AppRoutes the reset graph's overlay context.
+    async () => loadRouteTable(),
+  ],
+  {
+    // Real timers before the imports settle (planning#192); the spies and the test stylesheets go after the cleanup.
+    beforeSettle: () => {
+      vi.useRealTimers();
+    },
+    afterCleanup: () => {
+      vi.restoreAllMocks();
+      for (const link of document.head.querySelectorAll("[data-test-sheet]")) link.remove();
+    },
+  },
 );
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
   document.title = "Page title";
-});
-// Runs before the shared afterEach: real timers before the imports settle (planning#192), then the spies and the
-// test stylesheets go.
-afterEach(() => {
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-  for (const link of document.head.querySelectorAll("[data-test-sheet]")) link.remove();
 });
 
 // URL, title and focus (METRO-169, planning#195).

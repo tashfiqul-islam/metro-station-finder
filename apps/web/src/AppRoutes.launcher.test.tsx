@@ -9,13 +9,13 @@ vi.mock("./shell/palette/PaletteLauncher", () => {
   throw new Error("chunk 404 https://example.invalid/assets/PaletteLauncher.js");
 });
 
-setupAppRoutes(
+setupAppRoutes([
   async () => loadRouteTable(),
   () => import("./features/nearby/Nearby"),
   () => import("./shell/map/MapLayer"),
   () => import("./shell/SectionNav"),
   () => import("./shell/OfflineChip"),
-);
+]);
 
 test("planning#307 a palette launcher that cannot load draws nothing in the header, and the rest of the shell works", async () => {
   render(<AppRoutes />);

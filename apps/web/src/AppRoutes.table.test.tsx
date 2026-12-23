@@ -24,10 +24,7 @@ import { MapOverlayContext } from "./shell/map/overlay-context";
  * chunks per route, deep links, load and render failures and each screen's map overlay (METRO-159, METRO-177), then
  * the section nav built from the table (planning#160).
  */
-setupAppRoutes(
-  () => import("./shell/map/MapLayer"),
-  () => import("./shell/SectionNav"),
-);
+setupAppRoutes([() => import("./shell/map/MapLayer"), () => import("./shell/SectionNav")]);
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
   loadFirst.mockClear();

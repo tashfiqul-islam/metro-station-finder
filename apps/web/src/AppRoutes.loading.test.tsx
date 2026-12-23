@@ -8,11 +8,11 @@ import { AppRoutes, loadRouteTable } from "./AppRoutes";
 vi.mock("./features/nearby/Nearby", () => new Promise(() => null));
 
 // Loads the lazy chunks the tests render, with a hook timeout sized for a cold graph (METRO-125, planning#206).
-setupAppRoutes(
+setupAppRoutes([
   async () => loadRouteTable(),
   () => import("./shell/map/MapLayer"),
   () => import("./shell/SectionNav"),
-);
+]);
 
 test("planning#207 a first load announces Loading once: the route table's box is silent, the screen's pending status speaks", async () => {
   render(<AppRoutes />);

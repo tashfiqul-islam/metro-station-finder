@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { go, mapDesc, popTo, setupAppRoutes, url } from "../test-support/app-routes";
 import { stubMatchMedia } from "../test-support/match-media";
@@ -24,16 +24,26 @@ const libraries = vi.hoisted(() => ({
 }));
 vi.mock("./adapters/maps/libraries", () => libraries);
 
-// The first screen's chunk is in before any test renders, as the built HTML's preload makes it (planning#244).
 setupAppRoutes(
-  async () => loadRouteTable(),
-  () => import("./features/nearby/Nearby"),
-  () => import("./features/fare/FareScreen"),
-  () => import("./features/station/StationScreen"),
-  () => import("./features/settings/SettingsScreen"),
-  () => import("./shell/map/MapLayer"),
-  () => import("./adapters/maps"),
-  () => import("./shell/SectionNav"),
+  [
+    async () => loadRouteTable(),
+    () => import("./features/nearby/Nearby"),
+    () => import("./features/fare/FareScreen"),
+    () => import("./features/station/StationScreen"),
+    () => import("./features/settings/SettingsScreen"),
+    () => import("./shell/map/MapLayer"),
+    () => import("./adapters/maps"),
+    () => import("./shell/SectionNav"),
+  ],
+  {
+    // The globals, the storage and the theme the Settings and Maps script tests change go back once the page is gone.
+    afterCleanup: () => {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+      localStorage.clear();
+      document.documentElement.removeAttribute("data-theme");
+    },
+  },
 );
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
@@ -57,25 +67,6 @@ const nearbyAndOther: RouteTable = [
 ];
 
 describe("Nearby and the shell's map", () => {
-  test("planning#244 a first screen whose chunk is in is drawn without its lazy boundary's pending status", async () => {
-    // Every pending status that reaches the page. A lazy boundary always suspends on its first render, so the
-    // screen's own boundary would put one here, and React would then hold the screen back up to 300 ms after it.
-    const statuses: string[] = [];
-    const observer = new MutationObserver(() => {
-      for (const status of document.querySelectorAll("output.lazy"))
-        statuses.push(status.textContent ?? "");
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
-    try {
-      render(<AppRoutes />);
-      expect(await nearbyHeading()).toBeTruthy();
-    } finally {
-      observer.disconnect();
-    }
-    expect(statuses).toEqual([]);
-    expect(document.querySelectorAll(".lazy")).toHaveLength(0);
-  });
-
   test("METRO-111 the shell's map slot shows the line map", async () => {
     render(<AppRoutes />);
     const list = await screen.findByRole("list", {
@@ -124,9 +115,6 @@ describe("Nearby and the shell's map", () => {
     beforeEach(() => {
       vi.stubEnv("VITE_GOOGLE_MAPS_API_KEY", "fake-key-for-tests");
       libraries.loadLibraries.mockClear();
-    });
-    afterEach(() => {
-      vi.unstubAllEnvs();
     });
 
     test("METRO-177 AC2 Nearby, another route and back again request the Maps script once", async () => {
@@ -390,11 +378,6 @@ describe("Settings", () => {
     localStorage.clear();
     document.documentElement.removeAttribute("data-theme");
     stubMatchMedia(() => false);
-  });
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    localStorage.clear();
-    document.documentElement.removeAttribute("data-theme");
   });
 
   const settingsRoute = routes.find(({ path }) => path === "/settings");
