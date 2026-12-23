@@ -337,9 +337,13 @@ test.describe("use my location (METRO-113)", () => {
     await stubGeolocation(page, NEAR_UTTARA_NORTH);
     const stub = await installMapsStub(page);
     await page.route("**/api/vitals", (route) => route.fulfill({ status: 204 }));
+    // planning#353: the app asks for the Maps script (and our adapter chunk before it) when it opens.
+    const script = page.waitForRequest(MAPS_SCRIPT);
     await page.goto("/");
     await screenReady(page);
     await expect(locate(page)).toBeVisible();
+    await script;
+    await stub.loaded();
     // planning#319: the palette trigger is a lazy chunk the launcher chunk loads once mounted (its script, stylesheet
     // and copy chunk); a slow WebKit run saw it requested after the press.
     await triggerReady(page);
@@ -355,8 +359,6 @@ test.describe("use my location (METRO-113)", () => {
       )
       .toBe(true);
     const before = requests.length;
-    // planning#281: the fix asks through a lazy chunk with no state of its own; wait for the script request itself.
-    const script = page.waitForRequest(MAPS_SCRIPT);
     await locate(page).click();
     await expect(heading(page, "Uttara North")).toBeFocused();
     await page.evaluate(
@@ -376,23 +378,17 @@ test.describe("use my location (METRO-113)", () => {
         new Set(["id", "name", "navigationType", "rating", "value"]),
       );
     }
-    // METRO-114: the fix asks Google for its walking route, which loads the Maps script once (the stub answers it;
-    // the position itself is passed to the stubbed library call and is in no request, checked below). Since
-    // planning#177 that first request fetches our own Maps adapter chunk (same origin, a static file) just before.
+    // METRO-114: the fix asks Google for its walking route through the stubbed library call (the position is in no
+    // request, checked below). Since planning#353 the Maps script and our adapter chunk (same origin, a static file)
+    // loaded when the app opened, so the fix adds neither.
     const isAdapterChunk = (url: string): boolean =>
       url.startsWith(`${baseURL ?? ""}/assets/maps-`) && url.endsWith(".js");
-    await script;
-    // A script request is not yet a route request: the libraries import and the route is asked after the script runs.
-    // Waiting here lets the request checks below cover the whole flow, from the fix to the route.
+    // Waiting for the route lets the request checks below cover the whole flow, from the fix to the route.
     await stub.routed();
-    await expect
-      .poll(
-        () =>
-          requests.slice(before).filter((r) => r.url.startsWith("https://maps.googleapis.com/"))
-            .length,
-      )
-      .toBe(1);
-    expect(requests.slice(before).filter((r) => isAdapterChunk(r.url))).toHaveLength(1);
+    expect(
+      requests.slice(before).filter((r) => r.url.startsWith("https://maps.googleapis.com/")),
+    ).toEqual([]);
+    expect(requests.slice(before).filter((r) => isAdapterChunk(r.url))).toEqual([]);
     const added = requests
       .slice(before)
       .filter((r) => !r.url.startsWith("https://maps.googleapis.com/"))

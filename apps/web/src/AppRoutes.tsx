@@ -192,7 +192,7 @@ export function AppRoutes({ routes: given }: AppRoutesProps) {
   }, [accepted, shownPath]);
 
   return (
-    <MapsProvider>
+    <MapsProvider loadOnOpen={route?.mapLoadsGoogle === true}>
       {/* An overlay belongs to the route that set it; another route never shows it. */}
       {/* The nav is drawn once two routes are tabs (planning#160); with one there is nothing to switch to. The
         shell's geometry follows whether a nav is wanted, not whether its chunk has loaded, so the sheet never
@@ -205,7 +205,7 @@ export function AppRoutes({ routes: given }: AppRoutesProps) {
         map={
           <MapLayer
             overlay={shownPath === undefined ? undefined : overlays[shownPath]}
-            loadsOnInteraction={route?.mapLoadsGoogle}
+            loadsGoogle={route?.mapLoadsGoogle}
           />
         }
         nav={

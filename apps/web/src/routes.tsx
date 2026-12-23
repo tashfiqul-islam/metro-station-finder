@@ -59,8 +59,8 @@ export interface AppRoute {
   /** Whether this route takes the query string; a refused one is dropped from the URL. */
   readonly accepts: (search: string) => boolean;
   /**
-   * True when an interaction with the map on this screen may load the Google base map (ADR-0009 amendment 3,
-   * planning#197). Left out, it never does: the Fare page must never load Google.
+   * True when this screen loads the Google base map, as soon as the map layer opens on it (ADR-0009, owner decision
+   * 2026-12-23, planning#353). Left out, it never does: the Fare page must never load Google.
    */
   readonly mapLoadsGoogle?: true;
   readonly load: FeatureLoader<RouteProps>;

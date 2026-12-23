@@ -173,9 +173,10 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
       await expect(page.locator(".result")).toHaveCount(0);
       await expect(page.getByText("straight-line distance · est.")).toHaveCount(0);
       await expectNoCoordinateInApi(page, apiRequests);
-      // A rough fix asks for no route, and so nothing was loaded from Google at all.
+      // A rough fix asks for no route; the one script is the one the app opened with (planning#353).
       expect((await stub.calls()).routes).toEqual([]);
-      expect((await stub.calls()).scriptUrls).toEqual([]);
+      await stub.loaded();
+      expect((await stub.calls()).scriptUrls).toHaveLength(1);
       // The place search keeps working and replaces the warning with a result.
       await searchFor(page, "motijheel");
       await expect(page.getByText(ROUTE_TEXT)).toBeVisible();

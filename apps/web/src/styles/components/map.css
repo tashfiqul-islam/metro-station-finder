@@ -278,3 +278,23 @@
     stroke: CanvasText;
   }
 }
+
+/* planning#353: on Data Saver or a 2G connection the Google map waits for this button; it sits where the map controls
+   sit, at the other side of the frame. */
+.map-load {
+  position: absolute;
+  z-index: calc(var(--z-panel) - 1);
+  top: 2px;
+  left: var(--space-3);
+  min-height: var(--target);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--color-glass-thick);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  color: var(--color-fg);
+  font: inherit;
+}
+.map-load:hover {
+  background: var(--color-muted);
+}
