@@ -133,6 +133,8 @@ export function NearestStation({
   const { locating, notice, shown, searchFailed } = outcome;
   /** The search is open over the directions view to choose another start (planning#355). */
   const [editing, setEditing] = useState(false);
+  /** The privacy Details disclosure is open (planning#355). */
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [seenResult, setSeenResult] = useState(shown?.seq);
   if (seenResult !== shown?.seq) {
     // A new result (or none) ends changing the start: its directions show.
@@ -271,12 +273,16 @@ export function NearestStation({
             <p className="ns-privacy__line" id="consent">
               {copy.privacy}
             </p>
-            <details className="ns-privacy__more">
+            <details
+              className="ns-privacy__more"
+              onToggle={(event) => setDetailsOpen(event.currentTarget.open)}
+            >
               <summary>{copy.privacyDetails}</summary>
               <p className="consent">
                 <span id="consent-full">{copy.consent}</span>{" "}
-                {/* planning#356: the full privacy facts and the Google Maps notice. */}
-                <Link href="/terms">{copy.termsLink}</Link>
+                {/* planning#356: the full privacy facts and the Google Maps notice. Drawn only while Details is
+                  open: a closed disclosure's link is no Tab stop, so it is not in the page's controls either. */}
+                {detailsOpen ? <Link href="/terms">{copy.termsLink}</Link> : null}
               </p>
             </details>
           </div>

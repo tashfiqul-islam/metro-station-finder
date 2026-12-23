@@ -50,6 +50,15 @@ test.describe("directions view (planning#355)", () => {
     await expect(mapDesc(page)).toContainText("All 16 stations");
     await page.getByText("Details", { exact: true }).click();
     await expect(page.getByText(/not sent to our server/u)).toBeVisible();
+    // planning#356: the full text links the Terms and privacy page; Use my location is described by the text only.
+    await expect(page.getByRole("link", { name: "Terms and privacy" })).toHaveAttribute(
+      "href",
+      "/terms",
+    );
+    await expect(page.getByRole("button", { name: "Use my location" })).toHaveAttribute(
+      "aria-describedby",
+      "consent consent-full",
+    );
   });
 
   test("planning#355 a chosen place opens directions: start, nearest station, Walk time, only the route on the map", async ({

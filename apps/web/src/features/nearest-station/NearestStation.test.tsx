@@ -203,6 +203,12 @@ test("METRO-88 idle: search, the location button and the consent line, and no re
   expect(details?.textContent).toContain("not sent to our server");
   expect(details?.textContent).toContain("goes to Google");
   // planning#356: the full text links the Terms and privacy page; the button is described by the text only.
+  expect(details?.querySelector("a")).toBeNull();
+  act(() => {
+    if (details === null || details === undefined) throw new Error("no details");
+    details.open = true;
+    details.dispatchEvent(new Event("toggle"));
+  });
   const terms = details?.querySelector<HTMLAnchorElement>("a");
   expect(terms?.textContent).toBe("Terms and privacy");
   expect(terms?.getAttribute("href")).toBe("/terms");
