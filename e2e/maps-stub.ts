@@ -191,7 +191,14 @@ const STUB_SCRIPT = `
       // Google writes an inline position and overflow on the map's element, which overrode the stylesheet's fixed
       // position (planning#241: the owner's DOM probe on the live map measured .gmap at 1422 by 0 after a search).
       place(element, { position: "relative", overflow: "hidden" });
-      place(frame, { position: "absolute", inset: "0", overflow: "hidden" });
+      // Google writes backgroundColor inline on its frame, the map element's first child, once, at creation
+      // (planning#365: probed on the live map); it shows through the seams between raster tiles.
+      place(frame, {
+        position: "absolute",
+        inset: "0",
+        overflow: "hidden",
+        "background-color": options.backgroundColor,
+      });
       this.pane = document.createElement("div");
       this.pane.className = "stub-pane";
       place(this.pane, { position: "absolute", left: "0", top: "0" });
