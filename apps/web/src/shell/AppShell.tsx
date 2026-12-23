@@ -63,7 +63,6 @@ export interface SheetActions {
     event: FocusEvent<HTMLElement>,
     snap: Snap,
     setSnap: (snap: Snap) => void,
-    mapLayout: boolean,
   ) => void;
   readonly scroll: (event: UIEvent<HTMLElement>) => void;
   readonly mount: (app: ElementRef, panel: ElementRef) => () => void;
@@ -225,7 +224,7 @@ export function AppShell({
               className="panel__scroll"
               id="content"
               tabIndex={-1}
-              onFocus={(event) => sheetActions.focus?.(event, snap, setSnap, mapLayout)}
+              onFocus={(event) => sheetActions.focus?.(event, snap, setSnap)}
               // A scroll while the sheet's height changes is the resize's, not the rider's.
               onScroll={(event) => sheetActions.scroll?.(event)}
             >

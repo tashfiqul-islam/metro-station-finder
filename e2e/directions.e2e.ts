@@ -228,6 +228,36 @@ test.describe("directions view on a phone (planning#355)", () => {
     expect(await page.locator(".app").getAttribute("style")).toBeNull();
   });
 
+  test("planning#355 a card that grows (the offline notice) writes its height, so the map controls stay below it", async ({
+    page,
+    context,
+  }) => {
+    await open(page);
+    const card = page.locator(".top-card").first();
+    const before = (await card.boundingBox())?.height ?? 0;
+    // Every load of the app's own settles first (the idle web-vitals chunk too), so no request fails offline.
+    await page.waitForLoadState("networkidle");
+    await context.setOffline(true);
+    await expect(
+      page.getByText(
+        "You’re offline. Stations and fares still work. Place search returns when you reconnect.",
+      ),
+    ).toBeVisible();
+    await expect.poll(async () => (await card.boundingBox())?.height ?? 0).toBeGreaterThan(before);
+    // The card is now taller than its CSS height: the shell carries the measured value.
+    await expect
+      .poll(() => page.locator(".app").evaluate((node) => node.style.getPropertyValue("--top-h")))
+      .toMatch(/^\d+px$/u);
+    await expect
+      .poll(async () => {
+        const box = await card.boundingBox();
+        const controls = await page.locator(".map-controls").boundingBox();
+        return box !== null && controls !== null && controls.y >= box.y + box.height;
+      })
+      .toBe(true);
+    await context.setOffline(false);
+  });
+
   test("planning#355 the sheet's grip drags it with touch between peek and half", async ({
     page,
     browserName,

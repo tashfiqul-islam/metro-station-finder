@@ -171,6 +171,7 @@ test.describe("line map", () => {
     // there and the first stop after the skip link and the tabs is the card, in the panel.
     const phone = (page.viewportSize()?.width ?? 0) < 768;
     if (phone) {
+      if (await linksAreTabbable(page)) expect(names[0]).toBe("Skip to content");
       expect(regions).not.toContain("header");
       expect(regions.find((region) => region !== "other")).toBe("panel");
     } else if (await linksAreTabbable(page)) {

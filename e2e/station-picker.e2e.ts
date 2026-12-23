@@ -364,6 +364,7 @@ test.describe("station picker", () => {
     // first stop after the skip link and the tabs is the card, in the panel.
     const phone = (page.viewportSize()?.width ?? 0) < 768;
     if (phone) {
+      if (await linksAreTabbable(page)) expect(stops[0]?.name).toBe("Skip to content");
       expect(stops.map((stop) => stop.region)).not.toContain("header");
       expect(stops.find((stop) => stop.region !== "other")?.region).toBe("panel");
     } else if (await linksAreTabbable(page)) {

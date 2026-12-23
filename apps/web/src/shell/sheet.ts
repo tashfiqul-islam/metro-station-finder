@@ -26,11 +26,23 @@ export const DRAG_THRESHOLD_PX = 4;
  * known here, so `full` can be up to the inset (about 34 px on an iPhone) too tall until release, when the
  * CSS `data-snap` value takes over exactly.
  */
-export function snapHeights(viewportHeight: number, hasNav = true): Record<Snap, number> {
+export function snapHeights(
+  viewportHeight: number,
+  hasNav = true,
+  cardBottom = 0,
+): Record<Snap, number> {
   const inset = hasNav ? FULL_INSET_WITH_NAV_PX : FULL_INSET_PLAIN_PX;
   return {
     peek: PEEK_PX,
-    half: Math.round(viewportHeight * HALF_RATIO),
+    // planning#355: under a floating card (its bottom edge, the map layout) half is capped as `--sheet-half` is in
+    // shell.css, leaving the map controls their room (the 84 px reserve and 158 px).
+    half: Math.max(
+      PEEK_PX,
+      Math.min(
+        Math.round(viewportHeight * HALF_RATIO),
+        cardBottom > 0 ? viewportHeight - cardBottom - 242 : viewportHeight,
+      ),
+    ),
     full: Math.max(PEEK_PX, viewportHeight - inset),
   };
 }
@@ -41,8 +53,13 @@ export function clampHeight(height: number, viewportHeight: number, hasNav = tru
 }
 
 /** The snap whose height is closest to `height`. */
-export function nearestSnap(height: number, viewportHeight: number, hasNav = true): Snap {
-  const heights = snapHeights(viewportHeight, hasNav);
+export function nearestSnap(
+  height: number,
+  viewportHeight: number,
+  hasNav = true,
+  cardBottom = 0,
+): Snap {
+  const heights = snapHeights(viewportHeight, hasNav, cardBottom);
   let best: Snap = "peek";
   for (const snap of SNAPS) {
     if (Math.abs(heights[snap] - height) < Math.abs(heights[best] - height)) best = snap;

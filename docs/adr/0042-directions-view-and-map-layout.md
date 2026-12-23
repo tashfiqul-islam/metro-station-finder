@@ -23,7 +23,7 @@ We will draw the Nearby screen as Google Maps draws directions.
   focus and reading order stay card, then sheet, then map; the panel takes no backdrop filter, which would make it the
   card's containing block), the header shows only the offline chip under the card, and the sheet is drawn only while the
   screen reports content (`useSheet().setSheetShown`, `data-sheet="none"` otherwise). In the map layout the grip follows
-  the content in the DOM and is drawn at the sheet's top. The card's height is `--top-h` in rem, taller while the screen marks the shell `data-top="directions"` (a data attribute, so the page carries no style attribute); the map frame (the camera's clear area), the header and the full sheet start under it. From 768 px the same content is the left
+  the content in the DOM and is drawn at the sheet's top. The card's height is `--top-h` in rem, taller while the screen marks the shell `data-top="directions"` (a data attribute, so at its usual size the page carries no style attribute); a card that grows past it (a notice, a list, larger text) writes its own height to `--top-h` through the CSSOM (`style.setProperty`, allowed by ADR-0021); the map frame (the camera's clear area), the header and the full sheet start under it. From 768 px the same content is the left
   panel, as on Google Maps desktop, as tall as its content at rest.
 - **Rest.** The search field, one "Use my location" button beside it, and one privacy sentence with Details opening the
   full consent text. The page `h1` stays, visually hidden.

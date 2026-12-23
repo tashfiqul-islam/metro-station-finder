@@ -368,7 +368,6 @@
   .app[data-layout="map"] .panel__handle {
     order: -1;
   }
-  /* No sheet: the panel only spans the floating card (so `main` keeps a box) and lets the map take every touch. */
   /* No sheet: the panel sits under the floating card, only as tall as what is in its flow (nothing at rest; a
      screen's failure region if its chunk could not load), so `main` keeps a box and the map takes every other touch. */
   .app[data-layout="map"][data-sheet="none"] .panel {

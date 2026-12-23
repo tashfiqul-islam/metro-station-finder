@@ -85,7 +85,16 @@ function finish(event: PointerEvent<HTMLElement>, scope: SheetScope): void {
   clearDrag(mounted(scope.app), mounted(scope.panel));
   if (current.moved) {
     scope.dragged.current = true;
-    if (commit) scope.setSnap(nearestSnap(current.height, window.innerHeight, scope.hasNav));
+    // planning#355: in the map layout half sits under the floating card (`--sheet-half`).
+    if (commit)
+      scope.setSnap(
+        nearestSnap(
+          current.height,
+          window.innerHeight,
+          scope.hasNav,
+          document.querySelector(".top-card")?.getBoundingClientRect().bottom,
+        ),
+      );
   }
 }
 
@@ -107,13 +116,11 @@ const actions: SheetActions = {
     if (event.target === event.currentTarget) align(event.currentTarget);
   },
   // Slice-agnostic rule: keyboard focus entering the content of a peeking sheet opens it to half, so a keyboard user
-  // never sits in a clipped control. planning#355: in the map layout the top card floats outside the sheet's height,
-  // and a peeking sheet already shows its key content (a result's heading), so focus there keeps the map in view.
-  focus: (event: FocusEvent<HTMLElement>, snap, setSnap, mapLayout) => {
-    const kept =
-      mapLayout &&
-      event.target instanceof Element &&
-      event.target.closest(`.top-card, ${SHEET_KEY_SELECTOR}`) !== null;
+  // never sits in a clipped control. planning#355: a floating top card sits outside the sheet's height, and a peeking
+  // sheet already shows its key content (a result's heading), so focus in either keeps the peek. The rule holds on
+  // every route; only Nearby (the map layout) draws a top card or marks key content today.
+  focus: (event: FocusEvent<HTMLElement>, snap, setSnap) => {
+    const kept = event.target.closest(`.top-card,${SHEET_KEY_SELECTOR}`);
     if (snap === "peek" && !kept) setSnap("half");
     // Focus scrolls its element into view; the scroller itself is not content.
     seen = event.target === event.currentTarget ? null : event.target;
