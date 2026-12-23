@@ -187,12 +187,17 @@ export async function expectTabReachesEveryControl(
         };
       }, STYLE_KEYS);
     // Scrolling a focused control into view is asynchronous in some engines (Linux WebKit in CI
-    // was still unscrolled when first measured), so measure again until it is in view (the positive signal),
-    // within the same 2 s budget and the old 50 ms cadence. Only the poll's own timeout (never in view) is turned
-    // into the report that the assertions below fail on (`partlyVisible` is asserted there); an error raised by
-    // the measurement itself (a closed page, say) is rethrown.
+    // was still unscrolled when first measured), and the app's own scroll of keyboard focus into the panel's view runs
+    // a frame after the focus event (planning#355, planning#369: WebKit matches `:focus-visible` only then). So measure
+    // again until it is in view and uncovered (the positive signal), within the same 2 s budget and the old 50 ms
+    // cadence. Only the poll's own timeout is turned into the report that the assertions below fail on (`partlyVisible`
+    // and the uncovered points are asserted there); an error raised by the measurement itself (a closed page, say) is
+    // rethrown.
+    const settled = (measured: FocusReport | null): boolean =>
+      measured === null ||
+      (measured.partlyVisible && measured.unobscuredPoints === measured.samplePoints);
     let report = await measure();
-    if (report && !report.partlyVisible) {
+    if (!settled(report)) {
       let measureFailed = false;
       try {
         await expect
@@ -204,7 +209,7 @@ export async function expectTabReachesEveryControl(
                 measureFailed = true;
                 throw error;
               }
-              return report?.partlyVisible ?? true;
+              return settled(report);
             },
             { timeout: 2000, intervals: [50] },
           )
