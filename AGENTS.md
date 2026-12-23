@@ -3,8 +3,9 @@
 Finds the nearest Dhaka MRT Line 6 station and quotes fares. React SPA and Hono API in one
 Cloudflare Worker. Pure domain in `@metro/core` (runs in the browser through its public entry);
 wire shapes in `@metro/contracts`. Phase: the foundation rebuild is done and on `main`, the default
-branch; the app is pre-launch and `v1.0.0` is pending. The legacy app on `legacy-master` (`af903d7`)
-is evidence of old behavior for [parity](docs/product/feature-parity.md) only.
+branch; the app is live at https://metro-station-finder.com and the `v1.0.0` tag is pending. The
+legacy app on `legacy-master` (`af903d7`) is evidence of old behavior for
+[parity](docs/product/feature-parity.md) only.
 
 Before work, read this file, [workflow](docs/agents/workflow.md), the ticket specification and its
 acceptance checks. Read only the guides a trigger below names. No scoped AGENTS.md exists.
