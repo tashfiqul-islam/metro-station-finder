@@ -108,11 +108,16 @@ export function LocationResult({ origin, focus, onPath }: LocationResultProps): 
             <span className="metric__about">{copy.walking}: </span>
             <output>
               {route.phase === "loading" && copy.routeLoading}
-              {route.phase === "success" &&
-                copy.walkEstimate(
-                  formatEstimate(route.route.distance / 1000),
-                  formatMinutes(walkingSeconds(route.route.durationSeconds, pace)),
-                )}
+              {route.phase === "success" && (
+                <>
+                  {copy.walkEstimate(
+                    formatEstimate(route.route.distance / 1000),
+                    formatMinutes(walkingSeconds(route.route.durationSeconds, pace)),
+                  )}
+                  {/* planning#354: inside the output, so the warning is announced with the route it qualifies. */}
+                  <span className="result__walk-note"> {copy.walkWarning}</span>
+                </>
+              )}
             </output>
             {route.phase === "failure" && (
               <span className="ns-alert-inline" role="alert">

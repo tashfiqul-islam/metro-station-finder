@@ -12,6 +12,8 @@ import type { FitRecord, MapsStub } from "./maps-stub";
  */
 
 const ROUTE_TEXT = "about 1.2 km, 15 min · est.";
+/** planning#354: Google's Routes reference requires this warning wherever a walking route is shown. */
+const WALK_WARNING = "Walking routes are in beta and can miss clear sidewalks or paths.";
 const marks = (page: Page) => page.locator(".gmap svg.map__marks");
 
 async function chooseMotijheelArea(page: Page): Promise<MapsStub> {
@@ -83,6 +85,16 @@ test("planning#345 a chosen place draws the walking route over the base map, mar
   await page.getByRole("button", { name: "Show whole line" }).click();
   await expect.poll(async () => (await stub.calls()).fits.length).toBeGreaterThan(fitsBefore);
   await expect.poll(async () => (await lastFit(stub))?.north ?? 0).toBeGreaterThan(walked.north);
+});
+
+test("planning#354 the walking route carries Google's beta warning, visible and in the same status as the estimate", async ({
+  page,
+}) => {
+  await chooseMotijheelArea(page);
+  const status = page.locator(".result__walk output");
+  await expect(status).toHaveRole("status");
+  await expect(status).toHaveText(`${ROUTE_TEXT} ${WALK_WARNING}`);
+  await expect(status.getByText(WALK_WARNING, { exact: true })).toBeVisible();
 });
 
 test("planning#345 under reduced motion the walk is framed at once, never with an animated fitBounds", async ({
