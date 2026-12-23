@@ -49,7 +49,7 @@ export const termsCopy = {
       points: [
         {
           label: "The map.",
-          text: "On screens with a map, the map loads from Google when the screen opens. With Data Saver on, it waits until you ask for it. Google then receives your IP address and the address of this site.",
+          text: "The map loads from Google when the app opens (with Data Saver on or on a slow connection, when you search, move the map or ask for it), so Google receives your IP address and the address of this site.",
         },
         {
           label: "Search.",

@@ -102,7 +102,7 @@ test("planning#356 the privacy facts match planning#353 and the offline worker",
   show();
   const google = region("What goes to Google").textContent;
   expect(google).toContain(
-    "On screens with a map, the map loads from Google when the screen opens. With Data Saver on, it waits until you ask for it.",
+    "The map loads from Google when the app opens (with Data Saver on or on a slow connection, when you search, move the map or ask for it), so Google receives your IP address and the address of this site.",
   );
   expect(google).toContain("the address of this site");
   expect(google).not.toContain("the address of this page");
