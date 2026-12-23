@@ -809,7 +809,8 @@ test("planning#347 a fit with no room in the frame (a full sheet over a phone's 
     );
     map?.fit();
     resize();
-    // Google's fit with padding that fills the map centred the live map about 5 degrees north of the line.
+    // Google's fit with padding that fills the map: live QA observed the live map centred about 5 degrees north of the
+    // line after one (observed, not reproduced here).
     expect(fake.fitBounds, reduced.name).not.toHaveBeenCalled();
     expect(fake.moveCamera, reduced.name).not.toHaveBeenCalled();
     half();
