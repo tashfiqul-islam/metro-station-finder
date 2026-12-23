@@ -1,0 +1,360 @@
+<!doctype html>
+<!--
+  Release poster template (owner rule: every release ships one; see docs/agents/workflow.md, Releases).
+  Render at 1600 x 900, deviceScaleFactor 2, once per theme: open this file with ?theme=light or ?theme=dark
+  and ?shot=<folder> naming a local folder that holds phone-light.png and phone-dark.png (390 x 844 captures
+  of the live app at deviceScaleFactor 3). Nothing here loads from the network: fonts are the app's own
+  self-hosted files, read by relative path from this repository; the line is drawn from the station
+  coordinates in packages/core/src/stations/dataset.ts. For a new release change the version and the labels.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Metro Station Finder v1.0.0</title>
+    <style>
+      @font-face {
+        font-family: "Hanken Grotesk";
+        src: url("../../../apps/web/src/styles/fonts/hanken-grotesk-latin-wght.woff2")
+          format("woff2");
+        font-weight: 400 700;
+      }
+      @font-face {
+        font-family: "JetBrains Mono";
+        src: url("../../../apps/web/src/styles/fonts/jetbrains-mono-latin-wght.woff2")
+          format("woff2");
+        font-weight: 400 700;
+      }
+      /* Tokens copied from apps/web/src/styles/tokens.css (Lagoon). */
+      :root {
+        --color-bg: #f2f6f6;
+        --color-fg: #0d0f12;
+        --color-card: #ffffff;
+        --color-muted-fg: #5a606b;
+        --color-hair: rgb(13 15 18 / 0.08);
+        --color-accent: #0b7a84;
+        --color-accent-2: #1d6fb8;
+        --color-accent-soft: rgb(11 122 132 / 0.1);
+        --color-on-soft: #075760;
+        --color-mark-station: #0d0f12;
+        --color-glow: rgb(11 122 132 / 0.1);
+        --shadow-3: 0 2px 4px rgb(13 15 18 / 0.05), 0 40px 80px -24px rgb(13 15 18 / 0.32);
+        --line-opacity: 0.9;
+      }
+      :root[data-theme="dark"] {
+        --color-bg: #060a0a;
+        --color-fg: #f2f3f5;
+        --color-card: #141619;
+        --color-muted-fg: #9aa0ab;
+        --color-hair: rgb(255 255 255 / 0.075);
+        --color-accent: #3fd5c8;
+        --color-accent-2: #8cc8ff;
+        --color-accent-soft: rgb(63 213 200 / 0.14);
+        --color-on-soft: #bdf3ee;
+        --color-mark-station: #f2f3f5;
+        --color-glow: rgb(63 213 200 / 0.09);
+        --shadow-3: 0 2px 4px rgb(0 0 0 / 0.4), 0 40px 90px -20px rgb(0 0 0 / 0.8);
+        --line-opacity: 0.85;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      html,
+      body {
+        width: 1600px;
+        height: 900px;
+        overflow: hidden;
+      }
+      body {
+        position: relative;
+        background:
+          radial-gradient(900px 700px at 74% 46%, var(--color-glow), transparent 70%),
+          var(--color-bg);
+        color: var(--color-fg);
+        font-family: "Hanken Grotesk", sans-serif;
+        letter-spacing: -0.006em;
+        -webkit-font-smoothing: antialiased;
+      }
+      .line {
+        position: absolute;
+        inset: 0;
+        opacity: var(--line-opacity);
+      }
+      .copy {
+        position: absolute;
+        left: 112px;
+        top: 104px;
+        width: 700px;
+      }
+      h1 {
+        font-size: 96px;
+        line-height: 0.94;
+        font-weight: 700;
+        letter-spacing: -0.04em;
+      }
+      h1 .ver {
+        color: var(--color-accent);
+      }
+      .promise {
+        margin-top: 32px;
+        max-width: 560px;
+        font-size: 28px;
+        line-height: 1.32;
+        font-weight: 500;
+        color: var(--color-muted-fg);
+        text-wrap: balance;
+      }
+      ul {
+        margin-top: 48px;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 18px;
+      }
+      li {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        font-size: 23px;
+        font-weight: 600;
+      }
+      .ico {
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        border-radius: 14px;
+        background: var(--color-accent-soft);
+        color: var(--color-on-soft);
+      }
+      .ico svg {
+        width: 22px;
+        height: 22px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .foot {
+        position: absolute;
+        left: 112px;
+        bottom: 84px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+      .tile {
+        width: 52px;
+        height: 52px;
+        border-radius: 15px;
+        display: grid;
+        place-items: center;
+        background: linear-gradient(135deg, #0e8590, #1b66ae);
+        box-shadow:
+          inset 0 1px 0 rgb(255 255 255 / 0.25),
+          0 6px 14px -6px #0e8590;
+      }
+      .tile svg {
+        width: 34px;
+        height: 34px;
+      }
+      .url {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 22px;
+        font-weight: 500;
+        letter-spacing: 0;
+      }
+      .phone {
+        position: absolute;
+        left: 1118px;
+        top: 52px;
+        width: 370px;
+        height: 796px;
+        padding: 11px;
+        border-radius: 60px;
+        background: #0d0f12;
+        box-shadow:
+          var(--shadow-3),
+          inset 0 0 0 1.5px rgb(255 255 255 / 0.14);
+      }
+      .phone img {
+        display: block;
+        width: 348px;
+        height: 774px;
+        border-radius: 49px;
+        object-fit: cover;
+        object-position: top;
+      }
+      .end {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 15px;
+        font-weight: 500;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        fill: var(--color-muted-fg);
+      }
+    </style>
+  </head>
+  <body>
+    <svg class="line" id="line" viewBox="0 0 1600 900" aria-hidden="true"></svg>
+
+    <div class="copy">
+      <h1>Metro Station<br />Finder <span class="ver">v1.0.0</span></h1>
+      <p class="promise">
+        Find your nearest Dhaka MRT Line&nbsp;6 station, the walk, and the fare.
+      </p>
+      <ul>
+        <li>
+          <span class="ico"
+            ><svg viewBox="0 0 24 24">
+              <path
+                d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"
+              />
+              <circle cx="12" cy="10" r="3" /></svg
+          ></span>
+          Nearest station and the walking route on the map
+        </li>
+        <li>
+          <span class="ico"
+            ><svg viewBox="0 0 24 24">
+              <path
+                d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"
+              />
+              <path d="M13 5v2" />
+              <path d="M13 17v2" />
+              <path d="M13 11v2" /></svg
+          ></span>
+          Fares between any two stations
+        </li>
+        <li>
+          <span class="ico"
+            ><svg viewBox="0 0 24 24">
+              <path d="M12 3v6" />
+              <circle cx="12" cy="12" r="3" />
+              <path d="M12 15v6" /></svg
+          ></span>
+          The whole line, 16 stations
+        </li>
+        <li>
+          <span class="ico"
+            ><svg viewBox="0 0 24 24">
+              <path d="M12 20h.01" />
+              <path d="M8.5 16.429a5 5 0 0 1 7 0" />
+              <path d="M5 12.859a10 10 0 0 1 5.17-2.69" />
+              <path d="M19 12.859a10 10 0 0 0-2.007-1.523" />
+              <path d="M2 8.82a15 15 0 0 1 4.177-2.643" />
+              <path d="M22 8.82a15 15 0 0 0-11.288-3.764" />
+              <path d="m2 2 20 20" /></svg
+          ></span>
+          Works offline
+        </li>
+        <li>
+          <span class="ico"
+            ><svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></svg
+          ></span>
+          Light and dark
+        </li>
+      </ul>
+    </div>
+
+    <div class="foot">
+      <span class="tile">
+        <!-- apps/web/brand/mark-white.svg geometry, on the brand tile -->
+        <svg viewBox="0 0 24 24" fill="none">
+          <mask id="k" maskUnits="userSpaceOnUse" x="-4" y="-4" width="32" height="32">
+            <rect x="-4" y="-4" width="32" height="32" fill="#fff" />
+            <circle cx="12" cy="12" r="2" fill="#000" />
+          </mask>
+          <path
+            d="M3.72 10.09A8.5 8.5 0 0 1 10.09 3.72"
+            stroke="#fff"
+            stroke-width="2.25"
+            stroke-linecap="round"
+          />
+          <path
+            d="M20.28 13.91A8.5 8.5 0 0 1 13.91 20.28"
+            stroke="#fff"
+            stroke-width="2.25"
+            stroke-linecap="round"
+          />
+          <g mask="url(#k)">
+            <path d="M5.5 18.5 18.5 5.5" stroke="#fff" stroke-width="3" stroke-linecap="round" />
+          </g>
+          <circle cx="12" cy="12" r="3.5" stroke="#fff" stroke-width="3" />
+        </svg>
+      </span>
+      <span class="url">metro-station-finder.com</span>
+    </div>
+
+    <div class="phone">
+      <img
+        id="shot"
+        alt="Metro Station Finder on a phone: the nearest station and the walking route on the map"
+      />
+    </div>
+
+    <script>
+      const params = new URLSearchParams(location.search);
+      const theme = params.get("theme") === "dark" ? "dark" : "light";
+      document.documentElement.dataset.theme = theme;
+      document.getElementById("shot").src = `${params.get("shot") ?? "shots"}/phone-${theme}.png`;
+
+      // Line 6, north to south: [name, latitude, longitude] from packages/core/src/stations/dataset.ts.
+      const stations = [
+        ["Uttara North", 23.869076, 90.367499],
+        ["Uttara Center", 23.859884, 90.365563],
+        ["Uttara South", 23.846048, 90.363488],
+        ["Pallabi", 23.826622, 90.364623],
+        ["Mirpur 11", 23.819487, 90.365693],
+        ["Mirpur 10", 23.808677, 90.368289],
+        ["Kazipara", 23.799972, 90.371789],
+        ["Shewrapara", 23.790731, 90.375731],
+        ["Agargaon", 23.778528, 90.380105],
+        ["Bijoy Sarani", 23.766394, 90.383097],
+        ["Farmgate", 23.759344, 90.387217],
+        ["Karwan Bazar", 23.751353, 90.392977],
+        ["Shahbag", 23.7397, 90.396086],
+        ["Dhaka University", 23.732024, 90.396615],
+        ["Bangladesh Secretariat", 23.730111, 90.406693],
+        ["Motijheel", 23.728141, 90.419341],
+      ];
+      // Equirectangular projection, scaled so the line runs from above the top edge to below the bottom.
+      const k = Math.cos((23.8 * Math.PI) / 180);
+      const yTop = 64,
+        yBottom = 836,
+        latN = 23.869076,
+        latS = 23.728141;
+      const scale = (yBottom - yTop) / (latN - latS);
+      const pts = stations.map(([, lat, lng]) => [
+        756 + (lng - 90.3635) * k * scale,
+        yTop + (latN - lat) * scale,
+      ]);
+      const css = getComputedStyle(document.documentElement);
+      const a = css.getPropertyValue("--color-accent").trim();
+      const b = css.getPropertyValue("--color-accent-2").trim();
+      const ink = css.getPropertyValue("--color-mark-station").trim();
+      const bg = css.getPropertyValue("--color-bg").trim();
+      const d = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
+      const dots = pts
+        // Station 12, Karwan Bazar, is the one the phone shows: filled with the accent.
+        .map(([x, y], i) =>
+          i === 11
+            ? `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="13" fill="${a}" stroke="${bg}" stroke-width="5"/>`
+            : `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="7.5" fill="${bg}" stroke="${ink}" stroke-width="4"/>`,
+        )
+        .join("");
+      document.getElementById("line").innerHTML =
+        `<defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="${yTop}" x2="0" y2="${yBottom}">` +
+        `<stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>` +
+        `<path d="${d}" fill="none" stroke="url(#g)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>` +
+        dots +
+        label(pts[0], "Uttara North", 22, 5, "start") +
+        label(pts[15], "Motijheel", 10, 38, "end");
+      function label([x, y], text, dx, dy, anchor) {
+        return `<text class="end" x="${(x + dx).toFixed(1)}" y="${(y + dy).toFixed(1)}" text-anchor="${anchor}">${text}</text>`;
+      }
+    </script>
+  </body>
+</html>
