@@ -3,13 +3,15 @@ import type { ReactElement, ReactNode } from "react";
 
 import { Icon } from "../../icons/Icon";
 import { check } from "../../icons/shapes/check";
+import { chevronLeft } from "../../icons/shapes/chevron-left";
+import { chevronRight } from "../../icons/shapes/chevron-right";
+import { canGoBackInApp, navigate } from "../../navigation";
 import { formatIsoDate } from "../nearest-station/format";
 import { termsCopy, termsLinks } from "./copy";
 import type { TermsPoint, TermsSection } from "./copy";
 
 import "../../styles/tokens-parts.css";
 import "../../styles/fonts-mono.css";
-import "../../styles/components/typography.css";
 import "../../styles/components/terms.css";
 
 interface TermsScreenProps {
@@ -120,7 +122,42 @@ function Part({
 }
 
 /**
- * The Terms and privacy screen (planning#356): a title block with the key facts, a jump nav of numbered sections,
+ * Back to the page the rider came from in the app (history), else Settings, which links here; a modified click keeps
+ * the browser's own behaviour. The same rule as Station detail's Back.
+ */
+function Back(): ReactElement {
+  return (
+    <a
+      className="terms__back"
+      href="/settings"
+      onClick={(event) => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+          return;
+        event.preventDefault();
+        if (canGoBackInApp()) window.history.back();
+        else navigate("/settings");
+      }}
+    >
+      <Icon icon={chevronLeft} size={18} />
+      {termsCopy.back}
+    </a>
+  );
+}
+
+const tocLinks = ALL.map(({ id, title }) => (
+  <li key={id}>
+    <a className="terms__toc-link" href={`#${id}`}>
+      <span className="terms__num" aria-hidden="true">
+        {numberOf(id)}
+      </span>
+      {title}
+    </a>
+  </li>
+));
+
+/**
+ * The Terms and privacy screen (planning#356), a reading page (`layout: "page"`): Back, a title block with the key
+ * facts, the jump nav (a collapsed list on a phone, a sticky rail beside the text on a wide screen; CSS shows one),
  * then Privacy (what goes to Google, to our server, what the device keeps) and Terms (what the app is, its data, no
  * warranty, the Google Maps notice of Google Maps Platform Terms §3.2.2(a)(i), changes, contact). Static text with no
  * state and no map overlay, so it prerenders and the offline worker keeps it like every route page (ADR-0037,
@@ -129,38 +166,39 @@ function Part({
 export default function TermsScreen(_props: TermsScreenProps): ReactElement {
   return (
     <div className="terms">
-      <header className="terms__head">
-        <h1 className="screen-title">{termsCopy.heading}</h1>
-        <p className="terms__dek">{termsCopy.dek}</p>
-        <p className="terms__meta">{termsCopy.updated}</p>
-        <ul className="terms__facts" aria-label={termsCopy.factsLabel}>
-          {termsCopy.facts.map((fact) => (
-            <li className="terms__fact" key={fact}>
-              <Icon icon={check} size={14} />
-              {fact}
-            </li>
-          ))}
-        </ul>
-      </header>
-      <nav className="terms__toc" aria-label={termsCopy.tocLabel}>
+      <nav className="terms__rail" aria-label={termsCopy.tocLabel}>
         <p className="terms__part-label" aria-hidden="true">
           {termsCopy.tocLabel}
         </p>
-        <ol className="terms__toc-list">
-          {ALL.map(({ id, title }) => (
-            <li key={id}>
-              <a className="terms__toc-link" href={`#${id}`}>
-                <span className="terms__num" aria-hidden="true">
-                  {numberOf(id)}
-                </span>
-                {title}
-              </a>
-            </li>
-          ))}
-        </ol>
+        <ol className="terms__toc-list">{tocLinks}</ol>
       </nav>
-      <Part label={termsCopy.privacyLabel} list={termsCopy.privacy} />
-      <Part label={termsCopy.termsLabel} list={termsCopy.terms} />
+      <div className="terms__doc">
+        <Back />
+        <header className="terms__head">
+          <h1 className="terms__heading">{termsCopy.heading}</h1>
+          <p className="terms__dek">{termsCopy.dek}</p>
+          <p className="terms__meta">{termsCopy.updated}</p>
+          <ul className="terms__facts" aria-label={termsCopy.factsLabel}>
+            {termsCopy.facts.map((fact) => (
+              <li className="terms__fact" key={fact}>
+                <Icon icon={check} size={14} />
+                {fact}
+              </li>
+            ))}
+          </ul>
+        </header>
+        <nav className="terms__toc" aria-label={termsCopy.tocLabel}>
+          <details className="terms__toc-box">
+            <summary className="terms__toc-summary">
+              {termsCopy.tocLabel}
+              <Icon icon={chevronRight} size={16} />
+            </summary>
+            <ol className="terms__toc-list">{tocLinks}</ol>
+          </details>
+        </nav>
+        <Part label={termsCopy.privacyLabel} list={termsCopy.privacy} />
+        <Part label={termsCopy.termsLabel} list={termsCopy.terms} />
+      </div>
     </div>
   );
 }

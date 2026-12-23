@@ -1,6 +1,7 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 
+import { setRoutePaths } from "../../navigation";
 import { termsLinks } from "./copy";
 import TermsScreen from "./TermsScreen";
 
@@ -28,6 +29,23 @@ const show = () => render(<TermsScreen params={{}} />);
 const link = (name: string): HTMLAnchorElement => screen.getByRole("link", { name });
 const region = (name: string): HTMLElement => screen.getByRole("region", { name });
 
+test("planning#356 Back goes to Settings when the app has no history to go back to; a modified click is the browser's", () => {
+  setRoutePaths(["/settings", "/terms"]);
+  window.history.replaceState(null, "", "/terms");
+  try {
+    show();
+    const back = screen.getByRole("link", { name: "Back" });
+    expect(back.getAttribute("href")).toBe("/settings");
+    // A plain click navigates in the page; a modified click is left to the browser (a new tab).
+    expect(fireEvent.click(back)).toBe(false);
+    expect(window.location.pathname).toBe("/settings");
+    expect(fireEvent.click(back, { ctrlKey: true })).toBe(true);
+  } finally {
+    setRoutePaths([]);
+    window.history.replaceState(null, "", "/");
+  }
+});
+
 test("planning#356 one h1, the dek, the updated line and the four key facts", () => {
   show();
   expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual([
@@ -45,14 +63,21 @@ test("planning#356 one h1, the dek, the updated line and the four key facts", ()
 
 test("planning#356 the jump nav links each numbered section, in order, to its h2", () => {
   show();
-  const nav = screen.getByRole("navigation", { name: "On this page" });
-  const links = within(nav).getAllByRole("link");
-  expect(links.map((a) => [a.getAttribute("href"), a.textContent])).toEqual(
-    SECTIONS.map(([id, title], index) => [
-      `#${id}`,
-      `${String(index + 1).padStart(2, "0")}${title}`,
-    ]),
-  );
+  // Two navs with the same links: the rail (wide screens) and the collapsed list (phones); CSS shows one.
+  const navs = screen.getAllByRole("navigation", { name: "On this page" });
+  expect(navs).toHaveLength(2);
+  for (const nav of navs)
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .map((a) => [a.getAttribute("href"), a.textContent]),
+    ).toEqual(
+      SECTIONS.map(([id, title], index) => [
+        `#${id}`,
+        `${String(index + 1).padStart(2, "0")}${title}`,
+      ]),
+    );
+  expect(navs[1]?.querySelector("details summary")?.textContent).toBe("On this page");
   for (const [id, title] of SECTIONS) {
     const heading = document.getElementById(id);
     expect(heading?.tagName).toBe("H2");

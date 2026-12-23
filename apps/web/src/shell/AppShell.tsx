@@ -94,6 +94,12 @@ export function useSheet(): Sheet {
   return sheet;
 }
 
+/**
+ * How the shell draws the shown screen (planning#356). `"page"`: a full-width reading page with the map and the
+ * sheet's handle hidden; the header and the section nav stay.
+ */
+export type ShellLayout = "page";
+
 interface AppShellProps {
   readonly children: ReactNode;
   /** Accessible name of the `main` landmark (the screen name). */
@@ -107,6 +113,8 @@ interface AppShellProps {
   /** Map region slot. */
   readonly map?: ReactNode;
   readonly initialSnap?: Snap;
+  /** The shown route's layout; left out, the screen sits in the panel over the map. */
+  readonly layout?: ShellLayout | undefined;
 }
 
 // Static, so module-level: the React Compiler adds no per-instance cache for them (first-visit budget, planning#294).
@@ -135,6 +143,7 @@ export function AppShell({
   nav,
   map,
   initialSnap = "half",
+  layout,
 }: AppShellProps): ReactElement {
   const [snap, setSnap] = useState<Snap>(initialSnap);
   const app = useRef<HTMLDivElement>(null);
@@ -163,7 +172,12 @@ export function AppShell({
   return (
     <SheetContext value={sheet}>
       <ToastProvider>
-        <div className={nav === undefined ? "app app--plain" : "app"} data-snap={snap} ref={app}>
+        <div
+          className={nav === undefined ? "app app--plain" : "app"}
+          data-snap={snap}
+          data-layout={layout}
+          ref={app}
+        >
           {/* planning#348 m10: the first Tab stop moves focus past the header and the tabs into the content. The
             click handler focuses it, so the URL keeps no fragment and the router sees no change. */}
           <a

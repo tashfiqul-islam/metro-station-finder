@@ -58,7 +58,11 @@ test("planning#356 a jump link scrolls its numbered section into view and stays 
   page,
 }) => {
   await open(page, "/terms");
+  // One of the two jump navs shows: the rail on a wide screen, the collapsed list (opened here) on a phone.
   const nav = page.getByRole("navigation", { name: "On this page" });
+  await expect(nav).toHaveCount(1);
+  const summary = nav.locator("summary");
+  if (await summary.isVisible()) await summary.click();
   await expect(nav.getByRole("link")).toHaveCount(9);
   await nav.getByRole("link", { name: "Fares and stations" }).click();
   await expect(page).toHaveURL(/\/terms#data$/u);
@@ -67,6 +71,19 @@ test("planning#356 a jump link scrolls its numbered section into view and stays 
   ).toBeInViewport();
   await expect(heading(page)).toBeAttached();
 });
+
+for (const width of [390, 1280])
+  test(`planning#356 at ${width} px the page fills the screen: no map, no sheet handle`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await open(page, "/terms");
+    await expect(page.locator(".app")).toHaveAttribute("data-layout", "page");
+    await expect(page.locator(".app__map")).toBeHidden();
+    await expect(page.locator(".panel__handle")).toBeHidden();
+    const box = await page.locator("main").boundingBox();
+    expect(box?.width).toBeGreaterThanOrEqual(width - 1);
+  });
 
 test("planning#356 the sitemap lists the Terms and privacy page", async ({ request }) => {
   const sitemap = await (await request.get("/sitemap.xml")).text();

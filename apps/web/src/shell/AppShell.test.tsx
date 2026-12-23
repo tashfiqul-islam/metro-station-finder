@@ -713,3 +713,10 @@ test("planning#348 m10 the skip link comes first and moves focus into the conten
   expect(document.getElementById("content")?.closest("main")).not.toBeNull();
   expect(location.href).toBe(before);
 });
+
+test("planning#356 a page layout marks the shell for the reading page; none leaves the map layout", () => {
+  const { container, rerender } = render(<AppShell layout="page">x</AppShell>);
+  expect(container.querySelector(".app")?.getAttribute("data-layout")).toBe("page");
+  rerender(<AppShell>x</AppShell>);
+  expect(container.querySelector(".app")?.hasAttribute("data-layout")).toBe(false);
+});

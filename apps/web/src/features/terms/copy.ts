@@ -37,6 +37,7 @@ export const termsCopy = {
     "Dhaka only",
   ],
   tocLabel: "On this page",
+  back: "Back",
   shortLabel: "In short:",
   privacyLabel: "Privacy",
   termsLabel: "Terms",
