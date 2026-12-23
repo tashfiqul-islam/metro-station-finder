@@ -109,16 +109,20 @@ export function LocationResult({
   const [from, to] = reversed ? [target, origin] : [origin, target];
   /** This trip: its station and direction. */
   const trip = `${station?.id ?? ""}:${String(reversed)}`;
-  /**
-   * The trip Car was chosen for: its car time stays on the chip after going back to Walk. A car route is requested
-   * only while Car is chosen (ADR-0009), so a new station or a swap while on Walk asks for none.
-   */
-  const [driveTrip, setDriveTrip] = useState<string | null>(null);
-  // A new station or a swap while on Car is that trip's car route: its time stays after going back to Walk.
-  if (mode === "drive" && driveTrip !== trip) setDriveTrip(trip);
-  const driving = mode === "drive" || driveTrip === trip;
+  // A car route is requested only while Car is chosen (ADR-0009): on Walk the drive hook has no ends, whatever is
+  // cached, so a swap, another station or a failed car route never sends one.
+  const driving = mode === "drive";
   const walk = useWalkingRoute(maps, from, to, "walk");
   const drive = useWalkingRoute(maps, driving ? from : null, driving ? to : null, "drive");
+  /** The last car time and its trip: it stays on the Car button after going back to Walk on the same trip. */
+  const [carTime, setCarTime] = useState<{
+    readonly trip: string;
+    readonly minutes: string;
+  } | null>(null);
+  const carNow = driving ? (summaryOf(drive, "drive", pace)?.minutes ?? null) : null;
+  if (carNow !== null && (carTime?.trip !== trip || carTime.minutes !== carNow)) {
+    setCarTime({ trip, minutes: carNow });
+  }
   const route = mode === "walk" ? walk : drive;
   const path = route.phase === "success" ? route.route.path : null;
   const stationId = station?.id ?? null;
@@ -150,12 +154,11 @@ export function LocationResult({
   const isNearest = station.id === found.station.id;
   const times: Record<TravelMode, string | null> = {
     walk: summaryOf(walk, "walk", pace)?.minutes ?? null,
-    drive: summaryOf(drive, "drive", pace)?.minutes ?? null,
+    drive: carNow ?? (carTime?.trip === trip ? carTime.minutes : null),
   };
   const summary = summaryOf(route, mode, pace);
   const choose = (next: TravelMode): void => {
     setMode(next);
-    if (next === "drive") setDriveTrip(trip);
   };
   /** Another station from the sheet: it becomes the destination and its name takes focus. */
   const routeTo = (id: StationId): void => {

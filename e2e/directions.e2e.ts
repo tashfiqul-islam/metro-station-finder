@@ -195,6 +195,22 @@ test.describe("directions view on a phone (planning#355)", () => {
       expect(controls.y).toBeGreaterThanOrEqual(card.y + card.height);
     };
     await below();
+    // With no sheet, the base map, and Google's logo and terms at its bottom, reach down to the tab bar. The search
+    // focus loads Google (the stub), which makes the map element.
+    await placeSearch(page).focus();
+    await page.locator(".gmap").waitFor({ state: "attached" });
+    await expect
+      .poll(async () => {
+        const map = await page.locator(".gmap").boundingBox();
+        const tabs = await page.getByRole("navigation", { name: "Sections" }).boundingBox();
+        return (
+          map !== null &&
+          tabs !== null &&
+          map.y + map.height <= tabs.y + 0.5 &&
+          map.y + map.height > tabs.y - 40
+        );
+      })
+      .toBe(true);
     await searchForPlace(page, "motijheel");
     await expect(page.locator(".app")).toHaveAttribute("data-top", "directions");
     await expect(page.locator(".dir-summary__time")).toHaveText("15 min");

@@ -379,3 +379,20 @@ test("planning#355, planning#359 the station's Bangla name shows under its name,
   expect(bn.textContent).toBe(motijheel.bn);
   expect(bn.getAttribute("lang")).toBe("bn");
 });
+
+test("planning#355 on Walk no car route is asked, even after a failed one: Car, Walk, Swap, Swap back", async () => {
+  const drive = vi.fn<RouteService["drive"]>(() => Promise.reject(new Error("no car route")));
+  render(
+    result(
+      maps(() => Promise.resolve(route(1234, 900)), drive),
+      NEAR_MOTIJHEEL,
+    ),
+  );
+  await act(async () => screen.getByRole("button", { name: /Car/u }).click());
+  expect(await screen.findByText(copy.driveUnavailable)).toBeTruthy();
+  await act(async () => screen.getByRole("button", { name: /Walk/u }).click());
+  await act(async () => screen.getByRole("button", { name: copy.swap }).click());
+  await act(async () => screen.getByRole("button", { name: copy.swap }).click());
+  await act(async () => {});
+  expect(drive).toHaveBeenCalledTimes(1);
+});
