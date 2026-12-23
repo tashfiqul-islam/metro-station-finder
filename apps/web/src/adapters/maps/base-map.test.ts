@@ -1,5 +1,5 @@
 import { baselineDataset } from "@metro/core";
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { TILES_WATCHDOG_MS, createBaseMap } from "./base-map";
 import type { BaseMapOptions, MapsLibrary } from "./base-map";
@@ -751,6 +751,11 @@ test("planning#345 under reduced motion a walk is framed at once: the largest wh
   const xs = onScreen(zoom).map((point) => point.x);
   expect((Math.min(...xs) + Math.max(...xs)) / 2).toBeCloseTo((396 + 1204) / 2, 6);
 });
+// A failing test never leaves its stubbed ResizeObserver to the next.
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 /** A ResizeObserver the test drives: `resize()` reports, as the browser does when the sheet or the window moves. */
 function stubResize(): () => void {
   const reports: (() => void)[] = [];
@@ -819,7 +824,6 @@ test("planning#347 a fit with no room in the frame (a full sheet over a phone's 
     resize();
     expect(fake.fitBounds, reduced.name).toHaveBeenCalledTimes(1);
     expect(fake.moveCamera, reduced.name).not.toHaveBeenCalled();
-    vi.unstubAllGlobals();
   }
 });
 
@@ -845,7 +849,6 @@ test("planning#347 a fit with room replaces one still waiting, so a later resize
     { north: 23.81, south: 23.75, east: 90.41, west: 90.39 },
     expect.anything(),
   );
-  vi.unstubAllGlobals();
 });
 
 test("planning#347 a map with no size yet fits nothing until it has one", () => {
@@ -858,5 +861,4 @@ test("planning#347 a map with no size yet fits nothing until it has one", () => 
   host.getBoundingClientRect = boxOf(0, 0, 1280, 800);
   resize();
   expect(fake.fitBounds).toHaveBeenCalledTimes(1);
-  vi.unstubAllGlobals();
 });

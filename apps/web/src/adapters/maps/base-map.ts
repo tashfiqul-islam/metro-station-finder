@@ -243,9 +243,10 @@ export function createBaseMap<M extends MapLike>(
   const fitTo = (points: readonly Coordinate[]): void => {
     const padding = framePadding(element);
     const box = element.getBoundingClientRect();
-    // planning#347: a frame with no room (the map is made while a full sheet covers it on a phone, or the map has no
-    // size yet) waits. Google's fit with padding that fills the map centred the live map about 5 degrees north of the
-    // line, and nothing fitted again once the sheet came down. The fit runs when a resize leaves room.
+    // planning#347: a frame with no room waits, and the fit runs when a resize leaves room. On a phone the map is made
+    // while a full sheet covers it, and the Maps stub recorded that first fit with no room; a map with no size yet has
+    // none either. Live QA then saw the map centred about 5 degrees north of the line until Show whole line; how Google
+    // fits with no room was observed there, not reproduced.
     if (
       box.width - padding.left - padding.right <= 0 ||
       box.height - padding.top - padding.bottom <= 0
