@@ -24,11 +24,20 @@ export function validateDataset(dataset: StationDataset): DatasetValidation {
   }
 
   const labels = new Set<string>();
-  for (const station of stations)
-    for (const label of new Set([station.name, ...station.aliases])) {
+  for (const station of stations) {
+    const { bn } = station;
+    // Search compares NFC text, so a stored name in another form would never match what a rider types.
+    if (bn !== undefined && (bn !== bn.normalize("NFC") || !/^[\p{Script=Bengali}\s-]+$/u.test(bn)))
+      problems.push(`Bangla name is not NFC Bangla text: ${station.id}`);
+    for (const label of new Set([
+      station.name,
+      ...station.aliases,
+      ...(bn === undefined ? [] : [bn]),
+    ])) {
       if (labels.has(label)) problems.push(`duplicate label: ${label}`);
       labels.add(label);
     }
+  }
 
   if (
     fares.order.length !== stations.length ||

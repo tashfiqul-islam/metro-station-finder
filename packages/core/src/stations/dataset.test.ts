@@ -110,14 +110,43 @@ const deviations = [
 ];
 
 const aliasesById: Record<string, readonly string[]> = {
+  "uttara-north": ["Uttora North"],
+  "uttara-center": ["Uttara Centre", "Uttora Center"],
+  "uttara-south": ["Uttora South"],
+  pallabi: ["Pallobi"],
   "mirpur-11": ["Mirpur - 11"],
   "mirpur-10": ["Mirpur - 10"],
+  kazipara: ["Kajipara"],
+  shewrapara: ["Sheorapara"],
   agargaon: ["Agaragaon"],
-  "bijoy-sharani": ["Bijoy Sharani", "Bijoy Sarawni"],
+  "bijoy-sharani": ["Bijoy Sharani", "Bijoy Sarawni", "Bijoy Soroni"],
   farmgate: ["Farmagate"],
-  "karwan-bazar": ["Kawran Bazar"],
+  "karwan-bazar": ["Kawran Bazar", "Karwan Bazaar", "Kawran Bazaar"],
   shahbagh: ["Shahbagh"],
+  "dhaka-university": ["DU"],
+  "bangladesh-secretariat": ["Sachibalay"],
+  motijheel: ["Motijhil"],
 };
+
+/** The DMTCL stations page (Bangla), read 2026-12-23, content updated 4 October 2023, in line order, as NFC. */
+const officialBangla = [
+  "উত্তরা উত্তর",
+  "উত্তরা সেন্টার",
+  "উত্তরা দক্ষিণ",
+  "পল্লবী",
+  "মিরপুর-১১",
+  "মিরপুর-১০",
+  "কাজীপাড়া",
+  "শেওড়াপাড়া",
+  "আগারগাঁও",
+  "বিজয় সরণি",
+  "ফার্মগেট",
+  "কারওয়ান বাজার",
+  "শাহবাগ",
+  "ঢাকা বিশ্ববিদ্যালয়",
+  "বাংলাদেশ সচিবালয়",
+  "মতিঝিল",
+];
 
 describe("baseline dataset v2 (legacy af903d7 plus METRO-67 corrections)", () => {
   test("is versioned and names its provenance", () => {
@@ -181,6 +210,13 @@ describe("baseline dataset v2 (legacy af903d7 plus METRO-67 corrections)", () =>
 
   test("aliases are exactly the reviewed set", () => {
     for (const s of stations) expect([...s.aliases]).toEqual([...(aliasesById[s.id] ?? [])]);
+  });
+
+  test("planning#359 every station has its official Bangla name, stored as NFC", () => {
+    expect(stations.map((s) => s.bn)).toEqual(officialBangla);
+    for (const s of stations) expect(s.bn).toBe(s.bn?.normalize("NFC"));
+    // The page itself writes U+09DC and U+09DF, which NFC decomposes: the stored text must not.
+    expect(stations.some((s) => /[\u09DC\u09DD\u09DF]/u.test(s.bn ?? ""))).toBe(false);
   });
 
   test("display names are the corrected spellings and ids stay permanent", () => {

@@ -32,6 +32,8 @@ const NO_CONNECTION =
 const ROUTE_TEXT = "about 1.2 km, 15 min · est.";
 const GOOD_FIX = { lat: 23.87, lng: 90.367, accuracy: 20 } as const;
 const DEBOUNCE_MS = 180;
+/** "Agargaon" in Bangla, as DMTCL writes it (planning#359). */
+const AGARGAON_BN = "\u0986\u0997\u09BE\u09B0\u0997\u09BE\u0981\u0993";
 const START = new Date("2026-01-01T00:00:00Z");
 const PAUSED_AT = new Date("2026-01-01T00:01:00Z");
 
@@ -142,6 +144,8 @@ test.describe("volume rules (METRO-163)", () => {
       "karwan bazar",
       "mirpur-11",
       "Farmagate",
+      // planning#359: Agargaon's Bangla name, typed whole.
+      AGARGAON_BN,
     ]) {
       await field.fill(text);
       await expect(stationOptions(page).first()).toBeVisible();
@@ -451,6 +455,22 @@ test.describe("the list and the keys (METRO-163)", () => {
     const seen = await stub.calls();
     expect(seen.fetchFields).toEqual([]);
     expect(seen.routes).toEqual([]);
+  });
+
+  test("planning#359 a station's Bangla name, or a part of it, lists the station and Enter shows its result", async ({
+    page,
+  }) => {
+    await open(page);
+    const field = placeSearch(page);
+    // The first four letters of the Bangla name: a part matches, with no part of the English name marked.
+    await field.fill(AGARGAON_BN.slice(0, 4));
+    await expect(stationOptions(page).locator(".option__name")).toHaveText(["Agargaon"]);
+    await expect(stationOptions(page).locator(".option__match")).toHaveCount(0);
+    await field.fill(AGARGAON_BN);
+    await expect(stationOptions(page).locator(".option__name")).toHaveText(["Agargaon"]);
+    await field.press("Enter");
+    await expect(heading(page, "Agargaon")).toBeFocused();
+    await expect(field).toHaveValue("Agargaon");
   });
 
   test("METRO-163 AC5 Enter on a place fetches its location once and plans the walking route", async ({

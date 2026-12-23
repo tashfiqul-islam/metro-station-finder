@@ -46,6 +46,10 @@ test("METRO-163 a whole station name asks nothing, whatever the case, spaces or 
   expect(placeQuery(stations, "karwan bazar")).toBeNull();
   expect(placeQuery(stations, "Karwan-Bazar")).toBeNull();
   expect(placeQuery(stations, "mirpur11")).toBeNull();
+  // planning#359: the whole Bangla name, in either Unicode form, and a romanised alias.
+  expect(placeQuery(stations, "\u09AE\u09A4\u09BF\u099D\u09BF\u09B2")).toBeNull();
+  expect(placeQuery(stations, "\u0995\u09BE\u099C\u09C0\u09AA\u09BE\u09DC\u09BE")).toBeNull();
+  expect(placeQuery(stations, "motijhil")).toBeNull();
   // A part of a name is not exact: places are still wanted.
   expect(placeQuery(stations, "Motijhee")).toBe("Motijhee");
   expect(placeQuery(stations, "mirpur 1")).toBe("mirpur 1");
