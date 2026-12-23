@@ -18,6 +18,9 @@ import type { MapsStub } from "./maps-stub";
  */
 const OUTSIDE =
   "That location is outside Dhaka. Stations are found only for places in Dhaka city. Search for a place instead.";
+/** planning#348 c1: after a place search the notice does not tell the user to search for a place instead. */
+const OUTSIDE_PLACE =
+  "That place is outside Dhaka. Stations are found only for places in Dhaka city. Try a place in Dhaka.";
 
 async function open(page: Page): Promise<MapsStub> {
   const stub = await installMapsStub(page);
@@ -86,7 +89,7 @@ test.describe("out of the Dhaka area (planning#336)", () => {
     await expect(page.getByRole("heading", { level: 2, name: "Farmgate" })).toBeVisible();
     await searchForPlace(page, "offshore");
 
-    const notice = page.getByRole("group", { name: OUTSIDE });
+    const notice = page.getByRole("group", { name: OUTSIDE_PLACE });
     await expect(notice).toBeVisible();
     await expect(notice.getByRole("button", { name: "Search for a place" })).toBeFocused();
     await expect(page.locator(".result")).toHaveCount(0);

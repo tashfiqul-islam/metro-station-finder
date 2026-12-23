@@ -174,9 +174,16 @@ test("planning#191 the legend shows the lowest and the highest fare of the table
   expect(scale?.textContent).toContain("৳60 60 taka");
 });
 
-test("planning#191 with no trip the reading starts on the whole line; the pointer reads a cell on hover and sets it on click", async () => {
+test("planning#191, planning#348 m6 with no trip the reading is neutral; the pointer reads a cell on hover and sets it on click", async () => {
   const grid = show();
-  expect(reading()).toBe(`Station 1 to Station ${COUNT}`);
+  expect(reading()).toBe(fareCopy.fareMapPrompt);
+  expect(document.querySelector(".fare-map__value")).toBeNull();
+  expect(document.querySelector(".fare-map__cell[data-active]")).toBeNull();
+  // Enter with no cell reached sets nothing.
+  await act(async () => {
+    fireEvent.keyDown(grid, { key: "Enter" });
+  });
+  expect(screen.getByRole("button", { name: "From: Choose station" })).toBeTruthy();
   fireEvent.pointerMove(cell(4, 1), { pointerId: 1 });
   expect(reading()).toBe("Station 4 to Station 1");
   // The grid's own gaps are no cell.

@@ -36,6 +36,8 @@ export const fareCopy = {
   fareMapLabel: "Fares between all stations. Use the arrow keys to move, Enter to choose the trip.",
   /** The fare map's reading of a cell: "Mirpur 11 to Shahbag". */
   trip: (from: string, to: string): string => `${from} to ${to}`,
+  /** The fare map's reading with no trip picked and no cell reached yet (planning#348 m6). */
+  fareMapPrompt: "Choose a trip to see its fare",
   sameStation: "Same station",
   noFareShort: "No fare",
   legend: "Rows: from · Columns: to",

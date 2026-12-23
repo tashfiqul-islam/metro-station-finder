@@ -354,9 +354,10 @@ test("planning#191 AC4 AC5 the fare map reads each cell aloud as the arrows move
   await open(page);
   const reading = page.locator('.fare-map [aria-live="polite"]');
   await fareMap(page).focus();
-  // With no trip the reading starts on the whole line, row 1 to column 16.
-  await expect(reading.locator(".fare-map__read")).toHaveText("Uttara North to Motijheel");
-  await expect(reading.locator(".fare-map__value")).toHaveText("৳100 100 taka");
+  // planning#348 m6: with no trip the reading is neutral; the first arrow starts from the whole line (row 1, column 16).
+  await expect(reading.locator(".fare-map__read")).toHaveText("Choose a trip to see its fare");
+  await expect(reading.locator(".fare-map__value")).toHaveCount(0);
+  await expect(page.locator(".fare-map__cell[data-active]")).toHaveCount(0);
   await page.keyboard.press("ArrowLeft");
   await expect(reading.locator(".fare-map__read")).toHaveText(
     "Uttara North to Bangladesh Secretariat",

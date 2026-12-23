@@ -59,6 +59,7 @@ const callbacks = {
   onPlaceFailure: vi.fn<() => void>(),
   onLocate: vi.fn<() => void>(),
   onEngage: vi.fn<() => void>(),
+  onClear: vi.fn<() => void>(),
   load: vi.fn<() => void>(),
 };
 
@@ -72,6 +73,7 @@ function tree(state: MapsState): ReactNode {
         onPlaceFailure={callbacks.onPlaceFailure}
         onLocate={callbacks.onLocate}
         onEngage={callbacks.onEngage}
+        onClear={callbacks.onClear}
       />
     </MapsContext>
   );
@@ -425,12 +427,14 @@ test("METRO-163 a click on an option chooses it as a pointer pick; a virtual cli
   expect(callbacks.onStation.mock.calls[1]?.[1]).toBe("keyboard");
 });
 
-test("METRO-163 the clear button empties the text, ends the session, closes the list and returns focus", () => {
+test("METRO-163, planning#348 M3 the clear button empties the text, ends the session, closes the list, returns focus and tells the screen", () => {
   const service = fakeService();
   setup({ service });
   type("mir");
   service.abandon.mockClear();
+  expect(callbacks.onClear).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+  expect(callbacks.onClear).toHaveBeenCalledTimes(1);
   expect(box().value).toBe("");
   expect(box().getAttribute("aria-expanded")).toBe("false");
   expect(document.activeElement).toBe(box());

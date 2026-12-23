@@ -149,8 +149,9 @@ test("METRO-113 the result shows the fare range from core, the footnote from the
   expect(document.body.textContent).not.toMatch(/sample data/iu);
   const link = screen.getByRole("link", { name: /Directions in Google Maps/u });
   const url = new URL(link.getAttribute("href") ?? "");
-  expect(Array.from(url.searchParams)).toHaveLength(2);
+  expect(Array.from(url.searchParams)).toHaveLength(3);
   expect(url.searchParams.get("api")).toBe("1");
+  expect(url.searchParams.get("travelmode")).toBe("walking");
   expect(url.searchParams.get("destination")).toBe(
     `${Core.baselineDataset.stations[15]?.coordinate.lat.toFixed(6)},${Core.baselineDataset.stations[15]?.coordinate.lng.toFixed(6)}`,
   );

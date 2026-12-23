@@ -41,6 +41,8 @@ interface PlaceSearchProps {
   readonly onLocate: () => void;
   /** The rider typed, cleared or asked for the full list: the sheet opens to full so the list has room. */
   readonly onEngage: () => void;
+  /** The Clear search button emptied the field: the screen drops its current result (planning#348 M3). */
+  readonly onClear: () => void;
 }
 
 /**
@@ -64,6 +66,7 @@ export function PlaceSearch({
   onPlaceFailure,
   onLocate,
   onEngage,
+  onClear,
 }: PlaceSearchProps): ReactElement {
   const base = useId();
   const listId = `${base}-list`;
@@ -140,7 +143,10 @@ export function PlaceSearch({
             type="button"
             className="search__clear"
             aria-label={searchCopy.clear}
-            onClick={field.clear}
+            onClick={() => {
+              field.clear();
+              onClear();
+            }}
           >
             <Icon icon={x} size={16} />
           </button>

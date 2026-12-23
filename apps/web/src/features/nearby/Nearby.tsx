@@ -65,6 +65,7 @@ export default function Nearby(): ReactElement {
     [setSnap],
   );
   const engageSearch = useCallback((): void => setSnap("full"), [setSnap]);
+  const clear = useCallback((): void => setCurrent(null), []);
 
   return (
     <NearestStation
@@ -74,6 +75,7 @@ export default function Nearby(): ReactElement {
       onSettle={settle}
       onSearchEngage={engageSearch}
       onPickStation={pickStation}
+      onClear={clear}
       after={
         <PickedStation
           station={current?.kind === "pick" ? current.station : null}

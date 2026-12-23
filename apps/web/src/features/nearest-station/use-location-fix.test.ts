@@ -196,7 +196,7 @@ test("planning#336 a far fix is outside even when it is coarse: the out-of-area 
   fixAt(OPEN_OCEAN, 25_000);
   const { press, state } = setup();
   await press();
-  expect(state().notice).toEqual({ kind: "outside", focus: true });
+  expect(state().notice).toEqual({ kind: "outside", focus: true, place: false });
 });
 
 test("planning#337 a coarse fix just outside Dhaka whose circle reaches the area shows the rough notice", async () => {
@@ -214,7 +214,7 @@ test("planning#337 a coarse fix whose circle stops short of the area, or a preci
     fixAt(JUST_NORTH, accuracy);
     const { press, state } = setup();
     await press();
-    expect(state().notice).toEqual({ kind: "outside", focus: true });
+    expect(state().notice).toEqual({ kind: "outside", focus: true, place: false });
     cleanup();
   }
 });

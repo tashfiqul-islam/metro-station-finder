@@ -221,7 +221,8 @@ test.describe("station picker", () => {
     const href = (await link.getAttribute("href")) ?? "";
     const url = new URL(href);
     expect(url.origin + url.pathname).toBe("https://www.google.com/maps/dir/");
-    expect(new Set(url.searchParams.keys())).toEqual(new Set(["api", "destination"]));
+    expect(new Set(url.searchParams.keys())).toEqual(new Set(["api", "destination", "travelmode"]));
+    expect(url.searchParams.get("travelmode")).toBe("walking");
     // Motijheel's coordinate in the dataset; any other pair of numbers in the URL fails.
     expect(url.searchParams.get("destination")).toBe("23.728141,90.419341");
     expect(href.match(/-?\d+\.\d+/gu)).toHaveLength(2);

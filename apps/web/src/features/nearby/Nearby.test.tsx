@@ -467,3 +467,45 @@ test("planning#336 a device fix outside Dhaka leaves a picked station as the cur
   expect(mapDesc()).toContain("Highlighted: Farmgate.");
   expect(mapDesc()).not.toContain("Your position is shown.");
 });
+
+const clearSearch = (): void => {
+  fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+};
+
+test("planning#348 M3 Clear search drops a picked station and its highlight, and focus returns to the field", async () => {
+  render(<Harness />);
+  pick("farm");
+  expect(resultHeadings()).toEqual(["Farmgate"]);
+  clearSearch();
+  await flush();
+  expect(resultHeadings()).toEqual([]);
+  expect(document.querySelectorAll(".ticket")).toHaveLength(0);
+  expect(mapDesc()).not.toContain("Highlighted");
+  expect(document.activeElement).toBe(combo());
+});
+
+test("planning#348 M3 Clear search drops a location result, its pin and its highlight", async () => {
+  geolocation(20);
+  render(<Harness />);
+  fireEvent.click(locate());
+  await screen.findByRole("heading", { level: 2, name: "Uttara North" });
+  fireEvent.change(combo(), { target: { value: "zzz" } });
+  clearSearch();
+  await flush();
+  expect(resultHeadings()).toEqual([]);
+  expect(document.querySelectorAll(".result")).toHaveLength(0);
+  expect(mapDesc()).not.toContain("Highlighted");
+  expect(mapDesc()).not.toContain("Your position is shown.");
+  expect(document.activeElement).toBe(combo());
+});
+
+test("planning#348 M3 Clear search drops the out-of-area notice of a place", async () => {
+  render(<Harness Maps={OffshoreMaps} />);
+  fireEvent.change(combo(), { target: { value: "Offshore" } });
+  fireEvent.click(await screen.findByRole("option", { name: /Offshore Area/u }));
+  await screen.findByRole("group", { name: /outside Dhaka/u });
+  clearSearch();
+  await flush();
+  expect(screen.queryByRole("group", { name: /outside Dhaka/u })).toBeNull();
+  expect(document.activeElement).toBe(combo());
+});

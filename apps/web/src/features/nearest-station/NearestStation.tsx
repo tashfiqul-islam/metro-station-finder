@@ -61,6 +61,11 @@ interface SliceProps {
    * sheet.
    */
   readonly pickSeq?: number;
+  /**
+   * Clear search emptied the field (planning#348 M3): the location result, a notice and an answer still on its way
+   * are dropped here, and the screen drops its current result (a picked station) and the map's marks.
+   */
+  readonly onClear?: () => void;
 }
 
 /**
@@ -75,7 +80,9 @@ function noticeText(notice: Notice, searchAvailable: boolean): string {
       : notice.kind === "unavailable"
         ? copy.unavailable
         : notice.kind === "outside"
-          ? copy.outside
+          ? notice.place
+            ? copy.outsidePlace
+            : copy.outside
           : notice.meters === null
             ? copy.roughUnknown
             : copy.roughKnown(formatAccuracy(notice.meters));
@@ -100,6 +107,7 @@ export function NearestStation({
   onSearchEngage,
   onPickStation,
   pickSeq = 0,
+  onClear,
 }: SliceProps) {
   const outcome = useLocationOutcome({ onLocation, onSettle });
   const { locateButton, engage, findMe: locateNow } = useLocationFix({ outcome, pickSeq });
@@ -175,6 +183,10 @@ export function NearestStation({
             onPlace={place.choose}
             onPlaceFailure={place.fail}
             onLocate={findMe}
+            onClear={() => {
+              outcome.clear();
+              onClear?.();
+            }}
             onEngage={() => {
               engage();
               onSearchEngage?.();
