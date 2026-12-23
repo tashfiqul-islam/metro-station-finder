@@ -1,48 +1,174 @@
 /**
- * All fixed text of the Terms and privacy screen (planning#356, English only). Each statement is a fact of the code or
- * an ADR: what goes to Google (ADR-0009), the speed reports (ADR-0019), what the browser keeps (`storage.ts`, the
- * offline worker of ADR-0024). The Google Maps notice is Google Maps Platform Terms §3.2.2(a)(i): the app includes
- * Google Maps features and content, and their use is subject to the two documents linked below.
+ * All fixed text of the Terms and privacy screen (planning#356, English only, for riders in Dhaka). Each statement is
+ * a fact of the code or an ADR: what goes to Google (ADR-0009; the map loads on open only on screens with a map, and
+ * waits under Data Saver, planning#353), the speed reports (ADR-0019), what the browser keeps (`storage.ts`; the
+ * offline worker of ADR-0024 skips its copy under Save-Data), the data sources (`datasetProvenance` in core). The
+ * Google Maps section is the notice of Google Maps Platform Terms §3.2.2(a)(i). No legal claim beyond these facts.
  */
+
+/** One bullet: a bold lead-in label, then plain text. */
+export interface TermsPoint {
+  readonly label: string;
+  readonly text: string;
+}
+
+/** One numbered section of the page. `id` is its anchor in the jump nav. */
+export interface TermsSection {
+  readonly id: string;
+  readonly title: string;
+  /** The one-line "In short" lead; left out when the section is already one line. */
+  readonly short?: string;
+  readonly points?: readonly TermsPoint[];
+}
+
+/** Types a section list without widening the rest of the copy. */
+const sections = (list: readonly TermsSection[]): readonly TermsSection[] => list;
+
 export const termsCopy = {
-  eyebrow: "Metro Station Finder",
   heading: "Terms and privacy",
-  intro:
-    "Metro Station Finder finds the nearest Dhaka MRT Line 6 station, the walk to it and the fare. It is free. It has no accounts.",
-  googleHeading: "Google Maps",
-  googleIncludes: "This app includes Google Maps features and content.",
-  googleSubjectTo: "Your use of Google Maps features and content is subject to the",
-  googleTerms: "Google Maps End User Additional Terms of Service",
-  googleAnd: "and the",
-  googlePrivacy: "Google Privacy Policy",
-  sentHeading: "What goes to Google",
-  sent: [
-    "On screens with a map, the map loads from Google when the screen opens. With Data Saver on, it waits until you ask for it. Google then receives your IP address and the address of this site.",
-    "What you type in the search goes to Google to suggest places. The place you choose goes to Google to find where it is.",
-    "Your position, or the place you chose, goes to Google to work out the walking route.",
-    "Directions opens Google Maps with the station as the destination.",
+  dek: "What the app does with your data, and the terms for using it. Plain words, no small print.",
+  // Bump with every change to this page (section "Changes to this page" says so).
+  updated: "Updated 23 December 2026 · 2 min read",
+  factsLabel: "Key facts",
+  facts: [
+    "Free, no accounts",
+    "No cookies",
+    "Your position never reaches our server",
+    "Dhaka only",
   ],
-  oursHeading: "What reaches our server",
-  ours: [
-    "Your position and the place you choose never reach our server.",
-    "After a page loads, the app sends our server a few speed measurements: how fast the page drew, how quickly it answered a tap and how much it moved while loading. They hold no position, place or page address. Our logs keep no IP address.",
-    "Cloudflare runs our server and serves the app, so it receives your IP address to answer each request.",
-  ],
-  deviceHeading: "On your device",
-  device: [
-    "The app sets no cookies.",
-    "It keeps your theme, your walking pace and your recent stations in this browser. Recent stations are stations of the line only, never a place you searched.",
-    "It usually keeps a copy of its own files, so it still opens without a connection.",
-    "Clear recent stations in Settings, or clear this site’s data in your browser to remove everything.",
-  ],
-  contactHeading: "Contact",
+  tocLabel: "On this page",
+  shortLabel: "In short:",
+  privacyLabel: "Privacy",
+  termsLabel: "Terms",
+  privacy: sections([
+    {
+      id: "google",
+      title: "What goes to Google",
+      short: "Google sees what it needs to draw the map, suggest places and plan the walk.",
+      points: [
+        {
+          label: "The map.",
+          text: "On screens with a map, the map loads from Google when the screen opens. With Data Saver on, it waits until you ask for it. Google then receives your IP address and the address of this site.",
+        },
+        {
+          label: "Search.",
+          text: "What you type goes to Google to suggest places. The place you choose goes to Google to find where it is.",
+        },
+        {
+          label: "Walking route.",
+          text: "Your position, or the place you chose, goes to Google to work out the walk to the station.",
+        },
+        {
+          label: "Directions.",
+          text: "This opens Google Maps with the station as the destination.",
+        },
+      ],
+    },
+    {
+      id: "server",
+      title: "What reaches our server",
+      short: "Never your position or the place you choose.",
+      points: [
+        {
+          label: "Speed measurements.",
+          text: "After a page loads, the app sends our server how fast the page drew, how quickly it answered a tap and how much it moved while loading. They hold no position, place or page address.",
+        },
+        { label: "Logs.", text: "Our logs keep no IP address." },
+        {
+          label: "Hosting.",
+          text: "Cloudflare runs our server and serves the app, so it receives your IP address to answer each request.",
+        },
+      ],
+    },
+    {
+      id: "device",
+      title: "On your device",
+      short: "No cookies and no accounts. A few choices stay in this browser.",
+      points: [
+        { label: "Cookies.", text: "The app sets none." },
+        {
+          label: "Saved choices.",
+          text: "Your theme, your walking pace and your recent stations. Recent stations are stations of the line only, never a place you searched.",
+        },
+        {
+          label: "App files.",
+          text: "The app usually keeps a copy of its own files, so it still opens without a connection.",
+        },
+        {
+          label: "Removing them.",
+          text: "Clear recent stations in Settings, or clear this site’s data in your browser to remove everything.",
+        },
+      ],
+    },
+  ]),
+  terms: sections([
+    {
+      id: "about",
+      title: "What the app is",
+      short: "A free guide to Dhaka MRT Line 6.",
+      points: [
+        {
+          label: "What it does.",
+          text: "It finds the nearest Line 6 station, the walk to it and the fare.",
+        },
+        {
+          label: "Where it works.",
+          text: "Place search covers Dhaka city only, where the line runs.",
+        },
+      ],
+    },
+    {
+      id: "data",
+      title: "Fares and stations",
+      short: "Check the fare at the station before you travel.",
+    },
+    {
+      id: "warranty",
+      title: "No warranty",
+      short: "Use it as a guide, not a guarantee.",
+      points: [
+        {
+          label: "As is.",
+          text: "The app is provided as is, without warranty of any kind.",
+        },
+        {
+          label: "Estimates.",
+          text: "Walking routes and times come from Google and are estimates.",
+        },
+      ],
+    },
+    { id: "maps", title: "Google Maps" },
+    {
+      id: "changes",
+      title: "Changes to this page",
+      short: "When this page changes, the date at the top changes too.",
+    },
+    { id: "contact", title: "Contact" },
+  ]),
+  // Fares and stations (`datasetProvenance`): the dates are formatted from the dataset, never typed here.
+  faresLabel: "Fares.",
+  fares: (notice: string, checked: string): string =>
+    `From the DTCA fare notice dated ${notice}, last checked against the official table on ${checked}.`,
+  stationsLabel: "Station positions.",
+  stationsBefore: "From",
+  stationsOsm: "OpenStreetMap contributors",
+  stationsAfter: "and Wikidata.",
+  changeLabel: "Changes.",
+  change: "Fares and services can change. The notice at the station is the final word.",
+  // Google Maps Platform Terms §3.2.2(a)(i), in its own words.
+  mapsIncludes: "This app includes Google Maps features and content.",
+  mapsSubjectTo: "Your use of Google Maps features and content is subject to the",
+  mapsTerms: "Google Maps End User Additional Terms of Service",
+  mapsAnd: "and the",
+  mapsPrivacy: "Google Privacy Policy",
   contactBefore: "Questions or problems: open an issue on",
   contactLink: "GitHub",
 } as const;
 
-/** The documents the Google Maps notice links (Google Maps Platform Terms §3.2.2(a)(i)), and where to reach us. */
+/** The pages this one links: the two documents of the Google Maps notice, the map data licence and the tracker. */
 export const termsLinks = {
   googleTerms: "https://maps.google.com/help/terms_maps/",
   googlePrivacy: "https://policies.google.com/privacy",
+  osm: "https://www.openstreetmap.org/copyright",
   issues: "https://github.com/tashfiqul-islam/metro-station-finder/issues",
 } as const;

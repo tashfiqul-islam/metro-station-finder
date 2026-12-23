@@ -1,7 +1,7 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 
-import { termsCopy, termsLinks } from "./copy";
+import { termsLinks } from "./copy";
 import TermsScreen from "./TermsScreen";
 
 beforeAll(() => {
@@ -12,50 +12,89 @@ afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
-const link = (name: string): HTMLAnchorElement => screen.getByRole("link", { name });
+const SECTIONS = [
+  ["google", "What goes to Google"],
+  ["server", "What reaches our server"],
+  ["device", "On your device"],
+  ["about", "What the app is"],
+  ["data", "Fares and stations"],
+  ["warranty", "No warranty"],
+  ["maps", "Google Maps"],
+  ["changes", "Changes to this page"],
+  ["contact", "Contact"],
+] as const;
 
-test("planning#356 the page has one h1 and a titled section for each topic", () => {
-  render(<TermsScreen params={{}} />);
+const show = () => render(<TermsScreen params={{}} />);
+const link = (name: string): HTMLAnchorElement => screen.getByRole("link", { name });
+const region = (name: string): HTMLElement => screen.getByRole("region", { name });
+
+test("planning#356 one h1, the dek, the updated line and the four key facts", () => {
+  show();
   expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual([
     "Terms and privacy",
   ]);
-  expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
-    "Google Maps",
-    "What goes to Google",
-    "What reaches our server",
-    "On your device",
-    "Contact",
+  expect(screen.getByText(/^Updated 23 December 2026 · 2 min read$/u)).toBeTruthy();
+  const facts = within(screen.getByRole("list", { name: "Key facts" })).getAllByRole("listitem");
+  expect(facts.map((fact) => fact.textContent)).toEqual([
+    "Free, no accounts",
+    "No cookies",
+    "Your position never reaches our server",
+    "Dhaka only",
   ]);
-  // Each section is a region named by its own heading.
-  expect(screen.getByRole("region", { name: "Google Maps" })).toBeTruthy();
+});
+
+test("planning#356 the jump nav links each numbered section, in order, to its h2", () => {
+  show();
+  const nav = screen.getByRole("navigation", { name: "On this page" });
+  const links = within(nav).getAllByRole("link");
+  expect(links.map((a) => [a.getAttribute("href"), a.textContent])).toEqual(
+    SECTIONS.map(([id, title], index) => [
+      `#${id}`,
+      `${String(index + 1).padStart(2, "0")}${title}`,
+    ]),
+  );
+  for (const [id, title] of SECTIONS) {
+    const heading = document.getElementById(id);
+    expect(heading?.tagName).toBe("H2");
+    expect(heading?.textContent).toContain(title);
+  }
 });
 
 test("planning#356 the Google Maps notice of Maps Platform Terms §3.2.2(a)(i) names and links both documents", () => {
-  render(<TermsScreen params={{}} />);
-  const notice = screen.getByRole("region", { name: "Google Maps" }).textContent;
-  expect(notice).toContain("This app includes Google Maps features and content.");
-  expect(notice).toContain(
-    "Your use of Google Maps features and content is subject to the Google Maps End User Additional Terms of Service and the Google Privacy Policy.",
+  show();
+  expect(region("Google Maps").textContent).toContain(
+    "This app includes Google Maps features and content. Your use of Google Maps features and content is subject to the Google Maps End User Additional Terms of Service and the Google Privacy Policy.",
   );
   expect(link("Google Maps End User Additional Terms of Service").href).toBe(
     "https://maps.google.com/help/terms_maps/",
   );
   expect(link("Google Privacy Policy").href).toBe("https://policies.google.com/privacy");
+  expect(link("OpenStreetMap contributors").href).toBe(termsLinks.osm);
   expect(link("GitHub").href).toBe(termsLinks.issues);
 });
 
-test("planning#356 the page states what goes to Google, what reaches our server and what the device keeps", () => {
-  const { container } = render(<TermsScreen params={{}} />);
-  const text = container.textContent;
-  for (const line of [...termsCopy.sent, ...termsCopy.ours, ...termsCopy.device])
-    expect(text).toContain(line);
-  expect(text).toContain("never reach our server");
-  expect(text).toContain("The app sets no cookies.");
-  // planning#353: Google loads on open only on map screens, and waits under Data Saver; the shell is not always kept.
-  expect(text).toContain(
+test("planning#356 the privacy facts match planning#353 and the offline worker", () => {
+  show();
+  const google = region("What goes to Google").textContent;
+  expect(google).toContain(
     "On screens with a map, the map loads from Google when the screen opens. With Data Saver on, it waits until you ask for it.",
   );
-  expect(text).toContain("the address of this site");
-  expect(text).not.toContain("the address of this page");
-  expect(text).toContain("It usually keeps a copy of its own files");
+  expect(google).toContain("the address of this site");
+  expect(google).not.toContain("the address of this page");
+  expect(region("What reaches our server").textContent).toContain(
+    "In short: Never your position or the place you choose.",
+  );
+  const device = region("On your device").textContent;
+  expect(device).toContain("Cookies. The app sets none.");
+  expect(device).toContain("The app usually keeps a copy of its own files");
+});
+
+test("planning#356 the fare dates come from the dataset, and the page says to check at the station", () => {
+  show();
+  const data = region("Fares and stations").textContent;
+  expect(data).toContain(
+    "From the DTCA fare notice dated 8 September 2022, last checked against the official table on 5 November 2026.",
+  );
+  expect(data).toContain("The notice at the station is the final word.");
+  expect(region("No warranty").textContent).toContain("provided as is, without warranty");
 });

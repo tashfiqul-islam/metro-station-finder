@@ -1,7 +1,11 @@
-import { useId } from "react";
+import { datasetProvenance } from "@metro/core";
 import type { ReactElement, ReactNode } from "react";
 
+import { Icon } from "../../icons/Icon";
+import { check } from "../../icons/shapes/check";
+import { formatIsoDate } from "../nearest-station/format";
 import { termsCopy, termsLinks } from "./copy";
+import type { TermsPoint, TermsSection } from "./copy";
 
 import "../../styles/tokens-parts.css";
 import "../../styles/fonts-mono.css";
@@ -13,58 +17,150 @@ interface TermsScreenProps {
   readonly params: Readonly<Record<string, never>>;
 }
 
-/** One titled part of the page: an `h2` and the section it names. */
-function Part({
-  title,
+/** Every section in page order, Privacy first; each one's number is its place here. */
+const ALL: readonly TermsSection[] = [...termsCopy.privacy, ...termsCopy.terms];
+const numberOf = (id: string): string =>
+  String(ALL.findIndex((s) => s.id === id) + 1).padStart(2, "0");
+
+function Point({
+  label,
   children,
 }: {
-  readonly title: string;
+  readonly label: string;
   readonly children: ReactNode;
 }): ReactElement {
-  const id = useId();
   return (
-    <section className="terms__part" aria-labelledby={id}>
+    <li>
+      <strong>{label}</strong> {children}
+    </li>
+  );
+}
+
+const points = (list: readonly TermsPoint[] | undefined): ReactNode =>
+  list?.map(({ label, text }) => (
+    <Point key={label} label={label}>
+      {text}
+    </Point>
+  ));
+
+/** The body of the sections whose text holds links or dataset dates; the others are their points only. */
+function Body({ id, list }: { readonly id: string; readonly list: ReactNode }): ReactNode {
+  const { fares } = datasetProvenance;
+  switch (id) {
+    case "data":
+      return (
+        <ul className="terms__points">
+          <Point label={termsCopy.faresLabel}>
+            {termsCopy.fares(
+              formatIsoDate(fares.noticeDate),
+              formatIsoDate(fares.officialTableRetrieved),
+            )}
+          </Point>
+          <Point label={termsCopy.stationsLabel}>
+            {termsCopy.stationsBefore} <a href={termsLinks.osm}>{termsCopy.stationsOsm}</a>{" "}
+            {termsCopy.stationsAfter}
+          </Point>
+          <Point label={termsCopy.changeLabel}>{termsCopy.change}</Point>
+        </ul>
+      );
+    case "maps":
+      return (
+        <p>
+          {termsCopy.mapsIncludes} {termsCopy.mapsSubjectTo}{" "}
+          <a href={termsLinks.googleTerms}>{termsCopy.mapsTerms}</a> {termsCopy.mapsAnd}{" "}
+          <a href={termsLinks.googlePrivacy}>{termsCopy.mapsPrivacy}</a>.
+        </p>
+      );
+    case "contact":
+      return (
+        <p>
+          {termsCopy.contactBefore} <a href={termsLinks.issues}>{termsCopy.contactLink}</a>.
+        </p>
+      );
+    default:
+      return list === undefined ? null : <ul className="terms__points">{list}</ul>;
+  }
+}
+
+function Section({ section }: { readonly section: TermsSection }): ReactElement {
+  const { id, title, short } = section;
+  return (
+    <section className="terms__section" aria-labelledby={id}>
       <h2 className="terms__title" id={id}>
+        <span className="terms__num" aria-hidden="true">
+          {numberOf(id)}
+        </span>
         {title}
       </h2>
-      {children}
+      {short === undefined ? null : (
+        <p className="terms__short">
+          <span className="terms__short-label">{termsCopy.shortLabel}</span> {short}
+        </p>
+      )}
+      <Body id={id} list={points(section.points)} />
     </section>
   );
 }
 
-const paragraphs = (lines: readonly string[]): ReactNode =>
-  lines.map((line) => <p key={line}>{line}</p>);
+function Part({
+  label,
+  list,
+}: {
+  readonly label: string;
+  readonly list: readonly TermsSection[];
+}): ReactElement {
+  return (
+    <div className="terms__part">
+      <p className="terms__part-label">{label}</p>
+      {list.map((section) => (
+        <Section key={section.id} section={section} />
+      ))}
+    </div>
+  );
+}
 
 /**
- * The Terms and privacy screen (planning#356): what the app does, the Google Maps notice of Google Maps Platform Terms
- * §3.2.2(a)(i), what goes to Google and to our server, what the browser keeps, and where to ask. Static text with no
- * state and no map overlay, so it prerenders and works offline like every route page (ADR-0037, ADR-0024).
+ * The Terms and privacy screen (planning#356): a title block with the key facts, a jump nav of numbered sections,
+ * then Privacy (what goes to Google, to our server, what the device keeps) and Terms (what the app is, its data, no
+ * warranty, the Google Maps notice of Google Maps Platform Terms §3.2.2(a)(i), changes, contact). Static text with no
+ * state and no map overlay, so it prerenders and the offline worker keeps it like every route page (ADR-0037,
+ * ADR-0024).
  */
 export default function TermsScreen(_props: TermsScreenProps): ReactElement {
   return (
-    <>
-      <div className="screen-head">
-        <p className="eyebrow">{termsCopy.eyebrow}</p>
+    <div className="terms">
+      <header className="terms__head">
         <h1 className="screen-title">{termsCopy.heading}</h1>
-      </div>
-      <div className="terms">
-        <p>{termsCopy.intro}</p>
-        <Part title={termsCopy.googleHeading}>
-          <p>
-            {termsCopy.googleIncludes} {termsCopy.googleSubjectTo}{" "}
-            <a href={termsLinks.googleTerms}>{termsCopy.googleTerms}</a> {termsCopy.googleAnd}{" "}
-            <a href={termsLinks.googlePrivacy}>{termsCopy.googlePrivacy}</a>.
-          </p>
-        </Part>
-        <Part title={termsCopy.sentHeading}>{paragraphs(termsCopy.sent)}</Part>
-        <Part title={termsCopy.oursHeading}>{paragraphs(termsCopy.ours)}</Part>
-        <Part title={termsCopy.deviceHeading}>{paragraphs(termsCopy.device)}</Part>
-        <Part title={termsCopy.contactHeading}>
-          <p>
-            {termsCopy.contactBefore} <a href={termsLinks.issues}>{termsCopy.contactLink}</a>.
-          </p>
-        </Part>
-      </div>
-    </>
+        <p className="terms__dek">{termsCopy.dek}</p>
+        <p className="terms__meta">{termsCopy.updated}</p>
+        <ul className="terms__facts" aria-label={termsCopy.factsLabel}>
+          {termsCopy.facts.map((fact) => (
+            <li className="terms__fact" key={fact}>
+              <Icon icon={check} size={14} />
+              {fact}
+            </li>
+          ))}
+        </ul>
+      </header>
+      <nav className="terms__toc" aria-label={termsCopy.tocLabel}>
+        <p className="terms__part-label" aria-hidden="true">
+          {termsCopy.tocLabel}
+        </p>
+        <ol className="terms__toc-list">
+          {ALL.map(({ id, title }) => (
+            <li key={id}>
+              <a className="terms__toc-link" href={`#${id}`}>
+                <span className="terms__num" aria-hidden="true">
+                  {numberOf(id)}
+                </span>
+                {title}
+              </a>
+            </li>
+          ))}
+        </ol>
+      </nav>
+      <Part label={termsCopy.privacyLabel} list={termsCopy.privacy} />
+      <Part label={termsCopy.termsLabel} list={termsCopy.terms} />
+    </div>
   );
 }

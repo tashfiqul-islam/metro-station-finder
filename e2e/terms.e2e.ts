@@ -54,6 +54,20 @@ for (const scheme of ["light", "dark"] as const)
     expect((await axeBuilder(page).analyze()).violations).toEqual([]);
   });
 
+test("planning#356 a jump link scrolls its numbered section into view and stays on the page", async ({
+  page,
+}) => {
+  await open(page, "/terms");
+  const nav = page.getByRole("navigation", { name: "On this page" });
+  await expect(nav.getByRole("link")).toHaveCount(9);
+  await nav.getByRole("link", { name: "Fares and stations" }).click();
+  await expect(page).toHaveURL(/\/terms#data$/u);
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Fares and stations" }),
+  ).toBeInViewport();
+  await expect(heading(page)).toBeAttached();
+});
+
 test("planning#356 the sitemap lists the Terms and privacy page", async ({ request }) => {
   const sitemap = await (await request.get("/sitemap.xml")).text();
   expect(sitemap).toMatch(/<loc>https?:\/\/[^<]+\/terms<\/loc>/u);
