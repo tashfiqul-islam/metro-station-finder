@@ -1,8 +1,8 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
 
+import { RELOAD_REGION, setupAppRoutes } from "../test-support/app-routes";
 import { allowConsoleError } from "../test-support/console-guard";
-import { COLD_GRAPH_MS, preloadLazy, settleImports } from "../test-support/lazy";
 import { AppRoutes } from "./AppRoutes";
 import { ErrorBoundary } from "./error-boundary";
 
@@ -12,21 +12,11 @@ vi.mock("./routes", () => {
 });
 
 // Loads the lazy chunks the tests render, with a hook timeout sized for a cold graph (METRO-125, planning#206).
-beforeAll(async () => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-  await preloadLazy(() => import("./shell/map/MapLayer"));
-}, COLD_GRAPH_MS);
-afterEach(async () => {
-  await settleImports();
-  cleanup();
-});
+setupAppRoutes(() => import("./shell/map/MapLayer"));
 
 /** The statuses that say "Loading": none, at any phase, so the failure region is the one thing announced. */
 const loadingStatuses = () =>
   screen.queryAllByRole("status").filter((status) => status.textContent.includes("Loading"));
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-});
 
 test("planning#207 when the route table chunk cannot load, the contained reload region shows in the shell", async () => {
   allowConsoleError("Error: route table");
@@ -50,9 +40,7 @@ test("planning#207 when the route table chunk cannot load, the contained reload 
   expect(screen.getByText("Loading").closest(".lazy")?.tagName).toBe("DIV");
   expect(loadingStatuses()).toEqual([]);
   expect(document.querySelector(".app")?.className).toBe("app");
-  const region = await screen.findByRole("region", {
-    name: "This part of the page could not be loaded. Reload the page to try again.",
-  });
+  const region = await screen.findByRole("region", { name: RELOAD_REGION });
   expect(document.activeElement).toBe(region);
   expect(loadingStatuses()).toEqual([]);
   observer.disconnect();

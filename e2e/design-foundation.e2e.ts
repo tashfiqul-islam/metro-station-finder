@@ -369,7 +369,7 @@ test.describe("user preferences", () => {
       else await expect(home.locator(".brand__name-b")).toBeHidden();
       // The brand is the one Home link. Since planning#193 the section nav is drawn (two tabs), and its Nearby tab
       // is the only other link to "/": a section link, not a Home link (the one-route state is unit-tested in
-      // AppRoutes.tabs.test.tsx). planning#229: the nav renders after the lazy route table loads, so the read retries.
+      // AppRoutes.table.test.tsx). planning#229: the nav renders after the lazy route table loads, so the read retries.
       await expect
         .poll(async () =>
           (
@@ -461,7 +461,7 @@ test.describe("user preferences", () => {
       await expect(page.getByRole("navigation", { name: "Sections" })).toBeVisible();
       await expect(page.locator(".app")).toHaveClass("app");
       await expect.poll(bottomEdge).toBe(844 - 84);
-      // What AppShell does with one route (unit-tested in AppRoutes.tabs.test.tsx and AppShell.test.tsx): the
+      // What AppShell does with one route (unit-tested in AppRoutes.table.test.tsx and AppShell.test.tsx): the
       // class is present, and with no safe-area inset in this emulation the sheet keeps only its 8 px gap.
       await page.locator(".app").evaluate((node) => node.classList.add("app--plain"));
       await expect.poll(bottomEdge).toBe(844 - 8);

@@ -22,7 +22,7 @@ On Lighthouse's DevTools Slow 4G preset (562.5 ms per request, 1,474.56 Kbps, 4x
 - The home screen is named in `ROUTE_SCREENS` (`scripts/build/route-table-preload.ts`); change it if `/` changes.
 - Inline critical CSS stays out (CSP, `docs/agents/ui.md`).
 
-Enforced by: `scripts/build/route-table-preload.test.ts`, `scripts/gates/bundle-budget.test.ts`, `apps/web/src/AppRoutes.firstscreen.test.tsx`, `e2e/route-table-preload.e2e.ts`, `e2e/web-vitals-lab.e2e.ts`, `scripts/smoke/vitals-lab.test.ts`.
+Enforced by: `scripts/build/route-table-preload.test.ts`, `scripts/gates/bundle-budget.test.ts`, `apps/web/src/AppRoutes.screens.test.tsx`, `e2e/route-table-preload.e2e.ts`, `e2e/web-vitals-lab.e2e.ts`, `scripts/smoke/vitals-lab.test.ts`.
 
 ## Amendments
 
