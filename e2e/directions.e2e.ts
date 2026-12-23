@@ -235,8 +235,15 @@ test.describe("directions view on a phone (planning#355)", () => {
     await open(page);
     const card = page.locator(".top-card").first();
     const before = (await card.boundingBox())?.height ?? 0;
-    // Every load of the app's own settles first (the idle web-vitals chunk too), so no request fails offline.
-    await page.waitForLoadState("networkidle");
+    // The app's last load of its own finishes first, so no request fails offline: the idle start-up chunk has fetched
+    // web vitals (a resource entry is added once its response has ended). The offline worker is blocked in this spec.
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          performance.getEntriesByType("resource").some((entry) => /web-vitals-/u.test(entry.name)),
+        ),
+      )
+      .toBe(true);
     await context.setOffline(true);
     await expect(
       page.getByText(

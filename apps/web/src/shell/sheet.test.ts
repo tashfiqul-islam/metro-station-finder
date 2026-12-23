@@ -71,8 +71,11 @@ test("METRO-105 without a section nav the full sheet is taller by the reserve of
 });
 
 test("planning#355 under a floating card the drag model's half matches the capped `--sheet-half`", () => {
-  // A directions card ending 180 px down an 844 px phone: 844 - 180 - 242 = 422, below 58% (490).
+  // A directions card ending 180 px down an 844 px phone: 844 - 180 - (84 reserve + 166 map room - 8 card offset)
+  // = 422, below 58% (490).
   expect(snapHeights(844, true, 180).half).toBe(422);
+  // Without a section nav the reserve is the 8 px side gap: 844 - 180 - 166 = 498, so 58% (490) holds.
+  expect(snapHeights(844, false, 180).half).toBe(490);
   // A short card leaves 58%; a tall one never drops half below peek.
   expect(snapHeights(844, true, 60).half).toBe(490);
   expect(snapHeights(640, true, 200).half).toBe(262);
