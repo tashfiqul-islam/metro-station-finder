@@ -74,6 +74,8 @@ All retrieved 2026-11-05 unless stated. URLs for objectstorage files are the dir
 
 Notes. (a) The Bangla stations page lists 17 stations; the English version of the same page lists 16 and omits Kamalapur (Primary, both fetched). (b) The DMTCL English page is the only official English spelling source reached. Station signage, the DMTCL app or other signage were not seen, so "as used by signage" is Unverified. Official guideline text (S4) uses "Agargaon" and "Motijheel". (c) Station codes or ids: none published by DMTCL on the pages read; Wikipedia shows numeric codes that change ("names and codes may change"), Secondary and not authoritative. (d) Order: DMTCL's numbered list matches the baseline array order exactly for 1-16. The baseline order is therefore the official order. (e) Official line length 21.26 km, 17 stations, route to Kamalapur railway station frontage; planned station plazas at Uttara North, Agargaon, Farmgate and Kamalapur (FAQ). (f) Baseline vocabulary: the baseline dataset uses "Shahbagh" and "Bijoy Sharani"; the brief for this research said "Shahbag" and "Bijoy Sarani", so the brief itself was not exact.
 
+**Bangla names re-read (planning#359, 2026-12-23).** The Bangla stations page (S6) was downloaded again on 2026-12-23 (page footer: content last updated Wednesday 4 October 2023). The 16 open-station names in the table above are unchanged and are the `bn` values in the dataset. The page writes ড় and য় as the precomposed code points U+09DC and U+09DF; the dataset stores their NFC form (U+09A1 U+09BC and U+09AF U+09BC), which reads the same. Primary.
+
 **Opening dates**
 
 | Section                          | DMTCL (Primary, S8)                                 | Wikipedia (Secondary, S14)         |
