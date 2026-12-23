@@ -185,7 +185,8 @@ const pressLocate = (): void => {
 const summary =
   (text: string) =>
   (_content: string, element: Element | null): boolean =>
-    element?.tagName === "OUTPUT" && element.textContent === text;
+    // planning#354: a walking route carries Google's beta warning in the same status.
+    element?.tagName === "OUTPUT" && element.textContent === `${text} ${copy.walkWarning}`;
 const ROUTE_TEXT = summary("15 min walk · about 1.2 km · est.");
 
 test("METRO-88 idle: search, the location button and the consent line, and no result", () => {

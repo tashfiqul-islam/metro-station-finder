@@ -1,4 +1,4 @@
-import { baselineDataset } from "@metro/core";
+import { baselineDataset, DHAKA_AREA } from "@metro/core";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { TILES_WATCHDOG_MS, createBaseMap } from "./base-map";
@@ -205,6 +205,16 @@ test("planning#197 AC2 the map is the Map class with the shown theme's styles an
     gestureHandling: "greedy",
     minZoom: 10,
     maxZoom: 18,
+    // planning#358: the Dhaka area with a 0.05 degree margin, relaxed bounds.
+    restriction: {
+      latLngBounds: {
+        north: DHAKA_AREA.north + 0.05,
+        south: DHAKA_AREA.south - 0.05,
+        east: DHAKA_AREA.east + 0.05,
+        west: DHAKA_AREA.west - 0.05,
+      },
+      strictBounds: false,
+    },
   });
   expect(options).not.toHaveProperty("mapId");
   expect(options?.styles).toHaveLength(28);

@@ -142,6 +142,48 @@ test("METRO-88 a failed route request shows fixed copy and keeps the station and
   expect(assertNoUnexpectedConsoleError).not.toThrow();
 });
 
+test("planning#354 a shown walking route carries Google's beta warning inside the same status as the estimate", async () => {
+  render(
+    result(
+      maps(() => Promise.resolve(route(1234, 900))),
+      NEAR_UTTARA_NORTH,
+    ),
+  );
+  const status = must(document.querySelector<HTMLElement>(".dir-summary output"));
+  // While the route loads there is no route, so no warning.
+  expect(screen.queryByText(copy.walkWarning)).toBeNull();
+  await screen.findByText("15 min", { selector: ".dir-summary__time" });
+  expect(status.textContent).toBe(`15 min walk · about 1.2 km · est. ${copy.walkWarning}`);
+  expect(within(status).getByText(copy.walkWarning).className).toBe("result__walk-note");
+});
+
+test("planning#354 a failed route shows no walking-route warning: no route is shown", async () => {
+  render(
+    result(
+      maps(() => Promise.reject(new Error("failed"))),
+      NEAR_UTTARA_NORTH,
+    ),
+  );
+  await screen.findByText(copy.routeUnavailable);
+  expect(screen.queryByText(copy.walkWarning)).toBeNull();
+});
+
+test("planning#355 a car route shows no walking-route warning", async () => {
+  render(
+    result(
+      maps(
+        () => Promise.resolve(route(1234, 900)),
+        () => Promise.resolve(route(2600, 360)),
+      ),
+      NEAR_UTTARA_NORTH,
+    ),
+  );
+  await screen.findByText(copy.walkWarning);
+  await act(async () => screen.getByRole("radio", { name: /Car/u }).click());
+  await screen.findByText("6 min", { selector: ".dir-summary__time" });
+  expect(screen.queryByText(copy.walkWarning)).toBeNull();
+});
+
 test("METRO-113 the result shows the fare range from core, the footnote from the provenance and the Directions link", () => {
   render(result(maps(null), NEAR_MOTIJHEEL));
   const fare = must(document.querySelector<HTMLElement>(".result__fare"));

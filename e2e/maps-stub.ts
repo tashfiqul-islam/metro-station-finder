@@ -245,9 +245,17 @@ const STUB_SCRIPT = `
     }
     // Both move the pane by the same pixels: panBy as Google's animated pan, moveCamera at once (one projection
     // scale, 5000 px per degree). Each call is recorded, so a test can tell which one the app used.
-    shift(x, y) {
+    // planning#358: Google keeps the camera inside restriction.latLngBounds; the stub clamps the centre to the box (a
+    // looser rule than Google's, which keeps the view inside it), so a move past the edge stops there.
+    shift(dx, dy) {
+      const box = this.record.options.restriction?.latLngBounds;
+      const clamp = (value, low, high) => (box ? Math.min(high, Math.max(low, value)) : value);
+      const lat = clamp(this.center.lat - dy / 5000, box?.south, box?.north);
+      const lng = clamp(this.center.lng + dx / 5000, box?.west, box?.east);
+      const x = (lng - this.center.lng) * 5000;
+      const y = (this.center.lat - lat) * 5000;
       this.offset = { x: this.offset.x + x, y: this.offset.y + y };
-      this.center = { lat: this.center.lat - y / 5000, lng: this.center.lng + x / 5000 };
+      this.center = { lat, lng };
       this.pane.style.setProperty(
         "transform",
         "translate(" + -this.offset.x + "px, " + -this.offset.y + "px)",

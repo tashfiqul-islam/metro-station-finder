@@ -60,7 +60,8 @@ export const copy = {
   resultHeading: "Nearest station",
   empty: "No station could be found for that location.",
   // METRO-113: a location result. The distance is an estimate: the device position is a circle, not a point.
-  // METRO-114: the route is an estimate too ("about ... est."), like the straight-line distance above it.
+  // planning#354: Google's Routes reference requires this warning on every walking route an app shows.
+  walkWarning: "Walking routes are in beta and can miss clear sidewalks or paths.",
   routeLoading: "Finding the walking route…",
   routeUnavailable: "The walking route is unavailable. The station and fare are still correct.",
   alsoNearby: "Other stations nearby",

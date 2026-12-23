@@ -1,6 +1,7 @@
 import type { AreaBox, Coordinate } from "@metro/core";
 
 import type { PlaceSearchService, PlaceSuggestion } from "./context";
+import { requireDhakaBox } from "./dhaka-guard";
 import { createSession } from "./session";
 
 /** The only field requested for a chosen place: Essentials tier, no displayName, no address (ADR-0009). */
@@ -100,6 +101,8 @@ export function createPlaceSearch(api: PlacesApi): PlaceSearchService {
   }
   return {
     suggest: async (text, area) => {
+      // planning#358: an area reaching outside Dhaka is refused before a token is made or Google is asked.
+      requireDhakaBox(area);
       const token = session.token();
       const { suggestions } = await api.AutocompleteSuggestion.fetchAutocompleteSuggestions({
         input: text,
@@ -127,6 +130,9 @@ export function createPlaceSearch(api: PlacesApi): PlaceSearchService {
       return listed;
     },
     choose: async (suggestion): Promise<Coordinate> => {
+      // planning#358: a place's location is unknown until this fetch, so it cannot be checked first. Only a prediction a
+      // guarded `suggest` listed is fetched, and Google's `locationRestriction` kept that to the Dhaka box; a result that
+      // still lands outside gets the out-of-area notice from the feature (ADR-0041).
       const entry = entries.get(suggestion.id);
       // An unknown suggestion changes nothing: not the entries, not the open session.
       if (entry === undefined) throw new Error("Unknown suggestion");

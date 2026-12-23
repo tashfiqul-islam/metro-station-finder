@@ -41,6 +41,21 @@ test("planning#345 asks for WALKING with only distance, duration and path, and r
   });
 });
 
+test("planning#358 a route with an end outside Dhaka is refused before any request, whatever the order", async () => {
+  const { api, calls } = fakeApi({ routes: [{ distanceMeters: 10, durationMillis: 1000, path }] });
+  const service = createRouteService(api);
+  // Synthetic points: the open Atlantic, and an invalid (NaN) point, are both outside the area.
+  const offshore = { lat: 0, lng: -30 };
+  const invalid = { lat: Number.NaN, lng: 90.4 };
+  await expect(service.walk(offshore, destination)).rejects.toThrow("Outside the Dhaka area");
+  await expect(service.walk(origin, offshore)).rejects.toThrow("Outside the Dhaka area");
+  await expect(service.walk(invalid, destination)).rejects.toThrow("Outside the Dhaka area");
+  expect(calls).not.toHaveBeenCalled();
+  // A refusal is not cached: a pair inside the area still asks once.
+  await service.walk(origin, destination);
+  expect(calls).toHaveBeenCalledTimes(1);
+});
+
 test("METRO-88 one request per pair: repeats and StrictMode re-runs share the result", async () => {
   const { api, calls } = fakeApi({ routes: [{ distanceMeters: 10, durationMillis: 1000, path }] });
   const first = createRouteService(api);

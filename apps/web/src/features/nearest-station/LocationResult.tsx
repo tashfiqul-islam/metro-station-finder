@@ -268,6 +268,10 @@ export function LocationResult({
                       summary.distance,
                     )}
                   </span>
+                  {/* planning#354: inside the output, so the warning is announced with the route it qualifies. */}
+                  {mode === "walk" ? (
+                    <span className="result__walk-note"> {copy.walkWarning}</span>
+                  ) : null}
                 </>
               )}
             </output>
