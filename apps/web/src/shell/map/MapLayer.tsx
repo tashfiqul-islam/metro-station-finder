@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 
 import { useMaps } from "../../adapters/maps/context";
 import type { BaseMap } from "../../adapters/maps/context";
+import { leanConnection } from "../../adapters/maps/lean";
 import { mapCopy } from "./copy";
-import { leanConnection } from "./lean";
 import { LineMap } from "./LineMap";
 import type { LineMapProps } from "./LineMap";
 import { MapBoundary } from "./MapBoundary";
@@ -112,9 +112,9 @@ export default function MapLayer({
   /** The shown route's overlay; none when it set none (the bare line). */
   readonly overlay: MapOverlay | undefined;
   /**
-   * Whether the shown route loads Google (ADR-0009, owner decision 2026-12-23, planning#353): when the map layer
-   * opens on it, as Google Maps does. Off unless the route opts in, so a screen that must never load Google (the Fare
-   * page) never does through the map.
+   * Whether the shown route loads Google (ADR-0009, owner decision 2026-12-23, planning#353): the provider asks when
+   * the app opens on it, and an interaction with the map asks too. Off unless the route opts in, so a screen that must
+   * never load Google (the Fare page) never does through the map.
    */
   readonly loadsGoogle?: boolean | undefined;
 }): ReactElement {
@@ -125,12 +125,8 @@ export default function MapLayer({
   const interact = (): void => {
     if (navigator.onLine) load();
   };
-  // planning#353: the map loads when the app opens on a route that loads Google, not on the first interaction. This
-  // lazy chunk mounts after hydration, so the prerendered first screen has painted; the schematic stays the placeholder.
-  // On Data Saver or a 2G connection the map waits for the visitor: the schematic and a "Show Google map" button.
-  useEffect(() => {
-    if (loadsGoogle && !lean && navigator.onLine) load();
-  }, [loadsGoogle, lean, load]);
+  // planning#353: the map loads when the app opens (`MapsProvider`'s `loadOnOpen`); on Data Saver or a 2G connection
+  // it waits for the visitor instead: the schematic and a "Show Google map" button.
   const position = overlay?.position ?? null;
   const trip = overlay?.trip ?? null;
   const walk = overlay?.walk ?? null;

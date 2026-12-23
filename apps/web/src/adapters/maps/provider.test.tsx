@@ -57,7 +57,13 @@ function Probe() {
 }
 
 function mount(
-  props: { apiKey?: string | null; load?: () => Promise<Loaded>; reset?: () => void },
+  props: {
+    apiKey?: string | null;
+    load?: () => Promise<Loaded>;
+    reset?: () => void;
+    loadOnOpen?: boolean;
+    lean?: () => boolean;
+  },
   strict = false,
 ) {
   const tree = (
@@ -143,6 +149,41 @@ test("METRO-114 mounting loads nothing: the status is idle until something asks"
   });
   expect(screen.getByText("idle/no-routes/no-places")).toBeTruthy();
   expect(load).not.toHaveBeenCalled();
+});
+
+test("planning#353 loadOnOpen asks once when the app opens, under StrictMode too; never with no key", async () => {
+  const load = vi.fn<Load>(() => Promise.resolve(loaded));
+  mount({ apiKey: "fake-key-for-tests", load, loadOnOpen: true, lean: () => false }, true);
+  await chunkLoaded();
+  expect(await screen.findByText("ready/routes/places")).toBeTruthy();
+  expect(load).toHaveBeenCalledExactlyOnceWith("fake-key-for-tests");
+  cleanup();
+  const keyless = vi.fn<Load>(() => Promise.resolve(loaded));
+  mount({ apiKey: null, load: keyless, loadOnOpen: true, lean: () => false });
+  await chunkLoaded();
+  expect(screen.getByText("unavailable/no-routes/no-places")).toBeTruthy();
+  expect(keyless).not.toHaveBeenCalled();
+});
+
+test("planning#353 loadOnOpen asks nothing on Data Saver or 2G, or offline; a later ask still loads", async () => {
+  const load = vi.fn<Load>(() => Promise.resolve(loaded));
+  mount({ apiKey: "fake-key-for-tests", load, loadOnOpen: true, lean: () => true });
+  await chunkLoaded();
+  expect(screen.getByText("idle/no-routes/no-places")).toBeTruthy();
+  cleanup();
+  const offline = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  try {
+    mount({ apiKey: "fake-key-for-tests", load, loadOnOpen: true, lean: () => false });
+    await chunkLoaded();
+    expect(screen.getByText("idle/no-routes/no-places")).toBeTruthy();
+  } finally {
+    offline.mockRestore();
+  }
+  expect(load).not.toHaveBeenCalled();
+  ask();
+  await chunkLoaded();
+  expect(await screen.findByText("ready/routes/places")).toBeTruthy();
+  expect(load).toHaveBeenCalledTimes(1);
 });
 
 test("METRO-114 asking loads once (however often it is asked), shows loading, then publishes routes and places", async () => {

@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { readMapsKey } from "./config";
 import { MapsContext, UNAVAILABLE } from "./context";
 import type { MapsState } from "./context";
 import type { LoaderFakes } from "./index";
+import { leanConnection } from "./lean";
 
 /** The adapter chunk, fetched on the first `load()`. Outside the component because the React Compiler cannot compile `import()` (planning#171). */
 const loadAdapter = () => import("./index");
@@ -13,6 +14,13 @@ interface ProviderProps extends LoaderFakes {
   readonly children: ReactNode;
   /** Tests pass a key or `null`; the app reads the build-time key. */
   readonly apiKey?: string | null;
+  /**
+   * planning#353 (owner decision, ADR-0009): the shown route loads Google when the app opens. Asked from here, in the
+   * entry, after hydration, so the adapter chunk is fetched beside the map layer's chunk, not after it.
+   */
+  readonly loadOnOpen?: boolean;
+  /** Tests pass the connection's Data Saver and 2G reading; the app reads the browser's (`leanConnection`). */
+  readonly lean?: () => boolean;
 }
 
 /**
@@ -20,11 +28,17 @@ interface ProviderProps extends LoaderFakes {
  * asks again. Only this small part is in the entry: the first `load()` (the first focus of the search field, the
  * first route request, or the map layer opening on a route that loads Google, planning#353) fetches the
  * adapter chunk, whose `startMaps` loads the Maps JavaScript API once and reports
- * each state here. Mounting it loads nothing (METRO-114). With no key nothing ever loads and the status is
+ * each state here. Mounting it loads nothing (METRO-114) unless `loadOnOpen` asks (planning#353). With no key nothing ever loads and the status is
  * `unavailable`; a chunk that cannot be fetched reads as unavailable too (visible states, never silent ones), and
  * its cause is dropped, as a failed script's is (it can carry a URL).
  */
-export function MapsProvider({ children, apiKey = readMapsKey(), ...fakes }: ProviderProps) {
+export function MapsProvider({
+  children,
+  apiKey = readMapsKey(),
+  loadOnOpen = false,
+  lean = leanConnection,
+  ...fakes
+}: ProviderProps) {
   /** The loader's stop: `undefined` until started; `null` once the provider is gone, so a late chunk starts nothing. */
   const stop = useRef<(() => void) | null>(undefined);
   /** Set by the first `load()`: later calls, even in the same commit (StrictMode, two callers), change nothing. */
@@ -38,28 +52,25 @@ export function MapsProvider({ children, apiKey = readMapsKey(), ...fakes }: Pro
       stop.current = null;
     };
   }, []);
+  // Idempotent for the provider's lifetime (`context.ts`): one loader, so one watchdog and listener.
+  const load = (): void => {
+    if (apiKey === null || asked.current) return;
+    asked.current = true;
+    setReported({ ...UNAVAILABLE, status: "loading" });
+    void loadAdapter().then(
+      ({ startMaps }) =>
+        stop.current === null || (stop.current = startMaps(apiKey, setReported, fakes)),
+      () => setReported(UNAVAILABLE),
+    );
+  };
+  const loadOnce = useEffectEvent(load);
+  // On Data Saver or a 2G connection the map layer offers "Show Google map" instead; offline, a later interaction asks.
+  useEffect(() => {
+    if (loadOnOpen && navigator.onLine && !lean()) loadOnce();
+  }, [loadOnOpen, lean]);
   return (
     <MapsContext
-      value={
-        reported ??
-        (apiKey === null
-          ? UNAVAILABLE
-          : {
-              ...UNAVAILABLE,
-              status: "idle",
-              // Idempotent for the provider's lifetime (`context.ts`): one loader, so one watchdog and listener.
-              load: () => {
-                if (asked.current) return;
-                asked.current = true;
-                setReported({ ...UNAVAILABLE, status: "loading" });
-                void loadAdapter().then(
-                  ({ startMaps }) =>
-                    stop.current === null || (stop.current = startMaps(apiKey, setReported, fakes)),
-                  () => setReported(UNAVAILABLE),
-                );
-              },
-            })
-      }
+      value={reported ?? (apiKey === null ? UNAVAILABLE : { ...UNAVAILABLE, status: "idle", load })}
     >
       {children}
     </MapsContext>
