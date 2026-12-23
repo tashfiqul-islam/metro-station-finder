@@ -20,7 +20,9 @@ test("METRO-103 formatAccuracy: approximate, metres below 1 km, else km, capped 
   expect(formatAccuracy(999.4)).toBe("about 999 m");
   expect(formatAccuracy(999.6)).toBe("about 1 km");
   expect(formatAccuracy(1000)).toBe("about 1 km");
+  expect(formatAccuracy(1500)).toBe("about 1.5 km");
   expect(formatAccuracy(1540)).toBe("about 1.5 km");
+  expect(formatAccuracy(2000)).toBe("about 2 km");
   expect(formatAccuracy(25_000)).toBe("about 25 km");
   expect(formatAccuracy(999_999)).toBe("about 1,000 km");
   expect(formatAccuracy(1_000_000)).toBe("more than 1,000 km");
