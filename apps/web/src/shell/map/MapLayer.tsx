@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useMaps } from "../../adapters/maps/context";
 import type { BaseMap } from "../../adapters/maps/context";
 import { leanConnection } from "../../adapters/maps/lean";
+import { useOnline } from "../../online";
 import { mapCopy } from "./copy";
 import { LineMap } from "./LineMap";
 import type { LineMapProps } from "./LineMap";
@@ -121,6 +122,8 @@ export default function MapLayer({
   const { load, status } = useMaps();
   // Read once: a lazy chunk, never in the prerendered page, so no hydration mismatch.
   const [lean] = useState(() => leanConnection());
+  // Offline the button would do nothing, so it is not offered (planning#353).
+  const online = useOnline();
   // Offline nothing is asked: a later interaction online asks then (planning#197 AC7).
   const interact = (): void => {
     if (navigator.onLine) load();
@@ -142,7 +145,7 @@ export default function MapLayer({
         <MapView
           {...marks}
           {...(loadsGoogle ? { onInteract: interact } : {})}
-          {...(loadsGoogle && lean && status === "idle" ? { offer: interact } : {})}
+          {...(loadsGoogle && lean && online && status === "idle" ? { offer: interact } : {})}
         />
       </MapBoundary>
     </MapBoundary>

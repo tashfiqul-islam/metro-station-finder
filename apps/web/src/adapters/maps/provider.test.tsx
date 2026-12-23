@@ -183,22 +183,32 @@ test("planning#353 loadOnOpen waits for the window's load event when the page is
   expect(load).toHaveBeenCalledTimes(1);
 });
 
-test("planning#353 loadOnOpen asks nothing on Data Saver or 2G, or offline; a later ask still loads", async () => {
+test("planning#353 loadOnOpen asks nothing on Data Saver or 2G; a later ask still loads", async () => {
   const load = vi.fn<Load>(() => Promise.resolve(loaded));
   mount({ apiKey: "fake-key-for-tests", load, loadOnOpen: true, lean: () => true });
   await chunkLoaded();
   expect(screen.getByText("idle/no-routes/no-places")).toBeTruthy();
-  cleanup();
+  expect(load).not.toHaveBeenCalled();
+  ask();
+  await chunkLoaded();
+  expect(await screen.findByText("ready/routes/places")).toBeTruthy();
+  expect(load).toHaveBeenCalledTimes(1);
+});
+
+test("planning#353 opened offline, loadOnOpen waits, then loads once the connection comes back", async () => {
+  const load = vi.fn<Load>(() => Promise.resolve(loaded));
   const offline = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   try {
     mount({ apiKey: "fake-key-for-tests", load, loadOnOpen: true, lean: () => false });
     await chunkLoaded();
     expect(screen.getByText("idle/no-routes/no-places")).toBeTruthy();
+    expect(load).not.toHaveBeenCalled();
   } finally {
     offline.mockRestore();
   }
-  expect(load).not.toHaveBeenCalled();
-  ask();
+  act(() => {
+    window.dispatchEvent(new Event("online"));
+  });
   await chunkLoaded();
   expect(await screen.findByText("ready/routes/places")).toBeTruthy();
   expect(load).toHaveBeenCalledTimes(1);

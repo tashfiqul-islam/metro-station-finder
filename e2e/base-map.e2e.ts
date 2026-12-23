@@ -313,7 +313,7 @@ test("planning#197 AC6 a Map constructor that throws leaves the schematic, with 
   expect((await stub.calls()).maps).toEqual([]);
 });
 
-test("planning#197 AC7 opened offline, nothing loads; coming online loads nothing by itself; an interaction then does", async ({
+test("planning#197 AC7 opened offline, nothing loads, not even on an interaction; the connection back loads the map", async ({
   page,
 }) => {
   // planning#353: the map loads when the app opens, so the browser reports itself offline from the start. The network
@@ -336,24 +336,16 @@ test("planning#197 AC7 opened offline, nothing loads; coming online loads nothin
   await dragMap(page);
   await expectSchematic(page);
   expect(loads).toEqual([]);
-  // The page's own "online" handlers have run once the test's call returns: dispatchEvent is synchronous.
+  // planning#353 (owner intent: the map loads when the app opens): the connection coming back loads it, with no
+  // interaction. Every load from the page's start is checked at the end.
+  const control = Date.now();
   await page.evaluate(() => {
     const goOnline: unknown = Reflect.get(window, "__metroGoOnline");
     if (typeof goOnline === "function") Reflect.apply(goOnline, undefined, []);
   });
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-      ),
-  );
-  expect((await stub.calls()).scriptUrls).toEqual([]);
-  expect(stub.blocked).toEqual([]);
-  await expectSchematic(page);
-  // Control: an interaction online now loads it. Every load from the page's start is checked at the end.
-  const control = Date.now();
-  await dragMap(page);
   await expectOverlay(page);
+  expect((await stub.calls()).scriptUrls).toHaveLength(1);
+  expect(stub.blocked).toEqual([]);
   expectNoLoadBefore(loads, control);
 });
 

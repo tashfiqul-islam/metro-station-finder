@@ -24,7 +24,8 @@ const leftTheMachine = new WeakMap<Page, string[]>();
 test.beforeEach(async ({ page, context }) => {
   // planning#353: the map loads from Google when the app opens, except on Data Saver. These visitors use Data Saver,
   // so no page here reaches Google on open; the route stubs could not be relied on under a worker (above). Set on
-  // the context, so a second tab is one too. The worker reads its own navigator, so its precache is unchanged.
+  // the context, so a second tab is one too. Data Saver is set for the page only, on purpose: the worker reads its
+  // own navigator, so it still precaches the shell (it skips precaching on a real Data Saver), which these tests need.
   await context.addInitScript(() => {
     Object.defineProperty(navigator, "connection", {
       configurable: true,

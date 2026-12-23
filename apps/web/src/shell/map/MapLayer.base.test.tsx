@@ -318,6 +318,26 @@ test("planning#353 on Data Saver a Show Google map button asks for Google, and g
   }
 });
 
+test("planning#353 on Data Saver and offline no Show Google map button is offered: it would do nothing", () => {
+  Object.defineProperty(navigator, "connection", {
+    value: { saveData: true },
+    configurable: true,
+  });
+  const offline = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  try {
+    render(
+      withMaps(
+        state({ status: "idle", load: vi.fn<() => void>() }),
+        <MapLayer overlay={NO_OVERLAY} loadsGoogle />,
+      ),
+    );
+    expect(document.querySelector("button.map-load")).toBeNull();
+  } finally {
+    offline.mockRestore();
+    Reflect.deleteProperty(navigator, "connection");
+  }
+});
+
 test("planning#197 AC2 on a route that opts in, each map interaction asks again (the provider keeps it to one load)", () => {
   const load = vi.fn<() => void>();
   render(withMaps(state({ status: "idle", load }), <MapLayer overlay={NO_OVERLAY} loadsGoogle />));
