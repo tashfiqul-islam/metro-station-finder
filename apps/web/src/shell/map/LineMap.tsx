@@ -266,7 +266,7 @@ export function LineMap({
       )}
       {start === null ? null : (
         <g transform={placeAt(start, unit)}>
-          <circle className="map__me" r="8" strokeWidth="3" />
+          <circle className="map__place" r="8" strokeWidth="3" />
         </g>
       )}
       {user === null ? null : (

@@ -32,9 +32,9 @@ test("planning#345 a chosen place draws the walking route over the base map, mar
   const walk = marks(page).locator("polyline.map__walk");
   await expect(walk).toHaveCount(1);
   expect((await walk.getAttribute("points"))?.split(" ")).toHaveLength(3);
-  // Both ends: the place (no pulse, it is not the user's position) and the highlighted station.
-  await expect(marks(page).locator("circle.map__me")).toHaveCount(1);
-  await expect(marks(page).locator("circle.map__me-pulse")).toHaveCount(0);
+  // Both ends: the place (not the user's position: no user pin) and the highlighted station.
+  await expect(marks(page).locator("circle.map__place")).toHaveCount(1);
+  await expect(marks(page).locator("circle.map__me")).toHaveCount(0);
   await expect(marks(page).locator("circle.map__pin--hl")).toHaveCount(1);
   const desc = page.locator(".line-map svg.map desc");
   await expect(desc).toContainText("Highlighted: Motijheel.");
