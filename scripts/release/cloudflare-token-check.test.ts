@@ -252,17 +252,18 @@ async function runCase(root: string, index: number, kase: Case): Promise<Run> {
 
 describe("cloudflare-token-check.sh with a stub curl (METRO-33, METRO-174)", () => {
   let root = "";
-  const runs = new Map<string, Promise<Run>>();
+  /** One run per case, at the case's index in CASES. */
+  const runs: Promise<Run>[] = [];
   beforeAll(() => {
     root = mkdtempSync(join(tmpdir(), "token-check-"));
     CASES.forEach((kase, index) => {
       const run = runCase(root, index, kase);
       run.catch(() => null); // awaited by its own test; this only stops an unhandled-rejection report first
-      runs.set(kase.name, run);
+      runs[index] = run;
     });
   });
   afterAll(async () => {
-    await Promise.allSettled(runs.values());
+    await Promise.allSettled(runs);
     rmSync(root, { recursive: true, force: true });
   });
 
@@ -274,19 +275,26 @@ describe("cloudflare-token-check.sh with a stub curl (METRO-33, METRO-174)", () 
     ).not.toBeNull();
   });
 
-  test.each(CASES)("$name", async ({ name, exitCode, message, urls }) => {
-    const run = runs.get(name);
-    if (run === undefined) throw new Error(`No run started for "${name}"`);
-    const { dir, exitCode: actual, output } = await run;
-    expect(actual, output).toBe(exitCode);
-    expect(output).toMatch(message);
-    // The token reaches curl only on stdin, trimmed, and is never printed or put on a command line.
-    const argv = readFileSync(join(dir, "argv"), "utf8");
-    expect(output).not.toContain(TOKEN);
-    expect(argv).not.toContain(TOKEN);
-    expect(readFileSync(join(dir, "stdin"), "utf8")).toBe(
-      `Authorization: Bearer ${TOKEN}\n`.repeat(urls.length),
-    );
-    expect([...(argv.match(/\/client\/v4\/\S+/gu) ?? [])]).toEqual([...urls]);
-  });
+  // Every case starts at once, so one can wait behind the others: allow far more than the ~2 s suite time on Windows.
+  test.each(CASES.map((kase, index) => [kase.name, index] as const))(
+    "%s",
+    async (name, index) => {
+      const kase = CASES[index];
+      const run = runs[index];
+      if (kase === undefined || run === undefined) throw new Error(`No run started for "${name}"`);
+      const { exitCode, message, urls } = kase;
+      const { dir, exitCode: actual, output } = await run;
+      expect(actual, output).toBe(exitCode);
+      expect(output).toMatch(message);
+      // The token reaches curl only on stdin, trimmed, and is never printed or put on a command line.
+      const argv = readFileSync(join(dir, "argv"), "utf8");
+      expect(output).not.toContain(TOKEN);
+      expect(argv).not.toContain(TOKEN);
+      expect(readFileSync(join(dir, "stdin"), "utf8")).toBe(
+        `Authorization: Bearer ${TOKEN}\n`.repeat(urls.length),
+      );
+      expect([...(argv.match(/\/client\/v4\/\S+/gu) ?? [])]).toEqual([...urls]);
+    },
+    30_000,
+  );
 });
