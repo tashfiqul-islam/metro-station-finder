@@ -14,7 +14,7 @@ We will define the Dhaka area once, in `@metro/core` (`DHAKA_AREA`, `isInDhakaAr
 
 ## Consequences
 
-The area is one constant with one cited source, tested to hold every station. A box admits a few edge areas outside the city; a boundary polygon would replace it if riders there get wrong answers. A new way for a place to reach the screen must go through the same check (`NearestStation`'s `choosePlace` and `findMe`).
+The area is one constant with one cited source, tested to hold every station. A box admits a few edge areas outside the city; a boundary polygon would replace it if riders there get wrong answers. A new way for a place to reach the screen must go through the same check (`useChosenPlace().choose` in `apps/web/src/features/nearest-station/use-chosen-place.ts` and `useLocationFix().findMe` in `use-location-fix.ts`).
 
 Enforced by: `packages/core/src/geo/dhaka-area.test.ts`, `apps/web/src/features/nearest-station/NearestStation.test.tsx`, `apps/web/src/features/nearest-station/use-location-fix.test.ts`, `e2e/out-of-area.e2e.ts`.
 

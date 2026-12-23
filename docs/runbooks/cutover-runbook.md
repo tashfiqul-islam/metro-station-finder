@@ -22,16 +22,17 @@ The ruleset enforces branch protection and required checks on `main`, so they ne
 
 ## 2. Move the domains to the Worker `metro-station-finder` (once)
 
-planning#342 renamed the production Worker from `metro-scaffold` to `metro-station-finder`. The old Worker still holds the custom domains `metro-station-finder.com` and `www.metro-station-finder.com`. The deploy workflow cannot create a Worker (`versions upload` needs one), and its staged smoke reaches the new version only through `PRODUCTION_URL`. So bootstrap the new Worker and move both domains before step 3. Skip this step if `metro-scaffold` no longer exists.
+planning#342 renamed the production Worker from `metro-scaffold` to `metro-station-finder`. The old Worker still holds the custom domains `metro-station-finder.com` and `www.metro-station-finder.com`. The deploy workflow cannot create a Worker (`versions upload` needs one), and its staged smoke reaches the new version only through `PRODUCTION_URL`. So bootstrap the new Worker and move both domains before section 3. Skip this step if `metro-scaffold` no longer exists.
 
 1. In a clean checkout of `MAIN_SHA`, build and deploy the new Worker with both domains in one command. Wrangler asks "Custom Domains already exist for these domains ... Update them to point to this script instead?": answer yes. That re-points each domain in place (`override_existing_origin`), with no gap and no removal. Checked in the locked Wrangler 4.176.2, `publishCustomDomains`; without a terminal it overrides without asking.
 
-   Paste the whole block at once. It runs as one script block, so any failure ends it before anything deploys, and its error settings stay inside it. It refuses a missing `MAIN_SHA`, a dirty tree, a checkout that is not `MAIN_SHA` and an empty key. It deletes `apps/web/dist` before building, so a stale build can never be deployed.
+   Paste the whole block at once. It runs as one script block, so any failure ends it before anything deploys, and its error settings stay inside it. It refuses a missing `MAIN_SHA`, a dirty tree, a checkout that is not `MAIN_SHA` and an empty key. It runs from the repository root, whatever folder you paste it in. It deletes `apps/web/dist` before building, so a stale build can never be deployed. It removes the key from the environment as soon as the build ends, so `wrangler deploy` never inherits it; `finally` removes it again on any failure.
 
    ```powershell
    & {
      $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true
      if ($MAIN_SHA -notmatch '^[0-9a-f]{40}$') { throw 'MAIN_SHA is not set: run step 1 in this session' }
+     Set-Location (git rev-parse --show-toplevel)
      if (git status --porcelain) { throw 'The working tree is not clean' }
      git fetch origin; if ($LASTEXITCODE) { throw 'git fetch failed' }
      git switch --detach $MAIN_SHA; if ($LASTEXITCODE) { throw 'git switch failed' }
@@ -44,6 +45,7 @@ planning#342 renamed the production Worker from `metro-scaffold` to `metro-stati
        $env:METRO_REQUIRE_MAPS_KEY = '1'
        if (Test-Path apps/web/dist) { Remove-Item -LiteralPath apps/web/dist -Recurse -Force }
        mise exec -- bun run build; if ($LASTEXITCODE) { throw 'build failed: nothing deployed' }
+       Remove-Item Env:VITE_GOOGLE_MAPS_API_KEY, Env:METRO_REQUIRE_MAPS_KEY
        mise exec -- bunx wrangler deploy --config apps/web/dist/metro_station_finder/wrangler.json --var "PREVIEW_SHA:$MAIN_SHA" --domain metro-station-finder.com --domain www.metro-station-finder.com
        if ($LASTEXITCODE) { throw 'wrangler deploy failed' }
      } finally {
@@ -52,9 +54,9 @@ planning#342 renamed the production Worker from `metro-scaffold` to `metro-stati
    }
    ```
 
-   `PREVIEW_SHA` makes the API answer `x-preview-sha`, so step 2 can prove which commit serves. Step 3 uploads its own version with its own `PREVIEW_SHA`, which replaces this one.
+   `PREVIEW_SHA` makes the API answer `x-preview-sha`, so block 2.2 below can prove which commit serves. Section 3 uploads its own version with its own `PREVIEW_SHA`, which replaces this one.
 
-2. Check that both domains reach the new Worker and serve `MAIN_SHA`. The block throws on the first mismatch:
+2. Check that the apex serves `MAIN_SHA` from the new Worker and that www answers a 301 to the apex. The block throws on the first mismatch. It does not prove which Worker holds www: the www Redirect Rule answers before any Worker runs. Section 6 checks that in the dashboard before it deletes `metro-scaffold`.
 
    ```powershell
    & {
@@ -69,9 +71,9 @@ planning#342 renamed the production Worker from `metro-scaffold` to `metro-stati
    }
    ```
 
-3. Log out of Wrangler when step 2 is done, whether it succeeded or failed (after any fallback below): `mise exec -- bunx wrangler logout`.
-
 Fallback if the deploy fails at the domains: run the same deploy again and answer yes to the prompt. Last resort only: Dashboard, Workers & Pages, `metro-scaffold`, Settings, Domains & Routes, remove both custom domains. Then open `metro-station-finder` straight away and add both (Add, Custom domain). The site is down between the two.
+
+Log out of Wrangler in both cases: when block 2.1 (the deploy) fails and you stop, and when step 2 is complete, after any fallback. Run `mise exec -- bunx wrangler logout`.
 
 Nothing else is bound to the Worker name. The www Redirect Rule and the vitals rate-limiting rule match host and path. The `ratelimits` namespaces belong to the account. `PRODUCTION_URL`, the Maps key referrers and the uptime probe use the domain. Workers Logs from before the move stay under `$workers.scriptName` `metro-scaffold` until retention ends; filter on `metro-station-finder` afterwards.
 
@@ -121,7 +123,7 @@ gh workflow run uptime-probe.yml --repo $R --ref main
 gh run list --repo $R --workflow uptime-probe.yml --event schedule --limit 1 --json conclusion,createdAt
 ```
 
-After a green soak, delete the old Workers. Preview cleanup now deletes only `metro-station-finder-pr-<number>`, so it never finds an old-prefix preview. On 2026-12-23 `metro-scaffold-pr-299` was the only one, but a pull request opened before this rename may have added more. List them in the dashboard (Workers & Pages, search `metro-scaffold-pr-`) and delete each by name, then delete the old production Worker:
+After a green soak, check that the move held: Dashboard, Workers & Pages, `metro-station-finder`, Settings, Domains & Routes must list both `metro-station-finder.com` and `www.metro-station-finder.com`. If either is missing, stop: add it there before deleting anything. Then delete the old Workers. Preview cleanup now deletes only `metro-station-finder-pr-<number>`, so it never finds an old-prefix preview. On 2026-12-23 `metro-scaffold-pr-299` was the only one, but a pull request opened before this rename may have added more. List them in the dashboard (Workers & Pages, search `metro-scaffold-pr-`) and delete each by name, then delete the old production Worker:
 
 ```powershell
 mise exec -- bunx wrangler delete --name metro-scaffold-pr-<number>   # once per Worker the list shows
