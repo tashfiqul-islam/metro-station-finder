@@ -60,7 +60,26 @@ test("planning#345 under reduced motion the walk is framed at once, never with a
   const stub = await chooseMotijheelArea(page);
   await expect(marks(page).locator("polyline.map__walk")).toHaveCount(1);
   const { camera } = await stub.calls();
-  // Only the new map's first fit is a fitBounds: it has no earlier view to animate from.
-  expect(camera.filter((call) => call === "fitBounds")).toEqual(["fitBounds"]);
+  // Only the new map's first fit may be a fitBounds: it has no earlier view to animate from. On a phone the map is
+  // made under a full sheet, so that fit waits for room and the walk's framing replaces it (planning#347).
+  expect(camera.slice(1)).not.toContain("fitBounds");
   expect(camera.at(-1)).toBe("moveCamera");
+});
+
+test("planning#347 on a 390 x 844 phone every fit of the base map has room, so the camera never leaves Dhaka", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const stub = await chooseMotijheelArea(page);
+  await expect(marks(page).locator("polyline.map__walk")).toHaveCount(1);
+  // The map is made while the search holds the sheet full, which leaves the frame no height. A fit then would be
+  // Google's fit with no room, which on the live map centred about 5 degrees north of the line.
+  const before = (await stub.calls()).fitRooms.length;
+  // Show whole line fits the line with room too. Fits may still arrive as the route answers (more on WebKit), so the
+  // test waits for one more fit, then checks every fit so far.
+  await page.getByRole("button", { name: "Show whole line" }).click();
+  await expect.poll(async () => (await stub.calls()).fitRooms.length).toBeGreaterThan(before);
+  const { camera, fitRooms } = await stub.calls();
+  expect(camera.filter((call) => call === "fitBounds")).toHaveLength(fitRooms.length);
+  for (const room of fitRooms) expect(room).toBeGreaterThan(0);
 });

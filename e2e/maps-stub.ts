@@ -93,6 +93,11 @@ export interface StubCalls {
    * once). A new map's first fit is a `fitBounds`.
    */
   readonly camera: readonly string[];
+  /**
+   * For each `fitBounds`, the room it left in CSS pixels: the smaller of the map's width and height less the padding
+   * (planning#347: Google's fit with no room left moves the camera far off the line).
+   */
+  readonly fitRooms: readonly number[];
 }
 
 /**
@@ -219,8 +224,12 @@ const STUB_SCRIPT = `
     redraw() {
       for (const overlay of this.overlays) overlay.draw();
     }
-    fitBounds() {
+    fitBounds(bounds, padding) {
       state.camera.push("fitBounds");
+      const box = this.element.getBoundingClientRect();
+      state.fitRooms.push(
+        Math.min(box.width - padding.left - padding.right, box.height - padding.top - padding.bottom),
+      );
       this.redraw();
     }
     // Both move the pane by the same pixels: panBy as Google's animated pan, moveCamera at once (one projection
@@ -486,6 +495,7 @@ export async function installMapsStub(page: Page, options: StubOptions = {}): Pr
       librariesImported: [],
       maps: [],
       camera: [],
+      fitRooms: [],
       routeGate,
       idleGate,
       overlayGate,
@@ -555,15 +565,24 @@ export async function installMapsStub(page: Page, options: StubOptions = {}): Pr
       const raw = await page.evaluate(() => JSON.stringify(Reflect.get(window, "__metroStub")));
       const recorded: unknown = JSON.parse(raw);
       if (!isRecord(recorded)) throw new Error("the Maps stub recorded nothing");
-      const { autocomplete, fetchFields, routes, librariesImported, routesAnswered, maps, camera } =
-        recorded;
+      const {
+        autocomplete,
+        fetchFields,
+        routes,
+        librariesImported,
+        routesAnswered,
+        maps,
+        camera,
+        fitRooms,
+      } = recorded;
       if (
         !Array.isArray(autocomplete) ||
         !Array.isArray(fetchFields) ||
         !Array.isArray(routes) ||
         !Array.isArray(librariesImported) ||
         !Array.isArray(maps) ||
-        !Array.isArray(camera)
+        !Array.isArray(camera) ||
+        !Array.isArray(fitRooms)
       )
         throw new Error("the Maps stub recorded no call lists");
       if (typeof routesAnswered !== "number") throw new Error("the Maps stub recorded no progress");
@@ -576,6 +595,7 @@ export async function installMapsStub(page: Page, options: StubOptions = {}): Pr
         routesAnswered,
         maps: maps.map(toMapRecord),
         camera: camera.map(String),
+        fitRooms: fitRooms.map(Number),
       };
     },
   };

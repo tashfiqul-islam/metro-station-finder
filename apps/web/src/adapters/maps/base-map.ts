@@ -199,6 +199,8 @@ export function createBaseMap<M extends MapLike>(
   let handles = 0;
   let watchdog: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
+  /** The points of a fit that found no room, fitted at the next resize that leaves some (planning#347). */
+  let pending: readonly Coordinate[] | null = null;
   class Marks extends library.OverlayView {
     onAdd(): void {
       pane = this.getPanes()?.overlayLayer ?? null;
@@ -240,6 +242,18 @@ export function createBaseMap<M extends MapLike>(
   // `setZoom`'s entry says nothing on animation, so the zoom keys keep it.
   const fitTo = (points: readonly Coordinate[]): void => {
     const padding = framePadding(element);
+    const box = element.getBoundingClientRect();
+    // planning#347: a frame with no room (the map is made while a full sheet covers it on a phone, or the map has no
+    // size yet) waits. Google's fit with padding that fills the map centred the live map about 5 degrees north of the
+    // line, and nothing fitted again once the sheet came down. The fit runs when a resize leaves room.
+    if (
+      box.width - padding.left - padding.right <= 0 ||
+      box.height - padding.top - padding.bottom <= 0
+    ) {
+      pending = points;
+      return;
+    }
+    pending = null;
     // The projection exists once the marks are on the map (`pane`). The new map's first fit comes before that, and has
     // no earlier view to animate from. Whenever the camera cannot be worked out, the fit is `fitBounds`, as without
     // reduced motion, so Show whole line never does nothing.
@@ -253,13 +267,10 @@ export function createBaseMap<M extends MapLike>(
       map.fitBounds(bounds, padding);
       return;
     }
-    const box = element.getBoundingClientRect();
     const room = Math.min(
       (box.width - padding.left - padding.right) / (b.x - a.x),
       (box.height - padding.top - padding.bottom) / (b.y - a.y),
     );
-    // No frame left: nothing, as `fitBounds` on a map with no size.
-    if (!(room > 0)) return;
     const fits = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.floor(zoom + Math.log2(room))));
     const scale = 2 ** (zoom - fits);
     // shortcut: the projection takes a `google.maps.Point`, which lives in the `core` library the app does not load
@@ -273,6 +284,10 @@ export function createBaseMap<M extends MapLike>(
     else map.fitBounds(bounds, padding);
   };
   const fit = (): void => fitTo(line);
+  // The map and its frame (the padding) both change size with the sheet and the window.
+  const resized = new ResizeObserver(() => {
+    if (pending !== null) fitTo(pending);
+  });
   const setTheme = (next: MapTheme): void => {
     if (next === shown) return;
     // The tokens already show `next` (the theme attribute or the OS preference changed first).
@@ -281,6 +296,8 @@ export function createBaseMap<M extends MapLike>(
   };
   const attach = (next: MapTheme, ready: () => void, fail: () => void): BaseMap => {
     marks.setMap(map);
+    resized.observe(element);
+    if (element.parentElement !== null) resized.observe(element.parentElement);
     setTheme(next);
     if (painted) queueMicrotask(ready);
     else waiting.add(ready);
@@ -332,6 +349,7 @@ export function createBaseMap<M extends MapLike>(
         if (handles === 0) {
           clearTimeout(watchdog);
           watchdog = undefined;
+          resized.disconnect();
         }
         listeners.clear();
         marks.setMap(null);

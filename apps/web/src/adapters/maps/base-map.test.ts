@@ -185,7 +185,7 @@ test("planning#197 AC2 the map is the Map class with the shown theme's styles an
   const fake = fakeLibrary();
   const map = createBaseMap(
     fake.library,
-    element(),
+    sized(),
     "light",
     vi.fn<() => void>(),
     read,
@@ -433,7 +433,7 @@ test("planning#197 AC8 the camera keys reach Google: pan by pixels, zoom one lev
   const fake = fakeLibrary();
   const map = createBaseMap(
     fake.library,
-    element(),
+    sized(),
     "light",
     vi.fn<() => void>(),
     tokens().read,
@@ -473,7 +473,7 @@ test("planning#197 the zoom keys stay within the handoff's 10 to 18", () => {
   const fake = fakeLibrary();
   const map = createBaseMap(
     fake.library,
-    element(),
+    sized(),
     "light",
     vi.fn<() => void>(),
     tokens().read,
@@ -614,28 +614,11 @@ test("planning#230 under reduced motion Show whole line moves the camera at once
   expect((Math.min(...ys) + Math.max(...ys)) / 2).toBeCloseTo((84 + 780) / 2, 6);
 });
 
-test("planning#230 under reduced motion a fit with no frame left does nothing, as fitBounds on a map with no size", () => {
-  const fake = fakeLibrary({ pixelsPerDegree: 5000 });
-  const map = createBaseMap(
-    fake.library,
-    element(),
-    "light",
-    vi.fn<() => void>(),
-    tokens().read,
-    noFail,
-    LINE,
-    still,
-  );
-  map?.fit();
-  expect(fake.fitBounds).toHaveBeenCalledTimes(1);
-  expect(fake.moveCamera).not.toHaveBeenCalled();
-});
-
 test("planning#230 under reduced motion and before Google has a projection, a fit falls back to fitBounds", () => {
   const fake = fakeLibrary({ blank: true });
   const map = createBaseMap(
     fake.library,
-    element(),
+    sized(),
     "light",
     vi.fn<() => void>(),
     tokens().read,
@@ -767,4 +750,113 @@ test("planning#345 under reduced motion a walk is framed at once: the largest wh
   expect(inFrame(zoom + 1)).toBe(false);
   const xs = onScreen(zoom).map((point) => point.x);
   expect((Math.min(...xs) + Math.max(...xs)) / 2).toBeCloseTo((396 + 1204) / 2, 6);
+});
+/** A ResizeObserver the test drives: `resize()` reports, as the browser does when the sheet or the window moves. */
+function stubResize(): () => void {
+  const reports: (() => void)[] = [];
+  class Stub {
+    constructor(callback: () => void) {
+      reports.push(callback);
+    }
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  }
+  vi.stubGlobal("ResizeObserver", Stub);
+  return () => {
+    for (const report of reports) report();
+  };
+}
+
+/**
+ * A 390 x 844 phone (planning#347): the map ends above the sheet and the frame below the header, 64 px down. A full
+ * sheet leaves the map 64 px tall and the frame none; the half sheet leaves a frame 198 px tall.
+ */
+function phone(): { host: HTMLElement; half: () => void } {
+  const frame = element();
+  const host = element();
+  frame.append(host);
+  host.getBoundingClientRect = boxOf(0, 0, 390, 64);
+  frame.getBoundingClientRect = boxOf(0, 64, 390, 64);
+  return {
+    host,
+    half: () => {
+      host.getBoundingClientRect = boxOf(0, 0, 390, 270);
+      frame.getBoundingClientRect = boxOf(0, 64, 390, 262);
+    },
+  };
+}
+
+test("planning#347 a fit with no room in the frame (a full sheet over a phone's map) waits for a resize that leaves room", () => {
+  for (const reduced of [moving, still]) {
+    const resize = stubResize();
+    const fake = fakeLibrary({ pixelsPerDegree: 5000 });
+    const { host, half } = phone();
+    const map = createBaseMap(
+      fake.library,
+      host,
+      "light",
+      vi.fn<() => void>(),
+      tokens().read,
+      noFail,
+      LINE,
+      reduced,
+    );
+    map?.fit();
+    resize();
+    // Google's fit with padding that fills the map centred the live map about 5 degrees north of the line.
+    expect(fake.fitBounds, reduced.name).not.toHaveBeenCalled();
+    expect(fake.moveCamera, reduced.name).not.toHaveBeenCalled();
+    half();
+    resize();
+    // The map's first fit has no earlier view to animate from, so it is fitBounds under reduced motion too.
+    expect(fake.fitBounds, reduced.name).toHaveBeenCalledTimes(1);
+    expect(fake.fitBounds, reduced.name).toHaveBeenLastCalledWith(
+      expect.objectContaining({ north: Math.max(...LINE.map((point) => point.lat)) }),
+      { top: 64, right: 0, bottom: 8, left: 0 },
+    );
+    // Fitted once: a later resize leaves the camera alone.
+    resize();
+    expect(fake.fitBounds, reduced.name).toHaveBeenCalledTimes(1);
+    expect(fake.moveCamera, reduced.name).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  }
+});
+
+test("planning#347 a fit with room replaces one still waiting, so a later resize does not move the camera back", () => {
+  const resize = stubResize();
+  const fake = fakeLibrary();
+  const { host, half } = phone();
+  const map = createBaseMap(
+    fake.library,
+    host,
+    "light",
+    vi.fn<() => void>(),
+    tokens().read,
+    noFail,
+    LINE,
+    moving,
+  );
+  half();
+  map?.frame(WALK);
+  resize();
+  expect(fake.fitBounds).toHaveBeenCalledTimes(1);
+  expect(fake.fitBounds).toHaveBeenLastCalledWith(
+    { north: 23.81, south: 23.75, east: 90.41, west: 90.39 },
+    expect.anything(),
+  );
+  vi.unstubAllGlobals();
+});
+
+test("planning#347 a map with no size yet fits nothing until it has one", () => {
+  const resize = stubResize();
+  const fake = fakeLibrary();
+  const host = element();
+  createBaseMap(fake.library, host, "light", vi.fn<() => void>(), tokens().read, noFail, LINE);
+  resize();
+  expect(fake.fitBounds).not.toHaveBeenCalled();
+  host.getBoundingClientRect = boxOf(0, 0, 1280, 800);
+  resize();
+  expect(fake.fitBounds).toHaveBeenCalledTimes(1);
+  vi.unstubAllGlobals();
 });
