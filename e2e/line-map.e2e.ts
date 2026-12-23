@@ -167,7 +167,13 @@ test.describe("line map", () => {
     }
     // Where this browser Tabs to links, the skip link comes first (planning#348 m10), then the Home link in the
     // header; else the first stop is in the header (the theme button).
-    if (await linksAreTabbable(page)) {
+    // planning#355: Nearby on a phone floats its search card in the header's place, so the header holds no stop
+    // there and the first stop after the skip link and the tabs is the card, in the panel.
+    const phone = (page.viewportSize()?.width ?? 0) < 768;
+    if (phone) {
+      expect(regions).not.toContain("header");
+      expect(regions.find((region) => region !== "other")).toBe("panel");
+    } else if (await linksAreTabbable(page)) {
       expect(names[0]).toBe("Skip to content");
       expect(regions[1]).toBe("header");
       expect(names[1]).toMatch(/home/iu);

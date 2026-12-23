@@ -33,7 +33,8 @@ async function settled(page: Page, theme: Preference): Promise<void> {
 
 async function open(page: Page): Promise<void> {
   await installMapsStub(page);
-  await page.goto("/");
+  // planning#355: on Line, which keeps the header's theme button at every width.
+  await page.goto("/line");
   await expect(toggle(page)).toBeVisible();
   // planning#244: `/` paints before React adopts it, and a press before then does nothing.
   await hydrated(page);

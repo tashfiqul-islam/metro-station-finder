@@ -66,7 +66,8 @@ async function open(page: Page, path = "/line"): Promise<MapsStub> {
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   // The trigger is its own lazy chunk with no loading state: wait for it, then check it (planning#255).
   await triggerReady(page);
-  await expect(trigger(page)).toBeVisible();
+  // planning#355: Nearby on a phone draws no header controls; the shortcut still opens the palette there.
+  if (await page.locator(".ctl-cluster").isVisible()) await expect(trigger(page)).toBeVisible();
   return stub;
 }
 

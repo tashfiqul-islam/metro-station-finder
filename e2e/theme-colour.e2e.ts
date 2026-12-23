@@ -59,7 +59,9 @@ async function open(
     await page.addInitScript((value) => localStorage.setItem("msf:v1:theme", value), saved);
   }
   await installMapsStub(page);
-  await page.goto("/");
+  // planning#355: on Line, which keeps the header's theme button at every width (Nearby on a phone floats its search
+  // card in the header's place; theme lives in Settings there).
+  await page.goto("/line");
   await expect(page.getByRole("button", { name: /^Theme: /u })).toBeVisible();
   // planning#244: `/` paints before React adopts it, and a press before then does nothing.
   await hydrated(page);

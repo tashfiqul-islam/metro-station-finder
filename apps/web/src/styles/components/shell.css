@@ -327,6 +327,15 @@
     /* 7.75rem: padding, the 52 px field and the 44 px privacy Details target, with a little room. */
     --top-h: 7.75rem;
     --sheet-top: calc(var(--top-h) + env(safe-area-inset-top) + 16px);
+    /* WCAG 2.4.11: at half the map frame between the card and the sheet keeps room for the map controls (142 px from
+       the frame's top, plus margins), so no control sits under the sheet; never below peek. */
+    --sheet-half: max(
+      var(--sheet-peek),
+      min(
+        58dvh,
+        calc(100dvh - var(--top-h) - env(safe-area-inset-top) - var(--sheet-reserve) - 166px)
+      )
+    );
   }
   .app[data-layout="map"][data-top="directions"] {
     --top-h: 10.25rem;
@@ -360,13 +369,21 @@
     order: -1;
   }
   /* No sheet: the panel only spans the floating card (so `main` keeps a box) and lets the map take every touch. */
+  /* No sheet: the panel sits under the floating card, only as tall as what is in its flow (nothing at rest; a
+     screen's failure region if its chunk could not load), so `main` keeps a box and the map takes every other touch. */
   .app[data-layout="map"][data-sheet="none"] .panel {
-    top: 0;
+    top: calc(var(--top-h) + env(safe-area-inset-top) + 8px);
     bottom: auto;
-    height: calc(var(--top-h) + env(safe-area-inset-top) + 8px);
+    height: auto;
+    max-height: calc(
+      100dvh - var(--top-h) - env(safe-area-inset-top) - var(--sheet-reserve) - 16px
+    );
     background: none;
     box-shadow: none;
     pointer-events: none;
+  }
+  .app[data-layout="map"][data-sheet="none"] .panel__body > * {
+    pointer-events: auto;
   }
   .app[data-layout="map"] .top-card {
     pointer-events: auto;

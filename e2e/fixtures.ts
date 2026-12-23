@@ -550,11 +550,19 @@ export async function mapReady(page: Page): Promise<void> {
  * width (the wide one from 1180 px, the icon button below; the other is hidden). Same rules as `mapReady`.
  */
 export async function triggerReady(page: Page): Promise<void> {
-  await page
-    .getByRole("group", { name: "App controls" })
-    .getByRole("button", { name: "Search stations and actions" })
-    .filter({ visible: true })
-    .waitFor();
+  // planning#355: Nearby on a phone floats its search card in the header's place and draws no header controls, so
+  // there the trigger is in the page but hidden; the chunk has loaded either way.
+  const cluster = page.getByRole("group", { name: "App controls", includeHidden: true });
+  await cluster
+    .getByRole("button", { name: "Search stations and actions", includeHidden: true })
+    .first()
+    .waitFor({ state: "attached" });
+  if (await cluster.isVisible()) {
+    await cluster
+      .getByRole("button", { name: "Search stations and actions" })
+      .filter({ visible: true })
+      .waitFor();
+  }
 }
 
 /**

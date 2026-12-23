@@ -134,13 +134,16 @@ async function measure(page: Page): Promise<VitalsMeasurement> {
   return { lcp: lcp ?? null, shifts: raw["shifts"].filter(isShift) };
 }
 
-async function load(page: Page): Promise<void> {
+async function load(page: Page, path: "/" | "/line" = "/"): Promise<void> {
   await observe(page);
   workerMayControl(page);
   await installMapsStub(page);
-  await page.goto("/", { waitUntil: "load" });
+  await page.goto(path, { waitUntil: "load" });
   await expect(
-    page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
+    page.getByRole("heading", {
+      level: 1,
+      name: path === "/" ? "Nearest Metro station" : "Line 6",
+    }),
   ).toBeVisible();
 }
 
@@ -209,7 +212,9 @@ test.describe("lab web vitals (METRO-44 part C)", () => {
   });
 
   test("METRO-44 control: a late inserted block is reported as a CLS failure", async ({ page }) => {
-    await load(page);
+    // planning#355: on Line, whose panel holds visible content at rest; Nearby at rest floats its card over the map
+    // with nothing in the panel's flow for a block to push.
+    await load(page, "/line");
     expect(evaluateVitals(await measure(page)).problems).toEqual([]);
     await page.evaluate(() => {
       const block = document.createElement("div");
