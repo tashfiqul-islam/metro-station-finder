@@ -253,10 +253,8 @@ export function AppShell({
               onFocus={(event) => {
                 // planning#355: in the map layout the top card floats outside the sheet's height, and a peeking sheet
                 // already shows its key content (a result's heading), so focus there keeps the map in view.
-                const kept =
-                  mapLayout &&
-                  event.target instanceof Element &&
-                  event.target.closest(`.top-card, ${SHEET_KEY_SELECTOR}`) !== null;
+                // Only Nearby (the map layout) draws a top card or marks key content.
+                const kept = event.target.closest(`.top-card,${SHEET_KEY_SELECTOR}`);
                 if (snap === "peek" && !kept) setSnap("half");
                 // Focus scrolls its element into view; the scroller itself is not content.
                 seen = event.target === event.currentTarget ? null : event.target;
@@ -344,7 +342,17 @@ function PanelHandle({ snap, setSnap, app, panel, hasNav }: HandleProps): ReactE
     clearDrag(mounted(app), mounted(panel));
     if (current.moved) {
       dragged.current = true;
-      if (commit) setSnap(nearestSnap(current.height, window.innerHeight, hasNav));
+      if (commit) {
+        // planning#355: in the map layout half sits under the floating card (`--sheet-half`).
+        setSnap(
+          nearestSnap(
+            current.height,
+            window.innerHeight,
+            hasNav,
+            document.querySelector(".top-card")?.getBoundingClientRect().bottom,
+          ),
+        );
+      }
     }
   }
 

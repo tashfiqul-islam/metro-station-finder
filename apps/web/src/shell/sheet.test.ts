@@ -69,3 +69,13 @@ test("METRO-105 without a section nav the full sheet is taller by the reserve of
   expect(nearestSnap(630, 844, false)).toBe("half");
   expect(nearestSnap(630, 844, true)).toBe("full");
 });
+
+test("planning#355 under a floating card the drag model's half matches the capped `--sheet-half`", () => {
+  // A directions card ending 180 px down an 844 px phone: 844 - 180 - 242 = 422, below 58% (490).
+  expect(snapHeights(844, true, 180).half).toBe(422);
+  // A short card leaves 58%; a tall one never drops half below peek.
+  expect(snapHeights(844, true, 60).half).toBe(490);
+  expect(snapHeights(640, true, 200).half).toBe(262);
+  // A release at 430 px is nearer the capped half than full.
+  expect(nearestSnap(430, 844, true, 180)).toBe("half");
+});
