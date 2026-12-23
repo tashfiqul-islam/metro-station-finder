@@ -1,12 +1,5 @@
-import {
-  assessNearestReliability,
-  baselineDataset,
-  findNearestStation,
-  isInDhakaArea,
-  mayReachDhakaArea,
-} from "@metro/core";
-import type { Coordinate, Station, StationId } from "@metro/core";
-import { useEffect, useRef, useState } from "react";
+import type { Station } from "@metro/core";
+import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 
 import { Icon } from "../../icons/Icon";
@@ -20,10 +13,13 @@ import { PlaceSearch, SEARCH_INPUT_ID } from "../place-search/PlaceSearch";
 import { usePlacesAvailable } from "../place-search/use-places-available";
 import { copy } from "./copy";
 import { formatAccuracy } from "./format";
-import { locate } from "./geolocate";
 import { LocationNotice } from "./LocationNotice";
 import { LocationResult } from "./LocationResult";
 import { SearchingMark } from "./SearchingMark";
+import { useChosenPlace } from "./use-chosen-place";
+import { useLocationFix } from "./use-location-fix";
+import { stations, useLocationOutcome } from "./use-location-outcome";
+import type { LocationOutcome, Notice } from "./use-location-outcome";
 
 import "../../styles/tokens-parts.css";
 import "../../styles/fonts-mono.css";
@@ -37,31 +33,7 @@ import "../../styles/components/status.css";
 import "../../styles/components/locate.css";
 import "./nearest-station.css";
 
-const stations = baselineDataset.stations;
-
-/** What the screen needs from a location result: the station to highlight and, for a device fix, the user pin. */
-export interface LocationOutcome {
-  readonly stationId: StationId | null;
-  /** The device position, for the map pin; null for a searched place (it is not where the user is). */
-  readonly position: Coordinate | null;
-}
-
-/** A refusal or a position that could not be used. `meters` is the rough fix's radius, null when unknown. */
-type Notice =
-  | { readonly kind: "denied"; readonly focus: boolean }
-  | { readonly kind: "unavailable"; readonly focus: boolean }
-  | { readonly kind: "rough"; readonly meters: number | null; readonly focus: boolean }
-  | { readonly kind: "outside"; readonly focus: boolean };
-
-/** Where a location result came from: a good device fix or a place the user searched for. Both ask for one walking route. */
-type LocationSource = "device" | "place";
-
-interface ShownResult {
-  readonly origin: Coordinate;
-  readonly focus: boolean;
-  /** Counts results, so a second result at the same point still mounts a new one and moves focus. */
-  readonly seq: number;
-}
+export type { LocationOutcome } from "./use-location-outcome";
 
 interface SliceProps {
   /** Content between the location controls and the result (a picked station's result, METRO-112). */
@@ -110,22 +82,15 @@ function noticeText(notice: Notice, searchAvailable: boolean): string {
   return searchAvailable ? variants.search : variants.pick;
 }
 
-/**
- * A valid point outside the Dhaka area (planning#336): it gets the out-of-area notice, never a station or a walking
- * route. An invalid point is not "outside": it keeps the usual empty state.
- */
-function isOutside(point: Coordinate): boolean {
-  return !isInDhakaArea(point) && findNearestStation(stations, point).kind === "nearest";
-}
-
 /** "Search for a place" in a notice: moves focus into the search field. */
 function focusSearch(): void {
   document.getElementById(SEARCH_INPUT_ID)?.focus();
 }
 
 /**
- * The nearest-station slice. It reads Maps through `useMaps()` under the app's one provider (planning#177), so tests
- * wrap it in a fake provider and never load Google.
+ * The nearest-station slice: renders and wires the outcome (`useLocationOutcome`), the device fix
+ * (`useLocationFix`) and the chosen place (`useChosenPlace`). It reads Maps through `useMaps()` under the app's one
+ * provider (planning#177), so tests wrap it in a fake provider and never load Google.
  */
 export function NearestStation({
   after,
@@ -136,47 +101,13 @@ export function NearestStation({
   onPickStation,
   pickSeq = 0,
 }: SliceProps) {
-  const [locating, setLocating] = useState(false);
-  const [notice, setNotice] = useState<Notice | null>(null);
-  const [shown, setShown] = useState<ShownResult | null>(null);
-  /** A chosen place's location could not be fetched: the field stays, the alert says so. */
-  const [searchFailed, setSearchFailed] = useState(false);
-  /** Counts user actions; a slower earlier action (a position fix, say) must not overwrite a later one. */
-  const latestAction = useRef(0);
-  const results = useRef(0);
+  const outcome = useLocationOutcome({ onLocation, onSettle });
+  const { locateButton, engage, findMe: locateNow } = useLocationFix({ outcome, pickSeq });
+  const place = useChosenPlace(outcome);
+  const { locating, notice, shown, searchFailed } = outcome;
   // Offline, no key or a library that failed to load: place suggestions are not offered and the notices name the
   // station step; the field itself keeps working for station names (METRO-163).
   const { available: searchAvailable } = usePlacesAvailable();
-  const locateButton = useRef<HTMLButtonElement>(null);
-  /**
-   * True once the user touches the search box (focus, key or input) after pressing "Use my location".
-   * Not derived from document.activeElement: Safari and macOS Firefox leave focus where it was on a
-   * button click, which would read as typing.
-   */
-  const engagedWithSearch = useRef(false);
-  const engage = (): void => {
-    engagedWithSearch.current = true;
-  };
-
-  // A pick (`pickSeq`) and unmounting cancel an answer still on its way: it is ignored when it arrives (no
-  // callback to the screen, no focus, no sheet move after unmount).
-  const [seenPick, setSeenPick] = useState(pickSeq);
-  const pickNow = useRef(pickSeq);
-  useEffect(() => {
-    pickNow.current = pickSeq;
-  }, [pickSeq]);
-  if (seenPick !== pickSeq) {
-    // Derived from the prop during render (no effect needed): the status and any stale notice go at once.
-    setSeenPick(pickSeq);
-    setLocating(false);
-    setNotice(null);
-  }
-  useEffect(
-    () => () => {
-      latestAction.current += 1;
-    },
-    [],
-  );
 
   // Place search went away while a location notice showed (METRO-120): its "Search for a place" action leaves with
   // it. If focus was on that action it fell to the page; the notice takes it, so the keyboard user is not lost.
@@ -195,82 +126,9 @@ export function NearestStation({
     }
   });
 
-  function show(origin: Coordinate, source: LocationSource): void {
-    // A late device fix never pulls focus (or the sheet) out of the search box the user is typing in.
-    const focus = !(source === "device" && engagedWithSearch.current);
-    const next = findNearestStation(stations, origin);
-    results.current += 1;
-    setSearchFailed(false);
-    setLocating(false);
-    setNotice(null);
-    setShown({ origin, focus, seq: results.current });
-    onLocation?.({
-      stationId: next.kind === "nearest" ? next.station.id : null,
-      position: source === "device" && next.kind === "nearest" ? origin : null,
-    });
-    if (focus) onSettle?.();
-  }
-
-  /** The nearest station could be wrong: show no result and no pin. The position is dropped. */
-  function showNotice(next: Notice): void {
-    setLocating(false);
-    setNotice(next);
-    if (next.focus) onSettle?.();
-  }
-
-  /**
-   * A position or place outside the Dhaka area: drop any result and its pin, request no route, show the notice. A
-   * chosen place is the user's new current result, so it replaces a picked station with "no station"; a device fix
-   * only clears a location result, as a rough fix does (METRO-113).
-   */
-  function showOutside(focus: boolean, source: LocationSource): void {
-    setSearchFailed(false);
-    setShown(null);
-    onLocation?.(source === "place" ? { stationId: null, position: null } : null);
-    showNotice({ kind: "outside", focus });
-  }
-
-  function choosePlace(location: Coordinate): void {
-    latestAction.current += 1;
-    if (isOutside(location)) showOutside(true, "place");
-    else show(location, "place");
-  }
-
-  async function findMe(): Promise<void> {
-    latestAction.current += 1;
-    const mine = latestAction.current;
-    const pickAtStart = pickNow.current;
-    engagedWithSearch.current = false;
+  function findMe(): void {
     actionHadFocus.current = false;
-    // Try again unmounts the notice that held focus: keep focus on the stable button.
-    if (document.activeElement?.closest(".notice")) locateButton.current?.focus();
-    setNotice(null);
-    setLocating(true);
-    onSettle?.();
-    const outcome = await locate();
-    // Superseded by a later action, a station pick, or unmounting (the cleanup above bumps the counter).
-    if (mine !== latestAction.current || pickAtStart !== pickNow.current) return;
-    const focus = !engagedWithSearch.current;
-    if (outcome.kind !== "position") {
-      showNotice({ kind: outcome.kind, focus });
-      return;
-    }
-    const { coordinate, accuracyMeters } = outcome;
-    // An invalid position is never "rough": it takes the usual empty state.
-    const reliable =
-      findNearestStation(stations, coordinate).kind !== "nearest" ||
-      assessNearestReliability(stations, coordinate, accuracyMeters).kind === "reliable";
-    // A rough fix is outside only when its accuracy circle cannot reach the area (planning#337).
-    if (isOutside(coordinate) && (reliable || !mayReachDhakaArea(coordinate, accuracyMeters))) {
-      showOutside(focus, "device");
-    } else if (reliable) {
-      show(coordinate, "device");
-    } else {
-      // A rough fix clears the earlier location result, requests no route and keeps no pin.
-      setShown(null);
-      onLocation?.(null);
-      showNotice({ kind: "rough", meters: accuracyMeters ?? null, focus });
-    }
+    void locateNow();
   }
 
   // With place search unavailable (the library failed or has no key) there is nothing to move to, so the action
@@ -293,7 +151,7 @@ export function NearestStation({
     </button>
   );
   const retry = (
-    <button type="button" className="btn btn--primary btn--sm" onClick={() => void findMe()}>
+    <button type="button" className="btn btn--primary btn--sm" onClick={findMe}>
       <Icon icon={refresh} size={16} />
       {copy.tryAgain}
     </button>
@@ -314,9 +172,9 @@ export function NearestStation({
           <PlaceSearch
             stations={stations}
             onStation={(station, source) => onPickStation?.(station, source)}
-            onPlace={choosePlace}
-            onPlaceFailure={() => setSearchFailed(true)}
-            onLocate={() => void findMe()}
+            onPlace={place.choose}
+            onPlaceFailure={place.fail}
+            onLocate={findMe}
             onEngage={() => {
               engage();
               onSearchEngage?.();
@@ -351,7 +209,7 @@ export function NearestStation({
           ref={locateButton}
           type="button"
           className="locate"
-          onClick={() => void findMe()}
+          onClick={findMe}
           aria-disabled={locating}
           aria-describedby="consent"
         >
