@@ -585,11 +585,13 @@ test("planning#241 while the base map has no height the svg stays the schematic,
   const stub = await open(page);
   await placeSearch(page).focus();
   await expectOverlay(page);
-  await page.locator("body").click({ position: { x: 1, y: 1 } });
-  await page.getByRole("button", { name: "Make panel smaller" }).focus();
-  await page.keyboard.press("Enter");
+  // planning#355: Nearby draws no sheet at rest; a picked station brings one, peeking.
+  await placeSearch(page).fill("farm");
+  await placeSearch(page).press("Enter");
+  await expect(page.getByRole("heading", { level: 2, name: "Farmgate" })).toBeVisible();
   await expect(page.locator(".app")).toHaveAttribute("data-snap", "peek");
-  // 340 px tall: with the sheet at peek (262 px plus its reserve) nothing of the base map is left above it.
+  // 340 px tall: with the search card above and the sheet at peek (262 px plus its reserve) below, nothing of the
+  // base map is left between them.
   await page.setViewportSize({ width: 390, height: 340 });
   await expect.poll(async () => (await gmap(page).boundingBox())?.height ?? -1).toBe(0);
   // Google is ready, but shows nothing: the svg is the schematic, with its line, not a transparent overlay.
@@ -669,10 +671,9 @@ for (const width of [390, 1280]) {
     };
     await uncovered();
     if (width === 390) {
-      // At the sheet's other resting height too: the map's bottom follows the snapped sheet.
-      // The snap buttons are keyboard controls behind the grip: pressed with the keyboard, as their users do.
-      await page.getByRole("button", { name: "Make panel smaller" }).focus();
-      await page.keyboard.press("Enter");
+      // planning#355: with a sheet too (a picked station brings one, peeking): the map's bottom follows it.
+      await placeSearch(page).fill("farm");
+      await placeSearch(page).press("Enter");
       await expect(page.locator(".app")).toHaveAttribute("data-snap", "peek");
       // The sheet slides down; the check reads its resting place.
       await animationsSettled(page);

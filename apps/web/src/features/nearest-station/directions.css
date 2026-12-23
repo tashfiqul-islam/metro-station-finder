@@ -86,12 +86,6 @@
   font: inherit;
   cursor: pointer;
 }
-.dir-field--select:focus-within {
-  box-shadow: inset 0 0 0 2px var(--color-focus);
-}
-.dir-field--select select:focus-visible {
-  outline: none;
-}
 .dir-field__mark {
   flex: none;
   width: 12px;
@@ -127,24 +121,11 @@
   font-weight: var(--fw-semibold);
   color: var(--color-fg);
   box-shadow: inset 0 0 0 1px var(--color-ctl-line);
-  cursor: pointer;
 }
 .dir-mode--on {
   background: var(--color-accent-soft);
   color: var(--color-on-soft);
   box-shadow: inset 0 0 0 1px var(--color-accent);
-}
-/* The radio stays in the accessibility tree and takes focus; the chip draws its state. */
-.dir-mode__input {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-.dir-mode:focus-within {
-  outline: var(--focus-width) solid var(--color-focus);
-  outline-offset: var(--focus-offset);
 }
 .dir-mode__time {
   font-weight: var(--fw-medium);

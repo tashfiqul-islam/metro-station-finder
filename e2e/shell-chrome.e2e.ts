@@ -12,7 +12,11 @@ import { installMapsStub } from "./maps-stub";
  * chip follows `navigator.onLine`, which the page reads through a getter this spec controls, so every browser sees
  * the same events (Playwright's `setOffline` differs between engines).
  */
-async function open(page: Page, theme: "light" | "dark" = "light"): Promise<void> {
+async function open(
+  page: Page,
+  theme: "light" | "dark" = "light",
+  path: "/" | "/line" = "/line",
+): Promise<void> {
   await page.addInitScript((value) => {
     localStorage.setItem("msf:v1:theme", value);
     Reflect.set(window, "__connected", true);
@@ -22,11 +26,11 @@ async function open(page: Page, theme: "light" | "dark" = "light"): Promise<void
     });
   }, theme);
   await installMapsStub(page);
-  await page.goto("/");
+  // planning#355: the shell's chrome is measured on Line; Nearby floats its own card in the header's place on a phone
+  // and draws no sheet at rest (directions.e2e.ts).
+  await page.goto(path);
   await screenReady(page);
-  await expect(
-    page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await triggerReady(page);
 }
 
@@ -186,7 +190,8 @@ test.describe("from 768 px", () => {
   test("planning#160 offline, the chip is right-aligned on the brand row, not a Tab stop, and only the offline notice speaks", async ({
     page,
   }) => {
-    await open(page);
+    // The offline notice is Nearby's place search, so this runs there (desktop keeps the header on Nearby).
+    await open(page, "light", "/");
     await connection(page, false);
     const chip = page.locator(".offline-chip");
     await expect(chip).toBeVisible();

@@ -11,7 +11,7 @@ import type { FitRecord, MapsStub } from "./maps-stub";
  * read from the camera calls; how the real map frames the walk only a check by hand against real Google shows.
  */
 
-const ROUTE_TEXT = "about 1.2 km, 15 min · est.";
+const ROUTE_TEXT = "15 min walk · about 1.2 km · est.";
 /** planning#354: Google's Routes reference requires this warning wherever a walking route is shown. */
 const WALK_WARNING = "Walking routes are in beta and can miss clear sidewalks or paths.";
 const marks = (page: Page) => page.locator(".gmap svg.map__marks");
@@ -22,12 +22,27 @@ async function chooseMotijheelArea(page: Page): Promise<MapsStub> {
   await screenReady(page);
   await searchForPlace(page, "motijheel");
   await expect(page.getByRole("heading", { level: 2, name: "Motijheel" })).toBeFocused();
-  await expect(page.getByText(ROUTE_TEXT)).toBeVisible();
+  await expect(page.locator(".dir-summary output")).toContainText(ROUTE_TEXT);
   await expect(page.locator(".line-map svg.map")).toHaveClass(/map--overlay/u);
   return stub;
 }
 
 type Bounds = Omit<FitRecord, "room">;
+
+/**
+ * planning#355: in the directions view the fit button frames the route again ("Show the route"); Close shows the whole
+ * line, a new fit wider than the walk. Each fit has room.
+ */
+async function expectRouteThenLine(page: Page, stub: MapsStub, walked: Bounds): Promise<void> {
+  let before = (await stub.calls()).fits.length;
+  await page.getByRole("button", { name: "Show the route" }).click();
+  await expect.poll(async () => (await stub.calls()).fits.length).toBeGreaterThan(before);
+  await expect.poll(() => lastFit(stub)).toEqual(walked);
+  before = (await stub.calls()).fits.length;
+  await page.getByRole("button", { name: "Close directions" }).click();
+  await expect.poll(async () => (await stub.calls()).fits.length).toBeGreaterThan(before);
+  await expect.poll(async () => (await lastFit(stub))?.north ?? 0).toBeGreaterThan(walked.north);
+}
 
 function pointOf(value: unknown): { lat: number; lng: number } {
   if (!isRecord(value) || typeof value["lat"] !== "number" || typeof value["lng"] !== "number")
@@ -80,18 +95,14 @@ test("planning#345 a chosen place draws the walking route over the base map, mar
   const walked = await walkBounds(stub);
   await expect.poll(() => lastFit(stub)).toEqual(walked);
   expect((await stub.calls()).camera.at(-1)).toBe("fitBounds");
-  // Show whole line still shows the whole line: a new fit, wider than the walk.
-  const fitsBefore = (await stub.calls()).fits.length;
-  await page.getByRole("button", { name: "Show whole line" }).click();
-  await expect.poll(async () => (await stub.calls()).fits.length).toBeGreaterThan(fitsBefore);
-  await expect.poll(async () => (await lastFit(stub))?.north ?? 0).toBeGreaterThan(walked.north);
+  await expectRouteThenLine(page, stub, walked);
 });
 
 test("planning#354 the walking route carries Google's beta warning, visible and in the same status as the estimate", async ({
   page,
 }) => {
   await chooseMotijheelArea(page);
-  const status = page.locator(".result__walk output");
+  const status = page.locator(".dir-summary output");
   await expect(status).toHaveRole("status");
   await expect(status).toHaveText(`${ROUTE_TEXT} ${WALK_WARNING}`);
   await expect(status.getByText(WALK_WARNING, { exact: true })).toBeVisible();
@@ -124,11 +135,7 @@ test("planning#347 on a 390 x 844 phone every fit of the base map has room, so t
   // not reproduced here).
   const walked = await walkBounds(stub);
   await expect.poll(() => lastFit(stub)).toEqual(walked);
-  // Show whole line fits the line with room too: a new fit, wider than the walk.
-  const fitsBefore = (await stub.calls()).fits.length;
-  await page.getByRole("button", { name: "Show whole line" }).click();
-  await expect.poll(async () => (await stub.calls()).fits.length).toBeGreaterThan(fitsBefore);
-  await expect.poll(async () => (await lastFit(stub))?.north ?? 0).toBeGreaterThan(walked.north);
+  await expectRouteThenLine(page, stub, walked);
   const { camera, fits } = await stub.calls();
   expect(camera.filter((call) => call === "fitBounds")).toHaveLength(fits.length);
   for (const { room } of fits) expect(room).toBeGreaterThan(0);

@@ -65,7 +65,10 @@ test("planning#308 privacy: a picked place is never kept, and the stored value h
   await open(page);
   await pickStation(page, "mirpur 11", "Mirpur 11");
   await searchForPlace(page, "uttara");
-  await expect(placeSearch(page)).toHaveValue("Uttara Area");
+  // planning#355: the directions card names the place as the start.
+  await expect(
+    page.getByRole("button", { name: "From: Uttara Area, change the start" }),
+  ).toBeVisible();
   const value = (await stored(page)) ?? "";
   expect(value).toBe("mirpur-11");
   expect(value).not.toMatch(/\d[\s.,;:_+\-/|~*]+\d/u);
@@ -109,7 +112,7 @@ test("planning#308 Settings clears the recents, Undo puts them back, and Tab rea
   await expect(field).toHaveAttribute("aria-expanded", "false");
 });
 
-test("planning#308 on a phone, focus that opens the recents opens the sheet to full, with the first recent in view", async ({
+test("planning#355 on a phone, focus that opens the recents shows them in the floating card, the first in view", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -118,7 +121,7 @@ test("planning#308 on a phone, focus that opens the recents opens the sheet to f
   const field = placeSearch(page);
   await field.focus();
   await expect(field).toHaveAttribute("aria-expanded", "true");
-  await expect(page.locator(".app")).toHaveAttribute("data-snap", "full");
+  await expect(page.locator(".app")).toHaveAttribute("data-sheet", "none");
   await expect(recentOptions(page).first()).toContainText("Motijheel");
   await expect(recentOptions(page).first()).toBeInViewport({ ratio: 1 });
 });

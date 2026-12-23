@@ -100,7 +100,8 @@ test.describe("focus not obscured after a search on a phone (planning#301, WCAG 
       await searchForPlace(page, "uttara");
       const heading = page.getByRole("heading", { level: 2, name: "Uttara North" });
       await expect(heading).toBeFocused();
-      await expect.poll(() => page.locator(".app").getAttribute("data-snap")).toBe("half");
+      // planning#355: the directions sheet peeks, and its focused heading keeps the peek.
+      await expect.poll(() => page.locator(".app").getAttribute("data-snap")).toBe("peek");
       await animationsSettled(page);
       await expect.poll(() => inView(heading)).toEqual({ inside: true, hit: "self" });
     });
@@ -111,7 +112,8 @@ test.describe("focus not obscured after a search on a phone (planning#301, WCAG 
   }) => {
     await open(page);
     await placeSearch(page).fill("karwan");
-    await expect.poll(() => page.locator(".app").getAttribute("data-snap")).toBe("full");
+    // planning#355: the list opens in the floating search card; no sheet is drawn while typing.
+    await expect(page.locator(".app")).toHaveAttribute("data-sheet", "none");
     await placeSearch(page).press("Enter");
     const heading = page.getByRole("heading", { level: 2, name: "Karwan Bazar" });
     await expect(heading).toBeFocused();

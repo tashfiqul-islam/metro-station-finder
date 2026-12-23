@@ -161,7 +161,7 @@ export default function CommandPalette({
     } else if (row.action === "locate") {
       // Decision 4: Nearby with its button focused; no position is asked for here.
       setSnap("half");
-      navigate(PATHS.locate, { focus: ".locate" });
+      navigate(PATHS.locate, { focus: ".ns-locate" });
     } else navigate(PATHS[row.action]);
   }
 

@@ -203,8 +203,8 @@ test.describe("station picker", () => {
     await expect(
       page.getByRole("application", { name: MAP_NAME, exact: true }),
     ).toHaveAccessibleDescription(/Highlighted: Karwan Bazar\./u);
-    // The sheet settles at half.
-    expect(await snap(page)).toBe("half");
+    // planning#355: the sheet settles at peek, so the map keeps most of the screen.
+    expect(await snap(page)).toBe("peek");
   });
 
   test("METRO-112 the Directions link carries only the station's public coordinates", async ({
@@ -266,14 +266,14 @@ test.describe("station picker", () => {
     await expect(popup(page).getByRole("option")).toHaveCount(16);
   });
 
-  test("METRO-112 typing opens the sheet to full and the suggestions are visible, on top and scroll within the list", async ({
+  test("planning#355 typing opens the list in the floating card, the suggestions visible, on top and scrolling within the list", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page);
-    expect(await snap(page)).toBe("half");
+    await expect(page.locator(".app")).toHaveAttribute("data-sheet", "none");
     await combo(page).fill("a");
-    expect(await snap(page)).toBe("full");
+    await expect(page.locator(".app")).toHaveAttribute("data-sheet", "none");
     // Up to five stations are listed for typed text; "Browse all" lists the 16, which is what must scroll.
     await expect(popup(page).getByRole("option")).toHaveCount(5);
     await combo(page).fill("zz");
@@ -282,10 +282,10 @@ test.describe("station picker", () => {
     await expect(list.getByRole("option")).toHaveCount(16);
     await animationsEnded(page);
     const viewport = page.viewportSize();
-    const header = await page.locator(".app-header").boundingBox();
+    const field = await combo(page).boundingBox();
     const box = await list.boundingBox();
-    if (box === null || header === null || viewport === null) throw new Error("no layout");
-    expect(box.y, "below the header").toBeGreaterThanOrEqual(header.y + header.height);
+    if (box === null || field === null || viewport === null) throw new Error("no layout");
+    expect(box.y, "below the field").toBeGreaterThanOrEqual(field.y + field.height);
     expect(box.y + box.height, "inside the viewport").toBeLessThanOrEqual(viewport.height);
     // The list is the topmost thing at its own first option (nothing covers it), and it scrolls inside itself.
     const covered = await list.evaluate((node) => {

@@ -9,7 +9,7 @@ import {
   screenReady,
   test,
 } from "./fixtures";
-import { installMapsStub, searchForPlace } from "./maps-stub";
+import { installMapsStub, placeSearch } from "./maps-stub";
 
 /**
  * METRO-115: the map works on a phone. The frame spans the screen width and ends where the sheet starts, so the
@@ -21,6 +21,7 @@ const MAP_NAME = "Schematic map of MRT Line 6";
 // The map frame at peek is the viewport height minus 64 (top) and minus the 262 px peek, the 8 px reserve and the 8 px
 // gap under it: 652 - 342 = 310 px, the frame the 640 px viewport gave when peek was 250 (640 - 330). With 640 it is
 // 298, below the 300 px the zoom test needed, so the 320 px viewport is 652 px tall (METRO-157, peek 262).
+// planning#355: these sheet checks run on Line, a screen with the usual sheet; Nearby draws none at rest.
 // planning#193: the section nav is drawn, so the reserve under the sheet is the handoff's tab bar and its gap
 // (`--tabbar-h` 64 + 20, tokens.css `--sheet-reserve`) instead of 8: the frame at peek is
 // height - (64 + 262 + 84 + 8), 234 px at 320 x 652 and 426 px at 390 x 844.
@@ -30,11 +31,15 @@ const SIZES = [
   { name: "390 px", width: 390, height: 844 },
 ] as const;
 
-async function open(page: Page, size: { width: number; height: number }): Promise<Locator> {
+async function open(
+  page: Page,
+  size: { width: number; height: number },
+  path: "/" | "/line" = "/",
+): Promise<Locator> {
   await page.setViewportSize(size);
   // The stub's map never reports idle, so the schematic under test stays drawn after a place search (planning#197).
   await installMapsStub(page, { holdIdle: true });
-  await page.goto("/");
+  await page.goto(path);
   await screenReady(page);
   await mapReady(page);
   const map = page.getByRole("application", { name: MAP_NAME, exact: true });
@@ -71,7 +76,7 @@ for (const size of SIZES) {
     test(`METRO-115 the map spans the screen width, nothing scrolls sideways and the labels are ${size.name} readable`, async ({
       page,
     }) => {
-      const map = await open(page, size);
+      const map = await open(page, size, "/line");
       const box = await map.boundingBox();
       expect(box?.x).toBe(0);
       expect(box?.width).toBe(size.width);
@@ -95,7 +100,7 @@ for (const size of SIZES) {
     test(`METRO-115 the fit area follows the sheet at ${size.name}: peek, half and full`, async ({
       page,
     }) => {
-      const map = await open(page, size);
+      const map = await open(page, size, "/line");
       const gap = (): Promise<number> =>
         page.evaluate(() => {
           const frame = document.querySelector("svg.map")?.getBoundingClientRect();
@@ -226,7 +231,7 @@ for (const size of SIZES) {
   test(`METRO-115 at ${size.name} a full sheet makes the map inert, and leaving full brings it back`, async ({
     page,
   }) => {
-    const map = await open(page, size);
+    const map = await open(page, size, "/line");
     const zoom = page.getByRole("button", { name: "Zoom in", exact: true });
     await expect(zoom).toBeVisible();
     await setSnap(page, "full");
@@ -249,7 +254,7 @@ for (const size of SIZES) {
   test(`METRO-115 at ${size.name} a zoomed map keeps its view when the sheet moves, and the fit button re-fits it`, async ({
     page,
   }) => {
-    const map = await open(page, size);
+    const map = await open(page, size, "/line");
     await setSnap(page, "peek");
     // The sheet has settled at peek: the frame has the whole height the handoff layout leaves above it (at half it
     // is far smaller: 118 px at 320 x 652).
@@ -297,7 +302,9 @@ for (const size of [
     await emulateMedia(page, { forcedColors: "active" });
     await open(page, size);
     expect(await mediaMatches(page, "(forced-colors: active)")).toBe(true);
-    await searchForPlace(page, "motijheel");
+    // planning#355: a picked station keeps the whole line (a place's directions would show only the route).
+    await placeSearch(page).fill("motijheel");
+    await placeSearch(page).press("Enter");
     await expect(page.locator("svg.map circle.map__pin--hl")).toBeVisible();
     const style = (selector: string, properties: readonly string[]) =>
       page
@@ -376,7 +383,7 @@ for (const size of SIZES) {
   test(`METRO-115 at ${size.name} focus in the map moves to the sheet grip when the sheet goes full`, async ({
     page,
   }) => {
-    const map = await open(page, size);
+    const map = await open(page, size, "/line");
     await setSnap(page, "half");
     await map.focus();
     await expect(map).toBeFocused();
@@ -417,7 +424,7 @@ test("METRO-115 under reduced motion the full sheet hides the map at once: no tr
   page,
 }) => {
   await emulateMedia(page, { reducedMotion: "reduce" });
-  const map = await open(page, { width: 390, height: 844 });
+  const map = await open(page, { width: 390, height: 844 }, "/line");
   expect(await mediaMatches(page, "(prefers-reduced-motion: reduce)")).toBe(true);
   await setSnap(page, "full");
   await expect(map).toBeHidden();

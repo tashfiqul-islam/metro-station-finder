@@ -171,9 +171,11 @@ export function AppShell({
 
   // planning#352: a drop to peek aligns the content at once, so it moves with the sheet (and under reduced motion,
   // with no transition, this is the only alignment); the transition's end aligns it again at the final height.
+  // planning#355: also when the map layout's sheet appears, which has no height transition to align at its end.
+  const sheetDrawn = !mapLayout || sheetShown;
   useEffect(() => {
-    if (snap === "peek") align(mounted(panel));
-  }, [snap]);
+    if (snap === "peek" && sheetDrawn) align(mounted(panel));
+  }, [snap, sheetDrawn]);
 
   return (
     <SheetContext value={sheet}>

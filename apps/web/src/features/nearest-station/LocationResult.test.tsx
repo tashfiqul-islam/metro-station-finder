@@ -179,7 +179,7 @@ test("planning#355 a car route shows no walking-route warning", async () => {
     ),
   );
   await screen.findByText(copy.walkWarning);
-  await act(async () => screen.getByRole("radio", { name: /Car/u }).click());
+  await act(async () => screen.getByRole("button", { name: /Car/u }).click());
   await screen.findByText("6 min", { selector: ".dir-summary__time" });
   expect(screen.queryByText(copy.walkWarning)).toBeNull();
 });
@@ -252,15 +252,13 @@ test("planning#355 Car asks for one car route only when chosen; its time shows o
   render(result(maps(walk, drive), NEAR_MOTIJHEEL));
   expect(await screen.findByText("15 min", { selector: ".dir-summary__time" })).toBeTruthy();
   expect(drive).not.toHaveBeenCalled();
-  await act(async () => screen.getByRole("radio", { name: /Car/u }).click());
+  await act(async () => screen.getByRole("button", { name: /Car/u }).click());
   expect(await screen.findByText("6 min", { selector: ".dir-summary__time" })).toBeTruthy();
   expect(drive).toHaveBeenCalledTimes(1);
-  expect(screen.getByRole("radio", { name: /Car/u }).closest("label")?.textContent).toContain(
-    "6 min",
-  );
+  expect(screen.getByRole("button", { name: /Car/u }).textContent).toContain("6 min");
   const link = screen.getByRole("link", { name: /Open in Google Maps/u });
   expect(new URL(link.getAttribute("href") ?? "").searchParams.get("travelmode")).toBe("driving");
-  await act(async () => screen.getByRole("radio", { name: /Walk/u }).click());
+  await act(async () => screen.getByRole("button", { name: /Walk/u }).click());
   expect(walk).toHaveBeenCalledTimes(1);
   expect(drive).toHaveBeenCalledTimes(1);
 });
@@ -296,7 +294,7 @@ test("planning#355 the station field changes the destination to any station; a c
     select.dispatchEvent(new Event("change", { bubbles: true }));
   });
   expect(heading(first.name)).toBeTruthy();
-  await act(async () => screen.getByRole("radio", { name: /Car/u }).click());
+  await act(async () => screen.getByRole("button", { name: /Car/u }).click());
   expect(await screen.findByText(copy.driveUnavailable)).toBeTruthy();
   expect(document.body.textContent).not.toContain("x.test");
   expect(document.querySelector(".result__fare")).not.toBeNull();

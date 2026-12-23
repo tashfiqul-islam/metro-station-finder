@@ -65,7 +65,10 @@ test.describe("directions view (planning#355)", () => {
       card.getByRole("button", { name: /^From: Motijheel Area, change the start$/u }),
     ).toBeVisible();
     await expect(card.getByRole("combobox", { name: "To" })).toHaveValue(/.+/u);
-    await expect(card.getByRole("radio", { name: /Walk 15 min/u })).toBeChecked();
+    await expect(card.getByRole("button", { name: /Walk 15 min/u })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await expect(page.locator(".dir-summary__time")).toHaveText("15 min");
     await expect(mapDesc(page)).toContainText("Only the route and its two ends are shown.");
     expect(await sheetKind(page)).toBeNull();
@@ -105,15 +108,18 @@ test.describe("directions view (planning#355)", () => {
     await searchForPlace(page, "motijheel");
     await expect(page.locator(".dir-summary__time")).toHaveText("15 min");
     expect((await stub.calls()).routes.map(modes)).toEqual(["WALKING"]);
-    await page.getByRole("radio", { name: /Car/u }).check();
+    await page.getByRole("button", { name: /Car/u }).click();
     await expect(page.locator(".dir-summary__time")).toHaveText("6 min");
-    await expect(page.getByRole("radio", { name: /Car 6 min/u })).toBeChecked();
+    await expect(page.getByRole("button", { name: /Car 6 min/u })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await expect(mapDesc(page)).toContainText("A solid car route is drawn.");
     await expect(page.getByRole("link", { name: /Open in Google Maps/u })).toHaveAttribute(
       "href",
       /travelmode=driving/u,
     );
-    await page.getByRole("radio", { name: /Walk/u }).check();
+    await page.getByRole("button", { name: /Walk/u }).click();
     await expect(page.locator(".dir-summary__time")).toHaveText("15 min");
     const sent = (await stub.calls()).routes;
     expect(sent.map(modes)).toEqual(["WALKING", "DRIVING"]);
@@ -172,5 +178,46 @@ test.describe("directions view (planning#355)", () => {
     );
     await expect(page.locator(".result__fare")).toBeVisible();
     await expect(page.locator("body")).not.toContainText("secret");
+  });
+});
+
+test.describe("directions view on a phone (planning#355)", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("planning#355 the map controls and the map frame start under the floating card, at rest and with directions", async ({
+    page,
+  }) => {
+    await open(page);
+    const below = async (): Promise<void> => {
+      const card = await page.locator(".top-card").first().boundingBox();
+      const controls = await page.locator(".map-controls").boundingBox();
+      if (card === null || controls === null) throw new Error("no layout");
+      expect(controls.y).toBeGreaterThanOrEqual(card.y + card.height);
+    };
+    await below();
+    await searchForPlace(page, "motijheel");
+    await expect(page.locator(".app")).toHaveAttribute("data-top", "directions");
+    await expect(page.locator(".dir-summary__time")).toHaveText("15 min");
+    await below();
+    // The card's height is CSS, not a measured inline value: the shell carries no style attribute.
+    expect(await page.locator(".app").getAttribute("style")).toBeNull();
+  });
+
+  test("planning#355 the sheet's grip drags it with touch between peek and half", async ({
+    page,
+  }) => {
+    await open(page);
+    await searchForPlace(page, "motijheel");
+    await expect(page.locator(".app")).toHaveAttribute("data-snap", "peek");
+    const grip = page.getByRole("button", { name: /^Resize panel/u });
+    const box = await grip.boundingBox();
+    if (box === null) throw new Error("the grip has no box");
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y - 200, { steps: 8 });
+    await page.mouse.up();
+    await expect(page.locator(".app")).toHaveAttribute("data-snap", "half");
   });
 });

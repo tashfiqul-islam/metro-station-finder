@@ -353,7 +353,7 @@ test("planning#195 AC6 Use my location shows Nearby with the sheet at half and i
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/$/u);
   await expect(page.locator(".app")).toHaveAttribute("data-snap", "half");
-  // The page's own button (the field has a locate icon button of the same name).
+  // The screen's one Use my location button (planning#355).
   await expect(page.locator("button.ns-locate")).toBeFocused();
   expect(await geolocationCalls()).toBe(0);
   const after = await stub.calls();

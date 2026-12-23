@@ -21,12 +21,12 @@ import { installMapsStub } from "./maps-stub";
 const MAP_NAME = "Schematic map of MRT Line 6";
 const FIT = "100 70 470 880";
 
-async function open(page: Page, saved?: "light" | "dark"): Promise<void> {
+async function open(page: Page, saved?: "light" | "dark", path = "/"): Promise<void> {
   if (saved !== undefined) {
     await page.addInitScript((value) => localStorage.setItem("msf:v1:theme", value), saved);
   }
   await installMapsStub(page, { holdIdle: true });
-  await page.goto("/");
+  await page.goto(path);
   await screenReady(page);
   await mapReady(page);
   await expect(page.getByRole("application", { name: MAP_NAME, exact: true })).toBeVisible();
@@ -182,7 +182,8 @@ test.describe("line map", () => {
       page,
     }) => {
       await page.setViewportSize(size);
-      await open(page);
+      // planning#355: on Line, a screen with the usual header; Nearby floats its own card there (directions.e2e.ts).
+      await open(page, undefined, "/line");
       const controls = await page.locator(".map-controls").boundingBox();
       const header = await page.locator(".app-header > *").first().boundingBox();
       if (controls === null || header === null) throw new Error("no layout");

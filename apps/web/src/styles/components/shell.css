@@ -317,15 +317,21 @@
 /* ════════════ Map layout (planning#355, ADR-0042) ════════════ */
 /* The Google Maps pattern on a phone: the map owns the screen, the screen's own top card (`.top-card`, the search or
    the directions card) floats at the top, and the sheet is drawn only while the screen has content for it
-   (`data-sheet="none"` otherwise). `--top-h` is the top card's height, set by the screen as it changes. The fixed card
+   (`data-sheet="none"` otherwise). `--top-h` is the top card's height, taller while the screen marks `data-top="directions"`. The fixed card
    stays inside `main`, so the focus and reading order are the card, then the sheet; the panel therefore takes no
    backdrop filter here, which would make it the card's containing block. */
 @media (max-width: 767.98px) {
   .app[data-layout="map"] {
-    --sheet-top: calc(var(--top-h, 120px) + env(safe-area-inset-top) + 16px);
+    /* The floating card's height: the rest card (field, privacy line, padding), or the directions card (two fields,
+       the modes, padding) while the screen marks it. In rem, so it grows with the text size. */
+    --top-h: 6.25rem;
+    --sheet-top: calc(var(--top-h) + env(safe-area-inset-top) + 16px);
+  }
+  .app[data-layout="map"][data-top="directions"] {
+    --top-h: 10.25rem;
   }
   .app[data-layout="map"] .app__map-frame {
-    top: calc(var(--top-h, 120px) + env(safe-area-inset-top) + 8px);
+    top: calc(var(--top-h) + env(safe-area-inset-top) + 8px);
   }
   .app[data-layout="map"][data-sheet="none"] .app__map-frame {
     bottom: calc(var(--sheet-reserve) + 8px);
@@ -333,7 +339,7 @@
   /* The card takes the header's place: no brand chip or controls (theme lives in Settings); the offline chip shows
      under the card. */
   .app[data-layout="map"] .app-header {
-    top: calc(var(--top-h, 120px) + env(safe-area-inset-top));
+    top: calc(var(--top-h) + env(safe-area-inset-top));
   }
   .app[data-layout="map"] .brand,
   .app[data-layout="map"] .ctl-cluster {
@@ -352,7 +358,7 @@
   .app[data-layout="map"][data-sheet="none"] .panel {
     top: 0;
     bottom: auto;
-    height: calc(var(--top-h, 120px) + env(safe-area-inset-top) + 8px);
+    height: calc(var(--top-h) + env(safe-area-inset-top) + 8px);
     background: none;
     box-shadow: none;
     pointer-events: none;

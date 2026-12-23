@@ -16,35 +16,27 @@ import "./nearby-screen.css";
 const NO_PATH: readonly Coordinate[] = [];
 
 /**
- * planning#355: writes the floating top card's height to `--top-h` on the shell, so the map frame (the camera's clear
- * area), the header and the full sheet start under it. The card changes (search, directions, a list while typing), so
- * the panel's subtree is watched for it. The map layout's CSS reads the value only on a phone.
+ * planning#355: marks the shell with `data-top="directions"` while the directions card is drawn, so the map layout's CSS
+ * gives the map frame (the camera's clear area), the header and the full sheet the taller card's height. A data
+ * attribute, not a measured inline value: the page carries no style attribute (METRO-31, METRO-88 A5). The card changes
+ * with the slice's own state, so the panel's subtree is watched for it.
  * shortcut: one shell per page, found by its class; a second shell would need the shell to pass its element.
  */
-function useTopCardHeight(): void {
+function useTopCardKind(): void {
   useEffect(() => {
     const shell = document.querySelector<HTMLElement>(".app");
     const panel = document.getElementById("panel");
     if (shell === null || panel === null) return () => {};
-    let card: Element | null = null;
-    const sizes = new ResizeObserver(() => {
-      if (card !== null)
-        shell.style.setProperty("--top-h", `${Math.round(card.getBoundingClientRect().height)}px`);
-    });
     const watch = (): void => {
-      const next = panel.querySelector(".top-card");
-      if (next === card) return;
-      if (card !== null) sizes.unobserve(card);
-      card = next;
-      if (card !== null) sizes.observe(card);
+      if (panel.querySelector(".dir-card") === null) delete shell.dataset["top"];
+      else shell.dataset["top"] = "directions";
     };
     const tree = new MutationObserver(watch);
     tree.observe(panel, { childList: true, subtree: true });
     watch();
     return () => {
       tree.disconnect();
-      sizes.disconnect();
-      shell.style.removeProperty("--top-h");
+      delete shell.dataset["top"];
     };
   }, []);
 }
@@ -81,7 +73,7 @@ export default function Nearby(): ReactElement {
     setSheetShown(sheetShown);
   }, [setSheetShown, sheetShown]);
 
-  useTopCardHeight();
+  useTopCardKind();
 
   const origin = current?.kind === "location" ? current.outcome.origin : null;
   // The directions view routes to the station the rider chose, the nearest one until then.

@@ -9,17 +9,29 @@ import { installMapsStub } from "./maps-stub";
  */
 const BG = { light: "rgb(242, 246, 246)", dark: "rgb(6, 10, 10)" } as const;
 
-async function open(page: Page, saved?: "light" | "dark" | "system"): Promise<void> {
+async function open(
+  page: Page,
+  saved?: "light" | "dark" | "system",
+  path: "/" | "/line" = "/",
+): Promise<void> {
   if (saved !== undefined) {
     await page.addInitScript((value) => localStorage.setItem("msf:v1:theme", value), saved);
   }
   await installMapsStub(page);
-  await page.goto("/");
+  await page.goto(path);
   await screenReady(page);
-  await expect(
-    page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
-  ).toBeVisible();
+  if (path === "/") {
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
+    ).toBeVisible();
+  }
 }
+
+/**
+ * planning#355: Nearby is map-first (no sheet at rest, the search card in the header's place on a phone), so the
+ * shell's sheet and header are measured on Line, a screen with the usual sheet.
+ */
+const openSheet = (page: Page): Promise<void> => open(page, undefined, "/line");
 
 const background = (page: Page): Promise<string> =>
   page.evaluate(() => getComputedStyle(document.body).backgroundColor);
@@ -353,7 +365,7 @@ test.describe("user preferences", () => {
       page,
     }) => {
       await page.setViewportSize({ width, height });
-      await open(page);
+      await openSheet(page);
       const home = page
         .getByRole("banner")
         .getByRole("link", { name: "Metro Station Finder, home" });
@@ -451,7 +463,7 @@ test.describe("user preferences", () => {
     test("METRO-105 the drawn section nav reserves its room under the sheet; without one the sheet sits at the bottom edge", async ({
       page,
     }) => {
-      await open(page);
+      await openSheet(page);
       const bottomEdge = async (): Promise<number> => {
         const box = await page.locator(".panel").boundingBox();
         return Math.round((box?.y ?? 0) + (box?.height ?? 0));
@@ -481,7 +493,7 @@ test.describe("user preferences", () => {
     test("METRO-105 the sheet is a bottom sheet at half height with a 44 px handle row", async ({
       page,
     }) => {
-      await open(page);
+      await openSheet(page);
       const panel = await page.locator(".panel").boundingBox();
       expect(Math.round(panel?.height ?? 0)).toBe(Math.round(844 * 0.58));
       const handle = await page.locator(".panel__handle").boundingBox();
@@ -494,7 +506,7 @@ test.describe("user preferences", () => {
     test("METRO-105 tap cycles, arrow keys resize, dragging writes --sheet-h by CSSOM and leaves no style attribute", async ({
       page,
     }) => {
-      await open(page);
+      await openSheet(page);
       const app = page.locator(".app");
       const grip = page.getByRole("button", { name: /^Resize panel/u });
       await expect(app).toHaveAttribute("data-snap", "half");
@@ -534,7 +546,7 @@ test.describe("user preferences", () => {
     test("METRO-105 Tab from the handle into the content of a peeking sheet opens it to half", async ({
       page,
     }) => {
-      await open(page);
+      await openSheet(page);
       const app = page.locator(".app");
       const grip = page.getByRole("button", { name: /^Resize panel/u });
       await grip.focus();

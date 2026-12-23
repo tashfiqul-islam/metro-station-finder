@@ -229,7 +229,7 @@ test("METRO-114 a good device fix asks for exactly one walking route and shows i
   expect(from).toEqual({ lat: 23.87, lng: 90.367 });
   expect(to).toEqual(Core.baselineDataset.stations[0]?.coordinate);
   // planning#355: the Walk mode is chosen, its time on its chip.
-  expect(screen.getByRole<HTMLInputElement>("radio", { name: /Walk/u }).checked).toBe(true);
+  expect(screen.getByRole("button", { name: /Walk/u }).getAttribute("aria-pressed")).toBe("true");
 });
 
 /** The real route service over a counted fake of Google's `Route.computeRoutes`, wrapped to count `walk` too. */

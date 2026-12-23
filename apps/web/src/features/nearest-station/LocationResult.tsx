@@ -6,7 +6,7 @@ import {
   walkingSeconds,
 } from "@metro/core";
 import type { Coordinate, Station, StationId } from "@metro/core";
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { ReactElement } from "react";
 
 import { useMaps } from "../../adapters/maps/context";
@@ -94,7 +94,6 @@ export function LocationResult({
 }: LocationResultProps): ReactElement {
   const maps = useMaps();
   const pace = usePace();
-  const ids = useId();
   const nearest = findNearestStation(stations, origin);
   const found = nearest.kind === "nearest" ? nearest : null;
   /** The destination the rider chose; null is the nearest station. */
@@ -215,21 +214,26 @@ export function LocationResult({
               <Icon icon={swap} size={20} />
             </button>
           </div>
+          {/* Two toggle buttons, one per mode: both are Tab stops, and the pressed one is the shown route. */}
           <fieldset className="dir-modes">
             <legend className="visually-hidden">{copy.travelMode}</legend>
             {(["walk", "drive"] as const).map((one) => (
-              <label className={mode === one ? "dir-mode dir-mode--on" : "dir-mode"} key={one}>
-                <input
-                  type="radio"
-                  className="dir-mode__input"
-                  name={`${ids}-mode`}
-                  checked={mode === one}
-                  onChange={() => choose(one)}
-                />
+              <button
+                type="button"
+                className={mode === one ? "dir-mode dir-mode--on" : "dir-mode"}
+                key={one}
+                aria-pressed={mode === one}
+                onClick={() => choose(one)}
+              >
                 <Icon icon={one === "walk" ? footprints : car} size={18} />
                 <span>{one === "walk" ? copy.walkMode : copy.driveMode}</span>
-                {times[one] === null ? null : <span className="dir-mode__time">{times[one]}</span>}
-              </label>
+                {times[one] === null ? null : (
+                  <>
+                    {" "}
+                    <span className="dir-mode__time">{times[one]}</span>
+                  </>
+                )}
+              </button>
             ))}
           </fieldset>
         </section>

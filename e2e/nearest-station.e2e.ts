@@ -44,7 +44,9 @@ async function shellControls(page: Page): Promise<number> {
 
 // METRO-163: the one search field; the places behind it are covered in place-search.e2e.ts.
 const searchFor = searchForPlace;
-const ROUTE_TEXT = "about 1.2 km, 15 min · est.";
+/** planning#355: the directions sheet's summary of the walk. */
+const ROUTE_TEXT = "15 min walk · about 1.2 km · est.";
+const summary = (page: Page) => page.locator(".dir-summary output");
 
 const station = (page: Page, name: string) => page.getByRole("heading", { level: 2, name });
 
@@ -57,8 +59,8 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
     await searchFor(page, "motijheel");
 
     await expect(station(page, "Motijheel")).toBeFocused();
-    await expect(page.getByText("straight-line distance · est.")).toBeVisible();
-    await expect(page.getByText(ROUTE_TEXT)).toBeVisible();
+    await expect(page.getByText(/straight-line$/u)).toBeVisible();
+    await expect(summary(page)).toContainText(ROUTE_TEXT);
     // METRO-113: the destination picker is gone; the result shows the fare range and its footnote.
     const fare = page.locator(".result__fare");
     await expect(fare).toContainText("Single fare from here");
@@ -92,7 +94,7 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
   }) => {
     await openSlice(page);
     await searchFor(page, "motijheel");
-    await expect(page.getByText(ROUTE_TEXT)).toBeVisible();
+    await expect(summary(page)).toContainText(ROUTE_TEXT);
     // Rules, not counts (planning#207): first-party linked files under /assets/, none twice, the HTML links exactly the
     // entry's CSS and only Nearby's screen CSS is loaded, allowed by `style-src 'self'`; nothing inline (METRO-58,
     // METRO-105).
@@ -111,7 +113,7 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
     const stub = await openSlice(page);
     const apiRequests = trackApiRequests(page);
     await searchFor(page, "uttara");
-    await expect(page.getByText(ROUTE_TEXT)).toBeVisible();
+    await expect(summary(page)).toContainText(ROUTE_TEXT);
     await expectNoCoordinateInApi(page, apiRequests);
     expect(stub.blocked).toEqual([]);
   });
@@ -143,10 +145,10 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
     const apiRequests = trackApiRequests(page);
     await page.locator("button.ns-locate").click();
     await expect(station(page, "Uttara North")).toBeFocused();
-    await expect(page.getByText("straight-line distance · est.")).toBeVisible();
+    await expect(page.getByText(/straight-line$/u)).toBeVisible();
     // A good fix asks for exactly one route, shown as an estimate; no place search was needed.
     await stub.routed();
-    await expect(page.getByText(ROUTE_TEXT)).toBeVisible();
+    await expect(summary(page)).toContainText(ROUTE_TEXT);
     await expect(page.getByText("The walking route is unavailable.", { exact: false })).toHaveCount(
       0,
     );
@@ -171,14 +173,14 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
       );
       await expect(notice.getByRole("button", { name: "Try again" })).toBeFocused();
       await expect(page.locator(".result")).toHaveCount(0);
-      await expect(page.getByText("straight-line distance · est.")).toHaveCount(0);
+      await expect(page.getByText(/straight-line$/u)).toHaveCount(0);
       await expectNoCoordinateInApi(page, apiRequests);
       // A rough fix asks for no route, and so nothing was loaded from Google at all.
       expect((await stub.calls()).routes).toEqual([]);
       expect((await stub.calls()).scriptUrls).toEqual([]);
       // The place search keeps working and replaces the warning with a result.
       await searchFor(page, "motijheel");
-      await expect(page.getByText(ROUTE_TEXT)).toBeVisible();
+      await expect(summary(page)).toContainText(ROUTE_TEXT);
       await expect(page.getByRole("alert")).toHaveCount(0);
       await expect(notice).toHaveCount(0);
     });
@@ -192,7 +194,7 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
       await expect(station(page, "Uttara North")).toBeVisible();
       await expect(page.getByRole("alert")).toHaveCount(0);
       await stub.routed();
-      await expect(page.getByText(ROUTE_TEXT)).toBeVisible();
+      await expect(summary(page)).toContainText(ROUTE_TEXT);
       expect((await stub.calls()).routes).toHaveLength(1);
     });
   });
@@ -249,7 +251,8 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
       );
       await expect(page.locator(".result__fare")).toContainText("Single fare from here");
       // The same failure makes place search unavailable: the notice shows under the field, which stays for
-      // station names (METRO-163).
+      // station names (METRO-163). planning#355: the field opens from the directions card's start.
+      await page.getByRole("button", { name: /change the start/u }).click();
       await expect(
         page.getByText("Place search is unavailable right now. Station names still work."),
       ).toBeVisible();
@@ -266,35 +269,35 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
     await expect(
       page.getByRole("application", { name: "Schematic map of MRT Line 6", exact: true }),
     ).toBeVisible();
-    // The search field and the location button, after the shell's controls: the Home link, the theme button, plus
-    // the three sheet-handle controls where the sheet is drawn. The field's own locate button is no Tab stop
-    // (planning#301): it is the pointer twin of the location button that follows it.
+    // The search field, the one location button and the privacy Details (planning#355), after the shell's controls:
+    // the Home link, the theme button, plus the three sheet-handle controls where the sheet is drawn.
     // The line map adds four tab stops (METRO-111): the map and its three zoom buttons, after the panel's content.
     const shell = (await shellControls(page)) + 4;
-    await expectTabReachesEveryControl(page, { expected: shell + 2 });
+    await expectTabReachesEveryControl(page, { expected: shell + 3 });
     await searchFor(page, "motijheel");
-    await expect(page.getByText(ROUTE_TEXT)).toBeVisible();
-    // METRO-113: the result adds its Directions link (counted where this browser Tabs to links). METRO-163: the
-    // field now holds the chosen place's name, so its Clear button is a control too.
+    await expect(summary(page)).toContainText(ROUTE_TEXT);
+    // planning#355: the directions card replaces the search (start, station, close, swap and the Walk and Car
+    // buttons), the sheet adds Open in Google Maps (where this browser Tabs to links) and two other stations.
     const link = (await linksAreTabbable(page)) ? 1 : 0;
-    await expectTabReachesEveryControl(page, { expected: shell + 2 + 1 + link });
+    await expectTabReachesEveryControl(page, { expected: shell + 6 + link + 2 });
   });
 
   test("METRO-88 idle page: accessibility tree of main", async ({ page }) => {
     await openSlice(page);
-    // METRO-163: one field for stations and places comes first, then the primary action and the consent line. The
-    // field's locate button is a pointer twin hidden from assistive technology (planning#304), so the tree has one.
+    // planning#355: the page heading, then the floating search card: one field for stations and places, the one
+    // Use my location and the one-sentence privacy line with Details (the full text behind it).
     await expect(page.getByRole("main")).toMatchAriaSnapshot(`
       - main:
         - heading "Nearest Metro station" [level=1]
-        - paragraph: Find the nearest Dhaka MRT Line 6 station, the walk to it and the fare.
         - region "Where are you?":
           - heading "Where are you?" [level=2]
           - combobox "Search a place or station"
           - status
           - button "Use my location"
-          - status
-          - paragraph: /Your position and the place you choose are not sent to our server.*/
+          - paragraph: Your position and searches go only to Google.
+          - group:
+            - text: Details
+        - status
     `);
   });
 });

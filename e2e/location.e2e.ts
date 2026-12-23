@@ -94,7 +94,7 @@ test.describe("use my location (METRO-113)", () => {
     // The button keeps its place in the order and says it is busy without leaving the tab order.
     await expect(locate(page)).toHaveAttribute("aria-disabled", "true");
     await expect(locate(page)).toHaveJSProperty("disabled", false);
-    expect(await snap(page)).toBe("half");
+    expect(await snap(page)).toBe("peek");
   });
 
   test("METRO-124 one press on Use my location starts the search while the station list is open", async ({
@@ -135,14 +135,14 @@ test.describe("use my location (METRO-113)", () => {
     const stub = await open(page);
     await locate(page).click();
     await expect(heading(page, "Uttara North")).toBeFocused();
-    await expect(page.getByText("straight-line distance · est.")).toBeVisible();
+    await expect(page.getByText(/straight-line$/u)).toBeVisible();
     await expect(page.locator(".metric__about").first()).toBeVisible();
     await expect(page.locator(".result__fare")).toContainText("Single fare from here");
     await expect(page.getByText(/^Fares as of: DTCA notice dated/u)).toBeVisible();
-    const also = page.getByRole("region", { name: "Also nearby" });
+    const also = page.getByRole("region", { name: "Other stations nearby" });
     await expect(also.getByRole("listitem")).toHaveCount(2);
     await expect(also.getByRole("listitem").first()).toContainText("Uttara Center");
-    await expect(page.getByRole("link", { name: /Directions in Google Maps/u })).toHaveAttribute(
+    await expect(page.getByRole("link", { name: /Open in Google Maps/u })).toHaveAttribute(
       "href",
       /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&destination=[\d.]+,[\d.]+&travelmode=walking$/u,
     );
@@ -150,9 +150,9 @@ test.describe("use my location (METRO-113)", () => {
     await expect(mapMarks(page, ".map__me")).toHaveCount(1);
     // METRO-114: a good fix asks for one walking route and shows it as an estimate.
     await stub.routed();
-    await expect(page.locator(".result__walk")).toContainText("about 1.2 km, 15 min · est.");
+    await expect(page.locator(".dir-summary")).toContainText("15 min walk · about 1.2 km · est.");
     await expect(page.getByText("The walking route is unavailable.")).toHaveCount(0);
-    expect(await snap(page)).toBe("half");
+    expect(await snap(page)).toBe("peek");
     // One result: a single article, no ticket.
     await expect(page.getByRole("article")).toHaveCount(1);
   });
@@ -169,7 +169,7 @@ test.describe("use my location (METRO-113)", () => {
     await expect(mapMarks(page, ".map__pin--hl")).toHaveCount(0);
     await expect(mapMarks(page, ".map__me")).toHaveCount(0);
     await expect(page.getByRole("alert")).toHaveCount(0);
-    expect(await snap(page)).toBe("half");
+    expect(await snap(page)).toBe("peek");
   });
 
   test("METRO-113 rough, unknown accuracy: the variant without a size", async ({ page }) => {
@@ -209,14 +209,14 @@ test.describe("use my location (METRO-113)", () => {
     // The search action is the only control: no Try again for a refusal.
     await expect(notice.getByRole("button")).toHaveCount(1);
     await expect(page.getByRole("alert")).toHaveCount(0);
-    expect(await snap(page)).toBe("half");
+    expect(await snap(page)).toBe("peek");
     // Activating it moves focus into the one search field (METRO-163).
     await search.click();
     await expect(placeSearch(page)).toBeFocused();
-    // Typing opens the sheet to full (METRO-114); focus alone does not.
-    expect(await snap(page)).toBe("half");
+    // planning#355: the list opens in the floating search card, so typing leaves the sheet where it is.
     await page.keyboard.type("m");
-    await expect.poll(() => snap(page)).toBe("full");
+    await expect(page.getByRole("listbox")).toBeVisible();
+    expect(await snap(page)).toBe("peek");
   });
 
   test("METRO-113 a station picked while locating cancels it: the status goes and the late answer changes nothing", async ({
@@ -286,6 +286,8 @@ test.describe("use my location (METRO-113)", () => {
     await open(page);
     await locate(page).click();
     await expect(heading(page, "Uttara North")).toBeFocused();
+    // planning#355: over the directions view the search opens from the start field.
+    await page.getByRole("button", { name: /change the start/u }).click();
     await combo(page).fill("farm");
     await combo(page).press("Enter");
     await expect(heading(page, "Farmgate")).toBeFocused();
@@ -297,7 +299,7 @@ test.describe("use my location (METRO-113)", () => {
     await expect(page.getByRole("list", { name: /^Stations on MRT Line 6/u })).toContainText(
       "Farmgate, highlighted",
     );
-    expect(await snap(page)).toBe("half");
+    expect(await snap(page)).toBe("peek");
   });
 
   test("METRO-113 order B: a location fix after a pick replaces it everywhere", async ({
@@ -422,17 +424,21 @@ test.describe("use my location (METRO-113)", () => {
     expect(stub.blocked).toEqual([]);
   });
 
-  test("METRO-113 keyboard order: Home first, then the search field, Use my location, the result link, then the map", async ({
+  test("planning#355 keyboard order: Home first, then the directions card, the result link, then the map", async ({
     page,
   }) => {
     await stubGeolocation(page, NEAR_UTTARA_NORTH);
     await open(page);
+    // At rest the field comes before the one Use my location.
+    await placeSearch(page).focus();
+    await page.keyboard.press("Tab");
+    await expect(locate(page)).toBeFocused();
     await locate(page).click();
     await expect(heading(page, "Uttara North")).toBeFocused();
     // Start from the Home link (the first stop of the page, before the result took focus) and walk on.
     await page.locator("a.brand").focus();
     const stops: string[] = ["Home"];
-    for (let i = 0; i < 30; i += 1) {
+    for (let i = 0; i < 40; i += 1) {
       await page.keyboard.press("Tab");
       stops.push(
         await page.evaluate(() => {
@@ -440,30 +446,29 @@ test.describe("use my location (METRO-113)", () => {
           if (el === null) return "";
           return (
             el.getAttribute("aria-label") ||
-            document.querySelector(`label[for="${el.id}"]`)?.textContent ||
+            el.closest("label")?.textContent ||
             el.textContent ||
             el.tagName
           ).trim();
         }),
       );
-      if (stops.at(-1) === "Show whole line") break;
+      if (stops.at(-1) === "Show the route") break;
     }
     const index = (text: string | RegExp): number =>
       stops.findIndex((stop) => (typeof text === "string" ? stop === text : text.test(stop)));
-    // METRO-163: one field for stations and places. Its locate button (the quiet twin of the page's own "Use my
-    // location") is no Tab stop (planning#301), so the walk meets "Use my location" once, after the field.
-    const searchAt = index("Search a place or station");
-    const locateStops = stops.flatMap((stop, at) => (stop === "Use my location" ? [at] : []));
-    expect(searchAt, "search field").toBeGreaterThan(-1);
-    expect(locateStops, "one Use my location stop").toHaveLength(1);
-    const [pageAt = -1] = locateStops;
-    expect(pageAt, "Use my location").toBeGreaterThan(searchAt);
+    const startAt = index(/^From: Your location, change the start$/u);
+    expect(startAt, "start field").toBeGreaterThan(-1);
+    expect(index(/^To/u), "station field").toBeGreaterThan(startAt);
+    expect(index("Close directions"), "close").toBeGreaterThan(startAt);
+    expect(index(/^Walk/u), "Walk mode").toBeGreaterThan(index("Swap start and station"));
+    // The search is not drawn over the directions view.
+    expect(index("Search a place or station")).toBe(-1);
     if (await linksAreTabbable(page)) {
-      const dirAt = index(/^Directions in Google Maps/u);
-      expect(dirAt, "Directions").toBeGreaterThan(pageAt);
-      // The map and its three buttons come last: the walk ends on "Show whole line".
-      expect(stops.at(-1)).toBe("Show whole line");
-      expect(stops.length - 1).toBeGreaterThan(dirAt);
+      const openAt = index(/^Open in Google Maps/u);
+      expect(openAt, "Open in Google Maps").toBeGreaterThan(index(/^Walk/u));
+      // The map and its three buttons come last: the walk ends on "Show the route".
+      expect(stops.at(-1)).toBe("Show the route");
+      expect(stops.length - 1).toBeGreaterThan(openAt);
     }
   });
 
