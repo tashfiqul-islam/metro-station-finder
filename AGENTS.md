@@ -67,7 +67,7 @@ Imports: web and api reach core and contracts only through `index.ts` and never 
 
 ## Done
 
-Run `bun run check` once locally before opening the PR. Green hosted `Quality gates` on the final head prove the scans and, for product changes, build, smoke and `bundle:check`. The PR lists commands run and not run, and the diff matches the ticket. Only a PR touching `apps/`, `packages/` or `e2e/` needs a Reviewer record bound to the reviewed head ([workflow](docs/agents/workflow.md#independent-review)).
+Run `bun run check` once locally before opening the PR. Green hosted `Quality gates` on the final head prove the scans and, for product changes, build, smoke and `bundle:check`. The PR lists commands run and not run, and the diff matches the ticket. Only a PR touching `apps/`, `packages/` or `e2e/` gets a read-only independent review before merge, noted in one line in the PR ([workflow](docs/agents/workflow.md#independent-review)).
 
 ## Reviewers: not findings here
 
