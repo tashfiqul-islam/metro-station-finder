@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { baselineDataset } from "../packages/core/src/stations/dataset.ts";
 import {
   GOOGLE_HOSTS,
   axeBuilder,
@@ -52,12 +53,13 @@ test("planning#194 AC1 AC4 a linked station: its stop, neighbours, coordinates a
   await expect(page).toHaveTitle("Farmgate station · Metro Station Finder");
   await expect(page.getByText("Stop 11 of 16", { exact: true })).toBeVisible();
   await expect(position(page).getByRole("link")).toHaveText(["Bijoy Sarani", "Karwan Bazar"]);
-  // The coordinate shown is the station's own, the Directions destination, to five decimals.
-  const destination = new URL(
-    (await page.getByRole("link", { name: /^Directions in Google Maps/u }).getAttribute("href")) ??
-      "",
-  ).searchParams.get("destination");
-  const [lat, lng] = (destination ?? "").split(",").map(Number);
+  // The Directions link names this station (planning#371); the coordinate shown is its own, to five decimals.
+  await expect(page.getByRole("link", { name: /^Directions in Google Maps/u })).toHaveAttribute(
+    "href",
+    /&destination=Farmgate\+Metro\+Rail\+Station&destination_place_id=ChIJMXAI4va5VTcRB5Z5EGPAczs&/u,
+  );
+  const farmgate = baselineDataset.stations.find(({ id }) => id === "farmgate");
+  const { lat, lng } = farmgate?.coordinate ?? {};
   await expect(page.locator("dl.info dt")).toHaveText("Coordinates");
   await expect(page.locator("dl.info dd")).toHaveText(`${lat?.toFixed(5)}, ${lng?.toFixed(5)}`);
   const rows = page.locator(".fares__row");
