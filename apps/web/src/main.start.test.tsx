@@ -14,6 +14,7 @@ const table = vi.hoisted(() => {
 });
 vi.mock("./AppRoutes", () => ({
   AppRoutes: () => null,
+  loadRouteTable: () => Promise.resolve(null),
   startRouteTable: () => {
     order.push("start");
     return table.promise;

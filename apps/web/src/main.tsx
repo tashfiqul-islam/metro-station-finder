@@ -2,12 +2,20 @@ import { createRoot, hydrateRoot } from "react-dom/client";
 
 import "./styles/index.css";
 
+import { openMaps } from "./adapters/maps/open";
 import { app } from "./app";
-import { startRouteTable } from "./AppRoutes";
+import { loadRouteTable, startRouteTable } from "./AppRoutes";
+import { matchRoute } from "./navigation";
 import { rootErrorOptions } from "./report-error";
 
 // The route table and the first screen start loading now, before the first render.
 const first = startRouteTable();
+// So does Google's map, on a page that loads it when the app opens.
+void loadRouteTable().then((table) =>
+  table
+    ? openMaps(() => matchRoute(table.routes, location.pathname).mapLoadsGoogle === true)
+    : undefined,
+);
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing application root");

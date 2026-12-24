@@ -1,6 +1,7 @@
 import { DHAKA_AREA } from "@metro/core";
 import { beforeEach, expect, test, vi } from "vitest";
 
+import type { MakeBaseMap } from "./base-map";
 import type { PlacesApi } from "./place-search";
 import type { RouteApi } from "./routes";
 import { loadMaps } from "./services";
@@ -11,9 +12,13 @@ class FakeToken {
 
 /** Fake libraries in the shape Google's satisfy: the adapter wraps them in its own services. */
 const libraries = vi.hoisted(() => ({
-  loadLibraries: vi.fn<(apiKey: string) => Promise<typeof fakeLibraries>>(),
+  loadLibraries: vi.fn<typeof load>(),
 }));
 vi.mock("./libraries", () => libraries);
+
+/** The loader's shape: the map library first, the other two after it. */
+const load = (_apiKey: string) =>
+  Promise.resolve({ maps: fakeLibraries.maps, rest: Promise.resolve(fakeLibraries) });
 
 const fakeLibraries = {
   places: {
@@ -60,11 +65,14 @@ const line = [
 ];
 
 beforeEach(() => {
-  libraries.loadLibraries.mockReset().mockResolvedValue(fakeLibraries);
+  libraries.loadLibraries.mockReset().mockImplementation(load);
 });
 
 test("loadMaps loads the libraries with the key and wraps them in the adapter's services", async () => {
-  const { places, routes } = await loadMaps("fake-key-for-tests");
+  const { places, routes } = await loadMaps(
+    "fake-key-for-tests",
+    vi.fn<(makeMap: MakeBaseMap) => void>(),
+  );
   expect(libraries.loadLibraries).toHaveBeenCalledExactlyOnceWith("fake-key-for-tests");
   await expect(places.suggest("Fictional Lane", AREA)).resolves.toEqual([]);
   expect(
@@ -84,11 +92,13 @@ test("loadMaps loads the libraries with the key and wraps them in the adapter's 
 });
 
 test("loadMaps binds the maps library to the base map maker", async () => {
-  const { makeMap } = await loadMaps("fake-key-for-tests");
+  const offerMap = vi.fn<(makeMap: MakeBaseMap) => void>();
+  await loadMaps("fake-key-for-tests", offerMap);
+  const makeMap = offerMap.mock.calls[0]?.[0];
   const element = document.createElement("div");
   // This fake's Map constructor throws, so no map is made; the library reached it with the element.
   expect(
-    makeMap(element, "light", vi.fn<() => void>(), () => "#000000", vi.fn<() => void>(), line),
+    makeMap?.(element, "light", vi.fn<() => void>(), () => "#000000", vi.fn<() => void>(), line),
   ).toBeNull();
   expect(fakeLibraries.maps.Map).toHaveBeenCalledWith(
     element,

@@ -33,6 +33,9 @@ export function screenOf(path: string): RegExp {
   return screen;
 }
 
+/** The Maps adapter's lazy chunk, which only the home page loads on open (`mapLoadsGoogle` in `routes.tsx`). */
+const MAPS_ADAPTER = /(?:^|[\\/])src[\\/]adapters[\\/]maps[\\/]index\.ts$/u;
+
 /** The parts of a Rolldown output chunk this plugin reads; Vite adds `viteMetadata` in a build. */
 export interface Chunk {
   readonly type: "chunk";
@@ -102,7 +105,8 @@ export const screenChunk = (bundle: Readonly<Record<string, Output>>, path: stri
 
 /**
  * The files a route's page links: the route table, its screen and their static imports and stylesheets, minus what the
- * entry already loads. Throws when a chunk is missing, so a rename cannot drop a preload unseen.
+ * entry already loads. The home page adds the Maps adapter, so Google's script is asked for without a round trip for our
+ * own chunk first. Throws when a chunk is missing, so a rename cannot drop a preload unseen.
  */
 export function routeTablePreloads(
   bundle: Readonly<Record<string, Output>>,
@@ -112,7 +116,11 @@ export function routeTablePreloads(
   const table = facade(bundle, ROUTE_TABLE, "route table (src/routes.tsx)");
   const home = screenChunk(bundle, path);
   const loaded = closure(bundle, entry);
-  const modules = new Set([...closure(bundle, table.fileName), ...closure(bundle, home.fileName)]);
+  const modules = new Set([
+    ...closure(bundle, table.fileName),
+    ...closure(bundle, home.fileName),
+    ...(path === "/" ? closure(bundle, facade(bundle, MAPS_ADAPTER, "Maps adapter").fileName) : []),
+  ]);
   const loadedCss = stylesheets(bundle, entry);
   const styles = new Set([
     ...stylesheets(bundle, table.fileName),

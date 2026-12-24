@@ -2,7 +2,10 @@ import { importLibrary, setOptions } from "@googlemaps/js-api-loader";
 
 import { MAPS_VERSION } from "./config";
 
-/** The loader's `region`: map tiles, labels and Places biasing follow Bangladesh, never the browser's IP locale. */
+/**
+ * The loader's `region`: map tiles, labels and Places biasing follow Bangladesh, never the browser's IP locale.
+ * `language` is left out on purpose; setting it is a separate decision.
+ */
 const MAPS_REGION = "BD";
 
 /** The parts of `@googlemaps/js-api-loader` v2 that are used, so a test can supply a fake. */
@@ -13,11 +16,10 @@ interface LoaderDeps<Places, Routes, Maps> {
   readonly maps: () => Promise<Maps>;
 }
 
-/** What one load gives: the three libraries. */
+/** What one load gives: the `maps` library, and the other two, which can still be on their way. */
 interface Libraries<Places, Routes, Maps> {
-  readonly places: Places;
-  readonly routes: Routes;
   readonly maps: Maps;
+  readonly rest: Promise<{ readonly places: Places; readonly routes: Routes }>;
 }
 
 export interface Loader<Places, Routes, Maps> {
@@ -32,8 +34,9 @@ export interface Loader<Places, Routes, Maps> {
 /**
  * Loads the Maps JavaScript API once, when the first caller asks. The first call sets the options and imports the
  * `places`, `routes` and `maps` libraries together, so one script request serves all three; every later call returns
- * the same promise. A failure is kept, not retried, because each attempt is another request to Google: a page reload
- * is the retry.
+ * the same promise. It gives the `maps` library as soon as that is in. Importing `maps` alone first is no faster: Google
+ * then fetches the modules the map shares with search only after its main script has run. A failure is kept, not
+ * retried, because each attempt is another request to Google: a page reload is the retry.
  */
 export function createLoader<Places, Routes, Maps>(
   deps: LoaderDeps<Places, Routes, Maps>,
@@ -50,12 +53,14 @@ export function createLoader<Places, Routes, Maps>(
           optionsSet = true;
           deps.setOptions({ key: apiKey, v: MAPS_VERSION, region: MAPS_REGION });
         }
-        const [places, routes, maps] = await Promise.all([
-          deps.places(),
-          deps.routes(),
-          deps.maps(),
-        ]);
-        return { places, routes, maps };
+        const maps = deps.maps();
+        const rest = Promise.all([deps.places(), deps.routes()]).then(([places, routes]) => ({
+          places,
+          routes,
+        }));
+        // Whoever reads `rest` handles its failure; with no map library nobody gets to read it.
+        rest.catch(() => null);
+        return { maps: await maps, rest };
       })();
       return loading;
     },
