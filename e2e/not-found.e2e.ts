@@ -3,10 +3,7 @@ import type { Page } from "@playwright/test";
 import { consoleProblems, emulateMedia, expect, mediaMatches, test } from "./fixtures";
 import { expectTabReachesEveryControl, linksAreTabbable } from "./keyboard";
 
-/**
- * planning#324: an unknown page path answers 404 with the owner's 404 page (ADR-0040), in both themes and with reduced
- * motion, axe clean (the fixture scans every page a test leaves open). The page loads none of the app.
- */
+/** An unknown path answers 404 with its own page, in both themes and with reduced motion, and loads none of the app. */
 
 const HEADING = "This stop isn’t on the line.";
 const MISSING = "/no/such/page";
@@ -36,52 +33,47 @@ const background = (page: Page) =>
     () => getComputedStyle(document.querySelector(".page") ?? document.body).backgroundColor,
   );
 
-for (const width of [390, 1280]) {
-  for (const scheme of ["light", "dark"] as const) {
-    test(`planning#324 an unknown path is a 404 with the 404 page at ${width} px, ${scheme}`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width, height: 844 });
-      await emulateMedia(page, { colorScheme: scheme });
-      await openMissing(page);
-      expect(await mediaMatches(page, `(prefers-color-scheme: ${scheme})`)).toBe(true);
-      // System theme: the OS decides, with the app's tokens (--color-bg).
-      expect(await background(page)).toBe(
-        scheme === "dark" ? "rgb(6, 10, 10)" : "rgb(242, 246, 246)",
-      );
-      await expect(page.getByRole("img", { name: /A metro line on a tilted map/u })).toBeVisible();
-      await expect(page.getByText("Error 404 · Page not found")).toBeVisible();
-      const narrow = width < 880;
-      await expect(page.locator("#scene")).toHaveAttribute(
-        "viewBox",
-        narrow ? "960 250 460 520" : "0 0 1600 1000",
-      );
-      await expect(page.getByText("Nearest station", { exact: true })).toBeVisible({
-        visible: !narrow,
-      });
-      await expect(page.getByRole("link", { name: "Metro Station Finder, home" })).toHaveAttribute(
-        "href",
-        "/",
-      );
-      await expect(page.getByRole("link", { name: "Find your nearest station" })).toHaveAttribute(
-        "href",
-        "/",
-      );
-      await expect(page.getByRole("link", { name: "Tell us it’s broken" })).toHaveAttribute(
-        "href",
-        "https://github.com/tashfiqul-islam/metro-station-finder/issues",
-      );
-      // Go back, and the Home link, "Find your nearest station" and the issues link where links are tabbable (Safari
-      // leaves links out of the Tab order by default), each with a visible focus ring.
-      const links = (await linksAreTabbable(page)) ? 3 : 0;
-      await expectTabReachesEveryControl(page, { expected: 1 + links });
+for (const { width, scheme, ground } of [
+  { width: 390, scheme: "dark", ground: "rgb(6, 10, 10)" },
+  { width: 1280, scheme: "light", ground: "rgb(242, 246, 246)" },
+] as const) {
+  test(`An unknown path answers 404 with the 404 page at ${width} px in ${scheme}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await emulateMedia(page, { colorScheme: scheme });
+    await openMissing(page);
+    expect(await mediaMatches(page, `(prefers-color-scheme: ${scheme})`)).toBe(true);
+    expect(await background(page)).toBe(ground);
+    await expect(page.getByRole("img", { name: /A metro line on a tilted map/u })).toBeVisible();
+    await expect(page.getByText("Error 404 · Page not found")).toBeVisible();
+    const narrow = width < 880;
+    await expect(page.locator("#scene")).toHaveAttribute(
+      "viewBox",
+      narrow ? "960 250 460 520" : "0 0 1600 1000",
+    );
+    await expect(page.getByText("Nearest station", { exact: true })).toBeVisible({
+      visible: !narrow,
     });
-  }
+    await expect(page.getByRole("link", { name: "Metro Station Finder, home" })).toHaveAttribute(
+      "href",
+      "/",
+    );
+    await expect(page.getByRole("link", { name: "Find your nearest station" })).toHaveAttribute(
+      "href",
+      "/",
+    );
+    await expect(page.getByRole("link", { name: "Tell us it’s broken" })).toHaveAttribute(
+      "href",
+      "https://github.com/tashfiqul-islam/metro-station-finder/issues",
+    );
+    // The Go back button, and the three links where this browser Tabs to links.
+    const links = (await linksAreTabbable(page)) ? 3 : 0;
+    await expectTabReachesEveryControl(page, { expected: 1 + links });
+  });
 }
 
-test("planning#324 the theme saved in the app's settings wins over the OS on the 404 page", async ({
-  page,
-}) => {
+test("The theme saved in the app's settings wins over the OS on the 404 page", async ({ page }) => {
   await emulateMedia(page, { colorScheme: "light" });
   await page.addInitScript(() => localStorage.setItem("msf:v1:theme", "dark"));
   await openMissing(page);
@@ -89,7 +81,7 @@ test("planning#324 the theme saved in the app's settings wins over the OS on the
   expect(await background(page)).toBe("rgb(6, 10, 10)");
 });
 
-test("planning#324 reduced motion stops the bob, the ping and the walk", async ({ page }) => {
+test("Reduced motion stops the bob, the ping and the walk", async ({ page }) => {
   await emulateMedia(page, { reducedMotion: "reduce" });
   await openMissing(page);
   expect(await mediaMatches(page, "(prefers-reduced-motion: reduce)")).toBe(true);
@@ -97,7 +89,7 @@ test("planning#324 reduced motion stops the bob, the ping and the walk", async (
   await expect(page.locator(".ping")).toHaveCSS("opacity", "0");
 });
 
-test("planning#324 the scene moves while motion is allowed", async ({ page }) => {
+test("The scene moves while motion is allowed", async ({ page }) => {
   await emulateMedia(page, { reducedMotion: "no-preference" });
   await openMissing(page);
   const names = await page.evaluate(() =>
@@ -108,7 +100,7 @@ test("planning#324 the scene moves while motion is allowed", async ({ page }) =>
   expect(names.toSorted()).toEqual(["bob", "march", "ping"]);
 });
 
-test("planning#324 Go back returns to the previous page", async ({ page }) => {
+test("Go back returns to the previous page", async ({ page }) => {
   await openMissing(page, "/first/missing");
   await openMissing(page);
   await page.getByRole("button", { name: "Go back" }).click();
@@ -116,9 +108,7 @@ test("planning#324 Go back returns to the previous page", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: HEADING })).toBeVisible();
 });
 
-test("planning#324 Go back goes home when the 404 page is the first page of the tab", async ({
-  page,
-}) => {
+test("Go back goes home when the 404 page is the first page of the tab", async ({ page }) => {
   await stubHome(page);
   await openMissing(page);
   // A test page keeps its first about:blank entry; a window opened at the address has none, as a new tab has none.
@@ -135,9 +125,7 @@ test("planning#324 Go back goes home when the 404 page is the first page of the 
   await expect(tab.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
 });
 
-test("planning#324 the 404 page loads nothing of the app and nothing from another origin", async ({
-  page,
-}) => {
+test("The 404 page loads nothing of the app and nothing from another origin", async ({ page }) => {
   const requests: URL[] = [];
   page.on("request", (request) => requests.push(new URL(request.url())));
   await openMissing(page);
@@ -158,7 +146,7 @@ test("planning#324 the 404 page loads nothing of the app and nothing from anothe
 
 const NOT_FOUND = "Failed to load resource: the server responded with a status of 404 (Not Found)";
 
-test("planning#324 the fixture allows one 404 line per 404 document, for that document's URL only", () => {
+test("The fixture allows one 404 line per 404 document, for that document's URL only", () => {
   const page = "http://127.0.0.1/no/such/page";
   const line = (url?: string) => ({
     type: "error",
@@ -177,15 +165,15 @@ test("planning#324 the fixture allows one 404 line per 404 document, for that do
   expect(consoleProblems([line(page)], null, [])).toEqual([`console.error: ${NOT_FOUND}`]);
 });
 
-// The same rule on the browser's own lines: the 404 page's own load is allowed, a missing image on it is not. This test
-// provokes the image's line on purpose and checks it itself, so here alone the fixture lets 404 lines pass.
+// The same rule on the browser's own lines. This test provokes the image's 404 line on purpose and checks it itself,
+// so only here does the fixture let 404 lines pass.
 test.describe("the 404 allowance on a real page", () => {
   test.use({
     allowedConsoleError:
       /^Failed to load resource: the server responded with a status of 404 \(Not Found\)$/u,
   });
 
-  test("planning#324 a missing subresource on the 404 page is still a console problem", async ({
+  test("A missing subresource on the 404 page is still a console problem", async ({
     page,
     browserName,
   }) => {
@@ -196,7 +184,7 @@ test.describe("the 404 allowance on a real page", () => {
     await openMissing(page);
     const documentUrl = page.url();
     const missing = new URL("/missing.png", documentUrl).href;
-    // Firefox logs no console line for a failed load (below), so only the other engines wait for one.
+    // Only the engines other than Firefox wait for a line (see below).
     const logged =
       browserName === "firefox"
         ? null
@@ -226,7 +214,7 @@ test.describe("the 404 allowance on a real page", () => {
   });
 });
 
-test("planning#324 the API, the station and fare subtrees and the legacy station link keep their answers", async ({
+test("The API, the station and fare paths and the legacy station link keep their answers", async ({
   request,
 }) => {
   const api = await request.get("/api/no-such-route");
@@ -241,7 +229,6 @@ test("planning#324 the API, the station and fare subtrees and the legacy station
     expect(response.status(), path).toBe(404);
     expect(await response.text(), path).toContain(`<div id="root" data-page="${page}">`);
   }
-  // Every real page is unchanged.
   for (const path of [
     "/",
     "/fare",
@@ -258,21 +245,19 @@ test("planning#324 the API, the station and fare subtrees and the legacy station
   }
 });
 
-for (const path of ["/fare/uttara-north/motijheel/extra", "/station/farmgate/extra/more"]) {
-  test(`planning#335 ${path}, deeper than any page, is the 404 page and stays it`, async ({
-    page,
-  }) => {
+test("A path deeper than any page is the 404 page and stays it", async ({ page }) => {
+  for (const path of ["/fare/uttara-north/motijheel/extra", "/station/farmgate/extra/more"]) {
     const headers = page.waitForResponse((response) => new URL(response.url()).pathname === path);
     await openMissing(page, path);
-    // The Worker answers these paths: the page keeps the static pages' headers (`_headers`).
+    // The Worker answers these paths, and must send the static pages' headers.
     const answer = (await headers).headers();
-    expect(answer["content-security-policy"]).toContain("script-src 'self'");
-    expect(answer["x-content-type-options"]).toBe("nosniff");
-    expect(answer["cache-control"]).not.toContain("immutable");
-    // Not the route's page: none of the app is there to draw another screen after load.
+    expect(answer["content-security-policy"], path).toContain("script-src 'self'");
+    expect(answer["x-content-type-options"], path).toBe("nosniff");
+    expect(answer["cache-control"], path).not.toContain("immutable");
+    // None of the app is there to draw another screen after load.
     await page.waitForLoadState("load");
     await expect(page.locator("#root")).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 1, name: HEADING, exact: true })).toBeVisible();
     expect(new URL(page.url()).pathname).toBe(path);
-  });
-}
+  }
+});

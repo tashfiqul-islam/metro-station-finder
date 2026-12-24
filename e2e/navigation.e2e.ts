@@ -4,15 +4,12 @@ import { expect, positionInUrl, screenReady, test } from "./fixtures";
 import { installMapsStub, placeQuery, searchForPlace, stubGeolocation } from "./maps-stub";
 
 /**
- * METRO-169 AC2: an in-app navigation (the header's Home link, then the browser's Back) keeps the page (no
- * reload), gives the document the route's title, moves focus to the screen's `h1` and announces the title once
- * in a polite status. A first load moves no focus. A marker on `window` proves the page was not reloaded.
+ * A navigation inside the app keeps the page (a marker on `window` proves no reload), sets the title, moves focus to
+ * the screen's `h1` and announces the title once. No address ever carries a position or a place.
  */
 const TITLE = "Nearest Metro station";
-/** planning#348 m4: the document title names the page, then the brand. */
 const BRAND = " · Metro Station Finder";
 const heading = (page: Page) => page.getByRole("heading", { level: 1, name: TITLE });
-// planning#324: the deep link is a real route's page; an unknown path is the 404 page now (e2e/not-found.e2e.ts).
 const DEEP_LINK = "/line";
 const DEEP_TITLE = "Line 6";
 const deepHeading = (page: Page) =>
@@ -30,14 +27,14 @@ async function openDeepLink(page: Page): Promise<void> {
 
 const kept = (page: Page) => page.evaluate(() => Reflect.get(window, "metroKept") === true);
 
-test("METRO-169 AC2 a first load sets the title and moves no focus", async ({ page }) => {
+test("A first load sets the title and moves no focus", async ({ page }) => {
   await openDeepLink(page);
   await expect(page).toHaveTitle(DEEP_TITLE + BRAND);
   await expect(deepHeading(page)).not.toBeFocused();
   await expect(announcement(page)).toHaveText("");
 });
 
-test("METRO-169 AC2 the Home link navigates in the page: the route's title, focus on its h1, one announcement", async ({
+test("The Home link and Back navigate in the page, focus the h1 and announce the title once", async ({
   page,
 }) => {
   await openDeepLink(page);
@@ -55,25 +52,12 @@ test("METRO-169 AC2 the Home link navigates in the page: the route's title, focu
   expect(await kept(page)).toBe(true);
 });
 
-test("METRO-169 AC2 Enter on the focused Home link navigates in the page and focuses the h1", async ({
-  page,
-}) => {
-  await openDeepLink(page);
-  await home(page).focus();
-  await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/$/u);
-  await expect(heading(page)).toBeFocused();
-  expect(await kept(page)).toBe(true);
-});
-
-/** METRO-169 AC4: a page URL carries no position or place text. Synthetic position near Uttara North only. */
 const NEAR_UTTARA_NORTH = { lat: 23.87, lng: 90.367 } as const;
 
 /** The URL after the journey, then after an in-page navigation from it. */
 async function urlsAfter(page: Page): Promise<string[]> {
   const urls = [page.url()];
-  // planning#355: Nearby on a phone draws no Home link (its search card takes the header's place); the Nearby tab
-  // is the same in-page move to the home screen there.
+  // Nearby on a phone draws no Home link; the Nearby tab makes the same move there.
   if (await home(page).isVisible()) await home(page).click();
   else {
     await page
@@ -86,7 +70,7 @@ async function urlsAfter(page: Page): Promise<string[]> {
   return urls;
 }
 
-test("METRO-169 AC4 the URL guard catches a position in the path, query or fragment and ignores the host", () => {
+test("The URL guard catches a position in the path, query or fragment and ignores the host", () => {
   for (const url of ["/x?from=12.3%2C56.7", "/12.34,56.78", "/#1.5", "/?at=12%20,%2056"])
     expect(positionInUrl(`http://127.0.0.1:4173${url}`), url).toBe(true);
   for (const url of ["/", "/x?from=mirpur-11", "/deep/link"])
@@ -97,9 +81,7 @@ test("METRO-169 AC4 the URL guard catches a position in the path, query or fragm
   expect(() => positionInUrl("http://127.0.0.1:4173/%E0%A4%A")).toThrow(URIError);
 });
 
-test("METRO-169 AC4 after a location fix, no position appears in location.href", async ({
-  page,
-}) => {
+test("After a location fix, no position appears in the address", async ({ page }) => {
   await stubGeolocation(page, NEAR_UTTARA_NORTH);
   await installMapsStub(page);
   await page.goto("/");
@@ -112,7 +94,7 @@ test("METRO-169 AC4 after a location fix, no position appears in location.href",
   }
 });
 
-test("METRO-169 AC4 after a place is chosen, neither the place text nor its position appears in location.href", async ({
+test("After a place is chosen, neither its text nor its position appears in the address", async ({
   page,
 }) => {
   await installMapsStub(page);

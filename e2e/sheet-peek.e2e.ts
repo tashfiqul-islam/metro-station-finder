@@ -3,21 +3,15 @@ import type { Locator, Page } from "@playwright/test";
 import { animationsSettled, expect, screenReady, test } from "./fixtures";
 import { installMapsStub, searchForPlace, stubGeolocation } from "./maps-stub";
 
-/**
- * planning#352: on a 390 x 844 phone, a sheet lowered to peek shows its useful part. After a place search that is the
- * result (the nearest station and the walk) at the sheet's top edge; before one, the heading and the search field.
- * At no height is a control cut in half under the handle. Synthetic place, Maps stub: no Google request.
- */
-/** planning#355: the directions sheet's summary of the walk. */
+/** On a phone, a sheet lowered to peek shows its useful part, and at no height is a control cut in half. */
+
+/** The directions sheet's summary of the walk. */
 const summary = (page: Page): Locator => page.locator(".dir-summary__time");
 
-/** planning#354: Google's walking-route warning, shown with the walk. */
+/** Google's walking-route warning, shown with the walk. */
 const WALK_WARNING = "Walking routes are in beta and can miss clear sidewalks or paths.";
 
-/**
- * Every control or card of the sheet's content (the floating card is not in the sheet) that its top edge cuts
- * (planning#349: no control or card edge at the sheet's top edge).
- */
+/** Every control or card of the sheet's content (the floating card is not in the sheet) that its top edge cuts. */
 async function cutControls(page: Page): Promise<number> {
   return page.evaluate(() => {
     const box = document.querySelector(".panel__scroll")?.getBoundingClientRect();
@@ -75,7 +69,7 @@ test.beforeEach(async ({ page }) => {
   await screenReady(page);
 });
 
-test("planning#352, planning#355 after a place search, the peeking sheet shows the station and the time and cuts no control in half", async ({
+test("After a place search, the peeking sheet shows the station and the time and cuts no control in half", async ({
   page,
 }) => {
   await searchForPlace(page, "motijheel");
@@ -98,7 +92,7 @@ test("planning#352, planning#355 after a place search, the peeking sheet shows t
   expect(await cutControls(page)).toBe(0);
 });
 
-test("planning#352, planning#355 a notice peeks in full, its action uncut, and at rest no sheet is drawn", async ({
+test("A notice peeks in full, its action uncut, and at rest no sheet is drawn", async ({
   page,
 }) => {
   await expect(page.locator(".app")).toHaveAttribute("data-sheet", "none");

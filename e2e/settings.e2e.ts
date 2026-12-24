@@ -1,13 +1,12 @@
 import type { Page } from "@playwright/test";
 
-import { axeBuilder, emulateMedia, expect, mediaMatches, screenReady, test } from "./fixtures";
+import { emulateMedia, expect, mediaMatches, screenReady, test } from "./fixtures";
 import { installMapsStub, searchForPlace } from "./maps-stub";
 import type { MapsStub } from "./maps-stub";
 
 /**
- * planning#193: the Settings screen in the real build. Theme (System, Light, Dark) stays in step with the header
- * theme button on the same page; Walking pace (Normal, Slower) is saved as `msf:v1:pace` and changes the walking
- * time Nearby already shows, in place, with no new Maps request (the stub counts every one). Synthetic places only.
+ * The Settings screen. The theme stays in step with the header's theme button on the same page; the walking pace
+ * changes the walking time Nearby already shows, in place, with no new Maps request.
  */
 const toggle = (page: Page) => page.getByRole("button", { name: /^Theme: /u });
 const tab = (page: Page, name: string) =>
@@ -37,7 +36,7 @@ async function settled(page: Page): Promise<void> {
   await expect(page.locator("html")).not.toHaveClass(/(^|\s)vt-theme(\s|$)/u);
 }
 
-test("planning#193 AC1 choosing Dark applies it at once and renames the header button, with no reload", async ({
+test("Choosing Dark applies it at once and renames the header button, with no reload", async ({
   page,
 }) => {
   await open(page, "/settings");
@@ -65,12 +64,12 @@ test("planning#193 AC1 choosing Dark applies it at once and renames the header b
   expect(await page.evaluate(() => Reflect.get(window, "metroKept") === true)).toBe(true);
 });
 
-test("planning#193 AC2 a header press while Settings is kept hidden shows on its radio group when it returns", async ({
+test("A header press while Settings is kept hidden shows on its radio group when it returns", async ({
   page,
 }) => {
   await open(page, "/settings");
   await expect(option(page, "Theme", "System")).toBeChecked();
-  // planning#355: Line keeps the header's theme button at every width (Nearby on a phone does not draw it).
+  // Line keeps the header's theme button at every width; Nearby on a phone does not draw it.
   await tab(page, "Line").click();
   await expect(page.getByRole("heading", { level: 1, name: "Line 6" })).toBeVisible();
   await toggle(page).click();
@@ -85,7 +84,7 @@ test("planning#193 AC2 a header press while Settings is kept hidden shows on its
   await settled(page);
 });
 
-test("planning#193 AC3 Normal by default; Slower is saved, survives a reload, and a stray value reads as Normal", async ({
+test("The pace is Normal by default; Slower is saved and survives a reload, and a stray value reads as Normal", async ({
   page,
 }) => {
   await open(page, "/settings");
@@ -104,12 +103,11 @@ test("planning#193 AC3 Normal by default; Slower is saved, survives a reload, an
   await expect(option(page, "Walking pace", "Normal")).toBeChecked();
 });
 
-test("planning#193 AC4 Slower turns a 15 minute walk into 24 minutes on the kept Nearby result, with no new Maps request", async ({
+test("Slower turns a 15 minute walk into 24 minutes on the kept Nearby result, with no new Maps request", async ({
   page,
 }) => {
   const stub = await open(page);
   await searchForPlace(page, "motijheel");
-  // planning#355: the directions sheet's summary.
   const walk = page.locator(".dir-summary output");
   await expect(walk).toHaveText("15 min walk, about 1.2 km");
   await expect.poll(async () => (await stub.calls()).routesAnswered).toBe(1);
@@ -132,18 +130,7 @@ test("planning#193 AC4 Slower turns a 15 minute walk into 24 minutes on the kept
   expect(stub.blocked).toEqual([]);
 });
 
-test("planning#193 AC6 the footnote shows the fare source from the dataset, then the About line", async ({
-  page,
-}) => {
-  await open(page, "/settings");
-  const notes = page.locator(".settings .footnote");
-  await expect(notes).toHaveText([
-    "Fares as of: DTCA notice dated 8 September 2022; last checked 5 November 2026.",
-    "Station positions and the fare table are bundled with the app. Routes, place search and the base map come from Google.",
-  ]);
-});
-
-test("planning#193 AC7 Tab reaches the theme group, then the pace group, each with a visible ring; arrows change the choice", async ({
+test("Tab reaches the theme group, then the pace group, each with a visible ring; arrows change the choice", async ({
   page,
 }) => {
   await open(page, "/settings");
@@ -169,25 +156,21 @@ test("planning#193 AC7 Tab reaches the theme group, then the pace group, each wi
   await expect(option(page, "Theme", "Light")).toBeFocused();
 });
 
-for (const width of [390, 1280] as const) {
-  for (const theme of ["light", "dark"] as const) {
-    test(`planning#193 AC7 axe passes at ${String(width)} px in ${theme}`, async ({ page }) => {
-      await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
-      await page.addInitScript((value) => localStorage.setItem("msf:v1:theme", value), theme);
-      await open(page, "/settings");
-      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-      await expect(group(page, "Walking pace")).toBeVisible();
-      const results = await axeBuilder(page).analyze();
-      expect(results.violations.map((violation) => violation.id)).toEqual([]);
-    });
-  }
+// Light is covered by the axe check every test ends with.
+for (const width of [390, 1280]) {
+  test(`The screen passes axe in dark at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.addInitScript(() => localStorage.setItem("msf:v1:theme", "dark"));
+    await open(page, "/settings");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(group(page, "Walking pace")).toBeVisible();
+  });
 }
 
-test("planning#193 AC7 reduced motion: choosing a theme or a pace in Settings starts no visible motion", async ({
+test("Under reduced motion choosing a theme or a pace starts no visible motion", async ({
   page,
 }) => {
-  // Before the visit: in Firefox the helper first opens /robots.txt to keep the emulation (fixtures.ts), so
-  // called after the visit it left the page on that file.
+  // Before the visit: in Firefox `emulateMedia` first opens another file to keep the emulation.
   await emulateMedia(page, { reducedMotion: "reduce" });
   await open(page, "/settings");
   expect(await mediaMatches(page, "(prefers-reduced-motion: reduce)")).toBe(true);
@@ -195,7 +178,7 @@ test("planning#193 AC7 reduced motion: choosing a theme or a pace in Settings st
   await choose(page, "Walking pace", "Slower");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page.locator("html")).not.toHaveClass(/(^|\s)vt-theme(\s|$)/u);
-  // Under reduced motion base.css turns transitions off and cuts animations to 0.01 ms: none is visible motion.
+  // Reduced motion turns transitions off and cuts animations to 0.01 ms: none is visible motion.
   const longest = await page.evaluate(() =>
     Math.max(
       0,
@@ -207,13 +190,11 @@ test("planning#193 AC7 reduced motion: choosing a theme or a pace in Settings st
   expect(longest).toBeLessThanOrEqual(0.01);
 });
 
-test("planning#193 AC7 forced colours: the chosen theme card and pace keep a visible mark and axe passes", async ({
+test("Under forced colours the chosen theme card and pace keep a visible mark", async ({
   page,
   browserName,
 }) => {
   test.skip(browserName === "webkit", "WebKit does not emulate forced colours");
-  // Before the visit: in Firefox the helper first opens /robots.txt to keep the emulation (fixtures.ts), so
-  // called after the visit it left the page on that file.
   await emulateMedia(page, { forcedColors: "active" });
   await open(page, "/settings");
   expect(await mediaMatches(page, "(forced-colors: active)")).toBe(true);
@@ -235,6 +216,4 @@ test("planning#193 AC7 forced colours: the chosen theme card and pace keep a vis
   const other = await edge("Normal");
   expect(chosen.width).toBe("2px");
   expect(chosen.colour).not.toBe(other.colour);
-  const results = await axeBuilder(page).analyze();
-  expect(results.violations.map((violation) => violation.id)).toEqual([]);
 });

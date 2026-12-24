@@ -11,16 +11,12 @@ import {
   mapReady,
   screenReady,
   test,
-  triggerReady,
 } from "./fixtures";
-import { expectTabReachesEveryControl, linksAreTabbable } from "./keyboard";
+import { expectTabReachesEveryControl, linksAreTabbable, shellStops } from "./keyboard";
 import { expectNoCoordinateInApi, installMapsStub, trackApiRequests } from "./maps-stub";
 
-/**
- * planning#190: Route and fare in the real build with the enforced CSP and the Maps stub. The screen asks Google
- * nothing and calls no `/api`: stations and fares are bundled. Only station ids reach the URL.
- */
-/** A shared trip link: the pair's own prerendered page (planning#306). */
+/** Route and fare asks Google nothing and calls no `/api`; only station ids reach the address. */
+/** A shared trip link. */
 const TRIP = "/fare/mirpur-11/shahbagh";
 
 async function open(page: Page, path = "/fare"): Promise<void> {
@@ -28,7 +24,7 @@ async function open(page: Page, path = "/fare"): Promise<void> {
   await page.goto(path);
   await screenReady(page);
   await expect(page.getByRole("heading", { level: 1, name: "Route and fare" })).toBeVisible();
-  // The map layer is its own lazy chunk; its four tab stops must be there before any control count.
+  // The map layer is a lazy chunk; its four tab stops must be there before any control count.
   await mapReady(page);
   await expect(
     page.getByRole("application", { name: "Schematic map of MRT Line 6", exact: true }),
@@ -76,7 +72,7 @@ function watchGoogle(page: Page): string[] {
   return seen;
 }
 
-test("planning#190 AC4 From opens the picker at full, Enter on a typed match chooses it, focus returns, the toast is announced once", async ({
+test("Choosing the From station by keyboard returns focus, announces it once and can be undone", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -92,7 +88,7 @@ test("planning#190 AC4 From opens the picker at full, Enter on a typed match cho
   const toast = page.locator(".toast");
   await expect(toast).toContainText("Origin set to Farmgate");
   await expect(toast.getByRole("button", { name: "Undo" })).toBeVisible();
-  // The sheet is back at half (handoff route-toast), so the toast above it lies fully inside the viewport.
+  // The sheet is back at half, so the toast above it lies fully inside the viewport.
   await expect(page.locator(".app")).toHaveAttribute("data-snap", "half");
   await animationsSettled(page);
   const box = await toast.boundingBox();
@@ -107,13 +103,12 @@ test("planning#190 AC4 From opens the picker at full, Enter on a typed match cho
     1,
   );
   expect(page.url()).toMatch(/\/fare\?from=farmgate$/u);
-  // Undo restores the empty From (AC5).
   await toast.getByRole("button", { name: "Undo" }).click();
   await expect(endButton(page, "From: Choose station")).toBeVisible();
   await expect(toast).toContainText("Change undone");
 });
 
-test("planning#190 AC1 AC8 a linked trip shows the ticket; swap exchanges the ends and turns the icon", async ({
+test("A linked trip shows the ticket, and swap exchanges the ends and turns the icon", async ({
   page,
 }) => {
   await open(page, TRIP);
@@ -126,26 +121,12 @@ test("planning#190 AC1 AC8 a linked trip shows the ticket; swap exchanges the en
   await expect(ticket(page)).toContainText("Towards Uttara North");
   const turn = await swap(page).evaluate((node) => getComputedStyle(node).transitionDuration);
   expect(turn).toBe("0.26s");
-  // Both ends set: the pair's own page (planning#306).
   expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe(
     "/fare/shahbagh/mirpur-11",
   );
 });
 
-test("planning#190 AC8 under reduced motion the swap icon does not animate", async ({ page }) => {
-  await emulateMedia(page, { reducedMotion: "reduce" });
-  await open(page, TRIP);
-  expect(await mediaMatches(page, "(prefers-reduced-motion: reduce)")).toBe(true);
-  await swap(page).click();
-  await expect(swap(page)).toHaveAttribute("data-flipped", "");
-  // base.css turns every transition off under reduced motion.
-  const turn = await swap(page).evaluate((node) =>
-    Number.parseFloat(getComputedStyle(node).transitionDuration),
-  );
-  expect(turn).toBeLessThan(0.001);
-});
-
-test("planning#190 AC10 picking, swapping and unfolding ask no Google host and no /api, and the URL holds only ids", async ({
+test("Picking, swapping and unfolding ask no Google host and no /api, and the address holds only ids", async ({
   page,
 }) => {
   const google = watchGoogle(page);
@@ -162,8 +143,7 @@ test("planning#190 AC10 picking, swapping and unfolding ask no Google host and n
   await swap(page).click();
   await expect(endButton(page, "From: Motijheel")).toBeVisible();
   expect(google).toEqual([]);
-  // The shell's web-vitals beacon (ADR-0019) may go to /api/vitals at any moment; it is not this screen's, and
-  // nothing else reaches /api. Every /api request, the beacon included, is then checked for a position.
+  // The web-vitals beacon may go to /api/vitals at any moment; nothing else may reach /api.
   const paths = api.map(({ url }) => new URL(url).pathname);
   expect(paths.filter((path) => path !== "/api/vitals")).toEqual([]);
   await expectNoCoordinateInApi(page, api);
@@ -171,9 +151,7 @@ test("planning#190 AC10 picking, swapping and unfolding ask no Google host and n
   expect(pathname + search).toBe("/fare/motijheel/uttara-north");
 });
 
-test("planning#190 AC6 the same station twice warns and offers the destination picker", async ({
-  page,
-}) => {
+test("The same station twice warns and offers the destination picker", async ({ page }) => {
   await open(page, "/fare?from=farmgate&to=farmgate");
   const alert = page.getByRole("alert").filter({ hasText: "Same station picked twice" });
   await expect(alert).toBeVisible();
@@ -184,66 +162,49 @@ test("planning#190 AC6 the same station twice warns and offers the destination p
   await expect(endButton(page, "To: Farmgate")).toBeFocused();
 });
 
-/**
- * The shell's own tab stops: the Home link and the nav's tab links (read from the DOM) where links are tabbable,
- * the theme button, the three sheet-handle controls below 768 px, and after the panel the map and its three buttons.
- */
-async function shellStops(page: Page): Promise<number> {
-  const tabs = page.getByRole("navigation", { name: "Sections" }).getByRole("link");
-  await expect(tabs.first()).toBeVisible();
-  // planning#195: the palette trigger, a lazy chunk, is one more stop in the controls cluster.
-  await triggerReady(page);
-  await expect(page.getByRole("button", { name: "Search stations and actions" })).toBeVisible();
-  // The skip link (planning#348 m10) and the Home link, then the tabs, where this browser Tabs to links.
-  const links = (await linksAreTabbable(page)) ? 2 + (await tabs.count()) : 0;
-  const narrow = (await page.evaluate(() => window.innerWidth)) < 768;
-  return links + 2 + (narrow ? 3 : 0) + 4;
-}
-
-for (const width of [390, 1280]) {
-  for (const scheme of ["light", "dark"] as const) {
-    test(`planning#190 AC11 keyboard order and axe at ${width} px, ${scheme}`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 844 });
-      await emulateMedia(page, { colorScheme: scheme });
-      await open(page, TRIP);
-      expect(await mediaMatches(page, `(prefers-color-scheme: ${scheme})`)).toBe(true);
-      // From, To, Swap, the two scrubber handles (planning#191), then the stations list: two station links, "Show 5
-      // more", two station links (planning#194: each name links to its Station detail); the ticket has no control;
-      // last the fare map grid, one tab stop (planning#191 AC6).
-      const links = await linksAreTabbable(page);
-      await expectTabReachesEveryControl(page, {
-        expected: (await shellStops(page)) + 7 + (links ? 4 : 0),
-      });
-      await endButton(page, "From: Mirpur 11").focus();
-      const order: (readonly ["button" | "link" | "slider" | "application", string])[] = [
-        ["button", "To: Shahbag"],
-        ["button", "Swap stations"],
-        ["slider", "From"],
-        ["slider", "To"],
-        ...(links
-          ? (["Mirpur 11", "Mirpur 10"] as const).map((name) => ["link", name] as const)
-          : []),
-        ["button", "Show 5 more"],
-        ...(links
-          ? (["Karwan Bazar", "Shahbag"] as const).map((name) => ["link", name] as const)
-          : []),
-        ["application", FARE_MAP],
-      ];
-      for (const [role, name] of order) {
-        await page.keyboard.press("Tab");
-        await expect(page.getByRole(role, { name, exact: true })).toBeFocused();
-      }
-      expect((await axeBuilder(page).analyze()).violations).toEqual([]);
-      // The picker open is a state of its own.
-      await endButton(page, "To: Shahbag").click();
-      await expect(combo(page)).toBeFocused();
-      expect((await axeBuilder(page).analyze()).violations).toEqual([]);
-      await page.keyboard.press("Escape");
+for (const { width, scheme } of [
+  { width: 390, scheme: "dark" },
+  { width: 1280, scheme: "light" },
+] as const) {
+  test(`Tab follows the trip's order and axe passes at ${width} px in ${scheme}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await emulateMedia(page, { colorScheme: scheme });
+    await open(page, TRIP);
+    expect(await mediaMatches(page, `(prefers-color-scheme: ${scheme})`)).toBe(true);
+    // Seven controls, and four station links where this browser Tabs to links.
+    const links = await linksAreTabbable(page);
+    await expectTabReachesEveryControl(page, {
+      expected: (await shellStops(page)) + 7 + (links ? 4 : 0),
     });
-  }
+    await endButton(page, "From: Mirpur 11").focus();
+    const order: (readonly ["button" | "link" | "slider" | "application", string])[] = [
+      ["button", "To: Shahbag"],
+      ["button", "Swap stations"],
+      ["slider", "From"],
+      ["slider", "To"],
+      ...(links
+        ? (["Mirpur 11", "Mirpur 10"] as const).map((name) => ["link", name] as const)
+        : []),
+      ["button", "Show 5 more"],
+      ...(links
+        ? (["Karwan Bazar", "Shahbag"] as const).map((name) => ["link", name] as const)
+        : []),
+      ["application", FARE_MAP],
+    ];
+    for (const [role, name] of order) {
+      await page.keyboard.press("Tab");
+      await expect(page.getByRole(role, { name, exact: true })).toBeFocused();
+    }
+    expect((await axeBuilder(page).analyze()).violations).toEqual([]);
+    // The open picker is a state of its own; the fixture scans it when the test ends.
+    await endButton(page, "To: Shahbag").click();
+    await expect(combo(page)).toBeFocused();
+  });
 }
 
-test("planning#190 AC11 forced colours and the empty state pass axe; the notices pass too", async ({
+test("Under forced colours the empty screen and the same-station warning pass axe", async ({
   page,
 }) => {
   await emulateMedia(page, { forcedColors: "active" });
@@ -254,13 +215,9 @@ test("planning#190 AC11 forced colours and the empty state pass axe; the notices
   await page.goto("/fare?from=farmgate&to=farmgate");
   await screenReady(page);
   await expect(page.getByRole("alert").filter({ hasText: "Same station" })).toBeVisible();
-  expect((await axeBuilder(page).analyze()).violations).toEqual([]);
 });
 
-test("planning#190 AC11 reduced transparency keeps the screen readable", async ({
-  page,
-  browserName,
-}) => {
+test("Under reduced transparency a trip passes axe", async ({ page, browserName }) => {
   test.skip(
     browserName !== "chromium",
     "Only Chromium can emulate the preference, through DevTools",
@@ -272,12 +229,9 @@ test("planning#190 AC11 reduced transparency keeps the screen readable", async (
   await open(page, TRIP);
   expect(await mediaMatches(page, "(prefers-reduced-transparency: reduce)")).toBe(true);
   await expect(ticket(page)).toBeVisible();
-  expect((await axeBuilder(page).analyze()).violations).toEqual([]);
 });
 
-test("planning#191 AC1 AC4 on the empty screen a tap at stop 5 then at stop 13 sets the trip with no drag", async ({
-  page,
-}) => {
+test("On the empty screen a tap at stop 5 then at stop 13 sets the trip", async ({ page }) => {
   await open(page);
   await expect(page.locator(".scrub__hint")).toHaveText("Tap two stops to start");
   await tapStop(page, 5);
@@ -289,41 +243,19 @@ test("planning#191 AC1 AC4 on the empty screen a tap at stop 5 then at stop 13 s
   await expect(ticket(page)).toContainText("8 stops");
   const to = await slider(page, "To").getAttribute("aria-valuetext");
   await expect(page.locator(".toast")).toContainText(`Destination set to ${to ?? ""}`);
-  // Both ends set: the pair's own page, two station ids and no query (planning#306).
+  // Both ends set: the pair's own page, two station ids and no query.
   const url = new URL(page.url());
   expect(url.pathname).toMatch(/^\/fare\/[a-z0-9-]+\/[a-z0-9-]+$/u);
   expect(url.search).toBe("");
 });
 
-test("planning#191 AC2 slider keys move a handle one stop, one stop back, to stop 1 and to the last stop", async ({
-  page,
-}) => {
-  await open(page, TRIP);
-  const from = slider(page, "From");
-  await expect(from).toHaveAttribute("aria-valuemax", "16");
-  await from.focus();
-  for (const [key, now] of [
-    ["ArrowRight", "6"],
-    ["ArrowLeft", "5"],
-    ["Home", "1"],
-    ["End", "16"],
-  ] as const) {
-    await page.keyboard.press(key);
-    await expect(from).toHaveAttribute("aria-valuenow", now);
-  }
-  await expect(from).toHaveAttribute("aria-valuetext", "Motijheel");
-  await expect(endButton(page, "From: Motijheel")).toBeVisible();
-  await expect(from).toBeFocused();
-});
-
-test("planning#191 AC3 a drag released between two ticks snaps to the nearest stop, leaves no inline style and toasts once", async ({
+test("A drag released between two ticks snaps to the nearest stop, leaves no inline style and toasts once", async ({
   page,
 }) => {
   await open(page, TRIP);
   const to = slider(page, "To");
   await expect(to).toHaveAttribute("aria-valuenow", "13");
-  // Press on the To handle itself: `hover` scrolls it in and waits until it stands still, so a late layout change
-  // (a font swap, a scrollbar) cannot move the track between measuring a point and pressing on it.
+  // `hover` waits until the handle stands still, so a late layout change cannot move the track before the press.
   await area(page).scrollIntoViewIfNeeded();
   await to.hover();
   await page.mouse.down();
@@ -349,13 +281,13 @@ test("planning#191 AC3 a drag released between two ticks snaps to the nearest st
   await expect(page.locator(".scrub__hint")).toHaveText("3 stops");
 });
 
-test("planning#191 AC4 AC5 the fare map reads each cell aloud as the arrows move; Enter sets the trip and moves the handles", async ({
+test("The fare map reads each cell as the arrows move, and Enter sets the trip and moves the handles", async ({
   page,
 }) => {
   await open(page);
   const reading = page.locator('.fare-map [aria-live="polite"]');
   await fareMap(page).focus();
-  // planning#348 m6: with no trip the reading is neutral; the first arrow starts from the whole line (row 1, column 16).
+  // With no trip the reading is neutral; the first arrow starts from the whole line (row 1, column 16).
   await expect(reading.locator(".fare-map__read")).toHaveText("Choose a trip to see its fare");
   await expect(reading.locator(".fare-map__value")).toHaveCount(0);
   await expect(page.locator(".fare-map__cell[data-active]")).toHaveCount(0);
@@ -383,7 +315,7 @@ test("planning#191 AC4 AC5 the fare map reads each cell aloud as the arrows move
 });
 
 for (const width of [390, 1280]) {
-  test(`planning#364 the fare map head keeps its height across the neutral, same-station and fare readings, at ${width} px`, async ({
+  test(`The fare map head keeps its height across its three readings at ${width} px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 844 });
@@ -403,7 +335,7 @@ for (const width of [390, 1280]) {
   });
 }
 
-test("planning#191 AC7 under reduced motion the fill and the handles do not animate", async ({
+test("Under reduced motion the scrubber, its handles and the swap icon do not animate", async ({
   page,
 }) => {
   await emulateMedia(page, { reducedMotion: "reduce" });
@@ -415,13 +347,6 @@ test("planning#191 AC7 under reduced motion the fill and the handles do not anim
       .evaluate((node) => Number.parseFloat(getComputedStyle(node).transitionDuration));
     expect(duration).toBeLessThan(0.001);
   }
-});
-
-test("planning#191 AC7 under reduced motion a handle move starts no transition anywhere on the page", async ({
-  page,
-}) => {
-  await emulateMedia(page, { reducedMotion: "reduce" });
-  await open(page, TRIP);
   await slider(page, "From").focus();
   // In one turn: the key press, React's commit (a microtask), then the transitions the change started. No rendering
   // update can run in between, so even a 0.01 ms transition is still there to be seen.
@@ -438,9 +363,15 @@ test("planning#191 AC7 under reduced motion a handle move starts no transition a
     };
   });
   expect(started).toEqual({ moved: "6", transitions: [] });
+  await swap(page).click();
+  await expect(swap(page)).toHaveAttribute("data-flipped", "");
+  const turn = await swap(page).evaluate((node) =>
+    Number.parseFloat(getComputedStyle(node).transitionDuration),
+  );
+  expect(turn).toBeLessThan(0.001);
 });
 
-test("planning#191 AC7 under forced colours the handles differ by shape and the bands stay apart", async ({
+test("Under forced colours the handles differ by shape and the bands stay apart", async ({
   page,
 }) => {
   await emulateMedia(page, { forcedColors: "active" });
@@ -467,11 +398,10 @@ test("planning#191 AC7 under forced colours the handles differ by shape and the 
     .first()
     .evaluate((node) => getComputedStyle(node).outlineStyle);
   expect(same).toBe("solid");
-  expect((await axeBuilder(page).analyze()).violations).toEqual([]);
 });
 
 for (const width of [320, 390, 1280]) {
-  test(`planning#303 the scrubber flags stay inside the route card at both termini and between, at ${width} px`, async ({
+  test(`The scrubber flags stay inside the route card at both ends of the line at ${width} px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 844 });

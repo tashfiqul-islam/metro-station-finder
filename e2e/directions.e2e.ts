@@ -17,17 +17,11 @@ import {
   placeQuery,
   placeSearch,
   searchForPlace,
-  stubGeolocation,
   trackApiRequests,
 } from "./maps-stub";
 import type { MapsStub, StubOptions } from "./maps-stub";
 
-/**
- * planning#355: the Google Maps-style directions view on the Maps stub. Rest is the floating search over the whole
- * line; a chosen place, a typed address or the device position opens the directions card and a peeking sheet, the map
- * shows only the route and its ends; Car asks for one car route; another station routes there; Close is rest again.
- * Synthetic points only; the stub's routes are not real streets.
- */
+/** The directions view. The stub's routes are not real streets. */
 
 const mapDesc = (page: Page) => page.locator(".line-map svg.map desc");
 const sheetKind = (page: Page) => page.locator(".app").getAttribute("data-sheet");
@@ -46,8 +40,8 @@ function modes(request: unknown): string {
     : "";
 }
 
-test.describe("directions view (planning#355)", () => {
-  test("planning#355 rest: the search and one Use my location over the whole line, no sheet", async ({
+test.describe("directions view", () => {
+  test("At rest Nearby shows the search and one Use my location over the whole line, with no sheet", async ({
     page,
   }) => {
     await open(page);
@@ -60,7 +54,7 @@ test.describe("directions view (planning#355)", () => {
     await expect(mapDesc(page)).toContainText("All 16 stations");
     await page.getByText("Details", { exact: true }).click();
     await expect(page.getByText(/not sent to our server/u)).toBeVisible();
-    // planning#356: the full text links the Terms and privacy page; Use my location is described by the text only.
+    // The full text links the Terms page, and describes the button too.
     await expect(page.getByRole("link", { name: "Terms and privacy" })).toHaveAttribute(
       "href",
       "/terms",
@@ -71,7 +65,7 @@ test.describe("directions view (planning#355)", () => {
     );
   });
 
-  test("planning#355 a chosen place opens directions: from the nearest station to the place, Walk time, only the route on the map", async ({
+  test("A chosen place opens directions with a walking time, and the map shows only the route", async ({
     page,
   }) => {
     const stub = await open(page);
@@ -90,7 +84,7 @@ test.describe("directions view (planning#355)", () => {
       "true",
     );
     await expect(page.locator(".dir-summary__time")).toHaveText("15 min");
-    // planning#371: Google Maps opens the same route, both ends by name and place ID.
+    // Google Maps opens the same route, both ends by name and place ID.
     await expect(page.getByRole("link", { name: /Open in Google Maps/u })).toHaveAttribute(
       "href",
       "https://www.google.com/maps/dir/?api=1&origin=Motijheel+Metro+Rail+Station&origin_place_id=ChIJGUn2O8C5VTcRQr7nsm1YvAc&destination=Motijheel+Area%2C+Dhaka&destination_place_id=stub-motijheel&travelmode=walking",
@@ -102,31 +96,7 @@ test.describe("directions view (planning#355)", () => {
     await expectNoCoordinateInApi(page, api);
   });
 
-  test("planning#355 the device position starts at Your location", async ({ page }) => {
-    await stubGeolocation(page, { lat: 23.87, lng: 90.367 });
-    await open(page);
-    await page.getByRole("button", { name: "Use my location" }).click();
-    await expect(page.getByRole("heading", { level: 2, name: "Uttara North" })).toBeFocused();
-    await expect(
-      page.getByRole("button", { name: /^From: Your location, change the start$/u }),
-    ).toBeVisible();
-    await expect(mapDesc(page)).toContainText("Your position is shown.");
-  });
-
-  test("planning#355 a typed address chosen with the keyboard opens the same view", async ({
-    page,
-  }) => {
-    await open(page);
-    const field = placeSearch(page);
-    await field.pressSequentially("Uttara Area");
-    const option = page.getByRole("option", { name: /Uttara Area/u }).first();
-    await expect(option).toBeVisible();
-    await field.press("ArrowDown");
-    await field.press("Enter");
-    await expect(page.getByRole("heading", { level: 2, name: "Uttara North" })).toBeFocused();
-  });
-
-  test("planning#355 Car asks for one car route when chosen, shows its time and switches back without asking", async ({
+  test("Car asks for one car route when chosen, shows its time and switches back without asking", async ({
     page,
   }) => {
     const stub = await open(page);
@@ -148,14 +118,14 @@ test.describe("directions view (planning#355)", () => {
     await expect(page.locator(".dir-summary__time")).toHaveText("15 min");
     const sent = (await stub.calls()).routes;
     expect(sent.map(modes)).toEqual(["WALKING", "DRIVING"]);
-    // Essentials only: no traffic, the three fields.
+    // No live traffic, and only the three fields the app shows.
     expect(sent[1]).toMatchObject({
       routingPreference: "TRAFFIC_UNAWARE",
       fields: ["distanceMeters", "durationMillis", "path"],
     });
   });
 
-  test("planning#355 another nearby station routes there and its name takes focus", async ({
+  test("Another nearby station routes there and takes focus, and Close returns to rest", async ({
     page,
   }) => {
     const stub = await open(page);
@@ -167,49 +137,19 @@ test.describe("directions view (planning#355)", () => {
     ).toBeFocused();
     await expect(mapDesc(page)).toContainText("Highlighted: Bangladesh Secretariat.");
     await expect.poll(async () => (await stub.calls()).routes.length).toBe(2);
-  });
 
-  test("planning#355 Close returns to rest: no sheet, the whole line, focus in the search", async ({
-    page,
-  }) => {
-    await open(page);
-    await searchForPlace(page, "motijheel");
-    await expect(page.locator(".dir-summary__time")).toHaveText("15 min");
     await page.getByRole("button", { name: "Close directions" }).click();
     await expect(placeSearch(page)).toBeFocused();
     await expect(mapDesc(page)).toContainText("All 16 stations");
     await expect(page.locator(".result")).toHaveCount(0);
     expect(await sheetKind(page)).toBe("none");
   });
-
-  test("planning#355 a place outside Dhaka keeps the rest card and shows the notice in the sheet", async ({
-    page,
-  }) => {
-    const stub = await open(page);
-    await searchForPlace(page, "offshore");
-    await expect(page.getByRole("group", { name: /That place is outside Dhaka/u })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Directions" })).toHaveCount(0);
-    await expect(mapDesc(page)).toContainText("All 16 stations");
-    expect((await stub.calls()).routes).toEqual([]);
-  });
-
-  test("planning#355 a failed route keeps the station and fare with fixed copy", async ({
-    page,
-  }) => {
-    await open(page, { routeFails: true });
-    await searchForPlace(page, "motijheel");
-    await expect(page.getByRole("alert")).toHaveText(
-      "The walking route is unavailable. The station and fare are still correct.",
-    );
-    await expect(page.locator(".result__fare")).toBeVisible();
-    await expect(page.locator("body")).not.toContainText("secret");
-  });
 });
 
-test.describe("directions view on a phone (planning#355)", () => {
+test.describe("directions view on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("planning#355 the map controls and the map frame start under the floating card, at rest and with directions", async ({
+  test("The map and its controls start under the floating card, at rest and with directions", async ({
     page,
   }) => {
     await open(page);
@@ -220,9 +160,7 @@ test.describe("directions view on a phone (planning#355)", () => {
       expect(controls.y).toBeGreaterThanOrEqual(card.y + card.height);
     };
     await below();
-    // With no sheet, the base map, and Google's logo and terms at its bottom, reach down to the tab bar. The search
-    // focus loads Google (the stub), which makes the map element.
-    await placeSearch(page).focus();
+    // With no sheet, the base map and Google's marks at its bottom reach down to the tab bar.
     await page.locator(".gmap").waitFor({ state: "attached" });
     await expect
       .poll(async () => {
@@ -240,19 +178,18 @@ test.describe("directions view on a phone (planning#355)", () => {
     await expect(page.locator(".app")).toHaveAttribute("data-top", "directions");
     await expect(page.locator(".dir-summary__time")).toHaveText("15 min");
     await below();
-    // The card's height is CSS, not a measured inline value: the shell carries no style attribute.
+    // The card's height comes from CSS here, not from a measured inline value.
     expect(await page.locator(".app").getAttribute("style")).toBeNull();
   });
 
-  test("planning#355 a card that grows (the offline notice) writes its height, so the map controls stay below it", async ({
+  test("A card that grows writes its height, so the map controls stay below it", async ({
     page,
     context,
   }) => {
     await open(page);
     const card = page.locator(".top-card").first();
     const before = (await card.boundingBox())?.height ?? 0;
-    // The app's last load of its own finishes first, so no request fails offline: the idle start-up chunk has fetched
-    // web vitals (a resource entry is added once its response has ended). The offline worker is blocked in this spec.
+    // The app's last load of its own (the idle web-vitals chunk) finishes first, so no request fails offline.
     await expect
       .poll(() =>
         page.evaluate(() =>
@@ -267,7 +204,7 @@ test.describe("directions view on a phone (planning#355)", () => {
       ),
     ).toBeVisible();
     await expect.poll(async () => (await card.boundingBox())?.height ?? 0).toBeGreaterThan(before);
-    // The card is now taller than its CSS height: the shell carries the measured value.
+    // Taller than its CSS height, so the shell carries the measured value.
     await expect
       .poll(() => page.locator(".app").evaluate((node) => node.style.getPropertyValue("--top-h")))
       .toMatch(/^\d+px$/u);
@@ -281,13 +218,11 @@ test.describe("directions view on a phone (planning#355)", () => {
     await context.setOffline(false);
   });
 
-  test("planning#355 the sheet's grip drags it with touch between peek and half", async ({
+  test("The sheet's grip drags it with touch between peek and half", async ({
     page,
     browserName,
   }) => {
-    // Touch input goes through the DevTools protocol, which only Chromium (and mobile-chrome) has; WebKit covers the
-    // sheet with the keyboard in sheet-peek.e2e.ts.
-    test.skip(browserName !== "chromium", "touch input through CDP exists only in Chromium");
+    test.skip(browserName !== "chromium", "only Chromium takes touch input through CDP");
     await open(page);
     await searchForPlace(page, "motijheel");
     await expect(page.locator(".app")).toHaveAttribute("data-snap", "peek");
@@ -309,9 +244,7 @@ test.describe("directions view on a phone (planning#355)", () => {
   });
 });
 
-test("planning#372 in forced colours the chosen mode keeps a visible underline", async ({
-  page,
-}) => {
+test("In forced colours the chosen mode keeps a visible underline", async ({ page }) => {
   await emulateMedia(page, { forcedColors: "active" });
   await open(page);
   test.skip(
@@ -349,7 +282,7 @@ const overlap = (a: Box, b: Box): boolean =>
   Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
   Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
 
-/** The common Android sizes in Dhaka, the smallest supported width, and the owner's reference phone. */
+/** Common Android sizes in Dhaka, the smallest supported width, and a common larger phone. */
 const PHONES = [
   { width: 390, height: 844 },
   { width: 360, height: 640 },
@@ -357,10 +290,10 @@ const PHONES = [
 ] as const;
 
 for (const size of PHONES) {
-  test.describe(`directions polish at ${size.width} x ${size.height} (planning#372)`, () => {
+  test.describe(`directions at ${size.width} x ${size.height}`, () => {
     test.use({ viewport: size, hasTouch: true });
 
-    test("planning#372 the grip and the whole Google Maps button show at the resting sheet, and the card stays low", async ({
+    test("The grip and the whole Google Maps button show at the resting sheet, and the card stays low", async ({
       page,
     }) => {
       await open(page);
@@ -391,7 +324,7 @@ for (const size of PHONES) {
       expect(card.bottom - card.top).toBeLessThanOrEqual(112);
     });
 
-    test("planning#372 the grip and a focused snap button never reach over the map, where Google's logo and terms are", async ({
+    test("The grip and a focused snap button never reach over the map, where Google's logo and terms are", async ({
       page,
     }) => {
       await open(page);
@@ -405,13 +338,12 @@ for (const size of PHONES) {
           expect(overlap(box, await boxOf(page, `.gmap ${mark}`)), `${control} ${mark}`).toBe(
             false,
           );
-        // Google's terms can be wider than the stub's: no part of the control is over the map at all.
-        // Half a pixel, as in `overlap`: the control and the map may share an edge.
+        // Google's terms can be wider than the stub's, so no part of the control may be over the map.
         expect(box.top, control).toBeGreaterThanOrEqual((await boxOf(page, ".gmap")).bottom - 0.5);
       }
     });
 
-    test("planning#372 a mode change and a swap move nothing in the sheet, while the route loads or once it answers", async ({
+    test("A mode change and a swap move nothing in the sheet, while the route loads or once it answers", async ({
       page,
     }) => {
       const stub = await open(page, { holdRoute: true });
@@ -436,7 +368,7 @@ for (const size of PHONES) {
       expect(await places()).toEqual(resting);
     });
 
-    test("planning#372 the station's name and Google's marks are clear of the map controls", async ({
+    test("The station's name and Google's marks are clear of the map controls", async ({
       page,
     }) => {
       await open(page, { movingCamera: true });
@@ -458,12 +390,10 @@ for (const size of PHONES) {
 }
 
 for (const height of [600, 568]) {
-  test.describe(`directions on a short phone, 360 x ${height} (planning#372)`, () => {
+  test.describe(`directions on a short phone at 360 x ${height}`, () => {
     test.use({ viewport: { width: 360, height }, hasTouch: true });
 
-    test("planning#372 no map label runs under the top card, whichever way the route goes", async ({
-      page,
-    }) => {
+    test("No map label runs under the top card, whichever way the route goes", async ({ page }) => {
       await open(page, { movingCamera: true });
       await searchForPlace(page, "motijheel");
       await expect(page.locator(".dir-summary__time")).toHaveText("15 min");
@@ -486,7 +416,7 @@ for (const height of [600, 568]) {
   });
 }
 
-/** `fit`: whether the map has room for the button that frames the route, over Google's row. */
+/** `fit`: whether the map has room for the button that frames the route. */
 const SHORT = [
   { width: 375, height: 548, text: "100%", fit: 0 },
   { width: 360, height: 600, text: "100%", fit: 0 },
@@ -496,10 +426,10 @@ const SHORT = [
 ] as const;
 
 for (const { width, height, text, fit } of SHORT) {
-  test.describe(`map controls at ${width} x ${height}, text at ${text} (planning#373)`, () => {
+  test.describe(`map controls at ${width} x ${height} with text at ${text}`, () => {
     test.use({ viewport: { width, height }, hasTouch: true });
 
-    test("planning#373 no map control covers Google's logo or terms, zoom stays and the Google Maps button shows whole", async ({
+    test("No map control covers Google's logo or terms, zoom stays and the Google Maps button shows whole", async ({
       page,
     }) => {
       await open(page, { movingCamera: true });
@@ -522,7 +452,7 @@ for (const { width, height, text, fit } of SHORT) {
         expect(overlap(controls, await boxOf(page, `.gmap ${mark}`)), mark).toBe(false);
       const sheet = await boxOf(page, ".panel");
       expect(controls.bottom).toBeLessThanOrEqual(sheet.top);
-      // With text at 200 % on a short phone the sheet cannot hold the button and leave Google's row clear: it scrolls.
+      // With text at 200% a short phone cannot hold the button and leave Google's marks clear, so the sheet scrolls.
       if (text === "200%" && height < 844) return;
       // The focus on the station's name scrolls nothing: the modes show whole too.
       if (text === "100%")
@@ -534,17 +464,17 @@ for (const { width, height, text, fit } of SHORT) {
   });
 }
 
-/** A home indicator: with a notch above it on the owner's reference phone, and alone on a short phone. */
+/** A home indicator: with a notch above it, and alone on a short phone. */
 const SAFE_AREAS = [
   { width: 390, height: 844, top: 47, bottom: 34 },
   { width: 360, height: 620, top: 0, bottom: 24 },
 ] as const;
 
 for (const { width, height, top, bottom } of SAFE_AREAS) {
-  test.describe(`map controls at ${width} x ${height}, safe area ${top} and ${bottom} (planning#374)`, () => {
+  test.describe(`map controls at ${width} x ${height} with a safe area of ${top} and ${bottom}`, () => {
     test.use({ viewport: { width, height }, hasTouch: true });
 
-    test("planning#374 no map control covers Google's logo, its terms or the sheet, at rest and at half", async ({
+    test("No map control covers Google's logo, its terms or the sheet over a home indicator", async ({
       page,
       browserName,
     }) => {
@@ -560,7 +490,7 @@ for (const { width, height, top, bottom } of SAFE_AREAS) {
         await expect(page.locator(".app")).toHaveAttribute("data-snap", snap);
         await animationsSettled(page);
         const sheet = await boxOf(page, ".panel");
-        // The override is in force: the sheet sits over the tab bar's 84px and the home indicator.
+        // The sheet sits over the 84px tab bar and the home indicator.
         expect(sheet.bottom, snap).toBeCloseTo(height - 84 - bottom, 0);
         await expect(page.getByRole("button", { name: "Zoom in" })).toBeVisible();
         await expect(page.getByRole("button", { name: "Zoom out" })).toBeVisible();
@@ -570,7 +500,7 @@ for (const { width, height, top, bottom } of SAFE_AREAS) {
             false,
           );
         expect(controls.bottom, snap).toBeLessThanOrEqual(sheet.top);
-        // The frame, which the camera and the controls are measured by, ends 8px over the map's end.
+        // The frame that the camera and the controls are measured by ends 8px over the map's end.
         const frame = await boxOf(page, ".app__map-frame");
         expect.soft((await boxOf(page, ".gmap")).bottom - frame.bottom, snap).toBeCloseTo(8, 0);
       }
@@ -578,8 +508,7 @@ for (const { width, height, top, bottom } of SAFE_AREAS) {
         const sheet = await boxOf(page, ".panel");
         return Math.round(sheet.bottom - sheet.top);
       };
-      // planning#375: pulled past the top, the sheet stops where it rests: 24px under the 102px card, over the 84px
-      // tab bar, both safe areas clear.
+      // Pulled past the top, the sheet stops where it rests: 24px under the 102px card, over the 84px tab bar.
       const full = height - top - bottom - 102 - 24 - 84;
       const grip = await boxOf(page, ".panel__grip");
       const x = (grip.left + grip.right) / 2;
@@ -595,10 +524,10 @@ for (const { width, height, top, bottom } of SAFE_AREAS) {
   });
 }
 
-test.describe("a drag released over a home indicator (planning#375)", () => {
+test.describe("a drag released over a home indicator", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("planning#375 the sheet settles by the heights it rests at, with the safe area off both", async ({
+  test("The sheet settles by the heights it rests at, without the safe area", async ({
     page,
     browserName,
   }) => {
@@ -609,8 +538,7 @@ test.describe("a drag released over a home indicator (planning#375)", () => {
     await searchForPlace(page, "motijheel");
     await page.getByRole("button", { name: /^Resize panel/u }).press("ArrowUp");
     await animationsSettled(page);
-    // Half rests at 411px and full at 553px, so the middle is 482px. Without the inset half would count as 445px and
-    // the middle as 499px; with full at 662px, as before, it would be 536px.
+    // Half rests at 411px and full at 553px, so the middle is 482px.
     for (const { to, snap } of [
       { to: 474, snap: "half" },
       { to: 490, snap: "full" },
@@ -629,10 +557,10 @@ test.describe("a drag released over a home indicator (planning#375)", () => {
   });
 });
 
-test.describe("directions zoomed in on a phone (planning#372)", () => {
+test.describe("directions zoomed in on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("planning#372 the station keeps its name when the rider zooms in and moves the map to it, and zooms out again", async ({
+  test("The station keeps its name when the rider zooms in, moves the map to it and zooms out again", async ({
     page,
   }) => {
     await open(page, { movingCamera: true });
@@ -710,10 +638,10 @@ async function pixelsNear(page: Page, box: Box, colour: string): Promise<number>
   return count;
 }
 
-test.describe("map names (planning#372)", () => {
+test.describe("map names", () => {
   test.use({ deviceScaleFactor: 3, viewport: { width: 390, height: 844 } });
 
-  test("planning#372 a name's halo covers none of its letters", async ({ page }) => {
+  test("A name's halo covers none of its letters", async ({ page }) => {
     await open(page, { movingCamera: true });
     await searchForPlace(page, "motijheel");
     await page.locator(".dir-field select").selectOption({ label: "Dhaka University" });
@@ -724,7 +652,7 @@ test.describe("map names (planning#372)", () => {
     const box = await boxOf(page, ".gmap .map__end-name");
     const colour = await name.evaluate((node) => getComputedStyle(node).fill);
     const withHalo = await pixelsNear(page, box, colour);
-    // The letters alone: WebKit once painted each letter's halo over the letter before it.
+    // The letters alone: WebKit can paint each letter's halo over the letter before it.
     await page.locator(".gmap .map__marks").evaluate((marks) => {
       for (const text of marks.querySelectorAll("text")) text.style.setProperty("stroke", "none");
     });

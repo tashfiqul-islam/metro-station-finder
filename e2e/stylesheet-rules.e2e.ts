@@ -5,8 +5,8 @@ import { installMapsStub } from "./maps-stub";
 import { NEARBY_SCREEN, builtManifest, readStyling, stylesheetProblems } from "./stylesheets";
 
 /**
- * planning#207: the stylesheet rules that replace the exact counts (`e2e/stylesheets.ts`) hold on each screen as it is
- * shown, and fail when a stylesheet is planted twice or a screen's own stylesheet is planted on another screen.
+ * The stylesheet rules of `stylesheets.ts` hold on each screen as it is shown, and fail when a stylesheet is planted
+ * twice, belongs to another screen or never loads.
  */
 const FARE_SCREEN = "src/features/fare/FareScreen.tsx";
 const SETTINGS_SCREEN = "src/features/settings/SettingsScreen.tsx";
@@ -39,9 +39,7 @@ async function plant(page: Page, href: string): Promise<void> {
   );
 }
 
-test("planning#207 each screen loads its own stylesheets only when it is shown", async ({
-  page,
-}) => {
+test("Each screen loads its own stylesheets only when it is shown", async ({ page }) => {
   await openNearby(page);
   const manifest = builtManifest();
   expect(stylesheetProblems(await readStyling(page), manifest, [NEARBY_SCREEN])).toEqual([]);
@@ -64,7 +62,7 @@ test("planning#207 each screen loads its own stylesheets only when it is shown",
   ).toEqual([]);
 });
 
-test("planning#254 the Nearby screen is styled in the commit that draws it while another chunk's stylesheet still loads", async ({
+test("Nearby is styled in the commit that draws it while another chunk's stylesheet still loads", async ({
   page,
 }) => {
   // The field's height as the screen is inserted, before any frame: a MutationObserver runs at that commit's end.
@@ -79,11 +77,9 @@ test("planning#254 the Nearby screen is styled in the commit that draws it while
     });
     observer.observe(document, { childList: true, subtree: true });
   });
-  // The order that drew the field unstyled on WebKit, made certain: the map layer's stylesheet (requested with the
-  // shell) is still loading when the screen's own stylesheet loads. WebKit applies no newly loaded sheet while
-  // another is loading. The map's sheet is held until the screen shows or 2 s pass; the screen's waits for the map's
-  // request. planning#300: the screen's own sheet (`Nearby-*.css`), as every route's page already links the shared
-  // ones, so Nearby's import fetches no shared sheet.
+  // WebKit applies no newly loaded stylesheet while another is loading, which once drew the field unstyled. The order
+  // is made certain: the map layer's stylesheet is held until the screen shows or 2 s pass, and the screen's own waits
+  // for the map's request.
   const h1 = page.getByRole("heading", { level: 1, name: "Nearest Metro station" });
   const { promise: mapRequest, resolve: mapRequested } = Promise.withResolvers<void>();
   let mapHeld = 0;
@@ -99,9 +95,7 @@ test("planning#254 the Nearby screen is styled in the commit that draws it while
     await mapRequest;
     await route.continue();
   });
-  // planning#244 (ADR-0037): `/` arrives prerendered, its stylesheets block the first paint and React draws no Nearby
-  // commit there. React draws Nearby when a rider goes to it from another screen, so the journey starts on Line, whose
-  // page links none of Nearby's own stylesheets, and goes to Nearby with the map's stylesheet still held.
+  // `/` arrives prerendered, so React draws Nearby only when a rider comes from another screen: start on Line.
   await installMapsStub(page);
   await page.goto("/line");
   await screenReady(page);
@@ -117,7 +111,7 @@ test("planning#254 the Nearby screen is styled in the commit that draws it while
   expect(await page.locator("html").getAttribute("data-field-at-commit")).toBe(String(styled));
 });
 
-test("planning#268 a deferred shell part (the section nav) is styled in the commit that draws it while another chunk's stylesheet still loads", async ({
+test("The section nav is styled in the commit that draws it while another chunk's stylesheet still loads", async ({
   page,
 }) => {
   // A tab's height as the nav is inserted, before any frame: a MutationObserver runs at that commit's end.
@@ -130,9 +124,7 @@ test("planning#268 a deferred shell part (the section nav) is styled in the comm
     });
     observer.observe(document, { childList: true, subtree: true });
   });
-  // The order that drew a shell part unstyled on WebKit, made certain: the map layer's stylesheet is still loading
-  // when the nav's stylesheet loads, and WebKit applies no newly loaded sheet while another is loading. The map's
-  // sheet is held until the nav shows or 2 s pass; the nav's waits for the map's request.
+  // The same order as above, with the nav's stylesheet: the map's is held until the nav shows or 2 s pass.
   const nav = page.getByRole("navigation", { name: "Sections" });
   const { promise: mapRequest, resolve: mapRequested } = Promise.withResolvers<void>();
   let mapHeld = 0;
@@ -162,37 +154,34 @@ test("planning#268 a deferred shell part (the section nav) is styled in the comm
   await page.unrouteAll({ behavior: "wait" });
 });
 
-test("planning#207 a stylesheet loaded twice fails the rules", async ({ page }) => {
-  await openNearby(page);
-  const before = await readStyling(page);
-  const first = before.linked[0];
-  if (first === undefined) throw new Error("The page links no stylesheet");
-  await plant(page, first);
-  expect(stylesheetProblems(await readStyling(page), builtManifest(), [NEARBY_SCREEN])).toEqual([
-    `Loaded twice: ${first}`,
-  ]);
-});
-
-test("planning#207 another screen's own stylesheet on Nearby fails the rules", async ({ page }) => {
-  await openNearby(page);
-  const manifest = builtManifest();
-  const fareCss = manifest.get(FARE_SCREEN)?.css[0];
-  if (fareCss === undefined) throw new Error("Route and fare has no stylesheet of its own");
-  await plant(page, `/${fareCss}`);
-  expect(stylesheetProblems(await readStyling(page), manifest, [NEARBY_SCREEN])).toEqual([
-    `A stylesheet of a screen not shown is loaded: /${fareCss}`,
-  ]);
-});
-
 test.describe("a planted stylesheet that does not exist", () => {
-  // The planted file is a 404; the browser reports the failed request, or refuses its MIME type, on the console.
+  // The browser reports the planted file's 404, or refuses its MIME type, on the console.
   test.use({ allowedConsoleError: /404|planted-missing\.css/u });
 
-  test("planning#207 a linked stylesheet that never loaded fails the rules", async ({ page }) => {
+  test("A stylesheet loaded twice, of another screen, or never loaded fails the rules", async ({
+    page,
+  }) => {
     await openNearby(page);
-    await plant(page, "/assets/planted-missing.css");
-    expect(stylesheetProblems(await readStyling(page), builtManifest(), [NEARBY_SCREEN])).toEqual([
-      "Linked but not loaded: /assets/planted-missing.css",
-    ]);
+    const manifest = builtManifest();
+    const first = (await readStyling(page)).linked[0];
+    const fareCss = manifest.get(FARE_SCREEN)?.css[0];
+    if (first === undefined || fareCss === undefined)
+      throw new Error("Nearby links no stylesheet, or Route and fare has none of its own");
+    const problems = [
+      [first, `Loaded twice: ${first}`],
+      [`/${fareCss}`, `A stylesheet of a screen not shown is loaded: /${fareCss}`],
+      ["/assets/planted-missing.css", "Linked but not loaded: /assets/planted-missing.css"],
+    ] as const;
+    for (const [index, [href]] of problems.entries()) {
+      await plant(page, href);
+      expect(
+        stylesheetProblems(await readStyling(page), manifest, [NEARBY_SCREEN]).toSorted(),
+      ).toEqual(
+        problems
+          .slice(0, index + 1)
+          .map(([, problem]) => problem)
+          .toSorted(),
+      );
+    }
   });
 });

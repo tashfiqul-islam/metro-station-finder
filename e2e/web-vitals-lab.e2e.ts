@@ -22,16 +22,11 @@ import { expect, test } from "./fixtures";
 import { installMapsStub, workerMayControl } from "./maps-stub";
 
 /**
- * Lab web-vitals check (METRO-44 part C): the built app, served as every other journey is served, with the
- * Maps script stubbed (no Google request), must paint its largest element within 2500 ms and shift at most
- * 0.1. Chromium only (playwright.config.ts).
+ * Lab web-vitals check: the built app must paint its largest element within 2500 ms and shift at most 0.1.
  *
- * Collection: an init script starts two PerformanceObservers before any page script runs
- * (`largest-contentful-paint` and `layout-shift`, both `buffered: true`) and records the entries.
- * Settle: after `load`, the shell heading is visible, fonts are ready and two animation frames have run,
- * the page counts as settled once no new LCP or layout-shift entry has arrived for QUIET_MS (observed
- * entries, not a guessed sleep), capped at SETTLE_CAP_MS; hitting the cap fails the test instead of
- * measuring a page that never went quiet. No user input is sent, so no entry is excluded as input-driven.
+ * Two observers start before any page script. The page counts as settled when no new entry has arrived for QUIET_MS;
+ * hitting SETTLE_CAP_MS fails the test instead of measuring a page that never went quiet. No user input is sent, so no
+ * entry is excluded as input-driven.
  */
 const QUIET_MS = 500;
 const SETTLE_CAP_MS = 10_000;
@@ -84,8 +79,7 @@ async function settle(page: Page): Promise<boolean> {
         requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
       );
       await document.fonts.ready;
-      // The quiet window and the cap are the definition of "settled" (a span with no new entry), so each is one
-      // timer; nothing polls. An entry re-arms the quiet timer through `onEntry` (METRO-131).
+      // Each span is one timer; nothing polls. An entry re-arms the quiet timer through `onEntry`.
       state.lastEntryAt = Math.max(state.lastEntryAt, performance.now());
       return new Promise<boolean>((resolve) => {
         let quiet = 0;
@@ -119,7 +113,7 @@ function isShift(item: unknown): item is LayoutShift {
   );
 }
 
-/** The one measurement helper, used by the real check and by both negative proofs. */
+/** The one measurement helper, for the real check and the controls. */
 async function measure(page: Page): Promise<VitalsMeasurement> {
   expect(
     await settle(page),
@@ -156,17 +150,10 @@ function report(measurement: VitalsMeasurement): ReturnType<typeof evaluateVital
   return verdict;
 }
 
-// planning#250, planning#258: the first navigation of a freshly launched browser pays a one-time cost outside the page.
-// Under CPU load its host-resolution phase took 2.2 to 2.3 s, so that one load measured 3,236 and 4,372 ms, while the
-// next load, in a new context of the same browser, spent 0 to 1 ms there. A rider's browser is already running, and
-// LCP is the page's own paint time, so one unmeasured load in a throwaway context runs first. It is at file level, so
-// it runs before whichever test comes first (the order is shuffled) and every measured load of both groups meets a
-// warm browser. What is shared: the warmed cost survives a new context (Confirmed, measured in planning#250); the
-// browser process and its network service, with the resolver's configuration read and IPv6 reachability check, are
-// the likely holder (Inferred from a Chromium NetLog). Not shared: each context has its own HTTP cache, cookies and
-// service worker (Context7-verified, `Browser.newContext`), and Inferred, its own socket pool and host cache, so every
-// measured load is still a first visit. The warm-up also sends the preview server its first requests; that is an
-// unmeasured side effect, not a goal. It does not reach the throttled group's gzip proxy, which starts in that test.
+// The first navigation of a fresh browser pays a one-time cost outside the page (host resolution, seconds under load).
+// A rider's browser is already running, so one unmeasured load in a throwaway context goes first. At file level it
+// runs before whichever test the shuffle puts first. Each measured load is still a first visit: a context has its own
+// cache and storage.
 test.beforeAll(async ({ browser }) => {
   const { baseURL } = test.info().project.use;
   if (baseURL === undefined) throw new Error("The lab project has no baseURL");
@@ -178,30 +165,22 @@ test.beforeAll(async ({ browser }) => {
   }
 });
 
-test.describe("lab web vitals (METRO-44 part C)", () => {
-  // METRO-106: the lab measures the first visit with the offline shell worker allowed (the project default
-  // blocks it), so the registration code and the precache that follow load and idle are in the measured page.
-  // Nothing here asks for a Google request (the worker is not controlling Playwright route stubs in WebKit,
-  // and this spec is Chromium only, but the rule holds anyway).
+test.describe("lab web vitals", () => {
+  // The first visit with the offline worker allowed, so its registration and precache are in the measured page.
   test.use({ serviceWorkers: "allow" });
 
-  test("METRO-44 / loads within LCP 2500 ms and CLS 0.1", async ({ page }) => {
+  test("The home page loads within LCP 2500 ms and CLS 0.1", async ({ page }) => {
     await load(page);
     const verdict = report(await measure(page));
     expect(verdict.problems, describeVitals(verdict)).toEqual([]);
   });
 
-  // planning#244 (ADR-0037): `/` ships its first screen as HTML, so the main script no longer gates the first paint and
-  // delaying it cannot delay LCP. The entry's stylesheet is render-blocking: nothing paints until it arrives, so
-  // delaying it is the control that still holds the first paint back. The intent is unchanged: a late first paint
-  // must be reported as an LCP failure.
-  test("METRO-44 control: a render-blocking stylesheet delayed by 3 s is reported as an LCP failure", async ({
+  // `/` ships its first screen as HTML, so only a render-blocking stylesheet can hold the first paint back.
+  test("A render-blocking stylesheet delayed by 3 s is reported as an LCP failure", async ({
     page,
   }) => {
     await page.route("**/assets/index-*.css", async (route) => {
-      // Documented unavoidable clock (METRO-131): the thing under test is a time measurement (LCP above 2500 ms),
-      // so the page must really run that long. A test-controlled gate cannot replace it: releasing one at
-      // "LCP is over 2500 ms" would itself need the clock. 3000 ms keeps 500 ms above the limit.
+      // A real wait: LCP is a time, so the page must run that long. 3000 ms is 500 ms above the limit.
       await new Promise((resolve) => setTimeout(resolve, 3000));
       await route.continue();
     });
@@ -211,16 +190,14 @@ test.describe("lab web vitals (METRO-44 part C)", () => {
     expect(verdict.problems.some((problem) => problem.startsWith("LCP "))).toBe(true);
   });
 
-  test("METRO-44 control: a late inserted block is reported as a CLS failure", async ({ page }) => {
-    // planning#355: on Line, whose panel holds visible content at rest; Nearby at rest floats its card over the map
-    // with nothing in the panel's flow for a block to push.
+  test("A late inserted block is reported as a CLS failure", async ({ page }) => {
+    // Line's panel holds content at rest; Nearby's has nothing for a block to push.
     await load(page, "/line");
     expect(evaluateVitals(await measure(page)).problems).toEqual([]);
     await page.evaluate(() => {
       const block = document.createElement("div");
-      // The app is a fixed full-viewport shell, so a block added to <body> would shift nothing. Put the block at
-      // the top of the panel's scroll content, which moves all of the visible panel. At 2,000 px it is taller than
-      // the longest viewport side (1,280 px), so the full shift distance counts and the score clears 0.1 with margin.
+      // The shell is a fixed viewport, so a block in <body> would shift nothing. This one is taller than the longest
+      // viewport side, so the full shift distance counts.
       block.style.height = "2000px";
       document.querySelector(".panel__body")?.prepend(block);
     });
@@ -258,14 +235,11 @@ async function throttle(page: Page): Promise<void> {
 }
 
 /**
- * planning#244 (ADR-0036, ADR-0037): the 2,500 ms LCP target on Lighthouse's DevTools Slow 4G preset. The check fails when
- * the median exceeds LCP_LIMIT_MS (the target itself since the prerendered `/`), and on any load with CLS
- * above 0.1. Each load is a cold first visit on a phone: a new context (empty cache, no service worker), the Pixel 7
- * viewport (412 px wide), Slow 4G network and CPU throttling, and the app served gzip-encoded as the edge serves it (`scripts/smoke/gzip-proxy.ts`). LCP is collected and
- * settled exactly as above. The verdict is the median of THROTTLED_RUNS loads (`scripts/smoke/vitals-lab.ts`).
+ * The 2,500 ms LCP target on Lighthouse's Slow 4G preset. Each load is a cold first visit on a phone, served gzipped as
+ * the edge serves it. The verdict is the median of THROTTLED_RUNS loads, and no load may shift the layout.
  */
-test.describe("throttled LCP on Slow 4G (planning#244)", () => {
-  test("planning#244 / the median LCP of cold phone loads on Slow 4G stays within the 2,500 ms target, with no layout shift", async ({
+test.describe("throttled LCP on Slow 4G", () => {
+  test("The median LCP of cold phone loads of the home page on Slow 4G stays within 2,500 ms, with no layout shift", async ({
     browser,
     baseURL,
   }) => {

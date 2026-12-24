@@ -11,10 +11,7 @@ import {
 } from "./fixtures";
 import { installMapsStub, placeSearch, searchForPlace } from "./maps-stub";
 
-/**
- * planning#301: accessibility defects from the 2026-12-16 audit. Geometry is read from computed style and layout,
- * never from screenshots. Synthetic places only; the Maps stub answers every Google call.
- */
+/** Focus kept in view, whole focus rings and text at 200 %, read from computed style and layout. */
 const PHONE = { width: 390, height: 844 } as const;
 
 async function open(page: Page, path = "/"): Promise<void> {
@@ -70,7 +67,7 @@ function ringClippedBy(target: Locator): Promise<string[]> {
     const clippers: string[] = [];
     for (let node = element.parentElement; node !== null; node = node.parentElement) {
       const own = getComputedStyle(node);
-      // Past a fixed box (Nearby's floating search card on a phone, planning#355) no ancestor's overflow clips.
+      // Past a fixed box (Nearby's floating search card on a phone) no ancestor's overflow clips.
       const fixed = own.position === "fixed";
       if (own.overflowX === "visible" && own.overflowY === "visible") {
         if (fixed) break;
@@ -92,33 +89,33 @@ function ringClippedBy(target: Locator): Promise<string[]> {
   });
 }
 
-test.describe("focus not obscured after a search on a phone (planning#301, WCAG 2.4.11)", () => {
+test.describe("focus not obscured after a search on a phone (WCAG 2.4.11)", () => {
   test.use({ viewport: PHONE });
 
   for (const motion of ["no-preference", "reduce"] as const) {
-    test(`planning#301 after a place search the focused result heading is in the visible part of the sheet (motion ${motion})`, async ({
+    test(`After a place search the focused result heading is in the visible part of the sheet (motion ${motion})`, async ({
       page,
     }) => {
-      // Before the app loads: on Firefox the helper first visits a static file (see `emulateMedia`).
+      // Before the app loads: on Firefox the helper first visits a static file.
       await emulateMedia(page, { reducedMotion: motion });
       await open(page);
       expect(await mediaMatches(page, `(prefers-reduced-motion: ${motion})`)).toBe(true);
       await searchForPlace(page, "uttara");
       const heading = page.getByRole("heading", { level: 2, name: "Uttara North" });
       await expect(heading).toBeFocused();
-      // planning#355: the directions sheet peeks, and its focused heading keeps the peek.
+      // The directions sheet peeks, and its focused heading keeps the peek.
       await expect.poll(() => page.locator(".app").getAttribute("data-snap")).toBe("peek");
       await animationsSettled(page);
       await expect.poll(() => inView(heading)).toEqual({ inside: true, hit: "self" });
     });
   }
 
-  test("planning#301 after a station pick from the keyboard the focused result heading is in the visible part of the sheet", async ({
+  test("After a station pick from the keyboard the focused result heading is in the visible part of the sheet", async ({
     page,
   }) => {
     await open(page);
     await placeSearch(page).fill("karwan");
-    // planning#355: the list opens in the floating search card; no sheet is drawn while typing.
+    // The list opens in the floating search card; no sheet is drawn while typing.
     await expect(page.locator(".app")).toHaveAttribute("data-sheet", "none");
     await placeSearch(page).press("Enter");
     const heading = page.getByRole("heading", { level: 2, name: "Karwan Bazar" });
@@ -128,8 +125,8 @@ test.describe("focus not obscured after a search on a phone (planning#301, WCAG 
   });
 });
 
-test.describe("focus rings (planning#301)", () => {
-  test("planning#301 the command palette input draws its whole focus ring", async ({ page }) => {
+test.describe("focus rings", () => {
+  test("The command palette input draws its whole focus ring", async ({ page }) => {
     await open(page, "/line");
     await triggerReady(page);
     await page.keyboard.press("Control+k");
@@ -143,7 +140,7 @@ test.describe("focus rings (planning#301)", () => {
     expect(await ringClippedBy(input)).toEqual([]);
   });
 
-  test("planning#301 the search field draws one focus ring, pill-shaped like the field, inside it", async ({
+  test("The search field draws one focus ring, pill-shaped like the field, inside it", async ({
     page,
   }) => {
     await open(page);
@@ -162,7 +159,7 @@ test.describe("focus rings (planning#301)", () => {
         outline: own.outlineStyle !== "none" && Number.parseFloat(own.outlineWidth) > 0,
         // The field draws no second ring in the focus colour.
         fieldRingInFocusColour: box.boxShadow.includes(own.outlineColor),
-        // planning#348 c3: nor a halo around it; only its inset hairline.
+        // Nor a halo around it; only its inset hairline.
         fieldOuterShadow: box.boxShadow
           .split(/,(?![^(]*\))/u)
           .some((part) => !part.includes("inset")),
@@ -186,7 +183,7 @@ test.describe("focus rings (planning#301)", () => {
   });
 });
 
-test.describe("text at 200 % (planning#301, WCAG 1.4.4)", () => {
+test.describe("text at 200 % (WCAG 1.4.4)", () => {
   test.use({ viewport: PHONE });
 
   // Nearby is the first screen; Settings is the longest label.
@@ -194,16 +191,15 @@ test.describe("text at 200 % (planning#301, WCAG 1.4.4)", () => {
     { path: "/", name: "Nearby" },
     { path: "/settings", name: "Settings" },
   ]) {
-    test(`planning#301 the current tab's label (${name}) is not clipped with text at 200 %`, async ({
+    test(`The current tab's label (${name}) is not clipped with text at 200 %`, async ({
       page,
     }) => {
       await open(page, path);
       const nav = page.getByRole("navigation", { name: "Sections" });
-      // The nav is a deferred shell chunk with no pending state (planning#255): wait for it as `mapReady` waits for
-      // the map, bounded by the test timeout, then assert. A failed chunk still fails the assertion.
+      // The nav is a lazy shell chunk that shows nothing while it loads.
       await nav.waitFor();
       await expect(nav).toBeVisible();
-      // 200 % text: every size is in rem, so the root size doubles them all (CSSOM, as the CSP allows).
+      // Every size is in rem, so the root size doubles them all.
       await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%"));
       await animationsSettled(page);
       const label = nav.locator('[aria-current="page"] .tabs__label');

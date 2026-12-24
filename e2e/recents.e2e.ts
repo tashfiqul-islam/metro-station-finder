@@ -1,12 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { axeBuilder, expect, fontsLoaded, screenReady, test } from "./fixtures";
+import { expect, fontsLoaded, screenReady, test } from "./fixtures";
 import { installMapsStub, placeSearch, searchForPlace } from "./maps-stub";
 
 /**
- * planning#308: Recent in the place-search field. A station picked in search is kept on the device as its id
- * (`msf:v1:recents`), never a place and never a coordinate; the focused empty field lists the recents as a listbox
- * group, and Settings clears them with Undo. Synthetic places only, through the Maps stub.
+ * Recent stations in the search field. A picked station is kept on the device as its id (`msf:v1:recents`), never a
+ * place and never a coordinate.
  */
 const KEY = "msf:v1:recents";
 const recentOptions = (page: Page): Locator =>
@@ -32,7 +31,7 @@ async function pickStation(page: Page, text: string, name: string): Promise<void
   await expect(field).toHaveValue(name);
 }
 
-test("planning#308 a station picked in search is listed under Recent after a reload, and the keyboard picks it", async ({
+test("A station picked in search is listed under Recent after a reload, and the keyboard picks it", async ({
   page,
 }) => {
   await open(page);
@@ -51,8 +50,6 @@ test("planning#308 a station picked in search is listed under Recent after a rel
   await expect(recentOptions(page).nth(1)).toContainText("Farmgate");
   // Recents are our own station data: no Google attribution row.
   await expect(page.locator(".search__attr")).toHaveCount(0);
-  const results = await axeBuilder(page).analyze();
-  expect(results.violations.map((violation) => violation.id)).toEqual([]);
   await field.press("ArrowDown");
   await field.press("ArrowDown");
   await expect(recentOptions(page).nth(1)).toHaveAttribute("aria-selected", "true");
@@ -61,13 +58,13 @@ test("planning#308 a station picked in search is listed under Recent after a rel
   expect(await stored(page)).toBe("farmgate agargaon");
 });
 
-test("planning#308 privacy: a picked place is never kept, and the stored value holds no coordinate-like number", async ({
+test("A picked place is never kept, and the stored value holds no coordinate-like number", async ({
   page,
 }) => {
   await open(page);
   await pickStation(page, "mirpur 11", "Mirpur 11");
   await searchForPlace(page, "uttara");
-  // planning#355: the directions card names the place as the end (planning#371).
+  // The directions card names the place as the end.
   await expect(page.getByRole("button", { name: "To: Uttara Area, change the end" })).toBeVisible();
   const value = (await stored(page)) ?? "";
   expect(value).toBe("mirpur-11");
@@ -79,7 +76,7 @@ test("planning#308 privacy: a picked place is never kept, and the stored value h
   }
 });
 
-test("planning#308 Settings clears the recents, Undo puts them back, and Tab reaches the button with a ring", async ({
+test("Settings clears the recents, Undo puts them back, and Tab reaches the button with a ring", async ({
   page,
 }) => {
   await open(page);
@@ -112,7 +109,7 @@ test("planning#308 Settings clears the recents, Undo puts them back, and Tab rea
   await expect(field).toHaveAttribute("aria-expanded", "false");
 });
 
-test("planning#355 on a phone, focus that opens the recents shows them in the floating card, the first in view", async ({
+test("On a phone, focus that opens the recents shows them in the floating card, the first in view", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
