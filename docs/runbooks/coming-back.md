@@ -12,7 +12,7 @@ Agents never hold or read credentials for any of these.
 
 ## 1. Set up
 
-Install [mise](https://mise.jdx.dev), [Bun](https://bun.sh), Git 2.54 or newer and the [GitHub CLI](https://cli.github.com). Sign in with `gh auth login`, and set up commit signing: `main` accepts only signed commits.
+Install PowerShell 7, [mise](https://mise.jdx.dev), [Bun](https://bun.sh), Git 2.54 or newer and the [GitHub CLI](https://cli.github.com). Sign in with `gh auth login`, and set up commit signing: `main` accepts only signed commits.
 
 ```powershell
 git clone https://github.com/tashfiqul-islam/metro-station-finder
@@ -21,7 +21,7 @@ bun run setup
 mise exec -- bun run playwright install chromium
 ```
 
-With an old checkout, run `git pull` instead of the first two lines. What `setup` does: [local workspace](../development.md).
+With an old checkout, run `git pull` instead of the first two lines. If mise asks, trust `mise.toml` (`mise trust`). What `setup` does: [local workspace](../development.md).
 
 ## 2. Check the code
 

@@ -26,7 +26,7 @@ The owner's rule: the project must never incur a Google charge, even if someone 
 
 **Keys.** Each key is restricted to the Maps JavaScript, Places (New) and Routes APIs and to its HTTP referrers: `metro-station-finder.com` and `www` for production; localhost, 127.0.0.1 and `*.tashfiq61.workers.dev` for development. Agents never create or read keys.
 
-**Changing a cap.** Raising a cap, or turning on a 0 row, needs the rule applied to Google's pricing page read that day and the owner's sign-off on the ticket, before the console changes. The same pull request edits this table. Lowering a cap needs neither.
+**Changing a cap.** Raising a cap, or turning on a 0 row, needs the rule applied to Google's pricing page read that day and the owner's sign-off on the ticket, before the console changes. The same pull request edits this table. Lowering a cap needs neither. Re-read the pricing page on every Maps change.
 
 ## Consequences
 

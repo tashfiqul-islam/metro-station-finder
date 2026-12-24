@@ -76,7 +76,7 @@ Please give the fix a chance to land before you share details. The default is 90
 
 If you make a good-faith effort to follow this policy, the maintainer will consider your research authorised and will not take legal action against you. Good faith means you:
 
-- test against your own local copy (`bun run dev` needs no account or secrets), and touch a preview deployment only as far as you need to show the problem;
+- test against your own local copy (`bun run dev` needs no account or secrets), and touch a preview deployment only as far as you need to show the problem. Testing the live site is not covered, but a problem you notice there in normal use is welcome as a report;
 - never access, keep or share anyone else's data or position;
 - never run up Google or Cloudflare quota or cost on purpose;
 - stop and report as soon as you find a problem.

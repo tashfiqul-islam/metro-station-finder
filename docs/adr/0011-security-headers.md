@@ -10,9 +10,9 @@ Cloudflare applies a `_headers` file only to static files, never to responses th
 ## Decision
 
 - **Static files.** `apps/web/public/_headers` sets `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: geolocation=(self)`, HSTS for one year with subdomains, `Cross-Origin-Opener-Policy: same-origin` and an enforcing Content Security Policy. Hashed files under `/assets/*` are cached as immutable; HTML is revalidated.
-- **CSP.** Everything defaults to our own origin; the exact Google hosts the app uses are the only others, and the file is their one list. `script-src` never allows `'unsafe-inline'` or `'unsafe-eval'`. `blob:`, nonces, hashes, `'strict-dynamic'`, wildcards, workers from elsewhere and frames are refused.
+- **CSP.** Everything defaults to our own origin; the exact Google hosts the app uses are the only others, and the file is their one list. `script-src` never allows `'unsafe-inline'` or `'unsafe-eval'`. `'unsafe-hashes'`, `blob:`, nonces, hashes, `'strict-dynamic'`, wildcards, workers from elsewhere and frames are refused.
 - `style-src` allows `'unsafe-inline'` only for the styles Google's map code adds. Our own code ships no inline script, inline style or `style` attribute ([ADR-0021](0021-design-foundation-styling.md)).
-- **Worker responses.** `secureHeaders` in `apps/api/src/app.ts` sends the same values, without a CSP, on `/api/*` and the Worker's asset responses.
+- **Worker responses.** `secureHeaders` in `apps/api/src/app.ts` sends the same values, without a CSP, on `/api/*` and the Worker's asset responses. It also sends `Cross-Origin-Resource-Policy: same-origin`, Hono's default. `Cross-Origin-Embedder-Policy` stays off everywhere.
 - **Missing assets.** `/assets/*` and `/sw.js` pass through the Worker, so a missing file is a JSON 404 with `no-store`, never an HTML page cached for a year.
 - HSTS `preload` stays off. A future sign-in or payment popup needs `same-origin-allow-popups` and a change here.
 

@@ -75,7 +75,7 @@ To retract a faulty release, roll the Worker back, run `gh release delete $TAG -
 
 ## Roll back by hand
 
-For a problem found after the automatic smokes:
+For a problem found after the automatic smokes. Sign in first with `mise exec -- bunx wrangler login`, and run `mise exec -- bunx wrangler logout` when done.
 
 ```powershell
 mise exec -- bunx wrangler deployments list --name metro-station-finder
@@ -117,4 +117,33 @@ Share image: `https://metro-station-finder.com/og/og-default.png` must answer 20
 
 ## Rebuild from nothing
 
-Only if the environment or Worker is lost: create the `production` environment with the owner as the only reviewer and the `v*` tag and `main` branch policies; create a dedicated Cloudflare token for this account only (template "Edit Cloudflare Workers"; never the `preview` token) and set it as the environment secret; bootstrap the Worker once with a plain `wrangler deploy` of a built commit (`versions upload` fails for a Worker that does not exist); connect the domain; set `PRODUCTION_URL` (origin only) and `PRODUCTION_DEPLOY_ENABLED=true` last, after the settings read-back matches.
+Only if the environment or Worker is lost:
+
+1. Create the `production` environment with the owner as the only reviewer and the `v*` tag and `main` branch policies. Create a dedicated Cloudflare token for this account only (template "Edit Cloudflare Workers"; never the `preview` token). Set the token, `CLOUDFLARE_ACCOUNT_ID` and the [Maps key](#maps-key-for-deploy-builds) in the environment.
+
+2. Create the Worker with both domains, because the workflow's `versions upload` fails for a Worker that does not exist. Paste the whole block, from a clean checkout. It stops at the first failure, and the Maps key leaves the environment before Wrangler deploys.
+
+   ```powershell
+   & {
+     $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true
+     Set-Location (git rev-parse --show-toplevel)
+     if (git status --porcelain) { throw 'The working tree is not clean' }
+     git fetch origin
+     git switch --detach origin/main
+     $SHA = git rev-parse HEAD
+     mise exec -- bun run bootstrap
+     try {
+       mise exec -- bunx wrangler login
+       if (Test-Path apps/web/dist) { Remove-Item -LiteralPath apps/web/dist -Recurse -Force }   # never deploy a stale build
+       $env:VITE_GOOGLE_MAPS_API_KEY = Read-Host -MaskInput 'production Maps key'
+       $env:METRO_REQUIRE_MAPS_KEY = '1'   # a blank key fails the build
+       try { mise exec -- bun run build }
+       finally { Remove-Item Env:VITE_GOOGLE_MAPS_API_KEY, Env:METRO_REQUIRE_MAPS_KEY -ErrorAction Ignore }
+       mise exec -- bunx wrangler deploy --config apps/web/dist/metro_station_finder/wrangler.json --var "PREVIEW_SHA:$SHA" --domain metro-station-finder.com --domain www.metro-station-finder.com
+     } finally { mise exec -- bunx wrangler logout }
+   }
+   ```
+
+3. Check the [redirect](#domain-and-redirect) and that `curl.exe -sI https://metro-station-finder.com/api/none` shows the commit in `x-preview-sha`.
+
+4. Set `PRODUCTION_URL` (origin only), then `PRODUCTION_DEPLOY_ENABLED=true` last, after the settings read-back in [Deploy](#deploy) matches.

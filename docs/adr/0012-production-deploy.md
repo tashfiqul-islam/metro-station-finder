@@ -16,7 +16,7 @@ The deploy job holds the production token, so it must never run unreviewed code.
 5. **Smoke.** It fails when the served scripts hold no Maps key.
 6. **Deployment record.** GitHub records a successful `production` deployment only when every step passed. A release counts as shipped only with that record.
 7. **Off switch.** The job runs only when the repository variable `PRODUCTION_DEPLOY_ENABLED` is `true`. Cloudflare credentials exist only in the `production` environment, never at repository level.
-8. **Credentials.** The production token belongs to one account and reaches only the Wrangler steps, one inline test and `scripts/release/cloudflare-token-check.sh`, a shell script, so no JavaScript package can read it. That check fails when the token is inactive or expires within 14 days. The Maps key reaches only the build step. The job restores no cache.
+8. **Credentials.** The production token belongs to one account and reaches only the Wrangler steps, one inline test and `scripts/release/cloudflare-token-check.sh`, a shell script, so no JavaScript package other than Wrangler and its dependencies can read it. That check fails when the token is inactive or expires within 14 days. The Maps key reaches only the build step. The job restores no cache.
 
 ## Consequences
 

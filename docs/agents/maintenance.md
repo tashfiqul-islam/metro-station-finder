@@ -14,7 +14,7 @@ Read when: changing tools, dependencies, pins, hooks, CI credentials, deploys, r
 
 ### CI and credentials
 
-- Pin Actions to full commits with least privilege. Before a manual update, verify the official release commit.
+- Pin Actions to full commits with least privilege. Before a manual update, verify the official release commit. An update needs a frozen install, the canonical checks and real hook tests.
 - A job with a credential uses no caches or downloaded artifacts, runs only for same-repository PRs by a person (every bot check joined with "and", never "or"), and never cancels in progress. No bot gets a token.
 - `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` live only in the GitHub environments `preview` and `production`. No token ever lives in the repository folder. Use one token with an expiry, limited to one account, per environment ([tokens](../runbooks/maintenance-runbook.md#cloudflare-tokens)).
 - GitHub security settings are owner-only and changed only in the repository settings.
