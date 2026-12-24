@@ -4,6 +4,7 @@ import { expect, test } from "vitest";
 
 import pageSource from "../../index.html?raw";
 import source from "../../public/theme-boot.js?raw";
+import { leanConnection } from "../adapters/maps/lean";
 import { THEME_KEY, applyPreference, syncThemeColor } from "./theme";
 import type { ThemePreference } from "./theme";
 
@@ -18,10 +19,14 @@ function fakeRoot(initial: string | null) {
   };
 }
 
-/** Runs the shipped file once in a sandbox that has only `document` and the given `localStorage`. */
+/** A page that loads no map, so the script only sets the theme. */
+const elsewhere = { location: { pathname: "/fare" }, navigator: { onLine: true } };
+
+/** Runs the shipped file once in a sandbox that has only the page's globals and the given `localStorage`. */
 function boot(storage: { getItem: (key: string) => string | null }, before: string | null = null) {
   const root = fakeRoot(before);
   runInNewContext(source, {
+    ...elsewhere,
     document: { documentElement: root, querySelector: () => null, querySelectorAll: () => [] },
     localStorage: storage,
   });
@@ -107,7 +112,7 @@ test("METRO-119 a saved Dark or Light gives both theme-color tags that theme's c
     ["light", LIGHT],
   ] as const) {
     const doc = pageWithTags();
-    runInNewContext(source, { document: doc, localStorage: saved(value) });
+    runInNewContext(source, { ...elsewhere, document: doc, localStorage: saved(value) });
     expect(colours(doc), value).toEqual([expected, expected]);
   }
 });
@@ -120,7 +125,7 @@ test("METRO-119 System, a stray value and blocked storage leave each tag its own
   };
   for (const storage of [saved("system"), saved("purple"), saved(null), blocked]) {
     const doc = pageWithTags();
-    runInNewContext(source, { document: doc, localStorage: storage });
+    runInNewContext(source, { ...elsewhere, document: doc, localStorage: storage });
     expect(colours(doc)).toEqual([LIGHT, DARK]);
   }
 });
@@ -128,7 +133,7 @@ test("METRO-119 System, a stray value and blocked storage leave each tag its own
 test("METRO-119 the boot script and syncThemeColor give the same tags for every preference", () => {
   for (const value of ["system", "light", "dark"] as const) {
     const byScript = pageWithTags();
-    runInNewContext(source, { document: byScript, localStorage: saved(value) });
+    runInNewContext(source, { ...elsewhere, document: byScript, localStorage: saved(value) });
     const byFunction = pageWithTags();
     syncThemeColor(value, byFunction);
     expect(colours(byFunction), value).toEqual(colours(byScript));
@@ -168,7 +173,7 @@ test("METRO-119 after the real boot script, pressing through Light, Dark, System
   for (const os of ["light", "dark"] as const) {
     for (const savedBefore of [null, "light", "dark", "system"]) {
       const doc = realPage();
-      runInNewContext(source, { document: doc, localStorage: saved(savedBefore) });
+      runInNewContext(source, { ...elsewhere, document: doc, localStorage: saved(savedBefore) });
       for (const press of presses) {
         applyPreference(press, doc.documentElement);
         const expected = press === "system" ? PAGE[os] : PAGE[press];
@@ -186,11 +191,46 @@ test("METRO-119 a page with one theme-color tag keeps it under boot and under ev
     const doc = realPage();
     tagsOf(doc)[1]?.remove();
     const only = tagsOf(doc)[0];
-    runInNewContext(source, { document: doc, localStorage: saved(choice) });
+    runInNewContext(source, { ...elsewhere, document: doc, localStorage: saved(choice) });
     expect(only?.content, `boot ${choice}`).toBe(PAGE.light);
     for (const press of ["light", "dark", "system"] as const) {
       applyPreference(press, doc.documentElement);
       expect(only?.content, `press ${press}`).toBe(PAGE.light);
     }
   }
+});
+
+/** The origins the shipped script connects to ahead of time at `pathname`. */
+function preconnects(pathname: string, navigator: object): string[] {
+  const doc = document.implementation.createHTMLDocument("t");
+  runInNewContext(source, {
+    document: doc,
+    localStorage: saved(null),
+    location: { pathname },
+    navigator,
+  });
+  return [...doc.querySelectorAll<HTMLLinkElement>("link[rel=preconnect]")].map(({ href }) => href);
+}
+
+test("only the home page connects to Google early, and never offline", () => {
+  expect(preconnects("/", { onLine: true })).toEqual(["https://maps.googleapis.com/"]);
+  expect(preconnects("/", { onLine: false })).toEqual([]);
+  for (const path of ["/fare", "/station/farmgate", "/settings"])
+    expect(preconnects(path, { onLine: true }), path).toEqual([]);
+});
+
+test("the early connection follows the same lean rule as the map", () => {
+  for (const connection of [
+    undefined,
+    {},
+    { saveData: true },
+    { saveData: false, effectiveType: "4g" },
+    { effectiveType: "3g" },
+    { effectiveType: "2g" },
+    { effectiveType: "slow-2g" },
+  ])
+    expect(
+      preconnects("/", { onLine: true, connection }).length === 0,
+      JSON.stringify(connection),
+    ).toBe(leanConnection(connection));
 });
