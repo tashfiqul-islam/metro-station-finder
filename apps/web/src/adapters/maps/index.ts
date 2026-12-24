@@ -5,6 +5,8 @@ import { readRootToken } from "./map-style";
 import type { ReadToken } from "./map-style";
 import { loadMaps } from "./services";
 
+export { loadLibraries, resetLibraries } from "./libraries";
+
 declare global {
   interface Window {
     /** Google calls this global when the key is refused. */
@@ -27,10 +29,12 @@ const LOADING: MapsState = { ...UNAVAILABLE, status: "loading" };
 export interface LoaderFakes {
   /** Tests pass a fake loader; the app loads the libraries and their services (`loadMaps`). */
   readonly load?:
-    | ((apiKey: string) => Promise<{
+    | ((
+        apiKey: string,
+        offerMap: (makeMap: MakeBaseMap) => void,
+      ) => Promise<{
         readonly places: PlaceSearchService;
         readonly routes: RouteService;
-        readonly makeMap?: MakeBaseMap;
       }>)
     | undefined;
   /** Tests pass the token values; the app reads the page's computed style. */
@@ -45,8 +49,9 @@ export interface LoaderFakes {
  * late answer is then ignored). A load that failed while the browser was offline is tried again when the connection
  * returns. After the returned stop function runs, nothing is reported or tried again.
  *
- * Ready also offers the base map factory. Google's `gm_authFailure` (a refused key) and a `Map` constructor that
- * throws make Maps unavailable for good, with no retry: the shell draws the schematic.
+ * The base map factory is offered while the search and route libraries still load, and stays offered if they fail.
+ * Google's `gm_authFailure` (a refused key) and a `Map` constructor that throws make Maps unavailable for good, with no
+ * retry: the shell draws the schematic.
  */
 export function startMaps(
   apiKey: string,
@@ -64,33 +69,22 @@ export function startMaps(
     report(UNAVAILABLE);
   };
   window.gm_authFailure = refuse;
-  const baseMapOf = (makeMap: MakeBaseMap | undefined): BaseMapFactory | undefined =>
-    makeMap === undefined
-      ? undefined
-      : (element, theme, onReady, onFail, line) => {
-          if (refused) return null;
-          const made = makeMap(element, theme, onReady, read, onFail, line);
-          if (made === null) refuse();
-          return made;
-        };
-  const readyState = (
-    places: PlaceSearchService,
-    routes: RouteService,
-    makeMap: MakeBaseMap | undefined,
-  ): MapsState => {
-    const baseMap = baseMapOf(makeMap);
-    return {
-      status: "ready",
-      routes,
-      places,
-      load: noop,
-      ...(baseMap === undefined ? {} : { baseMap }),
+  /** One factory for every report: a new one would make the map layer let its map go. */
+  let baseMap: BaseMapFactory | undefined;
+  const baseMapOf =
+    (makeMap: MakeBaseMap): BaseMapFactory =>
+    (element, theme, onReady, onFail, line) => {
+      if (refused) return null;
+      const made = makeMap(element, theme, onReady, read, onFail, line);
+      if (made === null) refuse();
+      return made;
     };
-  };
+  const publish = (state: MapsState): void =>
+    report(baseMap === undefined ? state : { ...state, baseMap });
   const retry = (): void => {
     if (refused) return;
     reset();
-    report(LOADING);
+    publish(LOADING);
     attempt();
   };
   function attempt(): void {
@@ -99,7 +93,12 @@ export function startMaps(
       if (settled || stopped || refused) return;
       settled = true;
       clearTimeout(timer);
-      report(state);
+      publish(state);
+    };
+    const offerMap = (makeMap: MakeBaseMap): void => {
+      if (settled || stopped || refused) return;
+      baseMap ??= baseMapOf(makeMap);
+      publish(LOADING);
     };
     const fail = (): void => {
       if (settled || stopped) return;
@@ -110,8 +109,8 @@ export function startMaps(
     stopAttempt = () => clearTimeout(timer);
     // The cause of a failure is dropped on purpose: its message can carry the script URL, which holds the key.
     try {
-      load(apiKey).then(
-        ({ places, routes, makeMap }) => finish(readyState(places, routes, makeMap)),
+      load(apiKey, offerMap).then(
+        ({ places, routes }) => finish({ status: "ready", routes, places, load: noop }),
         fail,
       );
     } catch {

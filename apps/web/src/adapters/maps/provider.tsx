@@ -6,12 +6,7 @@ import { MapsContext, UNAVAILABLE } from "./context";
 import type { MapsState } from "./context";
 import type { LoaderFakes } from "./index";
 import { leanConnection } from "./lean";
-
-/**
- * The adapter chunk, fetched on the first `load()`. Outside the component because the React Compiler cannot compile
- * `import()`.
- */
-const loadAdapter = () => import("./index");
+import { loadAdapter, whenOpen } from "./open";
 
 interface ProviderProps extends LoaderFakes {
   readonly children: ReactNode;
@@ -64,23 +59,7 @@ export function MapsProvider({
     );
   };
   const loadOnce = useEffectEvent(load);
-  // On Data Saver or a 2G connection the map layer offers "Show Google map" instead. Opened offline, the map loads
-  // once the connection returns. Either way it waits for the window's load event: a script added before it holds that
-  // event back, and the page's after-load work with it.
-  useEffect(() => {
-    if (!loadOnOpen || lean()) return () => {};
-    const ask = (): void => loadOnce();
-    const afterLoad = (): void => {
-      if (document.readyState === "complete") loadOnce();
-      else window.addEventListener("load", ask, { once: true });
-    };
-    if (navigator.onLine) afterLoad();
-    else window.addEventListener("online", afterLoad, { once: true });
-    return () => {
-      window.removeEventListener("online", afterLoad);
-      window.removeEventListener("load", ask);
-    };
-  }, [loadOnOpen, lean]);
+  useEffect(() => (loadOnOpen ? whenOpen(() => loadOnce(), lean) : () => {}), [loadOnOpen, lean]);
   return (
     <MapsContext
       value={reported ?? (apiKey === null ? UNAVAILABLE : { ...UNAVAILABLE, status: "idle", load })}

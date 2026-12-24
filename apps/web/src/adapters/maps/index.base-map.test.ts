@@ -39,7 +39,10 @@ const line = [
 async function started(makeMap: MakeBaseMap) {
   const reports: MapsState[] = [];
   const stop = startMaps("fake-key-for-tests", (state) => reports.push(state), {
-    load: () => Promise.resolve({ ...services, makeMap }),
+    load: (_apiKey, offerMap) => {
+      offerMap(makeMap);
+      return Promise.resolve(services);
+    },
     reset: vi.fn<() => void>(),
     read,
   });
@@ -65,6 +68,28 @@ test("ready offers the base map, made with the element, theme and token reader",
   stop();
 });
 
+test("the base map is offered before search and routes are in, and the same one stays if they fail", async () => {
+  const reports: MapsState[] = [];
+  const gate: { fail?: (cause: Error) => void } = {};
+  const stop = startMaps("fake-key-for-tests", (state) => reports.push(state), {
+    load: (_apiKey, offerMap) => {
+      offerMap(() => handle);
+      return new Promise((_resolve, reject) => {
+        gate.fail = reject;
+      });
+    },
+    reset: vi.fn<() => void>(),
+    read,
+  });
+  const offered = reports.at(-1)?.baseMap;
+  expect(offered).toBeDefined();
+  expect(statuses(reports)).toEqual(["loading"]);
+  gate.fail?.(new Error("places blocked key=abc"));
+  await vi.waitFor(() => expect(statuses(reports)).toEqual(["loading", "unavailable"]));
+  expect(reports.at(-1)?.baseMap).toBe(offered);
+  stop();
+});
+
 test("a base map that shows no tiles is reported to the map layer alone; Maps stays ready", async () => {
   const makeMap = vi.fn<MakeBaseMap>(() => handle);
   const { reports, stop } = await started(makeMap);
@@ -74,7 +99,7 @@ test("a base map that shows no tiles is reported to the map layer alone; Maps st
     ?.baseMap?.(document.createElement("div"), "light", vi.fn<() => void>(), onFail, line);
   makeMap.mock.calls[0]?.[4]();
   expect(onFail).toHaveBeenCalledTimes(1);
-  expect(statuses(reports)).toEqual(["ready"]);
+  expect(statuses(reports)).toEqual(["loading", "ready"]);
   stop();
 });
 
@@ -84,7 +109,7 @@ test("gm_authFailure makes Maps unavailable after ready, once, with no retry and
   const factory = reports.at(-1)?.baseMap;
   window.gm_authFailure?.();
   window.gm_authFailure?.();
-  expect(statuses(reports)).toEqual(["ready", "unavailable"]);
+  expect(statuses(reports)).toEqual(["loading", "ready", "unavailable"]);
   expect(reports.at(-1)?.baseMap).toBeUndefined();
   // A factory handed out before the refusal makes nothing any more.
   expect(
@@ -98,24 +123,28 @@ test("gm_authFailure makes Maps unavailable after ready, once, with no retry and
   ).toBeNull();
   expect(makeMap).not.toHaveBeenCalled();
   window.dispatchEvent(new Event("online"));
-  expect(statuses(reports)).toEqual(["ready", "unavailable"]);
+  expect(statuses(reports)).toEqual(["loading", "ready", "unavailable"]);
   stop();
 });
 
 test("gm_authFailure before the libraries answer keeps Maps unavailable", async () => {
   const reports: MapsState[] = [];
-  type Loaded = typeof services & { makeMap: MakeBaseMap };
-  const gate: { answer?: (value: Loaded) => void } = {};
-  const pending = new Promise<Loaded>((resolve) => {
+  const gate: { answer?: (value: typeof services) => void; offer?: (make: MakeBaseMap) => void } =
+    {};
+  const pending = new Promise<typeof services>((resolve) => {
     gate.answer = resolve;
   });
   const stop = startMaps("fake-key-for-tests", (state) => reports.push(state), {
-    load: () => pending,
+    load: (_apiKey, offerMap) => {
+      gate.offer = offerMap;
+      return pending;
+    },
     reset: vi.fn<() => void>(),
     read,
   });
   window.gm_authFailure?.();
-  gate.answer?.({ ...services, makeMap: () => handle });
+  gate.offer?.(() => handle);
+  gate.answer?.(services);
   await pending;
   await Promise.resolve();
   expect(statuses(reports)).toEqual(["unavailable"]);
@@ -135,7 +164,7 @@ test("a map that cannot be made makes Maps unavailable", async () => {
         line,
       ),
   ).toBeNull();
-  expect(statuses(reports)).toEqual(["ready", "unavailable"]);
+  expect(statuses(reports)).toEqual(["loading", "ready", "unavailable"]);
   stop();
 });
 
@@ -143,7 +172,7 @@ test("after stop the auth handler is removed and reports nothing", async () => {
   const { reports, stop } = await started(() => handle);
   stop();
   expect(window.gm_authFailure).toBeUndefined();
-  expect(statuses(reports)).toEqual(["ready"]);
+  expect(statuses(reports)).toEqual(["loading", "ready"]);
 });
 
 test("a load that failed offline is not retried once the key was refused", async () => {

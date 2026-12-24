@@ -7,18 +7,20 @@ import { createRouteService } from "./routes";
 
 /**
  * The Google-facing half of the adapter. Loads the Maps libraries once and wraps them in the services a feature reads
- * through `useMaps()`; nothing Google-shaped leaves it.
+ * through `useMaps()`; nothing Google-shaped leaves it. The map maker is offered first, before the search and route
+ * libraries are in.
  */
-export async function loadMaps(apiKey: string): Promise<{
+export async function loadMaps(
+  apiKey: string,
+  offerMap: (makeMap: MakeBaseMap) => void,
+): Promise<{
   readonly places: PlaceSearchService;
   readonly routes: RouteService;
-  readonly makeMap: MakeBaseMap;
 }> {
-  const { places, routes, maps } = await loadLibraries(apiKey);
-  return {
-    places: createPlaceSearch(places),
-    routes: createRouteService(routes.Route),
-    makeMap: (element, theme, onReady, read, onFail, line) =>
-      createBaseMap<google.maps.Map>(maps, element, theme, onReady, read, onFail, line),
-  };
+  const { maps, rest } = await loadLibraries(apiKey);
+  offerMap((element, theme, onReady, read, onFail, line) =>
+    createBaseMap<google.maps.Map>(maps, element, theme, onReady, read, onFail, line),
+  );
+  const { places, routes } = await rest;
+  return { places: createPlaceSearch(places), routes: createRouteService(routes.Route) };
 }

@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { assertNoUnexpectedConsoleError } from "../../../test-support/console-guard";
 import { useMaps } from "./context";
+import { openMaps } from "./open";
 import { MapsProvider } from "./provider";
 
 // The adapter chunk cannot be fetched (offline at the first request, a stale hashed name after a deploy).
@@ -45,5 +46,13 @@ test("a provider gone before the chunk answers updates nothing", async () => {
   await act(async () => {
     await Promise.resolve();
   });
+  expect(assertNoUnexpectedConsoleError).not.toThrow();
+});
+
+test("the early ask drops a chunk that cannot be fetched, with nothing thrown or logged", async () => {
+  const wanted = vi.fn<() => boolean>(() => true);
+  openMaps(wanted, "fake-key-for-tests");
+  expect(wanted).toHaveBeenCalledTimes(1);
+  await import("./index").catch(() => null);
   expect(assertNoUnexpectedConsoleError).not.toThrow();
 });
