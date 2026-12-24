@@ -1,10 +1,6 @@
 /**
- * All fixed text of the Terms and privacy screen (planning#356, English only, for riders in Dhaka). Each statement is
- * a fact of the code or an ADR: what goes to Google (ADR-0009; Google's map loads on open only on Nearby, the one
- * route with `mapLoadsGoogle`, and waits for the visitor under Data Saver or 2G, planning#353; Fare, Line, Station,
- * Settings and this page draw our own map and never load Google), the speed reports (ADR-0019), what the browser keeps
- * (`storage.ts`; the offline worker of ADR-0024 skips its copy under Save-Data), the data sources (`datasetProvenance` in core). The
- * Google Maps section is the notice of Google Maps Platform Terms §3.2.2(a)(i). No legal claim beyond these facts.
+ * All fixed text of the Terms and privacy screen. Each statement is a fact of the code: check it here when what goes to
+ * Google, what our server receives or what the browser stores changes. No legal claim beyond these facts.
  */
 
 /** One bullet: a bold lead-in label, then plain text. */
@@ -15,7 +11,16 @@ export interface TermsPoint {
 
 /** One section of the page. `id` is its h2's id, which names the section. */
 export interface TermsSection {
-  readonly id: string;
+  readonly id:
+    | "terms-google"
+    | "terms-server"
+    | "terms-device"
+    | "terms-about"
+    | "terms-data"
+    | "terms-warranty"
+    | "terms-maps"
+    | "terms-changes"
+    | "terms-contact";
   readonly title: string;
   /** The one-line "In short" lead; left out when the section is already one line. */
   readonly short?: string;
@@ -28,7 +33,7 @@ const sections = (list: readonly TermsSection[]): readonly TermsSection[] => lis
 export const termsCopy = {
   heading: "Terms and privacy",
   dek: "What the app does with your data, and the terms for using it. Plain words, no small print.",
-  // Bump with every change to this page (section "Changes to this page" says so).
+  // Bump with every change to this page.
   updated: "Updated 24 December 2026 · 2 min read",
   factsLabel: "Key facts",
   facts: [
@@ -39,7 +44,7 @@ export const termsCopy = {
   ],
   back: "Back",
   shortLabel: "In short:",
-  // planning#368: the disclosure under a section's "In short" line; its section's title follows for screen readers.
+  // The disclosure under a section's "In short" line; its section's title follows for screen readers.
   details: "Details",
   privacyLabel: "Privacy",
   termsLabel: "Terms",

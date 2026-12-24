@@ -1,17 +1,11 @@
-import { isKnownStationId } from "@metro/core";
-import type { StationId } from "@metro/core";
 import { expect, test } from "vitest";
 
+import { knownStation } from "../../../test-support/app-routes";
 import { NO_OVERLAY, sameOverlay } from "./overlay";
 import type { MapOverlay } from "./overlay";
 
-/** A known station id, typed; throws on a typo, so a fixture never names a station the line lacks. */
-const stationId = (raw: string): StationId => {
-  if (!isKnownStationId(raw)) throw new Error(`not a station id: ${raw}`);
-  return raw;
-};
-const pallabi = stationId("pallabi");
-const mirpur11 = stationId("mirpur-11");
+const pallabi = knownStation("pallabi");
+const mirpur11 = knownStation("mirpur-11");
 
 const full: MapOverlay = {
   highlighted: [pallabi, mirpur11],
@@ -20,14 +14,14 @@ const full: MapOverlay = {
   walk: { origin: { lat: 12.34, lng: 56.78 }, path: [] },
 };
 
-test("METRO-177 overlays that draw the same thing are the same, whatever their identity", () => {
+test("overlays that draw the same thing are the same, whatever their identity", () => {
   expect(sameOverlay(NO_OVERLAY, { highlighted: [], position: null, trip: null, walk: null })).toBe(
     true,
   );
   expect(sameOverlay(full, { ...full, highlighted: [...full.highlighted] })).toBe(true);
 });
 
-test("METRO-177 any drawn difference makes overlays differ", () => {
+test("any drawn difference makes overlays differ", () => {
   for (const other of [
     { ...full, highlighted: [pallabi] },
     { ...full, highlighted: [mirpur11, pallabi] },

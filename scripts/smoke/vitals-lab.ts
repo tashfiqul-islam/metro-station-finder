@@ -1,11 +1,8 @@
-/**
- * Pure rules of the lab web-vitals check (METRO-44 part C). The browser side lives in
- * `e2e/web-vitals-lab.e2e.ts`; everything that decides pass or fail is here so Bun proves it at 100 percent.
- */
+/** The rules of the lab web-vitals check; `e2e/web-vitals-lab.e2e.ts` is the browser side. */
 
 /** Core Web Vitals "good" thresholds, assessed at the 75th percentile of page loads (web.dev/articles/vitals). */
 export const LCP_LIMIT_MS = 2500;
-export const CLS_LIMIT = 0.1;
+const CLS_LIMIT = 0.1;
 
 /** One `layout-shift` entry as the page records it. */
 export interface LayoutShift {
@@ -45,7 +42,7 @@ export function cumulativeLayoutShift(shifts: readonly LayoutShift[]): number {
   return best;
 }
 
-export interface VitalsVerdict {
+interface VitalsVerdict {
   readonly lcp: number | null;
   readonly cls: number;
   /** Empty when both vitals are within the limits. */
@@ -71,12 +68,9 @@ export function describeVitals(verdict: VitalsVerdict): string {
 }
 
 /**
- * The throttled LCP check (planning#244, ADR-0036). Lighthouse's mobile Slow 4G preset for request-level throttling
- * over the Chrome DevTools Protocol, its "DevTools throttling" row (Lighthouse `docs/throttling.md`): 562.5 ms request
- * latency, 1,474.56 Kbps down, 675 Kbps up and a 4x CPU slowdown. The 150 ms / 1,638.4 Kbps figures are the simulated
- * (Lantern) preset and understate the delay when applied through CDP. Loads are cold, at a 412 px phone viewport, of
- * the built app served gzip-encoded as the production edge serves it. The verdict is the median of `THROTTLED_RUNS`
- * loads, so one slow load on a busy runner does not decide it.
+ * Lighthouse's mobile Slow 4G preset for throttling over the Chrome DevTools Protocol. The better known 150 ms and
+ * 1,638.4 Kbps belong to its simulated preset and understate the delay here. The verdict is the median of
+ * `THROTTLED_RUNS` loads, so one slow load on a busy runner does not decide it.
  */
 export const SLOW_4G = {
   latencyMs: 562.5,
@@ -105,7 +99,7 @@ export interface ThrottledLoad {
   readonly cls: number;
 }
 
-export interface ThrottledVerdict {
+interface ThrottledVerdict {
   /** Null when a load reported no LCP. */
   readonly median: number | null;
   readonly loads: readonly ThrottledLoad[];
@@ -114,11 +108,8 @@ export interface ThrottledVerdict {
 }
 
 /**
- * The median must stay within the Core Web Vitals "good" LCP, `LCP_LIMIT_MS` (ADR-0037). It was a regression tripwire
- * above the target (3,590 ms, ADR-0036) until the prerendered `/` brought the hosted median to 1,956 ms (1,928 to
- * 1,976; Quality gates run 49608520577, planning#244). Loosening this limit (a higher `LCP_LIMIT_MS`) needs an ADR (ADR-0035).
- * A load without an LCP, or too few loads, fails: a page that reports nothing must not read as a pass. Any load whose
- * CLS exceeds 0.1 fails too: the first screen must not shift as it replaces the pending box.
+ * The median must stay within the "good" LCP, and every load's CLS within its limit. Raising a limit needs an ADR
+ * (ADR-0035). A load without an LCP, or too few loads, fails: a page that reports nothing must not read as a pass.
  */
 export function evaluateThrottledLcp(loads: readonly ThrottledLoad[]): ThrottledVerdict {
   const measured = loads.flatMap(({ lcp }) => (lcp === null ? [] : [lcp]));

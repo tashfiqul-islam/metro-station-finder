@@ -6,16 +6,16 @@ export const mapCopy = {
   zoomIn: "Zoom in",
   zoomOut: "Zoom out",
   fit: "Show whole line",
-  /** The same button in the directions view (planning#355): it frames the route again. */
+  /** The same button in the directions view: it frames the route again. */
   fitRoute: "Show the route",
-  /** planning#353: on Data Saver or a 2G connection the Google map waits for this button (or a map interaction). */
+  /** On Data Saver or a 2G connection the Google map waits for this button (or a map interaction). */
   showGoogleMap: "Show Google map",
   /** The keys the focused map takes (ARIA key shortcuts syntax). */
   shortcuts: "ArrowUp ArrowDown ArrowLeft ArrowRight Plus Minus 0",
   title: "Schematic map of MRT Line 6",
   listLabel: "Stations on MRT Line 6, north to south",
   highlightedSuffix: ", highlighted",
-  /** The map's own failure region (a render error, METRO-112). */
+  /** The map's own failure region (a render error). */
   failed: "The line map could not be shown. The rest of the page still works.",
   reload: "Reload the page",
   /** The `desc` of the svg: the current state in one sentence per fact, ending with where the full list is. */
@@ -27,7 +27,7 @@ export const mapCopy = {
     readonly position: boolean;
     readonly place: boolean;
     readonly walk: boolean;
-    /** planning#355: only the route and its two ends are drawn. */
+    /** Only the route and its two ends are drawn. */
     readonly directions?: boolean;
     /** The drawn route is a car route. */
     readonly drive?: boolean;

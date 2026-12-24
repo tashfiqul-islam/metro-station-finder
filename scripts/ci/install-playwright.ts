@@ -3,25 +3,25 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 /**
- * planning#209: installs the Playwright browser set of one CI job. The runner's packages.microsoft.com apt source
- * answered 403 and failed `apt-get update` (run 49187718372), so it is removed first; the dependency step and the
- * browser download then each get a bounded retry, and the last attempt's exit code is returned (no continue-on-error).
- * planning#222: a system package cache hit installs the cached `.deb` files from disk once; a hit that fails the
- * install fails the step (delete the cache entry), never falls back to the mirror.
- * `INSTALL_BUDGET_SECONDS` stays under the 10 minute step limit (tested).
+ * Installs the Playwright browser set of one CI job. Apt mirrors fail or stall at times, so the dependency step and the
+ * browser download each get a bounded retry, and the last attempt's exit code is returned. The packages.microsoft.com
+ * source is removed first, because its failures break `apt-get update` and nothing here needs it.
+ *
+ * A system package cache hit installs the cached `.deb` files from disk and never falls back to the mirror: if that
+ * fails, delete the cache entry. `INSTALL_BUDGET_SECONDS` stays under the 10 minute step limit.
  */
 
 const BROWSER_SETS = ["chromium", "firefox", "webkit"] as const;
 const KILL_AFTER_SECONDS = 5;
-/** Seconds one attempt may run before `timeout` stops it; a stalled apt fetch took 13 to 20 minutes (METRO-90). */
+/** Seconds one attempt may run before `timeout` stops it; a stalled apt fetch would otherwise run for many minutes. */
 export const DEPS_ATTEMPT_SECONDS = 100;
 export const BROWSER_ATTEMPT_SECONDS = 75;
-/** The one install from cached packages: local files only, so no network wait; WebKit's set is the largest. */
+/** The one install from cached packages: local files only, so no network wait. */
 export const OFFLINE_ATTEMPT_SECONDS = 90;
 /** Pauses between attempts, so the attempt count is one more: dependencies 3 attempts, browsers 2. */
 const DEPS_PAUSES = [10, 30] as const;
 const BROWSER_PAUSES = [5] as const;
-/** `dpkg --configure -a` gets its own bound inside the recovery allowance. */
+/** `dpkg --configure -a` gets its own bound inside `RECOVERY_SECONDS`. */
 const DPKG_SECONDS = 10;
 /** Allowance for the work between two dependency attempts (stop apt, dpkg, mirror switch) and before the first. */
 const RECOVERY_SECONDS = 20;
@@ -186,7 +186,7 @@ export function runnerDeps(
   sourcesDir: string,
   run: Deps["run"] = runCommand,
   sleep: Deps["sleep"] = sleepSeconds,
-  log: Deps["log"] = (line) => console.log(line),
+  log: Deps["log"] = console.log,
 ): Deps {
   return {
     run,
@@ -207,7 +207,7 @@ export function runnerDeps(
         log(
           `::warning::dpkg --configure -a did not finish within ${String(DPKG_SECONDS)} s or failed (exit code ${String(dpkg)}); retrying anyway`,
         );
-      // Stalls read in detail ended during the fetch from azure.archive.ubuntu.com (METRO-90); retry from Canonical.
+      // The runner's default Azure mirror is where fetches stall, so retry from Canonical.
       const mirrored = filesMentioning(sourcesDir, MIRROR_LIST, ".sources");
       if (mirrored.length > 0) {
         run(["sudo", "sed", "-i", `s#${MIRROR_LIST}#${CANONICAL_ARCHIVE}#`, ...mirrored]);
@@ -226,9 +226,8 @@ export interface Host {
 }
 
 /**
- * The command line: one argument, the browser set. Refuses (exit code 2, before any command runs) outside a
- * GitHub Actions Linux runner, because it calls sudo; also 2 for a bad command line. `APT_CACHE_HIT=true` (the
- * restore step's `cache-hit` output) installs the `.deb` files of `$HOME/apt-archives` instead of fetching them.
+ * The command line: one argument, the browser set. Refuses (exit code 2) outside a GitHub Actions Linux runner, because
+ * it calls sudo. `APT_CACHE_HIT=true` installs the `.deb` files of `$HOME/apt-archives` instead of fetching them.
  */
 export function main(
   args: readonly string[],

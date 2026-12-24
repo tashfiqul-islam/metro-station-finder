@@ -1,4 +1,5 @@
 import { walkingDistanceMeters } from "@metro/core";
+import type { Coordinate } from "@metro/core";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import type { ComponentType, ReactNode } from "react";
@@ -9,7 +10,7 @@ import { COLD_GRAPH_MS } from "../../../test-support/lazy";
 import { stubMatchMedia } from "../../../test-support/match-media";
 import { settleShell } from "../../../test-support/shell";
 import { MapsContext } from "../../adapters/maps/context";
-import type { WalkingRoute } from "../../adapters/maps/context";
+import type { PlaceSearchService, RouteService, WalkingRoute } from "../../adapters/maps/context";
 import { MapsProvider } from "../../adapters/maps/provider";
 import { AppShell } from "../../shell/AppShell";
 import MapLayer from "../../shell/map/MapLayer";
@@ -25,7 +26,7 @@ beforeAll(async () => {
 }, COLD_GRAPH_MS);
 afterEach(() => {
   cleanup();
-  // A station picked in one test would be a recent station of the next (planning#308).
+  // A station picked in one test would be a recent station of the next.
   localStorage.clear();
   Reflect.deleteProperty(navigator, "geolocation");
 });
@@ -35,25 +36,37 @@ afterAll(() => {
 
 function noop(): void {}
 
-/** A ready provider (no key in tests): places are available, so the field offers them. */
-function ReadyMaps({ children }: { readonly children: ReactNode }) {
-  return (
-    <MapsContext
-      value={{
-        status: "ready",
-        routes: null,
-        places: {
-          suggest: () => Promise.resolve([]),
-          choose: () => Promise.reject(new Error("no")),
-          abandon: noop,
-        },
-        load: noop,
-      }}
-    >
-      {children}
-    </MapsContext>
-  );
+/** A ready provider, with no key and no request: its place search and its routes are the test's own. */
+function fakeMaps(places: Partial<PlaceSearchService> = {}, routes: RouteService | null = null) {
+  return function FakeMaps({ children }: { readonly children: ReactNode }) {
+    return (
+      <MapsContext
+        value={{
+          status: "ready",
+          routes,
+          places: {
+            suggest: () => Promise.resolve([]),
+            choose: () => Promise.reject(new Error("no")),
+            abandon: noop,
+            ...places,
+          },
+          load: noop,
+        }}
+      >
+        {children}
+      </MapsContext>
+    );
+  };
 }
+
+/** A place search that lists one synthetic place. */
+const onePlace = (name: string, location: Coordinate): Partial<PlaceSearchService> => ({
+  suggest: () => Promise.resolve([{ id: "synthetic", name, detail: "", range: null }]),
+  choose: () => Promise.resolve(location),
+});
+const ReadyMaps = fakeMaps();
+/** One place in the open Atlantic, far outside the Dhaka area. */
+const OffshoreMaps = fakeMaps(onePlace("Offshore Area", { lat: 0, lng: -30 }));
 
 /**
  * The screen inside the shell the way `AppRoutes` wires it: one Maps provider above, and the screen's overlay
@@ -82,7 +95,7 @@ function Harness({
   );
 }
 
-/** planning#355: over the directions view the search opens from the start field, as in Google Maps. */
+/** Over the directions view the search opens from the start field, as in Google Maps. */
 function openSearch(): void {
   const start = screen.queryByRole("button", { name: /change the (?:start|end)/u });
   if (start !== null) fireEvent.click(start);
@@ -92,7 +105,7 @@ const combo = (): HTMLElement => {
   return screen.getByRole("combobox", { name: "Search a place or station" });
 };
 
-test("METRO-112 the shell's map slot shows the line map, nothing highlighted yet", () => {
+test("the shell's map slot shows the line map, nothing highlighted yet", () => {
   render(<Harness />);
   const map = screen.getByRole("application", { name: "Schematic map of MRT Line 6" });
   expect(map.closest(".app__map")).not.toBeNull();
@@ -101,7 +114,7 @@ test("METRO-112 the shell's map slot shows the line map, nothing highlighted yet
   );
 });
 
-test("METRO-112 picking a station highlights it on the map", () => {
+test("picking a station highlights it on the map", () => {
   render(<Harness />);
   fireEvent.change(combo(), { target: { value: "farm" } });
   fireEvent.keyDown(combo(), { key: "Enter" });
@@ -114,14 +127,14 @@ test("METRO-112 picking a station highlights it on the map", () => {
   ).toContain("Farmgate");
 });
 
-test("METRO-177 the map is the shell's: it stays, the same element, when the screen goes", () => {
+test("the map is the shell's: it stays, the same element, when the screen goes", () => {
   const { rerender } = render(<Harness />);
   const map = screen.getByRole("application", { name: "Schematic map of MRT Line 6" });
   rerender(<Harness mounted={false} />);
   expect(screen.getByRole("application", { name: "Schematic map of MRT Line 6" })).toBe(map);
 });
 
-test("METRO-112 the one search field comes before the location button, and the map region follows the panel", () => {
+test("the one search field comes before the location button, and the map region follows the panel", () => {
   render(<Harness />);
   const picker = combo();
   const order = picker.compareDocumentPosition(locate());
@@ -132,7 +145,7 @@ test("METRO-112 the one search field comes before the location button, and the m
   expect(main.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
-test("METRO-112 Show on map moves keyboard focus to the map", () => {
+test("Show on map moves keyboard focus to the map", () => {
   render(<Harness />);
   fireEvent.change(combo(), { target: { value: "farm" } });
   fireEvent.keyDown(combo(), { key: "Enter" });
@@ -144,11 +157,11 @@ test("METRO-112 Show on map moves keyboard focus to the map", () => {
   );
 });
 
-test("METRO-115 Show on map from a full sheet focuses the map only after the sheet has left full", () => {
+test("Show on map from a full sheet focuses the map only after the sheet has left full", () => {
   render(<Harness />);
   fireEvent.change(combo(), { target: { value: "farm" } });
   fireEvent.keyDown(combo(), { key: "Enter" });
-  // planning#355: a pick peeks, so two steps make the sheet full.
+  // A pick peeks, so two steps make the sheet full.
   fireEvent.click(screen.getByRole("button", { name: "Make panel larger" }));
   fireEvent.click(screen.getByRole("button", { name: "Make panel larger" }));
   expect(document.querySelector(".app")?.getAttribute("data-snap")).toBe("full");
@@ -164,7 +177,7 @@ test("METRO-115 Show on map from a full sheet focuses the map only after the she
   focus.mockRestore();
 });
 
-test("METRO-112 Show on map does not fail when the map has not loaded", () => {
+test("Show on map does not fail when the map has not loaded", () => {
   render(
     <MapOverlayContext value={vi.fn<(overlay: MapOverlay) => void>()}>
       <AppShell>
@@ -178,8 +191,6 @@ test("METRO-112 Show on map does not fail when the map has not loaded", () => {
   expect(screen.getByRole("heading", { level: 2, name: "Farmgate" })).toBeTruthy();
 });
 
-// METRO-113: exactly one current result.
-
 function geolocation(accuracy: number, lat = 23.87, lng = 90.367): void {
   Object.defineProperty(navigator, "geolocation", {
     configurable: true,
@@ -189,11 +200,25 @@ function geolocation(accuracy: number, lat = 23.87, lng = 90.367): void {
   });
 }
 
+/** A geolocation that answers when the test calls the callback it kept. */
+function heldGeolocation(): readonly PositionCallback[] {
+  const successes: PositionCallback[] = [];
+  Object.defineProperty(navigator, "geolocation", {
+    configurable: true,
+    value: {
+      getCurrentPosition: (success: PositionCallback) => {
+        successes.push(success);
+      },
+    },
+  });
+  return successes;
+}
+
 function must<T>(value: T | null | undefined): T {
   if (value === null || value === undefined) throw new Error("missing");
   return value;
 }
-/** The screen's one "Use my location" button, beside the field (planning#355: the field draws no twin). */
+/** The screen's one "Use my location" button, beside the field. */
 const locate = (): HTMLElement => {
   openSearch();
   return must(document.querySelector<HTMLElement>("button.ns-locate"));
@@ -220,7 +245,7 @@ function pick(text: string): void {
   fireEvent.keyDown(combo(), { key: "Enter" });
 }
 
-test("planning#355 a location fix shows one result, the highlight and the user pin, and the sheet peeks", async () => {
+test("a location fix shows one result, the highlight and the user pin, and the sheet peeks", async () => {
   geolocation(20);
   render(<Harness initialSnap="peek" />);
   expect(document.querySelector(".app")?.getAttribute("data-sheet")).toBe("none");
@@ -234,7 +259,7 @@ test("planning#355 a location fix shows one result, the highlight and the user p
   expect(sheet()).toContain("peek");
 });
 
-test("METRO-113 order A: a station picked after a location result replaces it (one heading, highlight, no pin, focus)", async () => {
+test("a station picked after a location result replaces it: one heading, one highlight, no pin, and focus", async () => {
   geolocation(20);
   render(<Harness />);
   fireEvent.click(locate());
@@ -251,7 +276,7 @@ test("METRO-113 order A: a station picked after a location result replaces it (o
   expect(sheet()).toContain("peek");
 });
 
-test("METRO-113 order B: a location fix after a pick replaces it (one heading, highlight and pin, focus)", async () => {
+test("a location fix after a pick replaces it: one heading, the highlight and pin, and focus", async () => {
   geolocation(20);
   render(<Harness />);
   pick("farm");
@@ -268,7 +293,7 @@ test("METRO-113 order B: a location fix after a pick replaces it (one heading, h
   expect(document.querySelectorAll(".result")).toHaveLength(1);
 });
 
-test("METRO-113 picking the same station again after a fix brings its result back and moves focus", async () => {
+test("picking the same station again after a fix brings its result back and moves focus", async () => {
   geolocation(20);
   render(<Harness />);
   pick("uttara");
@@ -281,7 +306,7 @@ test("METRO-113 picking the same station again after a fix brings its result bac
   );
 });
 
-test("METRO-113 a rough fix shows no station, no pin and no highlight, and clears a location result", async () => {
+test("a rough fix shows no station, no pin and no highlight, and clears a location result", async () => {
   geolocation(20);
   render(<Harness />);
   fireEvent.click(locate());
@@ -296,7 +321,7 @@ test("METRO-113 a rough fix shows no station, no pin and no highlight, and clear
   expect(sheet()).toContain("peek");
 });
 
-test("METRO-113 a rough fix leaves a picked station as the current result", async () => {
+test("a rough fix leaves a picked station as the current result", async () => {
   geolocation(25_000);
   render(<Harness />);
   pick("farm");
@@ -308,12 +333,11 @@ test("METRO-113 a rough fix leaves a picked station as the current result", asyn
   expect(mapDesc()).not.toContain("Your position is shown.");
 });
 
-test("planning#355 the page order is the search field, Use my location, then the directions card and the result", async () => {
+test("the page order is the search field, Use my location, then the directions card and the result", async () => {
   geolocation(20);
   render(<Harness Maps={ReadyMaps} />);
   expect(follows(combo(), locate())).toBe(true);
-  // The field draws no locate twin: one control for the action.
-  expect(document.querySelector("button.search__locate")).toBeNull();
+  expect(screen.getAllByRole("button", { name: "Use my location" })).toHaveLength(1);
   fireEvent.click(locate());
   const result = await screen.findByRole("heading", { level: 2, name: "Uttara North" });
   const card = screen.getByRole("region", { name: "Directions" });
@@ -325,7 +349,7 @@ test("planning#355 the page order is the search field, Use my location, then the
   expect(document.querySelector("gmp-place-autocomplete, .place-slot")).toBeNull();
 });
 
-test("METRO-113 a fix sends no request of any kind and logs nothing", async () => {
+test("a fix sends no request of any kind and logs nothing", async () => {
   geolocation(20);
   const fetchSpy = vi.fn<typeof fetch>();
   vi.stubGlobal("fetch", fetchSpy);
@@ -341,16 +365,8 @@ test("METRO-113 a fix sends no request of any kind and logs nothing", async () =
   vi.restoreAllMocks();
 });
 
-test("METRO-113 a station picked while locating cancels it: the late fix neither replaces the pick, nor takes focus, nor moves the sheet", async () => {
-  const successes: PositionCallback[] = [];
-  Object.defineProperty(navigator, "geolocation", {
-    configurable: true,
-    value: {
-      getCurrentPosition: (success: PositionCallback) => {
-        successes.push(success);
-      },
-    },
-  });
+test("a station picked while locating cancels it: the late fix changes neither the pick, the focus nor the sheet", async () => {
+  const successes = heldGeolocation();
   render(<Harness initialSnap="peek" />);
   fireEvent.click(locate());
   expect(sheet()).toContain("peek");
@@ -378,7 +394,7 @@ test("METRO-113 a station picked while locating cancels it: the late fix neither
   );
 });
 
-test("METRO-113 a station pick clears a stale notice on the screen", async () => {
+test("a station pick clears a stale notice on the screen", async () => {
   geolocation(25_000);
   render(<Harness />);
   fireEvent.click(locate());
@@ -390,16 +406,8 @@ test("METRO-113 a station pick clears a stale notice on the screen", async () =>
   expect(resultHeadings()).toEqual(["Farmgate"]);
 });
 
-test("METRO-113 unmounting the screen during a locating leaves the shell alone when the fix arrives", async () => {
-  const successes: PositionCallback[] = [];
-  Object.defineProperty(navigator, "geolocation", {
-    configurable: true,
-    value: {
-      getCurrentPosition: (success: PositionCallback) => {
-        successes.push(success);
-      },
-    },
-  });
+test("unmounting the screen during a locating leaves the shell alone when the fix arrives", async () => {
+  const successes = heldGeolocation();
   const view = render(<Harness initialSnap="peek" />);
   fireEvent.click(locate());
   view.rerender(<Harness initialSnap="peek" mounted={false} />);
@@ -412,7 +420,7 @@ test("METRO-113 unmounting the screen during a locating leaves the shell alone w
   expect(screen.queryByRole("heading", { level: 2, name: "Uttara North" })).toBeNull();
 });
 
-test("planning#355 at rest no sheet is drawn, and typing opens none: the list opens in the top card", () => {
+test("at rest no sheet is drawn, and typing opens none: the list opens in the top card", () => {
   render(<Harness Maps={ReadyMaps} initialSnap="half" />);
   const app = must(document.querySelector(".app"));
   expect(app.getAttribute("data-sheet")).toBe("none");
@@ -427,35 +435,14 @@ test("planning#355 at rest no sheet is drawn, and typing opens none: the list op
   expect(sheet()).toContain("peek");
 });
 
-test("planning#355 picking a station settles the sheet at peek from a full one, and picking is by name or alias", () => {
+test("picking a station settles the sheet at peek from a full one, and picking is by name or alias", () => {
   render(<Harness initialSnap="full" />);
   pick("agaragaon");
   expect(sheet()).toContain("peek");
   expect(screen.getByRole("heading", { level: 2, name: "Agargaon" })).toBeTruthy();
 });
 
-/** A provider whose place search lists one place in the open Atlantic, far outside the Dhaka area (synthetic). */
-function OffshoreMaps({ children }: { readonly children: ReactNode }) {
-  return (
-    <MapsContext
-      value={{
-        status: "ready",
-        routes: null,
-        places: {
-          suggest: () =>
-            Promise.resolve([{ id: "offshore", name: "Offshore Area", detail: "", range: null }]),
-          choose: () => Promise.resolve({ lat: 0, lng: -30 }),
-          abandon: noop,
-        },
-        load: noop,
-      }}
-    >
-      {children}
-    </MapsContext>
-  );
-}
-
-test("planning#336 a place outside Dhaka replaces a picked station: no result, no highlight, only the notice", async () => {
+test("a place outside Dhaka replaces a picked station: no result, no highlight, only the notice", async () => {
   render(<Harness Maps={OffshoreMaps} />);
   pick("farm");
   expect(resultHeadings()).toEqual(["Farmgate"]);
@@ -469,7 +456,7 @@ test("planning#336 a place outside Dhaka replaces a picked station: no result, n
   expect(mapDesc()).not.toContain("Your position is shown.");
 });
 
-test("planning#336 a device fix outside Dhaka leaves a picked station as the current result, like a rough fix", async () => {
+test("a device fix outside Dhaka leaves a picked station as the current result, like a rough fix", async () => {
   geolocation(20, 0, -30);
   render(<Harness />);
   pick("farm");
@@ -485,7 +472,7 @@ const clearSearch = (): void => {
   fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
 };
 
-test("planning#348 M3 Clear search drops a picked station and its highlight, and focus returns to the field", async () => {
+test("Clear search drops a picked station and its highlight, and focus returns to the field", async () => {
   render(<Harness />);
   pick("farm");
   expect(resultHeadings()).toEqual(["Farmgate"]);
@@ -497,7 +484,7 @@ test("planning#348 M3 Clear search drops a picked station and its highlight, and
   expect(document.activeElement).toBe(combo());
 });
 
-test("planning#348 M3 Clear search drops a location result, its pin and its highlight", async () => {
+test("Clear search drops a location result, its pin and its highlight", async () => {
   geolocation(20);
   render(<Harness />);
   fireEvent.click(locate());
@@ -512,7 +499,7 @@ test("planning#348 M3 Clear search drops a location result, its pin and its high
   expect(document.activeElement).toBe(combo());
 });
 
-test("planning#348 M3 Clear search drops the out-of-area notice of a place", async () => {
+test("Clear search drops the out-of-area notice of a place", async () => {
   render(<Harness Maps={OffshoreMaps} />);
   fireEvent.change(combo(), { target: { value: "Offshore" } });
   fireEvent.click(await screen.findByRole("option", { name: /Offshore Area/u }));
@@ -523,34 +510,19 @@ test("planning#348 M3 Clear search drops the out-of-area notice of a place", asy
   expect(document.activeElement).toBe(combo());
 });
 
-/**
- * A provider whose place search lists one place inside the Dhaka area and whose walking route answers with `walk`
- * (planning#345). The place and path are synthetic points, never a real address or street.
- */
-function placeMaps(walk: () => Promise<WalkingRoute>) {
-  return function PlaceMaps({ children }: { readonly children: ReactNode }) {
-    return (
-      <MapsContext
-        value={{
-          status: "ready",
-          routes: { walk, drive: walk },
-          places: {
-            suggest: () =>
-              Promise.resolve([
-                { id: "synthetic", name: "Synthetic Area", detail: "", range: null },
-              ]),
-            choose: () => Promise.resolve(SYNTHETIC_PLACE),
-            abandon: noop,
-          },
-          load: noop,
-        }}
-      >
-        {children}
-      </MapsContext>
-    );
-  };
-}
 const SYNTHETIC_PLACE = { lat: 23.8, lng: 90.4 };
+/** One place inside the Dhaka area, whose routes answer with `walk`. */
+const placeMaps = (walk: RouteService["walk"]) =>
+  fakeMaps(onePlace("Synthetic Area", SYNTHETIC_PLACE), { walk, drive: walk });
+/** A walk of 15 minutes along a synthetic path. */
+const quarterHourWalk = () =>
+  vi.fn<() => Promise<WalkingRoute>>(() =>
+    Promise.resolve({
+      distance: walkingDistanceMeters(1200),
+      durationSeconds: 900,
+      path: [SYNTHETIC_PLACE, { lat: 23.81, lng: 90.41 }],
+    }),
+  );
 
 async function choosePlace(): Promise<void> {
   fireEvent.change(combo(), { target: { value: "Synthetic" } });
@@ -561,14 +533,8 @@ async function choosePlace(): Promise<void> {
   });
 }
 
-test("planning#345 a chosen place draws the walk to its nearest station and marks both ends; a pick clears it", async () => {
-  const walk = vi.fn<() => Promise<WalkingRoute>>(() =>
-    Promise.resolve({
-      distance: walkingDistanceMeters(1200),
-      durationSeconds: 900,
-      path: [SYNTHETIC_PLACE, { lat: 23.81, lng: 90.41 }],
-    }),
-  );
+test("a chosen place draws the walk to its nearest station and marks both ends; a pick clears it", async () => {
+  const walk = quarterHourWalk();
   render(<Harness Maps={placeMaps(walk)} />);
   await choosePlace();
   await screen.findByText("15 min", { selector: ".dir-summary__time" });
@@ -584,7 +550,7 @@ test("planning#345 a chosen place draws the walk to its nearest station and mark
   expect(document.querySelector(".map__walk")).toBeNull();
 });
 
-test("planning#345 a walking route that fails keeps its copy and marks both ends, with no path", async () => {
+test("a walking route that fails keeps its copy and marks both ends, with no path", async () => {
   render(<Harness Maps={placeMaps(() => Promise.reject(new Error("no route")))} />);
   await choosePlace();
   await screen.findByText(
@@ -596,14 +562,8 @@ test("planning#345 a walking route that fails keeps its copy and marks both ends
   expect(document.querySelector(".map__walk")).toBeNull();
 });
 
-test("planning#355 Close drops a chosen place's directions, its walk and both of its marks; the whole line is back", async () => {
-  const walk = vi.fn<() => Promise<WalkingRoute>>(() =>
-    Promise.resolve({
-      distance: walkingDistanceMeters(1200),
-      durationSeconds: 900,
-      path: [SYNTHETIC_PLACE, { lat: 23.81, lng: 90.41 }],
-    }),
-  );
+test("Close drops a chosen place's directions, its walk and both of its marks; the whole line is back", async () => {
+  const walk = quarterHourWalk();
   render(<Harness Maps={placeMaps(walk)} />);
   await choosePlace();
   await screen.findByText("15 min", { selector: ".dir-summary__time" });
@@ -633,43 +593,87 @@ async function frame(): Promise<void> {
   });
 }
 
-test("planning#355 the card watcher measures the card again when a Details opens or the suggestion list closes", async () => {
+/** The screen on a phone, with a top card of the height the test sets. */
+async function phoneCard(height: number) {
   stubMatchMedia((query) => query === "(max-width: 767.98px)");
-  let height = 200;
+  const size = { height };
   const rect = vi
     .spyOn(HTMLElement.prototype, "getBoundingClientRect")
     .mockImplementation(function measure(this: HTMLElement) {
-      return this.classList.contains("top-card") ? new DOMRect(0, 0, 400, height) : new DOMRect();
+      return this.classList.contains("top-card")
+        ? new DOMRect(0, 0, 400, size.height)
+        : new DOMRect();
     });
+  render(<Harness />);
+  await frame();
+  const shell = must(document.querySelector<HTMLElement>(".app"));
+  return {
+    size,
+    shell,
+    card: must(document.querySelector<HTMLElement>(".top-card")),
+    topHeight: () => shell.style.getPropertyValue("--top-h"),
+    restore: () => {
+      rect.mockRestore();
+      vi.unstubAllGlobals();
+    },
+  };
+}
+
+test("the card is measured again when a Details opens or the suggestion list closes", async () => {
+  const { size, card, topHeight, restore } = await phoneCard(200);
   try {
-    render(<Harness />);
-    const shell = document.querySelector<HTMLElement>(".app");
-    const card = document.querySelector<HTMLElement>(".top-card");
-    const list = card?.querySelector("[aria-expanded]");
-    if (shell === null || card === null || !list)
-      throw new Error("no shell, top card or search field");
-    await frame();
     // Past the rest card's 7.75 rem (124 px at 16 px), so the phone's map layout takes the card's own height.
-    expect(shell.style.getPropertyValue("--top-h")).toBe("200px");
+    expect(topHeight()).toBe("200px");
     // An attribute outside the filter changes no measured height, even when the card has grown.
-    height = 260;
+    size.height = 260;
     card.setAttribute("data-probe", "");
     await frame();
-    expect(shell.style.getPropertyValue("--top-h")).toBe("200px");
+    expect(topHeight()).toBe("200px");
     // A Details opening adds no node: its `open` attribute alone brings the new height.
     card.setAttribute("open", "");
     await frame();
-    expect(shell.style.getPropertyValue("--top-h")).toBe("260px");
+    expect(topHeight()).toBe("260px");
     // While the suggestion list is open the resting height is kept; its closing brings the new one.
-    height = 300;
+    const list = must(card.querySelector("[aria-expanded]"));
+    size.height = 300;
     list.setAttribute("aria-expanded", "true");
     await frame();
-    expect(shell.style.getPropertyValue("--top-h")).toBe("260px");
+    expect(topHeight()).toBe("260px");
     list.setAttribute("aria-expanded", "false");
     await frame();
-    expect(shell.style.getPropertyValue("--top-h")).toBe("300px");
+    expect(topHeight()).toBe("300px");
   } finally {
-    rect.mockRestore();
-    vi.unstubAllGlobals();
+    restore();
+  }
+});
+
+test("a card back at its usual height leaves only the shell's other inline styles", async () => {
+  const { size, shell, card, topHeight, restore } = await phoneCard(200);
+  try {
+    expect(topHeight()).toBe("200px");
+    // The height a sheet drag writes on the same element.
+    shell.style.setProperty("--sheet-h", "300px");
+    size.height = 100;
+    card.setAttribute("open", "");
+    await frame();
+    expect(shell.getAttribute("style")).toBe("--sheet-h: 300px;");
+  } finally {
+    restore();
+  }
+});
+
+test("a screen with no top card leaves no height on the shell", async () => {
+  // An invalid position is the empty state: neither the search nor the directions card shows.
+  geolocation(20, 200, 0);
+  const { shell, topHeight, restore } = await phoneCard(200);
+  try {
+    expect(topHeight()).toBe("200px");
+    fireEvent.click(locate());
+    await flush();
+    await frame();
+    expect(document.querySelector(".top-card")).toBeNull();
+    expect(shell.hasAttribute("style")).toBe(false);
+  } finally {
+    restore();
   }
 });

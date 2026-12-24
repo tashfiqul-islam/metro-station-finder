@@ -1,7 +1,7 @@
 import { isKnownStationId } from "@metro/core";
 import type { StationId } from "@metro/core";
 import { act, cleanup } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll } from "vitest";
+import { afterEach, beforeAll } from "vitest";
 
 import { navigate } from "../src/navigation";
 import { COLD_GRAPH_MS, preloadLazy, settleImports } from "./lazy";
@@ -13,16 +13,15 @@ interface Teardown {
 }
 
 /**
- * The setup every `AppRoutes*.test.tsx` file shares (planning#341): the act environment, the lazy chunks its tests
- * render loaded in `beforeAll` with a hook timeout sized for a cold graph (METRO-125, planning#206), and every
- * import a test started settled inside act before the cleanup (planning#237). Call it once, at the top of the file.
+ * The setup every `AppRoutes*.test.tsx` file shares: the lazy chunks its tests render loaded in
+ * `beforeAll` with a hook timeout sized for a cold module graph, and every import a test started settled inside act
+ * before the cleanup. Call it once, at the top of the file.
  */
 export function setupAppRoutes(
   loads: readonly (() => Promise<unknown>)[] = [],
   { beforeSettle, afterCleanup }: Teardown = {},
 ): void {
   beforeAll(async () => {
-    Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
     await preloadLazy(...loads);
   }, COLD_GRAPH_MS);
   afterEach(async () => {
@@ -30,9 +29,6 @@ export function setupAppRoutes(
     await settleImports();
     cleanup();
     afterCleanup?.();
-  });
-  afterAll(() => {
-    Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   });
 }
 
@@ -64,6 +60,6 @@ export function knownStation(raw: string): StationId {
   return raw;
 }
 
-/** The accessible name of the contained region a chunk that cannot load leaves (METRO-112). */
+/** The accessible name of the contained region a chunk that cannot load leaves. */
 export const RELOAD_REGION =
   "This part of the page could not be loaded. Reload the page to try again.";

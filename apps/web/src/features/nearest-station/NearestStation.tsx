@@ -40,7 +40,7 @@ export type { LocationOutcome } from "./use-location-outcome";
 export type { ShownRoute } from "./LocationResult";
 
 interface SliceProps {
-  /** Content between the location controls and the result (a picked station's result, METRO-112). */
+  /** Content after the location result (a picked station's result). */
   readonly after?: ReactNode;
   /** A station was picked in the search field: the screen makes it the current result and settles its sheet. */
   readonly onPickStation?: (station: Station, source: "keyboard" | "pointer") => void;
@@ -48,42 +48,25 @@ interface SliceProps {
   readonly suppressed?: boolean;
   /**
    * A location result appeared (the outcome), or a rough fix or a device fix outside the Dhaka area cleared it
-   * (null). A place outside the area sends a no-station outcome, so it also replaces a picked station (planning#336).
+   * (null). A place outside the area sends a no-station outcome, so it also replaces a picked station.
    */
   readonly onLocation?: (outcome: LocationOutcome | null) => void;
-  /** The directions view's station and route for the map (planning#345, planning#355). */
+  /** The directions view's station and route for the map. */
   readonly onRoute?: (route: ShownRoute) => void;
-  /**
-   * Whether the slice has anything for the sheet (a status, a notice, an alert or the directions view): with nothing
-   * the map layout draws no sheet at rest (planning#355).
-   */
+  /** Whether the slice has anything for the sheet: with nothing the map layout draws no sheet at rest. */
   readonly onSheet?: (has: boolean) => void;
-  /** Locating began, a result appeared or a notice showed: the screen snaps its sheet to half. */
+  /** Locating began, a result appeared or a notice showed: the screen settles its sheet. */
   readonly onSettle?: () => void;
   /**
-   * The user is typing in the search field: the screen opens its sheet to full, so the suggestion popup has room
-   * above the fold (METRO-112, METRO-163). Focus alone does not call it, so Tab through the page never changes
-   * the sheet.
-   */
-  readonly onSearchEngage?: () => void;
-  /**
-   * Counts station picks (the picker, METRO-112). A new pick cancels a Use my location in flight and clears a
-   * notice: the pick is the user's latest choice, and a late fix must not replace it, take focus or move the
-   * sheet.
+   * Counts station picks. A new pick cancels a Use my location in flight and clears a notice: a late fix must not
+   * replace the pick, take focus or move the sheet.
    */
   readonly pickSeq?: number;
-  /**
-   * Clear search emptied the field (planning#348 M3): the location result, a notice and an answer still on its way
-   * are dropped here, and the screen drops its current result (a picked station) and the map's marks.
-   */
+  /** Clear search or Close: the slice drops its result and notice, and the screen drops its current result. */
   readonly onClear?: () => void;
 }
 
-/**
- * The notice text. Its suggested next step names only what is available right now (METRO-120): searching for a
- * place while place search is available, picking a station while it is not. Recomputed on every render, so the
- * text follows the connection coming back or going away while the notice is showing.
- */
+/** The notice text. Recomputed on every render, so it follows place search coming back or going away. */
 function noticeText(notice: Notice, searchAvailable: boolean): string {
   const variants =
     notice.kind === "denied"
@@ -100,20 +83,19 @@ function noticeText(notice: Notice, searchAvailable: boolean): string {
   return searchAvailable ? variants.search : variants.pick;
 }
 
-/** The directions card's start field (planning#355). */
+/** Moves focus to the directions card's start field. */
 function focusStart(): void {
   document.querySelector<HTMLElement>(".dir-card button.dir-field")?.focus();
 }
 
-/** "Search for a place" in a notice: moves focus into the search field. */
+/** Moves focus into the search field. */
 function focusSearch(): void {
   document.getElementById(SEARCH_INPUT_ID)?.focus();
 }
 
 /**
- * The nearest-station slice: renders and wires the outcome (`useLocationOutcome`), the device fix
- * (`useLocationFix`) and the chosen place (`useChosenPlace`). It reads Maps through `useMaps()` under the app's one
- * provider (planning#177), so tests wrap it in a fake provider and never load Google.
+ * The nearest-station slice: renders and wires the outcome (`useLocationOutcome`), the device fix (`useLocationFix`)
+ * and the chosen place (`useChosenPlace`).
  */
 export function NearestStation({
   after,
@@ -122,7 +104,6 @@ export function NearestStation({
   onRoute,
   onSheet,
   onSettle,
-  onSearchEngage,
   onPickStation,
   pickSeq = 0,
   onClear,
@@ -131,9 +112,8 @@ export function NearestStation({
   const { locateButton, engage, findMe: locateNow } = useLocationFix({ outcome, pickSeq });
   const place = useChosenPlace(outcome);
   const { locating, notice, shown, searchFailed } = outcome;
-  /** The search is open over the directions view to choose another start (planning#355). */
+  /** The search is open over the directions view to choose another start. */
   const [editing, setEditing] = useState(false);
-  /** The privacy Details disclosure is open (planning#355). */
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [seenResult, setSeenResult] = useState(shown?.seq);
   if (seenResult !== shown?.seq) {
@@ -143,14 +123,11 @@ export function NearestStation({
     setEditing(shown !== null && !shown.focus);
   }
   const result = shown !== null && !suppressed ? shown : null;
-  // Offline, no key or a library that failed to load: place suggestions are not offered and the notices name the
-  // station step; the field itself keeps working for station names (METRO-163).
+  // Without place suggestions the notices name the station step; the field itself keeps working for station names.
   const { available: searchAvailable } = usePlacesAvailable();
 
-  // Place search went away while a location notice showed (METRO-120): its "Search for a place" action leaves with
-  // it. If focus was on that action it fell to the page; the notice takes it, so the keyboard user is not lost.
-  // Only when that action really had focus as it was removed (its ref cleanup records that): a user who clicked
-  // the blank page keeps focus there. A flag set while search is available is dropped after each commit.
+  // Place search went away while a location notice showed: its "Search for a place" action leaves with it. If focus was
+  // on that action (its ref cleanup records that), the notice takes it, so the keyboard user is not lost.
   const actionHadFocus = useRef(false);
   useEffect(() => {
     if (searchAvailable) {
@@ -169,20 +146,18 @@ export function NearestStation({
     void locateNow();
   }
 
-  // With place search unavailable (the library failed or has no key) there is nothing to move to, so the action
-  // is left out and the notice keeps Try again (or, for denied, nothing: the notice itself takes focus).
+  // With place search unavailable there is nothing to move to, so the action is left out.
   const searchLink = !searchAvailable ? null : (
     <button
       type="button"
       className="btn btn--quiet btn--sm"
       onClick={() => {
-        // Over the directions view the search is not drawn: it opens to choose another start, focused.
-        if (result === null) focusSearch();
+        // Over the directions view the search may not be drawn: it opens to choose another start, focused.
+        if (result === null || editing) focusSearch();
         else setEditing(true);
       }}
       ref={(node) => {
-        // The cleanup runs as React detaches the button, before the node leaves the page, so activeElement is
-        // still the button if it had focus.
+        // The cleanup runs before the node leaves the page, so the button is still active if it had focus.
         return () => {
           if (document.activeElement === node) actionHadFocus.current = true;
         };
@@ -198,16 +173,14 @@ export function NearestStation({
       {copy.tryAgain}
     </button>
   );
-  // A failed selection keeps the field (the user can search again); an unavailable library or no connection shows
-  // the field's own notice.
-
+  // A failed selection keeps the field; an unavailable library or no connection shows the field's own notice.
   const searchAlert = searchAvailable && searchFailed ? copy.searchUnavailable : null;
   const hasSheet = locating || notice !== null || searchAlert !== null || result !== null;
   useEffect(() => onSheet?.(hasSheet), [onSheet, hasSheet]);
 
   return (
     <>
-      {/* planning#355: the map owns the screen; the page is named for screen readers and focus on arrival. */}
+      {/* The map owns the screen; the page is named for screen readers and focus on arrival. */}
       <h1 className="visually-hidden">{copy.heading}</h1>
       {result !== null && !editing ? null : (
         <section className="top-card ns-search" aria-labelledby="where-heading">
@@ -249,13 +222,10 @@ export function NearestStation({
                   outcome.clear();
                   onClear?.();
                 }}
-                onEngage={() => {
-                  engage();
-                  onSearchEngage?.();
-                }}
+                onEngage={engage}
               />
             </div>
-            {/* planning#355: the one Use my location control, beside the field and described by the privacy line. */}
+            {/* The one Use my location control, described by the privacy line. */}
             <button
               ref={locateButton}
               type="button"
@@ -263,7 +233,7 @@ export function NearestStation({
               aria-label={copy.locateButton}
               onClick={findMe}
               aria-disabled={locating}
-              // The privacy sentence and the full consent text, never the Terms link (planning#356 review).
+              // The privacy sentence and the full consent text, never the Terms link.
               aria-describedby="consent consent-full"
             >
               <Icon icon={locateIcon} size={22} />
@@ -280,8 +250,7 @@ export function NearestStation({
               <summary>{copy.privacyDetails}</summary>
               <p className="consent">
                 <span id="consent-full">{copy.consent}</span>{" "}
-                {/* planning#356: the full privacy facts and the Google Maps notice. Drawn only while Details is
-                  open: a closed disclosure's link is no Tab stop, so it is not in the page's controls either. */}
+                {/* Drawn only while Details is open: a closed disclosure's link is no Tab stop. */}
                 {detailsOpen ? <Link href="/terms">{copy.termsLink}</Link> : null}
               </p>
             </details>
@@ -332,7 +301,7 @@ export function NearestStation({
           }
         />
       )}
-      {/* Mounted from the start and empty, so the status is announced when it fills (a region inserted with its text is announced less reliably). Empty it takes no room. */}
+      {/* Always mounted: a region inserted together with its text is announced less reliably. */}
       <output className={locating ? "status" : "visually-hidden"}>
         {locating && (
           <>

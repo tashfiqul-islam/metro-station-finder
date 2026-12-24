@@ -1,4 +1,3 @@
-// Note (METRO-102): scripts/ is not a layer here.
 export default {
   forbidden: [
     { name: "no-cycles", severity: "error", from: {}, to: { circular: true } },
@@ -13,14 +12,15 @@ export default {
     {
       name: "core-imports-only-core",
       comment:
-        "Core is dependency-free: it may import only other core source modules (packages/core/src), no package, no runtime builtin (node:*, bun:*) and no file outside src. Its tests may add the test runner, which lint bans from production code (METRO-176).",
+        "Core is dependency-free: it may import only other core source modules (packages/core/src), no package, no runtime builtin (node:*, bun:*) and no file outside src. Its tests may add the test runner, which lint bans from production code.",
       severity: "error",
       from: { path: "^packages/core/" },
       to: { pathNot: "^packages/core/src/|(^|/)node_modules/vitest/" },
     },
     {
       name: "contracts-imports-only-core-and-schema-library",
-      comment: "Contracts may import core and the Standard Schema library (valibot) only; its tests may add the test runner, which lint bans from production code (METRO-176).",
+      comment:
+        "Contracts may import core and the Standard Schema library (valibot) only; its tests may add the test runner, which lint bans from production code.",
       severity: "error",
       from: { path: "^packages/contracts/" },
       to: {
@@ -54,7 +54,7 @@ export default {
     {
       name: "web-imports-contracts-as-types-only",
       comment:
-        "The browser bundle may import contracts as types only (import type), so the schema library stays out of it; the Worker validates (ADR-0019). Test files are exempt: they check payloads against the runtime schema.",
+        "The browser bundle may import contracts as types only (import type), so the schema library stays out of it; the Worker validates. Test files are exempt: they check payloads against the runtime schema.",
       severity: "error",
       from: { path: "^apps/web/src/", pathNot: "\\.test\\.tsx?$" },
       to: { path: "^packages/contracts/", dependencyTypesNot: ["type-only"] },
@@ -62,7 +62,7 @@ export default {
     {
       name: "shell-never-imports-features",
       comment:
-        "The shell (apps/web/src/shell) never imports a screen module under apps/web/src/features, in any form: a shell chunk that carries a screen grows the first visit (ADR-0035, planning#195). Shared pure helpers live outside features (apps/web/src/stations). Test files are exempt: a shell test may render a screen.",
+        "The shell (apps/web/src/shell) never imports a screen module under apps/web/src/features, in any form: a shell chunk that carries a screen grows the first visit. Shared pure helpers live outside features (apps/web/src/stations). Test files are exempt: a shell test may render a screen.",
       severity: "error",
       from: { path: "^apps/web/src/shell/", pathNot: "\\.test\\.tsx?$" },
       to: { path: "^apps/web/src/features/" },
@@ -84,9 +84,8 @@ export default {
     // would bypass every rule. It also makes `type-only` a dependency type rules can match.
     tsPreCompilationDeps: true,
     doNotFollow: { path: "node_modules" },
-    // node_modules stays in the graph (not followed) so layering rules can see third-party imports. Only the
-    // workspace's own build output is excluded: a pattern matching any `dist/` also dropped every package whose
-    // entry lives in its dist folder, so core importing `vite` or a feature importing a Maps library passed.
+    // node_modules stays in the graph (not followed) so layering rules can see third-party imports. Only the workspace's
+    // own build output is excluded: a pattern matching any `dist/` would also drop packages whose entry is in dist.
     exclude: { path: "^(apps|packages)/[^/]+/dist/" },
   },
 };

@@ -122,9 +122,9 @@
   --preview-pane: var(--color-preview-light-pane);
   --preview-dark-pane: var(--color-preview-dark-pane);
 }
-/* Forced colours drop the thumb's background and shadow, so the chosen pace takes a Highlight border, not an outline,
-   which the focus ring owns. The text stays CanvasText on Canvas: a Highlight
-   fill under HighlightText measured 2.94:1 in Firefox's forced palette (planning#193). */
+/* Forced colours drop the thumb's background and shadow, so the chosen pace takes a Highlight border, not an
+   outline, which the focus ring owns. The text stays CanvasText on Canvas: HighlightText on a Highlight fill has
+   too little contrast in Firefox's forced palette. */
 @media (forced-colors: active) {
   .settings .seg__opt {
     border: 2px solid Canvas;
@@ -134,11 +134,11 @@
   }
 }
 
-/* The Clear recent stations button keeps its own width inside the column (planning#308). */
+/* The Clear recent stations button keeps its own width inside the column. */
 .choice-group > .btn {
   align-self: flex-start;
 }
-/* planning#356: the Terms and privacy link sits at its own width, not the column's. */
+/* The Terms and privacy link sits at its own width, not the column's. */
 .settings__terms {
   align-self: flex-start;
 }

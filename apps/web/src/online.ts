@@ -12,12 +12,11 @@ function subscribe(onChange: () => void): () => void {
 const read = (): boolean => navigator.onLine;
 
 /**
- * Whether the browser reports a connection (`navigator.onLine`), re-read on the `online` and `offline` events, so
- * the shell's offline chip (planning#160) and place search (METRO-114) follow the connection as it changes. A
- * browser that says online can still have no route to Google (the load then fails visibly); one that says it has
- * no connection is believed: place search is not offered.
+ * Whether the browser reports a connection (`navigator.onLine`), re-read on the `online` and `offline` events. A
+ * browser that says online can still have no route to Google (the load then fails visibly); one that says it has no
+ * connection is believed.
  */
 export function useOnline(): boolean {
-  // The prerender of `/` and hydration draw the online page (planning#244); React re-renders right after if offline.
+  // The prerender and hydration draw the online page; React re-renders right after if offline.
   return useSyncExternalStore(subscribe, read, () => true);
 }

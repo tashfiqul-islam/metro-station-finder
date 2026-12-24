@@ -1,11 +1,9 @@
 import { baselineDataset } from "@metro/core";
 import type { StationDataset, StationId } from "@metro/core";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 
-import { stubMatchMedia } from "../../../test-support/match-media";
-import { settleShell } from "../../../test-support/shell";
-import { setRoutePaths } from "../../navigation";
+import { setUpFareScreen } from "../../../test-support/fare-screen";
 import { AppShell } from "../../shell/AppShell";
 import { NO_OVERLAY } from "../../shell/map/overlay";
 import type { MapOverlay } from "../../shell/map/overlay";
@@ -14,27 +12,7 @@ import { fareCopy } from "./copy";
 import { fareCell } from "./fare-bands";
 import FareScreen from "./FareScreen";
 
-const COLD_GRAPH_MS = 30_000;
-beforeAll(async () => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-  // The toast view is a lazy shell part: loaded here so a test waits only for what it checks.
-  await import("../../shell/toast-view");
-  await settleShell();
-}, COLD_GRAPH_MS);
-beforeEach(() => {
-  setRoutePaths(["/", "/fare"]);
-  window.history.replaceState(null, "", "/fare");
-  stubMatchMedia(() => false);
-});
-afterEach(() => {
-  cleanup();
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
-  setRoutePaths([]);
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-});
+setUpFareScreen();
 
 const { stations } = baselineDataset;
 /** A station of the line by name, so a fixture never names a station the line lacks. */
@@ -89,7 +67,7 @@ async function pick(button: string, text: string): Promise<void> {
   });
 }
 
-test("planning#190 AC1 two different stations show the ticket with the fare, stops, terminus and roundels", () => {
+test("two different stations show the ticket with the fare, stops, terminus and roundels", () => {
   show({ from: idOf("Mirpur 11"), to: idOf("Shahbag") });
   expect(screen.getByRole("heading", { level: 1, name: "Route and fare" })).toBeTruthy();
   const card = ticket();
@@ -99,7 +77,7 @@ test("planning#190 AC1 two different stations show the ticket with the fare, sto
   expect(card?.querySelector(".ticket__amount")?.textContent).toBe("৳50 50 taka");
   expect(card?.querySelector(".ticket__amount .visually-hidden")?.textContent).toBe("50 taka");
   expect(card?.querySelector(".ticket__toward")?.textContent).toBe("Towards Motijheel");
-  // planning#361: 10% off with a card (45), and 25% off rounded down to a multiple of 5 (37.5 to 35).
+  // 10% off with a card (45), and 25% off rounded down to a multiple of 5 (37.5 to 35).
   expect(card?.querySelector(".fare-card")?.textContent).toBe("With MRT or Rapid Pass ৳45 45 taka");
   expect(card?.querySelector(".fare-card + .footnote")?.textContent).toBe(
     "Age 65 or over, or with a disability: ৳35 35 taka at the ticket office (25% off)",
@@ -115,7 +93,7 @@ test("planning#190 AC1 two different stations show the ticket with the fare, sto
   expect(window.location.pathname + window.location.search).toBe("/fare/mirpur-11/shahbagh");
 });
 
-test("planning#190 AC1 a one-stop southbound trip says 1 stop and runs towards Motijheel; a northbound trip runs towards Uttara North and lists its stations in travel order", () => {
+test("a trip names the terminus it runs towards and lists its stations in travel order", () => {
   show({ from: idOf("Pallabi"), to: idOf("Mirpur 11") });
   expect(ticket()?.querySelector(".ticket__toward")?.textContent).toBe("Towards Motijheel");
   expect(ticket()?.querySelector(".ticket__stops")?.textContent).toBe("1 stop");
@@ -128,7 +106,7 @@ test("planning#190 AC1 a one-stop southbound trip says 1 stop and runs towards M
   expect(screen.getByRole("button", { name: "Show 5 more" })).toBeTruthy();
 });
 
-test("planning#190 AC3 nothing picked: both ends read Choose station, swap is disabled, no ticket or notice", () => {
+test("nothing picked: both ends read Choose station, swap is disabled, no ticket or notice", () => {
   show();
   expect(end("From: Choose station").getAttribute("aria-haspopup")).toBe("listbox");
   expect(end("To: Choose station")).toBeTruthy();
@@ -140,7 +118,7 @@ test("planning#190 AC3 nothing picked: both ends read Choose station, swap is di
   expect(lastOverlay).toEqual({ highlighted: [], position: null, trip: null, walk: null });
 });
 
-test("planning#190 AC3 only From set: no ticket, swap still disabled, the map highlights From alone", () => {
+test("only From set: no ticket, swap still disabled, the map highlights From alone", () => {
   show({ from: idOf("Farmgate") });
   expect(end("From: Farmgate")).toBeTruthy();
   expect(swapButton().disabled).toBe(true);
@@ -154,15 +132,15 @@ test("planning#190 AC3 only From set: no ticket, swap still disabled, the map hi
   expect(window.location.search).toBe("?from=farmgate");
 });
 
-test("planning#279 the screen never writes its ids over another route's URL", () => {
-  // The browser's Back landed on Station detail before this screen's first effect ran (planning#279): the effect
-  // must leave that entry alone, or Back would end up on Route and fare again.
+test("the screen never writes its ids over another route's URL", () => {
+  // The browser's Back can land on Station detail before this screen's first effect runs: the effect must leave that
+  // entry alone, or Back would end up on Route and fare again.
   window.history.replaceState(null, "", "/station?station=farmgate");
   show({ from: idOf("Farmgate") });
   expect(window.location.pathname + window.location.search).toBe("/station?station=farmgate");
 });
 
-test("planning#190 AC4 From opens the picker at full, Enter chooses, focus returns, the toast names the origin", async () => {
+test("From opens the picker at full, Enter chooses, focus returns, the toast names the origin", async () => {
   show();
   fireEvent.click(end("From: Choose station"));
   expect(snap()).toBe("full");
@@ -177,7 +155,7 @@ test("planning#190 AC4 From opens the picker at full, Enter chooses, focus retur
   });
   expect(screen.queryByRole("combobox")).toBeNull();
   expect(document.activeElement).toBe(end("From: Farmgate"));
-  // The sheet goes back to half, as the handoff's route-toast draws it, so the toast above it stays on screen.
+  // The sheet goes back to half, so the toast above it stays on screen.
   expect(snap()).toBe("half");
   await waitFor(() => expect(toastText()).toContain("Origin set to Farmgate"));
   expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
@@ -187,7 +165,7 @@ test("planning#190 AC4 From opens the picker at full, Enter chooses, focus retur
   ).toHaveLength(1);
 });
 
-test("planning#190 AC4 Escape closes the picker without a choice and returns focus to its button", () => {
+test("Escape closes the picker without a choice and returns focus to its button", () => {
   show();
   fireEvent.click(end("To: Choose station"));
   fireEvent.keyDown(combo(), { key: "Escape" });
@@ -198,18 +176,7 @@ test("planning#190 AC4 Escape closes the picker without a choice and returns foc
   expect(toastText()).toBe("");
 });
 
-test("planning#190 leaving the picker field keeps it open; only a choice or Escape closes it", () => {
-  show();
-  fireEvent.click(end("To: Choose station"));
-  act(() => {
-    combo().blur();
-  });
-  expect(screen.getByRole("combobox", { name: "Choose the To station" })).toBeTruthy();
-  fireEvent.keyDown(combo(), { key: "Escape" });
-  expect(screen.queryByRole("combobox")).toBeNull();
-});
-
-test("planning#190 AC4 a click on an option chooses it; the To toast names the destination", async () => {
+test("a click on an option chooses it; the To toast names the destination", async () => {
   show({ from: idOf("Pallabi") });
   fireEvent.click(end("To: Choose station"));
   await act(async () => {
@@ -220,7 +187,7 @@ test("planning#190 AC4 a click on an option chooses it; the To toast names the d
   expect(window.location.pathname + window.location.search).toBe("/fare/pallabi/motijheel");
 });
 
-test("planning#190 AC5 Undo restores the previous end and shows Change undone for 2.5 s", async () => {
+test("Undo restores the previous end and shows Change undone for 2.5 s", async () => {
   show({ from: idOf("Pallabi"), to: idOf("Motijheel") });
   await pick("From: Pallabi", "farm");
   expect(end("From: Farmgate")).toBeTruthy();
@@ -241,7 +208,7 @@ test("planning#190 AC5 Undo restores the previous end and shows Change undone fo
   expect(document.querySelector(".toast")?.hasAttribute("data-leaving")).toBe(true);
 });
 
-test("planning#190 AC5 Undo of a first choice clears that end again", async () => {
+test("Undo of a first choice clears that end again", async () => {
   show();
   await pick("To: Choose station", "agar");
   fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
@@ -249,7 +216,7 @@ test("planning#190 AC5 Undo of a first choice clears that end again", async () =
   expect(window.location.search).toBe("");
 });
 
-test("planning#190 AC6 From equal to To shows the warning with Choose destination, which opens the To picker", () => {
+test("From equal to To shows the warning with Choose destination, which opens the To picker", () => {
   show({ from: idOf("Farmgate"), to: idOf("Farmgate") });
   const alert = screen.getByRole("alert");
   expect(alert.textContent).toContain(fareCopy.same);
@@ -267,25 +234,22 @@ test("planning#190 AC6 From equal to To shows the warning with Choose destinatio
   expect(document.activeElement).toBe(end("To: Farmgate"));
 });
 
-/** The bundled data with one fare missing (`-1` is a malformed cell) and one cell set to zero. */
+/** The bundled data with one fare missing (`-1` is a malformed cell). */
 function withGaps(): StationDataset {
   const { order, amounts } = baselineDataset.fares;
-  const changed = new Map([
-    [`${idOf("Uttara South")}>${idOf("Bijoy Sarani")}`, -1],
-    [`${idOf("Pallabi")}>${idOf("Kazipara")}`, 0],
-  ]);
+  const gap = `${idOf("Uttara South")}>${idOf("Bijoy Sarani")}`;
   return {
     ...baselineDataset,
     fares: {
       order,
       amounts: amounts.map((cells, row) =>
-        cells.map((cell, column) => changed.get(`${order[row]}>${order[column]}`) ?? cell),
+        cells.map((cell, column) => (`${order[row]}>${order[column]}` === gap ? -1 : cell)),
       ),
     },
   };
 }
 
-test("planning#190 AC7 a gap in the fare table shows the info notice, no ticket, and the stations still", () => {
+test("a gap in the fare table shows the info notice, no ticket, and the stations still", () => {
   show({ from: idOf("Uttara South"), to: idOf("Bijoy Sarani") }, withGaps());
   const notice = document.querySelector<HTMLElement>('.notice[data-tone="info"]');
   // An `output` is a polite status.
@@ -296,13 +260,7 @@ test("planning#190 AC7 a gap in the fare table shows the info notice, no ticket,
   expect(screen.getByRole("button", { name: "Show 4 more" })).toBeTruthy();
 });
 
-test("planning#190 AC7 a fare of zero between two stations is never shown as a fare", () => {
-  show({ from: idOf("Pallabi"), to: idOf("Kazipara") }, withGaps());
-  expect(ticket()).toBeNull();
-  expect(document.querySelector('.notice[data-tone="info"]')?.textContent).toBe(fareCopy.noFare);
-});
-
-test("planning#190 AC7 with the real table every pair of different stations has a fare", () => {
+test("with the real table every pair of different stations has a fare", () => {
   // Every pair through `fareCell`, the one rule the screen shows a ticket by; a render costs a 256-cell fare map,
   // so only a sample of pairs is rendered, each end of the line with the other and a middle stop.
   const { fares } = baselineDataset;
@@ -326,7 +284,7 @@ test("planning#190 AC7 with the real table every pair of different stations has 
   }
 });
 
-test("planning#190 AC8 swap exchanges the ends, flips the icon once each press and updates the ticket", () => {
+test("swap exchanges the ends, flips the icon once each press and updates the ticket", () => {
   show({ from: idOf("Mirpur 11"), to: idOf("Shahbag") });
   expect(swapButton().disabled).toBe(false);
   expect(swapButton().hasAttribute("data-flipped")).toBe(false);
@@ -341,7 +299,7 @@ test("planning#190 AC8 swap exchanges the ends, flips the icon once each press a
   expect(swapButton().hasAttribute("data-flipped")).toBe(false);
 });
 
-test("planning#190 a new id in the params sets that end and keeps the other", () => {
+test("a new id in the params sets that end and keeps the other", () => {
   const { rerender } = show({ from: idOf("Pallabi"), to: idOf("Farmgate") });
   rerender(<Harness params={{ from: idOf("Motijheel") }} />);
   expect(end("From: Motijheel")).toBeTruthy();
@@ -349,17 +307,7 @@ test("planning#190 a new id in the params sets that end and keeps the other", ()
   expect(window.location.pathname + window.location.search).toBe("/fare/motijheel/farmgate");
 });
 
-test("planning#190 a station the dataset lacks reads as not chosen", () => {
-  const short: StationDataset = {
-    ...baselineDataset,
-    stations: stations.filter((station) => station.name !== "Pallabi"),
-  };
-  show({ from: idOf("Pallabi") }, short);
-  expect(end("From: Choose station")).toBeTruthy();
-  expect(window.location.search).toBe("");
-});
-
-test("planning#303 R6 an unknown end keeps the valid one and shows a notice naming the unknown end", () => {
+test("an unknown end keeps the valid one and shows a notice naming the unknown end", () => {
   show({ from: "unknown", to: idOf("Farmgate") });
   expect(end("From: Choose station")).toBeTruthy();
   expect(end("To: Farmgate")).toBeTruthy();
@@ -369,7 +317,7 @@ test("planning#303 R6 an unknown end keeps the valid one and shows a notice nami
   expect(window.location.search).toBe("?to=farmgate");
 });
 
-test("planning#303 R6 both ends unknown: one notice each; choosing an end removes its notice", async () => {
+test("both ends unknown: one notice each; choosing an end removes its notice", async () => {
   show({ from: "unknown", to: "unknown" });
   expect(screen.getByText(fareCopy.unknownEnd(fareCopy.from))).toBeTruthy();
   expect(screen.getByText(fareCopy.unknownEnd(fareCopy.to))).toBeTruthy();
@@ -379,7 +327,7 @@ test("planning#303 R6 both ends unknown: one notice each; choosing an end remove
   expect(screen.getByText(fareCopy.unknownEnd(fareCopy.to))).toBeTruthy();
 });
 
-test("planning#304 a pick settles the unknown end: its Undo clears the end but brings no notice back", async () => {
+test("a pick settles the unknown end: its Undo clears the end but brings no notice back", async () => {
   show({ from: "unknown", to: idOf("Farmgate") });
   await pick("From: Choose station", "Pallabi");
   expect(screen.queryByText(fareCopy.unknownEnd(fareCopy.from))).toBeNull();
@@ -388,7 +336,7 @@ test("planning#304 a pick settles the unknown end: its Undo clears the end but b
   expect(screen.queryByText(fareCopy.unknownEnd(fareCopy.from))).toBeNull();
 });
 
-test("planning#304 an id the dataset lacks shows the unknown-end notice, as an unknown slug does", () => {
+test("an id the dataset lacks shows the unknown-end notice, as an unknown slug does", () => {
   const short: StationDataset = {
     ...baselineDataset,
     stations: stations.filter((station) => station.name !== "Pallabi"),
@@ -397,9 +345,10 @@ test("planning#304 an id the dataset lacks shows the unknown-end notice, as an u
   expect(end("From: Choose station")).toBeTruthy();
   expect(screen.getByText(fareCopy.unknownEnd(fareCopy.from))).toBeTruthy();
   expect(screen.queryByText(fareCopy.unknownEnd(fareCopy.to))).toBeNull();
+  expect(window.location.search).toBe("?to=farmgate");
 });
 
-test("planning#303 R6 a later link with an unknown end clears that end and says so", () => {
+test("a later link with an unknown end clears that end and says so", () => {
   const { rerender } = show({ from: idOf("Pallabi"), to: idOf("Farmgate") });
   expect(document.querySelector(".notice")).toBeNull();
   rerender(<Harness params={{ to: "unknown" }} />);

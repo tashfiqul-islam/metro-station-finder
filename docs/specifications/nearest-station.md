@@ -1,82 +1,38 @@
-# Station domain model and nearest-station specification
+# Stations, nearest station and fares
 
-Settled behavior of `packages/core` stations, distances and fares (METRO-40, METRO-67). Legacy behavior: [feature parity](../product/feature-parity.md).
+The settled rules of `packages/core`. Terms: [glossary](../product/glossary.md). Sources of the data: [Line 6 evidence](../evidence/dhaka-mrt-line-6.md).
 
-- Domain: [glossary](../product/glossary.md) (Station, Station identifier, Nearest, Geographic distance, Walking distance, Fare, Same station); parity requirements R2, R6, R7 and R8.
-- Exclusions: database, map or UI code, walking-route computation, geocoding or provider calls, API contracts, unit formatting (km versus miles), correcting any legacy value except the three documented deviations (METRO-67).
-- Constraints and contracts: core stays dependency-free and the domain layer imports only itself (dependency-cruiser rule `core-imports-only-core`). Fixtures are synthetic or the legacy baseline; no personal location.
+## Station ids
 
-## Decision: station ID scheme
+- A `StationId` is a lowercase slug (`^[a-z0-9]+(-[a-z0-9]+)*$`), such as `uttara-north`. It is readable in links and reviews, and it does not depend on list order, so adding a station can never change a fare.
+- An id is permanent. It is never reused, and a new spelling never changes it: a renamed station keeps its id and gains the old name as an alias. A closed station keeps its id, retired.
 
-**Chosen:** `StationId` is a branded string holding a lowercase ASCII kebab-case slug (`^[a-z0-9]+(-[a-z0-9]+)*$`), for example `uttara-north`, `mirpur-11`, `bangladesh-secretariat`.
+## Names and aliases
 
-Why:
+- `Station.name` is the English name the app shows. `Station.bn` is DMTCL's Bangla name in Unicode NFC, shown beside it on some screens. `Station.aliases` holds other labels: the legacy app's spellings and common romanised ones. The reviewed list is in `dataset.test.ts`.
+- `resolveStation` matches a name or alias exactly and returns `undefined` for anything else. It never guesses.
+- Station search in the app is looser: it compares names, aliases and Bangla names after case folding, with Bangla digits read as ASCII digits and spaces, hyphens and joiners removed.
+- `validateDataset` rejects a label that two stations share and a Bangla name that is not NFC Bangla text.
 
-- It is independent of array position, which is what the legacy matrix lookup depends on. Reordering or inserting a station cannot silently change fares.
-- It is readable in URLs, fixtures, logs and review diffs, and it needs no allocation service or database, matching the "no database" constraint.
-- The brand makes a plain string, a label or an index a compile error where an ID is required. `stationId()` and `isStationId()` validate at the boundary.
-- Rules: an ID is permanent once published, never reused for another station, and never changed by a spelling correction. A renamed station keeps its ID and gains the old label as an alias. A closed station keeps its ID retired.
+## Differences from the legacy data
 
-Rejected: numeric positional IDs (the legacy defect), UUIDs (opaque, need generation and carry no review value for 16 stations), and slugs of the legacy labels verbatim (they would bake the five mismatched spellings into permanent IDs).
+The dataset, `baseline-v2`, is the legacy app's 16 stations and 256 fares with exactly three corrected values. A test fails on any other difference.
 
-The slug is derived from the proposed canonical name, so for the five mismatched stations it follows the canonical spelling (`agargaon`, `farmgate`, `karwan-bazar`).
+| Station id      | Field      | Legacy                               | Now                    | Why                                                                          |
+| --------------- | ---------- | ------------------------------------ | ---------------------- | ---------------------------------------------------------------------------- |
+| `shahbagh`      | name       | `Shahbagh`                           | `Shahbag`              | DMTCL's station list, Wikipedia and OpenStreetMap                            |
+| `bijoy-sharani` | name       | `Bijoy Sharani`                      | `Bijoy Sarani`         | Wikipedia and OpenStreetMap                                                  |
+| `bijoy-sharani` | coordinate | 23.76767563448402, 90.38309390581901 | 23.7663936, 90.3830971 | OpenStreetMap station node 10294553601; the old point was 143 m to the north |
 
-## Decision: aliases and canonical names
+## Nearest station
 
-`Station.name` is the proposed canonical display name. `Station.aliases` holds other exact, case-sensitive labels that resolve to the same ID. `resolveStation` matches name or alias exactly and returns `undefined` for anything else; it never normalizes case or whitespace and never guesses.
+- Stations are ranked by geographic (Haversine) distance only. It is not walking distance, time or accessibility.
+- On an exact tie, the station that comes first in the dataset wins, so dataset order is part of the contract.
+- An origin that fails `parseCoordinate` gives `no-result` with `invalid-coordinate`, even when the dataset is empty.
+- An empty dataset gives `no-result` with `empty-dataset`. Core returns a value instead of throwing, so a caller cannot forget it.
 
-Positional correspondence is **Inferred**, not proven, that the five differing labels name the same station (the glossary records this). The mapping below is therefore a reviewed proposal, applied identically to the coordinate array and the fare array:
+## Fares
 
-| Position | ID             | Name (proposed) | Coordinate label (legacy) | Fare label (legacy) | Aliases        |
-| -------- | -------------- | --------------- | ------------------------- | ------------------- | -------------- |
-| 4        | `mirpur-11`    | Mirpur 11       | Mirpur 11                 | Mirpur - 11         | `Mirpur - 11`  |
-| 5        | `mirpur-10`    | Mirpur 10       | Mirpur 10                 | Mirpur - 10         | `Mirpur - 10`  |
-| 8        | `agargaon`     | Agargaon        | Agaragaon                 | Agargaon            | `Agaragaon`    |
-| 10       | `farmgate`     | Farmgate        | Farmagate                 | Farmgate            | `Farmagate`    |
-| 11       | `karwan-bazar` | Karwan Bazar    | Kawran Bazar              | Karwan Bazar        | `Kawran Bazar` |
-
-The other eleven stations have identical labels in both legacy arrays and need no alias.
-
-**Update (planning#359, 2026-12-23):** every station also carries `Station.bn`, its Bangla name exactly as the DMTCL stations page writes it, stored in NFC, and common romanised spellings (`Motijhil`, `Uttara Centre`, `Karwan Bazaar` and others; the reviewed list is the `aliasesById` fixture in `dataset.test.ts`) join the aliases. `resolveStation` still compares exactly. Station search in the web app compares names, aliases and Bangla names after NFC, case folding, Bangla digits read as ASCII digits, and spaces, hyphens and zero-width joiners removed. The dataset validator rejects a Bangla name that is not NFC Bangla text or that repeats another label.
-
-**Recorded mismatch (not silently changed):** the legacy Home result card would have shown `Agaragaon`, `Farmagate` and `Kawran Bazar` (coordinate labels) while the fare dropdown showed `Agargaon`, `Farmgate` and `Karwan Bazar`. The dataset's single `name` picks the fare-array spelling for those three (the conventional English spellings) and the coordinate-array form for the two Mirpur stations (no hyphen, matching the glossary). Coordinates and fares are copied unchanged. Both legacy labels stay resolvable as aliases, so no legacy lookup string becomes unknown. The owner confirmed the `name` column as the displayed label (H1 below).
-
-## Deliberate parity deviations (METRO-67, dataset `baseline-v2`)
-
-Owner-delegated decisions of 2026-11-05, based on [Dhaka MRT Line-6 research](../evidence/dhaka-mrt-line-6.md). Exactly three values differ from the legacy snapshot; everything else (order, ids, fares, all other names and coordinates) is unchanged, and the parity test fails on any other drift.
-
-| Station id      | Field      | Legacy (af903d7)                     | `baseline-v2`          | Source                                                                                                                                   |
-| --------------- | ---------- | ------------------------------------ | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `shahbagh`      | name       | `Shahbagh`                           | `Shahbag`              | DMTCL station list, Wikipedia, OSM English spelling                                                                                      |
-| `bijoy-sharani` | name       | `Bijoy Sharani`                      | `Bijoy Sarani`         | Wikipedia ("Bijoy Sarani metro station"), OSM `wikipedia` tag                                                                            |
-| `bijoy-sharani` | coordinate | 23.76767563448402, 90.38309390581901 | 23.7663936, 90.3830971 | OSM station node 10294553601 (v8, retrieved 2026-11-05, 7 decimals as served); Wikidata Q115951628 P625 23.766614, 90.383084 (25 m away) |
-
-- **Aliases:** the old exact labels stay resolvable: `Shahbagh` -> `shahbagh`; `Bijoy Sharani` -> `bijoy-sharani`. DMTCL's English spelling `Bijoy Sarawni` (also the OSM `name:en`) is added as an alias of `bijoy-sharani`. `validateDataset` finds no duplicate label.
-- **Ids do not change.** `shahbagh` and `bijoy-sharani` are permanent slugs (ID rules above); only the display name moves.
-- **Datum:** OSM data is WGS84; Wikidata P625 is WGS84 by convention (its globe is Earth, Q2); no official coordinate exists. The legacy datum is unknown (glossary).
-- **Coordinate precision:** the other 15 coordinates are full double-precision values copied from the legacy source; the OSM value has 7 decimals (about 1 cm) and is stored as served, not padded.
-- **Nearest-station behavior change (measured):** the corrected point is 143 m south of the legacy point. Over the grid below the nearest station changes for 1,124 of 96,240 points (1.17%, about 3.2 km2): Farmgate to Bijoy Sarani 613, Agargaon to Bijoy Sarani 30, Bijoy Sarani to Agargaon 281, Bijoy Sarani to Farmgate 200. All lie along the boundaries between Bijoy Sarani and its neighbours; no other station is affected.
-- **Measurement method (re-runnable):** origins are `lat = 23.70 + i * 0.0005` for integer `i` in 0..400 (both ends inclusive, 401 values, 23.70 to 23.90) and `lng = 90.33 + j * 0.0005` for `j` in 0..239 (half-open: 240 values, 90.33 to 90.4495, 90.45 excluded), 401 x 240 = 96,240 points; integer indices avoid accumulated floating-point drift. For each origin run core's `findNearestStation` (Haversine `geographicDistanceKm`, R = 6371 km, strict less-than so the first station in dataset order wins an exact tie) against two datasets: "before" is the current `baselineDataset.stations` with only the `bijoy-sharani` coordinate replaced by the legacy 23.76767563448402, 90.38309390581901; "after" is the current `baselineDataset.stations`. Count origins whose nearest station id differs, grouped by before to after. The area figure is count x (0.0005 x 111.32 km) x (0.0005 x 111.32 km x cos 23.8 degrees). The throwaway script is deliberately not committed; this paragraph is its specification.
-- **Tie-break unchanged:** first station in dataset order wins an exact tie.
-- **Dataset version:** `baseline-v1` (uncorrected copy) becomes `baseline-v2`.
-
-## Nearest-station behavior
-
-- Ranking is by geographic (Haversine) distance only. It is not walking distance, walking time, accessibility or service availability.
-- **Tie order:** on exactly equal distance the station that appears first in the dataset array wins (strict less-than, identical to legacy). Dataset array order is therefore part of the contract; `baseline-v2` keeps the legacy order, and the Bijoy Sarani correction (see Deliberate parity deviations above) changes which station is nearest only along its boundaries with Agargaon and Farmgate.
-- **Invalid input:** an origin that fails `parseCoordinate` returns `{ kind: "no-result", reason: "invalid-coordinate", detail }` and is checked before the dataset, so it is reported even when the dataset is empty.
-- **Empty dataset:** returns `{ kind: "no-result", reason: "empty-dataset" }`. The legacy code threw `No metro stations found`; core returns a value so callers cannot forget to handle it.
-- **Unknown station:** `resolveStation` returns `undefined`; `findFare` returns `unknown-fare` / `unknown-station` for either end. The legacy fare service threw `Station not found`.
-- **Same station:** `findFare(a, a)` is a real zero fare, kept distinct from "no selection" and from unknown (R6). The legacy UI could not reach this pair; the domain still defines it as a defensive default. The UI must not allow it (H3 below).
-- Success: `{ kind: "nearest", station, distance }` with `distance` a `GeographicDistanceKm`.
-
-## Owner decisions
-
-Owner answers of 2026-11-05.
-
-- H1: **Resolved 2026-11-05.** Display spelling for the five mismatched stations: Mirpur 11, Mirpur 10, Agargaon, Farmgate, Karwan Bazar. The proposed `name` column above stands. Bangla names: the owner said English only for now (see language below).
-- H2: **Partly resolved 2026-11-05.** Owner-stated: fares come from the Government, effective since the service launched. Publisher name and launch date not recorded. Datum and coordinate source remain Unknown.
-- H3: **Resolved 2026-11-05.** The UI must not allow the same station for both ends. The domain keeps returning the explicit same-station zero fare as a defensive default. UI requirement for the future fare-selection slice: the origin cannot equal the destination (for example the destination choices exclude the chosen origin).
-- H4: not part of the owner answers. Tie-breaking by dataset order is parity; a future ranking by walking distance would need its own specification.
-
-**Language:** English only for now. Switching language (i18n) is a future feature and out of scope; the current goal is parity on the new architecture with better UI/UX.
+- `findFare` returns the fare, or `unknown-fare` with a reason. It never turns a missing fare into zero.
+- `findFare(a, a)` is a real zero fare, distinct from "no selection" and from unknown. The app never offers the same station at both ends.
+- Card and concession fares follow the [evidence](../evidence/dhaka-mrt-line-6.md#fare-rules).

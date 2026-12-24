@@ -15,11 +15,10 @@ export function parseErrorEnvelope(body: unknown): ErrorEnvelope {
 }
 
 /**
- * One real-user web-vitals measurement, sent by the browser to `POST /api/vitals` (METRO-44, ADR-0019).
- * The five fields are the whole payload: no URL, path, query string, referrer, user agent, position or
- * free text can be expressed, and `strictObject` rejects any other key. `id` is the opaque per-page-load
- * id the web-vitals library makes (letters, digits, `_` and `-`); the server validates it and discards it.
- * Values are milliseconds except CLS, which has no unit; the bounds only reject absurd numbers.
+ * One real-user web-vitals measurement, sent by the browser to `POST /api/vitals`. The five fields are the whole
+ * payload, so no URL, referrer, user agent, position or free text can be sent; `strictObject` rejects any other key.
+ * `id` is the web-vitals library's opaque per-page-load id, checked and then discarded by the server. Values are
+ * milliseconds except CLS, which has no unit; the bounds only reject absurd numbers.
  */
 const vitalValue = (max: number) => v.pipe(v.number(), v.finite(), v.minValue(0), v.maxValue(max));
 const VITAL_MAX_MS = 600_000;

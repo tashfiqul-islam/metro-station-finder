@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  A web app for the 16 stations of Line 6: the station closest to you, the walk there,<br>
+  A web app for the 16 stations of Line 6: the station closest to you, the way there,<br>
   the fare between any two stations, and the line itself.
 </p>
 
@@ -21,38 +21,26 @@
 [![OpenSSF Best Practices badge level](https://www.bestpractices.dev/projects/18220/badge)](https://www.bestpractices.dev/projects/18220)
 [![License: MIT](https://img.shields.io/github/license/tashfiqul-islam/metro-station-finder?style=flat&labelColor=2c333b&color=0B7A84)](LICENSE)
 
-**[What it does](#what-it-does)** · [How it works](#how-it-works) · [Tech stack](#tech-stack) ·
-[Run it locally](#run-it-locally) · [Architecture](ARCHITECTURE.md) · [Docs](#docs) · [History](#history)
+**[What it does](#what-it-does)** · [How it works](#how-it-works) · [Tech stack](#tech-stack) · [Run it locally](#run-it-locally) · [Architecture](ARCHITECTURE.md) · [Docs](#docs) · [History](#history)
 
 </div>
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/divider-dark.svg"><img alt="" src="docs/assets/readme/divider-light.svg"></picture></p>
 
-> [!NOTE]
-> **The app is live** at [metro-station-finder.com](https://metro-station-finder.com). [Run it locally](#run-it-locally)
-> to see `main` as it stands.
-
 ## What it does
 
-- **Nearest station.** Search for a place or press **Use my location**, and the app names the closest Line 6
-  station and draws the walking route there on the map.
-- **Dhaka only.** Place search suggests places in Dhaka city only. A position or place outside Dhaka gets a short
-  notice instead of a station ([ADR-0041](docs/adr/0041-dhaka-service-area.md)).
-- **Fare between two stations.** Pick a From and a To station and read the fare in taka.
+- **Nearest station.** Search for a place or press **Use my location**, and the app names the closest Line 6 station and draws the walking or car route on the map, with its distance and time. **Open in Google Maps** takes over from there.
+- **Dhaka only.** Place search suggests places in the Dhaka area only. A position or place outside it gets a short notice instead of a station ([ADR-0041](docs/adr/0041-dhaka-service-area.md)).
+- **Fare between two stations.** Pick a From and a To station and read the fare in taka, with an MRT Pass or Rapid Pass, and for people aged 65 or over or with a disability.
 - **The whole line.** The Line screen lists all 16 stations, and each station has its own page.
-- **Works offline.** After the first visit, stations and fares work without a connection. Place search, the walking
-  route and the Google map need one.
+- **Works offline.** After the first visit, stations and fares work without a connection. Place search, routes and the Google map need one.
 - **Yours to set.** Light, dark or your system's theme, and a slower walking pace if you want one.
 
-Station and fare data live in the app, versioned. Every fare matches the DTCA fare notice of 8 September 2022 (all
-256 cells of the fare table), and every station position agrees with OpenStreetMap and Wikidata to within 150 m. The
-sources and checks are in [the data evidence](docs/evidence/dhaka-mrt-line-6.md).
+Station and fare data ship with the app. Every fare matches the DTCA fare notice of 8 September 2022 (all 256 cells of the fare table), and every station position agrees with OpenStreetMap and Wikidata to within 150 m. The sources and checks are in [the data evidence](docs/evidence/dhaka-mrt-line-6.md).
 
 ## How it works
 
-Everything that answers your question runs in your browser. Google Maps Platform is called straight from the page,
-and only when you first use something that needs it. One Cloudflare Worker serves the app and never sees where you
-are ([ADR-0009](docs/adr/0009-maps-provider-design.md)).
+Everything that answers your question runs in your browser. Google Maps Platform is called straight from the page, and only on the Nearby screen. One Cloudflare Worker serves the app and never sees where you are ([ADR-0009](docs/adr/0009-maps-provider-design.md)).
 
 <p align="center">
   <picture>
@@ -61,9 +49,7 @@ are ([ADR-0009](docs/adr/0009-maps-provider-design.md)).
   </picture>
 </p>
 
-Your position is asked for only when you press **Use my location**. It goes to Google to plan the walk, and it is
-never stored, logged, put in a URL or sent to the Worker. Without a Maps key nothing loads from Google: the app
-draws a schematic map of the line, and stations and fares still work.
+Your position is asked for only when you press **Use my location**. It goes to Google to plan the route, and it is never stored, logged, put in a URL or sent to the Worker. Without a Maps key nothing loads from Google: the app draws a schematic map of the line, and stations and fares still work.
 
 | Package              | Role                                                                                                               |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------ |
@@ -142,12 +128,11 @@ draws a schematic map of the line, and stations and fares still work.
   </tbody>
 </table>
 
-The version badges read `package.json` and `mise.toml` on `main` live, so they never drift.
+The version badges read `package.json` and `mise.toml` on `main`.
 
 ## Run it locally
 
-You need [mise](https://mise.jdx.dev/) and [Bun](https://bun.sh/) on your `PATH`. mise installs the toolchain
-pinned in `mise.toml` and `mise.lock`: Bun, Node and the check tools.
+You need [mise](https://mise.jdx.dev/) and [Bun](https://bun.sh/) on your `PATH`. mise installs the toolchain pinned in `mise.toml` and `mise.lock`: Bun, Node and the check tools.
 
 ```sh
 bun run setup                  # once per checkout: locked tools, frozen dependencies, git hooks
@@ -155,16 +140,12 @@ mise exec -- bun run dev       # the app and the Worker together on http://127.0
 mise exec -- bun run check     # the full gate, the definition of done
 ```
 
-No Cloudflare account or secret is needed to run or check the app. [Local workspace](docs/development.md) says what
-`setup` does.
+No Cloudflare account or secret is needed to run or check the app. [Local workspace](docs/development.md) says what `setup` does.
 
 <details>
 <summary><b>Google Maps in local development</b></summary>
 
-The app runs without a key; place search, the walk and the Google base map are then unavailable. To try them, put
-a browser key, restricted by HTTP referrer to your local address, in `VITE_GOOGLE_MAPS_API_KEY` in a git-ignored
-`.env` file at the repository root. Never commit a key or paste one into an issue.
-[Local workspace](docs/development.md) has every command; [ADR-0009](docs/adr/0009-maps-provider-design.md) has the key restrictions and quotas.
+The app runs without a key; place search, routes and the Google map are then unavailable. To try them, put a browser key, restricted by HTTP referrer to your local address, in `VITE_GOOGLE_MAPS_API_KEY` in a git-ignored `.env` file at the repository root. Never commit a key or paste one into an issue. [Local workspace](docs/development.md) has every command; [ADR-0009](docs/adr/0009-maps-provider-design.md) has the key restrictions and quotas.
 
 </details>
 
@@ -176,7 +157,7 @@ The documents live in `docs/`, grouped by what you want to do. [The docs map](do
 | ---------------------------------------------------------- | -------------------------------------- | --------------------------------------------- |
 | [Glossary](docs/product/glossary.md)                       | [Architecture](ARCHITECTURE.md)        | [Contributing](CONTRIBUTING.md)               |
 | [Station and fare data](docs/evidence/dhaka-mrt-line-6.md) | [Decisions](docs/adr/)                 | [Local workspace](docs/development.md)        |
-| [Feature parity](docs/product/feature-parity.md)           | [Specifications](docs/specifications/) | [Quality gates](docs/agents/quality-gates.md) |
+| [Legacy parity](docs/product/feature-parity.md)            | [Specifications](docs/specifications/) | [Quality gates](docs/agents/quality-gates.md) |
 | [Brand and install assets](docs/product/brand.md)          | [Security policy](SECURITY.md)         | [Agent guide](AGENTS.md)                      |
 
 ## License
@@ -185,9 +166,7 @@ The code is released under the [MIT license](LICENSE). The license covers the co
 
 ## History
 
-This rebuild started with its own Git history and shares no commits with the earlier site. That 2024 Next.js app
-is archived on the protected branch `legacy-master` (`af903d7`) as evidence of old behaviour only
-([ADR-0008](docs/adr/0008-default-branch-switch.md)); never merge it, or anything descended from it, into `main`.
+This rebuild started with its own Git history and shares no commits with the earlier site. That 2024 Next.js app is archived on the protected branch `legacy-master` (`af903d7`) as evidence of old behaviour only ([ADR-0008](docs/adr/0008-default-branch-switch.md)); never merge it, or anything descended from it, into `main`.
 
 <br>
 

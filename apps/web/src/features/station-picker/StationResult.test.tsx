@@ -40,7 +40,7 @@ function show(): void {
   );
 }
 
-test("METRO-112 a station with a single fare value shows it once, with no range", () => {
+test("a station with a single fare value shows it once, with no range", () => {
   override.range = { cheapest: 30, dearest: 30 };
   show();
   const article = screen.getByRole("article");
@@ -49,7 +49,7 @@ test("METRO-112 a station with a single fare value shows it once, with no range"
   expect(article.textContent).not.toContain(" to ");
 });
 
-test("METRO-112 a station with no known fare shows no amount and no fare footnote, but keeps the heading and the link", () => {
+test("a station with no known fare shows no amount and no fare footnote, but keeps the heading and the link", () => {
   override.range = null;
   show();
   expect(screen.getByRole("heading", { level: 2, name: station.name })).toBeTruthy();
@@ -59,7 +59,7 @@ test("METRO-112 a station with no known fare shows no amount and no fare footnot
   expect(screen.getByRole("link", { name: /^Directions in Google Maps/u })).toBeTruthy();
 });
 
-test("planning#355, planning#359 the picked station shows its Bangla name under its name, marked as Bangla", () => {
+test("the picked station shows its Bangla name under its name, marked as Bangla", () => {
   show();
   const bn = document.querySelector(".station-bn");
   expect(bn?.textContent).toBe(station.bn);

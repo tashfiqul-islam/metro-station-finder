@@ -11,9 +11,8 @@ import { stationCopy } from "./copy";
 import { fareHref } from "./href";
 
 /**
- * "Fares from here" (handoff `screens/station.*`): one row per other station in line order, its name, a bar as long
- * as the fare (`data-fare`, drawn by `station.css`) and the fare, each row a link to Route and fare with both ends
- * set, its MRT or Rapid Pass fare under the fare (planning#361); then the fare source line. A pair with no known fare is left out, as `fareRange` leaves it out: never a zero, never a guess.
+ * One row per other station in line order: its name, a bar as long as the fare, the fare and the card fare, each row a
+ * link to Route and fare with both ends set. A pair with no known fare is left out: never a zero, never a guess.
  */
 export function FaresFromHere({
   station,

@@ -12,7 +12,7 @@ function fakeGeo(run: Run) {
   return { getCurrentPosition: vi.fn<Run>(run) };
 }
 
-test("METRO-88 a fix becomes a plain coordinate and the request uses the ADR-0009 options", async () => {
+test("a fix becomes a plain coordinate, asked for with a time limit and no stored or high-accuracy fix", async () => {
   const geo = fakeGeo((success) => success(fakePosition(23.8, 90.4)));
   expect(await locate(geo)).toEqual({
     kind: "position",
@@ -27,20 +27,20 @@ test("METRO-88 a fix becomes a plain coordinate and the request uses the ADR-000
   });
 });
 
-test("METRO-88 permission denied is its own outcome", async () => {
+test("permission denied is its own outcome", async () => {
   expect(await locate(fakeGeo((_s, failure) => failure(fakePositionError(1))))).toEqual({
     kind: "denied",
   });
 });
 
-test("METRO-88 an unavailable fix and a timeout are one unavailable outcome without a cause", async () => {
+test("an unavailable fix and a timeout are one unavailable outcome without a cause", async () => {
   for (const code of [2, 3] as const) {
     const result = await locate(fakeGeo((_s, failure) => failure(fakePositionError(code))));
     expect(result).toEqual({ kind: "unavailable" });
   }
 });
 
-test("METRO-88 a missing geolocation API is unavailable and nothing is requested", async () => {
+test("a missing geolocation API is unavailable and nothing is requested", async () => {
   const original = Object.getOwnPropertyDescriptor(globalThis.navigator, "geolocation");
   Object.defineProperty(globalThis.navigator, "geolocation", {
     value: undefined,
@@ -55,7 +55,7 @@ async function read(accuracy: number) {
   return result.kind === "position" ? result.accuracyMeters : "not a position";
 }
 
-test("METRO-103 the accuracy radius is carried; NaN, infinite and negative are unknown", async () => {
+test("the accuracy radius is carried; NaN, infinite and negative are unknown", async () => {
   expect(await read(25_000)).toBe(25_000);
   expect(await read(0)).toBe(0);
   for (const bad of [Number.NaN, Infinity, -1]) {
@@ -63,14 +63,14 @@ test("METRO-103 the accuracy radius is carried; NaN, infinite and negative are u
   }
 });
 
-test("METRO-113 a getCurrentPosition that throws is the unavailable outcome, with no error carried", async () => {
+test("a getCurrentPosition that throws is the unavailable outcome, with no error carried", async () => {
   const geo = fakeGeo(() => {
     throw new Error("synthetic: lat 23.0 lng 90.0");
   });
   expect(await locate(geo)).toEqual({ kind: "unavailable" });
 });
 
-test("METRO-113 a navigator.geolocation getter that throws is the unavailable outcome", async () => {
+test("a navigator.geolocation getter that throws is the unavailable outcome", async () => {
   Object.defineProperty(navigator, "geolocation", {
     configurable: true,
     get: () => {
@@ -84,7 +84,7 @@ test("METRO-113 a navigator.geolocation getter that throws is the unavailable ou
   }
 });
 
-test("METRO-113 a browser that never calls back ends as unavailable after the 10 s watchdog, and a late fix is ignored", async () => {
+test("a browser that never calls back ends as unavailable after the watchdog, and a late fix is ignored", async () => {
   vi.useFakeTimers();
   try {
     const held: { late: Success | null } = { late: null };
@@ -109,7 +109,7 @@ test("METRO-113 a browser that never calls back ends as unavailable after the 10
   }
 });
 
-test("METRO-113 an answer before the watchdog clears it (no timer is left running)", async () => {
+test("an answer before the watchdog leaves no timer running", async () => {
   vi.useFakeTimers();
   try {
     const geo = fakeGeo((success) => success(fakePosition(23.8, 90.4)));

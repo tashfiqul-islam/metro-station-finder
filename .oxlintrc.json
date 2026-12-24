@@ -53,7 +53,7 @@
     "import/no-duplicates": "error",
     "import/no-self-import": "error",
     "import/first": "error",
-    // A Vite app loads a stylesheet with a side-effect import; no other unassigned import is allowed (METRO-105).
+    // A Vite app loads a stylesheet with a side-effect import; no other unassigned import is allowed.
     "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
     "promise/no-return-wrap": "error",
     "promise/param-names": "error",
@@ -74,8 +74,7 @@
       ],
       "env": { "node": true },
       "rules": {
-        // Command-line tools report through the console, and run their steps one after another on purpose
-        // (Git, file and process work whose order matters).
+        // Command-line tools report through the console, and run steps whose order matters one after another.
         "eslint/no-console": "off",
         "eslint/no-await-in-loop": "off"
       }
@@ -83,22 +82,20 @@
     {
       "files": ["apps/web/src/report-error.ts"],
       "rules": {
-        // The one place the browser app writes to the console (METRO-58): it logs a fixed error class, never
-        // a message, stack or component stack, and replaces React's default output, which prints the raw error.
+        // The one place the browser app writes to the console: a fixed error class, never a message or a stack.
         "eslint/no-console": "off"
       }
     },
     {
       "files": ["apps/web/test-support/console-guard.ts"],
       "rules": {
-        // planning#237: the web test guard wraps `console.error` to fail a test that logs one undeclared; it never
-        // writes to the console itself, it passes each call on unchanged.
+        // The test guard wraps `console.error` and passes each call on unchanged.
         "eslint/no-console": "off"
       }
     },
     {
-      // METRO-176: package and app production code never imports a test runner (dependency-cruiser does not see it). This
-      // override comes before the test override below, which replaces it for `*.test.ts`, so tests may import vitest.
+      // Production code never imports a test runner (dependency-cruiser does not see it). The test override below
+      // replaces this one for `*.test.ts`.
       "files": ["packages/**/src/**", "apps/**/src/**"],
       "rules": {
         "eslint/no-restricted-imports": [
@@ -125,44 +122,39 @@
       }
     },
     {
-      // METRO-215: core stays pure TypeScript a native app can reuse, so no browser global anywhere in it, tests
-      // included (none needs one). Neither core's source project nor the package test project (tsconfig.package-test.json)
-      // loads the DOM lib, so a DOM type or global fails the typecheck; this rule adds the names a non-DOM lib still
-      // allows (globalThis) and fails at lint time. It is a different rule key from the overrides around it, so none of
-      // them replaces it.
+      // Core stays pure TypeScript a native app can reuse. Its projects load no DOM lib, so the typecheck rejects a DOM
+      // name; this rule adds the ones a non-DOM lib still allows (globalThis) and fails at lint time.
       "files": ["packages/core/src/**"],
       "rules": {
-        // A computed module reference (`import(name)`, `require(name)`) hides an edge from dependency-cruiser, which
-        // enforces core-imports-only-core; only literal specifiers are allowed in core (planning#221).
+        // A computed module reference hides an edge from dependency-cruiser, so core allows only literal specifiers.
         "import/no-dynamic-require": ["error", { "esmodule": true }],
         "eslint/no-restricted-globals": [
           "error",
-          { "name": "window", "message": "Core is pure: no browser global (ADR-0018)." },
-          { "name": "document", "message": "Core is pure: no browser global (ADR-0018)." },
-          { "name": "navigator", "message": "Core is pure: no browser global (ADR-0018)." },
-          { "name": "localStorage", "message": "Core is pure: no browser global (ADR-0018)." },
-          { "name": "sessionStorage", "message": "Core is pure: no browser global (ADR-0018)." },
-          { "name": "fetch", "message": "Core is pure: no browser global (ADR-0018)." },
-          { "name": "location", "message": "Core is pure: no browser global (ADR-0018)." },
-          { "name": "self", "message": "Core is pure: no browser global (ADR-0018)." },
+          { "name": "window", "message": "Core is pure: no browser global." },
+          { "name": "document", "message": "Core is pure: no browser global." },
+          { "name": "navigator", "message": "Core is pure: no browser global." },
+          { "name": "localStorage", "message": "Core is pure: no browser global." },
+          { "name": "sessionStorage", "message": "Core is pure: no browser global." },
+          { "name": "fetch", "message": "Core is pure: no browser global." },
+          { "name": "location", "message": "Core is pure: no browser global." },
+          { "name": "self", "message": "Core is pure: no browser global." },
           {
             "name": "globalThis",
-            "message": "Core is pure: no browser global (ADR-0018); it also reaches window and fetch."
+            "message": "Core is pure: no browser global; it also reaches window and fetch."
           }
         ]
       }
     },
     {
-      // METRO-88: Google stays inside the maps adapter. dependency-cruiser sees imports only, and tsconfig puts the
-      // `google.maps` types in every web file, so these rules close the ambient-global gap (planning#340 replaced a
-      // text scan with them). Only the web app loads those types; anywhere else `google` already fails the typecheck.
+      // Google stays inside the maps adapter. dependency-cruiser sees imports only, and tsconfig puts the `google.maps`
+      // types in every web file, so these rules close the ambient-global gap.
       "files": ["apps/web/src/**"],
       "rules": {
         "eslint/no-restricted-globals": [
           "error",
           {
             "name": "google",
-            "message": "Google stays inside apps/web/src/adapters/maps (METRO-88, ADR-0009)."
+            "message": "Google stays inside apps/web/src/adapters/maps."
           }
         ],
         "eslint/no-restricted-properties": [
@@ -170,17 +162,17 @@
           {
             "object": "window",
             "property": "google",
-            "message": "Google stays inside apps/web/src/adapters/maps (METRO-88, ADR-0009)."
+            "message": "Google stays inside apps/web/src/adapters/maps."
           },
           {
             "object": "globalThis",
             "property": "google",
-            "message": "Google stays inside apps/web/src/adapters/maps (METRO-88, ADR-0009)."
+            "message": "Google stays inside apps/web/src/adapters/maps."
           },
           {
             "object": "self",
             "property": "google",
-            "message": "Google stays inside apps/web/src/adapters/maps (METRO-88, ADR-0009)."
+            "message": "Google stays inside apps/web/src/adapters/maps."
           }
         ]
       }
@@ -206,9 +198,8 @@
       "rules": {
         "eslint/no-console": "off",
         "eslint/no-await-in-loop": "off",
-        // METRO-50 test hygiene. Oxlint's jest rules recognise only Jest/Vitest imports, so a file that imports
-        // from "bun:test" is invisible to every jest/* rule (Repo-verified through oxlint 1.97.0; upstream oxc#23290).
-        // Tests therefore use Bun's injected globals (typed by bun-types/test-globals) and this ban keeps it so.
+        // Oxlint's jest rules see only Jest and Vitest imports, so a file that imports from "bun:test" is invisible to
+        // them. Tests use Bun's injected globals, and this ban keeps it so.
         "eslint/no-restricted-imports": [
           "error",
           {
@@ -252,10 +243,8 @@
       }
     },
     {
-      // METRO-189: the oxlint vitest plugin for the test files that run on Vitest (apps/ and packages/; scripts/ runs on
-      // `bun test`, whose globals the plugin cannot see). The plugin's correctness category applies on its own through
-      // "categories" above; style rules stay off. Chiefly vitest/require-mock-type-parameters: every vi.fn() takes its
-      // real function type.
+      // The vitest plugin for the tests that run on Vitest; it cannot see the globals of `bun test`, which runs scripts/.
+      // Its correctness category applies through "categories" above, chiefly vitest/require-mock-type-parameters.
       "files": [
         "apps/**/*.test.ts",
         "apps/**/*.test.tsx",
@@ -281,11 +270,8 @@
       }
     },
     {
-      // VITEST_IMPORT_BAN_DIRECTORIES (METRO-80): the directories still run by `bun test`, where an import from
-      // "vitest" fails confusingly at load time. Only scripts/ is left (packages moved in METRO-176); apps/api,
-      // apps/web and packages are never listed. An override replaces the rule config above for these
-      // files, so the `bun:test` ban from the test override is repeated here and must stay in step with it; as a
-      // result non-test files under these directories are barred from `bun:test` too, which is intentional.
+      // The directories `bun test` runs, where an import from "vitest" fails confusingly at load time. An override
+      // replaces the rule config above, so the `bun:test` ban is repeated and must stay in step with the test override.
       "files": ["scripts/**"],
       "rules": {
         "eslint/no-restricted-imports": [

@@ -1,15 +1,13 @@
-import { isWebVitalPayload, type ErrorEnvelope, type WebVitalPayload } from "@metro/contracts";
+import { isWebVitalPayload, type WebVitalPayload } from "@metro/contracts";
 import { Hono } from "hono";
 
-/** The validated beacon fields that may be logged. `id` is deliberately absent (ADR-0019). */
+import { envelope } from "./envelope";
+
+/** The validated beacon fields that may be logged. `id` is deliberately absent, so no line identifies a visit. */
 export type LoggedVital = Pick<WebVitalPayload, "name" | "value" | "rating" | "navigationType">;
 
-/** The largest legal body is under 256 bytes (id at most 64 characters); 512 refuses anything that is not a report. */
+/** The largest legal body is under 256 bytes. */
 export const MAX_VITAL_BYTES = 512;
-
-function envelope(code: string, message: string): ErrorEnvelope {
-  return { error: { code, message } };
-}
 
 /**
  * Reads at most `max` bytes. Returns undefined as soon as the body is larger, so an oversized or
@@ -36,10 +34,8 @@ async function readCapped(request: Request, max: number): Promise<Uint8Array | u
 }
 
 /**
- * `POST /api/vitals` (METRO-44, ADR-0019). Same-origin beacon: JSON only, size cap before parsing,
- * strict contract, 204 with no body. Every rejection is a fixed envelope that never echoes input.
- * Mounted by `createApp` after the shared middleware; it hands the accepted fields to the request log
- * through the `vital` context variable.
+ * `POST /api/vitals`: a JSON beacon, answered 204 with no body. Every rejection is a fixed envelope that never echoes
+ * input. The accepted fields reach the request log through the `vital` context variable.
  */
 export const vitalsRoutes = new Hono<{ Variables: { vital?: LoggedVital } }>()
   .post("/api/vitals", async (context) => {

@@ -5,9 +5,8 @@ import type { RouteService, WalkingRoute } from "./context";
 import { requireInDhaka } from "./dhaka-guard";
 
 /**
- * What we send: WALKING, or DRIVING without traffic (planning#355), with distance, duration and the path, and nothing
- * else. Neither the path nor `TRAFFIC_UNAWARE` is a billing trigger: no Pro or Enterprise feature is asked for, so the
- * request stays Compute Routes Essentials (planning#345, ADR-0009).
+ * What we send: WALKING, or DRIVING without traffic, with distance, duration and the path, and nothing else. No Pro
+ * or Enterprise feature is asked for, so the request stays Compute Routes Essentials (ADR-0009).
  */
 type RouteRequest = {
   readonly origin: Coordinate;
@@ -18,7 +17,7 @@ type RouteRequest = {
   | { readonly travelMode: "DRIVING"; readonly routingPreference: "TRAFFIC_UNAWARE" }
 );
 
-/** How the route is travelled: on foot, or by car (planning#355). */
+/** How the route is travelled: on foot, or by car. */
 export type TravelMode = "walk" | "drive";
 
 export interface RouteResponse {
@@ -38,9 +37,8 @@ export interface RouteApi {
 }
 
 /**
- * Cache key for a point, rounded to 4 decimals (about 11 m north-south, up to about 15 m diagonally at
- * Dhaka's latitude). Pressing "Use my location" again returns a slightly different fix every time, and
- * each new key would be another billable route request.
+ * Cache key for a point, rounded to 4 decimals (about 11 m). Each "Use my location" press returns a slightly
+ * different fix, and each new key would be another billable route request.
  */
 function near(point: Coordinate): string {
   return `${point.lat.toFixed(4)},${point.lng.toFixed(4)}`;
@@ -55,12 +53,11 @@ async function compute(
   destination: Coordinate,
   mode: TravelMode,
 ): Promise<WalkingRoute> {
-  // planning#358: the one place a route request is made, so every travel mode passes this guard first.
+  // The one place a route request is made, so every travel mode passes this guard first.
   requireInDhaka(origin, destination);
-  // Essentials fields only (Google's SKU details for Compute Routes, read 2026-12-23): the path is not a Pro or
-  // Enterprise trigger; traffic, waypoint options and traffic on polylines are, and none is asked for. A car route
-  // names `TRAFFIC_UNAWARE`, Google's default (Maps JavaScript "Traffic options" and the `ComputeRoutesRequest`
-  // reference, Context7, read 2026-12-23), so a changed default can never move it to Pro.
+  // Essentials fields only: traffic, waypoint options and traffic on polylines are Pro or Enterprise triggers, and
+  // none is asked for. A car route names `TRAFFIC_UNAWARE`, Google's default, so a changed default can never move it
+  // to Pro.
   const ends = {
     origin: { lat: origin.lat, lng: origin.lng },
     destination: { lat: destination.lat, lng: destination.lng },

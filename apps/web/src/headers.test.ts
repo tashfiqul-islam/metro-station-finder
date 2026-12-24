@@ -29,14 +29,14 @@ function rules(): HeaderRules {
   return parseHeadersFile(readFileSync(join(import.meta.dirname, "../public/_headers"), "utf8"));
 }
 
-test("METRO-31 parseHeadersFile reads url blocks with indented headers", () => {
+test("parseHeadersFile reads url blocks with indented headers", () => {
   expect(parseHeadersFile("# c\n/a/*\n  X-A: 1\n  X-B: two: three\n\n/b\n  X-C: 3\n")).toEqual({
     "/a/*": { "x-a": "1", "x-b": "two: three" },
     "/b": { "x-c": "3" },
   });
 });
 
-test("METRO-31 parseHeadersFile rejects a header before any url and a duplicate header", () => {
+test("parseHeadersFile rejects a header before any url and a duplicate header", () => {
   expect(() => parseHeadersFile("  X-A: 1\n")).toThrow("before any URL");
   expect(() => parseHeadersFile("/a\n  X-A: 1\n  x-a: 2\n")).toThrow("duplicate");
 });
@@ -53,7 +53,7 @@ function directives(policy: string): Record<string, string[]> {
   return result;
 }
 
-test("planning#196 directives throws on a duplicated directive name", () => {
+test("directives throws on a duplicated directive name", () => {
   expect(() =>
     directives(
       "script-src 'self' 'unsafe-inline'; script-src 'self' https://maps.googleapis.com https://maps.gstatic.com",
@@ -61,7 +61,7 @@ test("planning#196 directives throws on a duplicated directive name", () => {
   ).toThrow("duplicate directive script-src");
 });
 
-test("METRO-88 directives reads a CSP header into directive and sources", () => {
+test("directives reads a CSP header into directive and sources", () => {
   expect(directives("default-src 'self'; img-src 'self' data:; object-src 'none'")).toEqual({
     "default-src": ["'self'"],
     "img-src": ["'self'", "data:"],
@@ -70,7 +70,7 @@ test("METRO-88 directives reads a CSP header into directive and sources", () => 
   expect(directives("")).toEqual({});
 });
 
-test("METRO-31 every page gets the security headers", () => {
+test("every page gets the security headers", () => {
   const all = rules()["/*"];
   expect(all).toBeDefined();
   expect(all?.["x-content-type-options"]).toBe("nosniff");
@@ -78,22 +78,22 @@ test("METRO-31 every page gets the security headers", () => {
   // Not no-referrer: the Maps browser key is referrer-restricted.
   expect(all?.["referrer-policy"]).toBe("strict-origin-when-cross-origin");
   expect(all?.["x-frame-options"]).toBe("DENY");
-  // One year, subdomains, and never `preload` (ADR-0011 amendment, METRO-174).
+  // One year, subdomains, and never `preload` (ADR-0011).
   expect(all?.["strict-transport-security"]).toBe("max-age=31536000; includeSubDomains");
   expect(all?.["cross-origin-opener-policy"]).toBe("same-origin");
 });
 
-test("METRO-88 the CSP is enforced, not Report-Only", () => {
+test("the CSP is enforced, not Report-Only", () => {
   const all = rules()["/*"];
   expect(all?.["content-security-policy"]).toBeDefined();
   expect(all?.["content-security-policy-report-only"]).toBeUndefined();
 });
 
 /**
- * Every source in a policy that the rules refuse, as `directive source`. Keywords: `'self'` everywhere, `'none'` outside
- * script-src and style-src, and `'unsafe-inline'` on style-src only (planning#196, ADR-0011 amendment 2026-11-17). Hashes,
- * nonces, `'strict-dynamic'`, `'unsafe-eval'`, `'unsafe-hashes'` and every other keyword are refused, so a hash or nonce
- * next to `'unsafe-inline'` fails (a browser would ignore `'unsafe-inline'` then). Hosts: no wildcard, `blob:`, `http:`, `https:`; script-src also no `data:`, `ws:`, `wss:`.
+ * Every source in a policy that the rules refuse, as `directive source`. Keywords: `'self'` everywhere, `'none'`
+ * outside script-src and style-src, and `'unsafe-inline'` on style-src only. Every other keyword is refused, hashes
+ * and nonces included, because a browser ignores `'unsafe-inline'` beside one. Hosts: no wildcard, `blob:`, `http:`,
+ * `https:`; script-src also no `data:`, `ws:`, `wss:`.
  */
 function refusedSources(csp: Record<string, string[]>): string[] {
   const refused: string[] = [];
@@ -122,7 +122,7 @@ function refusedSources(csp: Record<string, string[]>): string[] {
 
 const refuse = (policy: string): string[] => refusedSources(directives(policy));
 
-test("planning#196 refusedSources refuses every banned source and accepts the shipped shape", () => {
+test("refusedSources refuses every banned source and accepts the shipped shape", () => {
   const hash = "'sha256-6THUUcZnIM+50QUKRA2tjLYNFvBVYjT3//X9aTSTJWc='";
   expect(
     refuse(
@@ -161,12 +161,12 @@ test("planning#196 refusedSources refuses every banned source and accepts the sh
   expect(refuse("img-src 'self' data:")).toEqual([]);
 });
 
-test("METRO-88 the CSP allows exactly the justified Google hosts and nothing broader", () => {
+test("the CSP allows exactly the justified Google hosts and nothing broader", () => {
   const csp = directives(rules()["/*"]?.["content-security-policy"] ?? "");
   expect(csp).toEqual({
     "default-src": ["'self'"],
     "script-src": ["'self'", "https://maps.googleapis.com", "https://maps.gstatic.com"],
-    // `'unsafe-inline'` and no hash or nonce: the browser ignores it while one is present (planning#196, ADR-0011).
+    // `'unsafe-inline'` and no hash or nonce: the browser ignores it while one is present.
     "style-src": ["'self'", "https://fonts.googleapis.com", "'unsafe-inline'"],
     "font-src": ["'self'", "https://fonts.gstatic.com"],
     "img-src": ["'self'", "data:", "https://maps.gstatic.com", "https://maps.googleapis.com"],
@@ -184,7 +184,7 @@ test("METRO-88 the CSP allows exactly the justified Google hosts and nothing bro
   expect(refusedSources(csp)).toEqual([]);
 });
 
-test("METRO-31, planning#348 m11 only hashed /assets/* is immutable; the share image is cached; pages never set Cache-Control", () => {
+test("only hashed /assets/* is immutable; the share image is cached; pages never set Cache-Control", () => {
   const all = rules();
   expect(all["/assets/*"]?.["cache-control"]).toBe("public, max-age=31536000, immutable");
   expect(all["/og/*"]?.["cache-control"]).toBe("public, max-age=2592000");

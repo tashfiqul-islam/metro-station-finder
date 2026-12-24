@@ -7,14 +7,13 @@ import { hookWarning } from "./hooks-status";
 import { miseConfigProblem } from "./mise-config";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
-// Only `bootstrap` passes --mise-config: it follows `mise install --locked`, the one command a personal mise config
-// breaks; dev, build, smoke and check:fast must not fail on it (planning#239).
+// Only `bootstrap` passes --mise-config: a personal mise config breaks `mise install --locked` and nothing else.
 const args = process.argv.slice(2);
 if (args.some((arg) => arg !== "--mise-config"))
   throw new Error(
     `Unknown tools.ts argument. Expected none or --mise-config, got: ${args.join(" ")}`,
   );
-// Before the runtime checks, so a personal mise config gets the fix instead of a wrong-version error (planning#223).
+// First, so a personal mise config gets the fix instead of a wrong-version error.
 if (args.includes("--mise-config")) {
   const miseProblem = miseConfigProblem(root, process.env);
   if (miseProblem !== undefined) throw new Error(miseProblem);
@@ -34,6 +33,6 @@ if (node.exitCode !== 0) throw new Error("Node is required. Run the documented m
 const actualNode = node.stdout.toString().trim().replace(/^v/u, "");
 validateRuntimes({ bun: wantBun, node: wantNode }, { bun: Bun.version, node: actualNode });
 console.log(`Tools: Bun ${Bun.version}; Node ${actualNode}`);
-// Visible, non-blocking (silent under CI=true): the checkout being bootstrapped is the working directory.
+// Visible but not blocking.
 const warning = hookWarning(process.cwd());
 if (warning !== undefined) console.warn(`WARNING: ${warning}`);

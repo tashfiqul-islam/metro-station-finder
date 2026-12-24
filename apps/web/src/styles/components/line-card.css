@@ -1,4 +1,4 @@
-/* line-card.css: Line card, the live line over two links (fares, stations). Replaces the two large tiles. Colours only via var(--…). */
+/* line-card.css: Line card, the live line over two links (fares, stations). Colours only via var(--…). */
 
 .line-card {
   display: flex;

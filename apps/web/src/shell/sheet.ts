@@ -1,19 +1,18 @@
 /**
- * The screen-to-sheet contract (planning#352, planning#355, ADR-0042): a screen spreads `SHEET_KEY` (`sheet-key.ts`,
- * out of the entry) on the one element a peeking sheet scrolls to its top edge (its current result or notice); the
- * shell finds it with `SHEET_KEY_SELECTOR`. On any route, focus inside it (or inside a floating `.top-card`) keeps a peeking
- * sheet at peek; only Nearby, the map layout, marks either today.
+ * The screen-to-sheet contract: a screen spreads `SHEET_KEY` (`sheet-key.ts`) on the one element a peeking sheet
+ * scrolls to its top edge (its current result or notice); the shell finds it with this selector. Focus inside it (or
+ * inside a floating `.top-card`) keeps a peeking sheet at peek.
  */
 export const SHEET_KEY_SELECTOR = "[data-sheet-key]";
 
-/** Bottom-sheet snap points (handoff `interactions.md`). Below 768 px the panel is a sheet; above, a sidebar. */
+/** Bottom-sheet snap points. Below 768 px the panel is a sheet; above, a sidebar. */
 const SNAPS = ["peek", "half", "full"] as const;
 export type Snap = (typeof SNAPS)[number];
 
 /**
- * CSS values: `--sheet-peek` 262px (taller in the directions view, planning#372: the caller passes it), `--sheet-half` 58dvh, and full = 100dvh - `--sheet-top` (64px) -
- * `--sheet-reserve` - safe-area-bottom. The reserve is the tab bar and its gap (84px) when a section nav is
- * drawn and the 8px side gap when it is not, so the full-height inset is 148px with a nav and 72px without.
+ * CSS values: `--sheet-peek` 262px (taller in the directions view: the caller passes it), `--sheet-half` 58dvh, and
+ * full = 100dvh - `--sheet-top` (64px) - `--sheet-reserve` - safe-area-bottom. The reserve is the tab bar and its gap
+ * (84px) when a section nav is drawn and the 8px side gap when it is not.
  */
 export const PEEK_PX = 262;
 const HALF_RATIO = 0.58;
@@ -33,8 +32,8 @@ export const DRAG_THRESHOLD_PX = 4;
 
 /**
  * Pixel heights of the three snaps for a viewport height, during a drag only; on release the CSS `data-snap` value
- * takes over. `safeBottom` is the bottom safe area, which the CSS heights leave clear too (planning#374). `fullPx` is
- * the full height where the CSS gives it: the map layout's sheet stops under the floating card (planning#375).
+ * takes over. `safeBottom` is the bottom safe area, which the CSS heights leave clear too. `fullPx` is the full
+ * height where the CSS gives it: the map layout's sheet stops under the floating card.
  */
 export function snapHeights(
   viewportHeight: number,
@@ -46,8 +45,8 @@ export function snapHeights(
 ): Record<Snap, number> {
   return {
     peek,
-    // planning#355: under a floating card (its bottom edge, the map layout) half is capped as `--sheet-half` is in
-    // shell.css: 100dvh - top card height - safe area top - reserve - safe area bottom - the map controls' room. The card's
+    // Under a floating card (its bottom edge, the map layout) half is capped as `--sheet-half` is in shell.css:
+    // 100dvh - top card height - safe area top - reserve - safe area bottom - the map controls' room. The card's
     // bottom edge already holds the safe area top, its 8px offset and its height, so the offset comes back off.
     half: Math.max(
       peek,
@@ -67,7 +66,7 @@ export function snapHeights(
   };
 }
 
-/** A drag stays between peek and full: the sheet is never dragged below its smallest snap (handoff rev 10). */
+/** A drag stays between peek and full: the sheet is never dragged below its smallest snap. */
 export function clampHeight(
   height: number,
   viewportHeight: number,

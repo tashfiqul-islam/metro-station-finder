@@ -3,9 +3,8 @@ import { join } from "node:path";
 
 import { isRecord } from "../lib/guards";
 
-// METRO-43: the exact object documented in docs/agents/observability.md, in production and in every Wrangler
-// environment (each is configured on its own); any added, removed or changed key fails.
-test("METRO-43 production and preview observability are exactly the documented object", () => {
+// The object documented in docs/agents/observability.md. Wrangler does not inherit it, so each environment repeats it.
+test("production and preview observability are exactly the documented object", () => {
   const config: unknown = Bun.JSONC.parse(
     readFileSync(join(import.meta.dir, "../../apps/api/wrangler.jsonc"), "utf8"),
   );

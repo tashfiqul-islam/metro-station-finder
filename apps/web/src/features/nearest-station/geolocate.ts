@@ -13,16 +13,14 @@ export type LocateResult =
 type Locator = Pick<Geolocation, "getCurrentPosition">;
 
 /**
- * ADR-0009: no high accuracy, no cached fix, an 8 s limit (METRO-113, the handoff's timeout). Called only after an explicit button press.
- * High accuracy stays off (METRO-103): on a desktop without GPS it gave the same 25,000 m as the normal request.
+ * No cached fix, and no high accuracy: on a desktop without GPS it gains nothing. Called only after an explicit button
+ * press.
  */
 const OPTIONS: PositionOptions = { timeout: 8_000, maximumAge: 0, enableHighAccuracy: false };
 
 /**
- * The 8 s browser limit plus margin. Some browsers never call back (a lost request, an ignored timeout); without
- * this the locating state would never end. The browser's timeout does not count the time a permission prompt is
- * open, so a prompt left open longer than this also reads as unavailable (Try again appears); an answer to that
- * earlier request is ignored.
+ * The 8 s browser limit plus margin: some browsers never call back, and the locating state would never end. The browser's
+ * timeout does not count an open permission prompt, so a prompt left open longer than this also reads as unavailable.
  */
 export const WATCHDOG_MS = 10_000;
 
@@ -38,8 +36,7 @@ function knownAccuracy(value: number): number | undefined {
 export function locate(geo: Locator | undefined = readGeolocation()): Promise<LocateResult> {
   if (geo === undefined) return Promise.resolve({ kind: "unavailable" });
   return new Promise((resolve) => {
-    // A promise settles once, so whichever of the callbacks and the watchdog comes first wins and a later
-    // callback is ignored.
+    // A promise settles once, so a callback after the watchdog is ignored.
     const watchdog = setTimeout(() => resolve({ kind: "unavailable" }), WATCHDOG_MS);
     const settle = (result: LocateResult): void => {
       clearTimeout(watchdog);
@@ -58,8 +55,7 @@ export function locate(geo: Locator | undefined = readGeolocation()): Promise<Lo
         OPTIONS,
       );
     } catch {
-      // Some embedded or policy-restricted contexts throw instead of calling the error callback. The cause is
-      // dropped on purpose: it is not shown or logged.
+      // Some embedded or policy-restricted contexts throw instead of calling the error callback.
       settle({ kind: "unavailable" });
     }
   });

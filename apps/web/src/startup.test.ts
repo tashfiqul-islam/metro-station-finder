@@ -18,7 +18,7 @@ beforeEach(() => {
   started.worker.mockClear();
 });
 
-test("planning#244 startup starts the vitals and the offline worker at once: its chunk already runs after load and idle", () => {
+test("startup starts the vitals and the offline worker at once: its chunk already runs after load and idle", () => {
   startup(true);
   expect(started.vitals).toHaveBeenCalledTimes(1);
   expect(started.worker).toHaveBeenCalledTimes(1);
@@ -32,7 +32,7 @@ test("planning#244 startup starts the vitals and the offline worker at once: its
   expect(started.vitals.mock.calls[0]?.[3]).toBe(schedule);
 });
 
-test("planning#244 startup is production only by default: under test both are told they are off", () => {
+test("startup is production only by default: under test both are told they are off", () => {
   startup();
   expect(started.vitals.mock.calls[0]?.[0]).toBe(false);
   expect(started.worker.mock.calls[0]?.[0]).toBe(false);

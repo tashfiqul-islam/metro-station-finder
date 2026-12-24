@@ -28,17 +28,16 @@ interface ToastActions {
 /** The toast's fixed copy (English only), with the view that shows it. */
 export const toastCopy = { undo: "Undo", dismiss: "Dismiss", undone: "Change undone" } as const;
 
-/** "Change undone" stays 2.5 s (handoff, Toast); the 4 s and 6 s times are set by the provider. */
+/** "Change undone" stays 2.5 s; the 4 s and 6 s times are set by the provider. */
 const UNDONE_MS = 2500;
 /** The leaving fade (toast.css `transition: opacity 180ms`); removal waits for it unless motion is reduced. */
 const LEAVE_MS = 180;
 
 /**
- * Keyboard focus was on a toast control that is about to go. The panel's scroll area takes it, except while the
- * sheet peeks: focus entering that content opens a peeking sheet to half (AppShell), which a toast must not do.
- * So at peek the sheet's grip takes it (the handle controls do not open the sheet, ADR-0021). From 768 px the
- * handle is not drawn, so the grip cannot take focus; then the `main` panel does, through a programmatic
- * `tabindex="-1"` (it is outside the scroll area, so it does not open the sheet either).
+ * Keyboard focus was on a toast control that is about to go. The panel's scroll area takes it, except while the sheet
+ * peeks: focus entering that content opens a peeking sheet to half, which a toast must not do, so the sheet's grip
+ * takes it. From 768 px the handle is not drawn; then the `main` panel takes it, through a programmatic
+ * `tabindex="-1"`.
  */
 function handOffFocus(): void {
   const peeking = document.querySelector(".app")?.getAttribute("data-snap") === "peek";
@@ -55,9 +54,9 @@ function handOffFocus(): void {
 }
 
 /**
- * The visible toast (METRO-158). Its own lazy chunk (planning#185): `ToastRegion` in `toast.tsx` loads it with the
- * first toast, so the first visit carries none of it. It announces nothing itself: `ToastLive` does, at once. Once
- * drawn it runs the toast's time; until then the provider's fallback does (`toast.tsx`).
+ * The visible toast, its own lazy chunk: `ToastRegion` in `toast.tsx` loads it with the first toast. It announces
+ * nothing itself: `ToastLive` does, at once. Once drawn it runs the toast's time; until then the provider's fallback
+ * does.
  */
 export default function Toast({
   toast,

@@ -1,26 +1,20 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Not the core entry: it would load all of core into the per-file Bun coverage gate, which scripts/ must not fail.
+// Not the core entry: it would bring all of core under the coverage threshold of scripts/.
 import { baselineDataset } from "../../packages/core/src/stations/dataset.ts";
-import { cleanGitEnv } from "../lib/git-env.ts";
+import { gitFiles } from "../lib/git-files.ts";
 
 /**
- * METRO-201: tests, e2e files and fixtures hold no coordinate pair inside the Dhaka box except a station point
- * of the dataset or a synthetic point below (docs/agents/security.md: synthetic data only, no real locations).
- * A pair is two decimals, latitude then longitude or the reverse, joined by `,` `&` or space and an optional
- * `key:` or `key=`. shortcut: a pair split across two statements (`const lat = ...; const lng = ...`) is not
- * seen; add a rule when one appears.
+ * Tests, e2e files and fixtures hold no real location (docs/agents/security.md): no coordinate pair inside the Dhaka box
+ * except a station point or a synthetic point below. A pair is two decimals, in either order, with an optional key.
+ * shortcut: a pair split across two statements is not seen; add a rule when one appears.
  */
 const LAT: readonly [number, number] = [23.5, 24.1];
 const LNG: readonly [number, number] = [90.1, 90.7];
 
-/**
- * The only allowed non-station points: rounded synthetic positions (three decimals or fewer, no address), and the
- * two public station-source points marked below. Adding a point is a gate-policy change.
- */
+/** The only allowed non-station points: rounded synthetic positions and two public ones. Adding one is a gate change. */
 export const SYNTHETIC: readonly (readonly [lat: number, lng: number])[] = [
   [23.8, 90.4],
   [23.7, 90.4],
@@ -34,7 +28,7 @@ export const SYNTHETIC: readonly (readonly [lat: number, lng: number])[] = [
   [23.7, 90.47],
   [23.728, 90.419],
   [23.869, 90.367],
-  // Public station source (METRO-67 provenance, kept by dataset.test.ts): the legacy v1 and the Wikidata Bijoy Sarani points.
+  // Two public source points for Bijoy Sarani, used by dataset.test.ts.
   [23.76767563448402, 90.38309390581901],
   [23.766614, 90.383084],
 ];
@@ -84,15 +78,7 @@ export function isFixtureFile(path: string): boolean {
 /** Process entry: checks the repository at the first argument, or the one holding this script. */
 export function coordinateGateMain(args: readonly string[]): void {
   const root = resolve(args[0] ?? fileURLToPath(new URL("../..", import.meta.url)));
-  const files = execFileSync(
-    "git",
-    ["-C", root, "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-    { encoding: "utf8", env: cleanGitEnv() },
-  )
-    .split("\0")
-    .filter(isFixtureFile)
-    // A tracked file deleted in the working tree is not a fixture any more.
-    .filter((file) => existsSync(join(root, file)));
+  const files = gitFiles(root).filter(isFixtureFile);
   let found = 0;
   for (const file of files) {
     for (const line of coordinateHits(readFileSync(join(root, file), "utf8"))) {

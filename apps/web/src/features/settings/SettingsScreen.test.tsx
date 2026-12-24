@@ -10,8 +10,7 @@ import source from "./SettingsScreen.tsx?raw";
 
 /**
  * The pace module keeps this page's choice in memory, so each test loads a fresh module graph: the screen, the
- * header button and the theme module they share. The button's actions are filled in that graph too, as the route table
- * does in the app (ADR-0035 amendment, planning#366).
+ * header button and the theme module they share. The button's actions are filled in that graph too, as in the app.
  */
 async function load() {
   vi.resetModules();
@@ -29,7 +28,7 @@ async function load() {
     import("../../theme/theme-actions"),
   ]);
   startThemeActions();
-  // The screen shows a toast (planning#308), so it renders under the shell's toast provider, as in the app.
+  // The screen shows a toast, so it renders under the shell's toast provider, as in the app.
   // oxlint-disable-next-line unicorn/consistent-function-scoping -- it renders this fresh graph's screen and toast parts, which the rule does not see through JSX
   function SettingsScreen() {
     return (
@@ -64,7 +63,7 @@ function fullStorage(saved: Record<string, string> = {}) {
 }
 
 // `load()` resets the module registry but not the transform cache, so the cold first load of the graph happens here,
-// with a hook timeout sized for a cold graph (METRO-125, planning#206), not inside a test with a 5 s limit.
+// under a longer time limit than a test has.
 beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   await preloadLazy(
@@ -111,7 +110,7 @@ const paceGroup = () => screen.getByRole("group", { name: "Walking pace" });
 const radio = (group: HTMLElement, name: string) =>
   within(group).getByRole<HTMLInputElement>("radio", { name });
 
-test("planning#193 the screen has its eyebrow, one h1 and the three groups in order", async () => {
+test("the screen has its eyebrow, one h1 and the three groups in order", async () => {
   const { SettingsScreen } = await load();
   render(<SettingsScreen />);
   expect(screen.getByText("Preferences").className).toBe("eyebrow");
@@ -138,7 +137,7 @@ test("planning#193 the screen has its eyebrow, one h1 and the three groups in or
   expect(document.querySelector("[style]")).toBeNull();
 });
 
-test("planning#193 AC1 choosing Dark applies it, saves it, moves theme-color and renames the header button", async () => {
+test("choosing Dark applies it, saves it, moves theme-color and renames the header button", async () => {
   const tags = addTags();
   const { SettingsScreen, ThemeToggle } = await load();
   render(
@@ -164,7 +163,7 @@ test("planning#193 AC1 choosing Dark applies it, saves it, moves theme-color and
   expect(screen.getByRole("button", { name: "Theme: System. Switch to Light" })).toBeTruthy();
 });
 
-test("planning#193 AC2 a header press moves the radio group with it", async () => {
+test("a header press moves the radio group with it", async () => {
   const { SettingsScreen, ThemeToggle } = await load();
   render(
     <>
@@ -182,14 +181,14 @@ test("planning#193 AC2 a header press moves the radio group with it", async () =
   expect(radio(themeGroup(), "Dark").checked).toBe(true);
 });
 
-test("planning#193 AC2 the screen starts from the theme the page shows", async () => {
+test("the screen starts from the theme the page shows", async () => {
   document.documentElement.setAttribute("data-theme", "light");
   const { SettingsScreen } = await load();
   render(<SettingsScreen />);
   expect(radio(themeGroup(), "Light").checked).toBe(true);
 });
 
-test("planning#193 AC3 a fresh profile selects Normal; Slower is saved as msf:v1:pace", async () => {
+test("a fresh profile selects Normal; Slower is saved as msf:v1:pace", async () => {
   const { SettingsScreen } = await load();
   render(<SettingsScreen />);
   expect(radio(paceGroup(), "Normal").checked).toBe(true);
@@ -200,7 +199,7 @@ test("planning#193 AC3 a fresh profile selects Normal; Slower is saved as msf:v1
   expect(localStorage.getItem("msf:v1:pace")).toBe("slower");
 });
 
-test("planning#193 AC3 a saved Slower is selected after a reload; a stray value reads as Normal", async () => {
+test("a saved Slower is selected after a reload; a stray value reads as Normal", async () => {
   localStorage.setItem("msf:v1:pace", "slower");
   const first = await load();
   const { unmount } = render(<first.SettingsScreen />);
@@ -212,7 +211,7 @@ test("planning#193 AC3 a saved Slower is selected after a reload; a stray value 
   expect(radio(paceGroup(), "Normal").checked).toBe(true);
 });
 
-test("planning#193 AC5 with blocked storage both controls still change the page and nothing throws", async () => {
+test("with blocked storage both controls still change the page and nothing throws", async () => {
   const blocked = vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
     throw new DOMException("blocked", "SecurityError");
   });
@@ -238,7 +237,7 @@ test("planning#193 AC5 with blocked storage both controls still change the page 
   }
 });
 
-test("planning#193 AC5 with full storage both controls still change the page and nothing throws", async () => {
+test("with full storage both controls still change the page and nothing throws", async () => {
   const full = fullStorage();
   // Restored here as well as by afterEach: under some seeds Vitest 5 left the spy in place for the next test.
   try {
@@ -256,7 +255,7 @@ test("planning#193 AC5 with full storage both controls still change the page and
   }
 });
 
-test("planning#193 AC6 the footnote shows the dataset's fare source, then the About line", async () => {
+test("the footnote shows the dataset's fare source, then the About line", async () => {
   const { SettingsScreen } = await load();
   const { container } = render(<SettingsScreen />);
   const notes = [...container.querySelectorAll(".footnote")].map((note) => note.textContent);
@@ -269,7 +268,7 @@ test("planning#193 AC6 the footnote shows the dataset's fare source, then the Ab
   ]);
 });
 
-test("planning#193 AC6 no literal date appears in the component", () => {
+test("no literal date appears in the component", () => {
   const months =
     /\b(January|February|March|April|May|June|July|August|September|October|November|December)\b/u;
   expect(source).not.toMatch(/\d{4}-\d{2}-\d{2}/u);
@@ -277,7 +276,7 @@ test("planning#193 AC6 no literal date appears in the component", () => {
   expect(source).not.toMatch(/\b(19|20)\d{2}\b/u);
 });
 
-test("planning#308 Clear recent stations empties the recents, says so, and Undo puts them back", async () => {
+test("Clear recent stations empties the recents, says so, and Undo puts them back", async () => {
   const { SettingsScreen, recents } = await load();
   recents.setRecents([stationId("agargaon"), stationId("motijheel")]);
   render(<SettingsScreen />);
@@ -300,7 +299,7 @@ test("planning#308 Clear recent stations empties the recents, says so, and Undo 
   expect(recents.readRecents()).toEqual(["agargaon", "motijheel"]);
 });
 
-test("planning#308 with nothing to clear the press still says so, with no Undo", async () => {
+test("with nothing to clear the press still says so, with no Undo", async () => {
   const { SettingsScreen, recents } = await load();
   render(<SettingsScreen />);
   act(() => {
@@ -312,7 +311,7 @@ test("planning#308 with nothing to clear the press still says so, with no Undo",
   expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
 });
 
-test("planning#356 the screen links the Terms and privacy page", async () => {
+test("the screen links the Terms and privacy page", async () => {
   const { SettingsScreen } = await load();
   render(<SettingsScreen />);
   const terms = screen.getByRole("link", { name: "Terms and privacy" });

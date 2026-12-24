@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useEffect } from "react";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { stubMatchMedia } from "../../test-support/match-media";
 import { AppShell } from "./AppShell";
@@ -10,9 +10,8 @@ import { toastCopy } from "./toast-view";
 import { useToast } from "./use-toast";
 
 beforeAll(async () => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-  // The visible toast is a lazy chunk (planning#185; its first load is `toast.lazy.test.tsx`). React loads it once
-  // and caches it, so after this first toast every test below sees its toast in the same commit as `show`.
+  // The visible toast is a lazy chunk (its first load is `toast.lazy.test.tsx`). React loads it once and caches it,
+  // so after this first toast every test below sees its toast in the same commit as `show`.
   const { api } = mount();
   act(() => api().show({ text: "First toast" }));
   await act(async () => {
@@ -29,9 +28,6 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 /** Renders the shell with a probe that hands the toast API to the test. */
@@ -78,7 +74,7 @@ const status = (): HTMLElement => {
   return region;
 };
 const alerts = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("[role=alert]")];
-/** The assertive region for error toasts: always in the page, like the polite one (planning#185). */
+/** The assertive region for error toasts: always in the page, like the polite one. */
 const alertRegion = (): HTMLElement => {
   const region = document.querySelector<HTMLElement>(".app > [aria-live=assertive]");
   if (region === null) throw new Error("no alert region");
@@ -87,7 +83,7 @@ const alertRegion = (): HTMLElement => {
 const undoButton = (): HTMLElement => screen.getByRole("button", { name: "Undo" });
 const dismissButton = (): HTMLElement => screen.getByRole("button", { name: "Dismiss" });
 
-test("METRO-158 AC1 a toast stays 4 s without Undo and leaves over 180 ms", () => {
+test("a toast stays 4 s without Undo and leaves over 180 ms", () => {
   const { api } = mount();
   act(() => api().show({ text: "Saved" }));
   expect(toasts()).toHaveLength(1);
@@ -101,7 +97,7 @@ test("METRO-158 AC1 a toast stays 4 s without Undo and leaves over 180 ms", () =
   expect(toasts()).toHaveLength(0);
 });
 
-test("METRO-158 AC1 a toast with Undo stays 6 s", () => {
+test("a toast with Undo stays 6 s", () => {
   const { api } = mount();
   act(() => api().show({ text: "Origin set to Uttara North", undo: () => {} }));
   wait(5999);
@@ -112,7 +108,7 @@ test("METRO-158 AC1 a toast with Undo stays 6 s", () => {
   expect(toasts()).toHaveLength(0);
 });
 
-test("METRO-158 AC1 hover pauses the toast and leaving resumes it with the time that was left", () => {
+test("hover pauses the toast and leaving resumes it with the time that was left", () => {
   const { api } = mount();
   act(() => api().show({ text: "Saved" }));
   wait(3000);
@@ -126,7 +122,7 @@ test("METRO-158 AC1 hover pauses the toast and leaving resumes it with the time 
   expect(toast().hasAttribute("data-leaving")).toBe(true);
 });
 
-test("METRO-158 AC1 focus pauses the toast, moving between its buttons does not resume it, leaving does", () => {
+test("focus pauses the toast, moving between its buttons does not resume it, leaving does", () => {
   const { api } = mount();
   act(() => api().show({ text: "Saved", undo: () => {} }));
   wait(1000);
@@ -145,7 +141,7 @@ test("METRO-158 AC1 focus pauses the toast, moving between its buttons does not 
   expect(toast().hasAttribute("data-leaving")).toBe(true);
 });
 
-test("METRO-158 AC1 hover and focus together keep it paused until both have ended", () => {
+test("hover and focus together keep it paused until both have ended", () => {
   const { api } = mount();
   act(() => api().show({ text: "Saved" }));
   fireEvent.pointerEnter(toast());
@@ -158,7 +154,7 @@ test("METRO-158 AC1 hover and focus together keep it paused until both have ende
   expect(toast().hasAttribute("data-leaving")).toBe(true);
 });
 
-test("METRO-158 AC1 the text is announced once through the polite status region, not the status region", () => {
+test("the text is announced once through the polite status region, not the status region", () => {
   const { api } = mount();
   expect(status().textContent).toBe("");
   expect(alertRegion().textContent).toBe("");
@@ -175,7 +171,7 @@ test("METRO-158 AC1 the text is announced once through the polite status region,
   expect(status().textContent).toBe("");
 });
 
-test("METRO-158 AC1 the same words shown again are announced again", () => {
+test("the same words shown again are announced again", () => {
   const { api } = mount();
   act(() => api().show({ text: "Saved" }));
   const first = status().firstElementChild;
@@ -185,7 +181,7 @@ test("METRO-158 AC1 the same words shown again are announced again", () => {
   expect(second).not.toBe(first);
 });
 
-test("METRO-158 AC2 a second toast replaces the first, never two at once, and gets its own full time", () => {
+test("a second toast replaces the first, never two at once, and gets its own full time", () => {
   const { api } = mount();
   act(() => api().show({ text: "First" }));
   wait(3000);
@@ -201,7 +197,7 @@ test("METRO-158 AC2 a second toast replaces the first, never two at once, and ge
   expect(toast().hasAttribute("data-leaving")).toBe(true);
 });
 
-test("METRO-158 AC2 a toast that replaces one that is leaving is not removed by the old one's timer", () => {
+test("a toast that replaces one that is leaving is not removed by the old one's timer", () => {
   const { api } = mount();
   act(() => api().show({ text: "First" }));
   wait(4000);
@@ -214,7 +210,7 @@ test("METRO-158 AC2 a toast that replaces one that is leaving is not removed by 
   expect(toast().hasAttribute("data-leaving")).toBe(false);
 });
 
-test("METRO-158 AC3 Undo runs the callback once and the toast becomes Change undone for 2.5 s", () => {
+test("Undo runs the callback once and the toast becomes Change undone for 2.5 s", () => {
   const { api } = mount();
   const undo = vi.fn<() => void>();
   act(() => api().show({ text: "Destination set to Shahbag", undo }));
@@ -238,7 +234,7 @@ test("METRO-158 AC3 Undo runs the callback once and the toast becomes Change und
   expect(undo).toHaveBeenCalledTimes(1);
 });
 
-test("METRO-158 AC3 a later toast with the same Undo callback gets its own single use", () => {
+test("a later toast with the same Undo callback gets its own single use", () => {
   const { api } = mount();
   const undo = vi.fn<() => void>();
   act(() => api().show({ text: "One", undo }));
@@ -248,7 +244,7 @@ test("METRO-158 AC3 a later toast with the same Undo callback gets its own singl
   expect(undo).toHaveBeenCalledTimes(2);
 });
 
-test("METRO-158 AC3 Undo hands focus to the panel when it was on the toast, and leaves it alone otherwise", () => {
+test("Undo hands focus to the panel when it was on the toast, and leaves it alone otherwise", () => {
   const { api } = mount();
   act(() => api().show({ text: "One", undo: () => {} }));
   act(() => undoButton().focus());
@@ -262,7 +258,7 @@ test("METRO-158 AC3 Undo hands focus to the panel when it was on the toast, and 
   expect(document.activeElement).toBe(outside);
 });
 
-test("METRO-158 the Dismiss button (aria-label Dismiss) removes the toast and hands back focus", () => {
+test("the Dismiss button (aria-label Dismiss) removes the toast and hands back focus", () => {
   const { api } = mount();
   act(() => api().show({ text: "Saved" }));
   expect(dismissButton().getAttribute("aria-label")).toBe("Dismiss");
@@ -274,7 +270,7 @@ test("METRO-158 the Dismiss button (aria-label Dismiss) removes the toast and ha
   expect(toasts()).toHaveLength(0);
 });
 
-test("METRO-158 dismissing without focus on the toast leaves focus where it is", () => {
+test("dismissing without focus on the toast leaves focus where it is", () => {
   const { api } = mount();
   act(() => api().show({ text: "Saved" }));
   const outside = screen.getByRole("button", { name: "Make panel larger" });
@@ -283,7 +279,7 @@ test("METRO-158 dismissing without focus on the toast leaves focus where it is",
   expect(document.activeElement).toBe(outside);
 });
 
-test("METRO-158 dismiss closes the toast the code names, and a call with nothing showing does nothing", () => {
+test("dismiss closes the toast the code names, and a call with nothing showing does nothing", () => {
   const { api } = mount();
   act(() => api().dismiss());
   expect(toasts()).toHaveLength(0);
@@ -293,10 +289,10 @@ test("METRO-158 dismiss closes the toast the code names, and a call with nothing
   expect(toasts()).toHaveLength(0);
 });
 
-test("METRO-158 AC4 an error toast is announced once, through the always-present assertive region and not the status region", () => {
+test("an error toast is announced once, through the always-present assertive region and not the status region", () => {
   const { api } = mount();
   act(() => api().show({ text: "Could not save", tone: "error" }));
-  // planning#185: the shell's assertive region speaks it; the toast's own copy is no alert.
+  // The shell's assertive region speaks it; the toast's own copy is no alert.
   expect(alerts()).toHaveLength(0);
   expect(alertRegion().textContent).toBe("Could not save");
   expect(toast().querySelector(".toast__text")?.getAttribute("aria-hidden")).toBe("true");
@@ -307,7 +303,7 @@ test("METRO-158 AC4 an error toast is announced once, through the always-present
   expect(alertRegion().textContent).toBe("");
 });
 
-test("METRO-158 AC5 under reduced motion a toast leaves at once, on expiry and on Dismiss", () => {
+test("under reduced motion a toast leaves at once, on expiry and on Dismiss", () => {
   stubMatchMedia((query) => query === "(prefers-reduced-motion: reduce)");
   const { api } = mount();
   act(() => api().show({ text: "Saved" }));
@@ -318,7 +314,7 @@ test("METRO-158 AC5 under reduced motion a toast leaves at once, on expiry and o
   expect(toasts()).toHaveLength(0);
 });
 
-test("METRO-158 without reduced motion the leaving state is shown first (the 180 ms fade)", () => {
+test("without reduced motion the leaving state is shown first (the 180 ms fade)", () => {
   stubMatchMedia((query) => query !== "(prefers-reduced-motion: reduce)");
   const { api } = mount();
   act(() => api().show({ text: "Saved" }));
@@ -326,7 +322,7 @@ test("METRO-158 without reduced motion the leaving state is shown first (the 180
   expect(toast().hasAttribute("data-leaving")).toBe(true);
 });
 
-test("METRO-158 the toast has no inline style and uses the handoff's class structure", () => {
+test("the toast has no inline style and uses the design's class structure", () => {
   const { api, container } = mount();
   act(() => api().show({ text: "Saved", undo: () => {} }));
   expect(container.querySelectorAll("[style]")).toHaveLength(0);
@@ -335,14 +331,14 @@ test("METRO-158 the toast has no inline style and uses the handoff's class struc
   expect(toast().closest(".toast-region")).not.toBeNull();
 });
 
-test("METRO-158 a toast without Undo offers only Dismiss", () => {
+test("a toast without Undo offers only Dismiss", () => {
   const { api } = mount();
   act(() => api().show({ text: "Saved" }));
   expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   expect(screen.getAllByRole("button", { name: "Dismiss" })).toHaveLength(1);
 });
 
-test("METRO-158 the toast region is always present for announcements, and the API is stable across toasts", () => {
+test("the toast region is always present for announcements, and the API is stable across toasts", () => {
   const { api } = mount();
   expect(screen.getByRole("region", { name: "Notifications" })).toBeTruthy();
   const before = api();
@@ -350,7 +346,7 @@ test("METRO-158 the toast region is always present for announcements, and the AP
   expect(api()).toBe(before);
 });
 
-test("METRO-158 unmounting the shell with a toast showing leaves no timer behind", () => {
+test("unmounting the shell with a toast showing leaves no timer behind", () => {
   const { api } = mount();
   act(() => api().show({ text: "Saved" }));
   cleanup();
@@ -362,11 +358,11 @@ function Stray(): null {
   return null;
 }
 
-test("METRO-158 useToast outside the shell fails visibly", () => {
+test("useToast outside the shell fails visibly", () => {
   expect(() => render(<Stray />)).toThrow("useToast needs AppShell");
 });
 
-test("METRO-158 a keyboard Dismiss or Undo at a peeking sheet hands focus to the grip and does not open the sheet", () => {
+test("a keyboard Dismiss or Undo at a peeking sheet hands focus to the grip and does not open the sheet", () => {
   const { api, container } = mount("peek");
   const sheet = (): string | null =>
     container.querySelector(".app")?.getAttribute("data-snap") ?? null;
@@ -384,7 +380,7 @@ test("METRO-158 a keyboard Dismiss or Undo at a peeking sheet hands focus to the
   expect(sheet()).toBe("peek");
 });
 
-test("METRO-158 a half or full sheet gets focus on the panel, as before", () => {
+test("a half or full sheet gets focus on the panel, as before", () => {
   const { api } = mount("full");
   act(() => api().show({ text: "Saved" }));
   act(() => dismissButton().focus());
@@ -392,7 +388,7 @@ test("METRO-158 a half or full sheet gets focus on the panel, as before", () => 
   expect(document.activeElement).toBe(document.querySelector(".panel__scroll"));
 });
 
-test("METRO-158 an Undo callback that throws leaves a working Undo and the error is not swallowed", () => {
+test("an Undo callback that throws leaves a working Undo and the error is not swallowed", () => {
   const { api } = mount();
   const undo = vi
     .fn<() => void>()
@@ -418,7 +414,7 @@ test("METRO-158 an Undo callback that throws leaves a working Undo and the error
   expect(toast().textContent).toContain(toastCopy.undone);
 });
 
-test("METRO-158 a screen that calls useToast is not re-rendered when a toast shows or leaves", () => {
+test("a screen that calls useToast is not re-rendered when a toast shows or leaves", () => {
   const rendered = vi.fn<() => void>();
   let show: ToastApi["show"] | null = null;
   function Consumer(): null {
@@ -443,7 +439,7 @@ test("METRO-158 a screen that calls useToast is not re-rendered when a toast sho
   expect(rendered).toHaveBeenCalledTimes(before);
 });
 
-test("METRO-158 the region and the announcer draw nothing outside the provider", () => {
+test("the region and the announcer draw nothing outside the provider", () => {
   const { container } = render(
     <>
       <ToastRegion />
@@ -454,7 +450,7 @@ test("METRO-158 the region and the announcer draw nothing outside the provider",
   expect(container.querySelector("output")?.textContent).toBe("");
 });
 
-test("METRO-158 at a peeking sheet where the grip cannot take focus (not drawn from 768 px), focus goes to the panel and the sheet stays at peek", () => {
+test("at a peeking sheet where the grip cannot take focus (not drawn from 768 px), focus goes to the panel and the sheet stays at peek", () => {
   const { api, container } = mount("peek");
   const grip = container.querySelector<HTMLElement>(".panel__grip");
   // happy-dom has no layout: a handle that is `display: none` ignores focus(), which this stands in for.

@@ -29,7 +29,7 @@ const active = (): string | null | undefined =>
     ?.querySelector(".option__name")?.textContent;
 const key = (name: string) => fireEvent.keyDown(combo(), { key: name });
 
-test("planning#190 the picker lists all 16 stations with focus in its field, the first one active", () => {
+test("the picker lists all 16 stations with focus in its field, the first one active", () => {
   mount();
   expect(document.activeElement).toBe(combo());
   expect(screen.getByRole("listbox", { name: "Stations" }).id).toBe(
@@ -39,7 +39,7 @@ test("planning#190 the picker lists all 16 stations with focus in its field, the
   expect(active()).toBe("Uttara North");
 });
 
-test("planning#190 the arrow keys move the active station and wrap at both ends", () => {
+test("the arrow keys move the active station and wrap at both ends", () => {
   const { onChoose } = mount();
   key("ArrowUp");
   expect(active()).toBe("Motijheel");
@@ -51,7 +51,7 @@ test("planning#190 the arrow keys move the active station and wrap at both ends"
   expect(onChoose).toHaveBeenCalledWith(stations[1]);
 });
 
-test("planning#190 ArrowUp from the first option wraps to the last and scrolls it into the list", () => {
+test("ArrowUp from the first option wraps to the last and scrolls it into the list", () => {
   const scrolled: string[] = [];
   vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function scroll(
     this: Element,
@@ -71,13 +71,13 @@ test("planning#190 ArrowUp from the first option wraps to the last and scrolls i
   }
 });
 
-test("planning#190 leaving the field does not close the picker (a phone keyboard dismissed blurs it)", () => {
+test("leaving the field does not close the picker (a phone keyboard dismissed blurs it)", () => {
   const { onClose } = mount();
   fireEvent.blur(combo());
   expect(onClose).not.toHaveBeenCalled();
 });
 
-test("planning#190 the typed part of a name is marked, and an alias matches without a mark", () => {
+test("the typed part of a name is marked, and an alias matches without a mark", () => {
   mount();
   fireEvent.change(combo(), { target: { value: "mirpur 1" } });
   expect([...document.querySelectorAll(".option__match")].map((node) => node.textContent)).toEqual([
@@ -91,7 +91,7 @@ test("planning#190 the typed part of a name is marked, and an alias matches with
   expect(document.querySelector(".option__match")).toBeNull();
 });
 
-test("planning#190 no match: no option, no active station, Enter and the arrows do nothing", () => {
+test("no match: no option, no active station, Enter and the arrows do nothing", () => {
   const { onChoose, onClose } = mount();
   fireEvent.change(combo(), { target: { value: "zzz" } });
   expect(screen.queryAllByRole("option")).toHaveLength(0);
@@ -104,7 +104,7 @@ test("planning#190 no match: no option, no active station, Enter and the arrows 
   expect(onClose).not.toHaveBeenCalled();
 });
 
-test("planning#190 other keys keep their meaning, and a press on the list keeps focus in the field", () => {
+test("other keys keep their meaning, and a press on the list keeps focus in the field", () => {
   const { onClose } = mount();
   const home = new KeyboardEvent("keydown", { key: "Home", bubbles: true, cancelable: true });
   combo().dispatchEvent(home);

@@ -4,9 +4,8 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 
 /**
- * METRO-118: `base.css` forces a 3px ring on script focus for `section:focus` only (the two error fallbacks).
- * Any other focusable section would get that forced ring after a tap, so a new one must be a deliberate change
- * to this list and to the evidence, not an accident.
+ * `base.css` forces a 3px ring on script focus for `section:focus` (the two error fallbacks). Any other focusable
+ * section would get that ring after a tap, so a new one must be a deliberate change to this list.
  */
 const ALLOWED = new Set(["error-boundary.tsx", "lazy-feature.tsx"]);
 
@@ -18,7 +17,7 @@ function sources(directory: string): string[] {
   });
 }
 
-test("METRO-118 only the two error fallbacks are focusable sections", () => {
+test("only the two error fallbacks are focusable sections", () => {
   const found = sources(join(import.meta.dirname)).filter((path) =>
     /<section\b[^>]*\btabIndex\b/u.test(readFileSync(path, "utf8")),
   );
@@ -26,7 +25,7 @@ test("METRO-118 only the two error fallbacks are focusable sections", () => {
   expect(new Set(names)).toEqual(ALLOWED);
 });
 
-test("METRO-118 base.css forces the ring on section:focus and not on every tabindex=-1", () => {
+test("base.css forces the ring on section:focus and not on every tabindex=-1", () => {
   const css = readFileSync(join(import.meta.dirname, "styles", "base.css"), "utf8");
   expect(css).toContain("section:focus {");
   expect(css).not.toContain('[tabindex="-1"]:focus');

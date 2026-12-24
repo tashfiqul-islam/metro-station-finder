@@ -26,13 +26,13 @@ afterEach(() => {
   localStorage.clear();
 });
 
-test("METRO-169 an entry's key carries the format version", () => {
+test("an entry's key carries the format version", () => {
   expect(stored("colour", isColour).key).toBe("msf:v1:colour");
   expect(stored("colour", isColour)).not.toHaveProperty("legacyKey");
   expect(stored("colour", isColour, "old").legacyKey).toBe("old");
 });
 
-test("METRO-169 a read gives an accepted value and null for a missing or refused one", () => {
+test("a read gives an accepted value and null for a missing or refused one", () => {
   const entry = stored("colour", isColour);
   expect(readStored(entry, memory({ "msf:v1:colour": "red" }))).toBe("red");
   expect(readStored(entry, memory({ "msf:v1:colour": "green" }))).toBeNull();
@@ -40,7 +40,7 @@ test("METRO-169 a read gives an accepted value and null for a missing or refused
   expect(readStored(entry, null)).toBeNull();
 });
 
-test("METRO-169 the first read moves a legacy value to the versioned key; a refused legacy value stays", () => {
+test("the first read moves a legacy value to the versioned key; a refused legacy value stays", () => {
   const entry = stored("colour", isColour, "old-colour");
   const store = memory({ "old-colour": "blue" });
   expect(readStored(entry, store)).toBe("blue");
@@ -53,14 +53,14 @@ test("METRO-169 the first read moves a legacy value to the versioned key; a refu
   expect(readStored(entry, both)).toBe("red");
 });
 
-test("METRO-169 a write saves an accepted value and throws on a refused one", () => {
+test("a write saves an accepted value and throws on a refused one", () => {
   const store = memory();
   writeStored(stored("colour", isColour), "red", store);
   expect(store.data.get("msf:v1:colour")).toBe("red");
   expect(() => writeStored(stored("none", refusesAll), "red", store)).toThrow(RangeError);
 });
 
-test("METRO-169 privacy: a value that looks like a position is never written, whatever the entry accepts", () => {
+test("privacy: a value that looks like a position is never written, whatever the entry accepts", () => {
   const store = memory();
   for (const value of ["12.34,56.78", "12.3", "1, 2"])
     expect(() => writeStored(stored("note", anyText), value, store), value).toThrow(
@@ -69,7 +69,7 @@ test("METRO-169 privacy: a value that looks like a position is never written, wh
   expect(store.data.size).toBe(0);
 });
 
-test("METRO-169 blocked or throwing storage reads as null and a write is ignored", () => {
+test("blocked or throwing storage reads as null and a write is ignored", () => {
   const throwing: Store = {
     getItem: () => {
       throw new DOMException("blocked", "SecurityError");
@@ -92,14 +92,14 @@ test("METRO-169 blocked or throwing storage reads as null and a write is ignored
   expect(() => writeStored(entry, "red")).not.toThrow();
 });
 
-test("METRO-169 by default the seam uses window.localStorage", () => {
+test("by default the seam uses window.localStorage", () => {
   const entry = stored("colour", isColour);
   writeStored(entry, "blue");
   expect(localStorage.getItem("msf:v1:colour")).toBe("blue");
   expect(readStored(entry)).toBe("blue");
 });
 
-test("METRO-169 a legacy value is still returned when the move to the new key cannot be written", () => {
+test("a legacy value is still returned when the move to the new key cannot be written", () => {
   const entry = stored("colour", isColour, "old-colour");
   const store = memory({ "old-colour": "blue" });
   const full: Store = {

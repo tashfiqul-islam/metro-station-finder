@@ -33,7 +33,7 @@ function setup(from: PlaceSearchService | null) {
   return { choice: () => result.current, onPlace, onPlaceFailure };
 }
 
-test("planning#334 a chosen place reports the location the adapter fetched", async () => {
+test("a chosen place reports the location the adapter fetched", async () => {
   const from = service(() => Promise.resolve(SPOT));
   const { choice, onPlace, onPlaceFailure } = setup(from);
   await act(async () => {
@@ -44,7 +44,7 @@ test("planning#334 a chosen place reports the location the adapter fetched", asy
   expect(onPlaceFailure).not.toHaveBeenCalled();
 });
 
-test("planning#334 a failed fetch reports a failure with no cause", async () => {
+test("a failed fetch reports a failure with no cause", async () => {
   const { choice, onPlace, onPlaceFailure } = setup(
     service(() => Promise.reject(new Error("typed text"))),
   );
@@ -55,13 +55,13 @@ test("planning#334 a failed fetch reports a failure with no cause", async () => 
   expect(onPlaceFailure).toHaveBeenCalledWith();
 });
 
-test("planning#334 with no Places service a choice fails at once", () => {
+test("with no Places service a choice fails at once", () => {
   const { choice, onPlaceFailure } = setup(null);
   choice().choose(PLACE, "pointer");
   expect(onPlaceFailure).toHaveBeenCalledTimes(1);
 });
 
-test("planning#334 a cancel drops an answer or a failure still on its way", async () => {
+test("a cancel drops an answer or a failure still on its way", async () => {
   const pending: { settle?: (value: Coordinate) => void; refuse?: (reason: unknown) => void } = {};
   const { choice, onPlace, onPlaceFailure } = setup(
     service(

@@ -42,7 +42,7 @@ function maps(walk: RouteService["walk"]): MapsState {
   return { status: "ready", routes: { walk, drive }, places: null, load: () => {} };
 }
 
-test("planning#193 AC4 a 10 minute walk shows 16 minutes at Slower, in place, with no new route request", async () => {
+test("a 10 minute walk shows 16 minutes at Slower, in place, with no new route request", async () => {
   const { LocationResult, MapsContext, setPace } = await load();
   const walk = vi.fn<RouteService["walk"]>(() =>
     Promise.resolve({ distance: walkingDistanceMeters(800), durationSeconds: 600, path: [] }),
@@ -64,7 +64,7 @@ test("planning#193 AC4 a 10 minute walk shows 16 minutes at Slower, in place, wi
   expect(walk).toHaveBeenCalledOnce();
 });
 
-test("planning#193 AC4 a saved Slower applies to the first walking time shown", async () => {
+test("a saved Slower applies to the first walking time shown", async () => {
   localStorage.setItem("msf:v1:pace", "slower");
   const { LocationResult, MapsContext } = await load();
   const walk = vi.fn<RouteService["walk"]>(() =>
@@ -78,10 +78,10 @@ test("planning#193 AC4 a saved Slower applies to the first walking time shown", 
   expect(await screen.findByText("16 min", { selector: ".dir-summary__time" })).toBeTruthy();
 });
 
-test("planning#193 AC4 the shown minutes round once, after the pace: 449 s at Slower is 12 min, not 11", async () => {
+test("the shown minutes round once, after the pace: 449 s at Slower is 12 min, not 11", async () => {
   const { walkingSeconds } = await import("@metro/core");
   expect(formatMinutes(walkingSeconds(449, "slower"))).toBe("12 min");
   expect(formatMinutes(walkingSeconds(449, "normal"))).toBe("7 min");
-  // At least one minute, as before.
+  // At least one minute.
   expect(formatMinutes(walkingSeconds(10, "slower"))).toBe("1 min");
 });

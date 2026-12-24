@@ -1,7 +1,7 @@
 import { baselineDataset } from "@metro/core";
 import type { Coordinate, Station, StationId } from "@metro/core";
 
-/** The fixed design canvas (the design handoff's Map section). */
+/** The fixed design canvas. */
 export const VIEW_WIDTH = 710;
 export const VIEW_HEIGHT = 1055;
 /** The fit-all view: the whole line with room for labels. */
@@ -41,7 +41,7 @@ const PLACEMENT: Readonly<Record<string, Placement>> = {
   "bangladesh-secretariat": "below",
 };
 
-/** A stop with its coordinate, so it can also be placed over the Google base map (planning#197). */
+/** A stop with its coordinate, so it can also be placed over the Google base map. */
 export interface MapStop extends LineStop {
   readonly coordinate: Coordinate;
 }

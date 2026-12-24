@@ -7,13 +7,13 @@ import { useOnline } from "../online";
 import "../styles/tokens-parts.css";
 import "../styles/components/offline-chip.css";
 
-/** The chip's text (English only), with the chip: it loads lazily with the deferred shell (ADR-0035). */
+/** The chip's text (English only), here so it loads with the chip. */
 const OFFLINE = "Offline";
 
 /**
- * The offline chip (handoff rev 10, "Offline chip"): "Offline" with the `wifi-off` icon while the browser reports
- * no connection, gone on the `online` event. A status, not a control: not focusable and not a live region of its
- * own, so the offline notice's polite region is the one announcement.
+ * The offline chip: "Offline" with the `wifi-off` icon while the browser reports no connection. A status, not a
+ * control: not focusable and not a live region of its own, so the offline notice's polite region is the one
+ * announcement.
  */
 export default function OfflineChip(): ReactElement | null {
   return useOnline() ? null : (

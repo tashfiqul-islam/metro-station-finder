@@ -1,36 +1,14 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { stubMatchMedia } from "../../test-support/match-media";
+import { fullStorage } from "../../test-support/storage";
 import type { TransitionHost } from "./reveal";
 import { THEME_KEY, applyPreference, savePreference } from "./theme";
 import { ThemeToggle } from "./ThemeToggle";
 
 type StartViewTransition = NonNullable<TransitionHost["startViewTransition"]>;
 
-/**
- * Full storage: reads give `saved`, every write throws. The page reaches it through the `localStorage` getter (a spy
- * on `Storage.prototype.setItem` does not reach happy-dom's store, so it would prove nothing).
- */
-function fullStorage(saved: Record<string, string> = {}) {
-  const setItem = vi.fn<Storage["setItem"]>(() => {
-    throw new DOMException("full", "QuotaExceededError");
-  });
-  const store: Storage = {
-    length: 0,
-    key: () => null,
-    clear: () => {},
-    getItem: (key) => saved[key] ?? null,
-    setItem,
-    removeItem: () => {},
-  };
-  const getter = vi.spyOn(window, "localStorage", "get").mockReturnValue(store);
-  return { setItem, restore: () => getter.mockRestore() };
-}
-
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
 beforeEach(() => {
   localStorage.clear();
   document.documentElement.removeAttribute("data-theme");
@@ -40,9 +18,6 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-});
 
 async function press(name: string): Promise<void> {
   await act(async () => {
@@ -50,18 +25,18 @@ async function press(name: string): Promise<void> {
   });
 }
 
-test("METRO-105 the button names the current theme and the next one", () => {
+test("the button names the current theme and the next one", () => {
   render(<ThemeToggle />);
   expect(screen.getByRole("button", { name: "Theme: System. Switch to Light" })).toBeTruthy();
 });
 
-test("METRO-105 it starts from the saved preference", () => {
+test("it starts from the saved preference", () => {
   localStorage.setItem(THEME_KEY, "dark");
   render(<ThemeToggle />);
   expect(screen.getByRole("button", { name: "Theme: Dark. Switch to System" })).toBeTruthy();
 });
 
-test("METRO-105 each press cycles System, Light, Dark, System, saving and applying every step", async () => {
+test("each press cycles System, Light, Dark, System, saving and applying every step", async () => {
   render(<ThemeToggle />);
   const root = document.documentElement;
   await press("Theme: System. Switch to Light");
@@ -76,7 +51,7 @@ test("METRO-105 each press cycles System, Light, Dark, System, saving and applyi
   expect(screen.getByRole("button", { name: "Theme: System. Switch to Light" })).toBeTruthy();
 });
 
-test("METRO-105 where View Transitions exist the change runs inside one, loaded on first use", async () => {
+test("where View Transitions exist the change runs inside one, loaded on first use", async () => {
   const animate = vi.fn<HTMLElement["animate"]>();
   Reflect.set(document.documentElement, "animate", animate);
   const startViewTransition = vi.fn<StartViewTransition>((update) => {
@@ -103,7 +78,7 @@ test("METRO-105 where View Transitions exist the change runs inside one, loaded 
   }
 });
 
-test("METRO-105 under reduced motion the change is immediate even where View Transitions exist", async () => {
+test("under reduced motion the change is immediate even where View Transitions exist", async () => {
   stubMatchMedia(() => true);
   const startViewTransition = vi.fn<StartViewTransition>();
   Object.defineProperty(document, "startViewTransition", {
@@ -122,7 +97,7 @@ test("METRO-105 under reduced motion the change is immediate even where View Tra
   }
 });
 
-test("METRO-105 two quick presses before React re-renders move two steps, not one", async () => {
+test("two quick presses before React re-renders move two steps, not one", async () => {
   render(<ThemeToggle />);
   const button = screen.getByRole("button", { name: "Theme: System. Switch to Light" });
   await act(async () => {
@@ -134,7 +109,7 @@ test("METRO-105 two quick presses before React re-renders move two steps, not on
   expect(screen.getByRole("button", { name: "Theme: Dark. Switch to System" })).toBeTruthy();
 });
 
-test("METRO-105 two quick presses while a reveal is running still cycle twice", async () => {
+test("two quick presses while a reveal is running still cycle twice", async () => {
   const animate = vi.fn<HTMLElement["animate"]>();
   Reflect.set(document.documentElement, "animate", animate);
   const startViewTransition = vi.fn<StartViewTransition>((update) => {
@@ -163,7 +138,7 @@ test("METRO-105 two quick presses while a reveal is running still cycle twice", 
   }
 });
 
-test("METRO-105 the icon is decorative and the button has no inline style", () => {
+test("the icon is decorative and the button has no inline style", () => {
   const { container } = render(<ThemeToggle />);
   expect(container.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
   expect(container.querySelector("[style]")).toBeNull();
@@ -194,7 +169,7 @@ async function remote(key: string | null, change: () => void): Promise<void> {
   });
 }
 
-test("METRO-133 a theme saved in another tab applies here: html, button, both theme-color tags, no write", async () => {
+test("a theme saved in another tab applies here: html, button, both theme-color tags, no write", async () => {
   const tags = addTags();
   const setItem = vi.spyOn(Storage.prototype, "setItem");
   try {
@@ -213,7 +188,7 @@ test("METRO-133 a theme saved in another tab applies here: html, button, both th
   }
 });
 
-test("METRO-133 localStorage.clear() in another tab (key null) returns this tab to System", async () => {
+test("localStorage.clear() in another tab (key null) returns this tab to System", async () => {
   localStorage.setItem(THEME_KEY, "dark");
   document.documentElement.setAttribute("data-theme", "dark");
   render(<ThemeToggle />);
@@ -224,7 +199,7 @@ test("METRO-133 localStorage.clear() in another tab (key null) returns this tab 
   expect(screen.getByRole("button", { name: "Theme: System. Switch to Light" })).toBeTruthy();
 });
 
-test("METRO-133 an event for another key changes nothing, and a stored invalid value reads as System", async () => {
+test("an event for another key changes nothing, and a stored invalid value reads as System", async () => {
   render(<ThemeToggle />);
   await remote("other", () => {
     localStorage.setItem(THEME_KEY, "dark");
@@ -242,7 +217,7 @@ test("METRO-133 an event for another key changes nothing, and a stored invalid v
   expect(screen.getByRole("button", { name: "Theme: System. Switch to Light" })).toBeTruthy();
 });
 
-test("METRO-133 a pageshow after storage changed applies the stored theme", async () => {
+test("a pageshow after storage changed applies the stored theme", async () => {
   render(<ThemeToggle />);
   localStorage.setItem(THEME_KEY, "light");
   await act(async () => {
@@ -252,7 +227,7 @@ test("METRO-133 a pageshow after storage changed applies the stored theme", asyn
   expect(screen.getByRole("button", { name: "Theme: Light. Switch to Dark" })).toBeTruthy();
 });
 
-test("METRO-133 after unmount, storage and pageshow events change nothing", async () => {
+test("after unmount, storage and pageshow events change nothing", async () => {
   const { unmount } = render(<ThemeToggle />);
   // Live first, so the test fails where no listener exists at all.
   await remote(THEME_KEY, () => {
@@ -268,7 +243,7 @@ test("METRO-133 after unmount, storage and pageshow events change nothing", asyn
   expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
 });
 
-test("METRO-133 a press after a remote change to Dark goes to System, not past the stale value", async () => {
+test("a press after a remote change to Dark goes to System, not past the stale value", async () => {
   render(<ThemeToggle />);
   await remote(THEME_KEY, () => {
     localStorage.setItem(THEME_KEY, "dark");
@@ -287,7 +262,7 @@ async function chooseHere(theme: "system" | "light" | "dark"): Promise<void> {
   });
 }
 
-test("planning#193 AC1 a theme chosen elsewhere on this page renames the button without a reload", async () => {
+test("a theme chosen elsewhere on this page renames the button without a reload", async () => {
   render(<ThemeToggle />);
   await chooseHere("dark");
   expect(screen.getByRole("button", { name: "Theme: Dark. Switch to System" })).toBeTruthy();
@@ -295,7 +270,7 @@ test("planning#193 AC1 a theme chosen elsewhere on this page renames the button 
   expect(screen.getByRole("button", { name: "Theme: Light. Switch to Dark" })).toBeTruthy();
 });
 
-test("planning#193 a press after a same-page change to Dark goes to System, not past the stale value", async () => {
+test("a press after a same-page change to Dark goes to System, not past the stale value", async () => {
   render(<ThemeToggle />);
   await chooseHere("dark");
   await press("Theme: Dark. Switch to System");
@@ -303,7 +278,7 @@ test("planning#193 a press after a same-page change to Dark goes to System, not 
   expect(localStorage.getItem(THEME_KEY)).toBe("system");
 });
 
-test("planning#193 a reveal applying an earlier press does not pull later presses back", async () => {
+test("a reveal applying an earlier press does not pull later presses back", async () => {
   const animate = vi.fn<HTMLElement["animate"]>();
   Reflect.set(document.documentElement, "animate", animate);
   const updates: (() => void)[] = [];
@@ -347,14 +322,14 @@ test("planning#193 a reveal applying an earlier press does not pull later presse
   }
 });
 
-test("planning#193 after unmount a same-page change no longer reaches the button", async () => {
+test("after unmount a same-page change no longer reaches the button", async () => {
   const { unmount } = render(<ThemeToggle />);
   unmount();
   await chooseHere("dark");
   expect(screen.queryByRole("button")).toBeNull();
 });
 
-test("planning#193 a Settings choice made while a header reveal is pending wins: the late reveal applies nothing", async () => {
+test("a Settings choice made while a header reveal is pending wins: the late reveal applies nothing", async () => {
   const animate = vi.fn<HTMLElement["animate"]>();
   Reflect.set(document.documentElement, "animate", animate);
   const updates: (() => void)[] = [];
@@ -385,7 +360,7 @@ test("planning#193 a Settings choice made while a header reveal is pending wins:
   }
 });
 
-test("planning#193 with blocked storage a pageshow restore keeps this visit's choice", async () => {
+test("with blocked storage a pageshow restore keeps this visit's choice", async () => {
   const blocked = vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
     throw new DOMException("blocked", "SecurityError");
   });
@@ -409,7 +384,7 @@ test("planning#193 with blocked storage a pageshow restore keeps this visit's ch
   expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
 });
 
-test("planning#193 with full storage a pageshow restore keeps this visit's choice, not the older saved one", async () => {
+test("with full storage a pageshow restore keeps this visit's choice, not the older saved one", async () => {
   document.documentElement.setAttribute("data-theme", "dark");
   const full = fullStorage({ "msf:v1:theme": "dark" });
   try {

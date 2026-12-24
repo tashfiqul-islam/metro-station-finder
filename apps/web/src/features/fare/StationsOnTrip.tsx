@@ -23,9 +23,8 @@ function Item({ station, end }: { readonly station: Station; readonly end: boole
 }
 
 /**
- * "Stations on this trip" (handoff `screens/route-fare`): the stations in travel order. A trip of more than four
- * shows the first two, a "Show N more" button and the last two; the button unfolds the list and focus moves to it,
- * so it is not lost with the button. Each name links to its Station detail (planning#194).
+ * The stations of the trip in travel order. A trip of more than four shows the first two, a "Show N more" button and the
+ * last two; the button unfolds the list and focus moves to it, so it is not lost with the button.
  */
 export function StationsOnTrip({ trip }: { readonly trip: readonly Station[] }): ReactElement {
   const [open, setOpen] = useState(false);

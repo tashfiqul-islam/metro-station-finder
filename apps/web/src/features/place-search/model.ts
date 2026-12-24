@@ -5,13 +5,13 @@ import { matchStations, normalizeName, otherNames } from "../../stations/match";
 import type { StationMatch } from "../../stations/match";
 import { searchCopy } from "./copy";
 
-/** No Places request under this many characters (owner rule, ADR-0009 amendment 5). */
+/** No Places request under this many characters: each request counts against Google's free tier. */
 const MIN_PLACE_CHARACTERS = 3;
 
 /** Stations listed for typed text; "Browse all" lists every one. */
 const MAX_STATIONS = 5;
 
-/** The pause in typing before a Places request (ADR-0009 amendment 5). */
+/** The pause in typing before a Places request. */
 export const DEBOUNCE_MS = 180;
 
 /** True when the text, compared by `normalizeName`, is a whole station name, alias or Bangla name. */
@@ -26,9 +26,8 @@ export function hasExactStation(stations: readonly Station[], text: string): boo
 }
 
 /**
- * The text to send to Places, or null when the volume rules say no request: fewer than three characters (counted
- * on the trimmed text, by code point), no letter or number in it ("---" asks nothing), or a whole station name
- * already typed. The one place these rules live.
+ * The text to send to Places, or null when no request may be made: fewer than three characters (counted on the trimmed
+ * text, by code point), no letter or number in it, or a whole station name already typed.
  */
 export function placeQuery(stations: readonly Station[], text: string): string | null {
   const trimmed = text.trim();
@@ -48,7 +47,7 @@ export function listStations(
   return matchStations(stations, text).slice(0, MAX_STATIONS);
 }
 
-/** The recent stations (planning#308), in the order given, as unmarked matches; an id not in `stations` is skipped. */
+/** The recent stations, in the order given, as unmarked matches; an id not in `stations` is skipped. */
 export function recentStations(
   stations: readonly Station[],
   ids: readonly StationId[],
@@ -85,11 +84,7 @@ export function buildRows(
 /** What the Places part of the list shows: nothing yet, the suggestions, or the unavailable notice. */
 export type PlacesView = "none" | "list" | "unavailable";
 
-/**
- * The Places group follows the rules in one place: asked for (`wanted`) and unavailable shows the notice (in the
- * status region, outside the list); results show the group (and after the list the attribution row); anything else
- * shows nothing.
- */
+/** Asked for (`wanted`) and unavailable shows the notice; results show the group; anything else shows nothing. */
 export function placesView(
   wanted: boolean,
   unavailable: boolean,
@@ -114,8 +109,8 @@ export interface StatusFacts {
 }
 
 /**
- * The one polite status: counts after typing, "no match" (covering places when Places answered, planning#303), and
- * the count of the list focus or Browse all opened (planning#304); empty otherwise.
+ * The one polite status: counts after typing, "no match" (covering places when Places answered), and the count of the
+ * list focus or Browse all opened; empty otherwise.
  */
 export function statusText(facts: StatusFacts): string {
   if (!facts.searching) {

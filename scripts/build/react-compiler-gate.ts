@@ -1,14 +1,9 @@
 /**
- * planning#171: the React Compiler skips a component or hook it cannot compile and, with `panicThreshold: 'none'`,
- * says nothing, so the app silently loses its memoization. This gate collects every skip the compiler's logger
- * reports during `vite build` and fails the build once the transforms are done, naming each skipped function.
- * `panicThreshold` stays `'none'` so one bad file does not stop the transform of the rest; the gate reports them all.
+ * The React Compiler silently skips a component or hook it cannot compile, so the app would lose its memoization
+ * unseen. This gate collects every skip during `vite build` and then fails the build, naming each one.
  */
 
-/**
- * The parts of babel-plugin-react-compiler 1.0.0's `LoggerEvent` the gate reads (its `dist/index.d.ts`). Written
- * here because that file is typed against Babel 7 and does not type-check next to `@babel/core` 8.
- */
+/** The parts of babel-plugin-react-compiler's `LoggerEvent` the gate reads, without that package's Babel types. */
 type LoggerEvent =
   | { kind: "CompileError"; fnLoc: Location | null; detail: { reason: string } }
   | { kind: "CompileSkip"; fnLoc: Location | null; reason: string }

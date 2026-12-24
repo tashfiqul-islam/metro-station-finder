@@ -33,11 +33,10 @@ export function sameOverlay(a: MapOverlay, b: MapOverlay): boolean {
 }
 
 /**
- * Shows `overlay` on the shell's map while this screen is the one on show (planning#177, ADR-0030). `AppRoutes`
- * keeps each route's overlay and draws only the shown route's, so leaving a route never leaves its marks on another
- * and a hidden screen's overlay is there again when it is shown. An overlay that draws what this screen last sent
- * is not sent again, so an unmemoized value causes no update. Throws outside `AppRoutes`, so a misplaced screen fails
- * visibly.
+ * Shows `overlay` on the shell's map while this screen is the one on show. `AppRoutes` keeps each route's overlay and
+ * draws only the shown route's, so leaving a route never leaves its marks on another. An overlay that draws what this
+ * screen last sent is not sent again, so an unmemoized value causes no update. Throws outside `AppRoutes`, so a
+ * misplaced screen fails visibly.
  */
 export function useMapOverlay(overlay: MapOverlay): void {
   const set = useContext(MapOverlayContext);

@@ -4,9 +4,8 @@ import { expect, test } from "vitest";
 import { setupAppRoutes } from "../test-support/app-routes";
 import { AppRoutes, loadRouteTable } from "./AppRoutes";
 
-// The first screen's chunk is in before the app renders, as the built HTML's preload makes it (planning#244). A file of
-// its own: `AppRoutes` keeps the first screen's import in module state, one per test file, so another test that renders
-// the app's own table first would warm it and this test would no longer check the chain.
+// The first screen's chunk is in before the app renders, as the built HTML's preload makes it. A file of its own:
+// `AppRoutes` keeps that import in module state, so another test in this file would warm it first.
 setupAppRoutes([
   async () => loadRouteTable(),
   () => import("./features/nearby/Nearby"),
@@ -14,9 +13,9 @@ setupAppRoutes([
   () => import("./shell/SectionNav"),
 ]);
 
-test("planning#244 a first screen whose chunk is in is drawn without its lazy boundary's pending status", async () => {
-  // Every pending status that reaches the page. A lazy boundary always suspends on its first render, so the screen's
-  // own boundary would put one here, and React would then hold the screen back up to 300 ms after it.
+test("a first screen whose chunk is in is drawn without its lazy boundary's pending status", async () => {
+  // Every pending status that reaches the page. A lazy boundary always suspends on its first render, so a boundary
+  // round the screen would put one here.
   const statuses: string[] = [];
   const observer = new MutationObserver(() => {
     for (const status of document.querySelectorAll("output.lazy"))

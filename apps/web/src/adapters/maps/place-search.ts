@@ -13,7 +13,7 @@ export const REGION_CODES = ["bd"];
 /** The latest predictions kept for choosing, a few lists' worth: older ones are dropped. */
 const MAX_KEPT = 12;
 
-/** At most this many place suggestions are listed (the handoff). */
+/** At most this many place suggestions are listed. */
 export const MAX_PLACES = 4;
 
 /** Google's formatted text as we read it: the text and the ranges the input matched. */
@@ -41,7 +41,7 @@ export interface PredictionLike {
 export interface SuggestRequest {
   readonly input: string;
   readonly includedRegionCodes: string[];
-  /** Google's strict boundary (`LocationRestriction`): no place outside the box is suggested (planning#336). */
+  /** Google's strict boundary (`LocationRestriction`): no place outside the box is suggested. */
   readonly locationRestriction: AreaBox;
   readonly sessionToken: object;
 }
@@ -68,14 +68,13 @@ function firstRange(text: FormattableLike): readonly [number, number] | null {
 }
 
 /**
- * Place search over `AutocompleteSuggestion` with our own session token (ADR-0009 amendment 5, METRO-163).
+ * Place search over `AutocompleteSuggestion` with our own session token.
  *
- * One `AutocompleteSessionToken` covers the requests of a search; `choose` makes one `fetchFields(["location"])`
- * on the prediction's place, which Google ends the session with, and drops the token at once. `abandon` drops it
- * for a search that ended with no selection. A dropped token is never used again: the next request makes a new
- * one. The volume rules (three characters, no exact station match, 180 ms) belong to the caller. Nothing from
- * Google leaves this file except plain text and a coordinate; a failure carries no message on purpose, because
- * it can hold the typed text or a URL.
+ * One token covers the requests of a search; `choose` makes one `fetchFields(["location"])`, which ends the billing
+ * session, and drops the token at once. `abandon` drops it for a search that ended with no selection. A dropped token
+ * is never used again. The volume rules (three characters, no exact station match, 180 ms) belong to the caller. Only
+ * plain text and a coordinate leave this file; a failure carries no message, because it can hold the typed text or a
+ * URL.
  */
 export function createPlaceSearch(api: PlacesApi): PlaceSearchService {
   const session = createSession(() => new api.AutocompleteSessionToken());
@@ -101,7 +100,7 @@ export function createPlaceSearch(api: PlacesApi): PlaceSearchService {
   }
   return {
     suggest: async (text, area) => {
-      // planning#358: an area reaching outside Dhaka is refused before a token is made or Google is asked.
+      // An area reaching outside Dhaka is refused before a token is made or Google is asked.
       requireDhakaBox(area);
       const token = session.token();
       const { suggestions } = await api.AutocompleteSuggestion.fetchAutocompleteSuggestions({
@@ -130,9 +129,9 @@ export function createPlaceSearch(api: PlacesApi): PlaceSearchService {
       return listed;
     },
     choose: async (suggestion): Promise<Coordinate> => {
-      // planning#358: a place's location is unknown until this fetch, so it cannot be checked first. Only a prediction a
-      // guarded `suggest` listed is fetched, and Google's `locationRestriction` kept that to the Dhaka box; a result that
-      // still lands outside gets the out-of-area notice from the feature (ADR-0041).
+      // A place's location is unknown until this fetch, so it cannot be checked first. Google's `locationRestriction`
+      // kept the listed predictions to the Dhaka box; a result that still lands outside gets the feature's
+      // out-of-area notice.
       const entry = entries.get(suggestion.id);
       // An unknown suggestion changes nothing: not the entries, not the open session.
       if (entry === undefined) throw new Error("Unknown suggestion");

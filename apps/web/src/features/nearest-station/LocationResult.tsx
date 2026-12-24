@@ -3,6 +3,7 @@ import {
   datasetProvenance,
   findNearestStation,
   geographicDistanceKm,
+  stationId,
   walkingSeconds,
 } from "@metro/core";
 import type { Coordinate, Station, StationId } from "@metro/core";
@@ -28,6 +29,7 @@ import { alsoNearby } from "./also-nearby";
 import { copy } from "./copy";
 import { formatEstimate, formatIsoDate, formatMinutes } from "./format";
 import { useWalkingRoute } from "./walking-route";
+import type { RouteView } from "./walking-route";
 
 import "../../styles/tokens-parts.css";
 import "../../styles/fonts-mono.css";
@@ -36,7 +38,6 @@ import "../../styles/components/roundel.css";
 import "../../styles/components/result.css";
 import "../../styles/components/also.css";
 import "./directions.css";
-import type { RouteView } from "./walking-route";
 
 const { stations, fares } = baselineDataset;
 
@@ -46,9 +47,9 @@ export interface ShownRoute {
   /** The route as drawn, from its start to its end; null while loading or after a failure. */
   readonly path: readonly Coordinate[] | null;
   readonly drive: boolean;
-  /** Its time as the sheet shows it, for the label on the route (planning#372); null with no route. */
+  /** Its time as the sheet shows it, for the label on the route; null with no route. */
   readonly time: string | null;
-  /** The route runs from the station to the place or position (planning#371). */
+  /** The route runs from the station to the place or position. */
   readonly reversed: boolean;
 }
 
@@ -56,11 +57,11 @@ interface LocationResultProps {
   readonly origin: Coordinate;
   /** Whether the result heading takes focus when this mounts (false when a late result lands while typing). */
   readonly focus: boolean;
-  /** How the place was chosen: after a tap or click the heading must not inherit the field's ring (METRO-118). */
+  /** How the place was chosen: after a tap or click the heading must not inherit the field's ring. */
   readonly source?: "keyboard" | "pointer" | undefined;
   /** The chosen place, where the route ends at first; null for the device position ("Your location", the start). */
   readonly place?: PlaceSuggestion | null | undefined;
-  /** The route the map shows, on every change (planning#345, planning#355). */
+  /** The route the map shows, on every change. */
   readonly onRoute?: ((route: ShownRoute) => void) | undefined;
   /** The place or position field was pressed: the screen shows the search to choose another one. */
   readonly onEdit?: (() => void) | undefined;
@@ -82,18 +83,13 @@ function summaryOf(view: RouteView, mode: TravelMode, pace: ReturnType<typeof us
 }
 
 /**
- * The directions view (planning#355, planning#371, planning#372, the Google Maps pattern): a top card with the two ends
- * in route order ("Your location" to the station, or the station to the chosen place): the place or position, pressed to
- * change it, and the station (the nearest, changeable to any), each with the map's mark for a start or an end, a swap
- * and close; and one sheet surface with, in order, the Walk and Car modes with their times, the time and distance, the
- * station, "Open in Google Maps" for the same route, the fare from that station and the other nearby stations to route
- * to instead. The answer and the note under the button keep their height in every state, so a mode change or a swap
- * moves nothing.
+ * The directions view: a top card with the two ends in route order (the place or position, and the station), a swap and
+ * close; and a sheet with the Walk and Car modes, the time and distance, the station, "Open in Google Maps", the fare
+ * and the other nearby stations.
  *
- * Routes (ADR-0009): one walking route per (start, station) pair, asked for as this mounts; a car route only once
- * the Car mode is chosen (DRIVING without traffic, Compute Routes Essentials), both cached by the adapter. The walk
- * follows the rider's pace (planning#193) with no new request. A failed route keeps the station and fare with fixed
- * copy. The parent mounts a new one per result, so the heading takes focus once per result.
+ * Google is asked for one walking route per (start, station) pair, and for a car route only once Car is chosen; the
+ * adapter caches both. The rider's pace is applied here, with no new request. A failed route keeps the station and
+ * fare. The parent mounts a new one per result, so the heading takes focus once per result.
  */
 export function LocationResult({
   origin,
@@ -114,7 +110,7 @@ export function LocationResult({
   const [mode, setMode] = useState<TravelMode>("walk");
   /**
    * The route runs from the station to the place or position. A chosen place is where the rider is going, so it starts
-   * that way (planning#371); a device position is where they are. Swap turns either round.
+   * that way; a device position is where they are.
    */
   const [reversed, setReversed] = useState(place !== null);
   const station: Station | null =
@@ -123,8 +119,7 @@ export function LocationResult({
   const [from, to] = reversed ? [target, origin] : [origin, target];
   /** This trip: its station and direction. */
   const trip = `${station?.id ?? ""}:${String(reversed)}`;
-  // A car route is requested only while Car is chosen (ADR-0009): on Walk the drive hook has no ends, whatever is
-  // cached, so a swap, another station or a failed car route never sends one.
+  // On Walk the drive hook has no ends, so a swap or another station never sends a car request.
   const driving = mode === "drive";
   const walk = useWalkingRoute(maps, from, to, "walk");
   const drive = useWalkingRoute(maps, driving ? from : null, driving ? to : null, "drive");
@@ -141,11 +136,11 @@ export function LocationResult({
   const path = route.phase === "success" ? route.route.path : null;
   const summary = summaryOf(route, mode, pace);
   const time = summary?.minutes ?? null;
-  const stationId = station?.id ?? null;
+  const shownId = station?.id ?? null;
   useEffect(() => {
-    if (stationId !== null)
-      onRoute?.({ station: stationId, path, drive: mode === "drive", time, reversed });
-  }, [onRoute, stationId, path, mode, time, reversed]);
+    if (shownId !== null)
+      onRoute?.({ station: shownId, path, drive: mode === "drive", time, reversed });
+  }, [onRoute, shownId, path, mode, time, reversed]);
   /** Stable, so focus moves when the heading mounts and not on every render. */
   const focusHeading = useCallback(
     (node: HTMLElement | null): void => {
@@ -184,7 +179,7 @@ export function LocationResult({
     requestAnimationFrame(() => document.getElementById("res-name")?.focus());
   };
 
-  /** Our end of the Google Maps link; null for the device position, which never enters it (ADR-0009). */
+  /** Our end of the Google Maps link; null for the device position, which never enters it. */
   const end = place === null ? null : placeEnd(place);
   const startText = place?.name ?? copy.yourLocation;
   const startField = (
@@ -213,8 +208,7 @@ export function LocationResult({
         className="dir-field__text"
         value={station.id}
         onChange={(event) => {
-          const { value } = event.currentTarget;
-          setChosen(stations.find((one) => one.id === value)?.id ?? null);
+          setChosen(stationId(event.currentTarget.value));
         }}
       >
         {stations.map((one) => (
@@ -255,8 +249,7 @@ export function LocationResult({
           </div>
         </section>
       )}
-      {/* planning#352: a peeking sheet scrolls the whole result to its top edge: the modes, the time, the station, the
-        whole Google Maps button and the walking warning show, nothing cut. */}
+      {/* `SHEET_KEY`: a peeking sheet scrolls the whole result to its top edge. */}
       <article className="result dir-sheet" aria-labelledby="res-name" {...SHEET_KEY}>
         {/* Two toggle buttons, one per mode: both are Tab stops, and the pressed one is the shown route. */}
         <fieldset className="dir-modes">
@@ -312,16 +305,11 @@ export function LocationResult({
             <h2 className="dir-station__name" id="res-name" tabIndex={-1} ref={focusHeading}>
               {station.name}
             </h2>
-            {/* planning#359: the operator's Bangla name under the English one. */}
             <p className="metric__about">
-              {station.bn === undefined ? null : (
-                <>
-                  <span className="station-bn station-bn--inline" lang="bn">
-                    {station.bn}
-                  </span>
-                  {" · "}
-                </>
-              )}
+              <span className="station-bn station-bn--inline" lang="bn">
+                {station.bn}
+              </span>
+              {" · "}
               {pickerCopy.stop(position, stations.length)}
               {isNearest ? ` · ${copy.nearest}` : null}
             </p>
@@ -341,7 +329,7 @@ export function LocationResult({
           {copy.openInMaps}
           <span className="visually-hidden">{pickerCopy.newTab}</span>
         </a>
-        {/* planning#354: a status, so the warning is announced with the route it qualifies. */}
+        {/* A status, so the walking warning is announced with the route it qualifies. */}
         <output className="dir-note">
           {summary !== null && (mode === "walk" ? copy.walkWarning : copy.driveNote)}
           {/* With no route distance to show, how far the station is as the crow flies. */}

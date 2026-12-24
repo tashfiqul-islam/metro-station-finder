@@ -34,7 +34,7 @@ type LocationSource = "device" | "place";
 
 interface ShownResult {
   readonly origin: Coordinate;
-  /** The chosen place, named in the directions view and its link; null for the device position (planning#371). */
+  /** The chosen place, named in the directions view and its link; null for the device position. */
   readonly place: PlaceSuggestion | null;
   readonly focus: boolean;
   /** How the place was chosen: after a pointer the heading takes focus without a ring; undefined for a device fix. */
@@ -46,13 +46,13 @@ interface ShownResult {
 interface Arguments {
   /** A location result appeared (the outcome), or a rough fix or a device fix outside the Dhaka area cleared it (null). */
   readonly onLocation?: ((outcome: LocationOutcome | null) => void) | undefined;
-  /** Locating began, a result appeared or a notice showed: the screen snaps its sheet to half. */
+  /** Locating began, a result appeared or a notice showed: the screen settles its sheet. */
   readonly onSettle?: (() => void) | undefined;
 }
 
 /**
- * A valid point outside the Dhaka area (planning#336): it gets the out-of-area notice, never a station or a walking
- * route. An invalid point is not "outside": it keeps the usual empty state.
+ * A valid point outside the Dhaka area: it gets the out-of-area notice, never a station or a route. An invalid point is
+ * not "outside": it keeps the usual empty state.
  */
 export function isOutside(point: Coordinate): boolean {
   return !isInDhakaArea(point) && findNearestStation(stations, point).kind === "nearest";
@@ -70,7 +70,7 @@ export function useLocationOutcome({ onLocation, onSettle }: Arguments) {
   const [shown, setShown] = useState<ShownResult | null>(null);
   /** A chosen place's location could not be fetched: the field stays, the alert says so. */
   const [searchFailed, setSearchFailed] = useState(false);
-  /** Counts user actions; a slower earlier action (a position fix, say) must not overwrite a later one. */
+  /** Counts user actions. */
   const latestAction = useRef(0);
   const results = useRef(0);
 
@@ -81,7 +81,6 @@ export function useLocationOutcome({ onLocation, onSettle }: Arguments) {
     [],
   );
 
-  /** The nearest station could be wrong: show no result and no pin. The position is dropped. */
   function showNotice(next: Notice): void {
     setLocating(false);
     setNotice(next);
@@ -113,7 +112,7 @@ export function useLocationOutcome({ onLocation, onSettle }: Arguments) {
       setLocating(false);
       setNotice(null);
     },
-    /** Clear search (planning#348 M3): no result, notice or status, and an answer still on its way is ignored. */
+    /** Clear search: no result, notice or status, and an answer still on its way is ignored. */
     clear(): void {
       latestAction.current += 1;
       setLocating(false);
@@ -146,9 +145,8 @@ export function useLocationOutcome({ onLocation, onSettle }: Arguments) {
     },
     showNotice,
     /**
-     * A position or place outside the Dhaka area: drop any result and its pin, request no route, show the notice. A
-     * chosen place is the user's new current result, so it replaces a picked station with "no station"; a device fix
-     * only clears a location result, as a rough fix does (METRO-113).
+     * A position or place outside the Dhaka area. A chosen place is the user's new current result, so it replaces a
+     * picked station with "no station"; a device fix only clears a location result, as a rough fix does.
      */
     showOutside(focus: boolean, from: LocationSource, source?: "keyboard" | "pointer"): void {
       setSearchFailed(false);
@@ -156,7 +154,6 @@ export function useLocationOutcome({ onLocation, onSettle }: Arguments) {
       onLocation?.(from === "place" ? { stationId: null, position: null, origin: null } : null);
       showNotice({ kind: "outside", focus, place: from === "place", source });
     },
-    /** A rough fix clears the earlier location result, requests no route and keeps no pin. */
     showRough(meters: number | null, focus: boolean): void {
       setShown(null);
       onLocation?.(null);

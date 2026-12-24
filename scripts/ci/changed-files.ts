@@ -5,9 +5,8 @@ import { cleanGitEnv } from "../lib/git-env.ts";
 import { isRecord } from "../lib/guards.ts";
 
 /**
- * planning#328: decides whether a change can affect the shipped app (`product`), so `quality.yml` can skip build, smoke
- * and preview. Fail safe: `product` is `false` only for a filtered range whose non-empty, error-free change list is
- * entirely on the non-product allow-list; anything else is `true`, which runs every job.
+ * Decides whether a change can affect the shipped app (`product`), so `quality.yml` can skip build, smoke and preview.
+ * Fail safe: only a readable, non-empty change list that is entirely on the non-product list gives `false`.
  */
 
 const SHA = /^(?!0{40}$)[0-9a-f]{40}$/u;
@@ -34,7 +33,8 @@ export function gitChangedPaths(base: string, head: string, cwd?: string): strin
   if (result.status !== 0) throw new Error(`git diff failed: ${result.stderr.trim()}`);
   return result.stdout.split("\0").filter((path) => path !== "");
 }
-/** planning#260, planning#282: pushes to `main` are path-filtered like pull requests; any other push runs everything. */
+
+/** Pushes to `main` are path-filtered like pull requests; any other push runs everything. */
 export const FILTERED_PUSH_REF = "refs/heads/main";
 
 export interface Deps {
@@ -47,8 +47,8 @@ export interface Deps {
 }
 
 /**
- * planning#271: the fixed line logged on each fallback to a full run, so a permanent fault cannot silently turn off
- * filtering. Fixed text only: an error's message can carry a URL or a token scope, so it is never logged.
+ * The fixed line logged on each fallback to a full run, so a lasting fault cannot silently turn off filtering. An
+ * error's own message can carry a URL or a token scope, so it is never logged.
  */
 export const FALLBACK = {
   lookupFailed: "push range lookup failed; running every browser",
@@ -59,9 +59,8 @@ export const FALLBACK = {
 } as const;
 
 /**
- * The range to classify: a pull request's base and head, or (planning#260) a push to `FILTERED_PUSH_REF` from the last
- * green push run's head to `after`, so a docs-only push after a red push cannot skip still-broken browsers.
- * `undefined` (run everything) for anything else or any failed lookup.
+ * The range to classify, or `undefined` to run everything. A push starts from the last green push, not from the push
+ * before it, so a docs-only push cannot skip browser jobs that are still broken.
  */
 function filteredRange(
   env: Readonly<Record<string, string | undefined>>,
@@ -95,12 +94,7 @@ function filteredRange(
   return undefined;
 }
 
-/**
- * planning#328: paths that can change what ships or what the browser jobs run: the apps, the packages, e2e, the build
- * and smoke code they import (`scripts/build`, `scripts/smoke`, `scripts/lib`), the browser install and bundle budget
- * scripts, the Quality workflow that defines the browser jobs, the Playwright config, dependencies and tool versions,
- * and any `package.json`, `tsconfig*.json`, Vite or Wrangler config. Wins over `NON_PRODUCT_PATH`.
- */
+/** Paths that can change what ships or what the browser jobs run. Wins over `NON_PRODUCT_PATH`. */
 const PRODUCT_PATH = new RegExp(
   `^(?:${[
     "apps/",
@@ -122,16 +116,12 @@ const PRODUCT_PATH = new RegExp(
   "u",
 );
 
-/**
- * planning#328: the allow-list of paths that never reach the shipped app or the browser jobs: docs, repository scripts
- * and GitHub settings outside `PRODUCT_PATH`, agent settings, root markdown and the linters' and editors' config. A
- * change entirely on it runs the full check and scans in `Checks` and skips the build, smoke and preview.
- */
+/** The allow-list of paths that never reach the shipped app or the browser jobs. */
 const NON_PRODUCT_PATH = new RegExp(
   `^(?:${[
     "docs/",
     "scripts/",
-    // planning#330: per-platform tool lock files; `mise.toml` and `mise.lock` stay product.
+    // Per-platform tool lock files; `mise.toml` and `mise.lock` stay product.
     String.raw`\.mise/locks/`,
     String.raw`\.github/`,
     String.raw`\.claude/`,
@@ -143,7 +133,7 @@ const NON_PRODUCT_PATH = new RegExp(
   "u",
 );
 
-/** planning#328: true unless every path is on `NON_PRODUCT_PATH` and off `PRODUCT_PATH`; an empty change is product. */
+/** True unless every path is on `NON_PRODUCT_PATH` and off `PRODUCT_PATH`; an empty change is product. */
 export function isProductChange(paths: readonly string[]): boolean {
   return (
     paths.length === 0 ||
@@ -153,7 +143,7 @@ export function isProductChange(paths: readonly string[]): boolean {
   );
 }
 
-/** planning#328: the code a Reviewer record is required for: the apps, the packages and e2e; an empty change counts. */
+/** The code a Reviewer record is required for: the apps, the packages and e2e; an empty change counts. */
 export function touchesProductCode(paths: readonly string[]): boolean {
   return (
     paths.length === 0 ||
@@ -161,7 +151,7 @@ export function touchesProductCode(paths: readonly string[]): boolean {
   );
 }
 
-/** planning#328: `false` only for a filtered range whose change list git produced and `isProductChange` rejects. */
+/** `false` only for a filtered range whose change list git produced and `isProductChange` rejects. */
 export function productFor(env: Readonly<Record<string, string | undefined>>, deps: Deps): boolean {
   const range = filteredRange(env, deps);
   if (range === undefined) return true;
@@ -175,7 +165,7 @@ export function productFor(env: Readonly<Record<string, string | undefined>>, de
 
 const FILTERED_BRANCH = FILTERED_PUSH_REF.replace("refs/heads/", "");
 
-/** The raw API answer listing recent successful `push` runs of quality.yml on `FILTERED_PUSH_REF` (job token, `actions: read`). */
+/** The raw API answer listing recent successful `push` runs of quality.yml on `main`. */
 export function ghGreenPushRuns(env: Readonly<Record<string, string | undefined>>): string {
   const repository = env["REPOSITORY"] ?? "";
   if (!/^[\w.-]+\/[\w.-]+$/u.test(repository)) throw new Error("REPOSITORY is not owner/name");
@@ -200,8 +190,8 @@ export function ghGreenPushRuns(env: Readonly<Record<string, string | undefined>
 }
 
 /**
- * planning#271: the head of the newest listed successful push run on `FILTERED_PUSH_REF` ("" when none). The API filters
- * are re-checked here (not in gh's `--jq`, so a stand-in gh can prove it). Throws on an answer with no run list.
+ * The head of the newest successful push run on `main` ("" when none). The API filters are checked again here, where a
+ * test can prove them.
  */
 export function ghLastGreenPush(env: Readonly<Record<string, string | undefined>>): string {
   const body: unknown = JSON.parse(ghGreenPushRuns(env));
@@ -217,11 +207,12 @@ export function ghLastGreenPush(env: Readonly<Record<string, string | undefined>
   return isRecord(green) && typeof green["head_sha"] === "string" ? green["head_sha"] : "";
 }
 
-export function gitIsAncestor(ancestor: string, head: string): boolean {
+export function gitIsAncestor(ancestor: string, head: string, cwd?: string): boolean {
   const result = spawnSync("git", ["merge-base", "--is-ancestor", ancestor, head], {
     encoding: "utf8",
     shell: false,
     env: gitProcessEnv(),
+    ...(cwd === undefined ? {} : { cwd }),
   });
   if (result.error) throw result.error;
   if (result.status === 0) return true;

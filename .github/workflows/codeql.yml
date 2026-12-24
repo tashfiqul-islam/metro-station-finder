@@ -1,23 +1,18 @@
 name: CodeQL
-# METRO-175. Advanced setup for code scanning (replaces default setup, which the owner switched off). Not part of the
-# Quality gates aggregate, but its jobs `Analyze (javascript-typescript)` and `Analyze (actions)` and the code scanning
-# result `CodeQL` are required checks on main (planning#263, docs/agents/quality-gates.md).
-# Renaming the job or a language breaks the required check; coordinate with the rulesets first.
-# It holds no secret, restores no cache and builds nothing: both languages use build-mode none, so there is no
-# install step and no repository code runs. Pull requests are analysed at their merge commit.
-# planning#325: the required `Dependency review` job (METRO-48) lives here too; keep its name. It needs no checkout:
-# the action compares the base and head dependency graphs through the dependency review API.
+# Not part of the Quality gates aggregate, but its jobs `Analyze (javascript-typescript)`, `Analyze (actions)` and
+# `Dependency review` and the code scanning result `CodeQL` are required checks on main: renaming a job or a language
+# breaks the merge gate, so change the rulesets first. It holds no secret, restores no cache, builds nothing and runs no
+# repository code. The dependency review needs no checkout: it reads the dependency review API.
 on:
   pull_request:
     branches: [main]
   push:
     branches: [main]
-  # GitHub only runs schedules from the default branch, `main` since the planning#282 switch.
   schedule:
     - cron: "29 4 * * 2"
 permissions: {}
 concurrency:
-  # Same shape as quality.yml (METRO-59): only pull requests share a group per ref and cancel superseded runs.
+  # Only pull requests share a group per ref and cancel superseded runs.
   group: codeql-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
@@ -27,8 +22,6 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      # The repository is public, so the template's `actions: read` (private repositories only) and `packages: read`
-      # (private CodeQL packs only) are left out.
       security-events: write # the minimum GitHub requires to upload code scanning results
     strategy:
       fail-fast: false

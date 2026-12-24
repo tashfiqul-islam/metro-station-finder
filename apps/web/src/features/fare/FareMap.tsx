@@ -32,10 +32,9 @@ function cellOf(event: MouseEvent<HTMLDivElement> | PointerEvent<HTMLDivElement>
 }
 
 /**
- * The fare map (handoff `interactions.md`, Route and fare: Fare map): every trip of the line as one cell, shaded in
- * bands by its fare from core `findFare`. The grid is one `role="application"` tab stop; the arrows move the active
- * cell and the reading above it (a polite live region) names the trip, its fare and its card fare; Enter, or a click,
- * sets the trip. Hovering a cell reads it too. A same-station cell is not a fare; a gap has no band, never a zero.
+ * The fare map: every trip of the line as one cell, shaded in bands by its fare. The grid is one tab stop; the arrows
+ * move the active cell and the reading above it (a polite live region) names the trip, its fare and its card fare;
+ * Enter, or a click, sets the trip. Hovering a cell reads it too.
  */
 export function FareMap({ stations, fares, from, to, onChoose }: FareMapProps): ReactElement {
   const count = stations.length;
@@ -51,8 +50,8 @@ export function FareMap({ stations, fares, from, to, onChoose }: FareMapProps): 
   }, [stations, fares]);
   const trip =
     from === null || to === null ? null : stations.indexOf(from) * count + stations.indexOf(to);
-  // The cell the pointer or the arrows last reached; until then the trip, else none: with nothing picked the
-  // reading is neutral (planning#348 m6), and the first arrow starts from the whole line.
+  // The cell the pointer or the arrows last reached; until then the trip. With neither the reading is neutral, and the
+  // first arrow starts from the whole line.
   const [active, setActive] = useState<number | null>(null);
   const at = active ?? trip;
   const cursor = at ?? count - 1;
@@ -93,8 +92,7 @@ export function FareMap({ stations, fares, from, to, onChoose }: FareMapProps): 
               ? fareCopy.fareMapPrompt
               : fareCopy.trip(rowStation.name, columnStation.name)}
           </p>
-          {/* The card fare, as the ticket on the same screen shows it (planning#363). Any other reading keeps the
-              line's space with a silent placeholder, so the head never changes height (planning#364). */}
+          {/* A reading with no card fare keeps the line's space, so the head never changes height. */}
           {reading?.kind === "fare" ? (
             <CardFare range={{ cheapest: reading.amount, dearest: reading.amount }} />
           ) : (
@@ -115,7 +113,7 @@ export function FareMap({ stations, fares, from, to, onChoose }: FareMapProps): 
           </span>
         )}
       </div>
-      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- role="application": a custom 2-D grid widget that takes the arrows and Enter (handoff) */}
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- role="application": a custom 2-D grid widget that takes the arrows and Enter */}
       <div
         className="fare-map__grid"
         role="application"

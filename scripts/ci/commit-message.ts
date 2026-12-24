@@ -16,9 +16,8 @@ export function validateSubject(subject: string): string | null {
 
 const POLICY = "docs/agents/workflow.md#attribution";
 const SIGNED_OFF = /^signed-off-by[ \t]*:[ \t]*(.*)$/iu;
-// Exact AI-agent email addresses (case-insensitive, whole address). The name is never matched, so a
-// person called Claude or Gemini passes. Ordinary automation bots (Renovate, Dependabot) are not AI
-// assistants and are not listed.
+// Exact AI-agent email addresses. The name is never matched, so a person called Claude passes; ordinary automation bots
+// (Renovate, Dependabot) are not AI assistants.
 const AGENT_EMAILS = [
   /^noreply@anthropic\.com$/iu,
   /^\d+\+claude\[bot\]@users\.noreply\.github\.com$/iu,
@@ -48,11 +47,8 @@ function isAgentIdentity(value: string): boolean {
   return email !== undefined && AGENT_EMAILS.some((pattern) => pattern.test(email));
 }
 
-/**
- * Rejects a Signed-off-by in the last paragraph whose email is an AI agent identity (see
- * docs/agents/workflow.md#attribution). It cannot tell who typed any other Signed-off-by.
- */
-export function validateTrailers(message: string): string | null {
+/** Rejects a Signed-off-by in the last paragraph whose email is an AI agent's (docs/agents/workflow.md#attribution). */
+function validateTrailers(message: string): string | null {
   const agentSigned = lastParagraphLines(message).some((line) => {
     const value = SIGNED_OFF.exec(line)?.[1];
     return value !== undefined && isAgentIdentity(value);
@@ -68,7 +64,7 @@ export function validateMessage(message: string): string | null {
   return validateSubject(subject ?? "") ?? validateTrailers(message);
 }
 
-/** The most `git log` output `validateRange` reads; the message below names it, so keep them equal. */
+/** The most `git log` output `validateRange` reads; its error message names the limit. */
 const MAX_RANGE_BYTES = 64 * 1024 * 1024;
 
 /** Validates every commit message (subject and trailers) in a Git range; `cwd` selects the repository. */
@@ -96,19 +92,15 @@ export function validateRange(range: string, cwd?: string, maxBuffer = MAX_RANGE
   });
 }
 
-/** CLI body: returns the problems found for `<message-file>` or `--range <base>..<head>`. */
-export function runCommitMessageCli(args: string[]): string[] {
+/** Process entry: checks `<message-file>` or `--range <base>..<head>` and returns the exit code (0 when valid). */
+export function commitMessageMain(args: readonly string[], cwd?: string): number {
   const [flag, value] = args;
-  if (flag === "--range" && value) return validateRange(value);
-  if (flag && !flag.startsWith("-"))
-    return [validateMessage(readFileSync(flag, "utf8"))].filter((error) => error !== null);
-  throw new Error("Usage: commit-message.ts <message-file> | --range <base>..<head>");
-}
-
-/** Runs the CLI and returns the process exit code (0 = valid). */
-export function commitMessageMain(args: string[]): number {
   try {
-    const problems = runCommitMessageCli(args);
+    let problems: string[];
+    if (flag === "--range" && value) problems = validateRange(value, cwd);
+    else if (flag && !flag.startsWith("-"))
+      problems = [validateMessage(readFileSync(flag, "utf8"))].filter((error) => error !== null);
+    else throw new Error("Usage: commit-message.ts <message-file> | --range <base>..<head>");
     if (problems.length) console.error(problems.join("\n"));
     return problems.length ? 1 : 0;
   } catch (error) {

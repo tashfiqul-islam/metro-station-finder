@@ -69,7 +69,7 @@ const close = async (server: Server) =>
     server.close(() => resolve());
   });
 
-test("planning#244 the proxy forwards a path to its upstream, gzip-encoded, and refuses every other target or method without fetching it", async () => {
+test("the proxy forwards a path to its upstream, gzip-encoded, and refuses every other target or method without fetching it", async () => {
   const other = await serve((_target, answer) =>
     answer(200, { "content-type": "text/plain" }, "other"),
   );
@@ -111,6 +111,9 @@ test("planning#244 the proxy forwards a path to its upstream, gzip-encoded, and 
     expect((await send(proxy, "GET", "/home")).headers["location"]).toBe("/index.html?x=1");
     expect(other.hits).toEqual([]);
     expect(upstream.hits).toEqual(["/assets/app.js", "/assets/app.js", "/away", "/home"]);
+    await close(upstream.server);
+    const down = await send(proxy, "GET", "/home");
+    expect([down.status, down.body.toString()]).toEqual([502, "upstream unavailable"]);
   } finally {
     await proxy.close();
     await close(upstream.server);
@@ -118,7 +121,7 @@ test("planning#244 the proxy forwards a path to its upstream, gzip-encoded, and 
   }
 }, 10_000);
 
-test("planning#244 a request target resolves only to a path on the upstream origin", () => {
+test("a request target resolves only to a path on the upstream origin", () => {
   const upstream = "http://127.0.0.1:4173";
   expect(upstreamTarget("/a/b?c=1", upstream)?.href).toBe("http://127.0.0.1:4173/a/b?c=1");
   for (const target of [
@@ -133,7 +136,7 @@ test("planning#244 a request target resolves only to a path on the upstream orig
     expect(upstreamTarget(target, upstream), String(target)).toBeNull();
 });
 
-test("planning#244 a Location is kept only as a path on the upstream origin", () => {
+test("a Location is kept only as a path on the upstream origin", () => {
   const upstream = "http://127.0.0.1:4173";
   expect(sameOriginLocation("/next?a=1#b", upstream)).toBe("/next?a=1#b");
   expect(sameOriginLocation("http://127.0.0.1:4173/next", upstream)).toBe("/next");

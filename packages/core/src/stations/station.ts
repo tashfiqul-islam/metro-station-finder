@@ -5,22 +5,19 @@ declare const stationIdBrand: unique symbol;
 /** Stable station identity: a lowercase ASCII kebab-case slug. Never derived from array position. */
 export type StationId = string & { readonly [stationIdBrand]: true };
 
-/** A place as Google Maps knows it: the two values its directions links take for one end (planning#371). */
+/** A place as Google Maps knows it: the two values its directions links take for one end. */
 export interface MapsPlace {
   readonly name: string;
-  /** Google's place ID, exempt from its caching limits, so it may be stored (ADR-0009). */
+  /** Google's place ID. Google's terms exempt it from their caching limits, so it may be stored. */
   readonly placeId: string;
 }
 
 export interface Station {
   readonly id: StationId;
-  /** Proposed canonical display name. */
+  /** The display name. */
   readonly name: string;
-  /**
-   * Optional Bangla name, the operator's (DMTCL) spelling in NFC. Station search matches it (planning#359); the
-   * directions view and the station page show it under the name (planning#355).
-   */
-  readonly bn?: string;
+  /** The operator's (DMTCL) Bangla name, in NFC. Search matches it and screens show it under the name. */
+  readonly bn: string;
   readonly coordinate: Coordinate;
   /** Other exact, case-sensitive labels (legacy and common romanised spellings) that resolve to this station. */
   readonly aliases: readonly string[];

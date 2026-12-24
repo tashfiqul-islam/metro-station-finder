@@ -14,14 +14,14 @@ import {
 const stations = baselineDataset.stations;
 const place = (id: string) => ({ id, name: id, detail: "", range: null });
 
-test("METRO-163 a request needs three characters: one or two ask nothing, three ask", () => {
+test("a request needs three characters: one or two ask nothing, three ask", () => {
   expect(placeQuery(stations, "")).toBeNull();
   expect(placeQuery(stations, "g")).toBeNull();
   expect(placeQuery(stations, "gu")).toBeNull();
   expect(placeQuery(stations, "sam")).toBe("sam");
 });
 
-test("METRO-163 the three characters are counted on the trimmed text, by code point", () => {
+test("the three characters are counted on the trimmed text, by code point", () => {
   expect(placeQuery(stations, "  gu  ")).toBeNull();
   expect(placeQuery(stations, " sam ")).toBe("sam");
   expect(placeQuery(stations, "\u{1F600}\u{1F600}")).toBeNull();
@@ -30,7 +30,7 @@ test("METRO-163 the three characters are counted on the trimmed text, by code po
   expect(placeQuery(stations, "\u{1F600}\u{1F600}\u{1F600}")).toBeNull();
 });
 
-test("METRO-163 a text with no letter and no number asks nothing, however long", () => {
+test("a text with no letter and no number asks nothing, however long", () => {
   expect(placeQuery(stations, "---")).toBeNull();
   expect(placeQuery(stations, "   ...   ")).toBeNull();
   expect(placeQuery(stations, "+++-- ")).toBeNull();
@@ -40,13 +40,13 @@ test("METRO-163 a text with no letter and no number asks nothing, however long",
   expect(placeQuery(stations, "মিরপুর")).toBe("মিরপুর");
 });
 
-test("METRO-163 a whole station name asks nothing, whatever the case, spaces or hyphens", () => {
+test("a whole station name asks nothing, whatever the case, spaces or hyphens", () => {
   expect(placeQuery(stations, "Motijheel")).toBeNull();
   expect(placeQuery(stations, "MOTIJHEEL")).toBeNull();
   expect(placeQuery(stations, "karwan bazar")).toBeNull();
   expect(placeQuery(stations, "Karwan-Bazar")).toBeNull();
   expect(placeQuery(stations, "mirpur11")).toBeNull();
-  // planning#359: the whole Bangla name, in either Unicode form, and a romanised alias.
+  // The whole Bangla name, in either Unicode form, and a romanised alias.
   expect(placeQuery(stations, "\u09AE\u09A4\u09BF\u099D\u09BF\u09B2")).toBeNull();
   expect(placeQuery(stations, "\u0995\u09BE\u099C\u09C0\u09AA\u09BE\u09DC\u09BE")).toBeNull();
   expect(placeQuery(stations, "motijhil")).toBeNull();
@@ -55,19 +55,19 @@ test("METRO-163 a whole station name asks nothing, whatever the case, spaces or 
   expect(placeQuery(stations, "mirpur 1")).toBe("mirpur 1");
 });
 
-test("METRO-163 an alias counts as a whole station name too", () => {
+test("an alias counts as a whole station name too", () => {
   expect(hasExactStation(stations, "Bijoy Sharani")).toBe(true);
   expect(hasExactStation(stations, "bijoy-sarawni")).toBe(true);
   expect(placeQuery(stations, "Farmagate")).toBeNull();
   expect(hasExactStation(stations, "Bijoy Shar")).toBe(false);
 });
 
-test("METRO-163 blank text is never an exact match", () => {
+test("blank text is never an exact match", () => {
   expect(hasExactStation(stations, "")).toBe(false);
   expect(hasExactStation(stations, " - ")).toBe(false);
 });
 
-test("METRO-163 stations: nothing for empty text, at most five, all sixteen when browsing", () => {
+test("stations: nothing for empty text, at most five, all sixteen when browsing", () => {
   expect(listStations(stations, "", false)).toEqual([]);
   expect(listStations(stations, "   ", false)).toEqual([]);
   expect(listStations(stations, "a", false)).toHaveLength(5);
@@ -79,7 +79,7 @@ test("METRO-163 stations: nothing for empty text, at most five, all sixteen when
   expect(listStations(stations, "zzz", false)).toEqual([]);
 });
 
-test("METRO-163 rows put the stations first, then the places, with keys that never collide", () => {
+test("rows put the stations first, then the places, with keys that never collide", () => {
   const matches = listStations(stations, "mir", false);
   const rows = buildRows(matches, [place("a"), place("b")]);
   expect(rows.map((row) => row.kind)).toEqual(["station", "station", "place", "place"]);
@@ -87,7 +87,7 @@ test("METRO-163 rows put the stations first, then the places, with keys that nev
   expect(buildRows([], [])).toEqual([]);
 });
 
-test("METRO-163 the Places part: nothing unless asked for, the notice when unavailable, the list when it has rows", () => {
+test("the Places part: nothing unless asked for, the notice when unavailable, the list when it has rows", () => {
   expect(placesView(false, false, [place("a")])).toBe("none");
   expect(placesView(false, true, [])).toBe("none");
   expect(placesView(true, true, [place("a")])).toBe("unavailable");
@@ -95,7 +95,7 @@ test("METRO-163 the Places part: nothing unless asked for, the notice when unava
   expect(placesView(true, false, [])).toBe("none");
 });
 
-test("planning#308 recent stations keep the given order, unmarked; an id the list lacks is skipped", () => {
+test("recent stations keep the given order, unmarked; an id the list lacks is skipped", () => {
   const recent = recentStations(baselineDataset.stations.slice(1), [
     stationId("motijheel"),
     stationId("uttara-north"),
@@ -118,7 +118,7 @@ const facts = {
   placeCount: 1,
 };
 
-test("planning#334 the status counts what typing matched, or says no match", () => {
+test("the status counts what typing matched, or says no match", () => {
   expect(statusText(facts)).toBe("2 stations, 1 place");
   expect(statusText({ ...facts, noMatch: true })).toBe("No station matches that name.");
   expect(statusText({ ...facts, noMatch: true, placesAsked: true })).toBe(
@@ -126,7 +126,7 @@ test("planning#334 the status counts what typing matched, or says no match", () 
   );
 });
 
-test("planning#334 with nothing typed the status names the list focus or Browse all opened, else nothing", () => {
+test("with nothing typed the status names the list focus or Browse all opened, else nothing", () => {
   const idle = { ...facts, searching: false };
   expect(statusText({ ...idle, recent: true })).toBe("2 recent stations");
   expect(statusText({ ...idle, browsing: true })).toBe("All 2 stations");

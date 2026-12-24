@@ -1,12 +1,8 @@
 /**
- * planning#244 (ADR-0037), planning#300: every route's built page carries its first screen as HTML, so a slow phone
- * paints it as soon as the HTML and its stylesheets arrive; `main.tsx` then hydrates it, so the first paint stays the
- * LCP. A server build of `apps/web/src/prerender.tsx` renders each page on a happy-dom document (`prerender-run.ts`).
- * `index.html` serves `/`, `<path>.html` every other route (Cloudflare serves `/fare` from `fare.html`), and
- * `station/<id>.html` (planning#305) and `fare/<from>/<to>.html` (planning#306) each station and ordered pair. The root
- * carries the URL its markup is for (`data-page`); `main.tsx` hydrates only there. Pages are written in
- * `generateBundle` from the finished `index.html`, each linking only the route table's and its own screen's files
- * (`route-table-preload.ts`), with its own title, canonical URL and `og:url`.
+ * Every route's built page carries its first screen as HTML, so a slow phone paints before the script arrives;
+ * `main.tsx` then hydrates it. A server build of `apps/web/src/prerender.tsx` renders the pages (`prerender-run.ts`):
+ * one per route, one per station and one per ordered pair of stations. Each page links only the route table's and its
+ * own screen's files (`route-table-preload.ts`).
  */
 
 import { execFile } from "node:child_process";
@@ -41,18 +37,15 @@ export interface RenderedPage {
 }
 
 const EMPTY_ROOT = '<div id="root"></div>';
-/**
- * `/` aside, one lowercase segment (a route), a station's page under its route (`/station/farmgate`, planning#305), or
- * a fare pair's page (`/fare/uttara-north/motijheel`, planning#306).
- */
+/** `/` aside: a route (`/fare`), a station's page (`/station/farmgate`) or a fare pair's (`/fare/uttara-north/motijheel`). */
 const ROUTE_PATH =
   /^(?:\/[a-z][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)?|\/fare\/[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*)$/u;
 const TITLE = /<title>[^<]*<\/title>/gu;
-/** planning#348 m4: the three description tags (meta, Open Graph, X) and `og:title`, each written across lines or not. */
+/** The three description tags (meta, Open Graph, X), each written across lines or not. */
 const DESCRIPTIONS =
   /(<meta\s+(?:name="description"|property="og:description"|name="twitter:description")\s+content=")[^"]*"/gu;
 const OG_TITLE = /(<meta\s+property="og:title"\s+content=")[^"]*"/gu;
-/** The canonical link and `og:url`, both at the site root in the source `index.html` (`%SITE_ORIGIN%/`). */
+/** The canonical link and `og:url`, both at the site root in the source `index.html`. */
 const PAGE_URL =
   /(<link rel="canonical" href="|<meta property="og:url" content=")(https?:\/\/[^"/]+)\/"/gu;
 
@@ -63,18 +56,12 @@ const escapeHtml = (text: string) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 
-/**
- * The file a page path is served from: `index.html` for `/`, else `fare.html` for `/fare` and `station/farmgate.html`
- * for `/station/farmgate` (Cloudflare's `html_handling` serves a nested `.html` file at its path the same way).
- */
+/** The file a page path is served from, following Cloudflare's `html_handling`. */
 export const pageFile = (path: string) => (path === "/" ? "index.html" : `${path.slice(1)}.html`);
 
 /**
- * One route's page, from the finished `index.html` (no preloads of any screen yet), the route's prerender and the
- * files it preloads. Throws when the markup holds anything the page must not: a Suspense boundary (React would
- * replace it and report a recoverable error), a script (CSP), a `<style>` element or a `style` attribute (CSP,
- * ADR-0021); when the page has no single empty root, title, canonical link or `og:url`; when the route has no
- * stylesheet of its own; or when the path is not `/` or one lowercase segment.
+ * One route's page, from the finished `index.html`, the route's prerender and the files it preloads. Throws when the
+ * page or the markup is not what the app can hydrate or the CSP allows.
  */
 export function routePage(
   shell: string,
@@ -96,16 +83,15 @@ export function routePage(
   if (/<script\b/iu.test(html)) throw new Error(`The prerender of ${path} holds a script`);
   if (/<style\b/iu.test(html)) throw new Error(`The prerender of ${path} holds a style element`);
   if (/\sstyle=/iu.test(html)) throw new Error(`The prerender of ${path} holds a style attribute`);
-  // Firefox restores a control's state across a reload unless it is `autocomplete="off"` (MDN), and hydration keeps
-  // the restored state, so the page would show a choice React does not hold (planning#300).
+  // Firefox restores a control's state across a reload unless it is `autocomplete="off"`, and hydration keeps the
+  // restored state, so the page would show a choice React does not hold.
   const restorable = (html.match(/<(?:input|textarea|select)\b[^>]*>/giu) ?? []).filter(
     (control) => !/\sautocomplete="off"/iu.test(control),
   );
   if (restorable.length > 0)
     throw new Error(`The prerender of ${path} holds a control without autocomplete="off"`);
   if (preloads.styles.length === 0) throw new Error(`The screen of ${path} links no stylesheet`);
-  // `crossorigin` on both: Vite's preload helper adds a screen's stylesheets with crossOrigin "", so a later
-  // `import()` of the screen reuses these responses only in the same CORS mode.
+  // Vite's preload helper uses CORS mode, and a later `import()` reuses these responses only in the same mode.
   const links = [
     ...preloads.modules.map(
       (file) => `    <link rel="modulepreload" crossorigin href="/${file}">\n`,
@@ -121,15 +107,14 @@ export function routePage(
         path === "/" ? `${before}${origin}/"` : `${before}${origin}${path}"`,
       )
       .replace("</head>", () => `${links}  </head>`)
-      // `main.tsx` hydrates only the page built for the URL it is at (planning#305).
+      // `main.tsx` hydrates only the page built for the URL it is at.
       .replace(EMPTY_ROOT, () => `<div id="root" data-page="${path}">${html}</div>`)
   );
 }
 
 /**
- * The build's own check of the pages it wrote (planning#300): fails on an asset placeholder Vite did not resolve
- * (`__VITE_ASSET__`, which a browser requests and gets the SPA page back), or on a page that preloads or links
- * another route's screen chunk or stylesheet. `screens` maps each route path to its screen chunk and stylesheets.
+ * Problems in the pages just written: an asset placeholder Vite did not resolve, or a link to another route's screen.
+ * `screens` maps each route path to its screen chunk and stylesheets.
  */
 export function pageProblems(
   pages: ReadonlyMap<string, string>,
@@ -148,10 +133,7 @@ export function pageProblems(
   return problems;
 }
 
-/**
- * planning#305: every station of the line has its own prerendered page, `/station/<id>`. The pages the build lacks,
- * each named; the dataset is the source, so a station added without a page fails the build.
- */
+/** The stations of the line that have no page of their own. */
 export function missingStationPages(
   pages: ReadonlyMap<string, string>,
   stations: readonly { readonly id: string }[],
@@ -162,10 +144,7 @@ export function missingStationPages(
     .map((path) => `${pageFile(path)} is missing: every station has a page of its own`);
 }
 
-/**
- * planning#306: every ordered pair of two stations has its own prerendered fare page, `/fare/<from>/<to>`. The pages
- * the build lacks, each named; the dataset is the source, so a station added without its pairs fails the build.
- */
+/** The ordered pairs of two stations that have no fare page. */
 export function missingFarePages(
   pages: ReadonlyMap<string, string>,
   stations: readonly { readonly id: string }[],
@@ -178,29 +157,18 @@ export function missingFarePages(
     .map((path) => `${pageFile(path)} is missing: every pair of stations has a fare page`);
 }
 
-/**
- * planning#348 m4: `sitemap.xml`, every prerendered page at the site's origin, in the order the pages were rendered.
- * Paths are the build's own (`ROUTE_PATH` shapes), so they need no escaping.
- */
+/** `sitemap.xml`: every prerendered page. The paths are the build's own (`ROUTE_PATH`), so they need no escaping. */
 export function sitemap(paths: readonly string[], origin: string = SITE_ORIGIN): string {
   const urls = paths.map((path) => `  <url><loc>${origin}${path}</loc></url>\n`).join("");
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}</urlset>\n`;
 }
 
-/**
- * The longest one prerender process may run before the build fails: a fixed allowance for the start, plus a share for
- * each page it renders, so a dataset with more stations (pairs grow as its square) does not outgrow it.
- */
+/** The longest one prerender process may run: a start allowance plus a share per page, since pairs grow as a square. */
 export const runTimeoutMs = (pages: number): number => 30_000 + 200 * pages;
 
 /**
- * Builds `src/prerender.tsx` for Node, every dependency bundled, into a scratch folder of `dist/` (removed afterwards),
- * and runs it at `/`, then at every page path that run lists, on a happy-dom document moved to each path in turn
- * (`prerender-run.ts`). Each run is a process of its own, so the document's globals never reach this one.
- * planning#306: the other pages render in one process, not one each: a process per page took about a minute for 260
- * pages on a 2-core runner, one process about 2 s here. A page renders the same markup there as in a process of its
- * own (all 261 pages compared byte for byte, planning#306): the module state the prerender keeps, the route table and
- * each screen's import, is the same for every page.
+ * Builds `src/prerender.tsx` for Node into a scratch folder of `dist/` and runs it at `/`, then at every page path
+ * that run lists. The others share one process, since a process per page is far slower.
  */
 export async function renderInNode(root: string): Promise<RenderedPage[]> {
   const outDir = join(root, "dist", ".prerender");
@@ -239,10 +207,7 @@ export async function renderInNode(root: string): Promise<RenderedPage[]> {
   }
 }
 
-/**
- * The pages `prerender-run.ts` printed for `paths`: a JSON array of `{ path, page }`, one per path asked, in that
- * order. Throws on any other shape, so a page is never paired with another page's path.
- */
+/** The pages `prerender-run.ts` printed, checked against `paths` so none is paired with another page's path. */
 export function pagesOf(
   stdout: string,
   paths: readonly string[],
@@ -303,10 +268,8 @@ function shellAsset(bundle: Readonly<Record<string, BundleItem>>): Asset {
 }
 
 /**
- * The Vite plugin, client build only. `generateBundle` (after Vite's HTML plugin, so `index.html` is final) renders
- * every route and writes its page: `index.html` in place, the others as new assets. It fails the build on any
- * `pageProblems` and on a station with no page (`missingStationPages`). `render` and `stations` are injectable for
- * tests.
+ * The Vite plugin, client build only. It runs after Vite's HTML plugin, so `index.html` is final, writes every page and
+ * fails the build on a problem or a missing page.
  */
 export function prerenderPlugin(
   render: (root: string) => Promise<RenderedPage[]> = renderInNode,

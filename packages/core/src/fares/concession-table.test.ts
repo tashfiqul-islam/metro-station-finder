@@ -6,12 +6,9 @@ import { concessionFare } from "./discounts.ts";
 import { findFare } from "./quote-fare.ts";
 
 /**
- * Fixture: the DMTCL concession fare table for senior citizens (65 or over) and passengers with disabilities, signed
- * 25.05.2026 by three DMTCL officers (evidence S5, Primary). Transcribed by eye, cell by cell, from the scanned PDF
- * rendered at 4x (planning#363); Bangla digits written as Arabic numerals. Rows are From, columns To, both in the
- * table's order 1 to 16 (Uttara North to Motijheel); the table's row and column 17, Kamalapur, is not open and is
- * left out. The table is independent of `concessionFare`: a mismatch is a misread or a rule error, never a reason to
- * change this fixture without the source.
+ * The DMTCL concession fare table, signed 25.05.2026 (evidence S5), copied by eye from the scanned PDF. Rows are From,
+ * columns To, both in line order; the table's row and column 17, Kamalapur, is not open and is left out. It is
+ * independent of `concessionFare`: never change it without the source.
  */
 const tableOrder = [
   "uttara-north",
@@ -62,7 +59,7 @@ const cells = tableOrder.flatMap((from, row) =>
   })),
 );
 
-describe("concessionFare against the DMTCL concession table, cell by cell (planning#363)", () => {
+describe("concessionFare against the DMTCL concession table, cell by cell", () => {
   test("the fixture is 16 x 16 in the dataset's station order", () => {
     expect(stations.map(({ id }) => id)).toEqual(tableOrder);
     expect(dmtclConcessionTable.map((row) => row.length)).toEqual(tableOrder.map(() => 16));

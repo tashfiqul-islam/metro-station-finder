@@ -4,7 +4,7 @@ import { expect, test, vi } from "vitest";
 import { setupAppRoutes } from "../test-support/app-routes";
 import { AppRoutes, loadRouteTable } from "./AppRoutes";
 
-// planning#307: the palette launcher is a lazy chunk; here it cannot be loaded (offline, a stale hashed name).
+// The palette launcher is a lazy chunk; here it cannot be loaded (offline, a stale hashed name).
 vi.mock("./shell/palette/PaletteLauncher", () => {
   throw new Error("chunk 404 https://example.invalid/assets/PaletteLauncher.js");
 });
@@ -17,14 +17,14 @@ setupAppRoutes([
   () => import("./shell/OfflineChip"),
 ]);
 
-test("planning#307 a palette launcher that cannot load draws nothing in the header, and the rest of the shell works", async () => {
+test("a palette launcher that cannot load draws nothing in the header, and the rest of the shell works", async () => {
   render(<AppRoutes />);
   await screen.findByRole("heading", { level: 1, name: "Nearest Metro station" });
   await act(async () => {
     await vi.dynamicImportSettled();
   });
   const header = screen.getByRole("group", { name: "App controls" });
-  // Quiet, like the offline chip: no failure region, no Reload button, no trigger, and never the error's text.
+  // Quiet: no failure region, no Reload button, no trigger, and never the error's text.
   expect(header.querySelector(".lazy")).toBeNull();
   expect(screen.queryByRole("button", { name: "Reload the page" })).toBeNull();
   expect(screen.queryByRole("button", { name: /Search stations and actions/u })).toBeNull();

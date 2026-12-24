@@ -16,13 +16,13 @@ export interface PlaceSuggestion {
 }
 
 /**
- * Place search over the Maps `places` library (ADR-0009 amendment 5). One billing session spans the requests of
- * one search and ends with `choose` (one `fetchFields` for the location) or `abandon`; the adapter owns the token.
+ * Place search over the Maps `places` library. One billing session spans the requests of one search and ends with
+ * `choose` (one `fetchFields` for the location) or `abandon`; the adapter owns the token.
  */
 export interface PlaceSearchService {
   /**
-   * Up to four suggestions for `text` inside `area` (Google's strict restriction, planning#336), in the open session.
-   * Rejects with no usable message when Google fails.
+   * Up to four suggestions for `text` inside `area` (Google's strict restriction), in the open session. Rejects with
+   * no usable message when Google fails.
    */
   readonly suggest: (text: string, area: AreaBox) => Promise<readonly PlaceSuggestion[]>;
   /** Fetches the location of a suggestion from the latest `suggest` and ends the session. */
@@ -31,7 +31,7 @@ export interface PlaceSearchService {
   readonly abandon: () => void;
 }
 
-/** A walking or driving route (planning#355): the same three Essentials fields either way. */
+/** A walking or driving route: the same three fields either way. */
 export interface WalkingRoute {
   readonly distance: WalkingDistanceMeters;
   readonly durationSeconds: number;
@@ -42,14 +42,13 @@ export interface WalkingRoute {
 export interface RouteService {
   /** Rejects (without a usable message) when no walking route could be computed. */
   readonly walk: (origin: Coordinate, destination: Coordinate) => Promise<WalkingRoute>;
-  /** A car route without traffic (`DRIVING`, `TRAFFIC_UNAWARE`: Compute Routes Essentials, planning#355); rejects as `walk`. */
+  /** A car route without traffic; rejects as `walk`. */
   readonly drive: (origin: Coordinate, destination: Coordinate) => Promise<WalkingRoute>;
 }
 
 /**
- * The line's station coordinates, in line order. The caller passes them, and the adapter works out the box the base map
- * fits, so the adapter's chunk holds no station data (planning#265). Place search is restricted to `DHAKA_AREA` instead
- * (planning#336).
+ * The line's station coordinates, in line order, which the base map fits. The caller passes them, so the adapter's
+ * chunk holds no station data.
  */
 export type LinePoints = readonly Coordinate[];
 
@@ -69,9 +68,8 @@ export interface PanePoint {
 }
 
 /**
- * The Google base map as the shell sees it (planning#197, ADR-0030): plain TypeScript, nothing Google-shaped. The
- * shell draws its own SVG marks inside the map's overlay pane, placed with `place` and redrawn on each `subscribe`
- * call (the `OverlayView` draw); the pane moves with the map while it is dragged, so the marks follow at once.
+ * The Google base map as the shell sees it: plain TypeScript, nothing Google-shaped. The shell draws its own SVG
+ * marks inside the map's overlay pane, placed with `place` and redrawn on each `subscribe` call.
  */
 export interface BaseMap {
   /** The pane the marks are drawn in; null until Google has added the overlay (or after `destroy`). */
@@ -96,8 +94,8 @@ export interface BaseMap {
   /** Fits the whole line inside the map frame (the element's parent). */
   readonly fit: () => void;
   /**
-   * Fits these points inside the map frame, as `fit` does the line (a walk and its two ends, planning#345), with this
-   * much more room on each side for their labels and the map controls (planning#372).
+   * Fits these points inside the map frame, as `fit` does the line, with this much more room on each side for their
+   * labels and the map controls.
    */
   readonly frame: (points: readonly Coordinate[], room?: FrameRoom) => void;
   /** Detaches the marks layer and every listener. */
@@ -105,11 +103,10 @@ export interface BaseMap {
 }
 
 /**
- * Draws the base map into `element` (the shell's `.gmap`) in `theme`; `onReady` runs once, after Google first reports
- * its visible tiles loaded (`tilesloaded`). `onFail` runs when no tiles came in time (planning#241): the caller drops
- * the base map alone, and Places and Routes stay available. Returns null when the map could not be made: the provider
- * is then unavailable and the schematic is drawn. Throws `MissingMapToken` when a map token is not defined (a visible
- * failure, never a guessed colour).
+ * Draws the base map into `element` (the shell's `.gmap`) in `theme`. `onReady` runs once, after Google first reports
+ * its visible tiles loaded. `onFail` runs when no tiles came in time: the caller drops the base map alone, and Places
+ * and Routes stay available. Returns null when the map could not be made: Maps is then unavailable. Throws
+ * `MissingMapToken` when a map token is not defined, never a guessed colour.
  */
 export type BaseMapFactory = (
   element: HTMLElement,
@@ -120,9 +117,8 @@ export type BaseMapFactory = (
 ) => BaseMap | null;
 
 /**
- * What a feature reads under `MapsProvider` (one, above every screen). Nothing loads until something asks (METRO-114): `idle` is
- * "not asked yet", `load()` asks (idempotent, a no-op without a key), `unavailable` is a missing key or a load
- * that failed.
+ * What a feature reads under `MapsProvider` (one, above every screen). `idle` is "not asked yet", `load()` asks
+ * (idempotent, a no-op without a key), `unavailable` is a missing key or a load that failed.
  */
 export interface MapsState {
   readonly status: MapsStatus;
@@ -130,9 +126,9 @@ export interface MapsState {
   readonly routes: RouteService | null;
   /** Null until the places library is ready. */
   readonly places: PlaceSearchService | null;
-  /** Asks for the Maps libraries (the map opening on a route that loads Google, a search focus, a route, a map interaction). */
+  /** Asks for the Maps libraries. */
   readonly load: () => void;
-  /** Present once the `maps` library is ready (planning#197); absent before, and whenever Maps is unavailable. */
+  /** Present once the `maps` library is ready; absent before, and whenever Maps is unavailable. */
   readonly baseMap?: BaseMapFactory;
 }
 

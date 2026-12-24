@@ -6,17 +6,16 @@
   "workers_dev": false,
   "send_metrics": false,
   "preview_urls": false,
-  // Production and preview each set every observability key explicitly instead of relying on inheritance
-  // or platform defaults (METRO-43, docs/agents/observability.md). The app's own request line is the one log per request.
+  // Production and preview each set every observability key instead of relying on inheritance or platform defaults.
+  // Invocation logs are off: the app's own request line is the one log per request.
   "observability": {
     "enabled": true,
     "redact_query_string": true,
     "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false },
     "traces": { "enabled": false },
   },
-  // POST /api/vitals ceiling (planning#234, ADR-0019). One fixed key, so the count is per Cloudflare location, not per
-  // client: no IP or position is ever a key. Bindings are not inherited, so preview declares its own namespace and
-  // never shares production's counter.
+  // POST /api/vitals ceiling, counted per Cloudflare location. Bindings are not inherited, so preview declares its own
+  // namespace and never shares production's counter.
   "ratelimits": [
     {
       "name": "VITALS_RATE_LIMITER",
@@ -26,22 +25,20 @@
   ],
   // `directory` is supplied by @cloudflare/vite-plugin (the client build output).
   "assets": {
-    // planning#324 (ADR-0040): a path that matches no file gets the nearest 404.html with a 404: the 404 page, or under
-    // station/ and fare/ a copy of that route's page (scripts/build/not-found-page.ts).
+    // A path that matches no file gets the nearest 404.html: the 404 page, or under station/ and fare/ a copy of that
+    // route's page (scripts/build/not-found-page.ts).
     "not_found_handling": "404-page",
     "binding": "ASSETS",
-    // /assets/* and /sw.js go through the Worker only so a missing file is a JSON 404 that is never marked immutable,
-    // not an HTML page (ADR-0011, ADR-0024). A path deeper than a station's or a fare pair's page goes through it so
-    // it gets the 404 page, not that route's page (planning#335). The station and same-station lists must match the
-    // dataset (scripts/gates/worker-first-pages.test.ts).
+    // /assets/* and /sw.js go through the Worker so a missing file is a JSON 404 that is never marked immutable. A path
+    // deeper than a station's or a fare pair's page goes through it to get the 404 page. The station and same-station
+    // lists must match the dataset (scripts/gates/worker-first-pages.test.ts).
     "run_worker_first": [
       "/api/*",
       "/assets/*",
       "/sw.js",
       "/fare/*/*/*",
-      // `*` spans segments, so this also covers every path deeper than a station's page (planning#335). planning#348
-      // m5: any other spelling of a station's page is redirected to it; each station's own page, excepted below, is
-      // served straight from the assets. m6: the same station twice redirects to the query form.
+      // `*` spans segments. The Worker redirects another spelling of a station's page and the same station twice; each
+      // station's own page, excepted below, is served straight from the assets.
       "/station/*",
       "!/station/uttara-north",
       "!/station/uttara-center",

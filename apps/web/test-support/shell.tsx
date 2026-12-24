@@ -15,9 +15,9 @@ function OneToast(): null {
 
 /**
  * Renders the shell once with a toast and lets its lazy parts (the offline chip and the toast view) resolve inside
- * act, then removes it (planning#237). React's lazy hand-off resolves after the first render even when the chunk is
- * loaded, so a synchronous test that rendered the shell or showed a toast first saw it land outside act. Call it in
- * `beforeAll`, after `IS_REACT_ACT_ENVIRONMENT` is set, with `COLD_GRAPH_MS` (`./lazy`) as the hook timeout.
+ * act, then removes it. React's lazy hand-off resolves after the first render even when the chunk is loaded, so a
+ * synchronous test that drew them first would see it land outside act. Call it in `beforeAll`, with
+ * `COLD_GRAPH_MS` (`./lazy`) as the hook timeout.
  */
 export async function settleShell(): Promise<void> {
   render(

@@ -33,16 +33,11 @@ export function validateDataset(dataset: StationDataset): DatasetValidation {
   for (const station of stations) {
     const { bn } = station;
     // Search compares NFC text, so a stored name in another form would never match what a rider types.
-    if (bn !== undefined && (bn !== bn.normalize("NFC") || !/^[\p{Script=Bengali}\s-]+$/u.test(bn)))
+    if (bn !== bn.normalize("NFC") || !/^[\p{Script=Bengali}\s-]+$/u.test(bn))
       problems.push(`Bangla name is not NFC Bangla text: ${station.id}`);
     const own = new Map<string, string>();
     // The id too: the station-page redirect matches ids, so no other station's label may fold equal to it.
-    for (const label of [
-      station.name,
-      ...station.aliases,
-      ...(bn === undefined ? [] : [bn]),
-      station.id,
-    ])
+    for (const label of [station.name, ...station.aliases, bn, station.id])
       if (!own.has(fold(label))) own.set(fold(label), label);
     for (const [folded, label] of own) {
       if (labels.has(folded)) problems.push(`duplicate label: ${label}`);

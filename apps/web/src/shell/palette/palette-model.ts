@@ -3,7 +3,7 @@ import type { Station } from "@metro/core";
 import { matchStations } from "../../stations/match";
 import type { StationMatch } from "../../stations/match";
 
-/** The palette's fixed actions, in the order it lists them (planning#195). */
+/** The palette's fixed actions, in the order it lists them. */
 export type PaletteAction = "locate" | "fare" | "line" | "settings" | "theme";
 
 /** Each action's route; the theme action needs none. An action is offered only while its route is in the table. */
@@ -51,5 +51,5 @@ export function paletteResults({ query, hasRoute, label, stations }: PaletteInpu
 /** The appearance the theme action switches to: the opposite of the one shown. */
 export const themeTarget = (dark: boolean): "dark" | "light" => (dark ? "light" : "dark");
 
-/** The Station detail URL for a station, its own page: its public id only (ADR-0028, planning#305). */
+/** The Station detail URL for a station, its own page: its public id only. */
 export const stationPath = (station: Station): string => `${STATION_PATH}/${station.id}`;

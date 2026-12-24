@@ -8,9 +8,8 @@ const now: Schedule = (task) => {
 };
 
 /**
- * Real-user vitals (ADR-0019) and the offline shell worker (ADR-0024), started from a deferred chunk of their own
- * rather than from the entry (planning#244, ADR-0037): the first visit no longer carries their code. Each is still
- * production only.
+ * Real-user vitals and the offline shell worker, started from a deferred chunk of their own, so the first visit
+ * carries none of their code. Each is production only.
  */
 export function startup(enabled: boolean = import.meta.env.PROD): void {
   startVitals(enabled, loadObservers, loadReport, now);

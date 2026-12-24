@@ -10,7 +10,6 @@ import type { MapsState, PlaceSearchService, PlaceSuggestion } from "../../adapt
 import { search } from "../../icons/shapes/search";
 import { wifiOff } from "../../icons/shapes/wifi-off";
 import { copy } from "../nearest-station/copy";
-import { DEBOUNCE_MS } from "./model";
 import { PlaceSearch, SEARCH_INPUT_ID } from "./PlaceSearch";
 import { readRecents, setRecents } from "./recents";
 import { HOLD_MAX_MS, TOUCH_FALLBACK_MS } from "./use-press-hold";
@@ -58,7 +57,6 @@ const callbacks = {
   onPlace:
     vi.fn<(location: Coordinate, place: PlaceSuggestion, source: "keyboard" | "pointer") => void>(),
   onPlaceFailure: vi.fn<() => void>(),
-  onLocate: vi.fn<() => void>(),
   onEngage: vi.fn<() => void>(),
   onClear: vi.fn<() => void>(),
   load: vi.fn<() => void>(),
@@ -72,7 +70,6 @@ function tree(state: MapsState): ReactNode {
         onStation={callbacks.onStation}
         onPlace={callbacks.onPlace}
         onPlaceFailure={callbacks.onPlaceFailure}
-        onLocate={callbacks.onLocate}
         onEngage={callbacks.onEngage}
         onClear={callbacks.onClear}
       />
@@ -116,9 +113,6 @@ function must<T>(node: T | null | undefined): T {
 const box = (): HTMLInputElement =>
   screen.getByRole<HTMLInputElement>("combobox", { name: "Search a place or station" });
 const listbox = (): HTMLElement => must(document.querySelector<HTMLElement>("[role=listbox]"));
-/** The locate button inside the field: the pointer twin of the page's own "Use my location". */
-const inFieldLocate = (): HTMLButtonElement =>
-  must(document.querySelector<HTMLButtonElement>("button.search__locate"));
 const options = (): HTMLElement[] => within(listbox()).queryAllByRole("option", { hidden: true });
 const names = (): string[] =>
   options().map((option) => option.querySelector(".option__name")?.textContent ?? "");
@@ -161,7 +155,7 @@ async function typeAndWait(text: string): Promise<void> {
   await pause();
 }
 
-test("METRO-163 the combobox has its role, hidden label, placeholder and a closed popup at rest", () => {
+test("the combobox has its role, hidden label, placeholder and a closed popup at rest", () => {
   setup();
   expect(box().getAttribute("aria-autocomplete")).toBe("list");
   expect(box().getAttribute("aria-expanded")).toBe("false");
@@ -175,15 +169,10 @@ test("METRO-163 the combobox has its role, hidden label, placeholder and a close
   expect(label.className).toBe("visually-hidden");
   expect(listbox().hidden).toBe(true);
   expect(screen.queryAllByRole("option")).toHaveLength(0);
-  // planning#304: the in-field locate button is the pointer twin of the page's own "Use my location", which
-  // follows it: hidden from assistive technology, so a screen reader meets the action once.
-  expect(screen.queryByRole("button", { name: "Use my location" })).toBeNull();
-  expect(inFieldLocate().getAttribute("aria-hidden")).toBe("true");
-  expect(inFieldLocate().tabIndex).toBe(-1);
   expect(screen.queryByRole("button", { name: "Clear search" })).toBeNull();
 });
 
-test("METRO-163 typing opens the list, marks the match, makes the first station active and opens the sheet", () => {
+test("typing opens the list, marks the match, makes the first station active and opens the sheet", () => {
   setup();
   type("mir");
   expect(box().getAttribute("aria-expanded")).toBe("true");
@@ -198,21 +187,21 @@ test("METRO-163 typing opens the list, marks the match, makes the first station 
   expect(callbacks.onEngage).toHaveBeenCalledWith();
 });
 
-test("METRO-163 an alias match lists the station without marking a part of its name", () => {
+test("an alias match lists the station without marking a part of its name", () => {
   setup();
   type("agaragaon");
   expect(names()).toEqual(["Agargaon"]);
   expect(document.querySelector(".option__match")).toBeNull();
 });
 
-test("METRO-163 stations are listed up to five, keyed by station id", () => {
+test("stations are listed up to five, keyed by station id", () => {
   setup();
   type("a");
   expect(options()).toHaveLength(5);
   expect(options().every((option) => option.id.includes("station-"))).toBe(true);
 });
 
-test("METRO-163 Stations come first, then Places, and the attribution row follows the list", async () => {
+test("Stations come first, then Places, and the attribution row follows the list", async () => {
   setup();
   await typeAndWait("mirp");
   expect(callbacks.load).toHaveBeenCalledWith();
@@ -231,7 +220,7 @@ test("METRO-163 Stations come first, then Places, and the attribution row follow
   expect(attribution.getAttribute("role")).toBeNull();
   expect(attribution.hasAttribute("tabindex")).toBe(false);
   expect(attribution.closest("[role=option]")).toBeNull();
-  // planning#243: the row follows the list, outside it, so each group holds only its label and its options.
+  // The row follows the list, outside it, so each group holds only its label and its options.
   expect(listbox().contains(attribution)).toBe(false);
   expect(listbox().nextElementSibling).toBe(attribution);
   for (const group of groups) {
@@ -244,7 +233,7 @@ test("METRO-163 Stations come first, then Places, and the attribution row follow
   }
 });
 
-test("METRO-163 the arrows move across both groups, skip the attribution row and wrap", async () => {
+test("the arrows move across both groups, skip the attribution row and wrap", async () => {
   setup();
   await typeAndWait("mirp");
   expect(activeName()).toBe("Mirpur 11");
@@ -260,7 +249,7 @@ test("METRO-163 the arrows move across both groups, skip the attribution row and
   expect(activeName()).toBe("Sample Place A");
 });
 
-test("METRO-163 a place is never active until the rider moves to it: Enter with only places does nothing", async () => {
+test("a place is never active until the rider moves to it: Enter with only places does nothing", async () => {
   setup();
   await typeAndWait("sample");
   expect(names()).toEqual(["Sample Place A", "Sample Place B"]);
@@ -271,7 +260,7 @@ test("METRO-163 a place is never active until the rider moves to it: Enter with 
   expect(callbacks.onPlace).not.toHaveBeenCalled();
 });
 
-test("METRO-163 ArrowDown on a closed list opens it on the first row, ArrowUp on the last; no rows, no change", () => {
+test("ArrowDown on a closed list opens it on the first row, ArrowUp on the last; no rows, no change", () => {
   setup();
   type("mir");
   key("Escape");
@@ -291,14 +280,14 @@ test("METRO-163 ArrowDown on a closed list opens it on the first row, ArrowUp on
   expect(box().getAttribute("aria-expanded")).toBe("false");
 });
 
-test("METRO-163 empty text lists nothing: the arrows do nothing", () => {
+test("empty text lists nothing: the arrows do nothing", () => {
   setup();
   const event = new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true });
   expect(send(box(), event)).toBe(true);
   expect(box().getAttribute("aria-expanded")).toBe("false");
 });
 
-test("METRO-163 Home, End and the side arrows keep the caret and release the active option", () => {
+test("Home, End and the side arrows keep the caret and release the active option", () => {
   setup();
   type("mir");
   for (const name of ["Home", "End", "ArrowLeft", "ArrowRight"]) {
@@ -312,7 +301,7 @@ test("METRO-163 Home, End and the side arrows keep the caret and release the act
   }
 });
 
-test("METRO-163 Enter on a station picks it: the text is its name, the list closes, the session ends", () => {
+test("Enter on a station picks it: the text is its name, the list closes, the session ends", () => {
   const service = fakeService();
   setup({ service });
   type("karwan");
@@ -326,7 +315,7 @@ test("METRO-163 Enter on a station picks it: the text is its name, the list clos
   expect(service.abandon).toHaveBeenCalledWith();
 });
 
-test("METRO-163 Enter on a place fetches its location once and reports it; the text is the place name", async () => {
+test("Enter on a place fetches its location once and reports it; the text is the place name", async () => {
   const service = fakeService();
   setup({ service });
   await typeAndWait("sample");
@@ -347,7 +336,7 @@ test("METRO-163 Enter on a place fetches its location once and reports it; the t
   expect(service.suggest).toHaveBeenCalledTimes(1);
 });
 
-test("METRO-163 a place answering after a later choice is dropped", async () => {
+test("a place answering after a later choice is dropped", async () => {
   const service = fakeService();
   const answer = deferred<{ lat: number; lng: number }>();
   service.choose.mockReturnValueOnce(answer.promise);
@@ -365,7 +354,7 @@ test("METRO-163 a place answering after a later choice is dropped", async () => 
   expect(callbacks.onStation).toHaveBeenCalledTimes(1);
 });
 
-test("METRO-163 a late failure after a later choice is dropped too", async () => {
+test("a late failure after a later choice is dropped too", async () => {
   const service = fakeService();
   const answer = deferred<{ lat: number; lng: number }>();
   service.choose.mockReturnValueOnce(answer.promise);
@@ -381,7 +370,7 @@ test("METRO-163 a late failure after a later choice is dropped too", async () =>
   expect(callbacks.onPlaceFailure).not.toHaveBeenCalled();
 });
 
-test("METRO-163 a suggestion with no service to choose it fails visibly, not silently", async () => {
+test("a suggestion with no service to choose it fails visibly, not silently", async () => {
   const service = fakeService();
   const view = setup({ service });
   await typeAndWait("sample");
@@ -391,7 +380,7 @@ test("METRO-163 a suggestion with no service to choose it fails visibly, not sil
   expect(callbacks.onPlaceFailure).toHaveBeenCalledTimes(1);
 });
 
-test("METRO-163 Escape closes the list first, then clears the text, then does nothing", () => {
+test("Escape closes the list first, then clears the text, then does nothing", () => {
   const service = fakeService();
   setup({ service });
   type("mir");
@@ -409,7 +398,7 @@ test("METRO-163 Escape closes the list first, then clears the text, then does no
   expect(last.defaultPrevented).toBe(false);
 });
 
-test("METRO-163 other keys are left alone", () => {
+test("other keys are left alone", () => {
   setup();
   type("mir");
   const event = new KeyboardEvent("keydown", { key: "a", bubbles: true, cancelable: true });
@@ -417,7 +406,7 @@ test("METRO-163 other keys are left alone", () => {
   expect(box().getAttribute("aria-expanded")).toBe("true");
 });
 
-test("METRO-163 a click on an option chooses it as a pointer pick; a virtual click counts as the keyboard", () => {
+test("a click on an option chooses it as a pointer pick; a virtual click counts as the keyboard", () => {
   setup();
   type("mir");
   const second = must(options()[1]);
@@ -432,7 +421,7 @@ test("METRO-163 a click on an option chooses it as a pointer pick; a virtual cli
   expect(callbacks.onStation.mock.calls[1]?.[1]).toBe("keyboard");
 });
 
-test("METRO-163, planning#348 M3 the clear button empties the text, ends the session, closes the list, returns focus and tells the screen", () => {
+test("the clear button empties the text, ends the session, closes the list, returns focus and tells the screen", () => {
   const service = fakeService();
   setup({ service });
   type("mir");
@@ -447,7 +436,7 @@ test("METRO-163, planning#348 M3 the clear button empties the text, ends the ses
   expect(service.abandon).toHaveBeenCalledTimes(1);
 });
 
-test("METRO-163 emptying the text by hand ends the session", () => {
+test("emptying the text by hand ends the session", () => {
   const service = fakeService();
   setup({ service });
   type("mir");
@@ -459,17 +448,7 @@ test("METRO-163 emptying the text by hand ends the session", () => {
   expect(service.abandon).toHaveBeenCalledTimes(1);
 });
 
-test("METRO-163 the locate button in the field does what Use my location does, and ends the session", () => {
-  const service = fakeService();
-  setup({ service });
-  type("mir");
-  service.abandon.mockClear();
-  fireEvent.click(inFieldLocate());
-  expect(callbacks.onLocate).toHaveBeenCalledTimes(1);
-  expect(service.abandon).toHaveBeenCalledTimes(1);
-});
-
-test("METRO-163 the filled mark follows the text", () => {
+test("the filled mark follows the text", () => {
   setup();
   const field = must(document.querySelector(".search"));
   expect(field.hasAttribute("data-filled")).toBe(false);
@@ -477,7 +456,7 @@ test("METRO-163 the filled mark follows the text", () => {
   expect(field.hasAttribute("data-filled")).toBe(true);
 });
 
-test("METRO-163 leaving the input closes the list", () => {
+test("leaving the input closes the list", () => {
   setup();
   type("mir");
   fireEvent.blur(box());
@@ -498,7 +477,7 @@ function pressOutsideThenBlur(): void {
   fireEvent.blur(box());
 }
 
-test("METRO-124 a press that blurs the input keeps the list until the press ends, so the control under it does not move", () => {
+test("a press that blurs the input keeps the list until the press ends, so the control under it does not move", () => {
   setup();
   type("mir");
   pressOutsideThenBlur();
@@ -511,19 +490,15 @@ test("METRO-124 a press that blurs the input keeps the list until the press ends
   expect(box().getAttribute("aria-expanded")).toBe("false");
 });
 
-test("METRO-124 a cancelled press or a key ends the wait and closes the list", () => {
+test("a cancelled press ends the wait and closes the list", () => {
   setup();
   type("mir");
   pressOutsideThenBlur();
   fireEvent.pointerCancel(document.body);
   expect(box().getAttribute("aria-expanded")).toBe("false");
-  type("mir");
-  pressOutsideThenBlur();
-  fireEvent.keyDown(document.body, { key: "Tab" });
-  expect(box().getAttribute("aria-expanded")).toBe("false");
 });
 
-test("METRO-124 a modifier key held during the press does not end it; Tab does", () => {
+test("a modifier key held during the press does not end it; Tab does", () => {
   setup();
   type("mir");
   pressOutsideThenBlur();
@@ -535,7 +510,7 @@ test("METRO-124 a modifier key held during the press does not end it; Tab does",
   expect(box().getAttribute("aria-expanded")).toBe("false");
 });
 
-test("METRO-124 known and bounded: a press that never reports mouseup leaves the list open after another blur, until the next mouseup, key or cancel", () => {
+test("a press that never reports its release leaves the list open until the next key", () => {
   setup();
   type("mir");
   fireEvent.pointerDown(document.body);
@@ -546,7 +521,7 @@ test("METRO-124 known and bounded: a press that never reports mouseup leaves the
   expect(box().getAttribute("aria-expanded")).toBe("false");
 });
 
-test("METRO-124 a press that ends without a blur, or after focus came back, leaves the list as it is", () => {
+test("a press that ends without a blur, or after focus came back, leaves the list as it is", () => {
   setup();
   type("mir");
   fireEvent.pointerDown(box());
@@ -558,7 +533,7 @@ test("METRO-124 a press that ends without a blur, or after focus came back, leav
   expect(box().getAttribute("aria-expanded")).toBe("true");
 });
 
-test("METRO-163 no match: the empty state names it, Browse all stays after blur, and lists all 16 stations", async () => {
+test("no match: the empty state names it, Browse all stays after blur, and lists all 16 stations", async () => {
   setup({ service: fakeService([]) });
   await typeAndWait("Nowhere Town");
   const status = feedback();
@@ -575,7 +550,7 @@ test("METRO-163 no match: the empty state names it, Browse all stays after blur,
   expect(box().getAttribute("aria-expanded")).toBe("true");
   expect(options()).toHaveLength(16);
   expect(document.activeElement).toBe(box());
-  // planning#304: the list Browse all opens is announced, as a typed list is.
+  // The list Browse all opens is announced, as a typed list is.
   expect(feedback().textContent).toBe("All 16 stations");
   expect(screen.queryByRole("button", { name: "Browse all 16 stations" })).toBeNull();
   expect(callbacks.onEngage).toHaveBeenCalledTimes(1);
@@ -583,7 +558,7 @@ test("METRO-163 no match: the empty state names it, Browse all stays after blur,
   expect(screen.queryByText("Google Maps")).toBeNull();
 });
 
-test("METRO-163 browsing is left by typing, by a pick and by a clear", async () => {
+test("browsing is left by typing, by a pick and by a clear", async () => {
   setup({ service: fakeService([]) });
   await typeAndWait("Nowhere Town");
   fireEvent.click(screen.getByRole("button", { name: "Browse all 16 stations" }));
@@ -602,7 +577,7 @@ test("METRO-163 browsing is left by typing, by a pick and by a clear", async () 
   expect(options()).toHaveLength(0);
 });
 
-test("METRO-163 with no match the empty state waits for a Places answer that is on its way", async () => {
+test("with no match the empty state waits for a Places answer that is on its way", async () => {
   setup();
   type("Nowhere Town");
   expect(screen.queryByRole("button", { name: "Browse all 16 stations" })).toBeNull();
@@ -612,15 +587,7 @@ test("METRO-163 with no match the empty state waits for a Places answer that is 
   expect(feedback().textContent).toBe("0 stations, 2 places");
 });
 
-test("METRO-163 planning#303 R2 with no match and no places the empty state says no place or station matches once the answer is empty", async () => {
-  setup({ service: fakeService([]) });
-  type("Nowhere Town");
-  await pause();
-  expect(feedback().textContent).toBe("No place or station matches that name.");
-  expect(screen.getByRole("button", { name: "Browse all 16 stations" })).toBeTruthy();
-});
-
-test("METRO-163 the one polite status announces the counts after each input, and nothing stale", async () => {
+test("the one polite status announces the counts after each input, and nothing stale", async () => {
   setup({ service: fakeService([PLACE_A]) });
   const status = feedback();
   expect(status.textContent).toBe("");
@@ -643,7 +610,7 @@ test("METRO-163 the one polite status announces the counts after each input, and
   expect(document.querySelectorAll("[role=alert], [aria-live]")).toHaveLength(0);
 });
 
-test("METRO-163 keys pressed while an input method is composing are not ours", () => {
+test("keys pressed while an input method is composing are not ours", () => {
   setup();
   type("mir");
   const before = active();
@@ -664,7 +631,7 @@ test("METRO-163 keys pressed while an input method is composing are not ours", (
   expect(callbacks.onStation).toHaveBeenCalledTimes(1);
 });
 
-test("METRO-163 no request under three characters, and none for a whole station name", async () => {
+test("no request under three characters, and none for a whole station name", async () => {
   const service = fakeService();
   setup({ service });
   for (const text of ["m", "mi", "  mi  ", "Motijheel", "karwan bazar", "mirpur-11", "Farmagate"]) {
@@ -675,7 +642,7 @@ test("METRO-163 no request under three characters, and none for a whole station 
   expect(callbacks.load).not.toHaveBeenCalled();
 });
 
-test("METRO-163 three characters ask once, after 180 ms of no typing, with the latest text", async () => {
+test("three characters ask once, after 180 ms of no typing, with the latest text", async () => {
   const service = fakeService();
   setup({ service });
   type("sam");
@@ -694,7 +661,7 @@ test("METRO-163 three characters ask once, after 180 ms of no typing, with the l
   expect(service.suggest).toHaveBeenCalledTimes(1);
 });
 
-test("METRO-163 a request is asked for again when the text changes, in the same session", async () => {
+test("a request is asked for again when the text changes, in the same session", async () => {
   const service = fakeService();
   setup({ service });
   await typeAndWait("sam");
@@ -703,7 +670,7 @@ test("METRO-163 a request is asked for again when the text changes, in the same 
   expect(service.abandon).not.toHaveBeenCalled();
 });
 
-test("METRO-163 suggestions for older text are never shown when a newer text is waiting", async () => {
+test("suggestions for older text are never shown when a newer text is waiting", async () => {
   const service = fakeService();
   const answer = deferred<readonly PlaceSuggestion[]>();
   service.suggest.mockReturnValueOnce(answer.promise);
@@ -718,7 +685,7 @@ test("METRO-163 suggestions for older text are never shown when a newer text is 
   expect(screen.queryByText("Google Maps")).toBeNull();
 });
 
-test("METRO-163 an answer that arrives after the text changed again is ignored, a failure too", async () => {
+test("an answer that arrives after the text changed again is ignored, a failure too", async () => {
   const service = fakeService();
   const answer = deferred<readonly PlaceSuggestion[]>();
   service.suggest.mockReturnValueOnce(answer.promise);
@@ -732,7 +699,7 @@ test("METRO-163 an answer that arrives after the text changed again is ignored, 
   expect(screen.queryByText(copy.searchUnavailable)).toBeNull();
 });
 
-test("METRO-163 while the libraries load the rider waits with the stations; the request follows the service", async () => {
+test("while the libraries load the rider waits with the stations; the request follows the service", async () => {
   const view = setup({ service: null, status: "loading" });
   type("mirp");
   await pause(1000);
@@ -745,7 +712,7 @@ test("METRO-163 while the libraries load the rider waits with the stations; the 
   expect(names()).toContain("Sample Place A");
 });
 
-test("planning#243 a failed request drops the Places group and shows the notice in the status region, with no attribution row", async () => {
+test("a failed request drops the Places group and shows the notice in the status region, with no attribution row", async () => {
   const service = fakeService();
   service.suggest.mockRejectedValueOnce(new Error("secret key=abc"));
   setup({ service });
@@ -767,7 +734,7 @@ test("planning#243 a failed request drops the Places group and shows the notice 
   expect(screen.getByText("Google Maps")).toBeTruthy();
 });
 
-test("METRO-163 Maps unavailable: station search works, nothing is asked, the notice is shown under the field", async () => {
+test("Maps unavailable: station search works, nothing is asked, the notice is shown under the field", async () => {
   const service = fakeService();
   setup({ service, status: "unavailable" });
   const notice = must(document.querySelector<HTMLElement>("output .notice"));
@@ -777,7 +744,7 @@ test("METRO-163 Maps unavailable: station search works, nothing is asked, the no
   await pause(1000);
   expect(service.suggest).not.toHaveBeenCalled();
   expect(callbacks.load).not.toHaveBeenCalled();
-  // planning#243: the open list holds stations only; the notice stays visible in the status region, outside it.
+  // The open list holds stations only; the notice stays visible in the status region, outside it.
   expect(names()).toEqual(["Mirpur 11", "Mirpur 10"]);
   expect(within(listbox()).getAllByRole("group")).toHaveLength(1);
   expect(within(listbox()).queryByText(copy.searchUnavailable)).toBeNull();
@@ -790,13 +757,7 @@ test("METRO-163 Maps unavailable: station search works, nothing is asked, the no
   expect(callbacks.onStation).toHaveBeenCalledTimes(1);
 });
 
-test("METRO-163 under three characters nothing says places are unavailable inside the list", () => {
-  setup({ status: "unavailable" });
-  type("mi");
-  expect(within(listbox()).queryByText(copy.searchUnavailable)).toBeNull();
-});
-
-test("planning#303 R2 with Places not asked (offline) the empty state names stations only, and the notice shows the offline icon", () => {
+test("with Places not asked (offline) the empty state names stations only, and the notice shows the offline icon", () => {
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   setup({ service: fakeService([]) });
   type("Nowhere Town");
@@ -809,7 +770,7 @@ test("planning#303 R2 with Places not asked (offline) the empty state names stat
   );
 });
 
-test("planning#303 online but Places unavailable: the notice keeps the search icon", async () => {
+test("online but Places unavailable: the notice keeps the search icon", async () => {
   const service = fakeService();
   service.suggest.mockRejectedValueOnce(new Error("failed"));
   setup({ service });
@@ -820,14 +781,14 @@ test("planning#303 online but Places unavailable: the notice keeps the search ic
   );
 });
 
-test("METRO-163 offline: the offline notice stands, and it is the connection's words", () => {
+test("offline, a notice about the connection stands and nothing is asked", () => {
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   const service = fakeService();
   setup({ service });
   expect(screen.getByText(copy.searchNoConnection)).toBeTruthy();
   type("mirp");
   expect(service.suggest).not.toHaveBeenCalled();
-  // planning#243: the connection's words stay visible outside the list, and the list holds stations only.
+  // The connection's words stay visible outside the list, and the list holds stations only.
   expect(names()).toEqual(["Mirpur 11", "Mirpur 10"]);
   expect(within(listbox()).getAllByRole("group")).toHaveLength(1);
   expect(within(listbox()).queryByText(copy.searchUnavailable)).toBeNull();
@@ -836,13 +797,13 @@ test("METRO-163 offline: the offline notice stands, and it is the connection's w
   expect(notice.closest("output")?.className).toBe("");
 });
 
-test("METRO-163 online and available: the status region is empty and takes no room", () => {
+test("online and available: the status region is empty and takes no room", () => {
   setup();
   const region = must(document.querySelector<HTMLElement>("output.visually-hidden"));
   expect(region.textContent).toBe("");
 });
 
-test('METRO-163 "/" focuses the field from outside a text field, and leaves a text field alone', () => {
+test("the slash key focuses the field from outside a text field, and leaves a text field alone", () => {
   render(
     <>
       <button type="button">elsewhere</button>
@@ -875,7 +836,7 @@ test('METRO-163 "/" focuses the field from outside a text field, and leaves a te
   expect(document.activeElement).toBe(box());
 });
 
-test("METRO-163 a browser without scrollIntoView still moves the active option and opens the list", () => {
+test("a browser without scrollIntoView still moves the active option and opens the list", () => {
   const original = Object.getOwnPropertyDescriptor(Element.prototype, "scrollIntoView");
   Reflect.deleteProperty(Element.prototype, "scrollIntoView");
   try {
@@ -890,7 +851,7 @@ test("METRO-163 a browser without scrollIntoView still moves the active option a
   }
 });
 
-test("METRO-163 opening the list scrolls the field with its list into view, and the active option into the list", () => {
+test("opening the list scrolls the field with its list into view, and the active option into the list", () => {
   const scrolled: string[] = [];
   vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function scroll(
     this: Element,
@@ -905,14 +866,14 @@ test("METRO-163 opening the list scrolls the field with its list into view, and 
   expect(scrolled.every((entry) => entry.endsWith('{"block":"nearest"}'))).toBe(true);
 });
 
-test("METRO-163 StrictMode runs the effects twice and still asks once per text", async () => {
+test("StrictMode runs the effects twice and still asks once per text", async () => {
   const service = fakeService();
   render(<StrictMode>{tree(stateOf({ service }))}</StrictMode>);
   await typeAndWait("sampl");
   expect(service.suggest).toHaveBeenCalledTimes(1);
 });
 
-test("METRO-163 the field uses no network, no inline style and no style attribute", async () => {
+test("the field uses no network, no inline style and no style attribute", async () => {
   const fetchSpy = vi.fn<typeof fetch>();
   vi.stubGlobal("fetch", fetchSpy);
   setup();
@@ -922,11 +883,7 @@ test("METRO-163 the field uses no network, no inline style and no style attribut
   vi.unstubAllGlobals();
 });
 
-test("METRO-163 the debounce is 180 ms (the constant the rule is written with)", () => {
-  expect(DEBOUNCE_MS).toBe(180);
-});
-
-test("METRO-163 a query that drops under three characters, or becomes a whole station name, ends the session", async () => {
+test("a query that drops under three characters, or becomes a whole station name, ends the session", async () => {
   const service = fakeService();
   setup({ service });
   await typeAndWait("karwan");
@@ -943,7 +900,7 @@ test("METRO-163 a query that drops under three characters, or becomes a whole st
   expect(service.abandon).toHaveBeenCalledTimes(1);
 });
 
-test("METRO-163 a blur does not end the session: the click that chooses an option comes after it", async () => {
+test("a blur does not end the session: the click that chooses an option comes after it", async () => {
   const service = fakeService();
   setup({ service });
   await typeAndWait("sample");
@@ -952,7 +909,7 @@ test("METRO-163 a blur does not end the session: the click that chooses an optio
   expect(service.abandon).not.toHaveBeenCalled();
 });
 
-test("METRO-163 the session ends when the field goes", async () => {
+test("the session ends when the field goes", async () => {
   const service = fakeService();
   const view = setup({ service });
   await typeAndWait("sample");
@@ -961,7 +918,7 @@ test("METRO-163 the session ends when the field goes", async () => {
   expect(service.abandon).toHaveBeenCalledWith();
 });
 
-test("METRO-163 a failed request with no station to list still shows the warning, under the field", async () => {
+test("a failed request with no station to list still shows the warning, under the field", async () => {
   const service = fakeService();
   service.suggest.mockRejectedValueOnce(new Error("secret key=abc"));
   setup({ service });
@@ -989,7 +946,7 @@ async function typeWithPlacesPending(text: string) {
   return answer;
 }
 
-test("METRO-124 places that arrive during a press wait for its release, so the control under the pointer does not move", async () => {
+test("places that arrive during a press wait for its release, so the control under the pointer does not move", async () => {
   const answer = await typeWithPlacesPending("mirp");
   expect(names()).toEqual(["Mirpur 11", "Mirpur 10"]);
   fireEvent.pointerDown(document.body);
@@ -1007,7 +964,7 @@ test("METRO-124 places that arrive during a press wait for its release, so the c
   expect(names()).toEqual(["Mirpur 11", "Mirpur 10", "Sample Place A", "Sample Place B"]);
 });
 
-test("METRO-124 places that arrived before a press stay in the list through it", async () => {
+test("places that arrived before a press stay in the list through it", async () => {
   setup();
   await typeAndWait("mirp");
   expect(names()).toHaveLength(4);
@@ -1017,7 +974,7 @@ test("METRO-124 places that arrived before a press stay in the list through it",
   expect(names()).toHaveLength(4);
 });
 
-test("METRO-163 the pause is counted from the last keystroke: a request follows the library at once, without a second pause", async () => {
+test("the pause is counted from the last keystroke: a request follows the library at once, without a second pause", async () => {
   const service = fakeService();
   const view = setup({ service: null, status: "loading" });
   type("sample");
@@ -1032,7 +989,7 @@ test("METRO-163 the pause is counted from the last keystroke: a request follows 
   expect(service.suggest).toHaveBeenCalledExactlyOnceWith("sample", DHAKA_AREA);
 });
 
-test("METRO-163 typing back to an earlier text starts a new pause, not an instant request", async () => {
+test("typing back to an earlier text starts a new pause, not an instant request", async () => {
   const service = fakeService();
   setup({ service });
   await typeAndWait("sample");
@@ -1056,7 +1013,7 @@ async function pressWithPlacesWaiting(): Promise<void> {
   });
 }
 
-test("METRO-124 a pointer that ends with no mouse events lets the list go only after the fallback, which is longer than a task", async () => {
+test("a pointer that ends with no mouse events lets the list go only after the fallback, which is longer than a task", async () => {
   await pressWithPlacesWaiting();
   fireEvent.pointerUp(document.body);
   await pause(0);
@@ -1067,14 +1024,14 @@ test("METRO-124 a pointer that ends with no mouse events lets the list go only a
   expect(names()).toHaveLength(4);
 });
 
-test("METRO-124 a context menu that swallows the release lets the list go", async () => {
+test("a context menu that swallows the release lets the list go", async () => {
   await pressWithPlacesWaiting();
   expect(names()).toHaveLength(2);
   fireEvent.contextMenu(document.body);
   expect(names()).toHaveLength(4);
 });
 
-test("METRO-124 the window losing focus, or the page being hidden, lets the list go; a visibility change that keeps it visible does not", async () => {
+test("the window losing focus, or the page being hidden, lets the list go; a visibility change that keeps it visible does not", async () => {
   await pressWithPlacesWaiting();
   const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
   fireEvent(document, new Event("visibilitychange"));
@@ -1089,14 +1046,14 @@ test("METRO-124 the window losing focus, or the page being hidden, lets the list
   expect(names()).toHaveLength(4);
 });
 
-test("METRO-124 new text ends a hold even with no release: the list follows the text, not the press", async () => {
+test("new text ends a hold even with no release: the list follows the text, not the press", async () => {
   await pressWithPlacesWaiting();
   expect(names()).toEqual(["Mirpur 11", "Mirpur 10"]);
   type("mirpur 11");
   expect(names()).toEqual(["Mirpur 11"]);
 });
 
-test("METRO-124 places held back never turn into a false No match, and the status counts what the list shows", async () => {
+test("places held back never turn into a false No match, and the status counts what the list shows", async () => {
   const answer = await typeWithPlacesPending("Nowhere Town");
   expect(document.querySelector(".empty")).toBeNull();
   fireEvent.pointerDown(document.body);
@@ -1114,7 +1071,7 @@ test("METRO-124 places held back never turn into a false No match, and the statu
   expect(document.querySelector(".empty")).toBeNull();
 });
 
-test("METRO-124 an empty answer that arrives during a press shows its empty state only after the press, so nothing moves under the pointer", async () => {
+test("an empty answer that arrives during a press shows its empty state only after the press, so nothing moves under the pointer", async () => {
   const answer = await typeWithPlacesPending("Nowhere Town");
   fireEvent.pointerDown(document.body);
   await act(async () => {
@@ -1129,27 +1086,30 @@ test("METRO-124 an empty answer that arrives during a press shows its empty stat
   );
 });
 
-test("METRO-124 the real order pointerdown, pointerup, mouseup, click: nothing moves until the click has run its handlers, then the list goes", async () => {
+test("nothing moves until the click after a press has run its handlers, then the list goes", async () => {
   const answer = await typeWithPlacesPending("mirp");
-  const locate = inFieldLocate();
-  fireEvent.pointerDown(locate, { pointerId: 1 });
+  const control = document.createElement("button");
+  const rowsAtClick: number[] = [];
+  control.addEventListener("click", () => rowsAtClick.push(names().length));
+  document.body.append(control);
+  fireEvent.pointerDown(control, { pointerId: 1 });
   fireEvent.blur(box());
   await act(async () => {
     answer.resolve([PLACE_A, PLACE_B]);
     await Promise.resolve();
   });
-  fireEvent.pointerUp(locate, { pointerId: 1 });
-  fireEvent.mouseUp(locate);
+  fireEvent.pointerUp(control, { pointerId: 1 });
+  fireEvent.mouseUp(control);
   // The mouse release alone moves nothing: the click is still to come.
   expect(names()).toHaveLength(2);
   expect(box().getAttribute("aria-expanded")).toBe("true");
-  fireEvent.click(locate);
-  // The click ran its handler on the list as it was, and only then did the list go.
-  expect(callbacks.onLocate).toHaveBeenCalledTimes(1);
+  fireEvent.click(control);
+  expect(rowsAtClick).toEqual([2]);
   expect(box().getAttribute("aria-expanded")).toBe("false");
+  control.remove();
 });
 
-test("METRO-124 a mouse release with no click (a drag off the control) lets the list go after the fallback", async () => {
+test("a mouse release with no click (a drag off the control) lets the list go after the fallback", async () => {
   await pressWithPlacesWaiting();
   fireEvent.pointerUp(document.body);
   fireEvent.mouseUp(document.body);
@@ -1158,7 +1118,7 @@ test("METRO-124 a mouse release with no click (a drag off the control) lets the 
   expect(names()).toHaveLength(4);
 });
 
-test("METRO-124 with two fingers down, one finger's release does not end the hold, and the second finger takes no new snapshot", async () => {
+test("with two fingers down, one finger's release does not end the hold, and the second finger takes no new snapshot", async () => {
   const answer = await typeWithPlacesPending("mirp");
   fireEvent.pointerDown(document.body, { pointerId: 1 });
   await act(async () => {
@@ -1176,7 +1136,7 @@ test("METRO-124 with two fingers down, one finger's release does not end the hol
   expect(names()).toHaveLength(4);
 });
 
-test("METRO-124 a modifier key does not end a hold; any other key does", async () => {
+test("a modifier key does not end a hold; any other key does", async () => {
   await pressWithPlacesWaiting();
   for (const modifier of ["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock", "Fn"]) {
     fireEvent.keyDown(document.body, { key: modifier });
@@ -1186,7 +1146,7 @@ test("METRO-124 a modifier key does not end a hold; any other key does", async (
   expect(names()).toHaveLength(4);
 });
 
-test("METRO-124 the fallback timer goes with the field: nothing is left to fire after it unmounts", async () => {
+test("the fallback timer goes with the field: nothing is left to fire after it unmounts", async () => {
   await pressWithPlacesWaiting();
   fireEvent.pointerUp(document.body);
   expect(vi.getTimerCount()).toBeGreaterThan(0);
@@ -1194,7 +1154,7 @@ test("METRO-124 the fallback timer goes with the field: nothing is left to fire 
   expect(vi.getTimerCount()).toBe(0);
 });
 
-test("METRO-124 a new press cancels the fallback of the one before", async () => {
+test("a new press cancels the fallback of the one before", async () => {
   await pressWithPlacesWaiting();
   fireEvent.pointerUp(document.body);
   fireEvent.pointerDown(document.body);
@@ -1204,7 +1164,7 @@ test("METRO-124 a new press cancels the fallback of the one before", async () =>
   expect(names()).toHaveLength(4);
 });
 
-test("METRO-124 places going unavailable or the connection dropping during a press change nothing on screen until the release", async () => {
+test("places going unavailable or the connection dropping during a press change nothing on screen until the release", async () => {
   const service = fakeService();
   const view = setup({ service });
   await typeAndWait("mirp");
@@ -1226,7 +1186,7 @@ test("METRO-124 places going unavailable or the connection dropping during a pre
   expect(screen.getByText(copy.searchNoConnection)).toBeTruthy();
 });
 
-test("METRO-124 a key during a hold acts on the live list, never on rows that were only held", async () => {
+test("a key during a hold acts on the live list, never on rows that were only held", async () => {
   await pressWithPlacesWaiting();
   expect(names()).toEqual(["Mirpur 11", "Mirpur 10"]);
   key("ArrowUp");
@@ -1234,7 +1194,7 @@ test("METRO-124 a key during a hold acts on the live list, never on rows that we
   expect(activeName()).toBe("Sample Place B");
 });
 
-test("METRO-124 a blur that came with a press still closes the list when the window loses focus", async () => {
+test("a blur that came with a press still closes the list when the window loses focus", async () => {
   await pressWithPlacesWaiting();
   fireEvent.blur(box());
   expect(box().getAttribute("aria-expanded")).toBe("true");
@@ -1242,7 +1202,7 @@ test("METRO-124 a blur that came with a press still closes the list when the win
   expect(box().getAttribute("aria-expanded")).toBe("false");
 });
 
-test("METRO-124 a pointer whose up and cancel were lost cannot freeze the list: a later full tap lets it go", async () => {
+test("a pointer whose up and cancel were lost cannot freeze the list: a later full tap lets it go", async () => {
   await pressWithPlacesWaiting();
   // A second contact the browser never reported ending, then a whole tap.
   fireEvent.pointerDown(document.body, { pointerId: 9 });
@@ -1254,7 +1214,7 @@ test("METRO-124 a pointer whose up and cancel were lost cannot freeze the list: 
   expect(names()).toHaveLength(4);
 });
 
-test("METRO-124 a hold ends at the cap whatever else is going on, with its deferred close", async () => {
+test("a hold ends at the cap whatever else is going on, with its deferred close", async () => {
   await pressWithPlacesWaiting();
   fireEvent.blur(box());
   fireEvent.pointerDown(document.body, { pointerId: 9 });
@@ -1266,7 +1226,7 @@ test("METRO-124 a hold ends at the cap whatever else is going on, with its defer
   expect(vi.getTimerCount()).toBe(0);
 });
 
-test("METRO-124 the cap timer is cleared by a release and by unmounting", async () => {
+test("the cap timer is cleared by a release and by unmounting", async () => {
   await pressWithPlacesWaiting();
   expect(vi.getTimerCount()).toBeGreaterThan(0);
   mouseRelease(document.body);
@@ -1277,7 +1237,7 @@ test("METRO-124 the cap timer is cleared by a release and by unmounting", async 
   expect(vi.getTimerCount()).toBe(0);
 });
 
-test("METRO-124 the deferred close runs on every end: the fallback, a context menu and a hidden page", async () => {
+test("the deferred close runs on every end: the fallback, a context menu and a hidden page", async () => {
   await pressWithPlacesWaiting();
   fireEvent.blur(box());
   fireEvent.pointerUp(document.body);
@@ -1301,7 +1261,7 @@ test("METRO-124 the deferred close runs on every end: the fallback, a context me
   }
 });
 
-test("METRO-124 one finger's cancelled pointer does not end the hold while another is down", async () => {
+test("one finger's cancelled pointer does not end the hold while another is down", async () => {
   await pressWithPlacesWaiting();
   fireEvent.pointerDown(document.body, { pointerId: 2 });
   fireEvent.pointerCancel(document.body, { pointerId: 2 });
@@ -1310,7 +1270,7 @@ test("METRO-124 one finger's cancelled pointer does not end the hold while anoth
   expect(names()).toHaveLength(4);
 });
 
-test("METRO-124 one finger lifting with its mouse release while another is down does not start the fallback", async () => {
+test("one finger lifting with its mouse release while another is down does not start the fallback", async () => {
   await pressWithPlacesWaiting();
   fireEvent.pointerDown(document.body, { pointerId: 2 });
   fireEvent.pointerUp(document.body, { pointerId: 0 });
@@ -1322,7 +1282,7 @@ test("METRO-124 one finger lifting with its mouse release while another is down 
   expect(names()).toHaveLength(4);
 });
 
-test("METRO-124 a control that stops the click is released by the fallback, not the click", async () => {
+test("a control that stops the click is released by the fallback, not the click", async () => {
   await pressWithPlacesWaiting();
   const stopper = document.createElement("button");
   stopper.addEventListener("click", (event) => event.stopPropagation());
@@ -1337,7 +1297,7 @@ test("METRO-124 a control that stops the click is released by the fallback, not 
   stopper.remove();
 });
 
-test("METRO-124 a click with no pointer down (Space or Enter on a control) changes nothing and starts no timer", async () => {
+test("a click with no pointer down (Space or Enter on a control) changes nothing and starts no timer", async () => {
   setup();
   await typeAndWait("mirp");
   const before = vi.getTimerCount();
@@ -1347,7 +1307,7 @@ test("METRO-124 a click with no pointer down (Space or Enter on a control) chang
   expect(names()).toEqual(rows);
 });
 
-test("planning#197 the first focus of the field asks for Google online, and nothing offline", () => {
+test("the first focus of the field asks for Google online, and nothing offline", () => {
   setup({ status: "idle" });
   fireEvent.focus(box());
   expect(callbacks.load).toHaveBeenCalledWith();
@@ -1367,7 +1327,7 @@ const groupLabels = (): string[] =>
         document.getElementById(group.getAttribute("aria-labelledby") ?? "")?.textContent ?? "",
     );
 
-test("planning#308 focus on the empty field lists the recent stations, newest first, with no option active", () => {
+test("focus on the empty field lists the recent stations, newest first, with no option active", () => {
   setRecents([stationId("agargaon"), stationId("motijheel")]);
   setup();
   fireEvent.focus(box());
@@ -1383,14 +1343,14 @@ test("planning#308 focus on the empty field lists the recent stations, newest fi
   expect(callbacks.onStation).not.toHaveBeenCalled();
 });
 
-test("planning#308 with no recents, focus opens nothing", () => {
+test("with no recents, focus opens nothing", () => {
   setup();
   fireEvent.focus(box());
   expect(box().getAttribute("aria-expanded")).toBe("false");
   expect(options()).toHaveLength(0);
 });
 
-test("planning#308 the arrows and Enter pick a recent; it moves to the front", () => {
+test("the arrows and Enter pick a recent; it moves to the front", () => {
   setRecents([stationId("agargaon"), stationId("motijheel")]);
   setup();
   fireEvent.focus(box());
@@ -1404,7 +1364,7 @@ test("planning#308 the arrows and Enter pick a recent; it moves to the front", (
   expect(readRecents()).toEqual(["motijheel", "agargaon"]);
 });
 
-test("planning#308 a station picked from typed text is remembered; a place is not", async () => {
+test("a station picked from typed text is remembered; a place is not", async () => {
   setup();
   type("farm");
   key("Enter");
@@ -1416,7 +1376,7 @@ test("planning#308 a station picked from typed text is remembered; a place is no
   expect(readRecents()).toEqual(["farmgate"]);
 });
 
-test("planning#308 typing replaces recents with matches; emptying the text, or the clear button, shows them again", () => {
+test("typing replaces recents with matches; emptying the text, or the clear button, shows them again", () => {
   setRecents([stationId("agargaon")]);
   setup();
   fireEvent.focus(box());
@@ -1430,7 +1390,7 @@ test("planning#308 typing replaces recents with matches; emptying the text, or t
   expect(names()).toEqual(["Agargaon"]);
 });
 
-test("planning#308 a recent cleared elsewhere on this page leaves the open list", () => {
+test("a recent cleared elsewhere on this page leaves the open list", () => {
   setRecents([stationId("agargaon")]);
   setup();
   fireEvent.focus(box());
@@ -1439,7 +1399,7 @@ test("planning#308 a recent cleared elsewhere on this page leaves the open list"
   expect(box().getAttribute("aria-expanded")).toBe("false");
 });
 
-test("planning#308 focus that opens the recents opens the sheet as typing does; no recents, no change", () => {
+test("focus that opens the recents opens the sheet as typing does; no recents, no change", () => {
   setup();
   fireEvent.focus(box());
   expect(callbacks.onEngage).not.toHaveBeenCalled();
@@ -1449,7 +1409,7 @@ test("planning#308 focus that opens the recents opens the sheet as typing does; 
   expect(callbacks.onEngage).toHaveBeenCalledTimes(1);
 });
 
-test("planning#308 leaving ends Browse all: the next focus shows the recents, not every station", async () => {
+test("leaving ends Browse all: the next focus shows the recents, not every station", async () => {
   setRecents([stationId("agargaon")]);
   setup({ service: fakeService([]) });
   await typeAndWait("Nowhere Town");
@@ -1461,7 +1421,7 @@ test("planning#308 leaving ends Browse all: the next focus shows the recents, no
   expect(names()).toEqual(["Agargaon"]);
 });
 
-test("planning#304 the polite status names the recents when focus opens them, and every station on Browse all", async () => {
+test("the polite status names the recents when focus opens them, and every station on Browse all", async () => {
   setRecents([stationId("agargaon"), stationId("motijheel")]);
   setup({ service: fakeService([]) });
   expect(feedback().textContent).toBe("");

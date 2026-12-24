@@ -7,7 +7,7 @@ function isTextTarget(target: EventTarget | null): boolean {
   return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
 }
 
-/** "/" focuses the field from anywhere outside a text field (handoff: Search). */
+/** "/" focuses the field from anywhere outside a text field. */
 export function useSlashFocus(input: RefObject<HTMLInputElement | null>): void {
   useEffect(() => {
     const slash = (event: KeyboardEvent): void => {
