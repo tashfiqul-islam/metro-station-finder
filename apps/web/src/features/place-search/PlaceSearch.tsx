@@ -38,7 +38,7 @@ interface PlaceSearchProps {
   readonly onPlace: (location: Coordinate, place: PlaceSuggestion, source: ChoiceSource) => void;
   /** The chosen place's location could not be fetched. Carries no cause on purpose. */
   readonly onPlaceFailure: () => void;
-  /** The rider used the field (typed, cleared or opened a list): a late position fix must then not take over. */
+  /** The rider used the field (typed, cleared or opened a list): a late position fix then leaves focus and the sheet alone. */
   readonly onEngage: () => void;
   /** The Clear search button emptied the field: the screen drops its current result. */
   readonly onClear: () => void;

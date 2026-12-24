@@ -246,6 +246,7 @@ test("the shortcut opens the palette when nothing on the page has focus", async 
     fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
     nothing.mockRestore();
   });
+  expect(document.activeElement).toBe(input());
   await key("Escape");
   expect(screen.queryByRole("dialog")).toBeNull();
 });

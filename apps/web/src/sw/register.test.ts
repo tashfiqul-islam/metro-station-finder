@@ -271,7 +271,7 @@ test("Dismiss removes the prompt and returns focus to the panel; the worker stil
   expect(waiting.messages).toEqual([]);
 });
 
-test("Dismiss at a peeking sheet hands focus to the grip, so the sheet stays at peek", async () => {
+test("Dismiss at a peeking sheet hands focus to the grip, a visible control", async () => {
   const { container, env, timers } = setup();
   container.registration.waiting = new FakeWorker();
   const app = document.createElement("div");

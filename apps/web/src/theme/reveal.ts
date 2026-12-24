@@ -10,6 +10,9 @@ export interface RevealOrigin {
 
 export const REVEAL_MS = 560;
 
+/** Counts the reveals: only the latest one clears `html.vt-theme`. */
+let reveals = 0;
+
 /** The part of `Document` the reveal uses; a test can pass a plain object. */
 export interface TransitionHost {
   readonly documentElement: HTMLElement;
@@ -41,6 +44,8 @@ export async function revealTheme(
     applied = true;
     change();
   };
+  reveals += 1;
+  const own = reveals;
   root.classList.add("vt-theme");
   try {
     const transition = start.call(doc, apply);
@@ -67,7 +72,7 @@ export async function revealTheme(
     // The transition was skipped or aborted (a second toggle, a hidden tab). Make sure the change ran.
     if (!applied) change();
   } finally {
-    // Would cut short a second reveal, but no press gets through to start one while this one runs (`ThemeToggle.tsx`).
-    root.classList.remove("vt-theme");
+    // A second Enter or Space skips this reveal and starts another, which still needs the class.
+    if (own === reveals) root.classList.remove("vt-theme");
   }
 }
