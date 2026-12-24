@@ -83,6 +83,15 @@ test("planning#355 under a floating card the drag model's half matches the cappe
   expect(nearestSnap(430, 844, true, 180)).toBe("half");
 });
 
+test("planning#374 a bottom safe area comes off half and full, as it does in shell.css", () => {
+  // 844 - 157 (a 102 px card under a 47 px safe area) - (84 + 34 + 166 - 8) = 411.
+  expect(snapHeights(844, true, 157, 284, 34)).toEqual({ peek: 284, half: 411, full: 662 });
+  expect(clampHeight(5000, 844, true, 284, 34)).toBe(662);
+  // Halfway between half (411) and full (662) is 536.5.
+  expect(nearestSnap(540, 844, true, 157, 284, 34)).toBe("full");
+  expect(nearestSnap(530, 844, true, 157, 284, 34)).toBe("half");
+});
+
 test("planning#372 a taller resting height (the directions view) moves peek, the drag's floor and the nearest snap", () => {
   expect(snapHeights(844, true, 110, 300).peek).toBe(300);
   expect(clampHeight(100, 844, true, 300)).toBe(300);

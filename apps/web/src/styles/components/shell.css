@@ -18,7 +18,7 @@
   top: 64px;
   right: 0;
   left: 0;
-  bottom: calc(var(--sheet-h) + var(--sheet-reserve) + 8px);
+  bottom: calc(var(--sheet-h) + var(--sheet-reserve) + env(safe-area-inset-bottom) + 8px);
 }
 /* A full sheet covers the map: hidden, so its tab stop and buttons are neither focusable nor read (METRO-115). */
 .app[data-snap="full"] .app__map-frame {
@@ -345,13 +345,7 @@
     --sheet-top: calc(var(--top-h) + env(safe-area-inset-top) + 24px);
     /* WCAG 2.4.11: at half the map frame between the card and the sheet keeps room for the map controls (142 px from
        the frame's top, plus margins), so no control sits under the sheet; never below peek. */
-    --sheet-half: max(
-      var(--sheet-peek),
-      min(
-        58dvh,
-        calc(100dvh - var(--top-h) - env(safe-area-inset-top) - var(--sheet-reserve) - 166px)
-      )
-    );
+    --sheet-half: max(var(--sheet-peek), min(58dvh, calc(var(--map-free) - 166px)));
   }
   .app[data-layout="map"][data-top="directions"] {
     /* Two 44 px rows and the padding. In px: the rows grow only once the text outgrows them, and then the card writes
@@ -377,7 +371,7 @@
     top: calc(var(--top-h) + env(safe-area-inset-top) + 8px);
   }
   .app[data-layout="map"][data-sheet="none"] .app__map-frame {
-    bottom: calc(var(--sheet-reserve) + 8px);
+    bottom: calc(var(--sheet-reserve) + env(safe-area-inset-bottom) + 8px);
   }
   /* With no sheet the base map, and Google's logo and terms at its bottom, reach down to the tab bar. */
   .app[data-layout="map"][data-sheet="none"] .gmap {

@@ -60,7 +60,7 @@ We will draw the Nearby screen as Google Maps draws directions.
   stay clear on a short phone. Google's logo and terms are never covered (planning#373): where the map is too short for
   three buttons over that row the fit button is not drawn and the sheet keeps 262px; where it is too short for the two
   zoom buttons the sheet gives up height. At 456px high or less the map is wholly behind the card and the sheet keeps
-  its 262px. The grip's 44px row lies wholly on the sheet, never over Google's
+  its 262px. The map frame, the half height and a drag all leave the bottom safe area clear (planning#374). The grip's 44px row lies wholly on the sheet, never over Google's
   logo and terms, and the modes start right under it.
 - **Sheet rules (Nearby).** A result, a status, a notice or a pick settles the sheet at peek; typing opens nothing (the
   list is in the card); in the map layout focus on the card or on a peeking sheet's key content keeps the peek.
