@@ -70,6 +70,31 @@ test("with View Transitions the change runs inside the transition and a circle r
   Reflect.deleteProperty(root, "animate");
 });
 
+test("a reveal cut short by a second one leaves the marker until the second ends", async () => {
+  stubMotion(false);
+  const root = document.documentElement;
+  Reflect.set(root, "animate", vi.fn<HTMLElement["animate"]>());
+  const finish: (() => void)[] = [];
+  const startViewTransition: StartViewTransition = (callback) => {
+    callback();
+    const finished = new Promise<void>((resolve) => {
+      finish.push(resolve);
+    });
+    return { ready: Promise.resolve(), finished };
+  };
+  const reveal = () =>
+    revealTheme(vi.fn(), { x: 0, y: 0 }, { documentElement: root, startViewTransition });
+  const first = reveal();
+  const second = reveal();
+  finish[0]?.();
+  await first;
+  expect(root.classList.contains("vt-theme")).toBe(true);
+  finish[1]?.();
+  await second;
+  expect(root.classList.contains("vt-theme")).toBe(false);
+  Reflect.deleteProperty(root, "animate");
+});
+
 test("a skipped transition still applies the change once and clears the marker", async () => {
   stubMotion(false);
   const change = vi.fn<() => void>();

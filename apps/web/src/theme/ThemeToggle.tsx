@@ -48,9 +48,9 @@ const themeIcons = (
  * `theme.ts`. Each press cycles from the latest choice, kept in a ref, so presses made before React re-renders move
  * one step each.
  *
- * Known limitation: while the 560 ms reveal runs, the `::view-transition` overlay takes hit-testing, so a press in
- * that window is lost. `pointer-events: none` on the pseudo-elements does not lift it. `reveal.ts` relies on it: two
- * reveals started by a press never overlap.
+ * Known limitation: while the 560 ms reveal runs, the `::view-transition` overlay takes hit-testing, so a click or
+ * tap in that window is lost. `pointer-events: none` on the pseudo-elements does not lift it. Enter and
+ * Space still work.
  */
 export function ThemeToggle(): ReactElement {
   const [preference, setPreference] = useState<ThemePreference>(() => readPreference());
