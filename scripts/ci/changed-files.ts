@@ -143,14 +143,6 @@ export function isProductChange(paths: readonly string[]): boolean {
   );
 }
 
-/** The code a Reviewer record is required for: the apps, the packages and e2e; an empty change counts. */
-export function touchesProductCode(paths: readonly string[]): boolean {
-  return (
-    paths.length === 0 ||
-    paths.some((path) => /^(?:apps|packages|e2e)\//u.test(path) || path.includes(".."))
-  );
-}
-
 /** `false` only for a filtered range whose change list git produced and `isProductChange` rejects. */
 export function productFor(env: Readonly<Record<string, string | undefined>>, deps: Deps): boolean {
   const range = filteredRange(env, deps);
@@ -207,12 +199,11 @@ export function ghLastGreenPush(env: Readonly<Record<string, string | undefined>
   return isRecord(green) && typeof green["head_sha"] === "string" ? green["head_sha"] : "";
 }
 
-export function gitIsAncestor(ancestor: string, head: string, cwd?: string): boolean {
+export function gitIsAncestor(ancestor: string, head: string): boolean {
   const result = spawnSync("git", ["merge-base", "--is-ancestor", ancestor, head], {
     encoding: "utf8",
     shell: false,
     env: gitProcessEnv(),
-    ...(cwd === undefined ? {} : { cwd }),
   });
   if (result.error) throw result.error;
   if (result.status === 0) return true;

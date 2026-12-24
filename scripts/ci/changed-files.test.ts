@@ -16,7 +16,6 @@ import {
   gitProcessEnv,
   isProductChange,
   productFor,
-  touchesProductCode,
 } from "./changed-files";
 
 const BASE = "a".repeat(40);
@@ -49,7 +48,7 @@ test("docs, scripts, GitHub and agent settings, root markdown and tool config ar
   const paths = [
     "README.md AGENTS.md docs/agents/testing.md docs/diagram.png docs/agents/skills.lock.json",
     "scripts/ci/ci-results.ts scripts/ci/install-playwright.test.ts scripts/gates/links.ts scripts/release/preview.ts",
-    ".github/workflows/reviewer-record.yml .github/CODEOWNERS",
+    ".github/workflows/uptime-probe.yml .github/CODEOWNERS",
     ".github/workflows/codeql.yml .github/renovate.json5 .claude/agents/independent-reviewer.md",
     ".vscode/settings.json .vscode/extensions.json .editorconfig .gitignore .oxlintrc.json",
     ".oxfmtrc.json .dependency-cruiser.mts knip.json hk.pkl .mise/locks/x LICENSE",
@@ -99,14 +98,6 @@ test("anything but a readable filtered range runs everything", () => {
     { EVENT_NAME: "pull_request" },
   ])
     expect(product(["README.md"], env), JSON.stringify(env)).toBe(true);
-});
-
-test("the Reviewer record classifier is apps, packages and e2e; an empty change counts", () => {
-  for (const path of ["apps/web/x.ts", "packages/core/README.md", "e2e/a.e2e.ts", "docs/../apps/x"])
-    expect(touchesProductCode(["docs/a.md", path]), path).toBe(true);
-  expect(touchesProductCode([])).toBe(true);
-  for (const path of ["scripts/build/x.ts", "bun.lock", "package.json", "apps", "xapps/a.ts"])
-    expect(touchesProductCode([path]), path).toBe(false);
 });
 
 test("a push is classified from the last green push run's head to after, never from before", () => {
