@@ -22,7 +22,7 @@ function recorded() {
   return { app, lines };
 }
 
-test("METRO-13 every API response carries a generated x-request-id", async () => {
+test("every API response carries a generated x-request-id", async () => {
   const { app } = recorded();
   const ok = await app.request("/api/probe");
   const missing = await app.request("/api/nope");
@@ -32,7 +32,7 @@ test("METRO-13 every API response carries a generated x-request-id", async () =>
   expect(missing.headers.get("x-request-id")).not.toBe(first);
 });
 
-test("METRO-13 a well-formed client x-request-id is echoed, a malformed one is replaced", async () => {
+test("a well-formed client x-request-id is echoed, a malformed one is replaced", async () => {
   const { app, lines } = recorded();
   const echoed = await app.request("/api/probe", {
     headers: { "x-request-id": "client-id_12345" },
@@ -48,7 +48,7 @@ test("METRO-13 a well-formed client x-request-id is echoed, a malformed one is r
   }
 });
 
-test("METRO-13 one structured line per request with the agreed fields", async () => {
+test("one structured line per request with the agreed fields", async () => {
   const { app, lines } = recorded();
   const response = await app.request("/api/probe", { method: "GET" });
   expect(lines).toHaveLength(1);
@@ -67,7 +67,7 @@ test("METRO-13 one structured line per request with the agreed fields", async ()
   );
 });
 
-test("METRO-13 query string, headers and error messages never reach a log line", async () => {
+test("query string, headers and error messages never reach a log line", async () => {
   const { app: failing, lines } = recorded();
   const response = await failing.request("/api/boom?key=SECRET-QUERY&lat=23.81", {
     headers: { authorization: "Bearer SECRET-HEADER", cookie: "session=SECRET-COOKIE" },
@@ -82,7 +82,7 @@ test("METRO-13 query string, headers and error messages never reach a log line",
   expect(lines[1]).toMatchObject({ status: 500, path: "/api/*" });
 });
 
-test("METRO-13 the preview SHA is exposed only when the PREVIEW_SHA var is set", async () => {
+test("the preview SHA is exposed only when the PREVIEW_SHA var is set", async () => {
   const { app } = recorded();
   const sha = "0123456789abcdef0123456789abcdef01234567";
   const preview = await app.request("/api/probe", {}, { PREVIEW_SHA: sha });
@@ -93,7 +93,7 @@ test("METRO-13 the preview SHA is exposed only when the PREVIEW_SHA var is set",
   expect(malformed.headers.has("x-preview-sha")).toBe(false);
 });
 
-test("METRO-13 a secret in the URL path or in x-request-id never reaches a log line", async () => {
+test("a secret in the URL path or in x-request-id never reaches a log line", async () => {
   const { app, lines } = recorded();
   await app.request("/api/SECRET-IN-PATH/12.345,67.890");
   await app.request("/api/probe", {
@@ -104,7 +104,7 @@ test("METRO-13 a secret in the URL path or in x-request-id never reaches a log l
   expect(lines[0]).toMatchObject({ path: "/api/*", status: 404 });
 });
 
-test("METRO-13 an error name is capped", async () => {
+test("an error name is capped", async () => {
   const { app: failing, lines } = recorded();
   await failing.request("/api/long-name");
   expect(lines[0]).toMatchObject({ level: "error", errorName: "N".repeat(64) });

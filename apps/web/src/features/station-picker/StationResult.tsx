@@ -12,6 +12,7 @@ import { copy as nearestCopy } from "../nearest-station/copy";
 import { formatIsoDate } from "../nearest-station/format";
 import { pickerCopy } from "./copy";
 import { FareRangeText } from "./FareRangeText";
+import { directionsUrl, fareRange, stopLabel } from "./station-facts";
 
 import "../../styles/tokens-parts.css";
 import "../../styles/fonts-mono.css";
@@ -21,7 +22,6 @@ import "../../styles/components/button-rest.css";
 import "../../styles/components/roundel.css";
 import "../../styles/components/result.css";
 import "../../styles/components/ticket.css";
-import { directionsUrl, fareRange, stopLabel } from "./station-facts";
 
 interface StationResultProps {
   readonly station: Station;
@@ -34,10 +34,8 @@ interface StationResultProps {
 const { stations, fares } = baselineDataset;
 
 /**
- * The result of picking a station by name (METRO-112). A pick gives no user position, so it shows the station,
- * its fare range and a Directions link, and nothing that implies a distance, a walk or a nearest station.
- * The fare footnote on the ticket stub is built from `datasetProvenance.fares`, never from a literal here.
- * Under the range, the same range with an MRT or Rapid Pass (planning#361).
+ * The result of picking a station by name. A pick gives no user position, so it shows the station, its fare range and a
+ * Directions link, and nothing that implies a distance, a walk or a nearest station.
  */
 export function StationResult({
   station,
@@ -52,13 +50,12 @@ export function StationResult({
       <article className="ticket" aria-labelledby={headingId}>
         <div className="ticket__top">
           <div className="result__head">
-            {/* planning#352: a peeking sheet scrolls this to its top edge. */}
+            {/* `SHEET_KEY`: a peeking sheet scrolls this to its top edge. */}
             <div className="result__titles" {...SHEET_KEY}>
               <p className="eyebrow">{pickerCopy.resultEyebrow}</p>
               <h2 className="result__name" id={headingId} tabIndex={-1} ref={headingRef}>
                 {station.name}
               </h2>
-              {/* planning#359: the operator's Bangla name under the English one (planning#355). */}
               {station.bn === undefined ? null : (
                 <p className="station-bn" lang="bn">
                   {station.bn}

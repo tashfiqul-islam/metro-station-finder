@@ -23,13 +23,10 @@ function dropTopHeight(shell: HTMLElement): void {
 }
 
 /**
- * planning#355: marks the shell with `data-top="directions"` while the directions card is drawn, so the map layout's CSS
- * gives the map frame (the camera's clear area), the header and the full sheet that card's height (a rem value).
- * On a phone, a card that grows past it (a notice in the search, larger text) writes its own height to `--top-h`, so no
- * map control sits under it; nothing is written on a wider screen, nor while the suggestion list is open (it covers the
- * map anyway), and at the usual size no style attribute is written (METRO-31, METRO-88 A5). The card changes with the
- * slice's own state, so the panel's subtree (including a Details `open` and the list's `aria-expanded`) and the
- * viewport are watched for it.
+ * Marks the shell with `data-top="directions"` while the directions card is drawn, so the map layout's CSS gives the map
+ * frame, the header and the full sheet that card's height. On a phone, a card that grows past its CSS height (a notice,
+ * larger text) writes its own height to `--top-h`, so no map control sits under it. At the usual size no style attribute
+ * is written.
  * shortcut: one shell per page, found by its class; a second shell would need the shell to pass its element.
  */
 function useTopCardKind(): void {
@@ -46,7 +43,6 @@ function useTopCardKind(): void {
         if (card === null) dropTopHeight(shell);
         return;
       }
-      // Only the phone's map layout reads `--top-h` (shell.css): anywhere else nothing is written (`top-card.ts`).
       const want = topHeight(Math.ceil(card.getBoundingClientRect().height), {
         phone: matchMedia("(max-width: 767.98px)").matches,
         mapLayout: shell.dataset["layout"] === "map",
@@ -57,9 +53,9 @@ function useTopCardKind(): void {
       if (want === "") dropTopHeight(shell);
       else shell.style.setProperty("--top-h", want);
     };
-    // No ResizeObserver on the card: the map frame and the map's own observers resize with `--top-h`, and WebKit
-    // reported a ResizeObserver loop with one. The card changes size only with its content (watched below) or the
-    // viewport, so it is measured once per frame after either.
+    // No ResizeObserver on the card: WebKit reported a ResizeObserver loop with one, as `--top-h` resizes the map frame.
+    // The card changes size only with its content (watched below) or the viewport, so it is measured once per frame
+    // after either.
     const later = (): void => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(fit);
@@ -91,22 +87,19 @@ function useTopCardKind(): void {
 }
 
 /**
- * The one current result of the screen (METRO-113): a station the user picked by name, or the nearest station
- * to a location. A new pick replaces a location result and a new location result replaces a pick; the map
- * highlight, the user pin, focus and the sheet snap all follow this one value.
+ * The one current result of the screen: a station the user picked by name, or the nearest station to a location. A new
+ * one replaces the other; the map highlight, the user pin, focus and the sheet snap all follow this one value.
  */
 type Current =
   | { readonly kind: "pick"; readonly station: Station }
   | { readonly kind: "location"; readonly outcome: LocationOutcome };
 
 /**
- * The Nearby screen (METRO-112, METRO-113, METRO-163): one lazy boundary loads the page and the search field
- * together (ADR-0022), so the entry carries one loader instead of one per part. The shell's map shows the current
- * result as plain data (`useMapOverlay`, planning#177). Order: the one search field (stations and places), Use my
- * location, then the one current result.
+ * The Nearby screen: the one search field (stations and places), Use my location, then the one current result. The
+ * shell's map shows that result as plain data (`useMapOverlay`).
  */
 export default function Nearby(): ReactElement {
-  const { setSnap } = useSheet();
+  const { setSnap, setSheetShown } = useSheet();
   const [current, setCurrent] = useState<Current | null>(null);
   const [picks, setPicks] = useState(0);
   /** How the last station pick was made: a click on an option keeps the field's ring off the result heading. */
@@ -114,9 +107,8 @@ export default function Nearby(): ReactElement {
   const showOnMap = useShowOnMap();
   /** The directions view's station and route, for the map; reset with each new result. */
   const [route, setRoute] = useState<ShownRoute | null>(null);
-  /** Whether the slice has sheet content; a picked station is content too (planning#355). */
+  /** Whether the slice has sheet content; a picked station is content too. */
   const [ownSheet, setOwnSheet] = useState(false);
-  const { setSheetShown } = useSheet();
   const sheetShown = ownSheet || current?.kind === "pick";
   useEffect(() => {
     setSheetShown(sheetShown);
@@ -159,7 +151,7 @@ export default function Nearby(): ReactElement {
       return now?.kind === "location" ? null : now;
     });
   }, []);
-  // planning#355: a result, a status or a notice shows in a peeking sheet, so the map keeps most of the screen.
+  // A result, a status or a notice shows in a peeking sheet, so the map keeps most of the screen.
   const settle = useCallback((): void => setSnap("peek"), [setSnap]);
   const pickStation = useCallback(
     (station: Station, how: "keyboard" | "pointer"): void => {

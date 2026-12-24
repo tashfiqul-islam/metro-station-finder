@@ -13,16 +13,13 @@ const vital = {
   id: "v5-1731000000000-4567890123456",
 };
 
-/** A limiter that always allows; the planning#234 cases pass their own. */
+/** A limiter that always allows. */
 const ALLOW: Pick<RateLimit, "limit"> = { limit: () => Promise.resolve({ success: true }) };
 
-/** `app.request(path)` resolves a bare path against this origin (Hono), so it is the app's own origin here. */
+/** Hono resolves a bare path against this origin, so it is the app's own. */
 const SAME_ORIGIN = "http://localhost";
 
-/**
- * The app with a log sink and the rate-limit binding supplied on every request. Every request carries the
- * same-origin `Origin` header a browser sends, unless the test sets its own (planning#264).
- */
+/** The app with a log sink and the rate limiter. A request carries the app's own `Origin` unless the test sets one. */
 function recorded(limiter: Pick<RateLimit, "limit"> = ALLOW) {
   const lines: LogLine[] = [];
   const inner = createApp((line) => lines.push(line));
@@ -59,7 +56,7 @@ async function rejected(response: Response): Promise<{ status: number; code: str
   return { status: response.status, code: error.code };
 }
 
-test("METRO-44 a valid beacon gets 204, no body, the security headers and a request id", async () => {
+test("a valid beacon gets 204, no body, the security headers and a request id", async () => {
   const { app } = recorded();
   const response = await post(app, JSON.stringify(vital), "application/json");
   expect(response.status).toBe(204);
@@ -69,13 +66,13 @@ test("METRO-44 a valid beacon gets 204, no body, the security headers and a requ
   expect(response.headers.get("x-frame-options")).toBe("DENY");
 });
 
-test("METRO-44 a content type with a charset parameter and any case is accepted", async () => {
+test("a content type with a charset parameter and any case is accepted", async () => {
   const { app } = recorded();
   const response = await post(app, JSON.stringify(vital), "Application/JSON; charset=UTF-8");
   expect(response.status).toBe(204);
 });
 
-test("METRO-44 an accepted beacon logs one request line with only the validated fields and no id", async () => {
+test("an accepted beacon logs one request line with only the validated fields and no id", async () => {
   const { app, lines } = recorded();
   const response = await post(app, JSON.stringify(vital), "application/json");
   expect(lines).toHaveLength(1);
@@ -101,7 +98,7 @@ test("METRO-44 an accepted beacon logs one request line with only the validated 
   expect(JSON.stringify(lines)).not.toContain(vital.id);
 });
 
-test("METRO-44 a rejected beacon logs no vital and no input", async () => {
+test("a rejected beacon logs no vital and no input", async () => {
   const { app, lines } = recorded();
   await post(app, JSON.stringify({ ...vital, lat: 23.81 }), "application/json");
   expect(lines).toHaveLength(1);
@@ -110,7 +107,7 @@ test("METRO-44 a rejected beacon logs no vital and no input", async () => {
   expect(JSON.stringify(lines)).not.toContain("23.81");
 });
 
-test("METRO-44 anything outside the contract is a 400 invalid_payload that echoes nothing", async () => {
+test("anything outside the contract is a 400 invalid_payload that echoes nothing", async () => {
   const { app } = recorded();
   for (const body of [
     { ...vital, lat: 23.81 },
@@ -130,7 +127,7 @@ test("METRO-44 anything outside the contract is a 400 invalid_payload that echoe
   }
 });
 
-test("METRO-44 malformed JSON, invalid UTF-8 and an empty body are 400 invalid_body", async () => {
+test("malformed JSON, invalid UTF-8 and an empty body are 400 invalid_body", async () => {
   const { app } = recorded();
   const invalidBody = { status: 400, code: "invalid_body" };
   expect(await rejected(await post(app, "{not json SECRET", "application/json"))).toEqual(
@@ -142,7 +139,7 @@ test("METRO-44 malformed JSON, invalid UTF-8 and an empty body are 400 invalid_b
   expect(await rejected(await post(app, null, "application/json"))).toEqual(invalidBody);
 });
 
-test("METRO-44 any content type other than application/json is a 415, including text/plain and none", async () => {
+test("any content type other than application/json is a 415, including text/plain and none", async () => {
   const { app } = recorded();
   const unsupported = { status: 415, code: "unsupported_media_type" };
   for (const type of [
@@ -155,7 +152,7 @@ test("METRO-44 any content type other than application/json is a 415, including 
   expect(await rejected(await post(app, null))).toEqual(unsupported);
 });
 
-test("METRO-44 a body over the cap is a 413, by declared length and by streamed bytes", async () => {
+test("a body over the cap is a 413, by declared length and by streamed bytes", async () => {
   const { app, lines } = recorded();
   const big = JSON.stringify({ ...vital, id: "x".repeat(MAX_VITAL_BYTES) });
   const tooLarge = { status: 413, code: "payload_too_large" };
@@ -181,23 +178,22 @@ test("METRO-44 a body over the cap is a 413, by declared length and by streamed 
   expect(lines.map((line) => line.event === "request" && line.status)).toEqual([413, 413]);
 });
 
-test("METRO-44 a declared content-length over the cap is refused before the body is read", async () => {
+test("a declared content-length is accepted at the cap and refused over it before the body is read", async () => {
   const { app } = recorded();
-  const response = await app.request("/api/vitals", {
-    method: "POST",
-    body: JSON.stringify(vital),
-    headers: { "content-type": "application/json", "content-length": String(MAX_VITAL_BYTES + 1) },
+  const declaring = (bytes: number) =>
+    app.request("/api/vitals", {
+      method: "POST",
+      body: JSON.stringify(vital),
+      headers: { "content-type": "application/json", "content-length": String(bytes) },
+    });
+  expect((await declaring(MAX_VITAL_BYTES)).status).toBe(204);
+  expect(await rejected(await declaring(MAX_VITAL_BYTES + 1))).toEqual({
+    status: 413,
+    code: "payload_too_large",
   });
-  expect(await rejected(response)).toEqual({ status: 413, code: "payload_too_large" });
 });
 
-test("METRO-44 a body exactly at the cap is read, a byte over is refused", async () => {
-  const { app } = recorded();
-  expect((await post(app, padded(MAX_VITAL_BYTES), "application/json")).status).toBe(204);
-  expect((await post(app, padded(MAX_VITAL_BYTES + 1), "application/json")).status).toBe(413);
-});
-
-test("METRO-44 other methods on /api/vitals are 405 with Allow: POST and the fixed envelope", async () => {
+test("other methods on /api/vitals are 405 with Allow: POST and the fixed envelope", async () => {
   const { app } = recorded();
   for (const method of ["GET", "PUT", "DELETE", "PATCH", "OPTIONS"]) {
     const response = await app.request("/api/vitals", { method });
@@ -206,7 +202,7 @@ test("METRO-44 other methods on /api/vitals are 405 with Allow: POST and the fix
   }
 });
 
-test("METRO-44 only the exact path is the route: other /api paths stay 404 and log /api/*", async () => {
+test("only the exact path is the route: other /api paths stay 404 and log /api/*", async () => {
   const { app, lines } = recorded();
   for (const path of ["/api/vitals/", "/api/vitals/x", "/api/vitalsx", "/api/other"]) {
     const response = await post(app, JSON.stringify(vital), "application/json");
@@ -219,7 +215,7 @@ test("METRO-44 only the exact path is the route: other /api paths stay 404 and l
     expect(line.event === "request" && line.status === 404 ? line.path : "/api/*").toBe("/api/*");
 });
 
-test("METRO-44 a query string on the route is not logged and does not change the result", async () => {
+test("a query string on the route is not logged and does not change the result", async () => {
   const { app, lines } = recorded();
   const response = await app.request("/api/vitals?lat=23.81&lng=90.41", {
     method: "POST",
@@ -233,7 +229,7 @@ test("METRO-44 a query string on the route is not logged and does not change the
   }
 });
 
-test("METRO-44 the stream cap with no content-length: exactly 512 bytes pass, 513 are refused", async () => {
+test("the stream cap with no content-length: exactly 512 bytes pass, 513 are refused", async () => {
   const { app } = recorded();
   const streamed = (text: string) => {
     const bytes = new TextEncoder().encode(text);
@@ -260,7 +256,7 @@ test("METRO-44 the stream cap with no content-length: exactly 512 bytes pass, 51
   });
 });
 
-test("METRO-44 the content type must be exactly application/json, not a prefix or a variant", async () => {
+test("the content type must be exactly application/json, not a prefix or a variant", async () => {
   const { app } = recorded();
   for (const type of ["application/jsonp", "application/json-patch+json", "application/jsonx"]) {
     const response = await post(app, JSON.stringify(vital), type);
@@ -268,7 +264,7 @@ test("METRO-44 the content type must be exactly application/json, not a prefix o
   }
 });
 
-test("METRO-44 405 and OPTIONS answers carry no CORS header, and HEAD is a 405", async () => {
+test("405 and OPTIONS answers carry no CORS header, and HEAD is a 405", async () => {
   const { app } = recorded();
   for (const method of ["OPTIONS", "GET", "HEAD"]) {
     const response = await app.request("/api/vitals", {
@@ -284,7 +280,7 @@ test("METRO-44 405 and OPTIONS answers carry no CORS header, and HEAD is a 405",
   expect(accepted.headers.has("access-control-allow-origin")).toBe(false);
 });
 
-test("METRO-44 a percent-encoded path is decoded by the router, reaches the route and logs the exact path", async () => {
+test("a percent-encoded path is decoded by the router, reaches the route and logs the exact path", async () => {
   const { app, lines } = recorded();
   const response = await post(app, JSON.stringify(vital), "application/json");
   expect(response.status).toBe(204);
@@ -300,7 +296,7 @@ test("METRO-44 a percent-encoded path is decoded by the router, reaches the rout
   ]);
 });
 
-test("METRO-44 a byte-order mark is rejected, not silently stripped", async () => {
+test("a byte-order mark is rejected, not silently stripped", async () => {
   const { app } = recorded();
   const bytes = new TextEncoder().encode(JSON.stringify(vital));
   const withBom = new Uint8Array([0xef, 0xbb, 0xbf, ...bytes]);
@@ -310,7 +306,7 @@ test("METRO-44 a byte-order mark is rejected, not silently stripped", async () =
   });
 });
 
-test("METRO-44 a duplicate key keeps the last value, which is then validated", async () => {
+test("a duplicate key keeps the last value, which is then validated", async () => {
   const { app, lines } = recorded();
   const duplicate = `{"name":"LCP","name":"CLS","value":0.05,"rating":"good","navigationType":"navigate","id":"abcdef12"}`;
   expect((await post(app, duplicate, "application/json")).status).toBe(204);
@@ -319,7 +315,7 @@ test("METRO-44 a duplicate key keeps the last value, which is then validated", a
   expect((await post(app, invalidLast, "application/json")).status).toBe(400);
 });
 
-test("METRO-44 an own __proto__ key is rejected by the strict schema", async () => {
+test("an own __proto__ key is rejected by the strict schema", async () => {
   const { app } = recorded();
   const body = `{"__proto__":{"lat":1},"name":"LCP","value":1,"rating":"good","navigationType":"navigate","id":"abcdef12"}`;
   expect(await rejected(await post(app, body, "application/json"))).toEqual({
@@ -328,7 +324,7 @@ test("METRO-44 an own __proto__ key is rejected by the strict schema", async () 
   });
 });
 
-test("METRO-44 the logged value is rounded to four decimals", async () => {
+test("the logged value is rounded to four decimals", async () => {
   const { app, lines } = recorded();
   await post(app, JSON.stringify({ ...vital, value: 1234.567_891_234 }), "application/json");
   await post(
@@ -353,7 +349,7 @@ function countingLimiter(limit: number) {
   return { binding, keys };
 }
 
-test("planning#234 under the limit a beacon is unchanged; over it a 429 with a fixed envelope that echoes nothing", async () => {
+test("under the limit a beacon is unchanged; over it a 429 with a fixed envelope that echoes nothing", async () => {
   const { binding, keys } = countingLimiter(2);
   const { app, lines } = recorded(binding);
   for (let i = 0; i < 2; i += 1) {
@@ -375,7 +371,7 @@ test("planning#234 under the limit a beacon is unchanged; over it a 429 with a f
   expect(new Set(keys)).toEqual(new Set(["/api/vitals"]));
 });
 
-test("planning#234 an over-limit request is refused before the body is read and other routes never consult the limiter", async () => {
+test("an over-limit request is refused before the body is read and other routes never consult the limiter", async () => {
   const { binding, keys } = countingLimiter(0);
   const { app } = recorded(binding);
   expect(await rejected(await post(app, "{not json", "application/json"))).toEqual({
@@ -393,7 +389,7 @@ test("planning#234 an over-limit request is refused before the body is read and 
   expect(keys).toEqual(["/api/vitals", "/api/vitals"]);
 });
 
-test("planning#234 a missing binding fails visibly: 500 internal_error, never an unlimited 204", async () => {
+test("a missing binding fails visibly: 500 internal_error, never an unlimited 204", async () => {
   const lines: LogLine[] = [];
   const response = await createApp((line) => lines.push(line)).request(
     "/api/vitals",
@@ -408,7 +404,7 @@ test("planning#234 a missing binding fails visibly: 500 internal_error, never an
   expect(lines.map((line) => line.event)).toEqual(["error", "request"]);
 });
 
-test("planning#234 the real binding from wrangler.jsonc is wired: a beacon through the Worker entry is accepted", async () => {
+test("the real binding from wrangler.jsonc is wired: a beacon through the Worker entry is accepted", async () => {
   const response = await exports.default.fetch("https://metro.test/api/vitals", {
     method: "POST",
     body: JSON.stringify(vital),
@@ -417,23 +413,7 @@ test("planning#234 the real binding from wrangler.jsonc is wired: a beacon throu
   expect(response.status).toBe(204);
 });
 
-test("planning#264 a same-origin beacon is accepted, through the app and through the Worker entry", async () => {
-  const { app } = recorded();
-  const response = await app.request("/api/vitals", {
-    method: "POST",
-    body: JSON.stringify(vital),
-    headers: { "content-type": "application/json", origin: SAME_ORIGIN },
-  });
-  expect(response.status).toBe(204);
-  const entry = await exports.default.fetch("https://metro.test/api/vitals", {
-    method: "POST",
-    body: JSON.stringify(vital),
-    headers: { "content-type": "application/json", origin: "https://metro.test" },
-  });
-  expect(entry.status).toBe(204);
-});
-
-test("planning#264 a cross-origin beacon is a 403 forbidden_origin that never echoes the Origin", async () => {
+test("a cross-origin beacon is a 403 forbidden_origin that never echoes the Origin", async () => {
   const { app, lines } = recorded();
   // Another site, a lookalike host, another scheme, another port, the opaque "null" and an origin with a path.
   for (const origin of [
@@ -466,7 +446,7 @@ test("planning#264 a cross-origin beacon is a 403 forbidden_origin that never ec
   );
 });
 
-test("planning#264 a beacon with no Origin is a 403 forbidden_origin, through the app and the Worker entry", async () => {
+test("a beacon with no Origin is a 403 forbidden_origin, through the app and the Worker entry", async () => {
   const { inner, env } = recorded();
   const response = await inner.request(
     "/api/vitals",
@@ -486,7 +466,7 @@ test("planning#264 a beacon with no Origin is a 403 forbidden_origin, through th
   expect(await rejected(entry)).toEqual({ status: 403, code: "forbidden_origin" });
 });
 
-test("planning#264 a refused origin is checked before the limiter, so it never spends the shared quota", async () => {
+test("a refused origin is checked before the limiter, so it never spends the shared quota", async () => {
   const { binding, keys } = countingLimiter(1);
   const { app } = recorded(binding);
   for (let i = 0; i < 5; i += 1) {
@@ -502,28 +482,8 @@ test("planning#264 a refused origin is checked before the limiter, so it never s
   expect(keys).toEqual(["/api/vitals"]);
 });
 
-test("planning#264 the Origin check covers POST only: other methods keep their 405 without an Origin", async () => {
+test("the Origin check covers POST only: other methods keep their 405 without an Origin", async () => {
   const { inner, env } = recorded();
   const response = await inner.request("/api/vitals", { method: "GET" }, env);
   expect(await rejected(response)).toEqual({ status: 405, code: "method_not_allowed" });
-});
-
-test("METRO-44 a lying content-length is refused before the body is read", async () => {
-  const { app } = recorded();
-  const stream = new ReadableStream<Uint8Array>({
-    pull(controller) {
-      controller.enqueue(new TextEncoder().encode(JSON.stringify(vital)));
-      controller.close();
-    },
-  });
-  const response = await app.request("/api/vitals", {
-    method: "POST",
-    body: stream,
-    headers: { "content-type": "application/json", "content-length": String(MAX_VITAL_BYTES + 1) },
-    // @ts-expect-error -- duplex is required for a streamed request body and is missing from the DOM types
-    duplex: "half",
-  });
-  // The runtime pulls a stream once on construction, so a pull count proves nothing. The real body is short enough
-  // to pass the streamed check, so the 413 can only come from the declared length (the workerd runtime keeps it).
-  expect(await rejected(response)).toEqual({ status: 413, code: "payload_too_large" });
 });

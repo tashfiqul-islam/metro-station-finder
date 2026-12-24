@@ -10,10 +10,9 @@ export interface AreaBox {
 }
 
 /**
- * The Dhaka city area the app serves (planning#336): the bounding box of the Dhaka Metropolitan boundary
- * (ঢাকা মহানগর), OpenStreetMap relation 13663697, as Nominatim reported it on 2026-12-23 (Web-verified; data
- * © OpenStreetMap contributors, ODbL). Place search is restricted to it and a position or place outside it gets
- * no nearest station. shortcut: a box, not the boundary polygon, so a few edge areas outside the city count as
+ * The Dhaka city area the app serves: the bounding box of the Dhaka Metropolitan boundary, OpenStreetMap relation
+ * 13663697 (© OpenStreetMap contributors, ODbL). Place search is restricted to it, and a position or place outside it
+ * gets no nearest station. shortcut: a box, not the boundary polygon, so a few edge areas outside the city count as
  * inside; use the polygon if riders there get wrong answers.
  */
 export const DHAKA_AREA: AreaBox = Object.freeze({
@@ -34,10 +33,9 @@ export function isInDhakaArea({ lat, lng }: Coordinate): boolean {
 }
 
 /**
- * True when a device fix's accuracy circle (radius in metres) reaches the Dhaka area, so the device may be inside it
- * (planning#337). The gap is the Haversine distance to the nearest point of the box, found by clamping the point to
- * its edges (close enough for a box this small). An unknown radius (missing, NaN, infinite or negative, as in
- * `assessNearestReliability`) judges the point alone; an invalid (NaN) point never reaches the area.
+ * True when a device fix's accuracy circle (radius in metres) reaches the Dhaka area, so the device may be inside it.
+ * The gap is measured to the point clamped to the box, close enough for a box this small. An unknown radius (missing,
+ * NaN, infinite or negative) judges the point alone; an invalid (NaN) point never reaches the area.
  */
 export function mayReachDhakaArea(point: Coordinate, accuracyMeters?: number): boolean {
   if (accuracyMeters === undefined || !Number.isFinite(accuracyMeters) || accuracyMeters < 0)

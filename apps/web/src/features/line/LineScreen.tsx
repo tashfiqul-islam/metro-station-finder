@@ -20,16 +20,15 @@ import "../../styles/components/result.css";
 import "../../styles/components/line.css";
 
 interface LineScreenProps {
-  /** The route takes no query (ADR-0028). */
+  /** The route takes no query. */
   readonly params: Readonly<Record<string, never>>;
   /** The line's stations in order: the bundled dataset's, or a test's synthetic line. */
   readonly stations?: readonly Station[];
 }
 
 /**
- * The Line screen (planning#192): Line 6's stations in order from the dataset, a direction toggle that reverses the
- * rows (each keeps its own stop number), and a link from each row to its Station detail. The direction is screen
- * state only, never stored. No map overlay: the shell draws the bare line.
+ * Line 6's stations in order, a direction toggle that reverses the rows (each keeps its own stop number), and a link
+ * from each row to its Station detail.
  */
 export default function LineScreen({
   stations = baselineDataset.stations,
@@ -72,8 +71,8 @@ export default function LineScreen({
               className="seg__input"
               type="radio"
               name="line-direction"
-              // planning#300: Firefox restores a radio's checked state across a reload, and hydration keeps the DOM's,
-              // so a restored choice would show while React draws another. `off` turns that restore off (MDN).
+              // Firefox restores a radio's checked state across a reload and hydration keeps it, so a restored choice
+              // would show while React draws another.
               autoComplete="off"
               value={value}
               checked={direction === value}
@@ -87,8 +86,7 @@ export default function LineScreen({
       <ol className="line-list" data-dir={direction} aria-label={lineCopy.list(towards.name)}>
         {lineStops(stations, direction).map(({ station, stop, terminus }) => (
           <li key={station.id}>
-            {/* The URL is written here as Route and fare's trip list does: importing `station/href` would split it
-                into a lazy chunk of its own. */}
+            {/* Written here, not with `station/href`: importing that would split it into a lazy chunk of its own. */}
             <Link
               className={terminus ? "line-row line-row--term" : "line-row"}
               href={`/station/${station.id}`}

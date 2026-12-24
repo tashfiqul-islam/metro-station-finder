@@ -35,16 +35,15 @@ import "../../styles/components/notice.css";
 import "../../styles/components/station.css";
 
 interface StationScreenProps {
-  /** The route's typed query: a station id only (ADR-0028), or "unknown" for an id the line lacks (planning#335). */
+  /** The route's typed query: a station id only, or "unknown" for an id the line lacks. */
   readonly params: { readonly station?: StationId | "unknown" };
-  /** The stations and the fare table: the bundled dataset, or a test's table with a gap (planning#194 AC4). */
+  /** The stations and the fare table: the bundled dataset, or a test's table with a gap. */
   readonly dataset?: StationDataset;
 }
 
 /**
- * "Back": the previous entry when the current one was reached inside the app (its in-app depth, kept by `navigate`
- * in `history.state`), else Nearby in the page, so it never steps out of the app. A modified click keeps the
- * browser's own behaviour, a new tab with Nearby.
+ * The previous entry when the current one was reached inside the app, else Nearby, so it never steps out of the app. A
+ * modified click keeps the browser's own behaviour.
  */
 function Back(): ReactElement {
   return (
@@ -65,10 +64,7 @@ function Back(): ReactElement {
   );
 }
 
-/**
- * No station, or one the route refused: the screen's own empty state, never an error. A link that named a station the
- * line lacks gets Route and fare's unknown-end notice above it (planning#335).
- */
+/** No station: the screen's own empty state, with a notice when a link named a station the line lacks. */
 function NoStation({ unknown }: { readonly unknown: boolean }): ReactElement {
   return (
     <>
@@ -117,7 +113,6 @@ function Detail({
         <div className="detail-head__text">
           <p className="eyebrow">{stationCopy.stop(position, stations.length)}</p>
           <h1 className="detail-head__name">{station.name}</h1>
-          {/* planning#359: the operator's Bangla name, under the English one. */}
           {station.bn === undefined ? null : (
             <p className="station-bn" lang="bn">
               {station.bn}
@@ -170,17 +165,15 @@ function Detail({
   );
 }
 
-/** The path of an old station link, `/station?station=<id>` (planning#305). */
+/** The path of an old station link, `/station?station=<id>`. */
 const OLD_LINK = /^\/station\/?$/u;
 /** This route's own entry: the old link's path or a station's page. */
 const STATION_ENTRY = /^\/station(?:\/[^/]+)?\/?$/u;
 
 /**
- * Station detail (planning#194): one station's place on the line, its coordinate, its fares to every other station,
- * and the ways on from it: Route and fare with it as either end, the map, and Google Maps directions. A route with
- * no tab (no `nav`). The state is one station id from the URL; no Google call and no `/api` call, and no position:
- * the rider's position never leaves Nearby (ADR-0009). On each arrival a peeking sheet opens to half (handoff
- * `interactions.md`, Search: "half if the sheet was at peek, otherwise unchanged").
+ * Station detail: one station's place on the line, its coordinate, its fares to every other station, and the ways on
+ * from it: Route and fare with it as either end, the map, and Google Maps directions. On each arrival a peeking sheet
+ * opens to half.
  */
 export default function StationScreen({
   params,
@@ -189,10 +182,7 @@ export default function StationScreen({
   const named = params.station;
   const station = dataset.stations.find((each) => each.id === named) ?? null;
   const id = station?.id ?? null;
-  /**
-   * The station the last link named, kept once the URL is corrected to `/station`, which names none (planning#335):
-   * when the line lacks it, the empty state says so.
-   */
+  /** The station the last link named, kept once the URL is corrected to `/station`, so the empty state can say so. */
   const [lastNamed, setLastNamed] = useState(named);
   if (named !== undefined && named !== lastNamed) setLastNamed(named);
   const unknown =
@@ -205,23 +195,20 @@ export default function StationScreen({
   // Each new station, and each show of the kept screen: a hidden `Activity` destroys effects and showing it
   // re-creates them.
   useEffect(() => arrive(id), [id]);
-  // planning#305: an old link, `/station?station=<id>`, becomes the station's own page in place, adding no history
-  // entry. A Cloudflare `_redirects` rule cannot match a query string, so the screen does it. planning#304: on each
-  // navigation too, as a Back or Forward to an old link of the station already shown keeps the same id; only over an
-  // old link, never over another route a navigation is leaving for.
+  // An old link, `/station?station=<id>`, becomes the station's own page in place; a Cloudflare `_redirects` rule cannot
+  // match a query string. On each navigation too, as a Back or Forward to an old link can keep the same id.
   const navigations = useNavigations();
   /** Replaces an old link of `shown` with its page; `_navigation` only names the navigation that runs it. */
   const toPage = useEffectEvent((shown: StationId | null, _navigation: number): void => {
     const { pathname, search } = window.location;
     if (shown !== null && OLD_LINK.test(pathname) && search !== "")
       navigate(stationHref(shown), { replace: true });
-    // planning#335: a link to a station the line lacks becomes `/station` in place, as a refused query does.
+    // A link to a station the line lacks becomes `/station` in place.
     else if (shown === null && named !== undefined && STATION_ENTRY.test(pathname))
       navigate("/station", { replace: true });
   });
   useEffect(() => toPage(id, navigations), [id, navigations]);
-  // planning#300: the document title names the station. `AppRoutes` sets the route's title in a layout effect, which
-  // runs before this one, so a station's name wins on each arrival and each show of the kept screen.
+  // `AppRoutes` sets the route's title in a layout effect, which runs before this one.
   const title = station === null ? stationCopy.title : stationCopy.pageTitle(station.name);
   useEffect(() => {
     document.title = shellCopy.documentTitle(title);

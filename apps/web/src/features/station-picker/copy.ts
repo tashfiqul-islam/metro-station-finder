@@ -1,9 +1,9 @@
 import { stopText } from "../../stations/stop";
 
-/** All user-visible copy of a picked station's result (English only). Fixed text: never an error message. */
+/** All fixed text of a picked station's result. */
 export const pickerCopy = {
   stop: stopText,
-  // The result of a picked station. There is no user position, so it never says distance, walk or nearest.
+  // There is no user position, so it never says distance, walk or nearest.
   resultEyebrow: "Station",
   fareLabel: "Single fare from this station",
   fareTo: " to ",

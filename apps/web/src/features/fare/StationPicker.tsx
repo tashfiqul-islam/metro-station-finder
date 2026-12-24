@@ -20,11 +20,9 @@ interface StationPickerProps {
 }
 
 /**
- * The station-only picker of Route and fare (handoff `interactions.md`, Route and fare: "the search field in
- * station-only mode"): an editable WAI-ARIA combobox over the line's stations, matched by the pure `matchStations`.
- * No places and no Google. Focus is in the field on open and stays there (`aria-activedescendant`); ArrowDown and
- * ArrowUp move, wrap and scroll the active option into the list; Enter or a click chooses, Escape closes. Leaving the
- * field does not close it: dismissing a phone keyboard blurs the field.
+ * The station-only picker of Route and fare: an editable WAI-ARIA combobox over the line's stations. Focus stays in the
+ * field (`aria-activedescendant`); ArrowDown and ArrowUp move and wrap, Enter or a click chooses, Escape closes. Leaving
+ * the field does not close it: dismissing a phone keyboard blurs the field.
  */
 export function StationPicker({
   label,

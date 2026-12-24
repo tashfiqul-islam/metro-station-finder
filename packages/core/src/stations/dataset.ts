@@ -15,15 +15,10 @@ function station(
 }
 
 /**
- * Baseline dataset v2: the 16 stations and 16x16 fare matrix of legacy commit
- * af903d7a2c1bf08165cfcf4a00ca0c0d73eedead (src/utils/constants.ts, src/services/fareCalculation.ts),
- * copied without change except for stable ids, reviewed aliases and three METRO-67 corrections
- * (docs/evidence/dhaka-mrt-line-6.md): display names "Shahbag" and "Bijoy Sarani" (the legacy
- * spellings stay as aliases, with DMTCL's "Bijoy Sarawni"), and the Bijoy Sarani coordinate, taken
- * from OpenStreetMap node 10294553601 (retrieved 2026-11-05). Array order is the legacy order and
- * is the tie-break order. v1 was the uncorrected copy. Publisher and notice date are recorded in `datasetProvenance`.
- * The Google Maps names and place IDs (planning#371) come from Google's Autocomplete, read 2026-12-24, each checked by
- * its distance from our coordinate (evidence S22).
+ * The 16 stations and 16x16 fare matrix of the legacy app (commit af903d7), with three corrections: the display names
+ * "Shahbag" and "Bijoy Sarani" (the legacy spellings stay as aliases) and the Bijoy Sarani coordinate, from
+ * OpenStreetMap node 10294553601. The Google Maps names and place IDs come from Google's Autocomplete (evidence S22).
+ * Array order is the tie-break order. Sources: docs/evidence/dhaka-mrt-line-6.md and `datasetProvenance`.
  */
 const stations: readonly Station[] = [
   station(
@@ -169,8 +164,8 @@ export const baselineDataset: StationDataset = {
 };
 
 /**
- * Where the dataset values come from. Filled in only from docs/evidence/dhaka-mrt-line-6.md (METRO-65,
- * retrieved 2026-11-05). A value the evidence does not give is `null`, never a guess.
+ * Where the dataset values come from, filled in only from docs/evidence/dhaka-mrt-line-6.md. A value the evidence does
+ * not give is `null`, never a guess.
  */
 export interface DatasetProvenance {
   readonly fares: {
@@ -211,31 +206,27 @@ export interface DatasetProvenance {
 /** Frozen at every level: the app shows these dates, so a caller must not be able to change them. */
 export const datasetProvenance: DatasetProvenance = Object.freeze({
   fares: Object.freeze({
-    // DTCA notice dated 8 September 2022 (evidence S3, Primary); the notice gives no effective date.
+    // DTCA notice dated 8 September 2022 (evidence S3).
     setBy: "DTCA",
     noticeDate: "2022-09-08",
     effectiveDate: null,
-    // All 256 cells of the 16 x 16 matrix equal the official table (comparison run 2026-11-05).
     cellsMatchingOfficialTable: 256,
     cellsCompared: 256,
     officialTableRetrieved: "2026-11-05",
   }),
   discounts: Object.freeze({
-    // DTCA notice 8 September 2022 clause (gha) (evidence S3) and DMTCL Fare Collection Guidelines 2a and 5b (evidence
-    // S4): 10% off with the MRT Pass. DTCA Rapid Pass site (evidence S21, rapidpass.com.bd, read 2026-12-23): 10% off
-    // every metro rail journey with Rapid Pass. DMTCL concession table signed 25.05.2026 (evidence S5): 25% off for
-    // seniors (65+) and passengers with disabilities, superseding the guideline's 15% for disabilities.
+    // Card: the DTCA notice, clause (gha) (evidence S3), the DMTCL Fare Collection Guidelines 2a and 5b (evidence S4) and
+    // the DTCA Rapid Pass site (evidence S21). Concession: the DMTCL table signed 25.05.2026 (evidence S5), which
+    // supersedes the guideline's 15% for disabilities.
     cardPercentOff: 10,
     concessionPercentOff: 25,
     concessionTableSigned: "2026-05-25",
   }),
   operator: Object.freeze({
-    // Dhaka Mass Transit Company Limited; first section (Uttara North to Agargaon) opened 28 December 2022.
     name: "DMTCL",
     firstServiceDate: "2022-12-28",
   }),
   coordinates: Object.freeze({
-    // OpenStreetMap and Wikidata (Secondary); every station within 150 m of both. No official source.
     sources: Object.freeze(["OpenStreetMap", "Wikidata"] as const),
     maxDistanceMeters: 150,
     officialSource: null,

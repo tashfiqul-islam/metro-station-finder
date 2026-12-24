@@ -26,7 +26,7 @@ import "../../styles/fonts-mono.css";
 import "../../styles/components/terms.css";
 
 interface TermsScreenProps {
-  /** The route takes no query (ADR-0028). */
+  /** The route takes no query. */
   readonly params: Readonly<Record<string, never>>;
 }
 
@@ -195,10 +195,7 @@ function Part({
   );
 }
 
-/**
- * Back to the page the rider came from in the app (history), else Settings, which links here; a modified click keeps
- * the browser's own behaviour. The same rule as Station detail's Back.
- */
+/** Back to the page the rider came from in the app, else Settings. A modified click keeps the browser's own behaviour. */
 function Back(): ReactElement {
   return (
     <a
@@ -219,13 +216,8 @@ function Back(): ReactElement {
 }
 
 /**
- * The Terms and privacy screen (planning#356, planning#368), in the panel over our own map like every other screen:
- * Back, a compact header (title, summary, updated date), the key facts as icon rows, then Privacy (what goes to
- * Google, to our server, what the device keeps) and Terms (what the app is, its data, no warranty, the Google Maps
- * notice of Google Maps Platform Terms §3.2.2(a)(i), changes, contact) as grouped sections: each an icon, its title
- * and its "In short" line, with the detail in a disclosure. The Google Maps notice and its two links always show.
- * Static text with no state and no map overlay, so it prerenders and the offline worker keeps it like every route
- * page (ADR-0037, ADR-0024).
+ * The Terms and privacy screen: the key facts, then Privacy and Terms as grouped sections. The Google Maps notice
+ * (Google Maps Platform Terms §3.2.2(a)(i)) and its two links always show.
  */
 export default function TermsScreen(_props: TermsScreenProps): ReactElement {
   return (

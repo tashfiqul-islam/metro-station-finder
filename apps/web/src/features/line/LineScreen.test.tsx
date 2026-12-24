@@ -1,8 +1,7 @@
-import { stationId } from "@metro/core";
-import type { Station } from "@metro/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
+import { syntheticStation } from "../../../test-support/synthetic-line";
 import { setRoutePaths } from "../../navigation";
 import LineScreen from "./LineScreen";
 
@@ -22,15 +21,8 @@ afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
-/** A synthetic five-station line: made-up names and a placeholder coordinate, never a real place. */
 const NAMES = ["Alder Gate", "Birch Row", "Cedar Cross", "Damson Hill", "Elm Quay"];
-const line: Station[] = NAMES.map((name) => ({
-  id: stationId(name.toLowerCase().replace(" ", "-")),
-  name,
-  coordinate: { lat: 0, lng: 0 },
-  aliases: [],
-  maps: { name: "Synthetic", placeId: "synthetic" },
-}));
+const line = NAMES.map((name) => syntheticStation(name.toLowerCase().replace(" ", "-"), name));
 
 const show = () => render(<LineScreen params={{}} stations={line} />);
 const list = (): HTMLElement => screen.getByRole("list");
@@ -57,7 +49,7 @@ function watchStorage() {
   return setItem;
 }
 
-test("planning#192 AC1 the head reads the count and the ends from the dataset; rows run from the first station, ends tagged Terminus", () => {
+test("the head reads the count and the ends from the dataset; rows run from the first station, ends tagged Terminus", () => {
   show();
   const heading = screen.getByRole("heading", { level: 1 });
   expect(heading.textContent).toBe("Line 6");
@@ -97,12 +89,12 @@ test("planning#192 AC1 the head reads the count and the ends from the dataset; r
   expect(index?.textContent).toBe("01");
   expect(index?.getAttribute("aria-hidden")).toBe("true");
   expect(rows()[1]?.getAttribute("href")).toBe("/station/birch-row");
-  // Decision 2: no service badge.
+  // The app has no live service status, so it shows no service badge.
   expect(document.body.textContent).not.toContain("In service");
   expect(document.querySelector(".service")).toBeNull();
 });
 
-test("planning#192 AC2 Towards the first station reverses the rows, each keeping its stop, and writes nothing to storage", () => {
+test("Towards the first station reverses the rows, each keeping its stop, and writes nothing to storage", () => {
   const setItem = watchStorage();
   show();
   expect(radio("Towards Elm Quay").checked).toBe(true);
@@ -127,7 +119,7 @@ test("planning#192 AC2 Towards the first station reverses the rows, each keeping
   expect(setItem).not.toHaveBeenCalled();
 });
 
-test("planning#192 AC3 a row navigates in the page to its Station detail, with only the station id in the URL", () => {
+test("a row navigates in the page to its Station detail, with only the station id in the URL", () => {
   show();
   const before = window.history.length;
   act(() => {
@@ -137,13 +129,13 @@ test("planning#192 AC3 a row navigates in the page to its Station detail, with o
   expect(window.history.length).toBe(before + 1);
 });
 
-test("planning#192 a line with no stations fails visibly instead of drawing an empty head", () => {
+test("a line with no stations fails visibly instead of drawing an empty head", () => {
   expect(() => render(<LineScreen params={{}} stations={[]} />)).toThrow(
     "The line has no stations",
   );
 });
 
-test("planning#192 the bundled dataset is the default line", () => {
+test("the bundled dataset is the default line", () => {
   render(<LineScreen params={{}} />);
   expect(rows().length).toBeGreaterThan(1);
   expect(document.querySelector(".metric__unit")?.textContent).toBe(`${rows().length} stations`);

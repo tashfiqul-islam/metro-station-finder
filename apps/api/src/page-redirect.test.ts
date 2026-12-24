@@ -13,7 +13,7 @@ test.each([
   ["/station/shahbag", "?a=1", "/station/shahbagh?a=1"],
   ["/fare/farmgate/farmgate", "", "/fare?from=farmgate&to=farmgate"],
   ["/fare/farmgate/farmgate/", "?a=1&from=x", "/fare?a=1&from=farmgate&to=farmgate"],
-])("planning#348 m5 m6 %s%s goes to %s", (path, search, target) => {
+])("%s%s goes to %s", (path, search, target) => {
   expect(canonicalPage(path, search)).toBe(target);
 });
 
@@ -27,6 +27,6 @@ test.each([
   "/fare/farmgate",
   "/fare/a/b/c",
   "/api/station/farmgate",
-])("planning#348 m5 m6 %s is canonical or names no station: no redirect", (path) => {
+])("%s is canonical or names no station: no redirect", (path) => {
   expect(canonicalPage(path, "")).toBeNull();
 });

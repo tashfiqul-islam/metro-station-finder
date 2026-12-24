@@ -1,9 +1,6 @@
 import { stopText } from "../../stations/stop";
 
-/**
- * All fixed text of the Line screen (English only), from `screens/line-south.*` and `screens/line-north.*` of
- * handoff revision 10. Station names, the station count and the stop numbers come from the dataset, never from here.
- */
+/** All fixed text of the Line screen. Station names, the count and the stop numbers come from the dataset. */
 export const lineCopy = {
   eyebrow: "MRT · Dhaka Metro Rail",
   heading: "Line 6",

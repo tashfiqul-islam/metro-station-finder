@@ -39,7 +39,7 @@ import "../../styles/components/scrubber.css";
 import "../../styles/components/fare-map.css";
 
 const PATH = "/fare";
-/** The route's own path or a pair's page under it (planning#306), a trailing slash allowed. */
+/** The route's own path or a pair's page under it, a trailing slash allowed. */
 const FARE_ENTRY = /^\/fare(?:\/[^/]+\/[^/]+)?\/?$/u;
 /** The route's own path, where an old query link lands; a pair's page is not one. */
 const OLD_LINK = /^\/fare\/?$/u;
@@ -51,13 +51,10 @@ interface Ends {
   readonly to: StationId | null;
 }
 
-/** An end the URL named: a station id, or "unknown" for an id the line lacks (planning#303). */
+/** An end the URL named: a station id, or "unknown" for an id the line lacks. */
 type EndParam = StationId | "unknown";
 
-/**
- * The ends a link named with an id the line lacks: "unknown", or an id `stations` does not hold (a dataset other than
- * the one the URL is checked against, planning#304).
- */
+/** The ends a link named with an id the line lacks: "unknown", or an id `stations` does not hold. */
 const unknownEnds = (
   from: EndParam | null,
   to: EndParam | null,
@@ -77,15 +74,15 @@ function nameDocument(title: string): void {
 }
 
 interface FareScreenProps {
-  /** The route's typed query: station ids only (ADR-0028), or "unknown" for an id the line lacks. */
+  /** The route's typed query: station ids only, or "unknown" for an id the line lacks. */
   readonly params: { readonly from?: EndParam; readonly to?: EndParam };
-  /** The stations and the fare table: the bundled dataset, or a test's table with a gap (planning#190 AC7). */
+  /** The stations and the fare table: the bundled dataset, or a test's table with a gap. */
   readonly dataset?: StationDataset;
 }
 
 /**
- * The URL of a pair of ends: only station ids ever reach it (ADR-0009). Two different stations: the pair's own
- * prerendered page, `/fare/<from>/<to>` (planning#306); else the route with its query.
+ * The URL of a pair of ends: only station ids ever reach it. Two different stations have a prerendered page of their
+ * own, `/fare/<from>/<to>`; else the route with its query.
  */
 function urlOf({ from, to }: Ends): string {
   if (from !== null && to !== null) return fareHref({ from, to });
@@ -130,10 +127,9 @@ function EndButton({
 }
 
 /**
- * Route and fare (planning#190): pick a From and a To station and read the single-journey fare ticket and the
- * stations on the trip; the shell's map highlights the trip. The state is two station ids. A station id in the URL
- * sets that end and leaves the other as it is (Station detail sends `?from=` alone); the screen writes its two ids
- * back to the URL in place. No Google call and no `/api` call: the fare comes from core `findFare`.
+ * Route and fare: pick a From and a To station and read the single-journey fare ticket and the stations on the trip;
+ * the shell's map highlights the trip. The state is two station ids. A station id in the URL sets that end and leaves
+ * the other as it is; the screen writes its two ids back to the URL in place.
  */
 export default function FareScreen({
   params,
@@ -161,11 +157,9 @@ export default function FareScreen({
   const fromId = from?.id ?? null;
   const toId = to?.id ?? null;
 
-  // An id the URL brings sets its end. Declared before the URL write below, so in the render that brings it the old
-  // pair is never written over it. The echo of the screen's own last write is not news: it can arrive after a newer
-  // pair is already set (a continuous-priority update shares a render with the flushed write), and must not bring
-  // the old pair back.
-  // An "unknown" end is never an echo (the screen writes only ids), so it clears that end and shows its notice.
+  // An id the URL brings sets its end. Declared before the URL write below, so the old pair is never written over it.
+  // The echo of the screen's own last write is skipped: it can arrive after a newer pair is already set, and must not
+  // bring the old pair back. An "unknown" end is never an echo, as the screen writes only ids.
   useEffect(() => {
     if (paramFrom === written.current.from && paramTo === written.current.to) return;
     const pick = (param: EndParam | null, now: StationId | null) =>
@@ -179,15 +173,12 @@ export default function FareScreen({
     written.current = pair;
     const url = urlOf(pair);
     const { pathname, search } = window.location;
-    // Only over this route's own entry, its pair pages included: a Back can land on another route before this effect
-    // runs (planning#279). An old query link with both ends becomes the pair's page here, with no new history entry.
+    // Only over this route's own entry: a Back can land on another route before this effect runs.
     if (!FARE_ENTRY.test(pathname)) return;
     if (pathname + search !== url) navigate(url, { replace: true });
   }, [fromId, toId]);
-  // planning#311: a Back or Forward to an old query link of the pair already shown keeps the same ids, so the write
-  // above does not run; this one does, on each navigation, as Station detail does (planning#304). Only over the bare
-  // route path, and only when every end the link names is the one shown: a link naming a new end is the write's, once
-  // that end is set. The pair's page it writes is not the bare path, so it cannot run again.
+  // A Back or Forward to an old query link of the pair already shown keeps the same ids, so the write above does not
+  // run; this one does, on each navigation. A link naming a new end is left to the write above, once that end is set.
   const navigations = useNavigations();
   /** Replaces an old link of the shown ends with their URL; `_navigation` only names the navigation that runs it. */
   const toPage = useEffectEvent((_navigation: number): void => {
@@ -199,8 +190,7 @@ export default function FareScreen({
   });
   useEffect(() => toPage(navigations), [navigations]);
 
-  // planning#348 m4: a pair's page names the pair, as its prerendered title does. `AppRoutes` sets the route's title
-  // in a layout effect, which runs before this one (as on Station detail).
+  // `AppRoutes` sets the route's title in a layout effect, which runs before this one.
   const title =
     from !== null && to !== null && from !== to
       ? fareCopy.pairTitle(from.name, to.name)
@@ -253,8 +243,7 @@ export default function FareScreen({
   }
   function choose(end: End, chosen: Station): void {
     close(end);
-    // Back to half, as the handoff's route-toast draws it: the toast sits above the sheet's snap and would be
-    // off screen above a full sheet.
+    // The toast sits above the sheet's snap, so it would be off screen above a full sheet.
     setSnap("half");
     set(end, chosen, { [end]: ends[end] }, { [end]: chosen.id });
   }
@@ -279,8 +268,7 @@ export default function FareScreen({
   } else if (from !== null && to !== null) {
     const a = stations.indexOf(from);
     const b = stations.indexOf(to);
-    // In travel order. The line runs north to south, so a northbound trip is the slice read backwards (ES2022 has
-    // no `toReversed`).
+    // In travel order: a northbound trip is the slice read backwards (ES2022 has no `toReversed`).
     const trip =
       a < b
         ? stations.slice(a, b + 1)
@@ -288,7 +276,7 @@ export default function FareScreen({
     const cell = fareCell(fares, from.id, to.id);
     result = (
       <>
-        {/* A fare is never zero: a zero or a gap reads as no fare (`fareCell`). */}
+        {/* A fare is never zero: a zero or a gap reads as no fare. */}
         {cell.kind === "fare" ? (
           <Ticket stations={stations} from={from} to={to} amount={cell.amount} />
         ) : (

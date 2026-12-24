@@ -1,4 +1,4 @@
-/* directions.css: the directions view (planning#355): the top card and the sheet. Tokens only. */
+/* directions.css: the directions view: the top card and the sheet. Tokens only. */
 
 /* The floating card over the map (shell.css places it in the map layout); in the desktop panel it is the panel's
    first block. */
@@ -18,8 +18,7 @@
       var(--shadow-2);
   }
 }
-/* planning#372: one quiet surface. Two borderless rows split by a hairline, their marks joined by a short dotted
-   connector, Close and Swap at the end. */
+/* Two borderless rows split by a hairline, their marks joined by a short dotted connector, Close and Swap at the end. */
 .dir-card {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -166,7 +165,7 @@
   }
 }
 
-/* ─── Sheet: one surface, no inner card (planning#372) ─── */
+/* ─── Sheet: one surface, no inner card ─── */
 .result.dir-sheet {
   border-radius: 0;
   overflow: visible;
@@ -317,7 +316,7 @@
 .dir-open .icon {
   flex: none;
 }
-/* Google's walking warning (planning#354), or Car's note in its place: one line kept, two where the warning wraps. */
+/* Google's walking warning, or Car's note in its place: one line kept, two where the warning wraps. */
 .dir-note {
   display: block;
   min-height: 1.4em;
@@ -391,9 +390,7 @@
   flex: none;
 }
 
-/* planning#355 arrival: the sheet's height transition is the lead; the card swap rides with it, one short fade and
-   6 px drop that start together and end inside the sheet's move. Under reduced motion base.css cuts it to the end
-   state at once. */
+/* Arrival: one short fade and drop that end inside the sheet's own move. */
 .dir-card {
   animation: dir-card-in var(--dur-base) var(--ease-out) both;
 }

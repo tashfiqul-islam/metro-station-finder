@@ -30,10 +30,8 @@ function LineEnd(): ReactElement {
 }
 
 /**
- * The position card (handoff `screens/station.*`, `.nb`): the previous stop, this one (`aria-current="location"`)
- * and the next, each neighbour a link to its own detail. At a terminus the line's end takes the missing side. The
- * end labels name the termini the line runs towards, each with an arrow icon pointing its way; at a terminus only
- * the other end is named. The labels repeat the line's ends for the eye only (`aria-hidden`, as in the handoff).
+ * The position card: the previous stop, this one and the next. At a terminus the line's end takes the missing side. The
+ * end labels name the termini the line runs towards, for the eye only.
  */
 export function Neighbours({
   station,

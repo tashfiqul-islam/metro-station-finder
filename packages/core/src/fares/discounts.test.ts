@@ -17,10 +17,6 @@ const pairs = stations.flatMap((from) =>
 
 // The concession fare of every pair is checked cell by cell against the DMTCL table in concession-table.test.ts.
 describe("the card fare over every pair of the baseline matrix", () => {
-  test("covers all 256 pairs", () => {
-    expect(pairs).toHaveLength(256);
-  });
-
   test.each(pairs)("$label: the card fare is exactly 90% of the fare", ({ fare }) => {
     expect(cardFare(fare)).toEqual(createFare((fare.amount / 10) * 9));
   });

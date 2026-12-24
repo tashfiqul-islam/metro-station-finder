@@ -22,11 +22,7 @@ interface Arguments {
   readonly onEngage: () => void;
 }
 
-/**
- * The state and key handling of the one search field (METRO-163): the combobox state, the station and place
- * suggestions (`usePlaceSuggestions`), the place choice (`usePlaceChoice`) and the press hold, wired as
- * `PlaceSearch` draws them. No markup here.
- */
+/** The state and key handling of the search field, wired as `PlaceSearch` draws them. No markup here. */
 export function useSearchField({
   stations,
   input,
@@ -54,7 +50,7 @@ export function useSearchField({
     load,
   });
   const recentIds = useRecents();
-  // planning#308: the focused empty field lists the recent stations instead of nothing.
+  // The focused empty field lists the recent stations.
   const recent = text === "" && !browsing;
   const stationMatches = recent
     ? recentStations(stations, recentIds)
@@ -64,29 +60,24 @@ export function useSearchField({
   const liveRows = buildRows(stationMatches, view === "list" ? suggestions.places : []);
   const searching = typed && text.trim() !== "";
   /**
-   * Everything the list and its status show, computed together from one state. While a pointer press is in
-   * progress the model of the moment the press began is kept whole (METRO-124, METRO-163): places that arrive
-   * between the press and its release would grow the list and move the control under the pointer, so the release
-   * would land elsewhere. Rows, "no match", the unavailable notice and the count are all from the same snapshot,
-   * so the status never says "no match" about results that are only held back; the newest state shows when the
-   * press ends.
+   * Everything the list and its status show, from one state. While a pointer press is in progress the model of the
+   * moment it began is kept whole, so places that arrive meanwhile never move the control under the pointer, and the
+   * status never says "no match" about results that are only held back.
    */
   const live = {
     rows: liveRows,
     recent,
     view,
     noMatch: searching && liveRows.length === 0 && !suggestions.pending,
-    // planning#303 (parity R2): Places was asked and answered, so "no match" covers places too.
+    // Places was asked and answered, so "no match" covers places too.
     placesAsked: suggestions.wanted && view !== "unavailable",
     stationCount,
     placeCount: liveRows.length - stationCount,
     available,
     online,
   };
-  // METRO-124: a press on a control outside the list blurs the input at its mousedown. Closing the list then
-  // collapses the content, the scrolled panel clamps its scroll position and the control slides away from under
-  // the pointer, so the click lands elsewhere. The close waits for the press to end; a blur with no press in
-  // progress (Tab, a programmatic focus) closes at once.
+  // A press on a control outside the list blurs the input at its mousedown. Closing the list then would slide the
+  // control away from under the pointer, so the close waits for the press to end; any other blur closes at once.
   const hold = usePressHold(live, () => {
     setOpen(false);
     setActiveKey(null);
@@ -98,7 +89,7 @@ export function useSearchField({
   const activeIn = (list: readonly Row[]): Row | undefined => {
     if (!open || list.length === 0) return undefined;
     if (activeKey !== undefined) return list.find((row) => row.key === activeKey);
-    // A recent is never active until the rider moves to it: nothing is being typed (planning#308).
+    // A recent is never active until the rider moves to it: nothing is being typed.
     return recent ? undefined : list.find((row) => row.kind === "station");
   };
   const expanded = open && rows.length > 0;
@@ -136,8 +127,8 @@ export function useSearchField({
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
-    // An input method editor owns the keys while it composes (Enter confirms a candidate, arrows pick one):
-    // none of them is ours. `key` is "Process" or the keyCode 229 in browsers that do not set isComposing.
+    // An input method editor owns the keys while it composes. `key` is "Process" or the keyCode 229 in browsers that do
+    // not set isComposing.
     if (
       event.nativeEvent.isComposing ||
       event.key === "Process" ||
@@ -189,8 +180,7 @@ export function useSearchField({
       case "End":
       case "ArrowLeft":
       case "ArrowRight": {
-        // The caret moves (the browser's own behaviour); the list no longer has an active option (the APG
-        // listbox popup returns visual focus to the textbox on these keys).
+        // The caret moves; the list no longer has an active option (WAI-ARIA combobox pattern).
         setActiveKey(null);
         return;
       }
@@ -198,7 +188,7 @@ export function useSearchField({
     }
   }
 
-  /** Empties the field: `browse` lists every station (Browse all), else the recents show (planning#308). */
+  /** Empties the field: `browse` lists every station (Browse all), else the recents show. */
   function reset(browse: boolean): void {
     place.cancel();
     setText("");
@@ -212,13 +202,12 @@ export function useSearchField({
 
   function onFocus(): void {
     hold.cancelClose();
-    // planning#308: the focused empty field shows the recents, with room for them, as typing does.
+    // The recents get room, as the list does while typing.
     if (recent) {
       setOpen(true);
       if (stationMatches.length > 0) onEngage();
     }
-    // The first focus of the search field loads Google if the map has not already (planning#353); idempotent. Offline it asks
-    // nothing, so nothing loads without an interaction made online (planning#197 AC7).
+    // The first focus loads Google if the map has not already. Offline it asks for nothing.
     if (online) load();
   }
 
@@ -229,7 +218,7 @@ export function useSearchField({
     }
     setOpen(false);
     setActiveKey(null);
-    // Leaving ends Browse all: a later focus shows the recents again (planning#308).
+    // Leaving ends Browse all: a later focus shows the recents again.
     setBrowsing(false);
   }
 
@@ -246,6 +235,5 @@ export function useSearchField({
     onBlur,
     clear: () => reset(false),
     browseAll: () => reset(true),
-    abandon: suggestions.abandon,
   };
 }

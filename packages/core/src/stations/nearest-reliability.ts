@@ -4,11 +4,8 @@ import { rankNearest } from "./rank-nearest.ts";
 import type { Station } from "./station.ts";
 
 /**
- * A fix with accuracy radius `r <= GOOD_FIX_METERS` is treated as reliable: the nearest station by distance
- * is shown. At worst the runner-up is then within `2r = 200 m` of equal distance, an acceptable detour. This
- * is a product judgment (METRO-103), not derived (Inferred): it keeps a GPS-grade fix from ever being told it
- * is "only rough". The `2r` rule below applies only when `r` is above this. An exact tie at a small `r`
- * returns the deterministic first station in dataset order (`findNearestStation`).
+ * A fix with an accuracy radius up to this shows the nearest station by distance. At worst the runner-up is then
+ * within 200 m of equal distance, an acceptable detour: a product judgment, so a GPS-grade fix is never called rough.
  */
 export const GOOD_FIX_METERS = 100;
 
@@ -25,18 +22,12 @@ export type NearestReliability =
     };
 
 /**
- * Whether the nearest station is trustworthy for a fix with an accuracy radius (metres; the browser's
- * `coords.accuracy`, a radius at a 68 percent confidence level per the W3C Geolocation API (Web-verified), so
- * "reliable" is probabilistic, not a guarantee).
+ * Whether the nearest station is trustworthy for a fix with an accuracy radius in metres (the browser's
+ * `coords.accuracy`, a 68 percent confidence radius, so "reliable" is not a guarantee).
  *
- * Above `GOOD_FIX_METERS`: the true point lies within `r` of the reported one, so by the triangle inequality
- * the nearest can only change when the runner-up is not farther than the nearest by more than `2r`. That is
- * a SUFFICIENT bound for "reliable" (conservative; tight only for collinear geometry), not an exact test:
- * some positions flagged uncertain would in fact be safe. An exact tie is uncertain. One station has no
- * runner-up and is reliable once the radius is known.
- *
- * Check order: the accuracy is judged first, then the origin and the stations. An unknown accuracy therefore
- * wins over an invalid origin. Pure: no network, no storage.
+ * Above `GOOD_FIX_METERS`: the true point lies within `r` of the reported one, so the nearest can only change when the
+ * runner-up is not farther than the nearest by more than `2r`. This is conservative: some fixes called uncertain would
+ * be safe. The accuracy is judged first, then the origin and the stations.
  */
 export function assessNearestReliability(
   stations: readonly Station[],
@@ -49,7 +40,7 @@ export function assessNearestReliability(
   const checked = parseCoordinate(origin.lat, origin.lng);
   const ranked = checked.ok ? rankNearest(stations, checked.coordinate) : undefined;
   if (ranked === undefined) return { kind: "uncertain", reason: "no-nearest" };
-  // No runner-up (one station): nothing to confuse it with, whatever the radius. Also avoids Infinity > Infinity.
+  // With one station there is nothing to confuse it with, whatever the radius.
   if (accuracyMeters <= GOOD_FIX_METERS || ranked.runnerUpDistance === Infinity) {
     return { kind: "reliable" };
   }

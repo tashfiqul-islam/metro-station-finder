@@ -1,74 +1,32 @@
-import { stationId } from "@metro/core";
-import type { Station, StationDataset, StationId } from "@metro/core";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { StationId } from "@metro/core";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useEffect, useState } from "react";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 
-import { stubMatchMedia } from "../../../test-support/match-media";
-import { settleShell } from "../../../test-support/shell";
-import { setRoutePaths } from "../../navigation";
+import {
+  renderFareScreen,
+  setUpFareScreen,
+  stop,
+  syntheticDataset,
+} from "../../../test-support/fare-screen";
 import { AppShell } from "../../shell/AppShell";
 import { MapOverlayContext } from "../../shell/map/overlay-context";
 import { fareCopy } from "./copy";
 import FareScreen from "./FareScreen";
 
-const COLD_GRAPH_MS = 30_000;
-beforeAll(async () => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-  // The toast view is a lazy shell part: loaded here so a test waits only for what it checks.
-  await import("../../shell/toast-view");
-  await settleShell();
-}, COLD_GRAPH_MS);
-beforeEach(() => {
-  setRoutePaths(["/", "/fare"]);
-  window.history.replaceState(null, "", "/fare");
-  stubMatchMedia(() => false);
-});
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-  setRoutePaths([]);
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-});
+setUpFareScreen();
 
-/** A synthetic line of 16 made-up stops (placeholder coordinate, never a real place); a fare of 10 per stop plus 10. */
 const COUNT = 16;
-const stations: Station[] = Array.from({ length: COUNT }, (_, index) => ({
-  id: stationId(`stop-${index + 1}`),
-  name: `Station ${index + 1}`,
-  coordinate: { lat: 0, lng: 0 },
-  aliases: [],
-  maps: { name: "Synthetic", placeId: "synthetic" },
-}));
-const dataset: StationDataset = {
-  version: "synthetic",
-  source: "test",
-  stations,
-  fares: {
-    order: stations.map(({ id }) => id),
-    amounts: stations.map((_, row) =>
-      stations.map((__, column) => (row === column ? 0 : 10 + 10 * Math.abs(row - column))),
-    ),
-  },
-};
-/** The id of stop `n` (1-based). */
-const stop = (n: number): StationId => stationId(`stop-${n}`);
+const dataset = syntheticDataset(COUNT);
 
 /** The track is 150 px wide from x = 0, so stop n (1-based) sits at x = (n - 1) * 10. */
 const TRACK = { left: 0, width: 150 };
 const xOf = (n: number): number => (n - 1) * 10;
 
-function show(params: { readonly from?: StationId; readonly to?: StationId } = {}): HTMLElement {
-  render(
-    <AppShell>
-      <MapOverlayContext value={vi.fn<() => void>()}>
-        <FareScreen params={params} dataset={dataset} />
-      </MapOverlayContext>
-    </AppShell>,
-  );
+type Params = { readonly from?: StationId; readonly to?: StationId };
+
+function show(params: Params = {}): HTMLElement {
+  renderFareScreen(dataset, params);
   const area = document.querySelector<HTMLElement>(".scrub__area");
   if (area === null) throw new Error("no scrubber track");
   vi.spyOn(area, "getBoundingClientRect").mockReturnValue(
@@ -82,7 +40,7 @@ const hint = (): string => document.querySelector(".scrub__hint")?.textContent ?
 const toastText = (): string => document.querySelector(".toast")?.textContent ?? "";
 const pointer = { pointerType: "touch", button: 0, isPrimary: true } as const;
 
-test("planning#191 AC1 on the empty screen a tap at stop 5 sets From, a tap at stop 13 sets To; the hint and the ticket follow", async () => {
+test("on the empty screen a tap at stop 5 sets From, a tap at stop 13 sets To; the hint and the ticket follow", async () => {
   const area = show();
   expect(hint()).toBe(fareCopy.scrubHint);
   expect(screen.queryAllByRole("slider")).toEqual([]);
@@ -108,14 +66,14 @@ test("planning#191 AC1 on the empty screen a tap at stop 5 sets From, a tap at s
   expect(document.querySelectorAll(".scrub__tick[data-in]").length).toBe(7);
 });
 
-test("planning#191 with To set alone a tap sets From", () => {
+test("with To set alone a tap sets From", () => {
   const area = show({ to: stop(9) });
   fireEvent.pointerDown(area, { ...pointer, pointerId: 1, clientX: xOf(2) });
   expect(screen.getByRole("button", { name: "From: Station 2" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "To: Station 9" })).toBeTruthy();
 });
 
-test("planning#191 AC2 slider keys move a handle one stop, one stop back, to stop 1 and to the last stop; value and text follow", () => {
+test("slider keys move a handle one stop, one stop back, to stop 1 and to the last stop; value and text follow", () => {
   show({ from: stop(5), to: stop(13) });
   const from = slider("From");
   expect(from.getAttribute("aria-valuemin")).toBe("1");
@@ -140,7 +98,7 @@ test("planning#191 AC2 slider keys move a handle one stop, one stop back, to sto
   expect(screen.getByRole("button", { name: "From: Station 16" })).toBeTruthy();
 });
 
-test("planning#191 AC3 a drag captures the nearer handle, follows the pointer, stays on the line, ignores a second pointer, snaps on release and toasts once", async () => {
+test("a drag captures the nearer handle, follows the pointer, stays on the line, ignores a second pointer, snaps on release and toasts once", async () => {
   const area = show({ from: stop(5), to: stop(13) });
   const capture = vi.spyOn(area, "setPointerCapture");
   fireEvent.pointerDown(area, { ...pointer, pointerId: 1, clientX: xOf(12) });
@@ -182,7 +140,7 @@ test("planning#191 AC3 a drag captures the nearer handle, follows the pointer, s
   expect(screen.getByRole("button", { name: "To: Station 13" })).toBeTruthy();
 });
 
-test("planning#191 AC3 a drag back to where it began shows no toast; a cancelled drag puts the handle back", () => {
+test("a drag back to where it began shows no toast; a cancelled drag puts the handle back", () => {
   const area = show({ from: stop(5), to: stop(13) });
   vi.spyOn(area, "setPointerCapture");
   fireEvent.pointerDown(area, { ...pointer, pointerId: 1, clientX: xOf(4) });
@@ -198,7 +156,7 @@ test("planning#191 AC3 a drag back to where it began shows no toast; a cancelled
   expect(toastText()).toBe("");
 });
 
-test("planning#191 a mouse button other than the main one does nothing; a move with no drag does nothing", () => {
+test("a mouse button other than the main one does nothing; a move with no drag does nothing", () => {
   const area = show({ from: stop(5), to: stop(13) });
   fireEvent.pointerDown(area, { pointerType: "mouse", button: 2, pointerId: 1, clientX: xOf(1) });
   fireEvent.pointerMove(area, { pointerType: "mouse", button: 0, pointerId: 1, clientX: xOf(1) });
@@ -207,7 +165,7 @@ test("planning#191 a mouse button other than the main one does nothing; a move w
   expect(area.hasAttribute("data-dragging")).toBe(false);
 });
 
-test("planning#191 the end labels are the termini of the line, hidden from assistive technology", () => {
+test("the end labels are the termini of the line, hidden from assistive technology", () => {
   show();
   const ends = document.querySelector(".scrub__ends");
   expect(ends?.getAttribute("aria-hidden")).toBe("true");
@@ -217,8 +175,6 @@ test("planning#191 the end labels are the termini of the line, hidden from assis
   ]);
   expect(document.querySelectorAll("[style]")).toHaveLength(0);
 });
-
-type Params = { readonly from?: StationId; readonly to?: StationId };
 
 /**
  * The route's params as the app hands them over, with a seam: while `echo` holds a pair, the next key press also
@@ -236,7 +192,7 @@ function Echoing({ echo }: { readonly echo: { current: Params | null } }) {
   return <FareScreen params={params} dataset={dataset} />;
 }
 
-test("planning#191 a stale echo of the screen's own URL write does not bring back an end it has moved on from", () => {
+test("a stale echo of the screen's own URL write does not bring back an end it has moved on from", () => {
   const echo: { current: Params | null } = { current: null };
   render(
     <AppShell>
@@ -260,13 +216,13 @@ test("planning#191 a stale echo of the screen's own URL write does not bring bac
   expect(screen.getByRole("button", { name: "From: Station 2" })).toBeTruthy();
 });
 
-test("planning#191 a second pointer neither taps nor drags", () => {
+test("a second pointer neither taps nor drags", () => {
   const area = show();
   fireEvent.pointerDown(area, { ...pointer, pointerId: 2, clientX: xOf(3), isPrimary: false });
   expect(screen.queryAllByRole("slider")).toEqual([]);
 });
 
-test("planning#191 a drag whose capture is lost before release puts the handle back", () => {
+test("a drag whose capture is lost before release puts the handle back", () => {
   const area = show({ from: stop(5), to: stop(13) });
   vi.spyOn(area, "setPointerCapture");
   fireEvent.pointerDown(area, { ...pointer, pointerId: 1, clientX: xOf(12) });

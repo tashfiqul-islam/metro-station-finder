@@ -14,18 +14,15 @@ type RouteResult =
   | { readonly key: string; readonly route: WalkingRoute }
   | { readonly key: string; readonly route: null };
 
-/**
- * A route request that has not answered by now is given up on (a callback that never fires must not leave
- * "Finding the walking route" on screen for ever). The late answer is ignored.
- */
+/** A request that has not answered by now is given up on, so "Finding the walking route" never stays for ever. */
 export const ROUTE_WATCHDOG_MS = 15_000;
 
 function noop(): void {}
 
 /**
- * Waits for one request: `answer` gets the route, or null when it failed, and `done` runs either way. Outside the
- * hook because the React Compiler cannot compile a `finally` clause (planning#171). The cause is dropped on
- * purpose: its message can carry coordinates or a URL.
+ * Waits for one request: `answer` gets the route, or null when it failed, and `done` runs either way. Outside the hook
+ * because the React Compiler cannot compile a `finally` clause. The cause is dropped on purpose: its message can carry
+ * coordinates or a URL.
  */
 async function settle(
   pending: Promise<WalkingRoute>,
@@ -42,14 +39,9 @@ async function settle(
 }
 
 /**
- * The walking (or, planning#355, car) route of one result (METRO-114): exactly one request per key, made from this effect
- * and nowhere else. The caller mounts it only for a good device fix or a chosen place (never for a rough
- * position or a picked station), so a null origin or destination asks for nothing. A car route is asked for only
- * once its mode is chosen (the caller passes null ends until then). The first request also asks the
- * provider to load the Maps libraries. A result that was replaced unmounts this hook: the request is then never
- * made (if the libraries were still loading) or its answer is ignored (if it was in flight). The view is
- * derived from the key, so a stale answer is never shown. Nothing here keeps the error: its message can carry
- * coordinates or a URL.
+ * The walking or car route of one result: one request per key, made from this effect and nowhere else. A null origin or
+ * destination asks for nothing. The first request also asks the provider to load the Maps libraries. The view is
+ * derived from the key, so a stale answer is never shown.
  */
 export function useWalkingRoute(
   maps: MapsState,
@@ -60,9 +52,8 @@ export function useWalkingRoute(
   const { routes: service, status, load } = maps;
   const [result, setResult] = useState<RouteResult | null>(null);
   /**
-   * The one request of this result's key. Effects can run again for the same key (StrictMode's second run, a
-   * `service` object that changes after an answer or a watchdog failure was stored): they attach to this
-   * request instead of making another, so a result never asks twice.
+   * The one request of this key. Effects can run again for the same key (StrictMode, a new `service` object): they
+   * attach to this request instead of asking Google twice.
    */
   const requested = useRef<{
     readonly key: string;
