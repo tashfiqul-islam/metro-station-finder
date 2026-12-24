@@ -6,6 +6,8 @@ import { mounted } from "./mounted";
 import {
   DRAG_THRESHOLD_PX,
   PEEK_PX,
+  RESERVE_PLAIN_PX,
+  RESERVE_WITH_NAV_PX,
   SHEET_KEY_SELECTOR,
   clampHeight,
   cycleSnap,
@@ -78,6 +80,13 @@ function keepInView(scroller: HTMLElement, focused: Element): void {
 const peekOf = (panel: HTMLElement): number =>
   Number.parseFloat(getComputedStyle(panel).minHeight) || PEEK_PX;
 
+/** The bottom safe area: what the sheet's `bottom` in shell.css adds to the reserve (planning#374). */
+const safeBottomOf = (panel: HTMLElement, hasNav: boolean): number => {
+  const reserve = hasNav ? RESERVE_WITH_NAV_PX : RESERVE_PLAIN_PX;
+  // `auto` (no stylesheet) reads as no safe area.
+  return (Number.parseFloat(getComputedStyle(panel).bottom) || reserve) - reserve;
+};
+
 /** Undoes a drag in the DOM: no `--sheet-h`, no empty style attribute, no `data-dragging`. */
 function clearDrag(shell: HTMLElement, panel: HTMLElement): void {
   shell.style.removeProperty("--sheet-h");
@@ -107,6 +116,7 @@ function finish(event: PointerEvent<HTMLElement>, scope: SheetScope): void {
           scope.hasNav,
           document.querySelector(".top-card")?.getBoundingClientRect().bottom,
           peekOf(mounted(scope.panel)),
+          safeBottomOf(mounted(scope.panel), scope.hasNav),
         ),
       );
   }
@@ -186,6 +196,7 @@ const actions: SheetActions = {
       window.innerHeight,
       scope.hasNav,
       peekOf(mounted(scope.panel)),
+      safeBottomOf(mounted(scope.panel), scope.hasNav),
     );
     mounted(scope.app).style.setProperty("--sheet-h", `${current.height}px`);
   },

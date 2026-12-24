@@ -20,8 +20,8 @@ const HALF_RATIO = 0.58;
 /** `--sheet-top` outside the map layout. */
 const SHEET_TOP_PX = 64;
 /** `--sheet-reserve`: the tab bar and its gap with a section nav, the side gap (`--space-2`) without. */
-const RESERVE_WITH_NAV_PX = 84;
-const RESERVE_PLAIN_PX = 8;
+export const RESERVE_WITH_NAV_PX = 84;
+export const RESERVE_PLAIN_PX = 8;
 const FULL_INSET_WITH_NAV_PX = SHEET_TOP_PX + RESERVE_WITH_NAV_PX;
 const FULL_INSET_PLAIN_PX = SHEET_TOP_PX + RESERVE_PLAIN_PX;
 /** The map layout's room for the map controls between the top card and a half sheet (the 166px of `--sheet-half`). */
@@ -32,22 +32,22 @@ const CARD_TOP_PX = 8;
 export const DRAG_THRESHOLD_PX = 4;
 
 /**
- * Pixel heights of the three snaps for a viewport height. During a drag only: the safe-area inset is not
- * known here, so `full` can be up to the inset (about 34 px on an iPhone) too tall until release, when the
- * CSS `data-snap` value takes over exactly.
+ * Pixel heights of the three snaps for a viewport height, during a drag only; on release the CSS `data-snap` value
+ * takes over. `safeBottom` is the bottom safe area, which the CSS heights leave clear too (planning#374).
  */
 export function snapHeights(
   viewportHeight: number,
   hasNav = true,
   cardBottom = 0,
   peek = PEEK_PX,
+  safeBottom = 0,
 ): Record<Snap, number> {
   const inset = hasNav ? FULL_INSET_WITH_NAV_PX : FULL_INSET_PLAIN_PX;
   return {
     peek,
     // planning#355: under a floating card (its bottom edge, the map layout) half is capped as `--sheet-half` is in
-    // shell.css: 100dvh - top card height - safe area top - reserve - the map controls' room. The card's bottom edge
-    // already holds the safe area, its 8px offset and its height, so the offset comes back off.
+    // shell.css: 100dvh - top card height - safe area top - reserve - safe area bottom - the map controls' room. The card's
+    // bottom edge already holds the safe area top, its 8px offset and its height, so the offset comes back off.
     half: Math.max(
       peek,
       Math.min(
@@ -56,12 +56,13 @@ export function snapHeights(
           ? viewportHeight -
               cardBottom -
               (hasNav ? RESERVE_WITH_NAV_PX : RESERVE_PLAIN_PX) -
+              safeBottom -
               MAP_CONTROLS_ROOM_PX +
               CARD_TOP_PX
           : viewportHeight,
       ),
     ),
-    full: Math.max(peek, viewportHeight - inset),
+    full: Math.max(peek, viewportHeight - inset - safeBottom),
   };
 }
 
@@ -71,8 +72,10 @@ export function clampHeight(
   viewportHeight: number,
   hasNav = true,
   peek = PEEK_PX,
+  safeBottom = 0,
 ): number {
-  return Math.min(Math.max(height, peek), snapHeights(viewportHeight, hasNav, 0, peek).full);
+  const { full } = snapHeights(viewportHeight, hasNav, 0, peek, safeBottom);
+  return Math.min(Math.max(height, peek), full);
 }
 
 /** The snap whose height is closest to `height`. */
@@ -82,8 +85,9 @@ export function nearestSnap(
   hasNav = true,
   cardBottom = 0,
   peek = PEEK_PX,
+  safeBottom = 0,
 ): Snap {
-  const heights = snapHeights(viewportHeight, hasNav, cardBottom, peek);
+  const heights = snapHeights(viewportHeight, hasNav, cardBottom, peek, safeBottom);
   let best: Snap = "peek";
   for (const snap of SNAPS) {
     if (Math.abs(heights[snap] - height) < Math.abs(heights[best] - height)) best = snap;

@@ -534,6 +534,62 @@ for (const { width, height, text, fit } of SHORT) {
   });
 }
 
+/** A home indicator: with a notch above it on the owner's reference phone, and alone on a short phone. */
+const SAFE_AREAS = [
+  { width: 390, height: 844, top: 47, bottom: 34 },
+  { width: 360, height: 620, top: 0, bottom: 24 },
+] as const;
+
+for (const { width, height, top, bottom } of SAFE_AREAS) {
+  test.describe(`map controls at ${width} x ${height}, safe area ${top} and ${bottom} (planning#374)`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true });
+
+    test("planning#374 no map control covers Google's logo, its terms or the sheet, at rest and at half", async ({
+      page,
+      browserName,
+    }) => {
+      test.skip(browserName !== "chromium", "only Chromium can set the safe area, through CDP");
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top, bottom } });
+      await open(page, { movingCamera: true });
+      await searchForPlace(page, "motijheel");
+      await expect(page.locator(".dir-summary__time")).toHaveText("15 min");
+      for (const snap of ["peek", "half"]) {
+        if (snap === "half")
+          await page.getByRole("button", { name: /^Resize panel/u }).press("ArrowUp");
+        await expect(page.locator(".app")).toHaveAttribute("data-snap", snap);
+        await animationsSettled(page);
+        const sheet = await boxOf(page, ".panel");
+        // The override is in force: the sheet sits over the tab bar's 84px and the home indicator.
+        expect(sheet.bottom, snap).toBeCloseTo(height - 84 - bottom, 0);
+        await expect(page.getByRole("button", { name: "Zoom in" })).toBeVisible();
+        await expect(page.getByRole("button", { name: "Zoom out" })).toBeVisible();
+        const controls = await boxOf(page, ".map-controls");
+        for (const mark of [".stub-logo", ".stub-terms"])
+          expect(overlap(controls, await boxOf(page, `.gmap ${mark}`)), `${snap} ${mark}`).toBe(
+            false,
+          );
+        expect(controls.bottom, snap).toBeLessThanOrEqual(sheet.top);
+        // The frame, which the camera and the controls are measured by, ends 8px over the map's end.
+        const frame = await boxOf(page, ".app__map-frame");
+        expect.soft((await boxOf(page, ".gmap")).bottom - frame.bottom, snap).toBeCloseTo(8, 0);
+      }
+      // A drag knows the safe area too: pulled past the top, the sheet keeps 64px, 84px and the inset clear.
+      const grip = await boxOf(page, ".panel__grip");
+      await page.mouse.move((grip.left + grip.right) / 2, grip.top + 22);
+      await page.mouse.down();
+      await page.mouse.move((grip.left + grip.right) / 2, 0, { steps: 5 });
+      await expect
+        .poll(async () => {
+          const sheet = await boxOf(page, ".panel");
+          return Math.round(sheet.bottom - sheet.top);
+        })
+        .toBe(height - 148 - bottom);
+      await page.mouse.up();
+    });
+  });
+}
+
 test.describe("directions zoomed in on a phone (planning#372)", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
