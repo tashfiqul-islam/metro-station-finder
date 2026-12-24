@@ -155,7 +155,7 @@ function Detail({
       <div className="result__links">
         <a
           className="link-ext"
-          href={directionsUrl(station)}
+          href={directionsUrl(null, station.maps, "walk")}
           target="_blank"
           rel="noopener noreferrer"
         >

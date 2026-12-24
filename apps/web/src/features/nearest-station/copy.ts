@@ -75,7 +75,7 @@ export const copy = {
   to: "To",
   yourLocation: "Your location",
   changeStart: ", change the start",
-  // After Swap the place is the end of the route.
+  // A chosen place is the end of the route until Swap; the device position is the end after it (planning#371).
   changeEnd: ", change the end",
   backToDirections: "Back to directions",
   swap: "Swap start and station",

@@ -5,6 +5,13 @@ declare const stationIdBrand: unique symbol;
 /** Stable station identity: a lowercase ASCII kebab-case slug. Never derived from array position. */
 export type StationId = string & { readonly [stationIdBrand]: true };
 
+/** A place as Google Maps knows it: the two values its directions links take for one end (planning#371). */
+export interface MapsPlace {
+  readonly name: string;
+  /** Google's place ID, exempt from its caching limits, so it may be stored (ADR-0009). */
+  readonly placeId: string;
+}
+
 export interface Station {
   readonly id: StationId;
   /** Proposed canonical display name. */
@@ -17,6 +24,8 @@ export interface Station {
   readonly coordinate: Coordinate;
   /** Other exact, case-sensitive labels (legacy and common romanised spellings) that resolve to this station. */
   readonly aliases: readonly string[];
+  /** The station on Google Maps: Google's own name, not ours, with its place ID. */
+  readonly maps: MapsPlace;
 }
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;

@@ -13,7 +13,12 @@ import type { ReactElement, ReactNode } from "react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { MapsContext } from "../../adapters/maps/context";
-import type { MapsStatus, RouteService, WalkingRoute } from "../../adapters/maps/context";
+import type {
+  MapsStatus,
+  PlaceSuggestion,
+  RouteService,
+  WalkingRoute,
+} from "../../adapters/maps/context";
 import { createRouteService } from "../../adapters/maps/routes";
 import type { RouteApi } from "../../adapters/maps/routes";
 import { copy } from "./copy";
@@ -34,7 +39,7 @@ const OPEN_OCEAN: Coordinate = { lat: 0, lng: -30 };
 interface FakeSearchProps {
   readonly stations: readonly Station[];
   readonly onStation: (station: Station, source: "keyboard" | "pointer") => void;
-  readonly onPlace: (location: Coordinate, name?: string) => void;
+  readonly onPlace: (location: Coordinate, place: PlaceSuggestion) => void;
   readonly onPlaceFailure: () => void;
   readonly onLocate?: () => void;
   readonly onEngage: () => void;
@@ -139,8 +144,15 @@ function geolocation(run: (success: PositionCallback, failure: PositionErrorCall
   });
 }
 
-function pickPlace(location: Coordinate): void {
-  act(() => fieldProps().onPlace(location));
+const somePlace = (name: string): PlaceSuggestion => ({
+  id: "sample-place-id",
+  name,
+  detail: "Sample Road",
+  range: null,
+});
+
+function pickPlace(location: Coordinate, name = "Sample Place"): void {
+  act(() => fieldProps().onPlace(location, somePlace(name)));
 }
 
 const denied = fakePositionError(1);
@@ -177,7 +189,9 @@ const locatingStatus = (): HTMLElement => must(document.querySelector("output"))
 const good = (): void => geolocation((success) => success(fakePosition(23.87, 90.367, 20)));
 /** planning#355: over the directions view, Use my location is reached through the start field, as in Google Maps. */
 const pressLocate = (): void => {
-  const start = screen.queryByRole("button", { name: new RegExp(copy.changeStart, "u") });
+  const start = screen.queryByRole("button", {
+    name: new RegExp(`${copy.changeStart}|${copy.changeEnd}`, "u"),
+  });
   if (start !== null) fireEvent.click(start);
   fireEvent.click(screen.getByRole("button", { name: copy.locateButton }));
 };
@@ -365,7 +379,11 @@ test("METRO-114 a result replaced before the libraries arrive never makes its ro
   await screen.findByText(ROUTE_TEXT);
   // Only the place's route was requested.
   expect(walk).toHaveBeenCalledTimes(1);
-  expect(walk.mock.calls[0]?.[0]).toEqual(NEAR_MOTIJHEEL);
+  // planning#371: to the place, from its nearest station.
+  expect(walk.mock.calls[0]).toEqual([
+    Core.baselineDataset.stations[15]?.coordinate,
+    NEAR_MOTIJHEEL,
+  ]);
 });
 
 test("METRO-88 a search failure shows fixed copy, location still works and a later place clears it", () => {
@@ -1066,23 +1084,23 @@ test("planning#355 the start field opens the search for another start; Back retu
     vi.fn<RouteService["walk"]>(() => Promise.resolve(route(1234, 900))),
   );
   render(<NearestStation />);
-  act(() => fieldProps().onPlace(NEAR_UTTARA_NORTH, "Sample Place"));
+  pickPlace(NEAR_UTTARA_NORTH);
   await act(async () => {});
   expect(document.activeElement).toBe(heading("Uttara North"));
-  // The directions card replaces the search: the start names the chosen place.
+  // The directions card replaces the search: the end names the chosen place, where the route ends (planning#371).
   expect(screen.queryByRole("textbox", { name: "fake search box" })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: /Sample Place, change the start/u }));
+  fireEvent.click(screen.getByRole("button", { name: /Sample Place, change the end/u }));
   expect(screen.getByRole("textbox", { name: "fake search box" })).toBeTruthy();
   expect(fieldProps().focusOnMount).toBe(true);
   // The result stays in the sheet while the start is being changed.
   expect(heading("Uttara North")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: copy.backToDirections }));
   expect(screen.queryByRole("textbox", { name: "fake search box" })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: /change the start/u }));
-  act(() => fieldProps().onPlace(NEAR_MOTIJHEEL, "Other Place"));
+  fireEvent.click(screen.getByRole("button", { name: /change the end/u }));
+  pickPlace(NEAR_MOTIJHEEL, "Other Place");
   await act(async () => {});
   expect(document.activeElement).toBe(heading("Motijheel"));
-  expect(screen.getByRole("button", { name: /Other Place, change the start/u })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Other Place, change the end/u })).toBeTruthy();
 });
 
 test("planning#355 a device fix starts at Your location; the sheet reports content only while there is some", async () => {
@@ -1108,14 +1126,14 @@ test("planning#355 Back to directions puts focus on the start field; a station p
   );
   const onPickStation = vi.fn<(station: Station, source: "keyboard" | "pointer") => void>();
   const { rerender } = render(<NearestStation onPickStation={onPickStation} />);
-  act(() => fieldProps().onPlace(NEAR_UTTARA_NORTH, "Sample Place"));
+  pickPlace(NEAR_UTTARA_NORTH);
   await act(async () => {});
-  fireEvent.click(screen.getByRole("button", { name: /Sample Place, change the start/u }));
+  fireEvent.click(screen.getByRole("button", { name: /Sample Place, change the end/u }));
   fireEvent.click(screen.getByRole("button", { name: copy.backToDirections }));
   expect(document.activeElement).toBe(
-    screen.getByRole("button", { name: /Sample Place, change the start/u }),
+    screen.getByRole("button", { name: /Sample Place, change the end/u }),
   );
-  fireEvent.click(screen.getByRole("button", { name: /Sample Place, change the start/u }));
+  fireEvent.click(screen.getByRole("button", { name: /Sample Place, change the end/u }));
   const [station] = fieldProps().stations;
   if (station === undefined) throw new Error("no station");
   act(() => fieldProps().onStation(station, "keyboard"));

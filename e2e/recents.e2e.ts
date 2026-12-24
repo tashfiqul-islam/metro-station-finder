@@ -65,10 +65,8 @@ test("planning#308 privacy: a picked place is never kept, and the stored value h
   await open(page);
   await pickStation(page, "mirpur 11", "Mirpur 11");
   await searchForPlace(page, "uttara");
-  // planning#355: the directions card names the place as the start.
-  await expect(
-    page.getByRole("button", { name: "From: Uttara Area, change the start" }),
-  ).toBeVisible();
+  // planning#355: the directions card names the place as the end (planning#371).
+  await expect(page.getByRole("button", { name: "To: Uttara Area, change the end" })).toBeVisible();
   const value = (await stored(page)) ?? "";
   expect(value).toBe("mirpur-11");
   expect(value).not.toMatch(/\d[\s.,;:_+\-/|~*]+\d/u);

@@ -208,6 +208,17 @@ describe("baseline dataset v2 (legacy af903d7 plus METRO-67 corrections)", () =>
     );
   });
 
+  test("planning#371 every station has its own Google Maps name and place ID", () => {
+    const ids = stations.map((s) => s.maps.placeId);
+    expect(new Set(ids).size).toBe(16);
+    for (const id of ids) expect(id).toMatch(/^ChIJ[\w-]{23}$/u);
+    for (const s of stations) expect(s.maps.name.trim()).not.toBe("");
+    expect(stations[15]?.maps).toEqual({
+      name: "Motijheel Metro Rail Station",
+      placeId: "ChIJGUn2O8C5VTcRQr7nsm1YvAc",
+    });
+  });
+
   test("aliases are exactly the reviewed set", () => {
     for (const s of stations) expect([...s.aliases]).toEqual([...(aliasesById[s.id] ?? [])]);
   });

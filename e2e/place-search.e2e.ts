@@ -490,9 +490,9 @@ test.describe("the list and the keys (METRO-163)", () => {
     expect((await stub.calls()).fetchFields).toEqual([["location"]]);
     expect((await stub.calls()).routes).toHaveLength(1);
     expect(await snap(page)).toBe("peek");
-    // planning#355: the directions card names the place as the start.
+    // planning#355: the directions card names the place as the end (planning#371).
     await expect(
-      page.getByRole("button", { name: "From: Uttara Area, change the start" }),
+      page.getByRole("button", { name: "To: Uttara Area, change the end" }),
     ).toBeVisible();
     // No user pin in either map: the schematic svg or, once Google is shown, the marks in its pane (planning#197).
     await expect(page.locator(".line-map .map__me")).toHaveCount(0);

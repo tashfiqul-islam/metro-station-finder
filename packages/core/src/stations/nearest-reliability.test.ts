@@ -6,7 +6,13 @@ import { stationId } from "./station.ts";
 import type { Station } from "./station.ts";
 
 function station(id: string, lat: number, lng: number): Station {
-  return { id: stationId(id), name: id, coordinate: { lat, lng }, aliases: [] };
+  return {
+    id: stationId(id),
+    name: id,
+    coordinate: { lat, lng },
+    aliases: [],
+    maps: { name: "Synthetic", placeId: "synthetic" },
+  };
 }
 
 // 0.01 degree of longitude on the equator is about 1,112 m.

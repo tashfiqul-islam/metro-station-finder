@@ -2,6 +2,8 @@ import { baselineDataset, findNearestStation, isInDhakaArea } from "@metro/core"
 import type { Coordinate, StationId } from "@metro/core";
 import { useEffect, useRef, useState } from "react";
 
+import type { PlaceSuggestion } from "../../adapters/maps/context";
+
 export const stations = baselineDataset.stations;
 
 /** What the screen needs from a location result: the station to highlight and, for a device fix, the user pin. */
@@ -30,8 +32,8 @@ type LocationSource = "device" | "place";
 
 interface ShownResult {
   readonly origin: Coordinate;
-  /** The chosen place's name, the start of the directions view; null for the device position (planning#355). */
-  readonly label: string | null;
+  /** The chosen place, named in the directions view and its link; null for the device position (planning#371). */
+  readonly place: PlaceSuggestion | null;
   readonly focus: boolean;
   /** Counts results, so a second result at the same point still mounts a new one and moves focus. */
   readonly seq: number;
@@ -118,22 +120,17 @@ export function useLocationOutcome({ onLocation, onSettle }: Arguments) {
     failSearch(): void {
       setSearchFailed(true);
     },
-    /** The result for a good device fix or a chosen place; `focus` false keeps focus and the sheet where they are. */
-    show(
-      origin: Coordinate,
-      source: LocationSource,
-      focus: boolean,
-      label: string | null = null,
-    ): void {
+    /** The result for a good device fix (no place) or a chosen place; `focus` false keeps focus and the sheet where they are. */
+    show(origin: Coordinate, place: PlaceSuggestion | null, focus: boolean): void {
       const next = findNearestStation(stations, origin);
       results.current += 1;
       setSearchFailed(false);
       setLocating(false);
       setNotice(null);
-      setShown({ origin, label: source === "place" ? label : null, focus, seq: results.current });
+      setShown({ origin, place, focus, seq: results.current });
       onLocation?.({
         stationId: next.kind === "nearest" ? next.station.id : null,
-        position: source === "device" && next.kind === "nearest" ? origin : null,
+        position: place === null && next.kind === "nearest" ? origin : null,
         origin: next.kind === "nearest" ? origin : null,
       });
       if (focus) onSettle?.();

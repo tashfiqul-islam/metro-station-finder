@@ -7,7 +7,12 @@ import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { assertNoUnexpectedConsoleError } from "../../../test-support/console-guard";
 import { MapsContext } from "../../adapters/maps/context";
-import type { MapsState, RouteService, WalkingRoute } from "../../adapters/maps/context";
+import type {
+  MapsState,
+  PlaceSuggestion,
+  RouteService,
+  WalkingRoute,
+} from "../../adapters/maps/context";
 import { copy } from "./copy";
 import { LocationResult } from "./LocationResult";
 import { ROUTE_WATCHDOG_MS } from "./walking-route";
@@ -57,11 +62,23 @@ function route(meters: number, durationSeconds: number): WalkingRoute {
   return { distance: Core.walkingDistanceMeters(meters), durationSeconds, path: PATH };
 }
 
-/** A result for a chosen place, as the slice mounts it: the heading takes focus. */
-function result(state: MapsState, origin: Coordinate): ReactElement {
+/** A place chosen in the search, with a Bangla name and a reserved character. */
+const PLACE: PlaceSuggestion = {
+  id: "sample-place-id",
+  name: "নমুনা & Place",
+  detail: "Sample Road",
+  range: null,
+};
+
+/** A result as the slice mounts it (the heading takes focus): for the device position, or for a chosen place. */
+function result(
+  state: MapsState,
+  origin: Coordinate,
+  place: PlaceSuggestion | null = null,
+): ReactElement {
   return (
     <MapsContext value={state}>
-      <LocationResult origin={origin} focus />
+      <LocationResult origin={origin} place={place} focus />
     </MapsContext>
   );
 }
@@ -202,13 +219,13 @@ test("METRO-113 the result shows the fare range from core, the footnote from the
   ).toBeTruthy();
   expect(document.body.textContent).not.toMatch(/sample data/iu);
   const link = screen.getByRole("link", { name: /Open in Google Maps/u });
-  const url = new URL(link.getAttribute("href") ?? "");
-  expect(Array.from(url.searchParams)).toHaveLength(3);
-  expect(url.searchParams.get("api")).toBe("1");
-  expect(url.searchParams.get("travelmode")).toBe("walking");
-  expect(url.searchParams.get("destination")).toBe(
-    `${Core.baselineDataset.stations[15]?.coordinate.lat.toFixed(6)},${Core.baselineDataset.stations[15]?.coordinate.lng.toFixed(6)}`,
-  );
+  // planning#371: the station by its Google name and place ID, the device position left out for Google to fill.
+  expect(Array.from(new URL(link.getAttribute("href") ?? "").searchParams)).toEqual([
+    ["api", "1"],
+    ["destination", "Motijheel Metro Rail Station"],
+    ["destination_place_id", "ChIJGUn2O8C5VTcRQr7nsm1YvAc"],
+    ["travelmode", "walking"],
+  ]);
   expect(link.getAttribute("rel")).toBe("noopener noreferrer");
 });
 
@@ -268,17 +285,102 @@ test("planning#355 Car asks for one car route only when chosen; its time shows o
   expect(drive).toHaveBeenCalledTimes(1);
 });
 
+/** The "Open in Google Maps" link's query, in order. */
+const linkQuery = (): string[][] =>
+  Array.from(
+    new URL(screen.getByRole("link", { name: /Open in Google Maps/u }).getAttribute("href") ?? "")
+      .searchParams,
+  );
+const STATION_ORIGIN = [
+  ["origin", "Motijheel Metro Rail Station"],
+  ["origin_place_id", "ChIJGUn2O8C5VTcRQr7nsm1YvAc"],
+];
+/** The chosen place as one end of the link. */
+const placeEnd = (end: string) => [
+  [end, "নমুনা & Place, Sample Road"],
+  [`${end}_place_id`, "sample-place-id"],
+];
+
+test("planning#371 a chosen place is where the rider is going: route, fields and link run station to place", async () => {
+  const walk = vi.fn<RouteService["walk"]>(() => Promise.resolve(route(1234, 900)));
+  const drive = vi.fn<RouteService["drive"]>(() => Promise.resolve(route(2600, 360)));
+  render(result(maps(walk, drive), NEAR_MOTIJHEEL, PLACE));
+  await screen.findByText("15 min", { selector: ".dir-summary__time" });
+  const motijheel = must(Core.baselineDataset.stations[15]);
+  expect(walk.mock.calls).toEqual([[motijheel.coordinate, NEAR_MOTIJHEEL]]);
+  const station = screen.getByRole("combobox", { name: copy.from });
+  const place = screen.getByRole("button", { name: `To: ${PLACE.name}, change the end` });
+  expect(station.compareDocumentPosition(place)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(linkQuery()).toEqual([
+    ["api", "1"],
+    ...STATION_ORIGIN,
+    ...placeEnd("destination"),
+    ["travelmode", "walking"],
+  ]);
+  await act(async () => screen.getByRole("button", { name: /Car/u }).click());
+  expect(drive.mock.calls).toEqual([[motijheel.coordinate, NEAR_MOTIJHEEL]]);
+  expect(linkQuery().at(-1)).toEqual(["travelmode", "driving"]);
+  await act(async () => screen.getByRole("button", { name: copy.swap }).click());
+  expect(drive).toHaveBeenLastCalledWith(NEAR_MOTIJHEEL, motijheel.coordinate);
+  expect(linkQuery()).toEqual([
+    ["api", "1"],
+    ...placeEnd("origin"),
+    ["destination", "Motijheel Metro Rail Station"],
+    ["destination_place_id", "ChIJGUn2O8C5VTcRQr7nsm1YvAc"],
+    ["travelmode", "driving"],
+  ]);
+});
+
+test("planning#371 another station keeps the direction, as it starts and after Swap", async () => {
+  const walk = vi.fn<RouteService["walk"]>(() => Promise.resolve(route(1234, 900)));
+  render(result(maps(walk), NEAR_MOTIJHEEL, PLACE));
+  await act(async () =>
+    screen.getByRole("button", { name: /^Route to Bangladesh Secretariat/u }).click(),
+  );
+  expect(linkQuery()[1]).toEqual(["origin", "Bangladesh Secretariat Metro Station"]);
+  const secretariat = must(Core.baselineDataset.stations[14]);
+  expect(walk).toHaveBeenLastCalledWith(secretariat.coordinate, NEAR_MOTIJHEEL);
+  await act(async () => screen.getByRole("button", { name: copy.swap }).click());
+  await act(async () => screen.getByRole("button", { name: /^Route to Motijheel/u }).click());
+  expect(linkQuery()[3]).toEqual(["destination", "Motijheel Metro Rail Station"]);
+});
+
+test("planning#371 a place with no detail line is named alone in the link", () => {
+  render(result(maps(null), NEAR_MOTIJHEEL, { ...PLACE, detail: "" }));
+  expect(linkQuery()).toContainEqual(["destination", PLACE.name]);
+});
+
+test("planning#371 the device position never reaches the link, in either direction or mode", async () => {
+  render(result(maps(null), NEAR_MOTIJHEEL));
+  const seen: string[] = [];
+  const read = (): void => {
+    const href = screen.getByRole("link", { name: /Open in Google Maps/u }).getAttribute("href");
+    seen.push(must(href));
+  };
+  read();
+  await act(async () => screen.getByRole("button", { name: copy.swap }).click());
+  read();
+  await act(async () => screen.getByRole("button", { name: /Car/u }).click());
+  read();
+  await act(async () => screen.getByRole("button", { name: copy.swap }).click());
+  read();
+  expect(new Set(seen).size).toBe(4);
+  for (const href of seen) {
+    expect(href).not.toContain(String(NEAR_MOTIJHEEL.lat));
+    expect(href).not.toContain(String(NEAR_MOTIJHEEL.lng));
+    // No decimal number at all, and only the station's end.
+    expect(href).not.toMatch(/\d\.\d/u);
+    expect(new URL(href).searchParams.size).toBe(4);
+  }
+});
+
 test("planning#355 swap routes from the station to the start; the link starts at the station", async () => {
   const walk = vi.fn<RouteService["walk"]>(() => Promise.resolve(route(1234, 900)));
   render(result(maps(walk), NEAR_MOTIJHEEL));
   const motijheel = must(Core.baselineDataset.stations[15]);
   await act(async () => screen.getByRole("button", { name: copy.swap }).click());
   expect(walk).toHaveBeenLastCalledWith(motijheel.coordinate, NEAR_MOTIJHEEL);
-  const url = new URL(
-    screen.getByRole("link", { name: /Open in Google Maps/u }).getAttribute("href") ?? "",
-  );
-  expect(url.searchParams.get("origin")).not.toBeNull();
-  expect(url.searchParams.get("destination")).toBeNull();
+  expect(linkQuery()).toEqual([["api", "1"], ...STATION_ORIGIN, ["travelmode", "walking"]]);
 });
 
 test("planning#355 the station field changes the destination to any station; a car failure keeps the result", async () => {

@@ -292,7 +292,7 @@ export function NearestStation({
         <div className="ns-section" key={result.seq}>
           <LocationResult
             origin={result.origin}
-            label={result.label}
+            place={result.place}
             focus={result.focus}
             onRoute={onRoute}
             editing={editing}

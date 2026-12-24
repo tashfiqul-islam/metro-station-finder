@@ -43,6 +43,7 @@ const stations: Station[] = Array.from({ length: COUNT }, (_, index) => ({
   name: `Station ${index + 1}`,
   coordinate: { lat: 0, lng: 0 },
   aliases: [],
+  maps: { name: "Synthetic", placeId: "synthetic" },
 }));
 const dataset: StationDataset = {
   version: "synthetic",

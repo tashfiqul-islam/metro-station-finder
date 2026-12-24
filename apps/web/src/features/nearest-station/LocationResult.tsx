@@ -10,6 +10,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { ReactElement } from "react";
 
 import { useMaps } from "../../adapters/maps/context";
+import type { PlaceSuggestion } from "../../adapters/maps/context";
 import type { TravelMode } from "../../adapters/maps/routes";
 import { Icon } from "../../icons/Icon";
 import { car } from "../../icons/shapes/car";
@@ -22,7 +23,7 @@ import { SHEET_KEY } from "../../shell/sheet-key";
 import { CardFare } from "../fare/CardFare";
 import { pickerCopy } from "../station-picker/copy";
 import { FareRangeText } from "../station-picker/FareRangeText";
-import { directionsUrl, fareRange, stopLabel } from "../station-picker/station-facts";
+import { directionsUrl, fareRange, placeEnd, stopLabel } from "../station-picker/station-facts";
 import { alsoNearby } from "./also-nearby";
 import { copy } from "./copy";
 import { formatEstimate, formatIsoDate, formatMinutes } from "./format";
@@ -51,15 +52,15 @@ interface LocationResultProps {
   readonly origin: Coordinate;
   /** Whether the result heading takes focus when this mounts (false when a late result lands while typing). */
   readonly focus: boolean;
-  /** The chosen place's name; null for the device position ("Your location"). */
-  readonly label?: string | null | undefined;
+  /** The chosen place, where the route ends at first; null for the device position ("Your location", the start). */
+  readonly place?: PlaceSuggestion | null | undefined;
   /** The route the map shows, on every change (planning#345, planning#355). */
   readonly onRoute?: ((route: ShownRoute) => void) | undefined;
-  /** The origin field was pressed: the screen shows the search to choose another start. */
+  /** The place or position field was pressed: the screen shows the search to choose another one. */
   readonly onEdit?: (() => void) | undefined;
   /** Close: the screen goes back to rest and the map shows the whole line again. */
   readonly onClose?: (() => void) | undefined;
-  /** While the search is open to change the start, the directions card is not drawn (the sheet stays). */
+  /** While the search is open to change the place, the directions card is not drawn (the sheet stays). */
   readonly editing?: boolean | undefined;
 }
 
@@ -75,10 +76,11 @@ function summaryOf(view: RouteView, mode: TravelMode, pace: ReturnType<typeof us
 }
 
 /**
- * The directions view (planning#355, the Google Maps pattern): a top card with the start ("Your location" or the
- * chosen place, pressed to change it), the destination station (the nearest, changeable to any station), a swap,
- * close and the Walk and Car modes with their times; and the sheet with the time, the distance, the fare from that
- * station, "Open in Google Maps" for the chosen mode and the other nearby stations to route to instead.
+ * The directions view (planning#355, the Google Maps pattern): a top card with the two ends in route order
+ * ("Your location" to the station, or the station to the chosen place, planning#371): the place or position, pressed
+ * to change it, and the station (the nearest, changeable to any); a swap, close and the Walk and Car modes with their
+ * times; and the sheet with the time, the distance, the fare from that station, "Open in Google Maps" for the same
+ * route and the other nearby stations to route to instead.
  *
  * Routes (ADR-0009): one walking route per (start, station) pair, asked for as this mounts; a car route only once
  * the Car mode is chosen (DRIVING without traffic, Compute Routes Essentials), both cached by the adapter. The walk
@@ -88,7 +90,7 @@ function summaryOf(view: RouteView, mode: TravelMode, pace: ReturnType<typeof us
 export function LocationResult({
   origin,
   focus,
-  label = null,
+  place = null,
   onRoute,
   onEdit,
   onClose,
@@ -101,8 +103,11 @@ export function LocationResult({
   /** The destination the rider chose; null is the nearest station. */
   const [chosen, setChosen] = useState<StationId | null>(null);
   const [mode, setMode] = useState<TravelMode>("walk");
-  /** The route runs from the station to the start (the swap). */
-  const [reversed, setReversed] = useState(false);
+  /**
+   * The route runs from the station to the place or position. A chosen place is where the rider is going, so it starts
+   * that way (planning#371); a device position is where they are. Swap turns either round.
+   */
+  const [reversed, setReversed] = useState(place !== null);
   const station: Station | null =
     stations.find((one) => one.id === chosen) ?? found?.station ?? null;
   const target = station?.coordinate ?? null;
@@ -167,7 +172,9 @@ export function LocationResult({
     requestAnimationFrame(() => document.getElementById("res-name")?.focus());
   };
 
-  const startText = label ?? copy.yourLocation;
+  /** Our end of the Google Maps link; null for the device position, which never enters it (ADR-0009). */
+  const end = place === null ? null : placeEnd(place);
+  const startText = place?.name ?? copy.yourLocation;
   const startField = (
     <button
       type="button"
@@ -310,7 +317,11 @@ export function LocationResult({
           </p>
           <a
             className="btn btn--primary dir-open"
-            href={directionsUrl(station, mode, reversed)}
+            href={
+              reversed
+                ? directionsUrl(station.maps, end, mode)
+                : directionsUrl(end, station.maps, mode)
+            }
             target="_blank"
             rel="noopener noreferrer"
           >

@@ -99,7 +99,7 @@ export function StationResult({
       <div className="pick__actions">
         <a
           className="link-ext"
-          href={directionsUrl(station)}
+          href={directionsUrl(null, station.maps, "walk")}
           target="_blank"
           rel="noopener noreferrer"
         >

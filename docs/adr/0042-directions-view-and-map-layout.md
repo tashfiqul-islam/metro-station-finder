@@ -27,9 +27,9 @@ We will draw the Nearby screen as Google Maps draws directions.
   panel, as on Google Maps desktop, as tall as its content at rest.
 - **Rest.** The search field, one "Use my location" button beside it, and one privacy sentence with Details opening the
   full consent text. The page `h1` stays, visually hidden.
-- **Directions view.** Entered by a chosen place, an address suggestion or a good device fix. The card holds the start
-  ("Your location" or the place's name; pressing it opens the search to change it, with Back), the destination (a native
-  select of every station, the nearest first chosen), Swap, Close and the Walk and Car modes with their times. The sheet
+- **Directions view.** Entered by a chosen place, an address suggestion or a good device fix. The card holds the two
+  ends in route order: the rider's end ("Your location" or the place's name; pressing it opens the search to change it,
+  with Back) and the station (a native select of every station, the nearest first chosen), Swap, Close and the Walk and Car modes with their times. The sheet
   holds the station, time, distance, the fare range from that station, "Open in Google Maps" for the chosen mode, and the
   other nearby stations as destinations. Close goes back to rest and the whole line.
 - **The map** shows only the route and its two ends while a walk is on it (`MapOverlay.walk`); a car route is drawn solid.
@@ -39,8 +39,12 @@ We will draw the Nearby screen as Google Maps draws directions.
   bills that as Compute Routes Essentials (Maps JavaScript "Routes" billing table and "Traffic options",
   <https://developers.google.com/maps/documentation/javascript/routes/traffic-options>, Context7, read 2026-12-23). It is
   requested only when Car is chosen, once per (start, station, mode), cached in memory with the walk.
-- **Swap** routes from the station to the start; the Google Maps link then names the station as its origin. The link
-  never carries the user's position or place (ADR-0009).
+- **Direction (planning#371).** A searched place is where the rider is going, so its directions start as station to
+  place; a device position starts as "Your location" to station. **Swap** reverses either, and another station keeps
+  the direction.
+- **Google Maps link (planning#371).** The same two ends, direction and mode as the screen. The station and a searched
+  place are each a name with a Google place ID; the device position is never in the link, so its end is omitted
+  (ADR-0009).
 - **Screen-to-sheet contract.** A screen spreads `SHEET_KEY` (`shell/sheet-key.ts`) on the one element a peeking sheet
   scrolls to its top edge: the directions view's whole result card, or a notice, so no card edge or control is cut
   there; the shell finds it with `SHEET_KEY_SELECTOR` (`shell/sheet.ts`).
@@ -58,3 +62,9 @@ We will draw the Nearby screen as Google Maps draws directions.
 
 Enforced by: `apps/web/src/features/nearest-station/{LocationResult,NearestStation}.test.tsx`,
 `apps/web/src/features/nearby/Nearby.test.tsx`, `apps/web/src/adapters/maps/routes.test.ts`, `e2e/directions.e2e.ts`.
+
+## Amendments
+
+- 2026-12-24, planning#371, owner decision: a searched place is the destination by default, and the Google Maps link
+  carries it by name and place ID. Before, every route ended at the station and the link held only the station's
+  coordinate, which Google showed as a "Dropped pin" reached from the rider's current location.

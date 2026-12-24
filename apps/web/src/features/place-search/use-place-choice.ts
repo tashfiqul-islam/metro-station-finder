@@ -6,8 +6,8 @@ import type { PlaceSearchService, PlaceSuggestion } from "../../adapters/maps/co
 interface Arguments {
   readonly service: PlaceSearchService | null;
   /** The chosen place's location arrived and no later choice or clear came first. */
-  /** The place's location and its name (the directions view shows the name as the start, planning#355). */
-  readonly onPlace: (location: Coordinate, name: string) => void;
+  /** The place's location and the suggestion it came from (the directions view names it, planning#355, planning#371). */
+  readonly onPlace: (location: Coordinate, place: PlaceSuggestion) => void;
   /** It could not be fetched (or Places is not there). Carries no cause on purpose. */
   readonly onPlaceFailure: () => void;
 }
@@ -35,7 +35,7 @@ export function usePlaceChoice({ service, onPlace, onPlaceFailure }: Arguments):
   ): Promise<void> {
     try {
       const location = await from.choose(suggestion);
-      if (mine === latest.current) onPlace(location, suggestion.name);
+      if (mine === latest.current) onPlace(location, suggestion);
     } catch {
       // The cause is dropped on purpose: its message can carry the typed text or a coordinate.
       if (mine === latest.current) onPlaceFailure();

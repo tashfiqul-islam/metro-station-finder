@@ -61,7 +61,7 @@ test.describe("directions view (planning#355)", () => {
     );
   });
 
-  test("planning#355 a chosen place opens directions: start, nearest station, Walk time, only the route on the map", async ({
+  test("planning#355 a chosen place opens directions: from the nearest station to the place, Walk time, only the route on the map", async ({
     page,
   }) => {
     const stub = await open(page);
@@ -71,14 +71,19 @@ test.describe("directions view (planning#355)", () => {
     await expect(heading).toBeFocused();
     const card = page.getByRole("region", { name: "Directions" });
     await expect(
-      card.getByRole("button", { name: /^From: Motijheel Area, change the start$/u }),
+      card.getByRole("button", { name: /^To: Motijheel Area, change the end$/u }),
     ).toBeVisible();
-    await expect(card.getByRole("combobox", { name: "To" })).toHaveValue(/.+/u);
+    await expect(card.getByRole("combobox", { name: "From" })).toHaveValue(/.+/u);
     await expect(card.getByRole("button", { name: /Walk 15 min/u })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
     await expect(page.locator(".dir-summary__time")).toHaveText("15 min");
+    // planning#371: Google Maps opens the same route, both ends by name and place ID.
+    await expect(page.getByRole("link", { name: /Open in Google Maps/u })).toHaveAttribute(
+      "href",
+      "https://www.google.com/maps/dir/?api=1&origin=Motijheel+Metro+Rail+Station&origin_place_id=ChIJGUn2O8C5VTcRQr7nsm1YvAc&destination=Motijheel+Area%2C+Dhaka&destination_place_id=stub-motijheel&travelmode=walking",
+    );
     await expect(mapDesc(page)).toContainText("Only the route and its two ends are shown.");
     expect(await sheetKind(page)).toBeNull();
     await expect(page.locator(".app")).toHaveAttribute("data-snap", "peek");

@@ -84,7 +84,7 @@ function Harness({
 
 /** planning#355: over the directions view the search opens from the start field, as in Google Maps. */
 function openSearch(): void {
-  const start = screen.queryByRole("button", { name: /change the start/u });
+  const start = screen.queryByRole("button", { name: /change the (?:start|end)/u });
   if (start !== null) fireEvent.click(start);
 }
 const combo = (): HTMLElement => {
