@@ -5,6 +5,8 @@ import { readRootToken } from "./map-style";
 import type { ReadToken } from "./map-style";
 import { loadMaps } from "./services";
 
+export { loadLibraries } from "./libraries";
+
 declare global {
   interface Window {
     /** Google calls this global when the key is refused (Context7-verified, Maps JavaScript "Events" page). */
