@@ -35,6 +35,9 @@ interface FocusReport {
 
 const STYLE_KEYS = ["outlineStyle", "outlineWidth", "outlineColor", "boxShadow"] as const;
 
+/** Covered measurements of a control in view, after the first, before the Tab walk reports it covered (planning#370). */
+const COVERED_POLLS = 3;
+
 /**
  * Whether this browser Tabs onto a link. WebKit on macOS does not by default (Safari's "Press Tab to
  * highlight each item" is off); other engines do. Measured in a throwaway page, never assumed.
@@ -190,12 +193,18 @@ export async function expectTabReachesEveryControl(
     // was still unscrolled when first measured), and the app's own scroll of keyboard focus into the panel's view runs
     // a frame after the focus event (planning#355, planning#369: WebKit matches `:focus-visible` only then). So measure
     // again until it is in view and uncovered (the positive signal), within the same 2 s budget and the old 50 ms
-    // cadence. Only the poll's own timeout is turned into the report that the assertions below fail on (`partlyVisible`
-    // and the uncovered points are asserted there); an error raised by the measurement itself (a closed page, say) is
-    // rethrown.
-    const settled = (measured: FocusReport | null): boolean =>
-      measured === null ||
-      (measured.partlyVisible && measured.unobscuredPoints === measured.samplePoints);
+    // cadence. A control in view but covered gets only a few more measurements (`COVERED_POLLS`, about 100 ms, a few
+    // frames for that scroll), so one that stays covered still fails (planning#370). Only the poll's own end is turned
+    // into the report that the assertions below fail on (`partlyVisible` and the uncovered points are asserted there);
+    // an error raised by the measurement itself (a closed page, say) is rethrown.
+    let covered = 0;
+    const settled = (measured: FocusReport | null): boolean => {
+      if (measured === null) return true;
+      if (!measured.partlyVisible) return false;
+      if (measured.unobscuredPoints === measured.samplePoints) return true;
+      covered += 1;
+      return covered > COVERED_POLLS;
+    };
     let report = await measure();
     if (!settled(report)) {
       let measureFailed = false;

@@ -815,6 +815,20 @@ test("planning#369 keyboard focus below the scroller's view is scrolled into vie
   fireEvent.focus(button);
   await new Promise((resolve) => requestAnimationFrame(resolve));
   expect(into.mock.calls).toHaveLength(1);
+  // The band the scroller keeps clear at its bottom (shell.css, 96 px): inside the view but in the band, it moves.
+  const scroller = document.querySelector<HTMLElement>(".panel__scroll");
+  if (scroller === null) throw new Error("no scroller");
+  scroller.style.setProperty("scroll-padding-bottom", "96px");
+  // Bottom 724 px: past 704 px, the band's top edge.
+  top = 680;
+  fireEvent.focus(button);
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  expect(into.mock.calls).toHaveLength(2);
+  // Bottom 704 px: on the band's edge, so wholly clear of it, and nothing moves.
+  top = 660;
+  fireEvent.focus(button);
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  expect(into.mock.calls).toHaveLength(2);
 });
 
 test("planning#355 pointer focus in the band is never scrolled; keyboard focus there still is", async () => {

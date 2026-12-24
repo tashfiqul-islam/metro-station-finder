@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { assertNoUnexpectedConsoleError } from "../../../test-support/console-guard";
 import { COLD_GRAPH_MS } from "../../../test-support/lazy";
+import { stubMatchMedia } from "../../../test-support/match-media";
 import { settleShell } from "../../../test-support/shell";
 import { MapsContext } from "../../adapters/maps/context";
 import type { WalkingRoute } from "../../adapters/maps/context";
@@ -623,4 +624,52 @@ test("planning#355 Close drops a chosen place's directions, its walk and both of
   expect(document.querySelector(".map__walk")).toBeNull();
   expect(document.activeElement).toBe(combo());
   expect(document.querySelector(".app")?.getAttribute("data-sheet")).toBe("none");
+});
+
+/** Lets one animation frame run, inside act. */
+async function frame(): Promise<void> {
+  await act(async () => {
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  });
+}
+
+test("planning#355 the card watcher measures the card again when a Details opens or the suggestion list closes", async () => {
+  stubMatchMedia((query) => query === "(max-width: 767.98px)");
+  let height = 200;
+  const rect = vi
+    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    .mockImplementation(function measure(this: HTMLElement) {
+      return this.classList.contains("top-card") ? new DOMRect(0, 0, 400, height) : new DOMRect();
+    });
+  try {
+    render(<Harness />);
+    const shell = document.querySelector<HTMLElement>(".app");
+    const card = document.querySelector<HTMLElement>(".top-card");
+    const list = card?.querySelector("[aria-expanded]");
+    if (shell === null || card === null || !list)
+      throw new Error("no shell, top card or search field");
+    await frame();
+    // Past the rest card's 7.75 rem (124 px at 16 px), so the phone's map layout takes the card's own height.
+    expect(shell.style.getPropertyValue("--top-h")).toBe("200px");
+    // An attribute outside the filter changes no measured height, even when the card has grown.
+    height = 260;
+    card.setAttribute("data-probe", "");
+    await frame();
+    expect(shell.style.getPropertyValue("--top-h")).toBe("200px");
+    // A Details opening adds no node: its `open` attribute alone brings the new height.
+    card.setAttribute("open", "");
+    await frame();
+    expect(shell.style.getPropertyValue("--top-h")).toBe("260px");
+    // While the suggestion list is open the resting height is kept; its closing brings the new one.
+    height = 300;
+    list.setAttribute("aria-expanded", "true");
+    await frame();
+    expect(shell.style.getPropertyValue("--top-h")).toBe("260px");
+    list.setAttribute("aria-expanded", "false");
+    await frame();
+    expect(shell.style.getPropertyValue("--top-h")).toBe("300px");
+  } finally {
+    rect.mockRestore();
+    vi.unstubAllGlobals();
+  }
 });
