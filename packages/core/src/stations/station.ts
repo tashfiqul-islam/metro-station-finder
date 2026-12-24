@@ -17,7 +17,7 @@ export interface Station {
   /** The display name. */
   readonly name: string;
   /** The operator's (DMTCL) Bangla name, in NFC. Search matches it and screens show it under the name. */
-  readonly bn?: string;
+  readonly bn: string;
   readonly coordinate: Coordinate;
   /** Other exact, case-sensitive labels (legacy and common romanised spellings) that resolve to this station. */
   readonly aliases: readonly string[];

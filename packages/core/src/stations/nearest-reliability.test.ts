@@ -9,6 +9,7 @@ function station(id: string, lat: number, lng: number): Station {
   return {
     id: stationId(id),
     name: id,
+    bn: "নমুনা",
     coordinate: { lat, lng },
     aliases: [],
     maps: { name: "Synthetic", placeId: "synthetic" },

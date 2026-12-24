@@ -67,8 +67,7 @@ describe("validateDataset", () => {
     const [first, second, ...rest] = base.stations;
     if (!first || !second) throw new Error("fixture");
     // The first station keeps its id but gets labels that do not fold to it, so only the id can collide.
-    const { bn: _bn, ...plain } = first;
-    const renamed = { ...plain, name: "Renamed", aliases: [] };
+    const renamed = { ...first, name: "Renamed", bn: "নমুনা", aliases: [] };
     const alias = first.id.toUpperCase();
     expect(problems(withStations([renamed, { ...second, aliases: [alias] }, ...rest]))).toEqual([
       `duplicate label: ${alias}`,
@@ -85,11 +84,7 @@ describe("validateDataset", () => {
     expect(problems(withStations([{ ...first, bn: "Uttara" }, second, ...rest]))).toEqual([
       `Bangla name is not NFC Bangla text: ${first.id}`,
     ]);
-    // A station without a Bangla name is valid.
-    const { bn, ...noBangla } = first;
-    if (bn === undefined) throw new Error("fixture");
-    expect(problems(withStations([noBangla, second, ...rest]))).toEqual([]);
-    const shared = problems(withStations([first, { ...second, bn }, ...rest]));
+    const shared = problems(withStations([first, { ...second, bn: first.bn }, ...rest]));
     expect(shared.some((p) => p.includes("duplicate label"))).toBe(true);
   });
 

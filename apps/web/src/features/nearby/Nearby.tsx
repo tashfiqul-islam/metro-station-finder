@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactElement } from "react";
 
 import { useMapOverlay } from "../../shell/map/overlay";
+import { mounted } from "../../shell/mounted";
 import { useSheet } from "../../shell/use-sheet";
 import { NearestStation } from "../nearest-station/NearestStation";
 import type { LocationOutcome, ShownRoute } from "../nearest-station/NearestStation";
@@ -31,9 +32,8 @@ function dropTopHeight(shell: HTMLElement): void {
  */
 function useTopCardKind(): void {
   useEffect(() => {
-    const shell = document.querySelector<HTMLElement>(".app");
-    const panel = document.getElementById("panel");
-    if (shell === null || panel === null) return () => {};
+    const shell = mounted({ current: document.querySelector<HTMLElement>(".app") });
+    const panel = mounted({ current: document.getElementById("panel") });
     let frame = 0;
     /** Measures the card and writes `--top-h` only when it must change. */
     const fit = (): void => {

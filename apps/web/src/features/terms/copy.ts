@@ -11,7 +11,16 @@ export interface TermsPoint {
 
 /** One section of the page. `id` is its h2's id, which names the section. */
 export interface TermsSection {
-  readonly id: string;
+  readonly id:
+    | "terms-google"
+    | "terms-server"
+    | "terms-device"
+    | "terms-about"
+    | "terms-data"
+    | "terms-warranty"
+    | "terms-maps"
+    | "terms-changes"
+    | "terms-contact";
   readonly title: string;
   /** The one-line "In short" lead; left out when the section is already one line. */
   readonly short?: string;

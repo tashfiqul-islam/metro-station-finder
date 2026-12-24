@@ -24,11 +24,9 @@ interface Drag {
   readonly previous: Station;
 }
 
-/** Undoes a drag in the DOM: no `--pos`, no empty style attribute, no `data-dragging`. */
+/** Undoes a drag in the DOM: no `--pos` (the handle's one inline style), no `data-dragging`. */
 function clearDrag(area: HTMLElement, handle: HTMLElement): void {
-  handle.style.removeProperty("--pos");
-  // removeProperty leaves an empty style attribute behind; drop it so the page has none at rest.
-  if (handle.style.length === 0) handle.removeAttribute("style");
+  handle.removeAttribute("style");
   area.removeAttribute("data-dragging");
 }
 

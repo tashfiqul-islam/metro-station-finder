@@ -5,7 +5,6 @@ import { Icon } from "../../icons/Icon";
 import type { IconShapes } from "../../icons/Icon";
 import { alert } from "../../icons/shapes/alert";
 import { check } from "../../icons/shapes/check";
-import { chevronLeft } from "../../icons/shapes/chevron-left";
 import { chevronRight } from "../../icons/shapes/chevron-right";
 import { externalLink } from "../../icons/shapes/external-link";
 import { info } from "../../icons/shapes/info";
@@ -15,8 +14,7 @@ import { monitor } from "../../icons/shapes/monitor";
 import { refresh } from "../../icons/shapes/refresh";
 import { search } from "../../icons/shapes/search";
 import { ticket } from "../../icons/shapes/ticket";
-import { canGoBackInApp } from "../../navigate";
-import { navigate } from "../../navigation";
+import { BackLink } from "../../ui/BackLink";
 import { formatIsoDate } from "../nearest-station/format";
 import { termsCopy, termsLinks } from "./copy";
 import type { TermsPoint, TermsSection } from "./copy";
@@ -38,8 +36,8 @@ const FACT_ICONS: Readonly<Record<(typeof termsCopy.facts)[number], IconShapes>>
   "Dhaka only": mapPin,
 };
 
-/** Each section's icon, by its id; `iconOf` throws for a section added to the copy without one. */
-const SECTION_ICONS: Readonly<Record<string, IconShapes>> = {
+/** Each section's icon, by its id. */
+const SECTION_ICONS: Readonly<Record<TermsSection["id"], IconShapes>> = {
   "terms-google": search,
   "terms-server": locateOff,
   "terms-device": monitor,
@@ -50,11 +48,6 @@ const SECTION_ICONS: Readonly<Record<string, IconShapes>> = {
   "terms-changes": refresh,
   "terms-contact": externalLink,
 };
-function iconOf(id: string): IconShapes {
-  const icon = SECTION_ICONS[id];
-  if (icon === undefined) throw new Error(`Terms section ${id} has no icon`);
-  return icon;
-}
 
 function Point({
   label,
@@ -146,7 +139,7 @@ function Section({ section }: { readonly section: TermsSection }): ReactElement 
     <section className="terms__section" aria-labelledby={id}>
       <div className="terms__section-head">
         <span className="terms__chip">
-          <Icon icon={iconOf(id)} size={16} />
+          <Icon icon={SECTION_ICONS[id]} size={16} />
         </span>
         <h2 className="terms__title" id={id}>
           {title}
@@ -195,26 +188,6 @@ function Part({
   );
 }
 
-/** Back to the page the rider came from in the app, else Settings. A modified click keeps the browser's own behaviour. */
-function Back(): ReactElement {
-  return (
-    <a
-      className="terms__back"
-      href="/settings"
-      onClick={(event) => {
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-          return;
-        event.preventDefault();
-        if (canGoBackInApp()) window.history.back();
-        else navigate("/settings");
-      }}
-    >
-      <Icon icon={chevronLeft} size={18} />
-      {termsCopy.back}
-    </a>
-  );
-}
-
 /**
  * The Terms and privacy screen: the key facts, then Privacy and Terms as grouped sections. The Google Maps notice
  * (Google Maps Platform Terms §3.2.2(a)(i)) and its two links always show.
@@ -222,7 +195,7 @@ function Back(): ReactElement {
 export default function TermsScreen(_props: TermsScreenProps): ReactElement {
   return (
     <div className="terms">
-      <Back />
+      <BackLink className="terms__back" href="/settings" label={termsCopy.back} />
       <header className="terms__head">
         <h1 className="terms__heading">{termsCopy.heading}</h1>
         <p className="terms__dek">{termsCopy.dek}</p>

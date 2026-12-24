@@ -5,15 +5,14 @@ import type { ReactElement } from "react";
 
 import { Icon } from "../../icons/Icon";
 import { alert } from "../../icons/shapes/alert";
-import { chevronLeft } from "../../icons/shapes/chevron-left";
 import { externalLink } from "../../icons/shapes/external-link";
 import { mapPin } from "../../icons/shapes/map-pin";
 import { navigation } from "../../icons/shapes/navigation";
-import { canGoBackInApp } from "../../navigate";
 import { Link, navigate, useNavigations } from "../../navigation";
 import { shellCopy } from "../../shell/copy";
 import { useMapOverlay } from "../../shell/map/overlay";
 import { useSheet } from "../../shell/use-sheet";
+import { BackLink } from "../../ui/BackLink";
 import { pickerCopy } from "../station-picker/copy";
 import { useShowOnMap } from "../station-picker/show-on-map";
 import { directionsUrl, stopLabel } from "../station-picker/station-facts";
@@ -39,29 +38,6 @@ interface StationScreenProps {
   readonly params: { readonly station?: StationId | "unknown" };
   /** The stations and the fare table: the bundled dataset, or a test's table with a gap. */
   readonly dataset?: StationDataset;
-}
-
-/**
- * The previous entry when the current one was reached inside the app, else Nearby, so it never steps out of the app. A
- * modified click keeps the browser's own behaviour.
- */
-function Back(): ReactElement {
-  return (
-    <a
-      className="back"
-      href="/"
-      onClick={(event) => {
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-          return;
-        event.preventDefault();
-        if (canGoBackInApp()) window.history.back();
-        else navigate("/");
-      }}
-    >
-      <Icon icon={chevronLeft} size={18} />
-      {stationCopy.back}
-    </a>
-  );
 }
 
 /** No station: the screen's own empty state, with a notice when a link named a station the line lacks. */
@@ -105,7 +81,7 @@ function Detail({
   const { lat, lng } = station.coordinate;
   return (
     <>
-      <Back />
+      <BackLink className="back" href="/" label={stationCopy.back} />
       <div className="detail-head">
         <span className="roundel roundel--xl" data-stop={position} aria-hidden="true">
           {stopLabel(position)}
@@ -113,11 +89,9 @@ function Detail({
         <div className="detail-head__text">
           <p className="eyebrow">{stationCopy.stop(position, stations.length)}</p>
           <h1 className="detail-head__name">{station.name}</h1>
-          {station.bn === undefined ? null : (
-            <p className="station-bn" lang="bn">
-              {station.bn}
-            </p>
-          )}
+          <p className="station-bn" lang="bn">
+            {station.bn}
+          </p>
         </div>
       </div>
       <Neighbours station={station} stations={stations} />

@@ -3,6 +3,7 @@ import {
   datasetProvenance,
   findNearestStation,
   geographicDistanceKm,
+  stationId,
   walkingSeconds,
 } from "@metro/core";
 import type { Coordinate, Station, StationId } from "@metro/core";
@@ -135,11 +136,11 @@ export function LocationResult({
   const path = route.phase === "success" ? route.route.path : null;
   const summary = summaryOf(route, mode, pace);
   const time = summary?.minutes ?? null;
-  const stationId = station?.id ?? null;
+  const shownId = station?.id ?? null;
   useEffect(() => {
-    if (stationId !== null)
-      onRoute?.({ station: stationId, path, drive: mode === "drive", time, reversed });
-  }, [onRoute, stationId, path, mode, time, reversed]);
+    if (shownId !== null)
+      onRoute?.({ station: shownId, path, drive: mode === "drive", time, reversed });
+  }, [onRoute, shownId, path, mode, time, reversed]);
   /** Stable, so focus moves when the heading mounts and not on every render. */
   const focusHeading = useCallback(
     (node: HTMLElement | null): void => {
@@ -207,8 +208,7 @@ export function LocationResult({
         className="dir-field__text"
         value={station.id}
         onChange={(event) => {
-          const { value } = event.currentTarget;
-          setChosen(stations.find((one) => one.id === value)?.id ?? null);
+          setChosen(stationId(event.currentTarget.value));
         }}
       >
         {stations.map((one) => (
@@ -306,14 +306,10 @@ export function LocationResult({
               {station.name}
             </h2>
             <p className="metric__about">
-              {station.bn === undefined ? null : (
-                <>
-                  <span className="station-bn station-bn--inline" lang="bn">
-                    {station.bn}
-                  </span>
-                  {" · "}
-                </>
-              )}
+              <span className="station-bn station-bn--inline" lang="bn">
+                {station.bn}
+              </span>
+              {" · "}
               {pickerCopy.stop(position, stations.length)}
               {isNearest ? ` · ${copy.nearest}` : null}
             </p>

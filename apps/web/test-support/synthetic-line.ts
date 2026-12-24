@@ -6,6 +6,7 @@ export function syntheticStation(id: string, name = id): Station {
   return {
     id: stationId(id),
     name,
+    bn: "নমুনা",
     coordinate: { lat: 0, lng: 0 },
     aliases: [],
     maps: { name: "Synthetic", placeId: "synthetic" },

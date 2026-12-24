@@ -237,9 +237,9 @@ describe("baseline dataset", () => {
 
   test("every station has its official Bangla name, stored as NFC", () => {
     expect(stations.map((s) => s.bn)).toEqual(officialBangla);
-    for (const s of stations) expect(s.bn).toBe(s.bn?.normalize("NFC"));
+    for (const s of stations) expect(s.bn).toBe(s.bn.normalize("NFC"));
     // The page itself writes U+09DC and U+09DF, which NFC decomposes: the stored text must not.
-    expect(stations.some((s) => /[\u09DC\u09DD\u09DF]/u.test(s.bn ?? ""))).toBe(false);
+    expect(stations.some((s) => /[\u09DC\u09DD\u09DF]/u.test(s.bn))).toBe(false);
   });
 
   test("the legacy Bijoy Sarani point still maps to that station", () => {

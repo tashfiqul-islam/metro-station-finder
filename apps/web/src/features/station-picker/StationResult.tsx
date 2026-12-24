@@ -56,11 +56,9 @@ export function StationResult({
               <h2 className="result__name" id={headingId} tabIndex={-1} ref={headingRef}>
                 {station.name}
               </h2>
-              {station.bn === undefined ? null : (
-                <p className="station-bn" lang="bn">
-                  {station.bn}
-                </p>
-              )}
+              <p className="station-bn" lang="bn">
+                {station.bn}
+              </p>
               <p className="metric__about">{pickerCopy.stop(position, stations.length)}</p>
             </div>
             <span className="roundel roundel--lg" data-stop={position} aria-hidden="true">

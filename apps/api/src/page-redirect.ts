@@ -26,11 +26,10 @@ const SAME_STATION_FARE = /^\/fare\/([^/]+)\/([^/]+)\/?$/u;
  *   wrangler.jsonc routes only exact ids here, so no other fare spelling is handled.
  */
 export function canonicalPage(path: string, search: string): string | null {
-  const station = STATION_PAGE.exec(path);
-  if (station !== null) {
-    const found = stationNamed(station[1] ?? "");
-    if (found === undefined || found.id === station[1]) return null;
-    return `/station/${found.id}${search}`;
+  const named = STATION_PAGE.exec(path)?.[1];
+  if (named !== undefined) {
+    const found = stationNamed(named);
+    return found === undefined || found.id === named ? null : `/station/${found.id}${search}`;
   }
   const fare = SAME_STATION_FARE.exec(path);
   if (fare === null || fare[1] !== fare[2]) return null;
