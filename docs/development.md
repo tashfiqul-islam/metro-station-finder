@@ -1,6 +1,6 @@
 # Local workspace
 
-React and Vite web app (`apps/web`), Hono Cloudflare Worker (`apps/api`), domain package (`packages/core`), schema package (`packages/contracts`). No Cloudflare login, database or secret is needed locally.
+How to set up and run the project on your machine. The map of the code is [ARCHITECTURE.md](../ARCHITECTURE.md). No Cloudflare login, database or secret is needed locally.
 
 ## Setup
 
@@ -28,7 +28,7 @@ A bare `bun` runs whichever Bun comes first on PATH, which can be another instal
 - `check` passes on Windows 11 and Ubuntu under WSL2. CI runs on Linux. macOS is not exercised.
 - Ubuntu's packaged Git can be too old for `hk install`; install a newer Git.
 - On Windows a temp-folder removal can fail with `EBUSY` under heavy load; rerun first.
-- `CLAUDE.md` is a regular file containing only `@AGENTS.md`.
+- `CLAUDE.md` is a regular file that contains only `@AGENTS.md`.
 
 ## TypeScript
 

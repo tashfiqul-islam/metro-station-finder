@@ -1,9 +1,6 @@
 # scripts
 
-Repository tooling, one folder per concern. Each script sits next to its test (`name.ts`, `name.test.ts`).
-Every `.ts` file sits in `scripts/<folder>/`.
-Run scripts from the repository root (`node scripts/gates/links.ts`); most are wired in `package.json`,
-`hk.pkl` or `.github/workflows/`. Folders are one level deep.
+Repository tooling, one folder per concern, one level deep. Each script sits next to its test (`name.ts`, `name.test.ts`). Run scripts from the repository root (`node scripts/gates/links.ts`); most are wired in `package.json`, `hk.pkl` or `.github/workflows/`.
 
 | Concern            | Folder         | What is in it                                                                                                                                                                                                               |
 | ------------------ | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
