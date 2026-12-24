@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { rejectionText } from "../lib/test-support.ts";
 import {
   SHELL_MISMATCH,
   listFiles,
@@ -60,21 +61,14 @@ async function fixture(
   return root;
 }
 
-const failureOf = (work: Promise<unknown>): Promise<string> =>
-  work.then(
-    () => "resolved",
-    (error: unknown) => (error instanceof Error ? error.message : "not an error"),
-  );
-
 const changedLogic = (config: WorkerConfig): Promise<string> =>
   Promise.resolve(`// worker v2\nconst SW_CONFIG=${JSON.stringify(config)};`);
 
 const bundle = (config: WorkerConfig): Promise<string> =>
   Promise.resolve(`// worker\nconst SW_CONFIG=${JSON.stringify(config)};`);
 
-// METRO-106, METRO-122 and planning#303: the large, maskable and monochrome icons, the share image and the manifest
-// screenshots are never precached.
-test("METRO-106 shellPaths: the page first as /, then built and public files, never the rest", async () => {
+// The files only an install prompt or a link preview reads are never precached.
+test("shellPaths: the page first as /, then built and public files, never the rest", async () => {
   const root = await fixture();
   try {
     expect(shellPaths(await listFiles(root))).toEqual([
@@ -89,7 +83,7 @@ test("METRO-106 shellPaths: the page first as /, then built and public files, ne
       "/theme-boot.js",
     ]);
     expect(shellPaths(["sw.js", "a.txt"])).toEqual(["/a.txt"]);
-    // planning#324: the 404 pages and the 404 page's own files are never precached.
+    // Nor are the 404 pages and the 404 page's own files.
     expect(
       shellPaths([
         "index.html",
@@ -106,15 +100,14 @@ test("METRO-106 shellPaths: the page first as /, then built and public files, ne
   }
 });
 
-test("planning#244 a route's own page is precached by the path that serves it, and read from its file", async () => {
+test("a route's own page is precached by the path that serves it, and read from its file", async () => {
   const root = await fixture(MANIFEST, {
     "fare.html": "<html>fare</html>",
     "station/farmgate.html": "<html>farmgate</html>",
     "fare/farmgate/agargaon.html": "<html>pair</html>",
   });
   try {
-    // planning#305: a station's page too, under its route's folder. planning#306: a fare pair's page is never
-    // precached; offline, `/fare` answers it (`pageKey`).
+    // A station's page is precached. A fare pair's is not; offline, `/fare` answers it (`pageKey`).
     const pages = shellPaths(await listFiles(root)).filter((path) => !path.startsWith("/assets/"));
     expect(pages.filter((path) => /^\/(?:fare|station)/u.test(path))).toEqual([
       "/fare",
@@ -137,7 +130,7 @@ test("planning#244 a route's own page is precached by the path that serves it, a
   }
 });
 
-test("METRO-106 manifestPaths reads file, css and assets, and rejects other shapes", () => {
+test("manifestPaths reads file, css and assets, and rejects other shapes", () => {
   expect(manifestPaths(MANIFEST)).toEqual([
     "/assets/index-a1.js",
     "/assets/index-a1.css",
@@ -152,7 +145,7 @@ test("METRO-106 manifestPaths reads file, css and assets, and rejects other shap
 const v = (...entries: [string, number[]][]) =>
   versionOf(entries.map(([path, bytes]) => [path, new Uint8Array(bytes)]));
 
-test("METRO-106 versionOf changes with any path or byte and ignores nothing", () => {
+test("versionOf changes with any path or byte and ignores nothing", () => {
   const base = v(["/a", [1]]);
   expect(base).toMatch(/^[0-9a-f]{12}$/u);
   expect(v(["/a", [2]])).not.toBe(base);
@@ -161,14 +154,14 @@ test("METRO-106 versionOf changes with any path or byte and ignores nothing", ()
   expect(v(["/a", [1, 2]], ["/b", [3]])).not.toBe(v(["/a", [1]], ["/b", [2, 3]]));
 });
 
-test("METRO-106 writeWorker writes sw.js with the list and a content version, kill off", async () => {
+test("writeWorker writes sw.js with the list and a content version, kill off", async () => {
   const root = await fixture();
   try {
     const config = await writeWorker(root, { bundle, kill: false });
     expect(config.kill).toBe(false);
     expect(config.precache[0]).toBe("/");
     expect(config.precache).not.toContain("/sw.js");
-    // planning#348: crawler-only files are never precached.
+    // Crawler-only files are never precached.
     expect(config.precache).not.toContain("/robots.txt");
     expect(config.precache).not.toContain("/sitemap.xml");
     const written = await readFile(join(root, "sw.js"), "utf8");
@@ -182,14 +175,12 @@ test("METRO-106 writeWorker writes sw.js with the list and a content version, ki
   }
 });
 
-test("METRO-106 the version covers the worker's own bytes and the kill flag, not only the shell files", async () => {
+test("the version covers the worker's own bytes and the kill flag, not only the shell files", async () => {
   const root = await fixture();
   try {
     const normal = await writeWorker(root, { bundle, kill: false });
-    // Same shell files, different worker logic: another cache name.
     const logic = await writeWorker(root, { bundle: changedLogic, kill: false });
     expect(logic.version).not.toBe(normal.version);
-    // Same files and logic, kill build: another cache name again.
     const kill = await writeWorker(root, { bundle, kill: true });
     expect(kill.version).not.toBe(normal.version);
     expect(kill.kill).toBe(true);
@@ -214,21 +205,21 @@ test.each([
     "a manifest naming a file the build lacks",
     JSON.stringify({ a: { file: "assets/gone-z9.js" } }),
   ],
-])("METRO-106 writeWorker fails the build on %s", async (_name, manifest) => {
+])("writeWorker fails the build on %s", async (_name, manifest) => {
   const root = await fixture(manifest);
   try {
-    expect(await failureOf(writeWorker(root, { bundle, kill: false }))).toBe(SHELL_MISMATCH);
+    expect(await rejectionText(writeWorker(root, { bundle, kill: false }))).toBe(SHELL_MISMATCH);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
 });
 
-test("METRO-106 the plugin runs for the client environment only and needs an output directory", async () => {
+test("the plugin runs for the client environment only and needs an output directory", async () => {
   const plugin = serviceWorkerPlugin({ bundle, kill: false });
   expect(plugin.apply).toBe("build");
   expect(plugin.applyToEnvironment({ name: "client" })).toBe(true);
   expect(plugin.applyToEnvironment({ name: "metro_station_finder" })).toBe(false);
-  expect(await failureOf(plugin.writeBundle.handler({}))).toBe(SHELL_MISMATCH);
+  expect(await rejectionText(plugin.writeBundle.handler({}))).toBe(SHELL_MISMATCH);
   const root = await fixture();
   try {
     await plugin.writeBundle.handler({ dir: root });

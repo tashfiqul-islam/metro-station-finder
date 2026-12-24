@@ -38,13 +38,13 @@ const serve = (routes: Routes) => {
 };
 const fast = { attempts: 1, delayMs: 0 };
 
-test("METRO-13 worker names accept only positive integers", () => {
+test("worker names accept only positive integers", () => {
   expect(previewWorkerName("7")).toBe("metro-station-finder-pr-7");
   for (const bad of ["", "0", "07", "1; rm", "1234567890"])
     expect(() => previewWorkerName(bad)).toThrow("positive integer");
 });
 
-test("METRO-13 the URL must belong to the Worker that was deployed", () => {
+test("the URL must belong to the Worker that was deployed", () => {
   const output = `Uploaded\nhttps://other.acct.workers.dev\nhttps://metro-station-finder-pr-7.acct.workers.dev\n`;
   expect(extractWorkerUrl(output, "metro-station-finder-pr-7")).toBe(
     "https://metro-station-finder-pr-7.acct.workers.dev",
@@ -54,7 +54,7 @@ test("METRO-13 the URL must belong to the Worker that was deployed", () => {
   ).toThrow("No workers.dev URL");
 });
 
-test("METRO-13 smoke passes for a healthy preview serving the checked commit, after retrying an unresolvable hostname", async () => {
+test("smoke passes for a healthy preview serving the checked commit, after retrying an unresolvable hostname", async () => {
   const requested: string[] = [];
   const healthy = serve({});
   const flaky = (input: string) => {
@@ -65,7 +65,7 @@ test("METRO-13 smoke passes for a healthy preview serving the checked commit, af
   expect(requested).toEqual([`${base}/`, `${base}/`, `${base}/api/does-not-exist`]);
 });
 
-test("METRO-13 smoke fails visibly for each broken observation", async () => {
+test("smoke fails visibly for each broken observation", async () => {
   const cases: [Routes, string][] = [
     [{ page: new Response("", { status: 500 }) }, "GET / returned 500"],
     [
@@ -82,7 +82,7 @@ test("METRO-13 smoke fails visibly for each broken observation", async () => {
   ];
   for (const [routes, message] of cases)
     await expectRejection(smokePreview(base, SHA, { ...fast, fetch: serve(routes) }), message);
-  // METRO-44: an envelope failure never repeats the body.
+  // An envelope failure never repeats the body.
   const leaky = { missing: new Response('{"secret-marker":1}', { status: 404 }) };
   const seen = await smokePreview(base, SHA, { ...fast, fetch: serve(leaky) }).catch(String);
   expect(seen).toContain("error envelope");
@@ -97,7 +97,7 @@ test("METRO-13 smoke fails visibly for each broken observation", async () => {
   );
 });
 
-test("METRO-13 the CLI runs each command, records step outputs and fails the step on error", async () => {
+test("the CLI runs each command, records step outputs and fails the step on error", async () => {
   const log = jest.spyOn(console, "log").mockImplementation(() => {});
   const error = jest.spyOn(console, "error").mockImplementation(() => {});
   const directory = await mkdtemp(join(tmpdir(), "metro-preview-main-"));
@@ -134,7 +134,7 @@ test("METRO-13 the CLI runs each command, records step outputs and fails the ste
   }
 });
 
-test("METRO-13 the smoke command uses the network fetch and reports the URL", async () => {
+test("the smoke command uses the network fetch and reports the URL", async () => {
   const realFetch = globalThis.fetch;
   // Reflect.set: Bun's and Node's Response types differ, and this stub only needs to behave like fetch.
   Reflect.set(
@@ -149,9 +149,9 @@ test("METRO-13 the smoke command uses the network fetch and reports the URL", as
   }
 });
 
-// METRO-176: the contracts tests run under Vitest, but Bun also loads `@metro/contracts` for preview.ts and holds
-// every file it loads to the coverage floor. Calling the other public parsers here keeps that gate on.
-test("METRO-176 the web-vital parsers the contracts entry exports work when a script loads it", () => {
+// Bun loads `@metro/contracts` for preview.ts and holds every file it loads to the coverage floor, so the other public
+// parsers are called here.
+test("the web-vital parsers the contracts entry exports work when a script loads it", () => {
   const vital = {
     name: "LCP",
     value: 1234.5,

@@ -13,10 +13,7 @@ export function pinnedNode(): string {
   return node;
 }
 
-/**
- * A fixed message when the running Node is not the pinned one, else undefined. The hooks run through
- * `mise exec`, so a mismatch means mise or its config is wrong; another Node could mis-run the hook.
- */
+/** A fixed message when the running Node is not the pinned one: another Node could misrun the hook. */
 export function nodePinProblem(actual: string, pinned: string): string | undefined {
   return actual === pinned
     ? undefined

@@ -45,7 +45,7 @@ function fakeGh(fake: Fake = {}) {
   return { gh, calls, writes };
 }
 
-test("planning#322 posts one COMMENT review pinned to the head, and the record passes the check", () => {
+test("posts one COMMENT review pinned to the head, and the record passes the check", () => {
   const { gh, writes } = fakeGh();
   expect(postReview(gh, 7, HEAD, REPORT, AGENT)).toBe(REVIEW);
   expect(writes).toHaveLength(1);
@@ -64,13 +64,13 @@ test("planning#322 posts one COMMENT review pinned to the head, and the record p
   expect(result.decision).toBe("pass");
 });
 
-test("planning#322 the record is the agent header, the report and the head line", () => {
+test("the record is the agent header, the report and the head line", () => {
   expect(buildRecord(" agent ", "\nReport.\nVerdict: approve\n\n", HEAD)).toBe(
     `Independent review by agent\n\nReport.\nVerdict: approve\n\nReviewed-head: ${HEAD}\n`,
   );
 });
 
-test("planning#322 refuses a bad number, head, agent or report before calling gh", () => {
+test("refuses a bad number, head, agent or report before calling gh", () => {
   for (const [number, head, report, agent, message] of [
     [0, HEAD, REPORT, AGENT, "Invalid pull request number."],
     [7, "abc", REPORT, AGENT, "The reviewed head must be 40 lowercase hexadecimal characters."],
@@ -88,7 +88,7 @@ test("planning#322 refuses a bad number, head, agent or report before calling gh
   }
 });
 
-test("planning#322 a moved head, a closed or oddly shaped pull request stops before any write", () => {
+test("a moved head, a closed or oddly shaped pull request stops before any write", () => {
   for (const [fake, message] of [
     [{ head: MOVED }, "not the current pull request head"],
     [{ state: "MERGED" }, "not open"],
@@ -106,7 +106,7 @@ test("planning#322 a moved head, a closed or oddly shaped pull request stops bef
   }
 });
 
-test("planning#322 a post answer that is not JSON or has no or a foreign link is an error", () => {
+test("a post answer that is not JSON or has no or a foreign link is an error", () => {
   for (const posted of [
     "not json",
     "{}",
@@ -118,7 +118,7 @@ test("planning#322 a post answer that is not JSON or has no or a foreign link is
   }
 });
 
-test("planning#202 the command reads the report file and exits non-zero with a fixed message", () => {
+test("the command reads the report file and exits non-zero with a fixed message", () => {
   const out: string[] = [];
   const errors: string[] = [];
   const deps = {
@@ -151,7 +151,7 @@ test("planning#202 the command reads the report file and exits non-zero with a f
   expect(errors.at(-1)).toBe("The pull request cannot be read.");
 });
 
-test("planning#202 the real gh runner returns stdout and turns a failure into a fixed message", async () => {
+test("the real gh runner returns stdout and turns a failure into a fixed message", async () => {
   await withFakeGh(() => {
     expect(realGh(["pr", "view"], "in")).toContain("pr view");
     process.env["FAKE_GH"] = "fail";

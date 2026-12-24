@@ -1,7 +1,6 @@
 name: Reviewer record
-# Kept out of quality.yml on purpose: this check must re-run when the pull request body is edited (the data source
-# step reads it) and when `bun run review:post` submits a review record (planning#322), and quality.yml cancels
-# in-flight runs (including the Cloudflare preview deploy) when a new run starts for the same ref.
+# Kept out of quality.yml: this check must run again when the pull request body is edited (the data source step reads
+# it) and when `bun run review:post` submits a record, and a new quality.yml run cancels the one in flight.
 on:
   pull_request:
     branches: [main]
@@ -10,37 +9,27 @@ on:
     types: [submitted]
 permissions: {}
 env:
-  # METRO-45: install tools only from mise.lock URLs and checksums.
+  # Install tools only from mise.lock URLs and checksums.
   MISE_LOCKED: "1"
 concurrency:
   group: reviewer-record-${{ github.event.pull_request.number }}
-  # planning#217: never cancel; runs take about 30 s, so they queue. A run cancelled after `start` still runs `finish`
-  # (`always()`), which posts `failure`. A run cancelled while queued (a newer run replaced it) posts nothing, and the
-  # previous status stands until the next run's `start` sets it pending.
+  # Never cancel: runs are short, so they queue. A run cancelled after `start` still runs `finish`, which posts
+  # `failure`; a run cancelled while queued posts nothing, and the next run's `start` sets the status pending.
   cancel-in-progress: false
-# planning#256: the required check "Reviewer record" is a commit status, set pending by `start` and to the result by
-# `finish`. It used to be a check run created with GITHUB_TOKEN. GitHub adds such a run to any GitHub Actions check
-# suite on the commit, and a required check then ignores it (GitHub docs, accessed 2026-12-15:
-# https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
-# Live API reads on 12 heads (2026-12-15): it landed in the oldest Actions suite, which on a new ticket branch is the `create` suite
-# of a branch-creation workflow, since deleted (Unverified as a GitHub rule). A commit status belongs to no suite, and the latest status for
-# the context wins. GitHub keeps at most 1000 statuses per commit and context; each run posts two.
-# Only `start` and `finish` hold `statuses: write`, and neither checks out code or runs a third-party action.
-# `evaluate` runs repository code and third-party actions with read-only permissions. A skipped or neutral job would
-# count as success for a required check, so no job is named like the check.
-# planning#248: `finish` posts a result on every path. A pending record posts `pending`, which blocks the merge
-# without showing the pull request as failed. `finish` posts only while its own run owns the status: the newest
-# status (the statuses list is newest first) has this run's URL as `target_url`, which `start` set. So a re-run of an
-# older run's `finish` never overwrites a newer run's result. Every attempt of one run has the same run id and URL.
-# planning#257: the read counts only statuses that github-actions[bot] set, so a status someone else set cannot make
-# every run skip its POST. The rulesets require this context from GitHub Actions (integration 15368) anyway.
+# The required check "Reviewer record" is a commit status, not a check run: a required check ignores a check run that
+# GITHUB_TOKEN creates in another suite, while the latest status for a context always wins. Only `start` and `finish`
+# hold `statuses: write`, and neither checks out code or runs a third-party action; `evaluate` does both with read-only
+# permissions. A skipped or neutral job would count as success, so no job is named like the check.
+# `finish` posts on every path, and only while its own run owns the status: the newest status that github-actions[bot]
+# set has this run's URL. So a re-run of an older run never overwrites a newer result, and nobody else's status can
+# make a run skip its post. A pending record posts `pending`, which blocks the merge without a failure.
 jobs:
   start:
     name: Start the Reviewer record
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions:
-      statuses: write # set the "Reviewer record" commit status pending (planning#256)
+      statuses: write # set the "Reviewer record" commit status pending
     steps:
       - name: Set the Reviewer record status pending
         env:
@@ -57,7 +46,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      pull-requests: read # read this pull request's reviews (planning#322)
+      pull-requests: read # read this pull request's reviews
     outputs:
       decision: ${{ steps.check.outputs.decision }}
       summary: ${{ steps.check.outputs.summary }}
@@ -73,7 +62,7 @@ jobs:
           version: 2026.12.15
           install_args: node
       - name: Require a source for station and fare data changes
-        # METRO-201: reads the body from the event payload file, so no body reaches an environment variable here.
+        # Reads the body from the event payload file, so no body reaches an environment variable.
         run: node scripts/ci/data-source.ts
       - name: Require a recorded independent reviewer
         id: check
@@ -81,7 +70,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          # planning#322: a pull request Renovate opened needs no record.
+          # A pull request Renovate opened needs no record.
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           REPOSITORY: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
@@ -95,7 +84,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions:
-      statuses: write # set the "Reviewer record" commit status to the result (planning#256)
+      statuses: write # set the "Reviewer record" commit status to the result
     steps:
       - name: Set the Reviewer record status from the evaluator's decision
         env:

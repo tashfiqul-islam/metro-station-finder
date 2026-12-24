@@ -1,15 +1,4 @@
-import { expectRejection } from "./test-support";
-
-/** Runs `check` and returns what it threw, so these tests can assert that the helper fails correctly. */
-async function failure(check: () => Promise<void>): Promise<Error> {
-  try {
-    await check();
-  } catch (error) {
-    if (error instanceof Error) return error;
-    throw error;
-  }
-  throw new Error("expected the check to fail");
-}
+import { captureEntry, expectRejection, record, rejectionText, workflowJob } from "./test-support";
 
 test("expectRejection passes when the promise rejects, with or without a message", async () => {
   await expectRejection(Promise.reject(new Error("boom")));
@@ -18,10 +7,26 @@ test("expectRejection passes when the promise rejects, with or without a message
 });
 
 test("expectRejection fails when the promise fulfils or the message does not match", async () => {
-  const fulfilled = await failure(() => expectRejection(Promise.resolve(1)));
-  expect(fulfilled.message).toContain("Expected the promise to reject");
-  const mismatch = await failure(() =>
-    expectRejection(Promise.reject(new Error("actual")), "other"),
+  expect(await rejectionText(expectRejection(Promise.resolve(1)))).toContain(
+    "Expected the promise to reject",
   );
-  expect(mismatch.message).toContain("actual");
+  expect(
+    await rejectionText(expectRejection(Promise.reject(new Error("actual")), "other")),
+  ).toContain("actual");
+});
+
+test("captureEntry returns the output and the exit code, and restores the caller's", async () => {
+  const before = process.exitCode;
+  const result = await captureEntry(() => {
+    console.log("fine");
+    console.error("broken");
+    process.exitCode = 3;
+  });
+  expect(result).toEqual({ exitCode: 3, errors: ["broken"], logs: ["fine"] });
+  expect(process.exitCode).toBe(before ?? 0);
+});
+
+test("a missing job, a job without steps or a value that is no object fails visibly", () => {
+  expect(() => workflowJob("quality.yml", "none")).toThrow("jobs.none is not an object");
+  expect(() => record([], "a list")).toThrow("a list is not an object");
 });

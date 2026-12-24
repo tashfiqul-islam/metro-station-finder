@@ -1,12 +1,9 @@
 import { isRecord } from "../lib/guards.ts";
 
-/** Local secret files: `.env*` and Wrangler's `.dev.vars*` (both ignored by Git, see `.gitignore`). */
+/** Local secret files: `.env*` and Wrangler's `.dev.vars*`. */
 const SECRET_FILES: readonly string[] = [".env", ".dev.vars"];
 
-/**
- * Programs that print a file, each denied on secret-file paths for both shell tools. PowerShell rules
- * also match common aliases of the cmdlet; the aliases are listed too, since "common" is not defined.
- */
+/** Programs that print a file, each denied on secret-file paths for both shell tools. */
 const ENV_READERS: readonly string[] = [
   "cat",
   "type",
@@ -23,11 +20,9 @@ const ENV_READERS: readonly string[] = [
 ];
 
 /**
- * Deny rules the checked-in `.claude/settings.json` must keep (planning#225), each mapped to the
- * AGENTS.md hard rule it enforces. Bash prefix matching cannot catch every spelling (`git -C . push`,
- * `sh -c`, combined short flags), so these rules back the hard rules up and do not replace them.
- * A trailing ` *` that is a rule's only wildcard also matches the bare command, so `git push -f *`
- * denies `git push -f` (code.claude.com/docs/en/permissions, Wildcard patterns).
+ * Deny rules the checked-in `.claude/settings.json` must keep, each mapped to the AGENTS.md hard rule it enforces.
+ * Prefix matching cannot catch every spelling, so these rules back the hard rules up and do not replace them. A trailing
+ * ` *` that is a rule's only wildcard also matches the bare command.
  */
 export const COMMAND_DENY_RULES: readonly {
   readonly pattern: string;
@@ -104,10 +99,7 @@ export const COMMAND_DENY_RULES: readonly {
   })),
 ];
 
-/**
- * Read-tool deny rules: the hard rule "never read secrets or .env files". The shell readers are in
- * COMMAND_DENY_RULES; a script that opens the file itself is not caught.
- */
+/** Read-tool deny rules for the secret files. A script that opens the file itself is not caught. */
 export const READ_DENY_RULES: readonly string[] = SECRET_FILES.flatMap((file) =>
   ["./", "/", "**/"].flatMap((anchor) => [`Read(${anchor}${file})`, `Read(${anchor}${file}.*)`]),
 );
@@ -119,11 +111,9 @@ export const REQUIRED_DENY_RULES: readonly string[] = [
 ];
 
 /**
- * The reviewed Claude Code hooks (planning#266), exactly as `.claude/settings.json` must hold them. Exec
- * form (`args` set) runs `mise` without a shell, so the same entry works in Git Bash, PowerShell and sh;
- * `mise exec -C <project>` supplies the pinned Node from any working directory, which each hook asserts.
- * The guard fails closed (`onFailure: "block"`); the Stop hook does not, so a broken check cannot trap
- * a session. Changing a hook means changing this value in the same reviewed PR.
+ * The reviewed Claude Code hooks, exactly as `.claude/settings.json` must hold them. They run `mise` without a shell, so
+ * the same entry works on every platform, with the pinned Node. The guard fails closed; the Stop hook does not, so a
+ * broken check cannot trap a session.
  */
 export const REVIEWED_HOOKS = {
   PreToolUse: [
@@ -174,11 +164,7 @@ function onlyKeys(value: Record<string, unknown>, keys: string[], where: string)
     .map((name) => `${FILE}: ${where} may hold only "${keys.join('", "')}", found "${name}"`);
 }
 
-/**
- * Problems with the parsed settings. The file must hold exactly `permissions` and `hooks`; `permissions`
- * must hold exactly `deny` (no allow, ask or defaultMode) and keep every required rule; `hooks` must
- * equal REVIEWED_HOOKS, so any other hook fails.
- */
+/** Problems with the parsed settings: a missing deny rule, any extra key, or hooks that differ from REVIEWED_HOOKS. */
 export function denyRuleProblems(settings: unknown): string[] {
   if (!isRecord(settings)) return [`${FILE}: expected a JSON object`];
   const permissions = settings["permissions"];

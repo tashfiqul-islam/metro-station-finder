@@ -12,4 +12,4 @@ Repository tooling, one folder per concern, one level deep. Each script sits nex
 | Agent hooks        | `agent-hooks/` | The Claude Code hooks in `.claude/settings.json`: the bypass guard and the Stop hook that runs `check:fast`.                                                                                                                |
 | Shared helpers     | `lib/`         | Type guards, clean Git environment, test support and the `gh` stand-in.                                                                                                                                                     |
 
-`tsconfig.json` here is the scripts project ([ADR-0015](../docs/adr/0015-tsconfig-structure.md)); it covers every folder.
+`tsconfig.json` here is the scripts project; it covers every folder.

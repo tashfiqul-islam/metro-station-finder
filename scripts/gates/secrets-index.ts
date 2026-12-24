@@ -4,9 +4,8 @@ import { join } from "node:path";
 import { cleanGitEnv } from "../lib/git-env.ts";
 
 /**
- * Index-reading helpers for the secret scan (METRO-28). Blobs come from the git object database, never
- * from the working tree, and memory is bounded by one chunk of at most `CHUNK_BYTES` (a single blob larger
- * than that is read alone).
+ * Index-reading helpers for the secret scan. Blobs come from the git object database, never from the working tree, and
+ * memory is bounded by one chunk of at most `CHUNK_BYTES` (a larger blob is read alone).
  */
 
 export const CHUNK_BYTES = 64 * 1024 * 1024;
@@ -14,11 +13,7 @@ export const CHUNK_BYTES = 64 * 1024 * 1024;
 /** Per-object allowance for the `cat-file --batch` header and trailing newline. */
 const FRAMING_BYTES = 256;
 
-/**
- * Arguments for a git call on `root`. `--no-replace-objects` is a global option: a local `refs/replace`
- * entry must not change the bytes that are scanned (`GIT_NO_REPLACE_OBJECTS` is stripped with the other
- * `GIT_*` variables by `cleanGitEnv`, so the flag is the only guard).
- */
+/** Arguments for a git call on `root`. A local `refs/replace` entry must not change the bytes that are scanned. */
 export function gitArgs(root: string, args: readonly string[]): string[] {
   return ["--no-replace-objects", "-C", root, ...args];
 }
@@ -70,10 +65,7 @@ export function objectSizes(root: string, objects: readonly string[]): Map<strin
   return sizes;
 }
 
-/**
- * Groups objects into chunks whose total size stays within `limit`. An object larger than `limit`
- * gets a chunk of its own, so no chunk exceeds `max(limit, largest object)`.
- */
+/** Groups objects into chunks within `limit`; an object larger than that gets a chunk of its own. */
 export function planChunks(sizes: ReadonlyMap<string, number>, limit: number): string[][] {
   const chunks: string[][] = [];
   let current: string[] = [];
@@ -92,9 +84,8 @@ export function planChunks(sizes: ReadonlyMap<string, number>, limit: number): s
 }
 
 /**
- * Raw contents of one planned chunk from a single `git cat-file --batch`: stored bytes, with no smudge,
- * end-of-line conversion or textconv. `maxBuffer` is the exact size the plan promised plus framing, so an
- * object that changed size, a missing or non-blob object, or truncated output fails visibly.
+ * Raw stored contents of one planned chunk. `maxBuffer` is the size the plan promised plus framing, so an object that
+ * changed size, a missing or non-blob object, or truncated output fails visibly.
  */
 export function readChunk(
   root: string,
@@ -126,9 +117,8 @@ export function readChunk(
 }
 
 /**
- * Where an index entry is staged: a directory named after its position in the listing, then its path.
- * Paths that differ only by case (or by Unicode normalisation) on a case-insensitive file system can
- * therefore never overwrite each other and hide a secret.
+ * Where an index entry is staged: a directory named after its position, then its path, so paths that differ only by case
+ * cannot overwrite each other and hide a secret.
  */
 export function stagingPath(staging: string, position: number, file: string): string {
   return join(staging, String(position), file);
