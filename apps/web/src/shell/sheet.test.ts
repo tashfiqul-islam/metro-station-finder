@@ -92,6 +92,15 @@ test("planning#374 a bottom safe area comes off half and full, as it does in she
   expect(nearestSnap(530, 844, true, 157, 284, 34)).toBe("half");
 });
 
+test("planning#375 the full height the CSS gives under a floating card limits a drag and moves the middle", () => {
+  expect(clampHeight(5000, 844, true, 284, 34, 553)).toBe(553);
+  // Halfway between half (411) and full (553) is 482.
+  expect(nearestSnap(474, 844, true, 157, 284, 34, 553)).toBe("half");
+  expect(nearestSnap(490, 844, true, 157, 284, 34, 553)).toBe("full");
+  // Never below the resting height.
+  expect(snapHeights(400, true, 110, 262, 0, 190).full).toBe(262);
+});
+
 test("planning#372 a taller resting height (the directions view) moves peek, the drag's floor and the nearest snap", () => {
   expect(snapHeights(844, true, 110, 300).peek).toBe(300);
   expect(clampHeight(100, 844, true, 300)).toBe(300);

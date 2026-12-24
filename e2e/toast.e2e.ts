@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { axeBuilder, emulateMedia, expect, test } from "./fixtures";
-import { installMapsStub } from "./maps-stub";
+import { animationsSettled, axeBuilder, emulateMedia, expect, test } from "./fixtures";
+import { installMapsStub, searchForPlace } from "./maps-stub";
 
 /**
  * METRO-158: the service-worker update prompt is a `.toast` and is styled on every route, not only after the
@@ -89,6 +89,29 @@ test.describe("service-worker toast", () => {
       await expect(toast).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       await expect(toast.getByRole("button", { name: "Reload" })).toHaveCSS("font-weight", "700");
       await expect(page.locator(".toast-region")).toHaveCSS("position", "absolute");
+    });
+  });
+
+  test.describe("over a home indicator", () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+    test("planning#375 the toast sits 20 px above the sheet, and the top card ends above the tab bar", async ({
+      page,
+      browserName,
+    }) => {
+      test.skip(browserName !== "chromium", "only Chromium can set the safe area, through CDP");
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 47, bottom: 34 } });
+      await open(page);
+      // 844 less both insets, the 84px tab bar and 16px of gaps; the empty panel also leaves the 124px card.
+      await expect(page.locator(".top-card")).toHaveCSS("max-height", "663px");
+      await expect(page.locator(".panel")).toHaveCSS("max-height", "539px");
+      await searchForPlace(page, "motijheel");
+      await expect(page.locator(".dir-summary__time")).toBeVisible();
+      await animationsSettled(page);
+      const toast = await page.locator(".toast-region").boundingBox();
+      const sheet = await page.locator(".panel").boundingBox();
+      if (toast === null || sheet === null) throw new Error("the toast or the sheet has no box");
+      expect(sheet.y - (toast.y + toast.height)).toBeCloseTo(20, 0);
     });
   });
 
