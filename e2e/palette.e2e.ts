@@ -76,7 +76,7 @@ async function expectOpen(page: Page): Promise<void> {
   await expect(input(page)).toBeFocused();
 }
 
-test("Ctrl+K opens the palette over an inert page, and Ctrl+K or Escape closes it with focus back", async ({
+test("Ctrl+K opens the palette over an inert page, and Ctrl+K closes it with focus back", async ({
   page,
 }) => {
   await open(page);
@@ -99,8 +99,14 @@ test("Ctrl+K opens the palette over an inert page, and Ctrl+K or Escape closes i
   await expect(dialog(page)).toBeHidden();
   await expect(page.locator("#root")).not.toHaveAttribute("inert");
   await expect(theme).toBeFocused();
+});
 
-  // Escape also closes it after a Tab out of the input.
+test("After a Tab out of the input, or a click on the footer, Escape still closes the palette", async ({
+  page,
+}) => {
+  await open(page);
+  const theme = page.getByRole("button", { name: /^Theme: /u });
+  await theme.focus();
   await shortcut(page);
   await expectOpen(page);
   await page.keyboard.press("Tab");
