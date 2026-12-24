@@ -4,35 +4,24 @@ import { isRecord } from "../scripts/lib/guards";
 import { GOOGLE_HOSTS, expect } from "./fixtures";
 
 /**
- * A fake of the Maps JavaScript API for the browser journeys (METRO-88). It is served by `page.route` at the
- * real `https://maps.googleapis.com/maps/api/js` URL, so the browser still checks that URL against the
- * enforced `script-src`. Every other Google host is aborted and recorded: a test run never reaches Google.
- * Since METRO-163 the app draws its own search field, so the stub serves `AutocompleteSuggestion` and
- * `AutocompleteSessionToken` and records every request (input, region, restriction box, token) and every
- * `fetchFields`; what Google itself answers is verified only by hand against real Google. Synthetic
- * coordinates only; the key the app sends is the fake `fake-key-for-tests`.
+ * A fake of the Maps JavaScript API. `page.route` serves it at Google's real script URL, so the browser still checks
+ * that URL against the enforced `script-src`; every other Google host is aborted and recorded, so a test run never
+ * reaches Google. It records each request the app makes. What Google itself answers is checked only by hand.
+ * Coordinates are synthetic and the key is fake.
  */
 
-/**
- * The Maps script's URL, as the stub routes it. A test that must know the script was asked for waits on the request
- * with `page.waitForRequest(MAPS_SCRIPT)`, started before the action that asks (planning#281).
- */
+/** The Maps script's URL. To know the script was asked for, start `page.waitForRequest(MAPS_SCRIPT)` before the action. */
 export const MAPS_SCRIPT = "https://maps.googleapis.com/maps/api/js*";
 
 export interface StubOptions {
   /** Abort the Maps script itself (a blocked or failed load). */
   readonly scriptFails?: boolean;
   /**
-   * Hold the Maps script until the test calls `releaseScript` (METRO-114, METRO-129). The test, not a timer,
-   * decides when the load completes, so a slow runner cannot make it miss a state it asserts. A held script
-   * is also let go when the page closes, so no route outlives its test.
+   * Hold the Maps script until the test calls `releaseScript`. The test, not a timer, decides when the load completes.
+   * It is also let go when the page closes.
    */
   readonly holdScript?: boolean;
-  /**
-   * `computeRoutes` stays in flight until the test calls `releaseRoute` (METRO-131; a route in flight while the
-   * result is replaced). The test, not a timer, decides when the answer arrives. The gate lives in the page, so
-   * it ends with the page.
-   */
+  /** `computeRoutes` stays in flight until the test calls `releaseRoute`. */
   readonly holdRoute?: boolean;
   /** `fetchFields` rejects with an error whose message carries a coordinate. */
   readonly fetchFails?: boolean;
@@ -42,30 +31,27 @@ export interface StubOptions {
   readonly emptySuggestions?: boolean;
   /** `computeRoutes` rejects with an error whose message carries a key. */
   readonly routeFails?: boolean;
-  /** The `Map` constructor throws an error whose message carries a key (planning#197). */
+  /** The `Map` constructor throws an error whose message carries a key. */
   readonly mapThrows?: boolean;
-  /** The map's first `idle` waits until the test calls `releaseIdle` (planning#197). */
+  /** The map's first `idle` waits until the test calls `releaseIdle`. */
   readonly holdIdle?: boolean;
-  /**
-   * The map reports `idle` but never `tilesloaded`, as when every tile is blocked or fails (planning#241: an ad
-   * blocker answered the tile requests with `ERR_BLOCKED_BY_CLIENT`).
-   */
+  /** The map reports `idle` but never `tilesloaded`, as when an ad blocker blocks every tile. */
   readonly blockTiles?: boolean;
   /**
-   * The overlay's `onAdd` and first `draw` wait until the test calls `releaseOverlay` (planning#238). Google calls
-   * `onAdd` after `setMap`, not inside it, so a map can report idle before the marks have a pane.
+   * The overlay's `onAdd` and first `draw` wait until the test calls `releaseOverlay`: Google calls `onAdd` some time
+   * after `setMap`, so a map can report idle before the marks have a pane.
    */
   readonly holdOverlay?: boolean;
-  /** The map's frame holds a tab stop, as Google's map div and attribution links do on the live map (planning#238). */
+  /** The map's frame holds a tab stop, as Google's map div and attribution links do on the live map. */
   readonly focusableMap?: boolean;
   /**
-   * `fitBounds` scales and centres what it frames to fill the room its padding leaves, as close as Google's fit can come
-   * (planning#372), and `setZoom` and `panBy` then scale and move that camera. Off, the camera stays and the call is only recorded.
+   * `fitBounds`, `setZoom` and `panBy` scale and move the camera as Google's do. Off, the camera stays and the call is
+   * only recorded.
    */
   readonly movingCamera?: boolean;
 }
 
-/** One `google.maps.Map` the page made, as the stub saw it (planning#197). */
+/** One `google.maps.Map` the page made, as the stub saw it. */
 export interface MapRecord {
   /** The constructor options, as JSON: `styles`, `colorScheme`, `backgroundColor` and the rest. */
   readonly options: Readonly<Record<string, unknown>>;
@@ -91,14 +77,11 @@ export interface StubCalls {
   readonly librariesImported: string[];
   /** How many `computeRoutes` calls have reached their answer (or their failure). */
   readonly routesAnswered: number;
-  /** Every base map made, in order (planning#197). */
+  /** Every base map made, in order. */
   readonly maps: readonly MapRecord[];
-  /**
-   * Each camera move the app made, in order: `panBy` and `fitBounds` (which Google may animate) or `moveCamera` (at
-   * once). A new map's first fit is a `fitBounds`.
-   */
+  /** Each camera move the app made, in order: `panBy` and `fitBounds` (Google may animate them) or `moveCamera`. */
   readonly camera: readonly string[];
-  /** Each `fitBounds` call, in order: what it framed and the room it had (planning#347). */
+  /** Each `fitBounds` call, in order: what it framed and the room it had. */
   readonly fits: readonly FitRecord[];
 }
 
@@ -108,17 +91,12 @@ export interface FitRecord {
   readonly south: number;
   readonly east: number;
   readonly west: number;
-  /**
-   * The room the fit left in CSS pixels: the smaller of the map's width and height less the padding (planning#347: a
-   * fit with no room is what the QA run saw before the live map centred far north of the line).
-   */
+  /** The room in CSS pixels: the smaller of the map's width and height less the padding. With none, Google's camera jumps away. */
   readonly room: number;
 }
 
 /**
- * Where the synthetic places are: near Motijheel and near Uttara North (the end stations of the line), and one in the
- * open Atlantic, far outside the Dhaka area (planning#336: Google's restriction would never list it, so it stands
- * for a place that reaches the app some other way).
+ * Where the synthetic places are: near each end of the line, and one in the open Atlantic, far outside the Dhaka area.
  */
 const SPOTS = {
   motijheel: { lat: 23.728, lng: 90.419 },
@@ -132,9 +110,9 @@ export const placeQuery = (spot: Spot): string =>
   `${spot.charAt(0).toUpperCase()}${spot.slice(1)} Area`;
 
 /**
- * The stub's `places` library (METRO-163). A query that contains a spot's name lists one place there, named
- * "<Spot> Area", then "Second suggestion" (near Uttara) and "Third suggestion" (near Motijheel); any other query
- * lists the last two only. Token serial numbers let a test see which requests shared a session.
+ * The stub's script. A query that contains a spot's name lists "<Spot> Area" there, then "Second suggestion" (near
+ * Uttara) and "Third suggestion" (near Motijheel); any other query lists only the last two. Session tokens carry a
+ * serial number, so a test can see which requests shared one.
  */
 const STUB_SCRIPT = `
 (() => {
@@ -171,10 +149,8 @@ const STUB_SCRIPT = `
       },
     },
   });
-  // planning#197: the raster Map class and OverlayView. The map records its options and setOptions calls, reports
-  // idle once (at once, or when the test lets it go) and then tilesloaded (unless tiles are blocked), and draws, as Google does, an overlay pane that panBy translates
-  // without a redraw (a drag) and Google's attribution (logo bottom left, terms bottom right) at its bottom corners.
-  // A linear projection gives div pixels in the pane.
+  // The map records its options and calls, reports idle and then tilesloaded, and draws, as Google does, an overlay
+  // pane that panBy moves without a redraw and Google's attribution at its bottom corners. The projection is linear.
   class FakeMap {
     constructor(element, options) {
       if (state.options.mapThrows) throw new Error("secret key=abc");
@@ -194,11 +170,9 @@ const STUB_SCRIPT = `
       const place = (node, rules) => {
         for (const [name, value] of Object.entries(rules)) node.style.setProperty(name, value);
       };
-      // Google writes an inline position and overflow on the map's element, which overrode the stylesheet's fixed
-      // position (planning#241: the owner's DOM probe on the live map measured .gmap at 1422 by 0 after a search).
+      // Google writes an inline position and overflow on the map's element, which override the stylesheet's.
       place(element, { position: "relative", overflow: "hidden" });
-      // Google writes backgroundColor inline on its frame, the map element's first child, once, at creation
-      // (planning#365: probed on the live map); it shows through the seams between raster tiles.
+      // Google writes backgroundColor inline on its frame, once, at creation; it shows through the seams between tiles.
       place(frame, {
         position: "absolute",
         inset: "0",
@@ -213,9 +187,8 @@ const STUB_SCRIPT = `
         ["stub-attribution stub-logo", "Google", "left"],
         ["stub-attribution stub-terms", "Terms", "right"],
       ]) {
-        // The terms are a row 14 px high, as measured on the live map (planning#373); the logo is taller.
-        // Text, not links: Google's own logo and terms links add tab stops on the live map, which only a check by
-        // hand against real Google can count.
+        // The terms are a row 14 px high, as on the live map; the logo is taller. Plain text here: the tab stops of
+        // Google's own links can be counted only by hand on the live map.
         const mark = document.createElement("span");
         mark.className = name;
         mark.textContent = text;
@@ -275,10 +248,8 @@ const STUB_SCRIPT = `
       this.at = { x, y };
       this.pane.style.setProperty("transform", "translate(" + x + "px, " + y + "px)");
     }
-    // Both move the pane by the same pixels: panBy as Google's animated pan, moveCamera at once (one projection
-    // scale, 5000 px per degree). Each call is recorded, so a test can tell which one the app used.
-    // planning#358: Google keeps the camera inside restriction.latLngBounds; the stub clamps the centre to the box (a
-    // looser rule than Google's, which keeps the view inside it), so a move past the edge stops there.
+    // Both move the pane by the same pixels; the recorded name tells a test which one the app used. The centre is
+    // clamped to restriction.latLngBounds; Google is stricter and keeps the whole view inside it.
     shift(dx, dy) {
       const box = this.record.options.restriction?.latLngBounds;
       const clamp = (value, low, high) => (box ? Math.min(high, Math.max(low, value)) : value);
@@ -399,8 +370,8 @@ const STUB_SCRIPT = `
           if (state.options.holdRoute) await state.routeGate;
           state.routesAnswered += 1;
           if (state.options.routeFails) throw new Error("secret key=abc");
-          // planning#345: the path as Google gives it (LatLngAltitude getters), with one bend between the ends so a
-          // drawn route is not merely the straight line. Derived from the request, never a real street.
+          // The path as Google gives it (LatLngAltitude getters), with one bend so a drawn route is not merely the
+          // straight line. Derived from the request, never a real street.
           const { origin, destination } = request;
           const point = (lat, lng) => ({ get lat() { return lat; }, get lng() { return lng; }, altitude: 0 });
           const path = [
@@ -408,7 +379,7 @@ const STUB_SCRIPT = `
             point(origin.lat, destination.lng),
             point(destination.lat, destination.lng),
           ];
-          // planning#355: a car route answers its own numbers, so a test can tell the modes apart.
+          // A car route has its own numbers, so a test can tell the modes apart.
           if (request.travelMode === "DRIVING") {
             return { routes: [{ distanceMeters: 2600, durationMillis: 360000, path }] };
           }
@@ -418,8 +389,7 @@ const STUB_SCRIPT = `
     },
   };
   google.maps.version = "3.66.stub";
-  // The name is recorded when the promise resolves, before the caller's continuation runs: a test that sees it
-  // knows the libraries are in the app's hands, not merely that the script ran.
+  // Recorded when the promise resolves: a test that sees the name knows the app holds the library.
   google.maps.importLibrary = (name) =>
     Promise.resolve(libraries[name]).then((library) => {
       state.librariesImported.push(name);
@@ -473,9 +443,8 @@ function toCall(item: unknown): AutocompleteCall {
 }
 
 /**
- * Pages a service worker may control (METRO-106, ADR-0024). Playwright route stubs are not applied to such a page
- * in every browser (WebKit let the real Maps script through), so the helpers that touch the place search, whose
- * first query loads Google, refuse to run on one. A structural guard, not a convention.
+ * Pages a service worker may control. In WebKit, route stubs are not applied to such a page and the real Maps script
+ * would load, so the helpers that touch the place search refuse to run on one.
  */
 const withWorker = new WeakSet<Page>();
 export function workerMayControl(page: Page): void {
@@ -487,16 +456,13 @@ function noGoogleHere(page: Page): void {
   }
 }
 
-/** The one search field of Nearby: stations and places (METRO-163). Guarded like every place-search helper. */
+/** The one search field of Nearby, for stations and places. */
 export const placeSearch = (page: Page) => {
   noGoogleHere(page);
   return page.getByRole("combobox", { name: "Search a place or station", exact: true });
 };
 
-/**
- * planning#355: over the directions view the search is not drawn; pressing the place or position field opens it, as in
- * Google Maps. Does nothing at rest.
- */
+/** Opens the search from the directions view, where it is not drawn: presses the start or end field. Does nothing at rest. */
 export async function openStart(page: Page): Promise<void> {
   const start = page.getByRole("button", { name: /, change the (?:start|end)$/u });
   if ((await start.count()) > 0) await start.click();
@@ -541,25 +507,22 @@ export interface MapsStub {
   /** Lets a held `computeRoutes` answer now. A no-op when not held. */
   releaseRoute(): Promise<void>;
   /**
-   * Resolves once a `computeRoutes` call has answered (planning#281). A route asked for from a device fix first loads
-   * the Maps adapter chunk and then the script, and under load that can take longer than 5 s. No timeout of its own,
-   * as in `screenReady`: the test timeout bounds it. It only sequences; it asserts nothing.
+   * Resolves once a `computeRoutes` call has answered. Under load the adapter chunk and the script can take over 5 s,
+   * so only the test timeout bounds it.
    */
   routed(): Promise<void>;
-  /** Lets a held map report idle now (planning#197). A no-op when not held. */
+  /** Lets a held map report idle now. A no-op when not held. */
   releaseIdle(): Promise<void>;
-  /** Lets a held overlay be added and drawn now (planning#238). A no-op when not held. */
+  /** Lets a held overlay be added and drawn now. A no-op when not held. */
   releaseOverlay(): Promise<void>;
-  /** Resolves once a map has reported idle (planning#241). */
+  /** Resolves once a map has reported idle. */
   idled(): Promise<void>;
   /**
-   * Resolves once the page holds the three libraries (planning#275). The first focus of the search field fetches the
-   * Maps adapter chunk and then the script, with no state the page shows while they load; under load the local server
-   * took over 5 s to answer that chunk. No timeout of its own, as in `screenReady`: the test timeout bounds it. It only
-   * sequences; it asserts nothing.
+   * Resolves once the page holds the three libraries. The page shows nothing while they load, and under load that can
+   * take over 5 s, so only the test timeout bounds it.
    */
   loaded(): Promise<void>;
-  /** Calls `window.gm_authFailure`, as Google does when it refuses the key (planning#197). */
+  /** Calls `window.gm_authFailure`, as Google does when it refuses the key. */
   failAuth(): Promise<void>;
 }
 
@@ -705,9 +668,8 @@ export function trackApiRequests(page: Page): { url: string; headers: string; bo
 }
 
 /**
- * A web-vitals report holds one legitimate number, `value` (for example an LCP of 1023.8712), which could
- * contain a coordinate fragment by chance. Only that number is masked, and only in /api/vitals bodies; the
- * URL, the headers and every other byte of every request are still scanned (the vitals e2e checks the keys).
+ * A web-vitals report holds one legitimate number, `value`, which could contain a coordinate fragment by chance. Only
+ * that number is masked, and only in /api/vitals bodies.
  */
 const maskVitalValue = (r: { url: string; body: string }) =>
   new URL(r.url).pathname === "/api/vitals"
@@ -722,8 +684,7 @@ export async function expectNoCoordinateInApi(
   page: Page,
   requests: readonly { url: string; headers: string; body: string }[],
 ): Promise<void> {
-  // The page also sends its own web-vitals reports to /api/vitals at any moment (METRO-44); they stay in
-  // `requests`, so the coordinate check below covers them, but only the probe is counted here.
+  // The page sends its own web-vitals reports at any moment. They are checked below, but only the probe is counted.
   const probes = () =>
     requests.filter((request) => new URL(request.url).pathname === "/api/probe").length;
   const before = probes();
@@ -737,8 +698,7 @@ export async function expectNoCoordinateInApi(
     "90.367",
     "23.728",
     "90.419",
-    // The offshore spot (planning#336), unkeyed; keyed forms are caught by the key fragments below. A bare "-30"
-    // would also match dates and ids, so the pair is matched with its separator.
+    // The offshore spot. A bare "-30" would also match dates and ids, so the pair is matched with its separator.
     "0,-30",
     "0%2C-30",
     "0, -30",
@@ -751,10 +711,11 @@ export async function expectNoCoordinateInApi(
     expect(everything).not.toContain(fragment);
   }
 }
+
 /**
- * Replaces the browser geolocation with a deterministic answer: permission denied, a position that is
- * unavailable (also what a timeout reads as), a request that never answers (the locating state), or a fixed fix.
- * `accuracy: -1` is a fix with no usable accuracy value (JSON cannot carry NaN into the page). Synthetic coordinates only.
+ * Replaces the browser geolocation with a fixed answer: permission denied, position unavailable (also what a timeout
+ * reads as), no answer yet (the locating state), or a fix. `accuracy: -1` is a fix with no usable accuracy value.
+ * Synthetic coordinates only.
  */
 export async function stubGeolocation(
   page: Page,
@@ -785,7 +746,7 @@ export async function stubGeolocation(
             TIMEOUT: 3,
           });
         } else {
-          // Default 20 m: a precise fix. Pass accuracy: 25_000 for the coarse desktop case (METRO-103).
+          // Default 20 m, a precise fix; pass 25_000 for the coarse desktop case.
           success({
             coords: { latitude: given.lat, longitude: given.lng, accuracy: given.accuracy ?? 20 },
           });

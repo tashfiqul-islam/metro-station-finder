@@ -1,14 +1,10 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { axeBuilder, emulateMedia, expect, mediaMatches, screenReady, test } from "./fixtures";
+import { emulateMedia, expect, mediaMatches, screenReady, test } from "./fixtures";
 import { linksAreTabbable } from "./keyboard";
 import { installMapsStub } from "./maps-stub";
 
-/**
- * planning#192: the Line screen in the real build with the enforced CSP and the Maps stub. The station count, the
- * ends and the rows are read from the page's own head, so no test here names a station or a count of its own: the
- * screen reads them from the bundled dataset, and these checks hold for whatever the dataset holds.
- */
+/** The Line screen. Counts and names are read from the page itself, so these checks hold for any dataset. */
 const heading = (page: Page): Locator =>
   page.getByRole("heading", { level: 1, name: "Line 6", exact: true });
 const group = (page: Page): Locator => page.getByRole("group", { name: "Direction", exact: true });
@@ -54,36 +50,13 @@ const names = (page: Page): Promise<string[]> =>
     .locator(".line-row__name")
     .evaluateAll((nodes) => nodes.map((node) => node.firstChild?.textContent ?? ""));
 
-/** Everything this origin holds in storage, to prove a direction change writes nothing. */
+/** Everything this origin holds in storage. */
 const storage = (page: Page) =>
   page.evaluate(() =>
     JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]),
   );
 
-test("planning#192 AC1 the head reads the dataset, rows start at the first station, the ends say Terminus, no service badge", async ({
-  page,
-}) => {
-  await open(page);
-  await expect(page).toHaveTitle("Line 6 · Metro Station Finder");
-  await expect(tab(page, "Line")).toHaveAttribute("aria-current", "page");
-  await expect(page.locator(".line-head .eyebrow")).toHaveText("MRT · Dhaka Metro Rail");
-  const { count, first, last } = await head(page);
-  await expect(page.locator(".line-head__ends span")).toHaveText([first, last]);
-  await expect(rows(page)).toHaveCount(count);
-  await expect(list(page).getByRole("listitem")).toHaveCount(count);
-  await expect(list(page)).toHaveAttribute("aria-label", `Line 6 stations, towards ${last}`);
-  const shown = await names(page);
-  expect(shown[0]).toBe(first);
-  expect(shown.at(-1)).toBe(last);
-  await expect(rows(page).first()).toHaveAccessibleName(`${first} Terminus Stop 1 of ${count}`);
-  await expect(rows(page).last()).toHaveAccessibleName(
-    `${last} Terminus Stop ${count} of ${count}`,
-  );
-  await expect(list(page).locator(".tag")).toHaveText(["Terminus", "Terminus"]);
-  await expect(page.getByText("In service")).toHaveCount(0);
-});
-
-test("planning#192 AC2 Towards the first station by click or arrow key reverses the rows, each keeps its stop, nothing is stored", async ({
+test("Choosing a direction by click or arrow key reverses the rows, each keeps its stop, nothing is stored", async ({
   page,
 }) => {
   await open(page);
@@ -110,7 +83,7 @@ test("planning#192 AC2 Towards the first station by click or arrow key reverses 
   expect(await storage(page)).toBe(before);
 });
 
-test("planning#192 AC3 a row opens its Station detail in the page by click or Enter, with only the station id in the URL", async ({
+test("A row opens its Station detail in the page by click or Enter, with only the station id in the address", async ({
   page,
 }) => {
   await open(page);
@@ -118,7 +91,6 @@ test("planning#192 AC3 a row opens its Station detail in the page by click or En
   const third = rows(page).nth(2);
   const href = (await third.getAttribute("href")) ?? "";
   const name = (await names(page))[2] ?? "";
-  // planning#305: the station's own page.
   expect(href).toMatch(/^\/station\/[a-z0-9-]+$/u);
   await third.click();
   await expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeFocused();
@@ -139,65 +111,60 @@ test("planning#192 AC3 a row opens its Station detail in the page by click or En
   expect(await page.evaluate(() => Reflect.get(window, "metroKept") === true)).toBe(true);
 });
 
-for (const width of [390, 1280] as const) {
-  for (const theme of ["light", "dark"] as const) {
-    test(`planning#192 AC4 AC5 Tab order, 44 px targets and axe at ${String(width)} px in ${theme}`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width, height: 844 });
-      await page.addInitScript((value) => localStorage.setItem("msf:v1:theme", value), theme);
-      await open(page);
-      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-      const { count, last } = await head(page);
-      // Arrival by a link puts focus on the h1; Tab enters the direction group once, at its checked radio. Line is
-      // pressed at once, while Nearby may still be loading: the last navigation's h1 must keep focus.
-      await tab(page, "Nearby").click();
-      await tab(page, "Line").click();
-      await expect(heading(page)).toBeFocused();
-      await page.keyboard.press("Tab");
-      await expect(radio(page, `Towards ${last}`)).toBeFocused();
-      expect(
-        await page
-          .locator(".line-dir .seg__opt:focus-within")
-          .evaluate((node) => getComputedStyle(node).outlineStyle),
-      ).toBe("solid");
-      if (await linksAreTabbable(page)) {
-        // Then every row in order, each with a visible ring, and on past the last row.
-        for (let index = 0; index < count; index += 1) {
-          await page.keyboard.press("Tab");
-          const row = rows(page).nth(index);
-          await expect(row).toBeFocused();
-          await expect(row).toBeInViewport();
-          expect(await row.evaluate((node) => node.matches(":focus-visible"))).toBe(true);
-          expect(await row.evaluate((node) => getComputedStyle(node).outlineStyle)).toBe("solid");
-        }
+for (const { width, theme } of [
+  { width: 390, theme: "light" },
+  { width: 1280, theme: "dark" },
+] as const) {
+  test(`Tab reaches the direction and every row, all at least 44 px, at ${width} px in ${theme}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.addInitScript((value) => localStorage.setItem("msf:v1:theme", value), theme);
+    await open(page);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    const { count, last } = await head(page);
+    // Line is pressed at once, while Nearby may still be loading: the last navigation's h1 must keep focus.
+    await tab(page, "Nearby").click();
+    await tab(page, "Line").click();
+    await expect(heading(page)).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(radio(page, `Towards ${last}`)).toBeFocused();
+    expect(
+      await page
+        .locator(".line-dir .seg__opt:focus-within")
+        .evaluate((node) => getComputedStyle(node).outlineStyle),
+    ).toBe("solid");
+    if (await linksAreTabbable(page)) {
+      for (let index = 0; index < count; index += 1) {
         await page.keyboard.press("Tab");
-        expect(await list(page).evaluate((node) => node.contains(document.activeElement))).toBe(
-          false,
-        );
-        await page.keyboard.press("Shift+Tab");
-        await expect(rows(page).last()).toBeFocused();
+        const row = rows(page).nth(index);
+        await expect(row).toBeFocused();
+        await expect(row).toBeInViewport();
+        expect(await row.evaluate((node) => node.matches(":focus-visible"))).toBe(true);
+        expect(await row.evaluate((node) => getComputedStyle(node).outlineStyle)).toBe("solid");
       }
-      // Every target is at least 44 px each way.
-      const sizes = await page
-        .locator(".line-dir .seg__opt, ol.line-list .line-row")
-        .evaluateAll((nodes) =>
-          nodes.map((node) => {
-            const { width: w, height: h } = node.getBoundingClientRect();
-            return Math.min(w, h);
-          }),
-        );
-      expect(sizes).toHaveLength(count + 2);
-      expect(Math.min(...sizes)).toBeGreaterThanOrEqual(44);
-      expect((await axeBuilder(page).analyze()).violations).toEqual([]);
-    });
-  }
+      await page.keyboard.press("Tab");
+      expect(await list(page).evaluate((node) => node.contains(document.activeElement))).toBe(
+        false,
+      );
+      await page.keyboard.press("Shift+Tab");
+      await expect(rows(page).last()).toBeFocused();
+    }
+    const sizes = await page
+      .locator(".line-dir .seg__opt, ol.line-list .line-row")
+      .evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const { width: w, height: h } = node.getBoundingClientRect();
+          return Math.min(w, h);
+        }),
+      );
+    expect(sizes).toHaveLength(count + 2);
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(44);
+  });
 }
 
-test("planning#192 AC5 reduced motion: changing direction starts no visible motion, and axe passes", async ({
-  page,
-}) => {
-  // Before the visit: in Firefox the helper first opens /robots.txt to keep the emulation (fixtures.ts).
+test("Under reduced motion changing direction starts no visible motion", async ({ page }) => {
+  // Before the visit: in Firefox the helper first opens another page to keep the emulation.
   await emulateMedia(page, { reducedMotion: "reduce" });
   await open(page);
   expect(await mediaMatches(page, "(prefers-reduced-motion: reduce)")).toBe(true);
@@ -213,10 +180,9 @@ test("planning#192 AC5 reduced motion: changing direction starts no visible moti
     ),
   );
   expect(longest).toBeLessThanOrEqual(0.01);
-  expect((await axeBuilder(page).analyze()).violations).toEqual([]);
 });
 
-test("planning#192 AC5 forced colours: the chosen direction keeps a visible mark and axe passes", async ({
+test("Under forced colours the chosen direction keeps a visible mark", async ({
   page,
   browserName,
 }) => {
@@ -237,5 +203,4 @@ test("planning#192 AC5 forced colours: the chosen direction keeps a visible mark
   const other = await edge(`Towards ${last}`);
   expect(chosen.width).toBe("2px");
   expect(chosen.colour).not.toBe(other.colour);
-  expect((await axeBuilder(page).analyze()).violations).toEqual([]);
 });

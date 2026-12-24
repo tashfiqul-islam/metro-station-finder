@@ -7,11 +7,7 @@ import { isRecord } from "../scripts/lib/guards";
 import { expect, test } from "./fixtures";
 import { installMapsStub } from "./maps-stub";
 
-/**
- * METRO-107 brand and install assets, through the built app served as every journey is served (workerd
- * static assets): content types, caching, the favicon drawn by the browser, nothing in the first visit.
- * The files are committed and hash-locked (docs/product/brand.md).
- */
+/** Brand and install assets, served by the built app. The files are committed and hash-locked (docs/product/brand.md). */
 const root = process.cwd();
 const publicFile = (path: string): Buffer => readFileSync(join(root, "apps/web/public", path));
 
@@ -31,23 +27,23 @@ const TYPES: Record<string, RegExp> = {
   "/robots.txt": /^text\/plain/u,
 };
 
-test.describe("brand assets (METRO-107)", () => {
-  for (const [path, type] of Object.entries(TYPES)) {
-    test(`METRO-107 ${path} is served as the real file, with its type and no immutable caching`, async ({
-      request,
-    }) => {
+test.describe("brand assets", () => {
+  test("Each asset is served as the real file, with its type and no immutable caching", async ({
+    request,
+  }) => {
+    for (const [path, type] of Object.entries(TYPES)) {
       const response = await request.get(path);
-      expect(response.status()).toBe(200);
-      expect(response.headers()["content-type"]).toMatch(type);
+      expect(response.status(), path).toBe(200);
+      expect(response.headers()["content-type"], path).toMatch(type);
       // Unhashed names must revalidate: the immutable rule is for /assets/* only.
-      expect(response.headers()["cache-control"] ?? "").not.toContain("immutable");
-      expect(response.headers()["x-content-type-options"]).toBe("nosniff");
-      // The SPA fallback would answer a missing file with index.html and a 200; the bytes prove it is the file.
-      expect(Buffer.compare(await response.body(), publicFile(path.slice(1)))).toBe(0);
-    });
-  }
+      expect(response.headers()["cache-control"] ?? "", path).not.toContain("immutable");
+      expect(response.headers()["x-content-type-options"], path).toBe("nosniff");
+      // A page served in place of a missing file has other bytes.
+      expect(Buffer.compare(await response.body(), publicFile(path.slice(1))), path).toBe(0);
+    }
+  });
 
-  test("METRO-107 every manifest file is served, and the shipped HTML links the icons and manifest", async ({
+  test("Every manifest file is served, and the shipped HTML links the icons and manifest", async ({
     request,
   }) => {
     const manifest: unknown = await (await request.get("/manifest.webmanifest")).json();
@@ -56,7 +52,7 @@ test.describe("brand assets (METRO-107)", () => {
           Array.isArray(list) ? list.filter(isRecord).map((entry) => String(entry["src"])) : [],
         )
       : [];
-    // Five icons and two screenshots (planning#303).
+    // Five icons and two screenshots.
     expect(sources).toHaveLength(7);
     for (const src of sources) {
       expect((await request.get(src)).status(), src).toBe(200);
@@ -73,7 +69,7 @@ test.describe("brand assets (METRO-107)", () => {
     expect(html.match(/name="theme-color"/gu)).toHaveLength(2);
   });
 
-  test("METRO-122 the shipped HTML has the canonical link, og:url and og:image on one origin, with no token left", async ({
+  test("The shipped HTML has the canonical link, og:url and og:image on one origin, with no token left", async ({
     request,
   }) => {
     const html = await (await request.get("/")).text();
@@ -83,7 +79,7 @@ test.describe("brand assets (METRO-107)", () => {
     expect(html).toContain(`<meta property="og:image" content="${SITE_ORIGIN}${OG_IMAGE_PATH}" />`);
   });
 
-  test("METRO-107 the browser draws favicon.svg (its inline style is fine under the page CSP)", async ({
+  test("The browser draws favicon.svg, whose inline style the page's CSP allows", async ({
     page,
   }) => {
     await installMapsStub(page);
@@ -108,7 +104,7 @@ test.describe("brand assets (METRO-107)", () => {
     expect(painted).toBeGreaterThan(300);
   });
 
-  test("METRO-107 no image, icon or manifest file is part of the first-visit bundle set", () => {
+  test("No image, icon or manifest file is part of the first-visit bundle set", () => {
     const manifest = parseManifest(
       readFileSync(join(root, "apps/web/dist/client/.vite/manifest.json"), "utf8"),
     );

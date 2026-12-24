@@ -13,19 +13,14 @@ export interface ConsoleEntry {
   readonly url?: string;
 }
 
-/**
- * The console entries that fail a test: every `error` the test does not allow. No browser has an
- * allowance: WebKit's `<select>` menu stylesheet notice (METRO-88) is gone since Playwright 1.66.0
- * WebKit (planning#165), and `e2e/headers.e2e.ts` proves a bare `<select>` now logs nothing. Pure, so
- * the rule that a CSP violation fails a test is checked directly there.
- */
+/** The console entries that fail a test: every `error` the test does not allow, in every browser. */
 export function consoleProblems(
   entries: readonly ConsoleEntry[],
   allowed: RegExp | null,
   notFoundDocuments: readonly string[] = [],
 ): string[] {
   const problems: string[] = [];
-  // planning#324: each page load answered with a 404 allows one 404 line, and only for that document's own URL.
+  // Each page load answered with a 404 allows one 404 line, and only for that document's own URL.
   const documents = [...notFoundDocuments];
   for (const { type, text, url } of entries) {
     if (type !== "error" || allowed?.test(text) === true) continue;
@@ -40,26 +35,22 @@ export function consoleProblems(
 }
 
 /**
- * planning#324: the console line Chromium and WebKit log for a load answered with a 404. A test of the 404 page, or of
- * a page the app answers under a 404 (`/station/<id>` the line lacks), loads such a document on purpose (ADR-0040);
- * the fixture allows the line for that document only, never for a missing script, stylesheet, image or font.
+ * The line Chromium and WebKit log for a load answered with a 404. A test may load such a document on purpose; the
+ * line is allowed for that document only, never for a missing script, stylesheet, image or font.
  */
 const NOT_FOUND_LINE =
   /^Failed to load resource: the server responded with a status of 404 \(Not Found\)$/u;
 
 /**
- * Every Google host. No test may reach one: the shared fixture aborts and reports any request that no
- * test stub took, so a test that forgets `installMapsStub` fails closed instead of calling Google with
- * the fake key.
+ * Every Google host. No test may reach one: the fixture aborts and reports any request no stub took, so a test that
+ * forgets `installMapsStub` fails instead of calling Google.
  */
 export const GOOGLE_HOSTS =
   /^https:\/\/([^/]+\.)?(googleapis|gstatic|google|googleusercontent)\.com\//u;
 
 /**
- * Target: WCAG 2.2 AA. axe-core 4.14.0 tags WCAG 2.0/2.1/2.2 rules by level, and `wcag22aa` is the
- * only tag that selects `target-size` (SC 2.5.8), which axe leaves disabled by default.
- * `best-practice` keeps every rule axe ran before tags were set: a tag filter replaces the default
- * rule set, and without it 27 default rules (landmark-one-main, region, heading-order, ...) drop out. Measured in axe-core 4.14.0 by listing the ids from `axe.getRules()` with `enabled !== false` that `axe.getRules(tags)` lacks.
+ * The target is WCAG 2.2 AA. `wcag22aa` is the only tag that turns on `target-size`, and `best-practice` keeps the
+ * default rules (landmarks, heading order) that a tag filter would otherwise drop.
  */
 export const AXE_TAGS = [
   "wcag2a",
@@ -73,10 +64,7 @@ export const AXE_TAGS = [
 /** Numbers each settle wait, so its performance marks have a name of their own. */
 let settleCalls = 0;
 
-/**
- * What one settle poll saw: the animations that blocked it, the document timeline's time (planning#235), how many
- * animations on that timeline were pending (planning#247) and how many finished ones were still listed (planning#277).
- */
+/** What one settle poll saw: what blocked it, the timeline's time, and the pending and finished-but-listed counts. */
 interface PollDetail {
   readonly blockedBy: readonly string[];
   readonly timeline: number | null;
@@ -84,10 +72,7 @@ interface PollDetail {
   readonly unrendered: number;
 }
 
-/**
- * One settle poll as the stall check reads it: when it ran, the timeline's time, the pending animations and the
- * finished ones still listed.
- */
+/** One settle poll as the stall check reads it. */
 export interface Poll {
   readonly at: number;
   readonly timeline: number | null;
@@ -96,21 +81,12 @@ export interface Poll {
 }
 
 /**
- * A stall is a run of consecutive polls, lasting at least 1 s, with no rendering update, shown by either sign:
- * - the timeline kept one and the same time (Chromium moves it only in a rendering update);
- * - an animation was pending, or finished but still listed, at every poll (planning#247, planning#277). A pending
- *   animation starts in the next rendering update, and a finished one is dropped in it, but WebKit's timeline keeps
- *   moving without one: both planning#247 hosted failures had every new animation pending at time 0 for the whole 5 s
- *   while the timeline moved, so the first sign alone missed the stall. A frame stall that begins after a transition's
- *   end time leaves it finished and listed instead of pending, which is the same stall.
- * A page that keeps rendering moves the timeline between 50 ms polls and starts each new animation within a frame, so
- * it shows the first sign never and the second only if it creates a new animation before nearly every poll. The second
- * sign counts those animations, not which ones: a page that restarts a transition every frame also has one pending
- * at every poll, and reads as a stall. Gives the last poll's timeline time (the extension waits for a rendering update
- * past it), else null.
+ * Finds a stall: at least 1 s of consecutive polls with no rendering update. Either the timeline stood still
+ * (Chromium moves it only in a rendering update), or every poll saw an animation that a rendering update would have
+ * started or dropped (WebKit's timeline moves without one). Returns the last poll's timeline time, else null.
  *
- * shortcut: a per-frame restart storm reads as a stall and gets one extension (5 s more) before it fails with
- * `stall: true`; tracking each animation's identity across polls is the upgrade if that ever costs real time.
+ * shortcut: a page that restarts a transition every frame also reads as a stall and fails after 10 s instead of 5 s;
+ * track each animation's identity across polls if that ever costs real time.
  */
 export function stallTime(polls: readonly Poll[]): number | null {
   let previous: Poll | undefined;
@@ -129,35 +105,14 @@ export function stallTime(polls: readonly Poll[]): number | null {
 }
 
 /**
- * Waits until three things hold. No finite animation on the page is running or pending (the notice rises over
- * 280 ms; METRO-125). None is finished but still listed (planning#277): it is dropped only in the next rendering
- * update, and until then WebKit's computed style keeps its last frame's value, part-way. No loaded stylesheet is
- * held back from applying (planning#268: applying it later restyles the page). Each blocker is named with its
- * element (planning#247). Each poll also counts the pending animations and the finished ones still listed: either
- * present at every poll for 1 s means no rendering update came, which is a stall (`stallTime`).
- * Axe reads the colours the page shows at that instant: mid-fade a notice's text is a pale blend and fails
- * contrast, which under load happened in about one run in five. A paused animation is not waited for (it would
- * never finish) and an infinite one (the loading shimmer) is not a state the page settles into. The condition is
- * polled every 50 ms on a timer (planning#204: not on animation frames, which hosted WebKit can stop delivering),
- * so an animation created after the first look is covered; the wait is bounded and never hangs. The wait never
- * changes the page.
+ * Waits until the page has settled, so axe reads final colours and not a half-faded one. Settled means that no finite
+ * animation is running, pending, or finished but still listed (until the next rendering update WebKit's computed style
+ * keeps its last mid-way value), and that no loaded stylesheet is still held back. Paused and infinite animations are
+ * not waited for. The wait never changes the page.
  *
- * Stall (planning#235): an animation's time moves only in a rendering update, and hosted WebKit can make none for
- * seconds while timers still run, so a 280 ms fade stays running and a new transition stays pending. If the 5 s wait
- * times out and polls spanning at least 1 s saw no rendering update (`stallTime`: a timeline that stood still, or some
- * animation pending, or finished but still listed, at every poll, planning#247 and planning#277), the wait runs once more, bounded at 5 s, until a rendering update has
- * arrived and the condition holds. A timeline that becomes inactive meanwhile fails it at once. This follows the test
- * runner's stall, not the app: a page that renders and still runs an animation fails at 5 s as before. The exception
- * is a page that restarts a transition every frame: it also has an animation pending at every poll, so it gets the
- * extension and fails at 10 s with `stall: true` (the `shortcut:` on `stallTime`).
- *
- * Diagnostics (METRO-183): every poll leaves a `performance.mark` under a per-call name (cleared once settled or
- * reported) whose detail names the animations that blocked that poll and the timeline's time. On Playwright's
- * timeout the error keeps the original timeout message first, then a JSON report: whether a stall was detected, how
- * often the poll ran and its longest gap (polls that stop mean the page stopped running its timers, not that an
- * animation is stuck), every animation that blocked a poll and those that blocked the last one (one can end between
- * the last poll and the report), and every animation still running; the original error is its `cause`. Each read of
- * the marks has its own 2 s bound. Any other error (a closed page, a destroyed context) is rethrown unchanged.
+ * It polls on a timer because hosted WebKit can deliver no frame for seconds. When 5 s pass and the polls show such a
+ * stall (`stallTime`), it waits up to 5 s more for a rendering update; a page that renders and still animates fails
+ * at 5 s. On a timeout the error adds a JSON report of what blocked the polls and what is still animating.
  */
 export async function animationsSettled(page: Page): Promise<void> {
   settleCalls += 1;
@@ -194,17 +149,15 @@ async function settlePolls(page: Page, mark: string, stalledAt: number | null): 
         throw new Error(
           "animationsSettled: the document timeline became inactive while waiting out a stall",
         );
-      // planning#268: a stylesheet that has loaded but does not apply yet (WebKit holds a newly loaded sheet back
-      // while another stylesheet loads) restyles the page when it applies, and starts the transitions that change
-      // brings (a theme's colours moving to their new values): the page has not settled while one is held.
+      // WebKit holds a newly loaded stylesheet back while another one loads; applying it restyles the page and starts
+      // transitions, so the page has not settled while one is held.
       const applied = new Set<StyleSheet>(document.styleSheets);
       const held = [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')]
         .filter(({ sheet }) => sheet !== null && !applied.has(sheet))
         .map(({ href }) => `stylesheet held: ${href.split("/").at(-1) ?? href}`);
       const animations = document.getAnimations();
-      // planning#277: a finished animation with no effect left is still listed only until the rendering update that
-      // drops it. WebKit moves animation time between tasks, so a theme transition reads "finished" while the page,
-      // and `getComputedStyle`, still hold the colour of the last rendering update, mid-way.
+      // A finished animation is listed until the next rendering update. WebKit moves animation time between tasks, so
+      // a transition can read "finished" while the page still shows a colour mid-way.
       const unrendered = animations.filter(
         (animation) =>
           animation.playState === "finished" &&
@@ -225,7 +178,7 @@ async function settlePolls(page: Page, mark: string, stalledAt: number | null): 
               : animation instanceof CSSTransition
                 ? animation.transitionProperty
                 : `${animation.constructor.name}#${animation.id}`;
-          // planning#247 AC1: the element too, so a report names what moved, not only the property.
+          // The element too, so a report names what moved, not only the property.
           const effect = animation.effect instanceof KeyframeEffect ? animation.effect : null;
           const target = effect?.target;
           return target
@@ -249,7 +202,7 @@ async function settlePolls(page: Page, mark: string, stalledAt: number | null): 
       return settled;
     },
     { name: mark, after: stalledAt },
-    // A timer, not animation frames: hosted WebKit can deliver no frame for over 5 s (planning#204).
+    // A timer, not animation frames: hosted WebKit can deliver no frame for over 5 s.
     { timeout: 5000, polling: 50 },
   );
 }
@@ -270,9 +223,8 @@ async function within2s<T>(read: Promise<T>, silent: T, gone: T): Promise<T> {
 }
 
 /**
- * Reads the polls of one settle wait and gives the stall time `stallTime` finds in them, else null. Every mark is
- * written by `settlePolls` with a numeric `pending` and `unrendered`; one without them means the marks are not ours,
- * so this throws (a guessed count would hide a stall, or invent one).
+ * The stall time `stallTime` finds in the polls of one settle wait, else null. Throws on a mark without numeric counts:
+ * a guessed count would hide a stall or invent one.
  */
 async function stalledTimeline(page: Page, mark: string): Promise<number | null> {
   const read = page.evaluate(
@@ -337,7 +289,7 @@ async function unsettledReport(page: Page, mark: string, stallDetected: boolean)
           (animation) =>
             animation.playState === "running" ||
             animation.pending ||
-            // planning#277: finished but still listed, so no rendering update has dropped it yet.
+            // Finished but still listed: no rendering update has dropped it yet.
             (animation.playState === "finished" &&
               animation.effect?.getComputedTiming().progress === null),
         )
@@ -387,10 +339,7 @@ async function unsettledReport(page: Page, mark: string, stallDetected: boolean)
   );
 }
 
-/**
- * Axe runs through this one builder, in the guard and in every test. Its `analyze` first waits for the page's
- * finite animations to settle, so no call site reads a half-faded colour; the configuration is unchanged.
- */
+/** The one axe builder, for the guard and every test. It waits for the page to settle before it reads colours. */
 export function axeBuilder(page: Page): AxeBuilder {
   const builder = new AxeBuilder({ page }).withTags([...AXE_TAGS]);
   const analyze = builder.analyze.bind(builder);
@@ -402,9 +351,8 @@ export function axeBuilder(page: Page): AxeBuilder {
 }
 
 /**
- * METRO-169 AC4: the app never puts the user's position into the URL (ADR-0009, ADR-0028). Two digits split by any run of
- * separators in a page URL's path, query or fragment are taken as one (the app's rule in `apps/web/src/privacy.ts`; its
- * own values are station ids). `+` is read as a space, as a query decodes it. A malformed escape throws a URIError.
+ * The app never puts the user's position into the URL. Two digits split by any run of separators in the path, query or
+ * fragment count as one, the same rule as `apps/web/src/privacy.ts`. A malformed escape throws a URIError.
  */
 export function positionInUrl(url: string): boolean {
   const { pathname, search, hash } = new URL(url);
@@ -444,7 +392,7 @@ export const test = base.extend<{ guards: void } & Options>({
       page.on("console", (message) =>
         entries.push({ type: message.type(), text: message.text(), url: message.location().url }),
       );
-      // planning#324: main-frame documents answered with a 404, one entry per load.
+      // Main-frame documents answered with a 404, one entry per load.
       const notFoundDocuments: string[] = [];
       page.on("response", (response) => {
         const request = response.request();
@@ -478,80 +426,57 @@ export const test = base.extend<{ guards: void } & Options>({
 });
 
 /**
- * Emulates media features (colour scheme, reduced motion) so they hold for the page's first load of the app.
- * Firefox (Playwright 1.64.1) drops an emulation made before the page's first navigation to a document that
- * sends `Cross-Origin-Opener-Policy: same-origin` (METRO-174): the document gets a new browsing context group
- * and the emulation stays behind, so an OS-dark test silently ran light. Measured here: set before `goto("/")`
- * it is lost; set after one earlier visit to a static file of the same origin, or after the load, it holds
- * (and survives a reload). Chromium and WebKit keep it either way. A real user's OS setting is not affected.
- * Call this in place of `page.emulateMedia` for anything that must apply from the first paint.
+ * Emulates media features (colour scheme, reduced motion) from the page's first load of the app; use it in place of
+ * `page.emulateMedia`. Firefox drops an emulation made before the first navigation to a document that sends
+ * `Cross-Origin-Opener-Policy: same-origin`, so it visits a static file of the same origin first.
  */
 export async function emulateMedia(
   page: Page,
   media: Parameters<Page["emulateMedia"]>[0],
 ): Promise<void> {
-  // Firefox only: only Firefox loses the emulation, and on WebKit the visit would fail the test, because WebKit
-  // (still with Playwright 1.66.0, build 2405) logs its built-in text-document stylesheet against the CSP for
-  // `/robots.txt`, and the fixture allows no console error (planning#165).
+  // Firefox only: WebKit logs a CSP error of its own for a text document, which would fail the test.
   if (page.context().browser()?.browserType().name() === "firefox") await page.goto("/robots.txt");
   await page.emulateMedia(media);
 }
 
-/** Whether a media query matches in the page now: the proof that an emulation took (and was not lost, see above). */
+/** Whether a media query matches in the page now: the proof that an emulation took. */
 export function mediaMatches(page: Page, query: string): Promise<boolean> {
   return page.evaluate((q) => matchMedia(q).matches, query);
 }
 
 /**
- * Waits for the first screen after a load (planning#249, planning#251) to be React's and working. The screen is a lazy
- * chunk (ADR-0022) that `load` does not wait for: under CI load the local Worker took over 5 s to answer it while
- * `main` correctly showed its "Loading" status. Every route's page arrives prerendered (planning#244, planning#300,
- * ADR-0037) with its screen `aria-busy`, so the wait never passes before React has committed the route's screen:
- * hydrated on a page without a query, or drawn afresh over the painted page, once its chunk is in, on a page with one
- * (the busy markup is then replaced). Call it before the test's own h1 assertion: a failed chunk or an error screen
- * still fails that assertion.
- *
- * It covers the screen only (planning#255). The shell's map layer and palette trigger are lazy chunks with no pending
- * state, on purpose: they are silent while they load (ADR-0030), and request order does not bound when
- * their responses arrive. `mapReady` and `triggerReady` wait for those.
+ * Waits until the first screen after a load is React's and working. The screen is a lazy chunk that `load` does not
+ * wait for, and the prerendered markup stays `aria-busy` until React takes over. A failed chunk or an error screen
+ * still fails the test's own heading assertion. It covers the screen only: `mapReady` and `triggerReady` wait for the
+ * shell's lazy chunks, which show nothing while they load.
  */
 export async function screenReady(page: Page): Promise<void> {
   const main = page.getByRole("main");
   await expect(main).toBeVisible();
-  // No timeout of its own, on purpose: the test timeout bounds it, and it lasts only while the screen shows "Loading".
+  // No timeout of its own: the test timeout bounds it.
   await main.getByText("Loading", { exact: true }).waitFor({ state: "detached" });
   await hydrated(page);
 }
 
 /**
- * Waits until React has adopted or replaced a prerendered route page (planning#244, planning#300, ADR-0037). The page
- * paints its first screen as HTML, so a visible screen is not yet a working one: the screen is `aria-busy` until React
- * has hydrated it (or, with a query, drawn the route afresh), and a press before then does nothing. A screen React
- * draws itself is never busy, and this returns at once.
+ * Waits until React has taken over a prerendered page. A visible screen is not yet a working one: it is `aria-busy`
+ * until then, and a press does nothing.
  */
 export async function hydrated(page: Page): Promise<void> {
   await page.locator(".screen[aria-busy]").waitFor({ state: "detached" });
 }
 
-/** The shell's schematic map, drawn by the map layer chunk (planning#177). */
+/** The shell's schematic map, drawn by the map layer chunk. */
 const MAP_NAME = "Schematic map of MRT Line 6";
 
-/**
- * Waits for the shell's map layer, a lazy chunk with no pending state (planning#255). Call it after the load and before
- * the test's own map assertion. No timeout of its own, as in `screenReady`: the test timeout bounds it, and a failed
- * chunk still fails that assertion. It only sequences; it asserts nothing.
- */
+/** Waits for the shell's map layer, a lazy chunk that shows nothing while it loads. The test timeout bounds it. */
 export async function mapReady(page: Page): Promise<void> {
   await page.getByRole("application", { name: MAP_NAME, exact: true }).waitFor();
 }
 
-/**
- * Waits for the palette trigger, a lazy chunk with no pending state (planning#255): the one search button drawn at this
- * width (the wide one from 1180 px, the icon button below; the other is hidden). Same rules as `mapReady`.
- */
+/** Waits for the palette trigger, a lazy chunk like the map layer: the one search button drawn at this width. */
 export async function triggerReady(page: Page): Promise<void> {
-  // planning#355: Nearby on a phone floats its search card in the header's place and draws no header controls, so
-  // there the trigger is in the page but hidden; the chunk has loaded either way.
+  // Nearby on a phone draws its search card in the header's place, so there the trigger is attached but hidden.
   const cluster = page.getByRole("group", { name: "App controls", includeHidden: true });
   await cluster
     .getByRole("button", { name: "Search stations and actions", includeHidden: true })
@@ -566,10 +491,9 @@ export async function triggerReady(page: Page): Promise<void> {
 }
 
 /**
- * Waits until the page's fonts have loaded, before a test leaves a page that shows mono text (fares, coordinates) with
- * `page.goto` (planning#319). The mono face is fetched once its text is laid out; a navigation while it is in flight
- * makes Firefox abort the fetch (NS_BINDING_ABORTED) and log "downloadable font: download failed" as a console error.
- * Only for such a page: on one without mono text it would start the fetch itself.
+ * Waits for the page's fonts before a test leaves a page that shows mono text (fares, distances) with `page.goto`:
+ * Firefox logs a console error when a navigation aborts a font fetch. On a page without mono text it would start the
+ * fetch itself, so do not call it there.
  */
 export async function fontsLoaded(page: Page): Promise<void> {
   await page.evaluate(async () => {

@@ -6,22 +6,17 @@ import { NEARBY_SCREEN, builtManifest } from "./stylesheets";
 /** How long after the table and the entry are in the first screen's request may start (see the test). */
 const SCREEN_SLACK_MS = 250;
 /**
- * How long after the screen's chunk and the entry are in its h1 may appear. A boundary on the table adds about 560 ms
- * (planning#207) and fails this. A returning 300 ms hold on the first screen is caught deterministically by
- * `apps/web/src/AppRoutes.firstscreen.test.tsx` (planning#244), not by a time limit here: 200 ms here failed 10 of 10
- * loads on four local workers and 1 of 5 on one, because the entry's run and render alone take up to about 430 ms.
+ * How long after the screen's chunk and the entry are in its h1 may appear. React's 300 ms hold on a boundary around
+ * the route table would exceed it; a loaded machine needs up to about 430 ms without one.
  */
 const H1_SLACK_MS = 450;
 
 /**
- * planning#207: the route table is a lazy chunk, but it must not add a serial network step before the first screen.
- * The built HTML preloads it (`scripts/build/route-table-preload.ts`): every browser checks that the served page
- * links it as `modulepreload`, which is what makes the browser fetch it before the entry runs. Chromium's preload
- * scanner then requests it in the same parse as the entry, before the entry has finished downloading, and that order
- * is checked there. WebKit issues a `modulepreload` only as parsing ends, so on a local server the entry can finish
- * downloading first (planning#207: 122 ms against 111 ms); the order is not a fixed fact there, and is not checked.
+ * The route table is a lazy chunk that must add no network step before the first screen: the built HTML preloads it.
+ * Only Chromium requests it before the entry has finished downloading; WebKit starts a `modulepreload` when parsing
+ * ends, so the order is not checked there.
  */
-test("planning#207 the route table chunk is requested from the HTML, before the entry runs and beside the first screen", async ({
+test("The route table chunk is requested from the HTML, before the entry runs and beside the first screen", async ({
   page,
   browserName,
 }) => {
@@ -67,26 +62,22 @@ test("planning#207 the route table chunk is requested from the HTML, before the 
   );
   const html = await (await page.request.get("/")).text();
   expect(htmlPreloads(html)).toContain(routes);
-  // planning#244: the home screen is preloaded with the table, so it arrives in the entry's request wave.
+  // The home screen is preloaded with the table.
   expect(htmlPreloads(html)).toContain(nearby);
   expect(timing.tableStart, "the route table chunk was requested").not.toBeNull();
   expect(timing.screenEnd, "the Nearby chunk was requested").not.toBeNull();
   expect(timing.tableStart ?? Infinity).toBeLessThan(timing.screenEnd ?? -Infinity);
-  // The timings below are Chromium's. WebKit issues the preload at the end of parsing (see above), and its first render
-  // under Playwright varies by hundreds of milliseconds (h1 up to about 700 ms after the screen chunk, with no gate).
+  // Request order and render times are steady enough to check in Chromium only.
   if (browserName !== "chromium") return;
   // Requested by the HTML, beside the entry: before the entry has even finished downloading, so before it can run.
   expect(timing.tableStart ?? Infinity).toBeLessThan(timing.entryEnd ?? -Infinity);
-  // The first screen is requested soon after both the table and the entry are in: the entry must still be parsed and
-  // run (about 20 ms on a desktop, about 220 ms at a 6x CPU slowdown), so the slack is wider than that, and a
-  // Suspense gate on the table (React holds a revealed boundary back about 300 ms) still fails it. Measured on
-  // planning#207: 20 to 28 ms with the early start, 325 ms with the gate.
+  // The first screen is requested soon after both the table and the entry are in. The slack leaves room for a slow
+  // processor to run the entry, and is less than React's 300 ms hold on a boundary around the table.
   const ready = Math.max(timing.tableEnd ?? Infinity, timing.entryEnd ?? Infinity);
   expect(timing.screenStart ?? Infinity).toBeLessThan(ready + SCREEN_SLACK_MS);
-  // planning#244: the home screen is requested from the HTML too, before the entry has finished downloading.
+  // The home screen is requested from the HTML too, before the entry has finished downloading.
   expect(timing.screenStart ?? Infinity).toBeLessThan(timing.entryEnd ?? -Infinity);
-  // And the screen is drawn soon after its chunk and the entry are in, not held back behind a boundary. Since the
-  // screen is preloaded (planning#244), its chunk is in before the entry has run, so the anchor is the later of the two.
+  // And the screen is drawn soon after its chunk and the entry are in, not held back behind a boundary.
   expect(timing.h1At).toBeLessThan(
     Math.max(timing.screenEnd ?? Infinity, timing.entryEnd ?? Infinity) + H1_SLACK_MS,
   );

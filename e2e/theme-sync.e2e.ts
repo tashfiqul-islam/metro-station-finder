@@ -3,12 +3,7 @@ import type { Page } from "@playwright/test";
 import { expect, hydrated, test } from "./fixtures";
 import { installMapsStub } from "./maps-stub";
 
-/**
- * METRO-133: a theme chosen in one tab reaches every other open tab of the site. Two pages share one browser
- * context (so one localStorage); a press in page A raises a `storage` event in page B, which must show the
- * same theme with no reload. All waits are auto-waiting assertions; page A's `settled()` (as in
- * `theme-colour.e2e.ts`) keeps a press from starting while the previous reveal still covers A.
- */
+/** A theme chosen in one tab reaches every other open tab of the site, with no reload. The two pages share storage. */
 type Preference = "system" | "light" | "dark";
 const NAME: Record<Preference, string> = { system: "System", light: "Light", dark: "Dark" };
 const NEXT: Record<Preference, string> = { system: "Light", light: "Dark", dark: "System" };
@@ -33,14 +28,14 @@ async function settled(page: Page, theme: Preference): Promise<void> {
 
 async function open(page: Page): Promise<void> {
   await installMapsStub(page);
-  // planning#355: on Line, which keeps the header's theme button at every width.
+  // Line keeps the header's theme button at every width.
   await page.goto("/line");
   await expect(toggle(page)).toBeVisible();
-  // planning#244: `/` paints before React adopts it, and a press before then does nothing.
+  // A press before React adopts the prerendered page does nothing.
   await hydrated(page);
 }
 
-test("METRO-133 a theme chosen in one tab appears in the other: Light, Dark, then System", async ({
+test("A theme chosen in one tab appears in the other: Light, Dark, then System", async ({
   context,
 }) => {
   const a = await context.newPage();

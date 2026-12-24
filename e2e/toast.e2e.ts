@@ -1,17 +1,12 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { animationsSettled, axeBuilder, emulateMedia, expect, test } from "./fixtures";
+import { animationsSettled, emulateMedia, expect, mediaMatches, test } from "./fixtures";
 import { installMapsStub, searchForPlace } from "./maps-stub";
 
 /**
- * METRO-158: the service-worker update prompt is a `.toast` and is styled on every route, not only after the
- * Nearby chunk has loaded (`toast.css` now loads with the shell). The registration code runs in the built app
- * (a production build, after idle) against a stubbed container whose registration already has a waiting worker,
- * so no real worker is involved (ADR-0024; the real takeover is covered in `offline-shell.e2e.ts`).
- *
- * The provider's own behaviour (4 s, 6 s, pause, replace, Undo once, announcements, reduced motion) is proven
- * with fake timers in `apps/web/src/shell/toast.test.tsx`: no screen calls `useToast` yet, so there is nothing
- * in the built app to drive it from a browser. Whichever ticket adds the first caller adds its browser check.
+ * The service worker's update prompt is a toast, styled on every route. A stubbed container already holds a waiting
+ * worker, so no real worker is involved; the real takeover is in `offline-shell.e2e.ts`, and the toast's own timing in
+ * `apps/web/src/shell/toast.test.tsx`.
  */
 
 /** Replaces `navigator.serviceWorker` before any page script runs, and records what the page tells the worker. */
@@ -47,10 +42,7 @@ async function stubWaitingWorker(page: Page): Promise<void> {
 const prompt = (page: Page): Locator =>
   page.locator(".toast-region .toast").filter({ hasText: "A new version is ready." });
 
-/**
- * The prompt is offered after the page has loaded and gone idle (a 1 s timer in WebKit) and after a lazy chunk
- * has arrived, so under load it can take longer than the default 5 s. The wait is on the prompt itself.
- */
+/** The prompt comes after the page has gone idle and a lazy chunk has arrived, so it can take longer than 5 s. */
 const appears = (page: Page): Promise<void> =>
   expect(prompt(page)).toBeVisible({ timeout: 20_000 });
 
@@ -65,25 +57,20 @@ const sent = (page: Page): Promise<unknown> =>
   page.evaluate(() => Reflect.get(window, "sentToWorker") as unknown);
 
 test.describe("service-worker toast", () => {
-  // The blocked chunk is logged by the browser as a failed resource and by the app's error boundary (fixed
-  // label, no message), on purpose. Since planning#244 the prerendered `/` links Nearby's stylesheet itself (each route
-  // page links its own screen's, planning#300), so the failed import is the script's, a TypeError in every engine,
-  // rather than Vite's stylesheet preload (an Error).
+  // The blocked chunk is logged by the browser as a failed resource and by the app's error boundary, on purpose.
   test.describe("without the Nearby chunk", () => {
     test.use({
       allowedConsoleError:
         /Failed to load resource|Load failed|NS_ERROR|net::ERR|^Render error: TypeError$/u,
     });
-    test("METRO-158 the update prompt is styled even when the Nearby chunk never loads", async ({
-      page,
-    }) => {
+    test("The update prompt is styled even when the Nearby chunk never loads", async ({ page }) => {
       await page.route(/\/assets\/Nearby-[^/]+\.(js|css)$/u, (route) => route.abort());
       await stubWaitingWorker(page);
       await installMapsStub(page);
       await page.goto("/");
       const toast = prompt(page);
       await appears(page);
-      // Rules from toast.css, which the entry now carries: they are not there if the CSS came with Nearby.
+      // Rules from toast.css, which the entry carries: they are not there if the CSS came with Nearby.
       await expect(toast).toHaveCSS("display", "flex");
       await expect(toast).toHaveCSS("border-radius", "18px");
       await expect(toast).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
@@ -94,7 +81,7 @@ test.describe("service-worker toast", () => {
 
   test.describe("over a home indicator", () => {
     test.use({ viewport: { width: 390, height: 844 } });
-    test("planning#375 the toast sits 20 px above the sheet, and the top card ends above the tab bar", async ({
+    test("The toast sits 20 px above the sheet, and the top card ends above the tab bar", async ({
       page,
       browserName,
     }) => {
@@ -115,16 +102,14 @@ test.describe("service-worker toast", () => {
     });
   });
 
-  test("METRO-158 Dismiss removes the prompt and tells the worker nothing", async ({ page }) => {
+  test("Dismiss removes the prompt and tells the worker nothing", async ({ page }) => {
     await open(page);
     await page.getByRole("button", { name: "Dismiss" }).click();
     await expect(prompt(page)).toHaveCount(0);
     expect(await sent(page)).toEqual([]);
   });
 
-  test("METRO-158 Reload sends skip-waiting once and the prompt says it is updating", async ({
-    page,
-  }) => {
+  test("Reload sends skip-waiting once and the prompt says it is updating", async ({ page }) => {
     await open(page);
     await page.getByRole("button", { name: "Reload" }).click();
     await expect(page.locator(".toast-region")).toContainText("Updating…");
@@ -133,19 +118,14 @@ test.describe("service-worker toast", () => {
     await expect(page.getByRole("button", { name: "Dismiss" })).toBeFocused();
   });
 
-  for (const scheme of ["light", "dark"] as const) {
-    test(`METRO-158 the prompt passes axe in ${scheme}`, async ({ page }) => {
-      await emulateMedia(page, { colorScheme: scheme });
-      await open(page);
-      expect(
-        await axeBuilder(page)
-          .analyze()
-          .then((results) => results.violations),
-      ).toEqual([]);
-    });
-  }
+  // Light is covered by the axe check every test ends with.
+  test("The prompt passes axe in dark", async ({ page }) => {
+    await emulateMedia(page, { colorScheme: "dark" });
+    await open(page);
+    expect(await mediaMatches(page, "(prefers-color-scheme: dark)")).toBe(true);
+  });
 
-  test("METRO-158 the toast actions are the last stops in the focus order and Escape leaves the prompt alone", async ({
+  test("The toast actions are the last stops in the focus order and Escape leaves the prompt alone", async ({
     page,
   }) => {
     await open(page);
@@ -166,7 +146,7 @@ test.describe("service-worker toast", () => {
     await expect(page.getByRole("button", { name: "Dismiss" })).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await expect(page.getByRole("button", { name: "Reload" })).toBeFocused();
-    // The handoff gives the toast no Escape rule (Escape closes only the palette), so the key does nothing here.
+    // Escape closes only the palette.
     await page.keyboard.press("Escape");
     await expect(prompt(page)).toBeVisible();
     await expect(page.getByRole("button", { name: "Reload" })).toBeFocused();

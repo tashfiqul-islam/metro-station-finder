@@ -8,18 +8,15 @@ import { firstVisitFiles, parseManifest } from "../scripts/gates/bundle-budget";
 import type { Manifest } from "../scripts/gates/bundle-budget";
 
 /**
- * Stylesheet rules for a page of the built app (planning#207), in place of exact stylesheet counts that every new
- * screen had to edit. Read from the build the smoke run serves and from its Vite manifest:
+ * Stylesheet rules for a page of the built app, read from the build the smoke run serves and its Vite manifest:
  *
- * - every stylesheet is first-party, a linked file under `/assets/` (inline styles are the CSP tests' to check, with
- *   `styleElements` and `styleAttributes`), and every linked one has loaded: it is in `document.styleSheets`;
+ * - every stylesheet is a linked first-party file under `/assets/`, and has loaded;
  * - no stylesheet is loaded twice;
- * - the stylesheets the page's HTML itself links are exactly the entry's first-visit CSS, the route table's and the
- *   stylesheets of the screen that page prerenders (planning#244, planning#300, ADR-0037), so its markup paints
- *   styled; `/` and an unknown path under `station/` or `fare/` (planning#324) get the home screen's page;
- * - each shown screen's own stylesheets have loaded, and no stylesheet that only screens not shown need has.
+ * - the page's HTML links exactly the CSS of the entry, the route table and the screen it prerenders, so its markup
+ *   paints styled;
+ * - each shown screen's stylesheets have loaded, and none that only other screens need has.
  *
- * A screen is a chunk the route table (`src/routes.tsx`) loads, as in the bundle gate.
+ * A screen is a chunk the route table (`src/routes.tsx`) loads. Inline styles are the header tests' to check.
  */
 export interface Styling {
   /** Pathnames of the `<link rel="stylesheet">` elements, in DOM order. */
@@ -33,18 +30,16 @@ export interface Styling {
   readonly styleAttributes: number;
   /** Pathnames of the stylesheets the served HTML links. */
   readonly htmlLinked: readonly string[];
-  /** The served HTML carries prerendered markup in `#root` (every route's page, planning#244, planning#300). */
+  /** The served HTML carries prerendered markup in `#root`. */
   readonly prerendered: boolean;
   /** The route the served HTML was prerendered for (its `data-page`), else the pathname it was loaded from. */
   readonly page: string;
 }
 
 /**
- * The page's stylesheets as `stylesheetProblems` reads them, once each linked stylesheet has loaded or failed. A lazy
- * chunk's `<link>` is in the DOM before its sheet loads (planning#183); one that failed earlier fires nothing more, so
- * the wait ends after 2 s at most and the rules then report it. A silent lazy chunk (the palette trigger) can add its
- * link at any moment (planning#319), so the wait repeats until no link is pending, and the DOM is read in that same
- * task: a link added between the wait and the read would be reported as never loaded.
+ * The page's stylesheets, once each linked one has loaded or failed. A lazy chunk's `<link>` is in the DOM before its
+ * sheet loads, and another chunk can add its link at any moment, so the wait repeats until none is pending and reads
+ * the DOM in that same task. A link that failed earlier fires nothing more, so the wait ends after 2 s at most.
  */
 export async function readStyling(page: Page): Promise<Styling> {
   const dom = await page.evaluate(async () => {
@@ -78,8 +73,8 @@ export async function readStyling(page: Page): Promise<Styling> {
       linked: [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].map(
         (link) => link.href,
       ),
-      // A sheet whose rules cannot be read, or that has none, did not load: Chromium keeps a sheet for a file it
-      // refused (a 404, a wrong MIME type) and throws on reading its rules. Every stylesheet of the app has rules.
+      // Chromium keeps a sheet for a file it refused (a 404, a wrong MIME type) and throws on reading its rules, so a
+      // sheet without readable rules did not load.
       sheets: [...document.styleSheets]
         .filter((sheet) => {
           try {
@@ -90,15 +85,14 @@ export async function readStyling(page: Page): Promise<Styling> {
         })
         .map((sheet) => sheet.href),
       styleElements: document.querySelectorAll("style").length,
-      // Google's map element (`.gmap`) writes inline styles through the CSSOM, as the stub does; ours never do
-      // (planning#197). Our own marks svg sits inside it, in Google's pane, and is still counted.
+      // Google's map element writes inline styles through the CSSOM; ours never do. Our own marks sit inside it and
+      // are still counted.
       styleAttributes: document.querySelectorAll(
         "[style]:not(.gmap, .gmap *), .map__marks[style], .map__marks [style]",
       ).length,
     };
   });
-  // The HTML this document was loaded from, not the current route's: each route has its own prerendered page
-  // (planning#244, planning#300), and an in-page navigation keeps the document it started with.
+  // The HTML this document was loaded from: an in-page navigation keeps the document it started with.
   const loadedFrom = await page.evaluate(
     () => new URL(performance.getEntriesByType("navigation")[0]?.name ?? location.href).pathname,
   );
@@ -119,7 +113,7 @@ export async function readStyling(page: Page): Promise<Styling> {
     styleAttributes: dom.styleAttributes,
     htmlLinked,
     prerendered: !html.includes('<div id="root"></div>'),
-    // planning#324: a 404 under `station/` or `fare/` is that route's page, whose root names the route it was built for.
+    // A 404 under `station/` or `fare/` is that route's page, whose root names the route it was built for.
     page: /<div id="root" data-page="([^"?]+)"/u.exec(html)?.[1] ?? loadedFrom,
   };
 }

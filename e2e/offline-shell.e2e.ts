@@ -4,28 +4,23 @@ import { extname, join } from "node:path";
 
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 
-import { axeBuilder, expect, mapReady, screenReady, test } from "./fixtures";
+import { expect, mapReady, screenReady, test } from "./fixtures";
 import { installMapsStub, placeSearch, workerMayControl } from "./maps-stub";
 
 /**
- * METRO-106 (ADR-0024): the offline app shell, in the real build. The first group runs against the same
- * server as every journey (Worker, `_headers`, the enforced CSP); the update group runs against a small
- * static server over the same `dist/client` so a second "deploy" can be swapped in. No Google request is
- * made: `installMapsStub` answers or aborts them, and the worker never intercepts another origin.
+ * The offline app shell. The first group runs on the usual server (the Worker, its headers and the enforced CSP); the
+ * update group runs on a small static server over the same files, so a second deploy can be swapped in.
  */
 test.use({ serviceWorkers: "allow" });
 
 /**
- * Playwright's route stubs are not applied to a page that a worker controls in every browser (WebKit let the
- * real Maps script through during development of this spec), so nothing here may provoke a request to another
- * origin, and every test fails if one is seen.
+ * Route stubs do not apply in every browser to a page a worker controls (WebKit let the real Maps script through), so
+ * no test here may cause a request to another origin, and each one fails if a request leaves the machine.
  */
 const leftTheMachine = new WeakMap<Page, string[]>();
 test.beforeEach(async ({ page, context }) => {
-  // planning#353: the map loads from Google when the app opens, except on Data Saver. These visitors use Data Saver,
-  // so no page here reaches Google on open; the route stubs could not be relied on under a worker (above). Set on
-  // the context, so a second tab is one too. Data Saver is set for the page only, on purpose: the worker reads its
-  // own navigator, so it still precaches the shell (it skips precaching on a real Data Saver), which these tests need.
+  // The map loads from Google when the app opens, except on Data Saver, so these visitors use it. Set for the page
+  // only: the worker reads its own navigator and still stores the shell, which these tests need.
   await context.addInitScript(() => {
     Object.defineProperty(navigator, "connection", {
       configurable: true,
@@ -49,10 +44,8 @@ const CACHE_PREFIX = "metro-shell-";
 const DIST = "apps/web/dist/client";
 
 /**
- * Playwright's `setOffline` makes Firefox fail every navigation with NS_ERROR_OFFLINE before the worker can
- * answer it (Repo-verified: `page.reload()` and `page.goto()` both throw it with a controlled page). So the
- * tests that need that exact mechanism skip Firefox, and the static-server group below covers Firefox by
- * stopping the server instead: the same worker code path, a refused connection instead of an offline flag.
+ * With `setOffline` Firefox fails every navigation before the worker can answer it, so those tests skip Firefox. The
+ * static-server group covers it by stopping the server instead.
  */
 const FIREFOX_OFFLINE =
   "Firefox: setOffline fails navigations with NS_ERROR_OFFLINE; see the static-server group";
@@ -101,7 +94,17 @@ const cacheNames = (page: Page): Promise<string[]> =>
     CACHE_PREFIX,
   );
 
-/** After the network is gone and the page reloaded: picker, map, fares, line list, notice and no outside request. */
+/** Every URL in the shell caches. */
+const cachedUrls = (page: Page): Promise<string[]> =>
+  page.evaluate(async (prefix) => {
+    const names = (await caches.keys()).filter((name) => name.startsWith(prefix));
+    const all = await Promise.all(
+      names.map(async (name) => (await (await caches.open(name)).keys()).map(({ url }) => url)),
+    );
+    return all.flat();
+  }, CACHE_PREFIX);
+
+/** With the network gone: reload, then the field, the map, the fares and the station list work with no outside request. */
 async function offlineJourney(page: Page, reportsOffline: boolean): Promise<void> {
   const requests: string[] = [];
   page.on("request", (request) => requests.push(request.url()));
@@ -110,15 +113,13 @@ async function offlineJourney(page: Page, reportsOffline: boolean): Promise<void
   await mapReady(page);
   await expect(page.getByRole("application", { name: MAP_NAME, exact: true })).toBeVisible();
   await expect(combo(page)).toBeVisible();
-  // Where only the server is gone (Firefox), the browser still reports a connection, and the field's first focus would
-  // load the Maps script (planning#197): this page must ask no other origin, so the browser goes offline too, after
-  // the reload (Firefox fails navigations offline). The result's mono font is fetched from the cache first.
+  // Where only the server is gone (Firefox), the browser still reports a connection and the field's first focus would
+  // load the Maps script, so the browser goes offline too, after the reload and after the result's mono font is loaded.
   if (!reportsOffline) {
     await page.evaluate(async () => document.fonts.load('600 1em "JetBrains Mono"'));
     await page.context().setOffline(true);
   }
-  // Picker, result with fares, and the highlight on the schematic map.
-  // A whole station name, so Places is not asked (METRO-163: a partial name would ask Google).
+  // A whole station name, so no place is asked for.
   await combo(page).fill("Karwan Bazar");
   await combo(page).press("Enter");
   const result = page.getByRole("article");
@@ -126,27 +127,23 @@ async function offlineJourney(page: Page, reportsOffline: boolean): Promise<void
   await expect(result).toContainText("৳20");
   await expect(result).toContainText("৳80");
   await expect(page.locator("svg.map .map__pin--hl")).toHaveCount(1);
-  // The line list: every station.
-  // Two characters match no station and ask Google nothing (METRO-163: the rule is three).
+  // Two characters match no station and are too few to ask for places.
   await combo(page).fill("zz");
   await page.getByRole("button", { name: "Browse all 16 stations" }).click();
   await expect(page.getByRole("listbox", { name: "Suggestions" }).getByRole("option")).toHaveCount(
     16,
   );
   await page.keyboard.press("Escape");
-  // Place search says it is unavailable and station names still work in the same field. Only where the browser
-  // itself reports being offline (a stopped server does not change `navigator.onLine`).
+  // Only a browser that reports being offline says place search is unavailable.
   if (reportsOffline) {
     await expect(page.locator(".notice[data-size='sm']")).toContainText(
       "Stations and fares still work",
     );
     await expect(combo(page)).toBeVisible();
   }
-  // Nothing left the page for the API or Google: the page's own files came from the worker's cache.
   const origin = new URL(page.url()).origin;
   expect(requests.filter((url) => !url.startsWith(`${origin}/`))).toEqual([]);
-  // With the browser's offline flag the telemetry beacon is skipped (METRO-106). A stopped server leaves the
-  // flag untouched, so there the beacon may be attempted; nothing else of the API may be.
+  // Offline, the web-vitals beacon is skipped; with only the server stopped it may be tried.
   const apiRequests = requests.filter((url) => url.startsWith(`${origin}/api/`));
   expect(
     reportsOffline ? apiRequests : apiRequests.filter((url) => !url.endsWith("/api/vitals")),
@@ -154,7 +151,7 @@ async function offlineJourney(page: Page, reportsOffline: boolean): Promise<void
 }
 
 test.describe("offline shell on the real server", () => {
-  test("METRO-106 the first visit asks for no worker before load, and the worker comes after", async ({
+  test("The first visit asks for no worker before load, and the worker comes after", async ({
     page,
     context,
     browserName,
@@ -165,24 +162,22 @@ test.describe("offline shell on the real server", () => {
     page.on("load", () => {
       loaded = true;
     });
-    // The worker script is requested by the browser for the context, not as a request of the page.
+    // The browser requests the worker script for the context, not for the page.
     context.on("request", (request) => {
       (loaded ? after : before).push(new URL(request.url()).pathname);
     });
     await open(page);
     expect(before).not.toContain("/sw.js");
-    // Nor is the registration chunk fetched before load: the first visit downloads none of it.
     expect(before.filter((path) => /\/assets\/register-/u.test(path))).toEqual([]);
     await shellReady(page);
     expect(after.some((path) => /\/assets\/register-/u.test(path))).toBe(true);
-    // Firefox does not report the worker script request to Playwright at all (Repo-verified: the list holds
-    // only the page's own chunks), so this half of the check is Chromium and WebKit only.
+    // Firefox does not report the worker script's request to Playwright.
     if (browserName !== "firefox") expect(after).toContain("/sw.js");
     // Control: the check can see requests at all.
     expect(before).toContain("/");
   });
 
-  test("METRO-106 sw.js is served as a script that is checked on every update, with the app's CSP", async ({
+  test("The worker script is checked on every update and carries the app's security headers", async ({
     request,
   }) => {
     const response = await request.get("/sw.js");
@@ -194,18 +189,18 @@ test.describe("offline shell on the real server", () => {
     expect(response.headers()["content-security-policy"]).toContain("script-src 'self'");
     expect(response.headers()["x-content-type-options"]).toBe("nosniff");
     expect(await response.text()).toContain("metro-shell-");
-    // The hashed files stay immutable; only the worker is exempt.
+    // The hashed files stay immutable.
     const html = await (await request.get("/")).text();
     const script = /src="(\/assets\/[^"]+\.js)"/u.exec(html)?.[1] ?? "";
     expect((await request.get(script)).headers()["cache-control"]).toContain("immutable");
   });
 
-  test("planning#335 no answer varies by Origin, as in production, so the install reuses the files the page downloaded", async ({
+  test("No answer varies by Origin, so the worker's install reuses the files the page downloaded", async ({
     request,
     baseURL,
   }) => {
-    // A module script's request carries `Origin` and the worker's fetch does not: with `Vary: Origin` the install
-    // fetched every hashed file again, and parallel installs queued on the one preview server past shellReady's wait.
+    // A module script's request carries `Origin` and the worker's does not, so `Vary: Origin` would fetch every hashed
+    // file twice.
     const html = await (await request.get("/")).text();
     const script = /src="(\/assets\/[^"]+\.js)"/u.exec(html)?.[1] ?? "";
     expect(script).not.toBe("");
@@ -217,7 +212,7 @@ test.describe("offline shell on the real server", () => {
     }
   });
 
-  test("METRO-106 with the network off the app reloads from the cache and the picker, map, fares and line list work", async ({
+  test("Offline, the app works and every kind of address opens its own cached page, with no query stored", async ({
     page,
     context,
     browserName,
@@ -226,90 +221,42 @@ test.describe("offline shell on the real server", () => {
     await open(page);
     await shellReady(page);
     await context.setOffline(true);
-    await offlineJourney(page, true);
-  });
 
-  test("METRO-106 a deep link with a query string opens the cached shell offline and the query is never stored", async ({
-    page,
-    context,
-    browserName,
-  }) => {
-    test.skip(browserName === "firefox", FIREFOX_OFFLINE);
-    await open(page);
-    await shellReady(page);
-    await context.setOffline(true);
+    // Under the Worker's own headers and CSP, which the static server below does not send.
+    await offlineJourney(page, true);
+
+    // An unknown address opens the home page.
     await page.goto("/some/path?lat=23.7&q=secret");
     await expect(combo(page)).toBeVisible();
-    const keys = await page.evaluate(async (prefix) => {
-      const names = (await caches.keys()).filter((name) => name.startsWith(prefix));
-      const found: string[] = [];
-      for (const name of names) {
-        for (const request of await (await caches.open(name)).keys()) found.push(request.url);
-      }
-      return found;
-    }, CACHE_PREFIX);
-    expect(keys.length).toBeGreaterThan(10);
-    // The page declares /favicon.ico (METRO-123), so the offline page keeps it. Read from the cache, never fetched
-    // from the page: Playwright aborts a page fetch of that URL whenever a route is active.
-    expect(keys.map((key) => new URL(key).pathname)).toContain("/favicon.ico");
-    expect(keys.filter((key) => new URL(key).search !== "" || new URL(key).hash !== "")).toEqual(
-      [],
-    );
-    // A whole word: the station page `/station/bangladesh-secretariat` is in the shell (planning#305).
-    expect(keys.filter((key) => /\bsecret\b|some\/path/u.test(key))).toEqual([]);
-  });
+    const urls = (await cachedUrls(page)).map((url) => new URL(url));
+    const paths = urls.map(({ pathname }) => pathname);
+    expect(urls.length).toBeGreaterThan(10);
+    expect(urls.filter(({ search, hash }) => search !== "" || hash !== "")).toEqual([]);
+    // Whole words: the station page `/station/bangladesh-secretariat` is stored.
+    expect(paths.filter((path) => /\bsecret\b|some\/path/u.test(path))).toEqual([]);
+    // Read from the cache: Playwright aborts a page's own fetch of the favicon while a route is active.
+    expect(paths).toContain("/favicon.ico");
+    // The fare page is stored once, not once per pair.
+    expect(paths).toContain("/fare");
+    expect(paths.filter((path) => path.startsWith("/fare/"))).toEqual([]);
 
-  test("planning#305 offline, a station's own page opens from the cache with its own markup, never the home screen", async ({
-    page,
-    context,
-    browserName,
-  }) => {
-    test.skip(browserName === "firefox", FIREFOX_OFFLINE);
-    await open(page);
-    await shellReady(page);
-    await context.setOffline(true);
+    // Each address is answered with its own page's markup, never the home screen's.
+    const expectPainted = (path: string): Promise<void> =>
+      expect(page.locator("#root")).toHaveAttribute("data-page", path);
     await page.goto("/station/farmgate");
-    // The painted page is the station's (ADR-0024 amendment): the home screen's heading never shows.
+    await expectPainted("/station/farmgate");
     await expect(page.locator("main h1")).toHaveText("Farmgate");
     await screenReady(page);
     await expect(page).toHaveTitle("Farmgate station · Metro Station Finder");
-  });
 
-  test("planning#356 offline, the Terms and privacy page opens from the cache with its own markup", async ({
-    page,
-    context,
-    browserName,
-  }) => {
-    test.skip(browserName === "firefox", FIREFOX_OFFLINE);
-    await open(page);
-    await shellReady(page);
-    await context.setOffline(true);
     await page.goto("/terms");
+    await expectPainted("/terms");
     await expect(page.locator("main h1")).toHaveText("Terms and privacy");
     await screenReady(page);
     await expect(page).toHaveTitle("Terms and privacy · Metro Station Finder");
-  });
 
-  test("planning#306 offline, a fare pair's link opens the cached /fare page, which draws the pair; no pair page is precached", async ({
-    page,
-    context,
-    browserName,
-  }) => {
-    test.skip(browserName === "firefox", FIREFOX_OFFLINE);
-    await open(page);
-    await shellReady(page);
-    const keys = await page.evaluate(async (prefix) => {
-      const names = (await caches.keys()).filter((name) => name.startsWith(prefix));
-      const all = await Promise.all(
-        names.map(async (name) => (await (await caches.open(name)).keys()).map(({ url }) => url)),
-      );
-      return all.flat().map((url) => new URL(url).pathname);
-    }, CACHE_PREFIX);
-    expect(keys).toContain("/fare");
-    expect(keys.filter((key) => key.startsWith("/fare/"))).toEqual([]);
-    await context.setOffline(true);
     await page.goto("/fare/uttara-north/motijheel");
-    // The painted page is the route's (pageKey), never the home screen; the app then draws the pair afresh.
+    await expectPainted("/fare");
     await expect(page.locator("main h1")).toHaveText("Route and fare");
     await screenReady(page);
     await expect(page.getByRole("button", { name: "From: Uttara North" })).toBeVisible();
@@ -318,12 +265,12 @@ test.describe("offline shell on the real server", () => {
     expect(new URL(page.url()).pathname).toBe("/fare/uttara-north/motijheel");
   });
 
-  // WebKit logs the refused navigation to /robots.txt as a console error of its own; nothing else is allowed.
+  // WebKit logs the refused navigation to /robots.txt as a console error of its own.
   test.describe("file paths offline", () => {
     test.use({
       allowedConsoleError: /Failed to load resource: WebKit encountered an internal error/u,
     });
-    test("METRO-106 offline, a file path is not answered with the page: robots.txt fails, the precached manifest is its own file", async ({
+    test("Offline, a file path is never answered with the app's page", async ({
       page,
       context,
       browserName,
@@ -332,7 +279,7 @@ test.describe("offline shell on the real server", () => {
       await open(page);
       await shellReady(page);
       await context.setOffline(true);
-      // A precached file keeps its own type: the manifest, not the HTML shell.
+      // A stored file keeps its own type.
       const manifest = await page.evaluate(async () => {
         const response = await fetch("/manifest.webmanifest");
         return [
@@ -361,60 +308,18 @@ test.describe("offline shell on the real server", () => {
     });
   });
 
-  test("METRO-106 the place-search helpers refuse a page the worker may control", async ({
-    page,
-  }) => {
+  test("The place-search helpers refuse a page the worker may control", async ({ page }) => {
     expect(() => placeSearch(page)).toThrow("must not be touched");
   });
 
-  // The probes below post to the API and read an unknown API path: the 4xx answers are the point.
+  // The probes post to the API and read an unknown API path: the 4xx answers are the point.
   test.describe("API probes", () => {
     test.use({
       allowedConsoleError: /Failed to load resource: the server responded with a status of 4\d\d/u,
     });
-    test("METRO-106 the API and Google are never cached or answered by the worker", async ({
-      page,
-    }) => {
-      await open(page);
-      await shellReady(page);
-      // Posts to the API and reads an unknown API path through the page. No Google request is provoked on
-      // purpose: under a controlling worker WebKit does not apply Playwright route stubs to the page's
-      // requests (Repo-verified: the real Maps script was fetched), so a test must never ask for one.
-      const results = await page.evaluate(async () => {
-        const api = await fetch("/api/vitals", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: "{}",
-        });
-        const apiGet = await fetch("/api/other");
-        return [api.status, apiGet.status];
-      });
-      expect(results.every((status) => status >= 400)).toBe(true);
-      const cached = await page.evaluate(async (prefix) => {
-        const found: string[] = [];
-        for (const name of (await caches.keys()).filter((key) => key.startsWith(prefix))) {
-          for (const request of await (await caches.open(name)).keys()) found.push(request.url);
-        }
-        return found;
-      }, CACHE_PREFIX);
-      expect(cached.length).toBeGreaterThan(10);
-      expect(cached.filter((url) => /\/api\/|google|gstatic/iu.test(url))).toEqual([]);
-      // Every key is an own-origin path.
-      const origin = new URL(page.url()).origin;
-      expect(cached.filter((url) => !url.startsWith(`${origin}/`))).toEqual([]);
-      // Control: the worker does answer own-origin shell files from the cache.
-      const served = await page.evaluate(async () => {
-        const response = await fetch("/theme-boot.js");
-        return response.ok;
-      });
-      expect(served).toBe(true);
-    });
-
-    // METRO-125: where Chromium has the static routing API, an API request does not start the worker. The
-    // web-vitals beacon sent on a person's first input used to reach a worker that was being stopped for a takeover
-    // and restart it. The test stops the worker through the browser's own protocol, sends API requests, and reads the
-    // worker's running status from the browser: a request that dispatched a fetch event would have started it first.
-    test("METRO-125 in Chromium an API request leaves a stopped worker stopped, and a shell file starts it", async ({
+    // Chromium's static routing keeps API requests away from the worker: a web-vitals beacon once restarted a worker
+    // that was being stopped for an update.
+    test("In Chromium an API request leaves a stopped worker stopped, and a shell file starts it", async ({
       page,
       context,
       browserName,
@@ -437,7 +342,7 @@ test.describe("offline shell on the real server", () => {
       expect(versionId).not.toBe("");
       await cdp.send("ServiceWorker.stopWorker", { versionId });
       await expect.poll(() => running.get(versionId)).toBe("stopped");
-      // A beacon like the page's own, and a read: both are answered (4xx is fine) before the status is read.
+      // Both are answered (4xx is fine) before the status is read.
       await page.evaluate(async () => {
         await fetch("/api/vitals", {
           method: "POST",
@@ -446,22 +351,21 @@ test.describe("offline shell on the real server", () => {
         });
         await fetch("/api/other");
       });
-      // A round trip on the same session: events reach a session in order, so any "running" event the requests
-      // caused arrives before this answer, and re-enabling reports every version's current status.
+      // Events reach a session in order, so any "running" event the requests caused arrives before this answer.
       await cdp.send("ServiceWorker.enable");
       expect(running.size).toBe(1);
       expect(running.get(versionId)).toBe("stopped");
-      // Control: a shell file does go through the worker, which starts it again, so "stopped" above was observable.
+      // A shell file does go through the worker, so "stopped" above was observable.
       await page.evaluate(async () => (await fetch("/theme-boot.js")).status);
       await expect.poll(() => running.get(versionId)).toBe("running");
     });
   });
 });
 
-/** A static server over `dist/client` whose files can be swapped for a second "deploy". */
+/** The files of one deploy. */
 interface Deploy {
   readonly files: Map<string, Buffer>;
-  /** Paths answered with 404 (a file the new deploy no longer has). */
+  /** Paths answered with 404: files this deploy no longer has. */
   readonly gone: Set<string>;
 }
 
@@ -488,8 +392,7 @@ const TYPES: Record<string, string> = {
   ".txt": "text/plain",
 };
 
-/** Same cache policy as production for the one file that matters here: the worker is never cached. */
-/** `down` makes the server drop every connection: a network that is gone, for a browser whose offline flag cannot be used. */
+/** `down` drops every connection: the network is gone, for a browser whose offline flag cannot be used. */
 interface Holder {
   current: Deploy;
   down: boolean;
@@ -504,7 +407,7 @@ function serve(deploy: Holder): Promise<{ server: Server; base: string }> {
     const path = new URL(request.url ?? "/", "http://x").pathname;
     const { files, gone } = deploy.current;
     const navigation = request.headers["sec-fetch-mode"] === "navigate";
-    // A route's own page (planning#244): Cloudflare serves `/fare` from `fare.html` (html_handling, the default).
+    // As Cloudflare does, `/fare` is served from `fare.html`.
     const page = `${path}.html`;
     const key =
       path === "/"
@@ -515,12 +418,12 @@ function serve(deploy: Holder): Promise<{ server: Server; base: string }> {
             ? "/index.html"
             : path;
     const body = gone.has(path) ? undefined : files.get(key);
-    // The web-vitals beacon: the real Worker answers it, this static server just takes it.
+    // The real Worker answers the web-vitals beacon; this server just takes it.
     if (request.method === "POST" && path === "/api/vitals") {
       response.writeHead(204).end();
       return;
     }
-    // A 200 from the API, so "never cached" is tested with a response that a careless cache would keep.
+    // A 200 from the API, which a careless cache would keep.
     if (request.method === "GET" && path === "/api/ping") {
       response.writeHead(200, { "content-type": "text/plain" }).end("pong");
       return;
@@ -547,17 +450,13 @@ function serve(deploy: Holder): Promise<{ server: Server; base: string }> {
 
 const V2_MARKER = "deploy-v2";
 
-/**
- * The minifier writes the precache list either as an array of strings or, once it is long enough, as one
- * comma-joined string split at run time (planning#160 tipped it). `second` edits whichever form is built and fails
- * through this check if neither matched, so a deploy fixture never silently equals the first one.
- */
+/** The minifier writes the precache list as an array or as one joined string; this fails when an edit matched neither. */
 function edited(before: string, after: string, what: string): string {
   if (after === before) throw new Error(`second(): could not ${what} in sw.js`);
   return after;
 }
 
-/** A second deploy: new page marker, a new worker version, optionally without some of the v1 files. */
+/** A second deploy: a new page marker and worker version, with the changes in `options`. */
 function second(
   first: Deploy,
   options: {
@@ -566,9 +465,9 @@ function second(
     /** The page marker and worker version of this deploy (default: the second one). */
     marker?: string;
     version?: string;
-    /** A worker that ignores the page's skip-waiting message, so the takeover never happens. */
+    /** A worker that ignores the page's skip-waiting message, so it never takes over. */
     inert?: boolean;
-    /** The kill-switch build of the worker. */
+    /** The build that removes the worker and its caches. */
     kill?: boolean;
   } = {},
 ): Deploy {
@@ -619,12 +518,7 @@ function second(
 const updateRegion = (page: Page): Locator =>
   page.locator(".toast-region").getByRole("status").filter({ hasText: "A new version is ready." });
 
-/**
- * The page has finished its own loading: the idle web-vitals chunk is in and the network is quiet, so no request of
- * the page's own is still on its way when the test changes the deploy. Waits on observable state, never a sleep.
- * (The Chromium takeover race that once needed a settle step and a reading pause here was a request reaching the
- * old worker while it was stopped: the worker now leaves `/api/*` to the network, METRO-125, ADR-0024.)
- */
+/** Waits until the page has finished its own loading, so no request of its own is in flight when the deploy changes. */
 async function quiet(page: Page): Promise<void> {
   await expect
     .poll(() =>
@@ -664,7 +558,7 @@ test.describe("update flow", () => {
     await new Promise((resolve) => host.server.close(resolve));
   });
 
-  /** The network goes away: the offline flag where the browser honours it for navigations, else the server. */
+  /** The network goes away: the offline flag where navigations honour it, else the server. */
   async function goOffline(context: BrowserContext, browserName: string): Promise<void> {
     if (browserName === "firefox") deploy.down = true;
     else await context.setOffline(true);
@@ -673,7 +567,7 @@ test.describe("update flow", () => {
   async function installed(page: Page): Promise<string> {
     await open(page, host.base);
     await shellReady(page);
-    // The page's registration code has run (it mounts the empty status region), so it listens for updates.
+    // The empty status region shows that the page listens for updates.
     await expect(page.locator(".toast-region [role=status]")).toHaveCount(1);
     await quiet(page);
     expect(await versionMarker(page)).toBeNull();
@@ -682,10 +576,10 @@ test.describe("update flow", () => {
   }
 
   test.describe("API answers", () => {
-    // The fetch that fails with the network gone is logged by the browser as a failed resource, on purpose.
+    // The browser logs the fetch that fails with the network gone.
     test.use({ allowedConsoleError: /Failed to load resource/u });
 
-    test("METRO-106 a 200 from /api/* is never cached and never answered from the cache with the network gone", async ({
+    test("A good API answer is never cached, nothing of another origin is, and a shell file is served", async ({
       page,
       context,
       browserName,
@@ -696,16 +590,12 @@ test.describe("update flow", () => {
         return [response.status, await response.text()];
       });
       expect(online).toEqual([200, "pong"]);
-      const keys = await page.evaluate(async (prefix) => {
-        const found: string[] = [];
-        for (const name of (await caches.keys()).filter((key) => key.startsWith(prefix))) {
-          for (const request of await (await caches.open(name)).keys()) found.push(request.url);
-        }
-        return found;
-      }, CACHE_PREFIX);
-      expect(keys.length).toBeGreaterThan(10);
-      expect(keys.filter((key) => key.includes("/api/"))).toEqual([]);
+      const urls = await cachedUrls(page);
+      expect(urls.length).toBeGreaterThan(10);
+      expect(urls.filter((url) => /\/api\/|google|gstatic/iu.test(url))).toEqual([]);
+      expect(urls.filter((url) => !url.startsWith(`${host.base}/`))).toEqual([]);
       await goOffline(context, browserName);
+      expect(await page.evaluate(async () => (await fetch("/theme-boot.js")).ok)).toBe(true);
       const offline = await page.evaluate(() =>
         fetch("/api/ping").then(
           (response) => response.status,
@@ -716,7 +606,7 @@ test.describe("update flow", () => {
     });
   });
 
-  test("METRO-106 every browser: with the network gone the cached app reloads and the picker, map, fares and line list work", async ({
+  test("With the network gone the app reloads and the field, map, fares and station list work", async ({
     page,
     context,
     browserName,
@@ -726,7 +616,7 @@ test.describe("update flow", () => {
     await offlineJourney(page, browserName !== "firefox");
   });
 
-  test("METRO-106 a new deploy waits behind a prompt; Reload by keyboard swaps it in, keeps the previous cache and still works offline", async ({
+  test("A new deploy waits behind a prompt, and Reload by keyboard swaps it in and works offline", async ({
     page,
     context,
     browserName,
@@ -734,18 +624,12 @@ test.describe("update flow", () => {
     const v1 = await installed(page);
     deploy.current = second(first);
     await checkForUpdate(page);
-    // The new worker installed and waits; the page runs on the version it loaded, and its cache is untouched.
+    // The new worker waits; the page runs on the version it loaded, and its cache is untouched.
     await expect(updateRegion(page)).toBeVisible();
     expect(await versionMarker(page)).toBeNull();
     expect(await cacheNames(page)).toHaveLength(2);
     expect(await cacheNames(page)).toContain(v1);
-    // The prompt is announced from a region that was mounted empty, and it passes axe.
-    expect(
-      await axeBuilder(page)
-        .analyze()
-        .then((results) => results.violations),
-    ).toEqual([]);
-    // Real keyboard: Tab reaches Reload then Dismiss, each with a visible focus ring, and Shift+Tab comes back.
+    // Tab reaches Reload then Dismiss, each with a visible focus ring, and Shift+Tab comes back.
     const focused = (): Promise<string> =>
       page.evaluate(
         () =>
@@ -753,8 +637,7 @@ test.describe("update flow", () => {
           document.activeElement?.textContent ??
           "",
       );
-    // Start on the control just before the prompt in the tab order (the prompt is the last thing in the page),
-    // so the walk does not pass the search field.
+    // Start on the control just before the prompt, so the walk does not pass the search field.
     await page.evaluate(() => {
       const controls = [
         ...document.querySelectorAll<HTMLElement>(
@@ -788,17 +671,15 @@ test.describe("update flow", () => {
     await expect(page.getByRole("application", { name: MAP_NAME, exact: true })).toBeVisible();
     expect(await versionMarker(page)).toBe(V2_MARKER);
     await expect(updateRegion(page)).toHaveCount(0);
-    // The previous version's cache is kept for tabs still running it; the new one is there.
+    // The previous version's cache is kept for tabs still running it.
     await expect.poll(() => cacheNames(page)).toHaveLength(2);
     expect(await cacheNames(page)).toContain(v1);
-    // And the new version works with the network off.
     await goOffline(context, browserName);
     await page.reload();
-    // planning#244: the cached `/` paints before React adopts it; the field responds only then.
+    // The cached page paints before React adopts it; the field responds only then.
     await screenReady(page);
     expect(await versionMarker(page)).toBe(V2_MARKER);
-    // Firefox: only the server is gone, so the browser goes offline too before the field is focused (see
-    // `offlineJourney`, planning#197).
+    // Firefox: only the server is gone (see `offlineJourney`).
     if (browserName === "firefox") {
       await page.evaluate(async () => document.fonts.load('600 1em "JetBrains Mono"'));
       await context.setOffline(true);
@@ -808,7 +689,7 @@ test.describe("update flow", () => {
     await expect(page.getByRole("article")).toContainText("Motijheel");
   });
 
-  test("METRO-106 a second tab on the old version keeps its lazy files after the first tab applied the update, and is offered the reload", async ({
+  test("A second tab on the old version keeps its lazy files after the first tab updated, and is offered the reload", async ({
     page,
     context,
   }) => {
@@ -827,18 +708,20 @@ test.describe("update flow", () => {
     deploy.current = second(first, { gone: [removed] });
     await checkForUpdate(page);
     await expect(updateRegion(page)).toBeVisible();
+    // The network now answers 404 for a file only the old version has. The old worker still serves it.
+    const fetched = (tab: Page): Promise<number> =>
+      tab.evaluate(async (path) => (await fetch(path)).status, removed);
+    expect(await fetched(page)).toBe(200);
     await Promise.all([
       page.waitForEvent("load"),
       updateRegion(page).getByRole("button", { name: "Reload" }).click(),
     ]);
     expect(await versionMarker(page)).toBe(V2_MARKER);
-    // The other tab still runs v1's page under the v2 worker. The network now answers 404 for a file only v1
-    // has; the kept v1 cache answers it, so the tab's next lazy import does not fail.
+    // The other tab runs the old page under the new worker, which serves the file from the kept cache.
     await expect(updateRegion(other)).toBeVisible();
     expect(await versionMarker(other)).toBeNull();
-    const status = await other.evaluate(async (path) => (await fetch(path)).status, removed);
-    expect(status).toBe(200);
-    // Its prompt now only reloads: the update was applied by the other tab.
+    expect(await fetched(other)).toBe(200);
+    // Its prompt now only reloads: the other tab applied the update.
     await Promise.all([
       other.waitForEvent("load"),
       updateRegion(other).getByRole("button", { name: "Reload" }).click(),
@@ -847,7 +730,7 @@ test.describe("update flow", () => {
     await other.close();
   });
 
-  test("METRO-106 a worker that cannot take over: focus moves to Dismiss at once, the status says Updating, axe passes, and fixed failure words follow", async ({
+  test("When a new worker cannot take over, the prompt says so and focus stays on Dismiss", async ({
     page,
   }) => {
     await installed(page);
@@ -856,16 +739,11 @@ test.describe("update flow", () => {
     await expect(updateRegion(page)).toBeVisible();
     await updateRegion(page).getByRole("button", { name: "Reload" }).focus();
     await page.keyboard.press("Enter");
-    // During the window: focus is on a visible control, not on the page, and the polite status changed.
+    // Meanwhile focus is on a visible control, and the polite status says what is happening.
     await expect(page.locator(".toast-region")).toContainText("Updating…");
     expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe(
       "Dismiss",
     );
-    expect(
-      await axeBuilder(page)
-        .analyze()
-        .then((results) => results.violations),
-    ).toEqual([]);
     await expect(page.locator(".toast-region")).toContainText(
       "The update could not be applied. Close the app and open it again.",
       { timeout: 10_000 },
@@ -876,7 +754,7 @@ test.describe("update flow", () => {
     expect(await versionMarker(page)).toBeNull();
   });
 
-  test("METRO-106 the kill-switch build removes a live worker and its caches, and the page keeps working", async ({
+  test("The kill-switch build removes a live worker and its caches, and the page keeps working", async ({
     page,
     context,
   }) => {
@@ -892,23 +770,22 @@ test.describe("update flow", () => {
         }),
       )
       .toBe("0 registrations, 0 caches");
-    // No reload is forced; the open page still works, and so does a fresh load with no worker. The pick is made
-    // offline: the field's first focus online would load the Maps script (planning#197), and this page must not
-    // ask another origin for anything. With no worker and no cache left, the result's mono font is fetched first.
+    // The open page still works, and so does a fresh load with no worker. The pick is made offline, since the field's
+    // first focus online would load the Maps script; the result's mono font is loaded first.
     await page.evaluate(async () => document.fonts.load('600 1em "JetBrains Mono"'));
     await context.setOffline(true);
     await combo(page).fill("motijheel");
     await combo(page).press("Enter");
     await expect(page.getByRole("article")).toContainText("Motijheel");
     await context.setOffline(false);
-    // A reload that interrupts a font download is logged by Firefox as an error: let the fonts finish first.
+    // Firefox logs a reload that interrupts a font download as an error.
     await page.evaluate(async () => document.fonts.ready.then(() => true));
     await page.reload();
     await screenReady(page);
     await expect(combo(page)).toBeVisible();
   });
 
-  test("METRO-106 Dismiss keeps the page on v1, returns focus to the panel, and leaves the new worker waiting for the next visit", async ({
+  test("Dismiss keeps the page on its version, returns focus to the panel and leaves the new worker waiting", async ({
     page,
     context,
   }) => {
@@ -917,9 +794,8 @@ test.describe("update flow", () => {
     await checkForUpdate(page);
     await expect(updateRegion(page)).toBeVisible();
     await updateRegion(page).getByRole("button", { name: "Dismiss" }).focus();
-    // This Enter is the page's first input, so web-vitals reports LCP once the page is idle. Its beacon must be done
-    // before the network goes away below: a keepalive request cut off in flight is logged as a failed resource
-    // (hosted run 49893965110, mobile-chrome: the LCP beacon started 0.3 ms after the network went offline).
+    // This Enter is the page's first input, so web-vitals reports LCP once the page is idle. That beacon must finish
+    // before the network goes away: one cut off in flight is logged as a failed resource.
     const lcpSent = page.waitForEvent(
       "requestfinished",
       (request) =>
@@ -931,17 +807,14 @@ test.describe("update flow", () => {
     await lcpSent;
     expect(await page.evaluate(() => document.activeElement?.className)).toContain("panel__scroll");
     expect(await versionMarker(page)).toBeNull();
-    // Still v1 and still working: the picker answers from the page.
-    // A whole station name, picked offline: a worker-controlled page must not ask Google (METRO-163), and the
-    // field's first focus online would load the Maps script (planning#197). The result's mono font is loaded first.
+    // Picked offline, since the field's first focus online would load the Maps script; the mono font is loaded first.
     await page.evaluate(async () => document.fonts.load('600 1em "JetBrains Mono"'));
     await context.setOffline(true);
     await combo(page).fill("Uttara North");
     await combo(page).press("Enter");
     await expect(page.getByRole("article")).toContainText("Uttara");
     await context.setOffline(false);
-    // Dismissing does not apply the update: the new worker still waits, behind the old one, and v1 keeps its cache.
-    // That it takes over on the next visit, once no page uses v1, is the browser's own rule (ADR-0024).
+    // Dismissing does not apply the update: the new worker still waits behind the old one, which keeps its cache.
     expect(await cacheNames(page)).toContain(v1);
     expect(await cacheNames(page)).toHaveLength(2);
     const states = await page.evaluate(async () => {
@@ -951,31 +824,14 @@ test.describe("update flow", () => {
     expect(states).toEqual(["installed", "activated"]);
   });
 
-  test("METRO-106 a file the new deploy removed is still served to the open v1 page from its cache", async ({
-    page,
-  }) => {
-    await installed(page);
-    const vitals = [...first.files.keys()].find((path) =>
-      /^\/assets\/web-vitals-.*\.js$/u.test(path),
-    );
-    expect(vitals).toBeDefined();
-    const removed = vitals ?? "";
-    deploy.current = second(first, { gone: [removed] });
-    await checkForUpdate(page);
-    await expect(updateRegion(page)).toBeVisible();
-    // The network now answers 404 for it; the old worker still holds it.
-    const status = await page.evaluate(async (path) => (await fetch(path)).status, removed);
-    expect(status).toBe(200);
-  });
-
-  test("METRO-106 a new worker that cannot install leaves v1 working, offers nothing, and keeps its cache", async ({
+  test("A new worker that cannot install leaves the old version working and offers nothing", async ({
     page,
     context,
     browserName,
   }) => {
     const v1 = await installed(page);
     deploy.current = second(first, { broken: ["/assets/never-built.js"] });
-    // Record the new worker's states from the page, so "it failed" is observed (redundant), not assumed.
+    // The new worker's states are recorded, so its failure is observed and not assumed.
     await page.evaluate(async () => {
       const registration = await navigator.serviceWorker.getRegistration();
       const states: string[] = [];
@@ -987,14 +843,14 @@ test.describe("update flow", () => {
       });
     });
     await checkForUpdate(page);
-    // The install fails (404 in the list): the new worker becomes redundant, never installed.
+    // A file in its list answers 404, so the new worker is dropped without being installed.
     await expect
       .poll(() => page.evaluate(() => String(Reflect.get(window, "__states"))))
       .toContain("redundant");
     expect(await page.evaluate(() => String(Reflect.get(window, "__states")))).not.toContain(
       "installed",
     );
-    // Its half-filled cache is removed; v1 keeps its own.
+    // Its half-filled cache is removed.
     await expect.poll(() => cacheNames(page)).toEqual([v1]);
     await expect(updateRegion(page)).toHaveCount(0);
     await goOffline(context, browserName);

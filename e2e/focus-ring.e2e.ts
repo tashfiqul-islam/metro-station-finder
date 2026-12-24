@@ -1,6 +1,6 @@
 import type { Locator, Page, TestInfo } from "@playwright/test";
 
-import { expect, mapReady, screenReady, test } from "./fixtures";
+import { animationsSettled, expect, mapReady, screenReady, test } from "./fixtures";
 import {
   installMapsStub,
   placeOptions,
@@ -10,9 +10,8 @@ import {
 } from "./maps-stub";
 
 /**
- * METRO-118: script-moved focus (the result heading) draws a ring only when the last input was the keyboard
- * (`:focus-visible`); a tap or click leaves no ring. The error fallback keeps its forced ring after any input.
- * Computed style is asserted, not screenshots. Synthetic coordinates only; no real Google call.
+ * Focus moved by the app draws a ring only when the last input was the keyboard; a tap or click leaves none. The error
+ * fallback keeps its ring after any input.
  */
 const NEAR_UTTARA_NORTH = { lat: 23.87, lng: 90.367 } as const;
 const MAP_NAME = "Schematic map of MRT Line 6";
@@ -55,135 +54,73 @@ async function ring(target: Locator): Promise<{ outline: boolean; shadow: boolea
   });
 }
 
-async function animationsEnded(page: Page): Promise<unknown> {
-  return page.evaluate(() =>
-    Promise.all(
-      document
-        .getAnimations()
-        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
-        .map((a) => a.finished.catch(() => null)),
-    ),
-  );
+/** The element holds focus, and draws a ring or not. */
+async function expectFocusRing(page: Page, target: Locator, drawn: boolean): Promise<void> {
+  await expect(target).toBeFocused();
+  await animationsSettled(page);
+  if (drawn) expect((await ring(target)).outline).toBe(true);
+  else expect(await ring(target)).toEqual({ outline: false, shadow: false });
 }
 
-test.describe("focus ring after script-moved focus (METRO-118)", () => {
-  test("METRO-118 a tap or click on Use my location moves focus to the heading and draws no ring", async ({
+test.describe("focus ring after the app moves focus", () => {
+  test("A tap or click on Use my location draws no ring on the heading, before and after typing", async ({
     page,
   }, info) => {
     await stubGeolocation(page, NEAR_UTTARA_NORTH);
     await open(page);
     await press(locate(page), info);
-    await expect(resultName(page)).toBeFocused();
-    await animationsEnded(page);
-    expect(await ring(resultName(page))).toEqual({ outline: false, shadow: false });
-  });
-
-  test("METRO-118 picking a station with the pointer moves focus to the heading and draws no ring", async ({
-    page,
-  }, info) => {
-    await open(page);
-    await press(combo(page), info);
-    // `fill` types no key, so the last input stays the pointer.
-    await combo(page).fill("motijheel");
-    await press(
-      page.getByRole("listbox", { name: "Suggestions" }).getByRole("option").first(),
-      info,
-    );
-    await expect(resultName(page)).toBeFocused();
-    await animationsEnded(page);
-    expect(await ring(resultName(page))).toEqual({ outline: false, shadow: false });
-  });
-
-  // Real use: the user types with the keyboard, then points. The listbox keeps focus in the text field (a
-  // mousedown on an option is cancelled), so the field is still `:focus-visible` when script moves focus.
-  test("METRO-118 typing a station then clicking or tapping the option draws no ring on the heading", async ({
-    page,
-  }, info) => {
-    await open(page);
-    await press(combo(page), info);
-    await page.keyboard.type("motijheel");
-    await press(
-      page.getByRole("listbox", { name: "Suggestions" }).getByRole("option").first(),
-      info,
-    );
-    await expect(resultName(page)).toBeFocused();
-    await animationsEnded(page);
-    expect(await ring(resultName(page))).toEqual({ outline: false, shadow: false });
-  });
-
-  test("METRO-118 typing in the picker then pressing Use my location with the pointer draws no ring on the heading", async ({
-    page,
-  }, info) => {
-    await stubGeolocation(page, NEAR_UTTARA_NORTH);
-    await open(page);
+    await expectFocusRing(page, resultName(page), false);
+    await page.reload();
+    await screenReady(page);
     await press(combo(page), info);
     await page.keyboard.type("moti");
-    // Close the list first: in WebKit a press that starts while the open list is dismissing lands on the
-    // panel, not the button (the layout moves between mousedown and mouseup; measured, pre-existing, unrelated).
+    // Close the list first: in WebKit a press that starts while the open list closes lands beside the button.
     await page.keyboard.press("Escape");
     await press(locate(page), info);
-    await expect(resultName(page)).toBeFocused();
-    await animationsEnded(page);
-    expect(await ring(resultName(page))).toEqual({ outline: false, shadow: false });
+    await expectFocusRing(page, resultName(page), false);
   });
 
-  test("METRO-118 typing a station then pressing Enter draws a ring on the heading", async ({
-    page,
-  }) => {
+  // The list keeps focus in the text field, so the field is still `:focus-visible` when the app moves focus.
+  for (const [kind, text] of [
+    ["station", "motijheel"],
+    ["place", placeQuery("motijheel")],
+  ] as const)
+    test(`Typing a ${kind} then clicking or tapping its option draws no ring on the heading`, async ({
+      page,
+    }, info) => {
+      await open(page);
+      await press(combo(page), info);
+      await page.keyboard.type(text);
+      await press(
+        kind === "place" ? placeOptions(page).first() : page.getByRole("option").first(),
+        info,
+      );
+      await expectFocusRing(page, resultName(page), false);
+    });
+
+  test("Typing a station then pressing Enter draws a ring on the heading", async ({ page }) => {
     await open(page);
     await combo(page).focus();
     await page.keyboard.type("motijheel");
     await page.keyboard.press("Enter");
-    await expect(resultName(page)).toBeFocused();
-    await animationsEnded(page);
-    expect((await ring(resultName(page))).outline).toBe(true);
+    await expectFocusRing(page, resultName(page), true);
   });
 
-  test("METRO-118 Use my location from the keyboard moves focus to the heading and draws a ring", async ({
-    page,
-  }) => {
+  test("Use my location from the keyboard draws a ring on the heading", async ({ page }) => {
     await stubGeolocation(page, NEAR_UTTARA_NORTH);
     await open(page);
     await locate(page).focus();
     await page.keyboard.press("Enter");
-    await expect(resultName(page)).toBeFocused();
-    await animationsEnded(page);
-    expect((await ring(resultName(page))).outline).toBe(true);
+    await expectFocusRing(page, resultName(page), true);
     await expect(resultName(page)).toHaveCSS("outline-style", "solid");
   });
 
-  test("METRO-118 picking a station from the keyboard moves focus to the heading and draws a ring", async ({
-    page,
-  }) => {
-    await open(page);
-    await combo(page).focus();
-    await combo(page).fill("motijheel");
-    await page.keyboard.press("Enter");
-    await expect(resultName(page)).toBeFocused();
-    await animationsEnded(page);
-    expect((await ring(resultName(page))).outline).toBe(true);
-  });
-
-  test("planning#372 typing a place then clicking or tapping the option draws no ring on the station's name", async ({
-    page,
-  }, info) => {
-    await open(page);
-    await press(combo(page), info);
-    await page.keyboard.type(placeQuery("motijheel"));
-    await press(placeOptions(page).first(), info);
-    await expect(resultName(page)).toBeFocused();
-    await animationsEnded(page);
-    expect(await ring(resultName(page))).toEqual({ outline: false, shadow: false });
-  });
-
-  test("planning#372 choosing a place with the keyboard draws a ring clear of the Bangla name under it", async ({
+  test("Choosing a place with the keyboard draws a ring clear of the Bangla name under it", async ({
     page,
   }) => {
     await open(page);
     await searchForPlace(page, "motijheel");
-    await expect(resultName(page)).toBeFocused();
-    await animationsEnded(page);
-    expect((await ring(resultName(page))).outline).toBe(true);
+    await expectFocusRing(page, resultName(page), true);
     const gap = await resultName(page).evaluate((heading) => {
       const { outlineOffset, outlineWidth } = getComputedStyle(heading);
       const reach = Number.parseFloat(outlineOffset) + Number.parseFloat(outlineWidth);
@@ -193,7 +130,7 @@ test.describe("focus ring after script-moved focus (METRO-118)", () => {
     expect(gap).toBeGreaterThanOrEqual(0);
   });
 
-  test("planning#373 the out-of-area notice shows no ring after a tap or click on a place", async ({
+  test("The out-of-area notice shows no ring after a tap or click on a place", async ({
     page,
   }, info) => {
     await open(page);
@@ -202,24 +139,17 @@ test.describe("focus ring after script-moved focus (METRO-118)", () => {
     await page.keyboard.type(placeQuery("offshore"));
     await press(placeOptions(page).first(), info);
     await expect(action).toBeFocused();
-    await animationsEnded(page);
+    await animationsSettled(page);
     expect((await ring(action)).outline).toBe(false);
   });
 
-  test("planning#373 the out-of-area notice shows a ring after a keyboard choice", async ({
-    page,
-  }) => {
+  test("The out-of-area notice shows a ring after a keyboard choice", async ({ page }) => {
     await open(page);
     await searchForPlace(page, "offshore");
-    const action = outsideAction(page);
-    await expect(action).toBeFocused();
-    await animationsEnded(page);
-    expect((await ring(action)).outline).toBe(true);
+    await expectFocusRing(page, outsideAction(page), true);
   });
 
-  test("planning#372 the ring on Walk and Car is drawn whole, inside the button", async ({
-    page,
-  }) => {
+  test("The ring on Walk and Car is drawn whole, inside the button", async ({ page }) => {
     await open(page);
     await searchForPlace(page, "motijheel");
     const walk = page.getByRole("button", { name: /^Walk/u });
@@ -235,9 +165,7 @@ test.describe("focus ring after script-moved focus (METRO-118)", () => {
   test.describe("error fallback", () => {
     test.use({ allowedConsoleError: /^Render error: TypeError$/u });
 
-    test("METRO-118 the error fallback keeps its ring after a pointer action", async ({
-      page,
-    }, info) => {
+    test("The error fallback keeps its ring after a pointer action", async ({ page }, info) => {
       await stubGeolocation(page, NEAR_UTTARA_NORTH);
       await page.addInitScript(`
         const original = Number.prototype.toFixed;

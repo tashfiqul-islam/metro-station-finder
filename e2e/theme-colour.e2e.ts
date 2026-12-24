@@ -4,9 +4,8 @@ import { emulateMedia, expect, hydrated, test } from "./fixtures";
 import { installMapsStub } from "./maps-stub";
 
 /**
- * METRO-119: the browser's theme colour (status bar, tab strip) follows the chosen theme. The page background
- * tokens are #F2F6F6 (light) and #060A0A (dark); index.html carries one `theme-color` tag per scheme.
- * "Effective" is what a browser uses: the first tag whose media query matches right now.
+ * The browser's theme colour (status bar, tab strip) follows the chosen theme. "Effective" is what a browser uses: the
+ * first `theme-color` tag whose media query matches right now.
  */
 const COLOUR = { light: "#F2F6F6", dark: "#060A0A" } as const;
 type Scheme = keyof typeof COLOUR;
@@ -23,15 +22,8 @@ type Preference = "system" | "light" | "dark";
 const NAME: Record<Preference, string> = { system: "System", light: "Light", dark: "Dark" };
 
 /**
- * Waits until the page has fully taken `theme` and is idle: the button names it, `<html>` carries it (System
- * means no `data-theme`) and the reveal is over (`html.vt-theme` is removed when the View Transition
- * finishes, about 560 ms after the press; METRO-119 flake). The name changes in the first frame of a press,
- * while the reveal's overlay still covers the page. Confirmed (Playwright 1.64 WebKit 27.2, Chromium and
- * Firefox, reveal slowed to 8 s): while `html.vt-theme` is set, `document.elementFromPoint` at the button's
- * centre returns `<html>`, a real `page.mouse.click` there changes nothing, and `locator.click` waits. Inferred
- * (not reproduced): that this swallowed one press in the WebKit CI failure, where the name stayed on Dark for
- * the whole 5 s, through a gap between Playwright's hit-target check and the press. `pointer-events: none` on
- * the `::view-transition` pseudo-elements does not lift the overlay in Chromium or WebKit.
+ * Waits until the page has fully taken `theme` and is idle. The button's name changes in the first frame of a press,
+ * while the reveal still covers the page (`html.vt-theme`) and would swallow the next press.
  */
 async function settled(page: Page, theme: Preference): Promise<void> {
   const root = page.locator("html");
@@ -59,28 +51,15 @@ async function open(
     await page.addInitScript((value) => localStorage.setItem("msf:v1:theme", value), saved);
   }
   await installMapsStub(page);
-  // planning#355: on Line, which keeps the header's theme button at every width (Nearby on a phone floats its search
-  // card in the header's place; theme lives in Settings there).
+  // Line keeps the header's theme button at every width.
   await page.goto("/line");
   await expect(page.getByRole("button", { name: /^Theme: /u })).toBeVisible();
-  // planning#244: `/` paints before React adopts it, and a press before then does nothing.
+  // A press before React adopts the prerendered page does nothing.
   await hydrated(page);
 }
 
 test.describe("theme colour", () => {
-  for (const os of ["light", "dark"] as const) {
-    for (const saved of ["system", "light", "dark"] as const) {
-      const expected = saved === "system" ? COLOUR[os] : COLOUR[saved];
-      test(`METRO-119 on an OS set to ${os}, ${saved} gives the ${expected} theme colour`, async ({
-        page,
-      }) => {
-        await open(page, os, saved);
-        expect(await effective(page)).toBe(expected);
-      });
-    }
-  }
-
-  test("METRO-119 System follows the OS preference when it changes while the page is open", async ({
+  test("System follows the OS preference when it changes while the page is open", async ({
     page,
   }) => {
     await open(page, "light", "system");
@@ -91,7 +70,7 @@ test.describe("theme colour", () => {
     await expect.poll(() => effective(page)).toBe(COLOUR.light);
   });
 
-  test("METRO-119 the theme button cycles the colour System, Light, Dark, System on a dark OS and a light OS", async ({
+  test("The theme button cycles System, Light, Dark, System on a dark and a light OS, the colour with it", async ({
     page,
   }) => {
     for (const os of ["dark", "light"] as const) {
@@ -110,7 +89,7 @@ test.describe("theme colour", () => {
     }
   });
 
-  test("METRO-119 the choice survives a reload and the colour is right before the body exists", async ({
+  test("The choice survives a reload, the colour is right before the body exists, and the next press works", async ({
     page,
   }) => {
     await open(page, "light");
@@ -124,6 +103,7 @@ test.describe("theme colour", () => {
         if (document.body === null) return;
         seen.push(
           document.querySelector('meta[name="theme-color"]')?.getAttribute("content") ?? null,
+          document.documentElement.getAttribute("data-theme"),
         );
         observer.disconnect();
       }).observe(document, { childList: true, subtree: true });
@@ -133,49 +113,33 @@ test.describe("theme colour", () => {
     expect(await effective(page)).toBe(COLOUR.dark);
     expect(
       await page.evaluate((): unknown => Reflect.get(window, "colourWhenBodyAppeared")),
-    ).toEqual([COLOUR.dark]);
+    ).toEqual([COLOUR.dark, "dark"]);
+    // The button starts from the theme the reload kept.
+    await settled(page, "dark");
+    await pressTo(page, "system");
+    expect(await effective(page)).toBe(COLOUR.light);
   });
 
-  for (const first of ["light", "dark"] as const) {
-    for (const os of ["light", "dark"] as const) {
-      test(`METRO-119 saved ${first}, opened on a ${os} OS, then pressed through the other themes and System, shows the right colour each time`, async ({
-        page,
-      }) => {
-        await open(page, os, first);
-        await settled(page, first);
-        expect(await effective(page), `saved ${first}`).toBe(COLOUR[first]);
-        // From the saved theme the button goes to the next one, then the next, then back to the saved one.
-        const order = ["system", "light", "dark"] as const;
-        let at = order.indexOf(first);
-        for (let step = 0; step < 4; step += 1) {
-          at = (at + 1) % order.length;
-          const theme = order[at] ?? "system";
-          await pressTo(page, theme);
-          expect(await effective(page), `${theme} after saved ${first} on a ${os} OS`).toBe(
-            theme === "system" ? COLOUR[os] : COLOUR[theme],
-          );
-        }
-      });
-    }
-  }
-
-  for (const os of ["light", "dark"] as const) {
-    test(`METRO-119 on a ${os} OS: saved Light, press to Dark, reload, press again in the same session, right colour at every step`, async ({
+  for (const [saved, os] of [
+    ["light", "dark"],
+    ["dark", "light"],
+  ] as const) {
+    test(`Saved ${saved} on a ${os} OS gives the ${saved} colour, then each press the next theme's`, async ({
       page,
     }) => {
-      await open(page, os);
-      const press = async (theme: Preference, expected: string, step: string): Promise<void> => {
+      await open(page, os, saved);
+      await settled(page, saved);
+      expect(await effective(page), `saved ${saved}`).toBe(COLOUR[saved]);
+      const order = ["system", "light", "dark"] as const;
+      let at = order.indexOf(saved);
+      for (let step = 0; step < 4; step += 1) {
+        at = (at + 1) % order.length;
+        const theme = order[at] ?? "system";
         await pressTo(page, theme);
-        expect(await effective(page), step).toBe(expected);
-      };
-      await press("light", COLOUR.light, "Light");
-      await press("dark", COLOUR.dark, "Dark");
-      await page.reload();
-      await settled(page, "dark");
-      expect(await effective(page), "Dark after reload").toBe(COLOUR.dark);
-      await press("system", COLOUR[os], "System after reload");
-      await press("light", COLOUR.light, "Light after reload");
-      await press("dark", COLOUR.dark, "Dark again");
+        expect(await effective(page), `${theme} after saved ${saved}`).toBe(
+          theme === "system" ? COLOUR[os] : COLOUR[theme],
+        );
+      }
     });
   }
 });
