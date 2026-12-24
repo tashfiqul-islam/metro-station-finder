@@ -1,7 +1,7 @@
 import { baselineDataset } from "@metro/core";
 import type { Station } from "@metro/core";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { COLD_GRAPH_MS } from "../../../test-support/lazy";
 import { settleShell } from "../../../test-support/shell";
@@ -16,7 +16,6 @@ const named = (name: string): Station => {
 };
 
 beforeAll(async () => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   await settleShell();
 }, COLD_GRAPH_MS);
 beforeEach(() => {
@@ -26,9 +25,6 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 interface Shown {

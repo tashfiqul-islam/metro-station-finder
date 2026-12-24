@@ -78,7 +78,7 @@ export function PaletteLauncher({
   platform = navigator.platform,
 }: LauncherProps): ReactElement {
   /** The element focus returns to, while the palette is open; `undefined` while it is closed. */
-  const [opener, setOpener] = useState<HTMLElement | null | undefined>();
+  const [opener, setOpener] = useState<HTMLOrSVGElement | null | undefined>();
   const open = opener !== undefined;
   const apple = APPLE.test(platform);
   /**
@@ -92,7 +92,7 @@ export function PaletteLauncher({
   /** When keys stop being held (`Date.now()`), for the opening that set `typed`. */
   const holdUntil = useRef(0);
 
-  function openFrom(focused: HTMLElement | null): void {
+  function openFrom(focused: HTMLOrSVGElement | null): void {
     typed.current = paletteFailed ? null : "";
     holdUntil.current = Date.now() + HOLD_MS;
     loadPalette().catch(() => {
@@ -121,7 +121,7 @@ export function PaletteLauncher({
     event.preventDefault();
     const focused = document.activeElement;
     if (open) close();
-    else openFrom(focused instanceof HTMLElement ? focused : null);
+    else openFrom(focused instanceof HTMLElement || focused instanceof SVGElement ? focused : null);
   });
   useEffect(() => {
     const listener = (event: KeyboardEvent): void => onKeyDown(event);

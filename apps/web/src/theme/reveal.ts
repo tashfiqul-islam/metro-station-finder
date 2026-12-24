@@ -67,6 +67,7 @@ export async function revealTheme(
     // The transition was skipped or aborted (a second toggle, a hidden tab). Make sure the change ran.
     if (!applied) change();
   } finally {
+    // Would cut short a second reveal, but no press gets through to start one while this one runs (`ThemeToggle.tsx`).
     root.classList.remove("vt-theme");
   }
 }

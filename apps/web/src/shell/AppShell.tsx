@@ -84,7 +84,7 @@ export const sheetActions: Partial<SheetActions> = {};
 export interface Sheet {
   readonly snap: Snap;
   /**
-   * Slices apply their own snap rules (typing in search: full; a result or error: half; "show on map": peek).
+   * Screens apply their own snap rules (a station picker opening: full; "show on map": peek).
    * The shell itself only opens a peeking sheet to half when focus enters its content.
    */
   readonly setSnap: (snap: Snap) => void;

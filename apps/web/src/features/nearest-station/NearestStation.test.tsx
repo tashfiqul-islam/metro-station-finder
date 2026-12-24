@@ -10,7 +10,7 @@ import {
 } from "@testing-library/react";
 import { StrictMode, useSyncExternalStore } from "react";
 import type { ReactElement, ReactNode } from "react";
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { MapsContext } from "../../adapters/maps/context";
 import type {
@@ -157,9 +157,6 @@ function pickPlace(location: Coordinate, name = "Sample Place"): void {
 const denied = fakePositionError(1);
 const timeout = fakePositionError(3);
 
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
 afterEach(() => {
   cleanup();
   // A station picked in one test would be a recent station of the next.
@@ -170,9 +167,6 @@ afterEach(() => {
   captured.props = null;
   captured.handFocusWhenUnavailable = false;
   Reflect.deleteProperty(navigator, "geolocation");
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 const heading = (name: string): HTMLElement => screen.getByRole("heading", { level: 2, name });

@@ -1,7 +1,7 @@
 import * as Core from "@metro/core";
 import { cleanup, render, screen } from "@testing-library/react";
 import { createRef } from "react";
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import type * as Facts from "./station-facts";
 import { StationResult } from "./StationResult";
@@ -17,15 +17,9 @@ vi.mock("./station-facts", async (importOriginal) => {
   };
 });
 
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
 afterEach(() => {
   cleanup();
   override.range = undefined;
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 const station = (() => {

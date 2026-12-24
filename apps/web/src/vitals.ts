@@ -26,9 +26,9 @@ export const loadReport: LoadReport = async () => (await import("./vitals-report
 
 /**
  * Registers the three observers when `schedule` runs its task. Off unless `enabled` (production builds only), so unit
- * tests and the dev server send nothing. The observers never wait for the
- * sender: a metric reported first is passed on once the sender arrives. A failed chunk load or registration is
- * dropped without a log: a lost sample is acceptable, the error text can carry a URL, and the page must never break.
+ * tests and the dev server send nothing. The observers never wait for the sender: a metric reported first is passed on
+ * once the sender arrives. A failed chunk load or registration is dropped without a log: a lost sample is acceptable,
+ * the error text can carry a URL, and the page must never break.
  */
 export function startVitals(
   enabled: boolean,

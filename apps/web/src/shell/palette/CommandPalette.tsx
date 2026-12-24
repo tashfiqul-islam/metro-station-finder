@@ -51,7 +51,7 @@ export interface PaletteTab {
 
 interface PaletteProps {
   /** Focus goes back here when the palette closes; null when nothing had focus. */
-  readonly returnTo: HTMLElement | null;
+  readonly returnTo: HTMLOrSVGElement | null;
   readonly onClose: () => void;
   /**
    * The route table's tabs: an action shows its route's tab icon. Passed in rather than imported, so the palette
