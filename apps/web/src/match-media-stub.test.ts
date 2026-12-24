@@ -2,13 +2,13 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { stubMatchMedia } from "../test-support/match-media";
 
-// planning#237: the shared `matchMedia` stub behaves like the browser's `MediaQueryList`.
+// The shared `matchMedia` stub behaves like the browser's `MediaQueryList`.
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("planning#237 the stub answers per query and carries the query as media", () => {
+test("the stub answers per query and carries the query as media", () => {
   stubMatchMedia((query) => query.includes("dark"));
   const dark = window.matchMedia("(prefers-color-scheme: dark)");
   expect(dark.matches).toBe(true);
@@ -16,7 +16,7 @@ test("planning#237 the stub answers per query and carries the query as media", (
   expect(window.matchMedia("(prefers-reduced-motion: reduce)").matches).toBe(false);
 });
 
-test("planning#237 a change reaches change listeners, onchange and the legacy listeners, which remove cleanly", () => {
+test("a change reaches change listeners, onchange and the legacy listeners, which remove cleanly", () => {
   stubMatchMedia(() => false);
   const list = window.matchMedia("(prefers-color-scheme: dark)");
   const listener = vi.fn<() => void>();

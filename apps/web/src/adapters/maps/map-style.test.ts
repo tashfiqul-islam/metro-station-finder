@@ -22,7 +22,7 @@ const without = (missing: string) => (name: string) => (name === missing ? "" : 
 const visibilities = (rule: MapStyleRule): string =>
   rule.stylers.flatMap((s) => ("visibility" in s ? [s.visibility] : [])).join(",");
 
-test("planning#197 AC5 the builder gives the handoff's 28 rules with every colour read from its token", () => {
+test("the builder gives the 28 rules with every colour read from its token", () => {
   const style = resolveMapStyle(read);
   expect(style).toHaveLength(28);
   expect(style[0]).toEqual({
@@ -37,13 +37,12 @@ test("planning#197 AC5 the builder gives the handoff's 28 rules with every colou
     elementType: "labels.text.stroke",
     stylers: [{ color: fake("--color-map-water") }, { weight: 2 }],
   });
-  // Eight new roles and seven existing tokens; no colour in the module itself.
   expect(names).toHaveLength(15);
   const colours = style.flatMap((r) => r.stylers.flatMap((s) => ("color" in s ? [s.color] : [])));
   for (const colour of colours) expect(names.map(fake)).toContain(colour);
 });
 
-test("planning#197 AC5 points of interest and transit are off, except the park geometry", () => {
+test("points of interest and transit are off, except the park geometry", () => {
   const rules = resolveMapStyle(read).filter(
     ({ featureType }) => featureType.startsWith("poi") || featureType.startsWith("transit"),
   );
@@ -54,12 +53,12 @@ test("planning#197 AC5 points of interest and transit are off, except the park g
   ]);
 });
 
-test("planning#197 a missing or empty token throws, never a default colour", () => {
+test("a missing or empty token throws, never a default colour", () => {
   for (const missing of ["--color-map-land-built", "--color-map-bg"])
     expect(() => resolveMapStyle(without(missing))).toThrow(MissingMapToken);
 });
 
-test("planning#197 each resolution reads the tokens again, so a theme switch gets the new values", () => {
+test("each resolution reads the tokens again, so a theme switch gets the new values", () => {
   let dark = false;
   const live = (name: string): string =>
     dark && name === "--color-map-bg" ? "#000001" : read(name);
@@ -68,7 +67,7 @@ test("planning#197 each resolution reads the tokens again, so a theme switch get
   expect(resolveMapStyle(live)[0]?.stylers).toEqual([{ color: "#000001" }]);
 });
 
-test("planning#197 the app reads a token from the root's computed style, trimmed", () => {
+test("the app reads a token from the root's computed style, trimmed", () => {
   document.documentElement.style.setProperty("--color-map-test-only", " #123456 ");
   try {
     expect(readRootToken("--color-map-test-only")).toBe("#123456");
@@ -83,7 +82,7 @@ const roadAs = (value: string) => (name: string) =>
 const roadFill = (style: MapStyleRule[]) =>
   style.find((r) => r.featureType === "road" && r.elementType === "geometry.fill")?.stylers;
 
-test("planning#197 a minified three-digit token is written out in full, and a non-hex value throws", () => {
+test("a minified three-digit token is written out in full, and a non-hex value throws", () => {
   expect(roadFill(resolveMapStyle(roadAs("#FFF")))).toEqual([{ color: "#ffffff" }]);
   expect(roadFill(resolveMapStyle(roadAs("#0B7A84")))).toEqual([{ color: "#0b7a84" }]);
   for (const bad of ["white", "rgb(1 2 3)", "#12345", "#1234567"])
@@ -107,7 +106,7 @@ const osDarkBlock = (css: string, selector: string): Record<string, string> => {
   return block(css.slice(media), selector);
 };
 
-test("planning#197 AC5 the style values come from the shipped tokens, in light, in dark and in OS dark", () => {
+test("the style values come from the shipped tokens, in light, in dark and in OS dark", () => {
   // Read as files: Vitest does not hand CSS to a test as text.
   const core = readFileSync(join(import.meta.dirname, "../../styles/tokens.css"), "utf8");
   const map = readFileSync(join(import.meta.dirname, "../../styles/tokens-map.css"), "utf8");
@@ -134,7 +133,7 @@ test("planning#197 AC5 the style values come from the shipped tokens, in light, 
   expect(resolveMapStyle((name) => dark[name] ?? "")).not.toEqual(
     resolveMapStyle((name) => light[name] ?? ""),
   );
-  // Under System on a dark OS the map is the chosen dark theme's map (planning#230).
+  // Under System on a dark OS the map is the chosen dark theme's map.
   expect(resolveMapStyle((name) => osDark[name] ?? "")).toEqual(
     resolveMapStyle((name) => dark[name] ?? ""),
   );

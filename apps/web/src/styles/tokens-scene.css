@@ -1,6 +1,6 @@
-/* tokens-scene.css: the 404 page's map scene (planning#324, the owner's design), the colours tokens.css has no
-   token for. Imported by not-found/not-found.css only, so the app never loads it. Same three theme blocks as tokens.css
-   (light, dark, OS dark). */
+/* tokens-scene.css: the 404 page's map scene, the colours tokens.css has no token for. Imported by
+   not-found/not-found.css only, so the app never loads it. Same three theme blocks as tokens.css (light, dark, OS
+   dark). */
 :root {
   --color-scene-wall: #b6d7da;
   --color-scene-disk-top: #ffffff;

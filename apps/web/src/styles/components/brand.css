@@ -17,8 +17,7 @@
     0 0 0 1px var(--color-hair),
     var(--shadow-1);
 }
-/* From 768px: on the top row of the sidebar (handoff rev 10), 44px tall (the handoff's 40px is under the 44px
-   target), centred on the row of the offline chip. */
+/* From 768px: on the top row of the sidebar, a 44px target, centred on the row of the offline chip. */
 @media (min-width: 768px) {
   .brand {
     position: absolute;

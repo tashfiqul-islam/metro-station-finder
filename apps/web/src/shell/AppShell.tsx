@@ -21,9 +21,9 @@ import { ToastLive, ToastProvider, ToastRegion } from "./toast";
 const NoChip = (): null => null;
 
 /**
- * The offline chip loads after first paint with the deferred shell (ADR-0035): its colours are lazy tokens. It is
- * mounted at once, so its chunk is fetched while the page is still online. A status fails quietly (planning#160
- * review): a chunk that cannot be loaded draws nothing, never a failure region or a Tab stop in the header.
+ * The offline chip loads after first paint. It is mounted at once, so its chunk is fetched while the page is still
+ * online. A status fails quietly: a chunk that cannot be loaded draws nothing, never a failure region or a Tab stop
+ * in the header.
  */
 const OfflineChip = lazyFeature(
   () => import("./OfflineChip").catch(() => ({ default: NoChip })),
@@ -76,9 +76,8 @@ export interface SheetActions {
 }
 
 /**
- * ADR-0035 amendment (2026-12-24, planning#366): the sheet's behaviour loads with the route table, which hydration
- * and every built page's first render wait for (ADR-0037), so the entry holds only the sheet's markup and state. Empty
- * until `sheet-actions.ts` fills it; before that (a route table that could not load) the sheet does not move.
+ * The sheet's behaviour loads with the route table, so the entry holds only the sheet's markup and state. Empty until
+ * `sheet-actions.ts` fills it; a page whose route table could not load has a sheet that does not move.
  */
 export const sheetActions: Partial<SheetActions> = {};
 
@@ -90,18 +89,18 @@ export interface Sheet {
    */
   readonly setSnap: (snap: Snap) => void;
   /**
-   * planning#355: in the map layout the screen says whether it has sheet content; with none no sheet is drawn and the
-   * map owns the screen. Other layouts always draw their sheet and ignore it.
+   * In the map layout the screen says whether it has sheet content; with none no sheet is drawn and the map owns the
+   * screen. Other layouts always draw their sheet and ignore it.
    */
   readonly setSheetShown: (shown: boolean) => void;
 }
 
-/** The sheet state for a slice, read with `useSheet` (`use-sheet.ts`, out of the entry, planning#366). */
+/** The sheet state for a slice, read with `useSheet` (`use-sheet.ts`). */
 export const SheetContext = createContext<Sheet | null>(null);
 
 /**
- * How the shell draws the shown screen. `"map"` (planning#355, ADR-0042): the map owns the screen, the screen floats
- * its own top card, and the sheet is drawn only while the screen has content for it.
+ * How the shell draws the shown screen. `"map"`: the map owns the screen, the screen floats its own top card, and the
+ * sheet is drawn only while the screen has content for it.
  */
 export type ShellLayout = "map";
 
@@ -111,7 +110,7 @@ interface AppShellProps {
   readonly label?: string;
   /** Replaces the default logo and Home link at the start of the header. */
   readonly brand?: ReactNode;
-  /** Slot in the controls cluster before the theme button, for the command-palette trigger (`AppRoutes` passes `PaletteLauncher`, planning#195). */
+  /** Slot in the controls cluster before the theme button, for the command-palette trigger. */
   readonly actions?: ReactNode;
   /** The section navigation (`SectionNav`); `AppRoutes` passes one from two routes. Left out, none is drawn. */
   readonly nav?: ReactNode;
@@ -122,7 +121,7 @@ interface AppShellProps {
   readonly layout?: ShellLayout | undefined;
 }
 
-// Static, so module-level: the React Compiler adds no per-instance cache for them (first-visit budget, planning#294).
+// Static, so module-level: the React Compiler adds no per-instance cache for them.
 const headerSpacer = <span className="app-header__spacer" />;
 const themeToggle = <ThemeToggle />;
 const toasts = (
@@ -135,10 +134,10 @@ const toasts = (
 );
 
 /**
- * The layout shell (METRO-105, ADR-0021 amendment 8, handoff revision 10): header (brand, offline chip and the
- * "App controls" cluster, with no header bar at any width), optional section nav, one `main` panel that is a bottom sheet
- * below 768 px and a sidebar above, a map slot and a toast region (METRO-158: one toast at a time, `useToast()`). DOM order is header, nav, main, then the map slot and the toast region,
- * which is also the focus order. It holds mechanism only; screens and their copy belong to the slices.
+ * The layout shell: header (brand, offline chip and the "App controls" cluster), optional section nav, one `main`
+ * panel that is a bottom sheet below 768 px and a sidebar above, a map slot and a toast region. DOM order is header,
+ * nav, main, map, toast region, which is also the focus order. It holds mechanism only; screens and their copy belong
+ * to the slices.
  */
 export function AppShell({
   children,
@@ -158,8 +157,8 @@ export function AppShell({
 
   const sheet = useMemo(() => ({ snap, setSnap, setSheetShown }), [snap]);
   const mapLayout = layout === "map";
-  // The lazy parts (chip, palette trigger, nav, map) mount once the page is React's own: the prerender of `/` holds no
-  // Suspense boundary, and they load after first paint anyway (planning#244, ADR-0037).
+  // The lazy parts (chip, palette trigger, nav, map) mount once the page is React's own: the prerendered markup holds
+  // no Suspense boundary.
   const hydrated = useHydrated();
 
   const handle = (
@@ -182,8 +181,8 @@ export function AppShell({
           data-sheet={mapLayout && !sheetShown ? "none" : undefined}
           ref={app}
         >
-          {/* planning#348 m10: the first Tab stop moves focus past the header and the tabs into the content. The
-            click handler focuses it, so the URL keeps no fragment and the router sees no change. */}
+          {/* The first Tab stop moves focus past the header and the tabs into the content. The click handler
+              focuses it, so the URL keeps no fragment and the router sees no change. */}
           <a
             className="skip-link"
             href="#content"
@@ -209,16 +208,16 @@ export function AppShell({
             id="panel"
             ref={panel}
             aria-label={label}
-            // planning#301 (WCAG 2.4.11): focus moved into the content while the sheet was taller (a result focuses
-            // its heading as the sheet settles from full to half) can end up under the tab bar once the sheet has
-            // shrunk. When the height change ends it is scrolled back into view, unless the rider scrolled it away.
-            // Under reduced motion there is no transition and the focus scroll already sees the new height.
+            // Focus moved into the content while the sheet was taller can end up under the tab bar once the sheet has
+            // shrunk (WCAG 2.4.11). When the height change ends it is scrolled back into view, unless the rider
+            // scrolled it away. Under reduced motion there is no transition and the focus scroll already sees the new
+            // height.
             onTransitionEnd={(event) => sheetActions.settled?.(event)}
           >
             {mapLayout ? null : handle}
-            {/* Slice-agnostic rule: keyboard focus entering the content of a peeking sheet opens it to half, so a
-              keyboard user never sits in a clipped control. Typing, a result, "show on map" and the like are
-              slice rules (METRO-15) that call `useSheet().setSnap`. */}
+            {/* Keyboard focus entering the content of a peeking sheet opens it to half, so a keyboard user never
+                sits in a clipped control. Other snap rules (typing, a result, "show on map") belong to the
+                slices, through `useSheet().setSnap`. */}
             <div
               className="panel__scroll"
               id="content"
@@ -233,9 +232,8 @@ export function AppShell({
               content; CSS draws it at the top of the sheet. */}
             {mapLayout && sheetShown ? handle : null}
           </main>
-          {/* After the panel in the DOM, so the focus order is header, nav, panel, map (handoff). The painted
-            stack does not depend on DOM order: the map is z-map (0), the panel z-sheet or z-panel, the header
-            z-header, so it stays behind them. */}
+          {/* After the panel in the DOM, so the focus order is header, nav, panel, map. The painted stack is set
+              by z-index, so the map stays behind them. */}
           <div className="app__map">
             {map === undefined ? null : <div className="app__map-frame">{hydrated && map}</div>}
           </div>
@@ -256,12 +254,11 @@ interface HandleProps {
 }
 
 /**
- * The 44 px handle row. Drag writes `--sheet-h` on `.app` with `style.setProperty` (CSSOM, never a `style`
- * attribute, so the CSP holds) and sets `data-dragging` on the panel; release removes both and sets the
- * nearest snap. One pointer drags at a time: a second finger is ignored. A cancelled or lost pointer, or an
- * unmount, restores the sheet and changes no snap. A tap on the grip cycles peek, half, full. ArrowUp and
- * ArrowDown on the grip, or the two text buttons that show on focus, change the snap without a pointer.
- * Each snap change is announced politely through the status text. What each control does is `sheet-actions.ts`.
+ * The 44 px handle row. Drag writes `--sheet-h` on `.app` through the CSSOM (never a `style` attribute, so the CSP
+ * holds) and sets `data-dragging` on the panel; release removes both and sets the nearest snap. One pointer drags at
+ * a time, and a cancelled or lost pointer, or an unmount, changes no snap. A tap on the grip cycles peek, half, full.
+ * ArrowUp and ArrowDown on the grip, or the two text buttons that show on focus, change the snap without a pointer.
+ * Each snap change is announced politely.
  */
 function PanelHandle({ snap, setSnap, app, panel, hasNav }: HandleProps): ReactElement {
   const drag = useRef<Drag | null>(null);

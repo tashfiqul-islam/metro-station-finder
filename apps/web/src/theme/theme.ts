@@ -16,16 +16,16 @@ export function savePreference(preference: ThemePreference, storage?: Store | nu
 }
 
 /**
- * The preference to restore on `pageshow` or another tab's change (planning#193): this visit's choice when storage
- * could not keep it, else the saved one, so blocked or full storage never takes a visit's choice back.
+ * The preference to restore on `pageshow` or another tab's change: this visit's choice when storage could not keep
+ * it, else the saved one, so blocked or full storage never takes a visit's choice back.
  */
 export function restorePreference(storage?: Store | null): ThemePreference {
   return unsaved ?? readPreference(storage);
 }
 
 /**
- * The same-page change signal (planning#193): the header button and the Settings screen both show the theme, and
- * every `applyPreference` tells both. The `storage` event reaches other tabs only, never the page that wrote.
+ * The same-page change signal: the header button and the Settings screen both show the theme, and every
+ * `applyPreference` tells both. The `storage` event reaches other tabs only, never the page that wrote.
  */
 const listeners = new Set<() => void>();
 
@@ -49,12 +49,10 @@ export function applyPreference(preference: ThemePreference, root: HTMLElement):
 }
 
 /**
- * Points every `meta[name=theme-color]` at the chosen theme (METRO-119). Each tag names its scheme
- * (`data-scheme`) and keeps its own colour in `data-system`, which nothing overwrites, because a chosen theme
- * overwrites `content` (including in `public/theme-boot.js`, before this code runs). The tags carry one colour
- * per `prefers-color-scheme`, which follows the OS: a chosen Light or Dark gives every tag that scheme's
- * colour, and System, or a theme with no tag of its own, gives each tag its own colour back. The boot script
- * applies the same rule on load; keep them identical.
+ * Points every `meta[name=theme-color]` at the chosen theme. Each tag names its scheme (`data-scheme`) and keeps its
+ * own colour in `data-system`, because a chosen theme overwrites `content`. A chosen Light or Dark gives every tag
+ * that scheme's colour; System, or a theme with no tag of its own, gives each tag its own colour back.
+ * `public/theme-boot.js` applies the same rule on load; keep them identical.
  */
 export function syncThemeColor(preference: ThemePreference, doc: Document): void {
   const tags = [...doc.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')];

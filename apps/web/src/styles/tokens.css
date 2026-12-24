@@ -1,5 +1,5 @@
-/* tokens.css — Metro Station Finder · Lagoon. Every colour, radius, shadow, motion and layer value lives here.
-   Theme selection: <html data-theme="light|dark">. With no data-theme, the OS preference decides (fallback block). */
+/* tokens.css: every colour, radius, shadow, motion and layer value. Theme selection: <html
+   data-theme="light|dark">. With no data-theme, the OS preference decides (fallback block). */
 :root {
   color-scheme: light;
   --font-sans: "Hanken Grotesk", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
@@ -207,8 +207,7 @@
   }
 }
 /* Reduced transparency: glass becomes solid, no backdrop blur. Last in the file, and one selector for every theme
-   block above (light :root, dark [data-theme], and the OS-dark :not([data-theme]) block), because the dark
-   selectors are more specific than a bare :root and would otherwise win (METRO-105 review). */
+   block above, because the dark selectors are more specific than a bare :root and would otherwise win. */
 @media (prefers-reduced-transparency: reduce) {
   :root,
   :root[data-theme="dark"],

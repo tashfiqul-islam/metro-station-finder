@@ -1,13 +1,11 @@
 import type { Metric } from "web-vitals";
 
-import { afterIdle } from "./idle";
 import type { Schedule } from "./idle";
 
 /**
- * Real-user Core Web Vitals (LCP, INP, CLS; METRO-44, ADR-0019): the entry's part, which schedules the work and
- * registers the observers. Turning a metric into a payload and sending it is `vitals-report.ts`, a lazy chunk
- * loaded beside the library (planning#185), so the first visit carries neither. Nothing here reads
- * `window.location`, `document.referrer`, a query string or a position.
+ * Real-user Core Web Vitals (LCP, INP, CLS): schedules the work and registers the observers. Turning a metric into a
+ * payload and sending it is `vitals-report.ts`, a lazy chunk. Nothing here reads `window.location`,
+ * `document.referrer`, a query string or a position.
  */
 type Report = (metric: Metric) => void;
 export type Observer = (report: Report) => void;
@@ -15,31 +13,28 @@ export type LoadObservers = () => Promise<readonly Observer[]>;
 export type LoadReport = () => Promise<Report>;
 
 /**
- * The library is a dynamic import, so it is its own chunk and stays out of the first-visit set (METRO-104,
- * ADR-0035). The observers read buffered performance entries, so registering after load still sees the
- * paint and layout-shift history.
+ * The library is a dynamic import, so it is its own chunk. The observers read buffered performance entries, so
+ * registering after load still sees the paint and layout-shift history.
  */
 export const loadObservers: LoadObservers = async () => {
   const { onCLS, onINP, onLCP } = await import("web-vitals");
   return [onCLS, onINP, onLCP];
 };
 
-/** The sender, from its own lazy chunk (a deferred shell root, ADR-0035). */
+/** The sender, from its own lazy chunk. */
 export const loadReport: LoadReport = async () => (await import("./vitals-report")).reporter();
 
 /**
- * Registers the three observers once the page is idle. Off unless `enabled` (production builds only), so
- * unit tests and the dev server send nothing; tests inject the loaders and the scheduler. The sender's chunk is
- * fetched beside the library, and the observers register as soon as the library is in, as before: they never wait
- * for the sender, and a metric reported first is passed on once the sender arrives. A failed chunk load (offline,
- * 404) or registration is dropped without a log: a lost sample is acceptable, the error text can carry a URL, and
- * the page must never break.
+ * Registers the three observers when `schedule` runs its task. Off unless `enabled` (production builds only), so unit
+ * tests and the dev server send nothing. The observers never wait for the
+ * sender: a metric reported first is passed on once the sender arrives. A failed chunk load or registration is
+ * dropped without a log: a lost sample is acceptable, the error text can carry a URL, and the page must never break.
  */
 export function startVitals(
-  enabled: boolean = import.meta.env.PROD,
-  load: LoadObservers = loadObservers,
-  loadSender: LoadReport = loadReport,
-  schedule: Schedule = afterIdle,
+  enabled: boolean,
+  load: LoadObservers,
+  loadSender: LoadReport,
+  schedule: Schedule,
 ): void {
   if (!enabled) return;
   const register = async (): Promise<void> => {

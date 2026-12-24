@@ -7,8 +7,7 @@ const FALLBACK_DELAY_MS = 1000;
 
 /**
  * Runs `task` once the page has loaded and the browser is idle, so the chunk never competes with the first paint. A
- * page that is offline by then waits for the connection: the task's chunks cannot be fetched, and WebKit logs each
- * failed fetch as a console error (planning#245).
+ * page that is offline by then waits for the connection: WebKit logs each failed fetch as a console error.
  */
 export const afterIdle: Schedule = (task) => {
   const run = (): void => {

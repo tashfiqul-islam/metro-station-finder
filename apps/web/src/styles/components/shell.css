@@ -20,13 +20,13 @@
   left: 0;
   bottom: calc(var(--sheet-h) + var(--sheet-reserve) + env(safe-area-inset-bottom) + 8px);
 }
-/* A full sheet covers the map: hidden, so its tab stop and buttons are neither focusable nor read (METRO-115). */
+/* A full sheet covers the map: hidden, so its tab stop and buttons are neither focusable nor read. */
 .app[data-snap="full"] .app__map-frame {
   visibility: hidden;
   /* Hide only once the sheet has risen over it (no flash); leaving full shows it at once. */
   transition: visibility 0s var(--dur-sheet);
 }
-/* No section nav drawn (no router yet): nothing sits under the sheet, so it keeps only the side gap. */
+/* No section nav drawn: nothing sits under the sheet, so it keeps only the side gap. */
 .app--plain {
   --sheet-reserve: var(--space-2);
 }
@@ -43,10 +43,10 @@
 }
 
 /* ════════════ Header: brand + floating controls ════════════ */
-/* One <header>, two placements (handoff rev 10). Below 768px it is a row over the map: brand chip left, controls
-   right. From 768px there is no bar: the controls float top-right over the map and the brand sits at the top of
-   the sidebar. Same DOM and focus order at every width. */
-/* planning#348 m10: off screen until it has keyboard focus, then above the header at its start. */
+/* One <header>, two placements. Below 768px it is a row over the map: brand chip left, controls right. From 768px
+   there is no bar: the controls float top-right over the map and the brand sits at the top of the sidebar. Same
+   DOM and focus order at every width. */
+/* Off screen until it has keyboard focus, then above the header at its start. */
 .skip-link {
   position: absolute;
   z-index: var(--z-dialog);
@@ -94,8 +94,8 @@
   }
 }
 
-/* Controls cluster: palette trigger (not built yet) + theme, one glass pill. In the entry, so the theme button is
-   drawn in its pill on first paint. */
+/* Controls cluster: palette trigger and theme, one glass pill. In the entry, so the theme button is drawn in its
+   pill on first paint. */
 .ctl-cluster {
   display: flex;
   align-items: center;
@@ -155,7 +155,7 @@
 .ctl-cluster .icon-btn:hover {
   background: var(--color-muted);
 }
-/* The theme button draws System, Light and Dark; the applied theme picks one before paint (planning#244). */
+/* The theme button draws System, Light and Dark; the applied theme picks one before paint. */
 .theme-btn .icon {
   display: none;
 }
@@ -186,9 +186,8 @@
     var(--shadow-3);
   transition: height var(--dur-sheet) var(--ease-sheet);
 }
-/* --sheet-full is the handoff's name for the full height. The handoff fixes it at 100dvh - 148px - the safe-area
-   inset (148 = 64 top + 84 reserve). Here it is computed from --sheet-top and --sheet-reserve on `.app`, where
-   `.app--plain` can shrink the reserve: the same height as the handoff's with a nav, taller without one (ADR-0021). */
+/* The full height, computed from --sheet-top and --sheet-reserve on `.app`, where `.app--plain` can shrink the
+   reserve. */
 .app {
   --sheet-full: calc(
     100dvh - var(--sheet-top) - var(--sheet-reserve) - env(safe-area-inset-bottom)
@@ -219,7 +218,7 @@
   justify-content: center;
   gap: var(--space-1);
   height: var(--target);
-} /* 44px: owner decision 2026-11-08 (handoff drew 32px) */
+} /* a 44px touch target */
 .panel__grip {
   display: flex;
   align-items: center;
@@ -262,14 +261,14 @@
 }
 .panel__scroll {
   /* Contains the content's visually hidden (absolute) text: laid out against the panel instead, it would let
-     `scrollIntoView` scroll the panel itself and take the grip out of view (planning#372). */
+     `scrollIntoView` scroll the panel itself and take the grip out of view. */
   position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 4px 18px 32px;
-  /* planning#352: content scrolled to the top edge (a result at peek) keeps a gap under the handle. */
+  /* Content scrolled to the top edge (a result at peek) keeps a gap under the handle. */
   scroll-padding-top: var(--space-3);
   scroll-padding-bottom: 96px;
 }
@@ -306,7 +305,7 @@
   .panel__handle {
     display: none;
   }
-  /* 130px = brand row + tabs (handoff); nav.css fades the content out under the tabs. */
+  /* 130px = brand row + tabs; nav.css fades the content out under the tabs. */
   .panel__scroll {
     padding: 130px 20px 32px;
   }
@@ -317,7 +316,7 @@
   }
 }
 
-/* ════════════ Map layout (planning#355, ADR-0042) ════════════ */
+/* ════════════ Map layout ════════════ */
 /* The Google Maps pattern on a phone: the map owns the screen, the screen's own top card (`.top-card`, the search or
    the directions card) floats at the top, and the sheet is drawn only while the screen has content for it
    (`data-sheet="none"` otherwise). `--top-h` is the top card's height, lower while the screen marks `data-top="directions"`. The fixed card
@@ -337,9 +336,9 @@
       100dvh - var(--top-h) - env(safe-area-inset-top) - var(--sheet-reserve) -
         env(safe-area-inset-bottom)
     );
-    /* planning#373: on a very short phone the sheet gives up height, so the zoom buttons (106px from the card) and
-       Google's terms (14px) stay clear of each other; on a phone on its side
-       the map is wholly behind the card, so the sheet keeps its height (below). */
+    /* On a very short phone the sheet gives up height, so the zoom buttons (106px from the card) and Google's
+       terms (14px) stay clear of each other; on a phone on its side the map is wholly behind the card, so the
+       sheet keeps its height (below). */
     --sheet-most: calc(var(--map-free) - 120px);
     --sheet-peek: min(262px, var(--sheet-most));
     --sheet-top: calc(var(--top-h) + env(safe-area-inset-top) + 24px);
@@ -351,10 +350,9 @@
     /* Two 44 px rows and the padding. In px: the rows grow only once the text outgrows them, and then the card writes
        its own height, so larger text leaves the sheet the room its button needs. */
     --top-h: 102px;
-    /* planning#372: the modes, the time, the station, the whole Google Maps button and the walking warning show at
-       rest. On a short phone the map keeps the 180px its controls and Google's terms under them need, and the warning
-       may start under the edge; shorter still, the sheet keeps 262px and the map drops its fit button (LineMap.tsx).
-       The height is in rem, so it grows with the text size. */
+    /* The modes, the time, the station, the whole Google Maps button and the walking warning show at rest. On a
+       short phone the map keeps the 180px its controls and Google's terms under them need; shorter still, the
+       sheet keeps 262px and the map drops its fit button (LineMap.tsx). In rem, so it grows with the text size. */
     --sheet-peek: min(17.75rem, max(262px, calc(var(--map-free) - 180px)), var(--sheet-most));
   }
   /* Up to here a 262px sheet leaves no map under the card (456 = 262 + the 84px reserve + the card's lower edge at 110). */
@@ -392,9 +390,8 @@
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  /* The grip follows the content in the DOM (focus order) and is drawn at the sheet's top. planning#372: its bar sits
-     a little over the middle of its 44px row and the content starts right under the row. The whole target stays on the sheet: above
-     the edge are Google's logo and terms. */
+  /* The grip follows the content in the DOM (focus order) and is drawn at the sheet's top. The whole target stays
+     on the sheet: above the edge are Google's logo and terms. */
   .app[data-layout="map"] .panel__handle {
     order: -1;
   }
@@ -405,8 +402,8 @@
   .app[data-layout="map"] .panel__scroll {
     padding-top: 0;
   }
-  /* planning#373: the station's name takes focus in a sheet as short as 198px of content: with the usual room under a
-     focused element it would scroll, and cut the modes. */
+  /* The station's name takes focus in a sheet as short as 198px of content: with the usual room under a focused
+     element it would scroll, and cut the modes. */
   .app[data-top="directions"][data-snap="peek"] .panel__scroll {
     scroll-padding-bottom: var(--space-2);
   }
@@ -438,8 +435,8 @@
     overscroll-behavior: contain;
   }
 }
-/* Desktop: the same model in the left panel, as Google Maps desktop. At rest the panel is only as tall as its
-   content; with directions it runs the full height. */
+/* Desktop: the same model in the left panel. At rest the panel is only as tall as its content; with directions it
+   runs the full height. */
 @media (min-width: 768px) {
   .app[data-layout="map"][data-sheet="none"] .panel {
     bottom: auto;

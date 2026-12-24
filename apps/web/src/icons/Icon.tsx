@@ -7,16 +7,15 @@ type IconShape = readonly [
   attributes: Readonly<Record<string, string>>,
 ];
 /**
- * An icon of the design handoff (Lucide, ISC licence, notice in `public/licenses.txt`): SVG shapes on a 24 x 24
- * grid. One module per icon in `shapes/` imports this type (erased at build), so a lazy chunk takes only the
- * icons it imports.
+ * An icon (Lucide, ISC licence, notice in `public/licenses.txt`): SVG shapes on a 24 x 24 grid. One module per icon
+ * in `shapes/`, so a lazy chunk takes only the icons it imports.
  */
 export type IconShapes = readonly IconShape[];
 
 interface IconProps {
-  /** The export of one module in `shapes/`, so a chunk bundles only the icons it imports. */
+  /** The export of one module in `shapes/`. */
   readonly icon: IconShapes;
-  /** Width and height in CSS px. The handoff uses 14, 16, 18 and 20. */
+  /** Width and height in CSS px: 14, 16, 18 or 20. */
   readonly size?: number;
   /**
    * A text alternative. Left out, the icon is decorative: `aria-hidden`, not focusable. Give a label only for
@@ -26,8 +25,8 @@ interface IconProps {
 }
 
 /**
- * Inline SVG icon (Lucide, ISC licence, see `public/licenses.txt`). Strokes use `currentColor`, so colour comes
- * from CSS; the `icon` class carries the forced-colours rule in `base.css`.
+ * Inline SVG icon. Strokes use `currentColor`, so colour comes from CSS; the `icon` class carries the forced-colours
+ * rule in `base.css`.
  */
 export function Icon({ icon, size = 20, label }: IconProps): ReactElement {
   return (

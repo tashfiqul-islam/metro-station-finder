@@ -9,15 +9,12 @@ import { defineRoute, routes } from "./routes";
 import type { RouteTable } from "./routes";
 
 /**
- * The app's own screens in its own route table, wired by `AppRoutes` (planning#341 folded seven files into this
- * one): Nearby and the shell's one map, Route and fare (planning#190), Station detail (planning#194) and Settings
- * (planning#193). Each screen's query (ADR-0028), title and focus on arrival, and its marks on the shell's one map,
- * drawn on its route only (ADR-0030).
+ * The app's own screens in its own route table, wired by `AppRoutes`: each screen's query, title and focus on
+ * arrival, and its marks on the shell's one map, drawn on its route only.
  */
 
-// Stands in for the Maps script: each call is one script request, because this fake keeps no cache of its own.
-// The answer never comes, so a test sees only how often the app asks. Only the Maps script test sets a key; with no
-// key the app never asks.
+// Stands in for the Maps script. It keeps no cache, so each call is one script request, and the answer never comes,
+// so a test sees only how often the app asks. With no key the app never asks.
 const libraries = vi.hoisted(() => ({
   loadLibraries: vi.fn<(apiKey: string) => Promise<never>>(() => new Promise<never>(() => {})),
   resetLibraries: vi.fn<() => void>(),
@@ -67,7 +64,7 @@ const nearbyAndOther: RouteTable = [
 ];
 
 describe("Nearby and the shell's map", () => {
-  test("METRO-111 the shell's map slot shows the line map", async () => {
+  test("the shell's map slot shows the line map", async () => {
     render(<AppRoutes />);
     const list = await screen.findByRole("list", {
       name: "Stations on MRT Line 6, north to south",
@@ -78,7 +75,7 @@ describe("Nearby and the shell's map", () => {
     expect(screen.getByRole("region", { name: "Line map" })).toBeTruthy();
   });
 
-  test("METRO-169 AC3 text typed in Nearby is kept when the user switches route and returns", async () => {
+  test("text typed in Nearby is kept when the user switches route and returns", async () => {
     render(<AppRoutes routes={nearbyAndOther} />);
     await nearbyHeading();
     const field = screen.getByRole("combobox");
@@ -96,7 +93,7 @@ describe("Nearby and the shell's map", () => {
     expect(screen.getByRole("combobox")).toBe(field);
   });
 
-  test("METRO-177 AC1 the map is mounted once: the same map stays through two route switches", async () => {
+  test("the map is mounted once: the same map stays through two route switches", async () => {
     render(<AppRoutes routes={nearbyAndOther} />);
     await nearbyHeading();
     const map = await screen.findByRole("region", { name: "Line map" });
@@ -117,7 +114,7 @@ describe("Nearby and the shell's map", () => {
       libraries.loadLibraries.mockClear();
     });
 
-    test("METRO-177 AC2 Nearby, another route and back again request the Maps script once", async () => {
+    test("Nearby, another route and back again request the Maps script once", async () => {
       render(<AppRoutes routes={nearbyAndOther} />);
       await nearbyHeading();
       // A place query (no station matches it) is the first request for the Maps libraries.
@@ -128,9 +125,8 @@ describe("Nearby and the shell's map", () => {
       await screen.findByRole("heading", { level: 1, name: "Other screen" });
       await popTo("/");
       await nearbyHeading();
-      // Every dynamic import the return could start (the adapter chunk, a second loader) has settled, with the next
-      // timer tick after it (Context7-verified, Vitest `vi.dynamicImportSettled`), so a late second request is
-      // counted.
+      // Every dynamic import the return could start has settled, with the next timer tick after it, so a late second
+      // request is counted.
       await act(async () => {
         await vi.dynamicImportSettled();
       });
@@ -140,7 +136,7 @@ describe("Nearby and the shell's map", () => {
 });
 
 describe("Route and fare", () => {
-  test("planning#190 AC1, planning#348 m4 an arrival at /fare with a pair titles the page with the pair and focuses its h1", async () => {
+  test("an arrival at /fare with a pair titles the page with the pair and focuses its h1", async () => {
     render(<AppRoutes />);
     await nearbyHeading();
     await popTo("/fare?from=mirpur-11&to=shahbagh");
@@ -156,7 +152,7 @@ describe("Route and fare", () => {
     ["a repeated parameter", "/fare?from=pallabi&from=farmgate"],
     ["a position-like value", "/fare?from=23.8,90.4"],
     ["a parameter the route does not take", "/fare?place=farmgate"],
-  ])("planning#190 AC2 %s is dropped from the URL and the screen is empty", async (_name, path) => {
+  ])("%s is dropped from the URL and the screen is empty", async (_name, path) => {
     window.history.replaceState(null, "", path);
     render(<AppRoutes />);
     await fareHeading();
@@ -166,7 +162,7 @@ describe("Route and fare", () => {
     expect(document.querySelector(".ticket")).toBeNull();
   });
 
-  test("planning#190 AC9 both ends set draw the trip on the shell map, and another route does not", async () => {
+  test("both ends set draw the trip on the shell map, and another route does not", async () => {
     window.history.replaceState(null, "", "/fare?from=mirpur-11&to=shahbagh");
     render(<AppRoutes />);
     await fareHeading();
@@ -184,13 +180,13 @@ describe("Route and fare", () => {
     expect(url()).toBe("/fare/mirpur-11/shahbagh");
   });
 
-  test("planning#190 a station id in the URL sets that end and leaves the other as it is", async () => {
+  test("a station id in the URL sets that end and leaves the other as it is", async () => {
     window.history.replaceState(null, "", "/fare?from=pallabi&to=farmgate");
     render(<AppRoutes />);
     await fareHeading();
     await popTo("/");
     await nearbyHeading();
-    // Station detail sends `?from=` alone (planning#194).
+    // Station detail sends `?from=` alone.
     await popTo("/fare?from=motijheel");
     await fareHeading();
     expect(screen.getByRole("button", { name: "From: Motijheel" })).toBeTruthy();
@@ -198,11 +194,11 @@ describe("Route and fare", () => {
     expect(url()).toBe("/fare/motijheel/farmgate");
   });
 
-  test("planning#311 a Back or Forward to an old query link of the pair already shown also becomes its page", async () => {
+  test("a Back or Forward to an old query link of the pair already shown also becomes its page", async () => {
     window.history.replaceState(null, "", "/fare/mirpur-11/shahbagh");
     render(<AppRoutes />);
     await fareHeading();
-    // The same pair by its old query link, as a Back or Forward to an entry made before planning#306 brings it.
+    // The same pair by its old query link, as a Back or Forward to an old entry brings it.
     await popTo("/fare?from=mirpur-11&to=shahbagh");
     await vi.waitFor(() => {
       expect(url()).toBe("/fare/mirpur-11/shahbagh");
@@ -218,7 +214,7 @@ describe("Route and fare", () => {
     replace.mockRestore();
   });
 
-  test("planning#303 R6 an unknown station id keeps the valid end, says which end it named, and leaves the URL", async () => {
+  test("an unknown station id keeps the valid end, says which end it named, and leaves the URL", async () => {
     window.history.replaceState(null, "", "/fare?from=bogus&to=farmgate");
     render(<AppRoutes />);
     await fareHeading();
@@ -231,7 +227,7 @@ describe("Route and fare", () => {
     expect(window.location.search).toBe("?to=farmgate");
   });
 
-  test("planning#306 a fare pair's own page, /fare/<from>/<to>, draws the pair and keeps its URL", async () => {
+  test("a fare pair's own page, /fare/<from>/<to>, draws the pair and keeps its URL", async () => {
     window.history.replaceState(null, "", "/fare/mirpur-11/shahbagh");
     render(<AppRoutes />);
     await fareHeading();
@@ -247,20 +243,17 @@ describe("Route and fare", () => {
     ["an encoded position-like From", "/fare/23%2E8%2C90%2E4/motijheel"],
     ["a pair's page with an end in the query too", "/fare/mirpur-11/shahbagh?from=pallabi"],
     ["a pair's page with a query the route does not take", "/fare/mirpur-11/shahbagh?place=x"],
-  ])(
-    "planning#306 %s is refused: the URL becomes /fare and the screen is empty",
-    async (_name, path) => {
-      window.history.replaceState(null, "", path);
-      render(<AppRoutes />);
-      await fareHeading();
-      expect(url()).toBe("/fare");
-      expect(screen.getByRole("button", { name: "From: Choose station" })).toBeTruthy();
-      expect(screen.getByRole("button", { name: "To: Choose station" })).toBeTruthy();
-      expect(document.querySelector(".ticket")).toBeNull();
-    },
-  );
+  ])("%s is refused: the URL becomes /fare and the screen is empty", async (_name, path) => {
+    window.history.replaceState(null, "", path);
+    render(<AppRoutes />);
+    await fareHeading();
+    expect(url()).toBe("/fare");
+    expect(screen.getByRole("button", { name: "From: Choose station" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "To: Choose station" })).toBeTruthy();
+    expect(document.querySelector(".ticket")).toBeNull();
+  });
 
-  test("planning#306 an unknown station in a pair's page keeps the valid end and writes back only its id", async () => {
+  test("an unknown station in a pair's page keeps the valid end and writes back only its id", async () => {
     window.history.replaceState(null, "", "/fare/bogus/farmgate");
     render(<AppRoutes />);
     await fareHeading();
@@ -273,7 +266,7 @@ describe("Route and fare", () => {
 });
 
 describe("Station detail", () => {
-  test("planning#194 AC1 planning#300 an arrival at /station titles the page with the station's name, focuses the station's h1 and highlights it", async () => {
+  test("an arrival at /station titles the page with the station's name, focuses the station's h1 and highlights it", async () => {
     render(<AppRoutes />);
     await nearbyHeading();
     await popTo("/station/farmgate");
@@ -290,30 +283,21 @@ describe("Station detail", () => {
     ["a repeated parameter", "/station?station=pallabi&station=farmgate"],
     ["a position-like value", "/station?station=23.8,90.4"],
     ["a parameter the route does not take", "/station?from=farmgate"],
-    ["planning#305 an unknown station's page", "/station/not-a-station"],
-    ["planning#305 a position-like page", "/station/23.8,90.4"],
-    ["planning#305 an encoded position-like page", "/station/23%2E8%2C90%2E4"],
-    [
-      "planning#305 a station's page with its id in the query too",
-      "/station/farmgate?station=pallabi",
-    ],
-    [
-      "planning#305 a station's page with a query the route does not take",
-      "/station/farmgate?from=pallabi",
-    ],
-  ])(
-    "planning#194 AC6 %s shows the empty state, nothing throws and the URL is /station",
-    async (_name, path) => {
-      window.history.replaceState(null, "", path);
-      render(<AppRoutes />);
-      await stationHeading("Station");
-      expect(url()).toBe("/station");
-      expect(screen.getByText("Choose a station on the line")).toBeTruthy();
-      expect(screen.getByRole("link", { name: "Go to Nearby" }).getAttribute("href")).toBe("/");
-    },
-  );
+    ["an unknown station's page", "/station/not-a-station"],
+    ["a position-like page", "/station/23.8,90.4"],
+    ["an encoded position-like page", "/station/23%2E8%2C90%2E4"],
+    ["a station's page with its id in the query too", "/station/farmgate?station=pallabi"],
+    ["a station's page with a query the route does not take", "/station/farmgate?from=pallabi"],
+  ])("%s shows the empty state, nothing throws and the URL is /station", async (_name, path) => {
+    window.history.replaceState(null, "", path);
+    render(<AppRoutes />);
+    await stationHeading("Station");
+    expect(url()).toBe("/station");
+    expect(screen.getByText("Choose a station on the line")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Go to Nearby" }).getAttribute("href")).toBe("/");
+  });
 
-  test("planning#305 an old link, /station?station=<id>, becomes the station's own page in place, with no new history entry", async () => {
+  test("an old link, /station?station=<id>, becomes the station's own page in place, with no new history entry", async () => {
     window.history.replaceState(null, "", "/station?station=farmgate");
     const entries = window.history.length;
     render(<AppRoutes />);
@@ -325,18 +309,18 @@ describe("Station detail", () => {
     expect(document.title).toBe("Farmgate station · Metro Station Finder");
   });
 
-  test("planning#304 a Back or Forward to an old query link of the station already shown also becomes its page", async () => {
+  test("a Back or Forward to an old query link of the station already shown also becomes its page", async () => {
     window.history.replaceState(null, "", "/station/farmgate");
     render(<AppRoutes />);
     await stationHeading("Farmgate");
-    // The same station by its old query link, as a Back or Forward to an entry made before planning#305 brings it.
+    // The same station by its old query link, as a Back or Forward to an old entry brings it.
     await popTo("/station?station=farmgate");
     await vi.waitFor(() => {
       expect(url()).toBe("/station/farmgate");
     });
   });
 
-  test("planning#194 AC7 Station detail is no tab: the section nav has no link to it and marks no tab current", async () => {
+  test("Station detail is no tab: the section nav has no link to it and marks no tab current", async () => {
     window.history.replaceState(null, "", "/station/farmgate");
     render(<AppRoutes />);
     await stationHeading("Farmgate");
@@ -349,7 +333,7 @@ describe("Station detail", () => {
     expect(tabs.filter((tab) => tab.hasAttribute("aria-current"))).toEqual([]);
   });
 
-  test("planning#194 AC3 AC8 a trip name opens its Station detail; Set as origin hands it back with the other end kept", async () => {
+  test("a trip name opens its Station detail; Set as origin hands it back with the other end kept", async () => {
     window.history.replaceState(null, "", "/fare?from=pallabi&to=farmgate");
     render(<AppRoutes />);
     await fareHeading();
@@ -393,7 +377,7 @@ describe("Settings", () => {
     }),
     settingsRoute,
   ];
-  test("planning#193 Settings is a routed screen at /settings with its title and a Settings tab", async () => {
+  test("Settings is a routed screen at /settings with its title and a Settings tab", async () => {
     window.history.replaceState(null, "", "/settings");
     render(<AppRoutes routes={table} />);
     await screen.findByRole("heading", { level: 1, name: "Settings" });
@@ -404,7 +388,7 @@ describe("Settings", () => {
     );
   });
 
-  test("planning#193 AC2 a header press while Settings is kept hidden shows on the radio group when it returns", async () => {
+  test("a header press while Settings is kept hidden shows on the radio group when it returns", async () => {
     window.history.replaceState(null, "", "/settings");
     render(<AppRoutes routes={table} />);
     await screen.findByRole("heading", { level: 1, name: "Settings" });

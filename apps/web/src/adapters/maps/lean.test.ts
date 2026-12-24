@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import { leanConnection } from "./lean";
 
-test("planning#353 Data Saver or a 2G connection keeps the map from loading on open; anything else loads it", () => {
+test("Data Saver or a 2G connection keeps the map from loading on open; anything else loads it", () => {
   expect(leanConnection({ saveData: true, effectiveType: "4g" })).toBe(true);
   expect(leanConnection({ saveData: false, effectiveType: "2g" })).toBe(true);
   expect(leanConnection({ effectiveType: "slow-2g" })).toBe(true);

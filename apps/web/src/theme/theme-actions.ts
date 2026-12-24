@@ -13,11 +13,10 @@ import type { ThemeActions } from "./ThemeToggle";
 import { themeActions } from "./ThemeToggle";
 
 /**
- * What the theme button does (ADR-0035 amendment, 2026-12-24, planning#366): its press and how it follows a theme
- * chosen elsewhere. `ThemeToggle` draws the button and calls these through `themeActions`; this module fills that
- * object when the route table chunk is evaluated (`lazy-hooks.ts`), so it stays out of the first-visit entry. Hydration
- * and every fresh render of a built page wait for the route table (ADR-0037), so no press waits on a fetch, offline
- * too once the offline worker has the chunk.
+ * What the theme button does: its press and how it follows a theme chosen elsewhere. `ThemeToggle` draws the button
+ * and calls these through `themeActions`; this module fills that object when the route table chunk is evaluated
+ * (`lazy-hooks.ts`), so it stays out of the first-visit entry. Hydration waits for the route table, so no press waits
+ * on a fetch.
  */
 
 /** True while the button applies its own press, so the same-page signal cannot pull a pending press back. */

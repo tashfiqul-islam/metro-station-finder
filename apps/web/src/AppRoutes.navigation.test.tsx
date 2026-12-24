@@ -20,20 +20,19 @@ import { useMapOverlay } from "./shell/map/overlay";
 import type { MapOverlay } from "./shell/map/overlay";
 
 /**
- * Navigation between the routes of injected tables (planning#341 folded four files into this one): the URL, title,
- * focus and announcement of each arrival (METRO-169), a Back before a refused query's effect (planning#280),
- * overlapping loads (planning#192), and screen imports that are held, slow or fail (planning#259, planning#276).
+ * Navigation between the routes of injected tables: the URL, title, focus and announcement of each arrival, a Back
+ * before a refused query's effect, overlapping loads, and screen imports that are held, slow or fail.
  */
 setupAppRoutes(
   [
     () => import("./shell/map/MapLayer"),
     () => import("./shell/SectionNav"),
-    // The route table module, which draws the screens (planning#207), loaded before any test resets the modules: a
-    // reset before its first load would give this file's AppRoutes the reset graph's overlay context.
+    // The route table module, which draws the screens, loaded before any test resets the modules: a reset before its
+    // first load would give this file's AppRoutes the reset graph's overlay context.
     async () => loadRouteTable(),
   ],
   {
-    // Real timers before the imports settle (planning#192); the spies and the test stylesheets go after the cleanup.
+    // Real timers before the imports settle; the spies and the test stylesheets go after the cleanup.
     beforeSettle: () => {
       vi.useRealTimers();
     },
@@ -48,7 +47,7 @@ beforeEach(() => {
   document.title = "Page title";
 });
 
-// URL, title and focus (METRO-169, planning#195).
+// URL, title and focus.
 
 const tripParams = { from: stationParam };
 const HOME_OVERLAY: MapOverlay = {
@@ -103,7 +102,7 @@ const table: RouteTable = [
 const status = (): string | null =>
   document.querySelector("output.route-status")?.textContent ?? null;
 
-test("METRO-169 AC1 navigate('/trip?from=<station id>') renders the route with a typed from", async () => {
+test("navigate('/trip?from=<station id>') renders the route with a typed from", async () => {
   render(<AppRoutes routes={table} />);
   await screen.findByRole("heading", { name: "Home screen" });
   await go("/trip?from=mirpur-11");
@@ -111,7 +110,7 @@ test("METRO-169 AC1 navigate('/trip?from=<station id>') renders the route with a
   expect(window.location.search).toBe("?from=mirpur-11");
 });
 
-test("METRO-169 AC1 an unknown param or a refused value is dropped from the URL and the screen gets none", async () => {
+test("an unknown param or a refused value is dropped from the URL and the screen gets none", async () => {
   render(<AppRoutes routes={table} />);
   await screen.findByRole("heading", { name: "Home screen" });
   for (const search of ["?from=mirpur-11&extra=1", "?from=Sample%20Town", "?to=pallabi"]) {
@@ -121,7 +120,7 @@ test("METRO-169 AC1 an unknown param or a refused value is dropped from the URL 
   }
 });
 
-test("METRO-169 AC1 a deep link with a coordinate-shaped value is dropped from the URL in place", async () => {
+test("a deep link with a coordinate-shaped value is dropped from the URL in place", async () => {
   window.history.replaceState(null, "", "/trip?from=12.34%2C56.78");
   const length = window.history.length;
   render(<AppRoutes routes={table} />);
@@ -131,7 +130,7 @@ test("METRO-169 AC1 a deep link with a coordinate-shaped value is dropped from t
   expect(window.history.length).toBe(length);
 });
 
-test("METRO-169 AC2 the first load sets the route's title and moves no focus or announcement", async () => {
+test("the first load sets the route's title and moves no focus or announcement", async () => {
   window.history.replaceState(null, "", "/trip?from=pallabi");
   // A fresh page: the navigation count lives in the module, and other tests in this file navigate.
   vi.resetModules();
@@ -143,7 +142,7 @@ test("METRO-169 AC2 the first load sets the route's title and moves no focus or 
   expect(status()).toBe("");
 });
 
-test("METRO-169 AC2 after a navigation the title is the route's, focus is on its h1 and the status names it", async () => {
+test("after a navigation the title is the route's, focus is on its h1 and the status names it", async () => {
   render(<AppRoutes routes={table} />);
   await screen.findByRole("heading", { name: "Home screen" });
   await go("/trip");
@@ -166,7 +165,7 @@ test("METRO-169 AC2 after a navigation the title is the route's, focus is on its
   expect(status()).toBe("Home title");
 });
 
-test("planning#195 a navigation's focus target in the arriving screen takes focus instead of its h1, once", async () => {
+test("a navigation's focus target in the arriving screen takes focus instead of its h1, once", async () => {
   render(<AppRoutes routes={table} />);
   await screen.findByRole("heading", { name: "Home screen" });
   await go("/trip");
@@ -188,7 +187,7 @@ test("planning#195 a navigation's focus target in the arriving screen takes focu
   expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Home screen" }));
 });
 
-test("METRO-169 AC3 a visited screen keeps its state and its map overlay comes back when it is shown again", async () => {
+test("a visited screen keeps its state and its map overlay comes back when it is shown again", async () => {
   render(<AppRoutes routes={table} />);
   const input = await screen.findByRole<HTMLInputElement>("textbox", { name: "Note" });
   await act(async () => {
@@ -210,7 +209,7 @@ test("METRO-169 AC3 a visited screen keeps its state and its map overlay comes b
   expect(input.value).toBe("kept");
 });
 
-test("METRO-169 a hidden screen keeps the query it was last shown with", async () => {
+test("a hidden screen keeps the query it was last shown with", async () => {
   render(<AppRoutes routes={table} />);
   await screen.findByRole("heading", { name: "Home screen" });
   await go("/trip?from=pallabi");
@@ -224,7 +223,7 @@ test("METRO-169 a hidden screen keeps the query it was last shown with", async (
   expect(await screen.findByText("From: none")).toBeTruthy();
 });
 
-test("METRO-169 a routed screen with no h1 fails visibly on arrival", async () => {
+test("a routed screen with no h1 fails visibly on arrival", async () => {
   allowConsoleError("Error: A routed screen has no h1");
   const headless: RouteTable = [
     ...table,
@@ -245,13 +244,12 @@ test("METRO-169 a routed screen with no h1 fails visibly on arrival", async () =
   expect((await screen.findByRole("alert")).textContent).toContain("Something went wrong");
 });
 
-// A Back before a refused query's effect runs (planning#280).
+// A Back before a refused query's effect runs.
 
 /**
- * planning#280: `AppRoutes` drops a refused query with `navigate(path, { replace: true })` in an effect. A commit React
- * does not render synchronously (the first one, or the one after the route refusedTable chunk loads) leaves that effect
- * pending for a later task. A Back that lands first makes a synchronous re-render, and React runs the pending effect
- * before it, with the URL the commit read. The effect must not write that URL over the entry Back landed on.
+ * `AppRoutes` drops a refused query with `navigate(path, { replace: true })` in an effect. When React does not render
+ * the commit synchronously, that effect waits for a later task. A Back that lands first makes React run the pending
+ * effect with the URL the commit read, and it must not write that URL over the entry Back landed on.
  */
 
 function PlainHome() {
@@ -261,7 +259,7 @@ function TripFrom({ params }: ScreenProps<ParamValues<typeof tripParams>>) {
   return <h1>TripFrom from {params.from ?? "none"}</h1>;
 }
 
-/** Each planning#280 test starts on a URL with a query the route refuses. */
+/** Each of these tests starts on a URL with a query the route refuses. */
 const REFUSED = "/trip?from=unknown-stop";
 const refusedTable: RouteTable = [
   defineRoute({
@@ -294,7 +292,7 @@ test.each([
   ["another route", "/", "PlainHome screen"],
   ["the same route with a query it accepts", "/trip?from=pallabi", "TripFrom from pallabi"],
 ])(
-  "planning#280 a Back to %s before the refused query's effect runs keeps the entry it landed on",
+  "a Back to %s before the refused query's effect runs keeps the entry it landed on",
   async (_, landed, heading) => {
     window.history.replaceState(null, "", REFUSED);
     render(
@@ -309,19 +307,18 @@ test.each([
   },
 );
 
-test("planning#280 a refused query with no Back between is still dropped in place", async () => {
+test("a refused query with no Back between is still dropped in place", async () => {
   window.history.replaceState(null, "", REFUSED);
   render(<AppRoutes routes={refusedTable} />);
   expect(await screen.findByRole("heading", { level: 1, name: "TripFrom from none" })).toBeTruthy();
   expect(window.location.pathname + window.location.search).toBe("/trip");
 });
 
-// Overlapping loads (planning#192).
+// Overlapping loads.
 
 /**
- * planning#192 review: two route loads that overlap. A rider presses a tab whose screen is still loading, then
- * another tab whose screen is already in. The last navigation wins: its own `h1` takes focus while its screen is
- * shown, and the first screen's load finishing later moves nothing.
+ * Two route loads that overlap: a rider presses a tab whose screen is still loading, then another whose screen is in.
+ * The last navigation wins: its own `h1` takes focus, and the first screen's late load moves nothing.
  */
 function OverlapFirst() {
   return (
@@ -378,7 +375,7 @@ function sheetInFlight(): { readonly settle: (event: "load" | "error") => void }
   return {
     settle: (event) => {
       if (event === "load") {
-        // Loaded and applied, as the document lists it (planning#254 waits for a loaded sheet to apply).
+        // Loaded and applied, as the document lists it.
         const style = document.createElement("style");
         style.dataset["testSheet"] = "";
         document.head.append(style);
@@ -389,7 +386,7 @@ function sheetInFlight(): { readonly settle: (event: "load" | "error") => void }
   };
 }
 
-test("planning#192 overlapping loads: the last navigation focuses its own h1 once the loading screen's stylesheet is in, and a late load moves nothing", async () => {
+test("overlapping loads: the last navigation focuses its own h1 once the loading screen's stylesheet is in, and a late load moves nothing", async () => {
   render(<AppRoutes routes={overlapTable} />);
   const first = await screen.findByRole("heading", { level: 1, name: "First screen" });
   await act(async () => {
@@ -415,7 +412,7 @@ test("planning#192 overlapping loads: the last navigation focuses its own h1 onc
   expect(document.title).toBe("First · Metro Station Finder");
 });
 
-test("planning#192 overlapping loads: a sheet that fails still lets focus land, and a navigation before it settles wins", async () => {
+test("overlapping loads: a sheet that fails still lets focus land, and a navigation before it settles wins", async () => {
   render(<AppRoutes routes={overlapTable} />);
   const first = await screen.findByRole("heading", { level: 1, name: "First screen" });
   const failing = sheetInFlight();
@@ -455,7 +452,7 @@ test("planning#192 overlapping loads: a sheet that fails still lets focus land, 
   expect(firstFocused).toBe(0);
 });
 
-test("planning#192 review: a stylesheet that failed before the navigation does not hold the focus back", async () => {
+test("a stylesheet that failed before the navigation does not hold the focus back", async () => {
   render(<AppRoutes routes={overlapTable} />);
   const first = await screen.findByRole("heading", { level: 1, name: "First screen" });
   // Failed and still in the document with no sheet, as a blocked or missing stylesheet stays.
@@ -470,7 +467,7 @@ test("planning#192 review: a stylesheet that failed before the navigation does n
   expect(document.activeElement).toBe(first);
 });
 
-test("planning#192 review: a stylesheet that never settles holds the focus back for 1 s at most", async () => {
+test("a stylesheet that never settles holds the focus back for 1 s at most", async () => {
   render(<AppRoutes routes={overlapTable} />);
   const first = await screen.findByRole("heading", { level: 1, name: "First screen" });
   sheetInFlight();
@@ -492,7 +489,7 @@ test("planning#192 review: a stylesheet that never settles holds the focus back 
   expect(document.activeElement).toBe(first);
 });
 
-test("planning#192 review: a focus the rider moves during the wait stays where they put it", async () => {
+test("a focus the rider moves during the wait stays where they put it", async () => {
   render(<AppRoutes routes={overlapTable} />);
   await screen.findByRole("heading", { level: 1, name: "First screen" });
   const css = sheetInFlight();
@@ -512,15 +509,13 @@ test("planning#192 review: a focus the rider moves during the wait stays where t
   expect(document.activeElement).toBe(elsewhere);
 });
 
-// Screen imports that are held, slow or fail (planning#259, planning#276).
+// Screen imports that are held, slow or fail.
 
 /**
- * planning#259: a navigated screen is drawn in the commit after its import settles. A lazy boundary that showed its
- * fallback is revealed by a React timer 300 ms later (`FALLBACK_THROTTLE_MS`). That timer runs on the real clock: React
- * keeps the `setTimeout` it found when react-dom loaded, which the shared setup file loads before this file can fake
- * timers (planning#276). So the first test is not clock-free. It fails on a drawing through a lazy boundary only while
- * its 20 turns end before that timer, about 290 ms; they take a few milliseconds. With the change it passes at any
- * speed, because it waits on turns, not on time.
+ * A navigated screen is drawn in the commit after its import settles. A lazy boundary that showed its fallback is
+ * revealed by a React timer 300 ms later, on the real clock: React keeps the `setTimeout` it found when react-dom
+ * loaded, before this file can fake timers. The first test therefore waits a number of turns, not a time, and its
+ * turns end well before that timer.
  */
 function Shown() {
   return <h1>First screen</h1>;
@@ -579,7 +574,7 @@ const goTo = (path: string): void => {
   });
 };
 
-test("planning#259 a navigation to a screen whose chunk is in draws it before React's 300 ms reveal timer", async () => {
+test("a navigation to a screen whose chunk is in draws it before React's 300 ms reveal timer", async () => {
   render(<AppRoutes routes={revealTable} />);
   await screen.findByRole("heading", { level: 1, name: "First screen" });
   // Synchronous act: the navigation renders now; the import settles after it, outside act, as in the browser
@@ -596,7 +591,7 @@ test("planning#259 a navigation to a screen whose chunk is in draws it before Re
   expect(document.querySelector(".lazy")).toBeNull();
 });
 
-test("planning#276 a failed screen import is requested once: the failure region reuses its rejection", async () => {
+test("a failed screen import is requested once: the failure region reuses its rejection", async () => {
   allowConsoleError("TypeError: offline");
   const load = vi.fn<() => Promise<{ default: typeof Shown }>>(() =>
     Promise.reject(new TypeError("offline")),
@@ -617,7 +612,7 @@ test("planning#276 a failed screen import is requested once: the failure region 
   expect(load).toHaveBeenCalledTimes(1);
 });
 
-test("planning#276 a screen module with no default export reaches the root error boundary, not Loading", async () => {
+test("a screen module with no default export reaches the root error boundary, not Loading", async () => {
   allowConsoleError("TypeError: A lazy feature's module has no default export");
   // Built by hand: `defineRoute` always gives its own default, so only a raw route can lack one.
   const empty: AppRoute = {
@@ -640,7 +635,7 @@ test("planning#276 a screen module with no default export reaches the root error
   expect(screen.queryByText("Loading")).toBeNull();
 });
 
-test("planning#276 a navigation while a screen's import is pending keeps focus where it went; the screen draws later", async () => {
+test("a navigation while a screen's import is pending keeps focus where it went; the screen draws later", async () => {
   const { promise: held, resolve } = withResolvers<{ default: typeof Held }>();
   render(
     <AppRoutes
@@ -672,7 +667,7 @@ test("planning#276 a navigation while a screen's import is pending keeps focus w
   expect(screen.queryByText("Loading")).toBeNull();
 });
 
-test("planning#259 a screen whose import fails after a navigation shows the failure region, which takes focus", async () => {
+test("a screen whose import fails after a navigation shows the failure region, which takes focus", async () => {
   allowConsoleError("Error: chunk 404");
   render(<AppRoutes routes={revealTable} />);
   await screen.findByRole("heading", { level: 1, name: "First screen" });

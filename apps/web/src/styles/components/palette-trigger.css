@@ -1,6 +1,5 @@
-/* palette-trigger.css: the palette trigger's own rule on top of header-extras.css (planning#195). Its shortcut label
-   draws in the page's font, not the mono font of `.kbd`: the trigger shows on a desktop first visit, which downloads
-   Hanken Grotesk only (METRO-105, ADR-0034). */
+/* palette-trigger.css: the palette trigger's own rule on top of header-extras.css. Its shortcut label draws in the
+   page's font, not the mono font of `.kbd`: a desktop first visit downloads Hanken Grotesk only. */
 .search-trigger .kbd {
   font-family: inherit;
 }

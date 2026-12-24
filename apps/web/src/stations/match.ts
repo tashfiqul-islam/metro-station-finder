@@ -47,8 +47,8 @@ function nameRange(name: string, needle: string): readonly [number, number] | nu
 }
 
 /**
- * Case-insensitive substring match over names, aliases and Bangla names, compared by `normalizeName` (handoff
- * `interactions.md`). Dataset order is kept. Empty text matches every station.
+ * Case-insensitive substring match over names, aliases and Bangla names, compared by `normalizeName`. Dataset order
+ * is kept. Empty text matches every station.
  */
 export function matchStations(
   stations: readonly Station[],

@@ -1,13 +1,12 @@
 import { vi } from "vitest";
 
 /**
- * Fails a web test that writes an undeclared `console.error` (planning#237). React reports an error an error
- * boundary caught through `console.error`, so without this a broken component inside `MapBoundary` or
- * `ErrorBoundary` left the test green and the error only in stderr. `vitest.setup.ts` installs it for every web
- * test file; a test must not replace `console.error` itself.
+ * Fails a web test that writes an undeclared `console.error`. React reports an error an error boundary caught through
+ * `console.error`, so without this a broken component inside a boundary leaves the test green. `vitest.setup.ts`
+ * installs it for every web test file; a test must not replace `console.error` itself.
  *
- * A test that trips an error on purpose declares it with `allowConsoleError(expected)`: only matching calls pass,
- * and the test fails if none arrives.
+ * A test that trips an error on purpose declares it with `allowConsoleError(expected)`: only matching calls pass, and
+ * the test fails if none arrives.
  */
 interface Expectation {
   readonly expected: RegExp | string;

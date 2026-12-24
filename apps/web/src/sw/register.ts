@@ -1,15 +1,13 @@
 import { SKIP_WAITING } from "./message";
 
 /**
- * Registration and the update prompt of the offline shell worker (METRO-106, ADR-0024). This module is a lazy
- * chunk, loaded by `start.ts` after the page has loaded and is idle, so it never touches the first visit.
+ * Registration and the update prompt of the offline shell worker, a lazy chunk loaded by `start.ts` once the page has
+ * loaded and is idle.
  *
- * Update flow: a new worker installs and then WAITS. The page keeps running on the version it loaded, with
- * that version's cached files; a prompt offers "Reload". Only that press (a message from this page) lets the
- * new worker take over, and the page reloads once it has. Another tab that was open on the old version hears
- * the takeover (`controllerchange`) and gets the same prompt, whose Reload then only reloads. Ignoring the
- * prompt is safe: the waiting worker takes over on the next visit after every tab is closed. A dismissed
- * prompt is not offered again in that page view. All copy is fixed; no error is ever shown.
+ * A new worker installs and then waits. The page keeps running on the version it loaded; a prompt offers "Reload".
+ * Only that press lets the new worker take over, and the page reloads once it has. Another tab on the old version
+ * hears the takeover (`controllerchange`) and gets the same prompt, whose Reload then only reloads. Ignoring the
+ * prompt is safe: the waiting worker takes over once every tab is closed. All copy is fixed; no error is ever shown.
  */
 export const swCopy = {
   ready: "A new version is ready.",
@@ -79,9 +77,8 @@ function button(document: Document, className: string, text: string): HTMLButton
 
 /**
  * Mounts the empty status region the prompt will be filled into, in the shell's toast region. The prompt is its own
- * DOM, not a toast of the shell's provider (`shell/toast.tsx`): "one toast at a time" does not cover it, and the two
- * share `.toast-region`, where React owns only its own child. Its focus handoff on Dismiss duplicates the provider's
- * (and, unlike it, does not spare a peeking sheet): a follow-up should share one helper.
+ * DOM, not a toast of the shell's provider (`shell/toast.tsx`): the two share `.toast-region`, where React owns only
+ * its own child.
  */
 function mountRegion(document: Document): HTMLElement {
   const region = document.createElement("div");
@@ -179,9 +176,9 @@ export async function registerWorker(
   if (registration.waiting !== null) offer();
   registration.addEventListener("updatefound", () => {
     const installing = registration.installing;
-    // Read when the worker is found, before it can activate: a registration with no active worker is on its
-    // first install, which needs no prompt. `container.controller` is not used because a first install claims the
-    // page and WebKit can report "installed" after that claim (Repo-verified: a false prompt on the first visit).
+    // Read when the worker is found, before it can activate: a registration with no active worker is on its first
+    // install, which needs no prompt. `container.controller` is not used because a first install claims the page, and
+    // WebKit can report "installed" after that claim.
     const isUpdate = registration.active !== null;
     installing?.addEventListener("statechange", () => {
       if (isUpdate && installing.state === "installed") offer();

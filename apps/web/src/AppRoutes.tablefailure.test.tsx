@@ -11,14 +11,14 @@ vi.mock("./routes", () => {
   throw new Error("chunk 404");
 });
 
-// Loads the lazy chunks the tests render, with a hook timeout sized for a cold graph (METRO-125, planning#206).
+// Loads the lazy chunks first, with a hook timeout sized for a cold module graph.
 setupAppRoutes([() => import("./shell/map/MapLayer")]);
 
 /** The statuses that say "Loading": none, at any phase, so the failure region is the one thing announced. */
 const loadingStatuses = () =>
   screen.queryAllByRole("status").filter((status) => status.textContent.includes("Loading"));
 
-test("planning#207 when the route table chunk cannot load, the contained reload region shows in the shell", async () => {
+test("when the route table chunk cannot load, the contained reload region shows in the shell", async () => {
   allowConsoleError("Error: route table");
   // Every status element the page ever adds: a pending status that speaks for a moment counts too.
   const spoken: string[] = [];

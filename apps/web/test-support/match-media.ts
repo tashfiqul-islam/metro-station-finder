@@ -25,8 +25,8 @@ class StubMediaQueryList extends EventTarget {
 }
 
 /**
- * Stubs `window.matchMedia` with lists shaped like the browser's `MediaQueryList` (planning#237), so a hook that
- * listens for `change` works as it does in a browser. `matches(query)` decides each list's answer. Undo it with
+ * Stubs `window.matchMedia` with lists shaped like the browser's `MediaQueryList`, so a hook that listens for
+ * `change` works as it does in a browser. `matches(query)` decides each list's answer. Undo it with
  * `vi.unstubAllGlobals()`.
  */
 export function stubMatchMedia(matches: (query: string) => boolean): void {

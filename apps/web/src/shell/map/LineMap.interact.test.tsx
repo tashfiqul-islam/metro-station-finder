@@ -1,17 +1,11 @@
 import { cleanup, createEvent, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { LineMap } from "./LineMap";
 
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 /** A 470 x 880 px map: one screen pixel per map unit at the fit view. */
@@ -44,7 +38,7 @@ function wheel(init: {
 const press = (key: string, init: KeyboardEventInit = {}): boolean =>
   fireEvent.keyDown(map(), { key, ...init });
 
-test("METRO-111 three 44 px controls with names are in a group after the map, in the tab order", () => {
+test("three 44 px controls with names are in a group after the map, in the tab order", () => {
   const { container } = render(<LineMap />);
   const group = screen.getByRole("group", { name: "Map controls" });
   const names = within(group)
@@ -59,7 +53,7 @@ test("METRO-111 three 44 px controls with names are in a group after the map, in
   );
 });
 
-test("METRO-111 Zoom in, Zoom out and Show whole line change the view box at once", () => {
+test("Zoom in, Zoom out and Show whole line change the view box at once", () => {
   render(<LineMap />);
   expect(box()).toBe("100 70 470 880");
   fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
@@ -73,7 +67,7 @@ test("METRO-111 Zoom in, Zoom out and Show whole line change the view box at onc
   expect(box()).toBe("100 70 470 880");
 });
 
-test("METRO-111 zoom stops at 8x and at 0.5x", () => {
+test("zoom stops at 8x and at 0.5x", () => {
   render(<LineMap />);
   for (let i = 0; i < 12; i += 1) fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
   expect(box()).toBe("305.63 455 58.75 110");
@@ -81,7 +75,7 @@ test("METRO-111 zoom stops at 8x and at 0.5x", () => {
   expect(box()).toBe("-135 -370 940 1760");
 });
 
-test("METRO-111 arrow keys pan by 60 px and keep the key from scrolling the page", () => {
+test("arrow keys pan by 60 px and keep the key from scrolling the page", () => {
   render(<LineMap />);
   expect(press("ArrowRight")).toBe(false);
   expect(box()).toBe("160 70 470 880");
@@ -92,7 +86,7 @@ test("METRO-111 arrow keys pan by 60 px and keep the key from scrolling the page
   expect(box()).toBe("100 70 470 880");
 });
 
-test("METRO-111 plus and minus zoom, zero shows the whole line", () => {
+test("plus and minus zoom, zero shows the whole line", () => {
   render(<LineMap />);
   press("+");
   expect(box()).toBe("178.33 216.67 313.33 586.67");
@@ -102,7 +96,7 @@ test("METRO-111 plus and minus zoom, zero shows the whole line", () => {
   expect(box()).toBe("-17.5 -150 705 1320");
 });
 
-test("METRO-111 keys with a modifier or that the map does not use are left to the browser", () => {
+test("keys with a modifier or that the map does not use are left to the browser", () => {
   render(<LineMap />);
   expect(press("ArrowRight", { ctrlKey: true })).toBe(true);
   expect(press("+", { metaKey: true })).toBe(true);
@@ -112,7 +106,7 @@ test("METRO-111 keys with a modifier or that the map does not use are left to th
   expect(box()).toBe("100 70 470 880");
 });
 
-test("METRO-111 the wheel zooms around the pointer and does not scroll the page", () => {
+test("the wheel zooms around the pointer and does not scroll the page", () => {
   render(<LineMap />);
   // Over the top-left corner of the map (map point 100, 70): that point stays put.
   expect(wheel({ deltaY: -100, clientX: 0, clientY: 0 })).toBe(false);
@@ -124,7 +118,7 @@ test("METRO-111 the wheel zooms around the pointer and does not scroll the page"
   expect(box()).toBe("100 70 470 880");
 });
 
-test("METRO-111 a wheel in line mode counts 16 px a line", () => {
+test("a wheel in line mode counts 16 px a line", () => {
   render(<LineMap />);
   wheel({ deltaY: -3, deltaMode: 1, clientX: 235, clientY: 440 });
   const width = Number(box().split(" ")[2]);
@@ -132,20 +126,20 @@ test("METRO-111 a wheel in line mode counts 16 px a line", () => {
   expect(width).toBeCloseTo(470 / Math.exp(3 * 16 * 0.002), 1);
 });
 
-test("METRO-111 a wheel in page mode counts one map height a page", () => {
+test("a wheel in page mode counts one map height a page", () => {
   render(<LineMap />);
   wheel({ deltaY: -0.1, deltaMode: 2, clientX: 235, clientY: 440 });
   expect(Number(box().split(" ")[2])).toBeCloseTo(470 / Math.exp(0.1 * 880 * 0.002), 1);
 });
 
-test("METRO-111 a wheel with Ctrl or Meta is the browser's page zoom: not stopped and not used", () => {
+test("a wheel with Ctrl or Meta is the browser's page zoom: not stopped and not used", () => {
   render(<LineMap />);
   expect(wheel({ deltaY: -100, clientX: 235, clientY: 440, ctrlKey: true })).toBe(true);
   expect(wheel({ deltaY: -100, clientX: 235, clientY: 440, metaKey: true })).toBe(true);
   expect(box()).toBe("100 70 470 880");
 });
 
-test("METRO-111 dragging pans with the pointer; releasing, cancelling and other pointers are handled", () => {
+test("dragging pans with the pointer; releasing, cancelling and other pointers are handled", () => {
   render(<LineMap />);
   const pointer = { pointerId: 1, pointerType: "touch" };
   fireEvent.pointerDown(map(), { ...pointer, clientX: 100, clientY: 100 });
@@ -167,7 +161,7 @@ test("METRO-111 dragging pans with the pointer; releasing, cancelling and other 
   expect(box()).toBe("130 40 470 880");
 });
 
-test("METRO-111 a secondary button, a pen barrel button and a Ctrl click do not start a drag", () => {
+test("a secondary button, a pen barrel button and a Ctrl click do not start a drag", () => {
   render(<LineMap />);
   const pen = { pointerId: 4, pointerType: "pen" };
   fireEvent.pointerDown(map(), { ...pen, button: 2, clientX: 100, clientY: 100 });
@@ -179,7 +173,7 @@ test("METRO-111 a secondary button, a pen barrel button and a Ctrl click do not 
   expect(box()).toBe("100 70 470 880");
 });
 
-test("METRO-111 a pointer that cannot be captured starts no drag and leaves nothing tracked", () => {
+test("a pointer that cannot be captured starts no drag and leaves nothing tracked", () => {
   render(<LineMap />);
   const capture = vi.spyOn(SVGSVGElement.prototype, "setPointerCapture").mockImplementation(() => {
     throw new DOMException("gone", "NotFoundError");
@@ -194,7 +188,7 @@ test("METRO-111 a pointer that cannot be captured starts no drag and leaves noth
   expect(box()).toBe("150 70 470 880");
 });
 
-test("METRO-111 only the primary mouse button drags", () => {
+test("only the primary mouse button drags", () => {
   render(<LineMap />);
   const mouse = { pointerId: 2, pointerType: "mouse" };
   fireEvent.pointerDown(map(), { ...mouse, button: 2, clientX: 100, clientY: 100 });
@@ -205,7 +199,7 @@ test("METRO-111 only the primary mouse button drags", () => {
   expect(box()).toBe("150 70 470 880");
 });
 
-test("METRO-111 two pointers pinch to zoom, a third is ignored, and an empty gap does not divide by zero", () => {
+test("two pointers pinch to zoom, a third is ignored, and an empty gap does not divide by zero", () => {
   render(<LineMap />);
   const one = { pointerId: 1, pointerType: "touch" };
   const two = { pointerId: 2, pointerType: "touch" };
@@ -232,7 +226,7 @@ test("METRO-111 two pointers pinch to zoom, a third is ignored, and an empty gap
   expect(Number(box().split(" ")[2])).toBe(level);
 });
 
-test("METRO-111 a drag or key before the map has a size changes nothing", () => {
+test("a drag or key before the map has a size changes nothing", () => {
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 0, 0));
   render(<LineMap />);
   const pointer = { pointerId: 1, pointerType: "touch" };
@@ -242,7 +236,7 @@ test("METRO-111 a drag or key before the map has a size changes nothing", () => 
   expect(box()).toBe("100 70 470 880");
 });
 
-test("METRO-111 using the map does not call fetch, XHR, sendBeacon or Image and adds no style attribute", () => {
+test("using the map does not call fetch, XHR, sendBeacon or Image and adds no style attribute", () => {
   const fetchSpy = vi.spyOn(globalThis, "fetch");
   const open = vi.spyOn(XMLHttpRequest.prototype, "open");
   const beacon = vi.fn<typeof navigator.sendBeacon>(() => true);

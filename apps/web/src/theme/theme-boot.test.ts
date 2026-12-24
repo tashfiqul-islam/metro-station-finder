@@ -32,7 +32,7 @@ const saved = (value: string | null) => ({
   getItem: (key: string) => (key === THEME_KEY ? value : "wrong key"),
 });
 
-test("METRO-105 the boot script reads the same key the theme store writes", () => {
+test("the boot script reads the same key the theme store writes", () => {
   expect(source).toContain(`"${THEME_KEY}"`);
 });
 
@@ -41,7 +41,7 @@ const legacy = (value: string | null) => ({
   getItem: (key: string) => (key === "msf-theme" ? value : null),
 });
 
-test("METRO-169 a theme saved under the legacy key still applies before first paint", () => {
+test("a theme saved under the legacy key still applies before first paint", () => {
   expect(boot(legacy("dark"))).toBe("dark");
   expect(boot(legacy(null), "dark")).toBeNull();
   // The versioned key wins over a legacy value.
@@ -49,19 +49,19 @@ test("METRO-169 a theme saved under the legacy key still applies before first pa
   expect(boot(both)).toBe("light");
 });
 
-test("METRO-105 a saved dark or light theme is on <html> after the script runs", () => {
+test("a saved dark or light theme is on <html> after the script runs", () => {
   expect(boot(saved("dark"))).toBe("dark");
   expect(boot(saved("light"))).toBe("light");
   expect(boot(saved("light"), "dark")).toBe("light");
 });
 
-test("METRO-105 System, a stray value and no value leave no data-theme so the OS decides", () => {
+test("System, a stray value and no value leave no data-theme so the OS decides", () => {
   for (const value of ["system", "purple", "", "Dark", null]) {
     expect(boot(saved(value), "dark"), String(value)).toBeNull();
   }
 });
 
-test("METRO-105 blocked storage does not throw and follows the OS", () => {
+test("blocked storage does not throw and follows the OS", () => {
   const blocked = {
     getItem: (): string => {
       throw new DOMException("blocked", "SecurityError");
@@ -70,7 +70,7 @@ test("METRO-105 blocked storage does not throw and follows the OS", () => {
   expect(boot(blocked, "dark")).toBeNull();
 });
 
-test("METRO-105 the script is a plain classic script: no import, no inline-only API, no network", () => {
+test("the script is a plain classic script: no import, no inline-only API, no network", () => {
   expect(source).not.toMatch(
     /\bimport\b|\bexport\b|fetch\(|XMLHttpRequest|eval\(|document\.write/u,
   );
@@ -101,7 +101,7 @@ function colours(doc: Document): string[] {
   return [...doc.querySelectorAll<HTMLMetaElement>("meta[name=theme-color]")].map((t) => t.content);
 }
 
-test("METRO-119 a saved Dark or Light gives both theme-color tags that theme's colour", () => {
+test("a saved Dark or Light gives both theme-color tags that theme's colour", () => {
   for (const [value, expected] of [
     ["dark", DARK],
     ["light", LIGHT],
@@ -112,7 +112,7 @@ test("METRO-119 a saved Dark or Light gives both theme-color tags that theme's c
   }
 });
 
-test("METRO-119 System, a stray value and blocked storage leave each tag its own colour", () => {
+test("System, a stray value and blocked storage leave each tag its own colour", () => {
   const blocked = {
     getItem: (): string => {
       throw new DOMException("blocked", "SecurityError");
@@ -125,7 +125,7 @@ test("METRO-119 System, a stray value and blocked storage leave each tag its own
   }
 });
 
-test("METRO-119 the boot script and syncThemeColor give the same tags for every preference", () => {
+test("the boot script and syncThemeColor give the same tags for every preference", () => {
   for (const value of ["system", "light", "dark"] as const) {
     const byScript = pageWithTags();
     runInNewContext(source, { document: byScript, localStorage: saved(value) });
@@ -148,14 +148,14 @@ const effectiveOn = (doc: Document, os: "light" | "dark"): string | undefined =>
 
 const PAGE = { light: effectiveOn(realPage(), "light"), dark: effectiveOn(realPage(), "dark") };
 
-test("METRO-119 index.html ships two different theme colours, one per scheme", () => {
+test("index.html ships two different theme colours, one per scheme", () => {
   expect(tagsOf(realPage())).toHaveLength(2);
   expect(PAGE.light).toMatch(/^#[0-9A-F]{6}$/u);
   expect(PAGE.dark).toMatch(/^#[0-9A-F]{6}$/u);
   expect(PAGE.light).not.toBe(PAGE.dark);
 });
 
-test("METRO-119 after the real boot script, pressing through Light, Dark, System on either OS gives the right colour every time", () => {
+test("after the real boot script, pressing through Light, Dark, System on either OS gives the right colour every time", () => {
   const presses: ThemePreference[] = [
     "light",
     "dark",
@@ -181,7 +181,7 @@ test("METRO-119 after the real boot script, pressing through Light, Dark, System
   }
 });
 
-test("METRO-119 a page with one theme-color tag keeps it under boot and under every press", () => {
+test("a page with one theme-color tag keeps it under boot and under every press", () => {
   for (const choice of ["light", "dark"]) {
     const doc = realPage();
     tagsOf(doc)[1]?.remove();

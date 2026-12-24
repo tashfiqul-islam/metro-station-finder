@@ -2,9 +2,8 @@
 const SLOW = new Set(["slow-2g", "2g"]);
 
 /**
- * Whether the visitor asked to save data, or the connection is too slow, for the map to load from Google on open
- * (planning#353). Data Saver is read as the service worker reads it (`sw/worker.ts`); a browser without the Network
- * Information API (Firefox, Safari) reports neither, so the map loads.
+ * Whether the visitor asked to save data, or the connection is too slow, for the map to load from Google on open. A
+ * browser without the Network Information API (Firefox, Safari) reports neither, so the map loads.
  */
 export function leanConnection(
   connection: unknown = Reflect.get(navigator, "connection"),

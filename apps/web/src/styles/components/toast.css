@@ -5,7 +5,7 @@
   z-index: var(--z-toast);
   left: 50%;
   /* The snapped height (--sheet-rest), not the live one: a toast does not follow a drag and glides when the snap
-     changes. The handoff's fixed 104px is the 84px tab-bar reserve plus 20px; --sheet-reserve keeps the plain case. */
+     changes. */
   bottom: calc(var(--sheet-rest) + var(--sheet-reserve) + env(safe-area-inset-bottom) + 20px);
   transform: translateX(-50%);
   transition: bottom var(--dur-sheet) var(--ease-sheet);

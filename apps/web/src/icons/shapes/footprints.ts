@@ -1,6 +1,6 @@
 import type { IconShapes } from "../Icon";
 
-/** Lucide `footprints` (ISC): the Walk travel mode (planning#355). */
+/** Lucide `footprints` (ISC): the Walk travel mode. */
 export const footprints: IconShapes = [
   [
     "path",

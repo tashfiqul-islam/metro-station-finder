@@ -1,5 +1,5 @@
-/* empty.css: Empty state icon, the part the entry's lazy failure state draws. The rest is in `empty-rest.css`, which
-   screen chunks import instead (METRO-158). Colours only via var(--…). Breakpoint 768px. */
+/* empty.css: Empty state icon, the part the entry's lazy failure state draws. The rest is in `empty-rest.css`,
+   which screen chunks import instead. Colours only via var(--…). Breakpoint 768px. */
 
 .empty__icon {
   display: flex;

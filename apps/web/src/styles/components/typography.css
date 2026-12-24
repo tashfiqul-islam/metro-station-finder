@@ -51,7 +51,7 @@
   color: var(--color-muted-fg);
   padding: 0 4px;
 }
-/* The MRT or Rapid Pass fare, a second line under a fare (planning#361). */
+/* The MRT or Rapid Pass fare, a second line under a fare. */
 .fare-card {
   font-size: var(--fs-13);
   font-weight: var(--fw-semibold);
@@ -59,7 +59,7 @@
   font-variant-numeric: tabular-nums;
   padding: 0 4px;
 }
-/* A station's Bangla name under its English one (planning#359, planning#355). */
+/* A station's Bangla name under its English one. */
 .station-bn {
   margin: 0;
   font-size: var(--fs-15);

@@ -3,13 +3,13 @@ import { expect, test } from "vitest";
 import { allowConsoleError } from "../test-support/console-guard";
 import { describeError, reportError } from "./report-error";
 
-test("METRO-58 describeError keeps only a built-in error name", () => {
+test("describeError keeps only a built-in error name", () => {
   expect(describeError(new TypeError("lat=23.81 lng=90.41"))).toBe("TypeError");
   expect(describeError(new Error("x"))).toBe("Error");
   expect(describeError(new RangeError("x"))).toBe("RangeError");
 });
 
-test("METRO-58 describeError never echoes a custom name, a message or a non-error", () => {
+test("describeError never echoes a custom name, a message or a non-error", () => {
   class Leaky extends Error {
     override name = "https://example.test/?lat=23.81&lng=90.41";
   }
@@ -19,14 +19,9 @@ test("METRO-58 describeError never echoes a custom name, a message or a non-erro
   expect(describeError(null)).toBe("NonError");
 });
 
-test("METRO-58 reportError labels a recoverable error as such and still logs only the class", () => {
-  const calls = allowConsoleError("Recoverable error: ");
-  reportError(new Error("https://example.test/?lat=23.81"), "Recoverable error");
-  expect(calls).toEqual([["Recoverable error: Error"]]);
-});
-
-test("METRO-58 reportError logs the safe class and nothing else", () => {
-  const calls = allowConsoleError("Render error: ");
+test("reportError logs its label and the safe class, and nothing else", () => {
+  const calls = allowConsoleError(" error: ");
   reportError(new Error("https://example.test/?lat=23.81&lng=90.41"));
-  expect(calls).toEqual([["Render error: Error"]]);
+  reportError(new Error("https://example.test/?lat=23.81"), "Recoverable error");
+  expect(calls).toEqual([["Render error: Error"], ["Recoverable error: Error"]]);
 });

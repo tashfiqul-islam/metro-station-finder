@@ -1,5 +1,5 @@
 /* button.css: the primary button, the part the entry's lazy failure state draws. The rest is in `button-rest.css`,
-   which screen chunks import instead (METRO-158). Colours only via var(--…). Breakpoint 768px. */
+   which screen chunks import instead. Colours only via var(--…). Breakpoint 768px. */
 
 .btn {
   display: inline-flex;

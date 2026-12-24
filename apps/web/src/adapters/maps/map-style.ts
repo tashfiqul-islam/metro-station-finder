@@ -1,10 +1,8 @@
 /**
- * The Google base map's styler arrays (planning#197, ADR-0009 amendment 4): the rule layout of the design handoff's
- * `map-style.light.json` and `map-style.dark.json` (revision 10, 28 rules), with a map token in place of every
- * colour. The colours are read from the live CSS tokens when the map is made and on each theme switch, so the
- * tokens stay their one source (`tokens.css` for `--color-map-bg`, `tokens-map.css` for the rest). Points of
- * interest and the transit layer are off; parks keep their fill. A raster map with no map ID is required: a map ID
- * or a vector map ignores `styles`.
+ * The Google base map's styler arrays, with a map token in place of every colour. The colours are read from the live
+ * CSS tokens when the map is made and on each theme switch, so the tokens stay their one source. Points of interest
+ * and the transit layer are off; parks keep their fill. A raster map with no map ID is required: a map ID or a vector
+ * map ignores `styles`.
  */
 
 type Visibility = "on" | "off" | "simplified";
@@ -28,7 +26,7 @@ export interface MapStyleRule {
 const off = { visibility: "off" } as const;
 const token = (name: `--color-map-${string}`) => ({ token: name }) as const;
 
-/** The handoff's 28 rules, in its order. */
+/** The map's 28 rules, in the design's order. */
 export const MAP_STYLE_RULES: readonly (readonly [string, string, readonly RuleStyler[]])[] = [
   ["all", "geometry", [token("--color-map-bg")]],
   ["all", "labels.icon", [off]],

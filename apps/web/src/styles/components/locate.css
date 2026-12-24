@@ -1,5 +1,4 @@
-/* locate.css: the consent text under Nearby's privacy line (planning#355: the Use my location tile is gone; the one
-   button is `.ns-locate`). Colours only via var(--…). */
+/* locate.css: the consent text under Nearby's privacy line. Colours only via var(--…). */
 .consent {
   font-size: var(--fs-12);
   line-height: 1.5;
