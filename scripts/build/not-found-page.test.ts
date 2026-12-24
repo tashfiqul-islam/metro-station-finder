@@ -31,7 +31,7 @@ const routePage = (route: string) => ({
 /** The route pages the prerender wrote, as the plugin finds them in the bundle. */
 const ROUTES = { "station.html": routePage("/station"), "fare.html": routePage("/fare") };
 
-test("planning#324 the page links its font, stylesheet and script, and loads nothing from another origin", () => {
+test("the page links its font, stylesheet and script, and loads nothing from another origin", () => {
   const page = notFoundPage(template, ASSETS);
   expect(page).toContain(
     '<link rel="preload" href="/assets/hanken-a1.woff2" as="font" type="font/woff2" crossorigin>',
@@ -39,15 +39,14 @@ test("planning#324 the page links its font, stylesheet and script, and loads not
   expect(page).toContain('<link rel="stylesheet" href="/assets/not-found-c3.css">');
   expect(page).toContain('<script src="/assets/not-found-b2.js"></script>\n  </body>');
   expect(page).not.toContain("not-found:");
-  // The owner's copy is the template's (e2e/not-found.e2e.ts reads it in a browser); the page keeps its controls.
   expect(page).toContain('<a class="btn primary" href="/">');
   expect(page).toContain('<button class="btn ghost" id="back" type="button">');
   expect(page).toContain('href="https://github.com/tashfiqul-islam/metro-station-finder/issues"');
-  // Every request stays on this origin: no other host is loaded, only linked.
+  // No other host is loaded, only linked.
   expect(page.match(/\s(?:src|href)="https?:/gu)).toEqual([' href="https:']);
 });
 
-test("planning#324 a template without its placeholders, or with an inline script or style, fails", () => {
+test("a template without its placeholders, or with an inline script or style, fails", () => {
   expect(() => notFoundPage("<html></html>", ASSETS)).toThrow(
     "no single head and script placeholder",
   );
@@ -80,7 +79,7 @@ async function generate(
   return emitted;
 }
 
-test("planning#324 the plugin writes the page, its own files once, and the route pages for station/ and fare/", async () => {
+test("the plugin writes the page, its own files once, and the route pages for station/ and fare/", async () => {
   const emitted = await generate({
     ...ROUTES,
     [FONT]: { type: "asset", source: new Uint8Array([1, 2, 3]) },
@@ -104,7 +103,7 @@ const failure = (run: Promise<unknown>): Promise<string> =>
     (error: unknown) => (error instanceof Error ? error.message : "not an Error"),
   );
 
-test("planning#324 the plugin fails on a missing or unprerendered route page and on a clashing file", async () => {
+test("the plugin fails on a missing or unprerendered route page and on a clashing file", async () => {
   expect(await failure(generate({ "fare.html": routePage("/fare") }))).toContain("no station.html");
   expect(await failure(generate({ ...ROUTES, "fare.html": routePage("/") }))).toContain(
     "fare.html is not prerendered",
@@ -119,7 +118,7 @@ test("planning#324 the plugin fails on a missing or unprerendered route page and
   ).toContain(`${FONT} differs`);
 });
 
-test("planning#324 the page's own build is one classic script, one stylesheet and the app's Latin font", async () => {
+test("the page's own build is one classic script, one stylesheet and the app's Latin font", async () => {
   const built = await buildNotFoundAssets(WEB);
   expect(built.script).toMatch(/^assets\/not-found-[\w-]+\.js$/u);
   expect(built.styles).toHaveLength(1);

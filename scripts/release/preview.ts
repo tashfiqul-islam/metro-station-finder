@@ -2,11 +2,7 @@ import { appendFileSync, readFileSync } from "node:fs";
 
 import { parseErrorEnvelope } from "@metro/contracts";
 
-/**
- * Helpers for the per-pull-request Cloudflare preview job (METRO-13, docs/adr/0006-cloudflare-preview.md); the
- * production deploy reuses the smoke. Everything that decides pass or fail
- * lives here so it is unit tested; the workflow only orchestrates.
- */
+/** The pull request preview commands and the deploy smoke, which the production deploy reuses. */
 
 const REQUIRED_SECRETS = ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"] as const;
 const PREFIX = "metro-station-finder-pr-";
@@ -52,8 +48,8 @@ interface EnvelopeResponse {
 export type EnvelopeProblem = "status" | "envelope" | "request-id";
 
 /**
- * METRO-44: what is wrong with an unknown-route response, or undefined when it is a 404 envelope with an
- * x-request-id. The messages built from it never carry the body.
+ * What is wrong with an unknown-route response, or undefined when it is a 404 envelope with an x-request-id. The
+ * messages built from it never carry the body.
  */
 export async function envelopeProblem(
   response: EnvelopeResponse,
@@ -83,17 +79,17 @@ type Fetch = (
 
 interface SmokeOptions {
   fetch?: Fetch;
-  /** Extra request headers for every smoke request, for example a Worker version override (METRO-57). */
+  /** Extra request headers for every smoke request, for example a Worker version override. */
   headers?: Record<string, string>;
-  /** Also require a Google Maps API key in the entry scripts the page loads (planning#173). */
+  /** Also require a Google Maps API key in the entry scripts the page loads. */
   mapsKey?: boolean;
   /** A new workers.dev hostname can take a few seconds to resolve; each attempt still has to pass in full. */
   attempts?: number;
   delayMs?: number;
 }
 
-// A Google API key is `AIza` and 35 URL-safe characters. The smoke has no key to compare with (the deploy steps
-// after the build hold none), so it looks for the shape; shortcut: a key of another shape would fail it.
+// A Google API key is `AIza` and 35 URL-safe characters. The smoke has no key to compare with, so it looks for the
+// shape; shortcut: a key of another shape would fail it.
 const MAPS_KEY_SHAPE = /AIza[0-9A-Za-z_-]{35}/u;
 // Entry scripts and modulepreload links, so a chunk split cannot fail a good deploy.
 const ENTRY_SCRIPT = /<(?:script|link)\b[^>]*\b(?:src|href)="(\/assets\/[^"]+\.js)"/gu;

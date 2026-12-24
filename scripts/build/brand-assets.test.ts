@@ -5,9 +5,8 @@ import { isRecord } from "../lib/guards.ts";
 import { BRAND_DIR, LOCK_FILE, PUBLIC_DIR, brandLock } from "./brand-lock.ts";
 
 /**
- * METRO-107: the committed brand and install assets, checked as the repository holds them (files only, no browser).
- * `assets.lock.json` pins every master and output byte for byte; the tests below check what a deliberate change
- * must still respect: sizes, the manifest's icon and screenshot set, and nothing leaking into the app.
+ * The committed brand and install assets, checked as files. `assets.lock.json` pins every master and output byte for
+ * byte; these tests check what a deliberate change must still respect.
  */
 const root = join(import.meta.dir, "..", "..");
 const publicDir = join(root, PUBLIC_DIR);
@@ -36,10 +35,7 @@ const manifestEntries = (): Record<string, unknown>[] =>
       )
     : [];
 
-/**
- * Size cap per shipped file, in bytes: about 20 percent above the committed size, so a re-export that
- * balloons fails, and a new file in public/ must be listed here on purpose (no stray image, no font).
- */
+/** Size cap per shipped file, in bytes, about 20 percent above its size. A new file in public/ must be listed here. */
 const CAPS: Record<string, number> = {
   _headers: 2_000,
   ".assetsignore": 100,
@@ -51,19 +47,16 @@ const CAPS: Record<string, number> = {
   "icons/icon-maskable-192.png": 13_000,
   "icons/icon-maskable-512.png": 110_000,
   "icons/icon-monochrome-512.png": 10_000,
-  // METRO-105: third-party notices (fonts, icons) and the pre-paint theme script; fonts stay in src/, hashed.
   "licenses.txt": 14_500,
   "manifest.webmanifest": 2_000,
-  // METRO-122: the 1200 x 630 share image; planning#348 m11 quantized it to 256 colours (164,703 bytes, from 503,569).
   "og/og-default.png": 200_000,
   "robots.txt": 200,
-  // planning#303: the manifest screenshots, captured from the built app (docs/product/brand.md).
   "screenshots/fare-narrow.png": 72_000,
   "screenshots/fare-wide.png": 160_000,
   "theme-boot.js": 600,
 };
 
-describe("brand assets on disk (METRO-107)", () => {
+describe("brand assets on disk", () => {
   test("every file in public/ is expected and under its size cap", () => {
     const files = walk(publicDir);
     expect(new Set(files)).toEqual(new Set(Object.keys(CAPS)));
@@ -84,7 +77,7 @@ describe("brand assets on disk (METRO-107)", () => {
       "192x192 maskable",
       "512x512 maskable",
       "512x512 monochrome",
-      // planning#303: Chrome's richer install UI shows `wide` on desktop and `narrow` on phones.
+      // Chrome's richer install UI shows `wide` on desktop and `narrow` on phones.
       "390x844 narrow",
       "1280x800 wide",
     ]);
@@ -94,7 +87,7 @@ describe("brand assets on disk (METRO-107)", () => {
       expect(pngSize(bytes(src.slice(1))), src).toBe(String(entry["sizes"]));
     }
     expect(isRecord(manifest) && manifest["display"]).toBe("standalone");
-    // What installability needs: non-empty names and URLs, #RRGGBB colours, root-path files, labelled screenshots.
+    // What installability needs.
     const fields = isRecord(manifest) ? manifest : {};
     for (const key of ["name", "short_name", "start_url", "scope", "id"])
       expect(typeof fields[key] === "string" && fields[key] !== "", key).toBe(true);
@@ -113,23 +106,19 @@ describe("brand assets on disk (METRO-107)", () => {
     for (const file of ["robots.txt", "favicon.svg"]) {
       expect(readFileSync(join(publicDir, file), "utf8"), file).not.toMatch(/offline/iu);
     }
-    // The manifest carries exactly one mention, the description sentence.
     const text = readFileSync(join(publicDir, "manifest.webmanifest"), "utf8");
     expect(text.match(/offline/giu)).toHaveLength(1);
     expect(isRecord(manifest) && manifest["description"]).toMatch(
       / Stations and fares work offline\.$/u,
     );
-    // Backed by the worker, wired end to end: the build step is a Vite plugin, the app starts the registration (from
-    // its start-up chunk, which app.tsx loads after its first commit, load and idle; planning#244, planning#294).
-    // (The earlier version of this test only checked that the worker files exist, which proved nothing; the real
-    // proof that the worker is built and registered is the built-output test in `e2e/station-picker.e2e.ts`.)
+    // Backed by the worker: the build step is a Vite plugin, and the app starts the registration from its start-up chunk.
     expect(readFileSync(join(root, "apps/web/vite.config.ts"), "utf8")).toContain(
       "serviceWorkerPlugin({",
     );
     expect(readFileSync(join(root, "apps/web/src/app.tsx"), "utf8")).toContain(
       "useEffect(startAfterIdle, ONCE);",
     );
-    // Never from the entry too: it would race hydration again (planning#294) and start the chunk twice.
+    // Never from the entry too: it would race hydration and start the chunk twice.
     expect(readFileSync(join(root, "apps/web/src/main.tsx"), "utf8")).not.toContain(
       "startAfterIdle",
     );
@@ -148,15 +137,14 @@ describe("brand assets on disk (METRO-107)", () => {
     expect(readFileSync(join(brandDir, LOCK_FILE), "utf8")).toBe(brandLock(root));
   });
 
-  test("the share image master is 1200 x 630 vector shapes only, in the approved palette (METRO-122)", () => {
+  test("the share image master is 1200 x 630 vector shapes only, in the approved palette", () => {
     const svg = readFileSync(join(brandDir, "og-default.svg"), "utf8");
     expect(svg).toContain('width="1200" height="630" viewBox="0 0 1200 630"');
-    // Text is outlined paths, and nothing is fetched, filtered, masked or referenced.
+    // Text is outlined paths, and nothing is fetched or referenced.
     expect(svg).not.toMatch(
       /<(?:text|tspan|image|use|filter|mask|pattern|foreignObject|style|script|font)[\s>]|xlink|data:|url\((?!#)/iu,
     );
-    // Every colour is a token (#060A0A #F2F3F5 #9AA0AB #3FD5C8 #8CC8FF #1D6FB8 #141619 #075760 #101215),
-    // the preview pane #1A1D21, or one of the three documented non-tokens (#020404 #000000 #FFFFFF).
+    // The design tokens, the preview pane #1A1D21, and the non-tokens #020404, #000000 and #FFFFFF.
     const allowed = new Set([
       "#060A0A",
       "#F2F3F5",
@@ -210,7 +198,7 @@ describe("brand assets on disk (METRO-107)", () => {
   });
 });
 
-describe("index.html head (METRO-107)", () => {
+describe("index.html head", () => {
   const html = readFileSync(join(root, "apps/web/index.html"), "utf8");
 
   test("links the favicons, apple-touch icon and manifest, all same-origin and all present", () => {
@@ -227,12 +215,11 @@ describe("index.html head (METRO-107)", () => {
     )) {
       expect(statSync(join(publicDir, (href ?? "").slice(1))).isFile(), href).toBe(true);
     }
-    // The only absolute URLs are the canonical, og:url and og:image tags, written as the origin token that
-    // `scripts/build/site-origin.ts` fills in (checked in `scripts/build/site-origin.test.ts`); the page itself names none.
+    // The canonical, og:url and og:image tags carry the origin token (`scripts/build/site-origin.ts`).
     expect(html).not.toMatch(/(?:src|href|content)="https?:\/\//u);
   });
 
-  test("sets a light and a dark theme colour by media query, each naming its scheme and its own colour (METRO-119)", () => {
+  test("sets a light and a dark theme colour by media query, each naming its scheme and its own colour", () => {
     const tags = [...html.matchAll(/<meta\s+name="theme-color"[^>]*>/gu)].map((match) => match[0]);
     expect(tags).toHaveLength(2);
     for (const [scheme, colour] of [
@@ -253,13 +240,12 @@ describe("index.html head (METRO-107)", () => {
       .map((match) => match[0].toLowerCase())
       .find((tag) => tag.includes(`data-scheme="${scheme}"`)) ?? "";
 
-  test("the theme colours are the page background tokens in all three places they are defined (METRO-119)", () => {
+  test("the theme colours are the page background tokens in all three places they are defined", () => {
     const tokens = readFileSync(join(root, "apps/web/src/styles/tokens.css"), "utf8").toLowerCase();
     const bg = (block: RegExp): string | undefined =>
       new RegExp(`${block.source}[^}]*?--color-bg:\\s*(#[0-9a-f]{6})`, "u").exec(tokens)?.[1];
     const light = bg(/:root\s*\{/u);
     const forcedDark = bg(/:root\[data-theme="dark"\]\s*\{/u);
-    // The System-on-a-dark-OS block: the third place the dark background is written.
     const systemDark = bg(
       /@media \(prefers-color-scheme: dark\)\s*\{\s*:root:not\(\[data-theme\]\)\s*\{/u,
     );

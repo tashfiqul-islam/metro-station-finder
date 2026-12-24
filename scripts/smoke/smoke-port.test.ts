@@ -30,11 +30,11 @@ async function fakeCli(dir: string): Promise<string> {
     `import { appendFileSync } from "node:fs";
 const mode = process.argv[3];
 if (mode === "--log-hang") {
-  // METRO-128: records the run, then hangs until the parent forwards a signal.
+  // Records the run, then hangs until the parent forwards a signal.
   appendFileSync(process.env.METRO_SMOKE_LOG, "lab=" + process.env.SMOKE_VITALS_LAB + "\\n");
   setInterval(() => {}, 1000);
 } else if (mode === "--log") {
-  // METRO-128: records each run (its arguments and whether it is the lab run); the main run fails with 4.
+  // Records each run (its arguments and whether it is the lab run); the main run fails with METRO_MAIN_EXIT.
   const lab = process.env.SMOKE_VITALS_LAB;
   appendFileSync(process.env.METRO_SMOKE_LOG, process.argv.slice(4).join(" ") + " lab=" + lab + "\\n");
   process.exit(lab === "1" ? 0 : Number(process.env.METRO_MAIN_EXIT));
@@ -43,7 +43,7 @@ if (mode === "--log-hang") {
   return cli;
 }
 
-test("METRO-130 the smoke port is 1024 to 65535, SMOKE_PORT wins, else 4173", () => {
+test("the smoke port is 1024 to 65535, SMOKE_PORT wins, else 4173", () => {
   expect(parsePort("1024")).toBe(1024);
   expect(parsePort("65535")).toBe(65_535);
   for (const bad of ["1023", "65536", "4173.5", "abc", "", "1e3", " 4173"]) {
@@ -53,7 +53,7 @@ test("METRO-130 the smoke port is 1024 to 65535, SMOKE_PORT wins, else 4173", ()
   expect(smokePort({ SMOKE_PORT: "5000" })).toBe(5000);
 });
 
-test("METRO-130 smokeMain hands the child an explicit port and turns a failure into a fixed stderr line", async () => {
+test("smokeMain hands the child an explicit port and turns a failure into a fixed stderr line", async () => {
   const dir = await mkdtemp(join(tmpdir(), "metro-smoke-port-"));
   const err = quietStderr();
   try {
@@ -77,7 +77,7 @@ test("METRO-130 smokeMain hands the child an explicit port and turns a failure i
 const mainRun = (args: string[]) => ({ args, lab: false });
 const labRun = (args: string[]) => ({ args, lab: true });
 
-test("METRO-128 planSmokeRuns adds the lab run to a full run and to nothing else", () => {
+test("planSmokeRuns adds the lab run to a full run and to nothing else", () => {
   // A full run (no project, shard or file filter) is the main run, then the lab spec alone.
   expect(planSmokeRuns(["--shuffle", "123"])).toEqual([
     mainRun(["--shuffle", "123"]),
@@ -102,7 +102,7 @@ test("METRO-128 planSmokeRuns adds the lab run to a full run and to nothing else
   }
 });
 
-test("METRO-128 smokeMain runs the lab spec in its own run after the main run, even when the main run fails", async () => {
+test("smokeMain runs the lab spec in its own run after the main run, even when the main run fails", async () => {
   const dir = await mkdtemp(join(tmpdir(), "metro-smoke-port-"));
   const err = quietStderr();
   try {
@@ -127,7 +127,7 @@ test("METRO-128 smokeMain runs the lab spec in its own run after the main run, e
   }
 });
 
-test("METRO-128 METRO-130 an interrupted main run is forwarded the signal, stops the plan and removes its listeners", async () => {
+test("an interrupted main run is forwarded the signal, stops the plan and removes its listeners", async () => {
   const dir = await mkdtemp(join(tmpdir(), "metro-smoke-port-"));
   const err = quietStderr();
   try {
@@ -140,8 +140,7 @@ test("METRO-128 METRO-130 an interrupted main run is forwarded the signal, stops
       const env = { ...process.env, SMOKE_PORT: "4999", METRO_SMOKE_LOG: log };
       const before = process.listenerCount(signal);
       const run = smokeMain(["--log-hang"], env, cli, process.execPath);
-      // The main child has started once it has written its whole line (its listener is then registered too). The file
-      // exists before the line is in it (appendFileSync creates it first), so wait for the line, not the file.
+      // The child has started once its whole line is in the log; the file exists before the line does.
       while (
         !(await Bun.file(log).exists()) ||
         !(await Bun.file(log).text()).endsWith("\n") ||
@@ -197,7 +196,7 @@ async function configFor(ci: string, lab: string) {
   return { text: JSON.stringify(config), projects: (projects as unknown[]).filter(isRecord) };
 }
 
-test("METRO-128 METRO-130 no main-run project can run the lab spec, the lab project runs alone on one worker, and the origin uses SMOKE_PORT", async () => {
+test("no main-run project can run the lab spec, the lab project runs alone on one worker, and the origin uses SMOKE_PORT", async () => {
   const lab = "**/web-vitals-lab.e2e.ts";
   for (const ci of ["true", "false"]) {
     const { text, projects } = await configFor(ci, "0");
@@ -223,10 +222,8 @@ async function listenLoopback(): Promise<Server> {
   return server;
 }
 
-test("planning#278 a port taken before the preview server binds cannot fail the run: the server binds another and Playwright reads it", async () => {
-  // Run 49522476549: the runner picked a free port, released it and passed it on; something took it before
-  // `vite preview` (strictPort) bound it, and the run failed. Here the test holds a port of its own and the preview
-  // server starts from it with the smoke options (previewPort without SMOKE_PORT), so the port is taken for certain.
+test("a port taken before the preview server binds cannot fail the run: the server binds another and Playwright reads it", async () => {
+  // The test holds a port, and the preview server starts from it with the smoke options.
   let blocker = await listenLoopback();
   // Vite moves to higher ports only, so a blocker on 65535 leaves it nowhere to go: take another port, once.
   if (portOf(blocker.address()) === 65_535) {
@@ -266,7 +263,7 @@ test("planning#278 a port taken before the preview server binds cannot fail the 
   }
 });
 
-test("planning#278 an explicit SMOKE_PORT is used exactly; without one Playwright waits for the bound port", async () => {
+test("an explicit SMOKE_PORT is used exactly; without one Playwright waits for the bound port", async () => {
   expect(previewPort({ SMOKE_PORT: "4999" })).toEqual({ port: 4999, strictPort: true });
   expect(previewPort({})).toEqual({ port: 4173, strictPort: false });
   const fixed = await configFor("false", "0");
@@ -276,18 +273,17 @@ test("planning#278 an explicit SMOKE_PORT is used exactly; without one Playwrigh
   expect(isRecord(server) && "url" in server).toBe(false);
 });
 
-// METRO-182: Playwright's CI guide recommends the `github` reporter on GitHub Actions (failure annotations on the pull
-// request). The HTML report stays in both modes because the workflows upload playwright-report/.
+// The HTML report stays in both modes because the workflows upload playwright-report/.
 const reporter = async (ci?: string) =>
   (await loadConfig({ CI: ci }, `reporter=${String(ci)}`))["reporter"];
 
-test("METRO-182 the reporters are github on CI and the list locally, each with the uploaded HTML report", async () => {
+test("the reporters are github on CI and the list locally, each with the uploaded HTML report", async () => {
   const html = ["html", { open: "never", outputFolder: "playwright-report" }];
   expect(await reporter("true")).toEqual([["github"], html]);
   expect(await reporter()).toEqual([["list"], html]);
 });
 
-test("planning#278 the global setup prints the bound port once and stops a run that has none", async () => {
+test("the global setup prints the bound port once and stops a run that has none", async () => {
   expect((await loadConfig({}, "setup"))["globalSetup"]).toBe(
     "./scripts/smoke/print-smoke-port.ts",
   );

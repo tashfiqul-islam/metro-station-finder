@@ -16,9 +16,8 @@ export function validateSubject(subject: string): string | null {
 
 const POLICY = "docs/agents/workflow.md#attribution";
 const SIGNED_OFF = /^signed-off-by[ \t]*:[ \t]*(.*)$/iu;
-// Exact AI-agent email addresses (case-insensitive, whole address). The name is never matched, so a
-// person called Claude or Gemini passes. Ordinary automation bots (Renovate, Dependabot) are not AI
-// assistants and are not listed.
+// Exact AI-agent email addresses. The name is never matched, so a person called Claude passes; ordinary automation bots
+// (Renovate, Dependabot) are not AI assistants.
 const AGENT_EMAILS = [
   /^noreply@anthropic\.com$/iu,
   /^\d+\+claude\[bot\]@users\.noreply\.github\.com$/iu,
@@ -48,10 +47,7 @@ function isAgentIdentity(value: string): boolean {
   return email !== undefined && AGENT_EMAILS.some((pattern) => pattern.test(email));
 }
 
-/**
- * Rejects a Signed-off-by in the last paragraph whose email is an AI agent identity (see
- * docs/agents/workflow.md#attribution). It cannot tell who typed any other Signed-off-by.
- */
+/** Rejects a Signed-off-by in the last paragraph whose email is an AI agent's (docs/agents/workflow.md#attribution). */
 export function validateTrailers(message: string): string | null {
   const agentSigned = lastParagraphLines(message).some((line) => {
     const value = SIGNED_OFF.exec(line)?.[1];
@@ -68,7 +64,7 @@ export function validateMessage(message: string): string | null {
   return validateSubject(subject ?? "") ?? validateTrailers(message);
 }
 
-/** The most `git log` output `validateRange` reads; the message below names it, so keep them equal. */
+/** The most `git log` output `validateRange` reads; its error message names the limit. */
 const MAX_RANGE_BYTES = 64 * 1024 * 1024;
 
 /** Validates every commit message (subject and trailers) in a Git range; `cwd` selects the repository. */

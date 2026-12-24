@@ -13,8 +13,7 @@ import {
   type GitRunner,
 } from "./secrets-index";
 
-// METRO-28: the secret scan reads what the index holds (what the next commit would contain), never the working
-// tree. Fixtures are disposable repositories in the OS temp directory, outside the workspace (planning#228).
+// The secret scan reads what the index holds, never the working tree. The fixtures are disposable repositories.
 const FAKE_TOKEN = ["gh", "p_", "Ab3dEf6hIj9kLm2nOp5qRs8tUv1wXy4zAB7c"].join("");
 const leaking = `export const token = ${JSON.stringify(FAKE_TOKEN)};\n`;
 
@@ -100,8 +99,7 @@ test(
     fixture(async (root) => {
       await track(root, "AGENTS.md", "plain\n");
       await stage(root, "other-link", "AGENTS.md", "120000");
-      // One target per way a link can be unsafe: empty, absolute or drive path, a trailing newline, a `.` or `..`
-      // segment, a target that is not tracked, and a link to another link.
+      // One target per way a link can be unsafe.
       const unsafe = [
         "",
         "/etc/passwd",
@@ -131,7 +129,7 @@ test(
 );
 
 test(
-  "METRO-28 a working-tree symlink replacing a tracked file is never followed",
+  "a working-tree symlink replacing a tracked file is never followed",
   () =>
     fixture(async (root) => {
       const outside = `${root}-outside`;
@@ -143,10 +141,10 @@ test(
         try {
           await symlink(join(outside, "stolen.txt"), join(root, "AGENTS.md"));
         } catch (error) {
-          // Never skip silently: this test is the proof for acceptance criterion 1.
+          // Never skip silently: nothing else proves this.
           throw new Error(
-            "Cannot create a symlink, so the METRO-28 symlink test cannot run. On Windows enable Developer Mode " +
-              `or run with symlink privilege; on POSIX check file system support. Cause: ${String(error)}`,
+            "Cannot create a symlink, so this test cannot run. On Windows enable Developer Mode or run with symlink " +
+              `privilege; on POSIX check file system support. Cause: ${String(error)}`,
             { cause: error },
           );
         }
@@ -167,7 +165,7 @@ test(
 );
 
 test(
-  "METRO-28 the scan reads the index: unstaged is outside it, staged is found after the file changes or goes, intent-to-add is empty",
+  "the scan reads the index: unstaged is outside it, staged is found after the file changes or goes, intent-to-add is empty",
   () =>
     fixture(async (root) => {
       await track(root, "fixture.ts", "export const token = 'clean';\n");
@@ -189,7 +187,7 @@ test(
 );
 
 test(
-  "METRO-28 the scan reads the stored (LF) bytes, not the CRLF working-tree bytes",
+  "the scan reads the stored (LF) bytes, not the CRLF working-tree bytes",
   () =>
     fixture(async (root) => {
       gitOk(root, "config", "core.autocrlf", "true");
@@ -203,7 +201,7 @@ test(
 );
 
 test(
-  "METRO-28 a replace ref cannot change the scanned bytes, case-only path twins are all scanned, and many chunks are",
+  "a replace ref cannot change the scanned bytes, case-only path twins are all scanned, and many chunks are",
   () =>
     fixture(async (root) => {
       await track(root, "fixture.ts", leaking);
@@ -225,7 +223,7 @@ test(
 );
 
 test(
-  "METRO-28 an unmerged index entry fails visibly instead of scanning one stage",
+  "an unmerged index entry fails visibly instead of scanning one stage",
   () =>
     fixture(async (root) => {
       await track(root, "AGENTS.md", "plain\n");
@@ -244,7 +242,7 @@ test(
   30000,
 );
 
-test("FND-S6 history scan fails visibly on a shallow clone", async () => {
+test("history scan fails visibly on a shallow clone", async () => {
   const base = await mkdtemp(join(tmpdir(), "metro-history-"));
   try {
     const source = join(base, "source");
@@ -269,7 +267,7 @@ test("FND-S6 history scan fails visibly on a shallow clone", async () => {
   }
 }, 60000);
 
-test("METRO-28 planChunks bounds each chunk and isolates an oversized blob", () => {
+test("planChunks bounds each chunk and isolates an oversized blob", () => {
   const sizes = new Map([
     ["a", 60],
     ["b", 60],
@@ -281,14 +279,14 @@ test("METRO-28 planChunks bounds each chunk and isolates an oversized blob", () 
   expect(planChunks(new Map(), 100)).toEqual([]);
 });
 
-test("METRO-28 staging names are index-numbered and git runs without replace objects", () => {
+test("staging names are index-numbered and git runs without replace objects", () => {
   expect(stagingPath("/s", 3, "A.txt")).not.toBe(stagingPath("/s", 4, "a.txt"));
   expect(stagingPath("/s", 3, "docs/a.md").replaceAll("\\", "/")).toBe("/s/3/docs/a.md");
   expect(gitArgs("/r", ["ls-files"])).toEqual(["--no-replace-objects", "-C", "/r", "ls-files"]);
 });
 
 test(
-  "METRO-28 unreadable index objects fail visibly",
+  "unreadable index objects fail visibly",
   () =>
     fixture(async (root) => {
       await track(root, "fixture.ts", "x\n");
@@ -304,7 +302,7 @@ test(
   30000,
 );
 
-test("METRO-92 cat-file output whose blob is not followed by a newline fails visibly", () => {
+test("cat-file output whose blob is not followed by a newline fails visibly", () => {
   const object = "a".repeat(40);
   const sizes = new Map([[object, 3]]);
   const serve =

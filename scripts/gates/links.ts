@@ -59,7 +59,7 @@ function findLinks(source: string): FoundLink[] {
   return found;
 }
 
-/** Removes HTML tags, repeating until stable so no removal leaves a new tag behind (CodeQL js/incomplete-multi-character-sanitization). */
+/** Removes HTML tags, repeating until stable so no removal leaves a new tag behind. */
 function stripTags(text: string): string {
   let previous: string;
   let current = text;

@@ -1,8 +1,7 @@
 /**
- * The prerender's own process (planning#244, spawned by `prerender.ts`): runs the server build of
- * `apps/web/src/prerender.tsx` on a happy-dom document at each given path in turn and prints one JSON array of
- * `{ path, page }`, in the order given. A process of its own, so the document's globals never reach the Vite build.
- * planning#306: one process for many pages; a process per page cost about a minute for 260 pages on a 2-core runner.
+ * The prerender's own process, spawned by `prerender.ts` so the document's globals never reach the Vite build. It runs
+ * the server build of `apps/web/src/prerender.tsx` at each given path in turn and prints a JSON array of
+ * `{ path, page }`, in the order given.
  */
 import { pathToFileURL } from "node:url";
 
@@ -33,7 +32,7 @@ const define = (name: string, value: unknown) =>
   Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 define("window", window);
 for (const name of GLOBALS) define(name, Reflect.get(window, name));
-/** The built bundle, typed as what it is until checked: something the prerender cannot trust yet. */
+/** The built bundle, untrusted until checked. */
 const load = async (url: string): Promise<unknown> => import(url);
 const module = await load(pathToFileURL(bundle).href);
 const isRun = (value: unknown): value is () => Promise<unknown> => typeof value === "function";

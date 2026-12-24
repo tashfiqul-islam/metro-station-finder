@@ -18,7 +18,7 @@ const outside = (path: string, tools: string[], override = false) => ({
   override,
 });
 
-test("planning#223 only tools a config outside the repository adds, or an outside override forces, are reported", () => {
+test("only tools a config outside the repository adds, or an outside override forces, are reported", () => {
   const global = outside("/home/me/.config/mise/config.toml", ["node", "go"]);
   expect(foreignMiseTools(ROOT, [repo, global])).toEqual([`go (${global.path})`]);
   // A repository pin repeated by a parent checkout is harmless.
@@ -27,7 +27,7 @@ test("planning#223 only tools a config outside the repository adds, or an outsid
   expect(foreignMiseTools(ROOT, [repo, forced])).toEqual([`node (${forced.path})`]);
 });
 
-test("planning#223 an unexpected mise config ls shape fails visibly", () => {
+test("an unexpected mise config ls shape fails visibly", () => {
   expect(() => parseMiseConfigs({})).toThrow("did not return an array");
   expect(() => parseMiseConfigs([{ path: "x", tools: [1], override: false }])).toThrow(
     "without path, tools and override",
@@ -35,14 +35,13 @@ test("planning#223 an unexpected mise config ls shape fails visibly", () => {
   expect(parseMiseConfigs([repo])).toEqual([repo]);
 });
 
-test("planning#223 a missing mise fails with setup advice and no spawn error text", () => {
+test("a missing mise fails with setup advice and no spawn error text", () => {
   expect(miseConfigProblem(resolve("."), { PATH: "" })).toBe(
     "`mise config ls --json` failed. Is mise installed and on PATH? Run the documented mise setup.",
   );
 });
 
-// Every global source points into the temporary directory: the global file, the global config directory and the
-// system config. HOME stays: mise and Bun keep their installed tools under it on Linux.
+// Every global source points into the temporary directory. HOME stays: mise and Bun keep their tools under it on Linux.
 const env = (dir: string, file: string) => ({
   ...process.env,
   MISE_GLOBAL_CONFIG_FILE: file,
@@ -50,9 +49,8 @@ const env = (dir: string, file: string) => ({
   MISE_SYSTEM_CONFIG_FILE: join(dir, "empty.toml"),
 });
 
-// Real mise and the real tools check, with a fake global config in a temporary directory: the developer's own
-// global config is replaced for these runs through MISE_GLOBAL_CONFIG_FILE, never read or written.
-test("planning#223 planning#239 bootstrap fails with the fix when a global mise config pins latest, and passes with an empty one", async () => {
+// Real mise and the real tools check, with a fake global config: the developer's own is never read or written.
+test("bootstrap fails with the fix when a global mise config pins latest, and passes with an empty one", async () => {
   const dir = await mkdtemp(join(tmpdir(), "metro-mise-global-"));
   try {
     const latest = join(dir, "latest.toml");
@@ -69,7 +67,7 @@ test("planning#223 planning#239 bootstrap fails with the fix when a global mise 
 
     expect(miseConfigProblem(resolve("."), env(dir, latest))).toContain(MISE_GLOBAL_FIX);
     expect(miseConfigProblem(resolve("."), env(dir, empty))).toBeUndefined();
-    // A global latest pin of a tool the repository pins is shadowed by mise.toml: `mise install --locked` still passes.
+    // A global pin of a tool the repository pins is shadowed by mise.toml, so it is harmless.
     await writeFile(shadowed, '[tools]\nnode = "latest"\nbun = "latest"\n');
     expect(miseConfigProblem(resolve("."), env(dir, shadowed))).toBeUndefined();
   } finally {
@@ -77,7 +75,7 @@ test("planning#223 planning#239 bootstrap fails with the fix when a global mise 
   }
 });
 
-test("planning#239 the tools check for dev, build, smoke and check:fast passes with a personal mise config", async () => {
+test("the tools check for dev, build, smoke and check:fast passes with a personal mise config", async () => {
   const manifest: unknown = JSON.parse(await readFile(resolve("package.json"), "utf8"));
   const scripts = isRecord(manifest) ? manifest["scripts"] : undefined;
   for (const name of ["dev", "build", "smoke", "check:fast"]) {

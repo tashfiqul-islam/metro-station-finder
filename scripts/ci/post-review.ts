@@ -5,14 +5,11 @@ import { isRecord } from "../lib/guards.ts";
 import { APPROVE, isApproved } from "./reviewer-record.ts";
 
 /**
- * Posts the independent review record of a pull request (planning#322, docs/agents/workflow.md#independent-review):
- * a pull request review (event `COMMENT`, pinned to the head) whose text is a header naming the agent, the
- * reviewer's report with its `Verdict: approve` line, and `Reviewed-head: <head SHA>`. Submitting the review re-runs
- * the `Reviewer record` check. The coordinator runs
- * `bun run review:post <pr> <reviewed-head> <report-file> <agent>`; the pull request body is never touched.
+ * Posts the independent review record of a pull request (docs/agents/workflow.md#independent-review) as a review pinned
+ * to the head: a header naming the agent, the reviewer's report, and `Reviewed-head: <head SHA>`. Submitting it re-runs
+ * the `Reviewer record` check. Usage: `bun run review:post <pr> <reviewed-head> <report-file> <agent>`.
  *
- * Nothing is posted when an argument or the report is unusable or the head moved. `gh` runs without a shell and the
- * report is only ever sent as JSON on stdin. Messages are fixed text.
+ * Nothing is posted when an argument or the report is unusable or the head moved. Messages are fixed text.
  */
 
 export type Gh = (args: readonly string[], input?: string) => string;

@@ -3,17 +3,15 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 /**
- * The brand and install assets in `apps/web/public/` are committed files, drawn from the SVG masters in
- * `apps/web/brand/` (docs/product/brand.md). The lock pins the SHA-256 of every master and every output, so a
- * master edited without new outputs, or a swapped or hand-edited output, fails `brand-assets.test.ts`
- * (planning#340 replaced the Chromium regenerator with this). After a deliberate change:
- * `bun scripts/build/brand-lock.ts --write`.
+ * The committed brand assets in `apps/web/public/` are drawn from the SVG masters in `apps/web/brand/`
+ * (docs/product/brand.md). The lock pins the SHA-256 of each, so an edited master without new outputs fails the
+ * tests. After a deliberate change: `bun scripts/build/brand-lock.ts --write`.
  */
 export const BRAND_DIR = "apps/web/brand";
 export const PUBLIC_DIR = "apps/web/public";
 export const LOCK_FILE = "assets.lock.json";
 
-/** Every file in public/ that is drawn from a master; the rest of public/ (headers, licenses, theme script) is hand-written. */
+/** Every file in public/ that is drawn from a master; the rest is hand-written. */
 export const OUTPUTS = [
   "apple-touch-icon.png",
   "favicon.ico",

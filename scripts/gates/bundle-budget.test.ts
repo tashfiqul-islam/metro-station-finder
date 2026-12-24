@@ -154,7 +154,7 @@ test("bundleMain reads a real build folder and fails when a chunk registers a wo
     expect(await bundleMain([root])).toBe(1);
     await writeFile(join(root, "sw.js"), "self;\n");
     expect(await bundleMain([root])).toBe(0);
-    // planning#324: a build without its 404 page fails with the fixed message.
+    // A build without its 404 page fails with the fixed message.
     await rm(join(root, "404.html"));
     const error = console.error;
     const errors: string[] = [];

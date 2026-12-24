@@ -17,7 +17,7 @@ const specFiles = async (dir: string) =>
  */
 const fixtureImportProblem = (spec: string, text: string) => {
   let fromFixtures = false;
-  // shortcut: line-anchored matching passes imports hidden in block comments or template literals; upgrade to a real parser if a spec ever needs it.
+  // shortcut: imports hidden in block comments or template literals pass; use a parser if a spec ever needs it.
   for (const match of text.matchAll(/^import\s+\{([^}]*)\}\s+from\s+"(\.{1,2}\/[^"]*)";/gmu)) {
     const names = (match[1] ?? "").split(",").map((name) => name.trim().split(/\s+as\s+/u)[0]);
     if (!names.includes("test")) continue;
@@ -29,8 +29,8 @@ const fixtureImportProblem = (spec: string, text: string) => {
   return fromFixtures ? null : `${spec} does not import test from e2e/fixtures.ts`;
 };
 
-// The auto guard in e2e/fixtures.ts fails any test whose page URL carries a position (ADR-0009), so every spec must run under it.
-test("planning#286 every e2e spec takes test from ./fixtures, so the auto guard in e2e/fixtures.ts runs for it", async () => {
+// The auto guard fails any test whose page URL carries the user's position, so every spec must run under it.
+test("every e2e spec takes test from ./fixtures, so the auto guard in e2e/fixtures.ts runs for it", async () => {
   const specs = await specFiles(join(root, "e2e"));
   expect(specs.length).toBeGreaterThan(0);
   for (const file of specs) {
@@ -54,7 +54,7 @@ test("planning#286 every e2e spec takes test from ./fixtures, so the auto guard 
   }
 });
 
-test("planning#290 spec files are found in nested folders of e2e/", async () => {
+test("spec files are found in nested folders of e2e/", async () => {
   const dir = await mkdtemp(join(tmpdir(), "metro-e2e-specs-"));
   try {
     await mkdir(join(dir, "journeys", "deep"), { recursive: true });
@@ -81,6 +81,6 @@ test.each([
   ["a.e2e.ts", `${FIXTURES}import { test } from "./helper";`, false],
   // A nested spec's ./fixtures is a sibling file, not e2e/fixtures.ts.
   ["sub/b.e2e.ts", 'import { test } from "./fixtures";', false],
-])("planning#290 fixture import check: %s %j accepted %p", (spec, text, accepted) => {
+])("fixture import check: %s %j accepted %p", (spec, text, accepted) => {
   expect(fixtureImportProblem(spec, text) === null).toBe(accepted);
 });

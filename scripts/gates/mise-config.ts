@@ -4,7 +4,7 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 
 import { isRecord } from "../lib/guards";
 
-/** An empty file in the ignored `.local/`, created or emptied when needed; mise reads it instead of the global config. */
+/** An empty file in the ignored `.local/`, which mise reads instead of the global config. */
 export function emptyMiseConfig(cwd: string): string {
   const path = join(cwd, ".local", "mise-global-empty.toml");
   if (!existsSync(path) || statSync(path).size > 0) {
@@ -14,15 +14,13 @@ export function emptyMiseConfig(cwd: string): string {
   return path;
 }
 
-/** The one fixed fix for a mise config outside the repository that adds or forces tools (planning#223). */
+/** The fix for a mise config outside the repository that adds or forces tools. */
 export const MISE_GLOBAL_FIX =
   "Point MISE_GLOBAL_CONFIG_FILE at an empty file so mise ignores your personal config here: `bun run setup` does it with .local/mise-global-empty.toml; by hand, create that empty file and set MISE_GLOBAL_CONFIG_FILE to its absolute path before running mise or bun. That variable replaces only the global config: remove or rename any other listed file that remains.";
 
 /**
- * Added when a listed file is a parent-folder config (planning#232). mise searches every folder above the checkout
- * and stops below a `ceiling_paths` folder, which it does not search itself (https://mise.jdx.dev/configuration/settings.html#ceiling_paths),
- * so for a checkout under the home folder it loads ~/.config/mise/config.toml as a parent-folder config even when
- * MISE_GLOBAL_CONFIG_FILE points elsewhere.
+ * Added when a listed file is a parent-folder config. mise searches every folder above the checkout, so under the home
+ * folder it loads ~/.config/mise/config.toml even when MISE_GLOBAL_CONFIG_FILE points elsewhere.
  */
 export const MISE_CEILING_FIX =
   "A listed file is a parent-folder config: mise loads it because it sits in a folder above this checkout. Set MISE_CEILING_PATHS to the checkout's parent folder so mise stops searching there: `bun run setup` does it; by hand, set it to that absolute path before running mise or bun.";
@@ -57,10 +55,8 @@ function inside(root: string, path: string): boolean {
 }
 
 /**
- * Tools that a loaded config outside the repository brings into it, as `tool (file)`. Locked mode errors on any
- * tool the lockfile does not record, even when installed, so a personal `go = "latest"` fails
- * `mise install --locked` here. A repository pin repeated outside (a parent checkout, or a global pin the
- * project shadows) is harmless, unless that file is an override file, which beats project config.
+ * Tools that a config outside the repository adds, as `tool (file)`. Locked mode fails on any tool the lockfile lacks. A
+ * repository pin repeated outside is harmless, unless that file is an override file, which beats project config.
  */
 export function foreignMiseTools(root: string, configs: readonly MiseConfigFile[]): string[] {
   const own = new Set(configs.filter((c) => inside(root, c.path)).flatMap((c) => c.tools));
@@ -96,9 +92,8 @@ export function miseConfigProblem(
   const foreign = listForeign(root, env);
   if (foreign === undefined) return failed;
   if (foreign.length === 0) return undefined;
-  // Up to two more listings decide only whether the ceiling fix applies: an entry that survives an empty global
-  // config but not the ceiling comes from a parent-folder config (even ~/.config/mise/config.toml under home). Each
-  // mise start costs 0.1 to 0.2 s on Windows (planning#253), so a listing whose answer is known is skipped.
+  // Whether the ceiling fix applies: an entry that survives an empty global config but not the ceiling comes from a
+  // parent-folder config. mise starts slowly on Windows, so a listing whose answer is known is skipped.
   const parent = resolve(root, "..");
   let parentFolder = false;
   if (parent !== resolve(root)) {

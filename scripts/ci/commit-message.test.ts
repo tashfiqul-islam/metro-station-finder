@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { cleanGitEnv } from "../lib/git-env";
 import { validateMessage, validateRange, validateSubject } from "./commit-message";
 
-test("FND-S5 conventional and Git-generated subjects pass", () => {
+test("conventional and Git-generated subjects pass", () => {
   for (const subject of [
     "feat(core): add x",
     "fix: handle empty list",
@@ -26,7 +26,7 @@ test("FND-S5 conventional and Git-generated subjects pass", () => {
     expect(validateSubject(subject), subject).toBeNull();
 });
 
-test("FND-S5 any other subject is rejected", () => {
+test("any other subject is rejected", () => {
   for (const subject of [
     "update stuff",
     "Feat: capitalised type",
@@ -41,7 +41,7 @@ test("FND-S5 any other subject is rejected", () => {
     expect(validateSubject(subject), subject).not.toBeNull();
 });
 
-test("FND-S5 message validation uses the first non-comment line and allows a body", () => {
+test("message validation uses the first non-comment line and allows a body", () => {
   expect(
     validateMessage("# comment\nfeat(core): add x\n\nBody text.\n\nCo-Authored-By: A <a@b.c>\n"),
   ).toBeNull();
@@ -52,7 +52,7 @@ test("FND-S5 message validation uses the first non-comment line and allows a bod
 const agentTrailer = "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>";
 const signedBy = (value: string) => `feat: add x\n\nSigned-off-by: ${value}\n`;
 
-test("METRO-52 accepts the agent Co-Authored-By trailer and a Signed-off-by from a person or an ordinary bot", () => {
+test("accepts the agent Co-Authored-By trailer and a Signed-off-by from a person or an ordinary bot", () => {
   expect(validateMessage(`feat: add x\n\nBody.\n\n${agentTrailer}\n`)).toBeNull();
   expect(
     validateMessage(
@@ -70,7 +70,7 @@ test("METRO-52 accepts the agent Co-Authored-By trailer and a Signed-off-by from
     expect(validateMessage(signedBy(value)), value).toBeNull();
 });
 
-test("METRO-52 rejects a Signed-off-by with an agent email, whatever the name, in loose, folded and CRLF final paragraphs", () => {
+test("rejects a Signed-off-by with an agent email, whatever the name, in loose, folded and CRLF final paragraphs", () => {
   for (const value of [
     "Alice <NoReply@Anthropic.com>",
     "claude[bot] <209825114+claude[bot]@users.noreply.github.com>",
@@ -95,7 +95,7 @@ test("METRO-52 rejects a Signed-off-by with an agent email, whatever the name, i
     expect(validateMessage(message), name).toContain("Signed-off-by");
 });
 
-test("METRO-52 ignores trailer-like text outside the final trailer block and comments", () => {
+test("ignores trailer-like text outside the final trailer block and comments", () => {
   for (const message of [
     "feat: add x\n\nSigned-off-by: Claude <c@example.com> is forbidden.\n\nMore prose.\n",
     "feat: add x\n\nBody.\n\n# Signed-off-by: Claude <c@example.com>\n",
@@ -134,12 +134,12 @@ async function repo() {
   return { root, run, ok };
 }
 
-test("FND-S5 METRO-52 METRO-92 range mode fails on a bad subject, an agent Signed-off-by, a bad range or an oversized read", async () => {
+test("range mode fails on a bad subject, an agent Signed-off-by, a bad range or an oversized read", async () => {
   const { root, run, ok } = await repo();
   const check = (range: string) => run(["node", "scripts/ci/commit-message.ts", "--range", range]);
   try {
     const base = ok(["git", "rev-parse", "HEAD"]).trim();
-    // A 16-byte read limit stands in for the real 64 MiB one: the same overflow, without a 65 MiB message.
+    // A 16-byte read limit stands in for the real 64 MiB one.
     expect(() => validateRange(base, root, 16)).toThrow(/exceed the 64 MiB read limit/u);
     expect(validateRange(base, root)).toEqual([]);
     expect(() => validateRange("no-such-ref..HEAD", root, 1024)).toThrow(/no-such-ref/u);
@@ -165,7 +165,7 @@ test("FND-S5 METRO-52 METRO-92 range mode fails on a bad subject, an agent Signe
   }
 }, 60000);
 
-test("FND-S5 the installed commit-msg hook rejects a bad subject, keeps the index and accepts a merge", async () => {
+test("the installed commit-msg hook rejects a bad subject, keeps the index and accepts a merge", async () => {
   const { root, run, ok } = await repo();
   try {
     ok(["git", "switch", "-c", "side"]);

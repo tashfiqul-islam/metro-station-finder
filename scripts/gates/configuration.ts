@@ -63,8 +63,6 @@ export async function validateConfiguration(root: string): Promise<void> {
   }
   if (install["minimumReleaseAge"] !== RELEASE_COOLDOWN_SECONDS)
     throw new Error(`bunfig.toml install.minimumReleaseAge must be ${RELEASE_COOLDOWN_SECONDS}`);
-  // METRO-35: tests run in a random order; the seed is chosen per run and printed by Bun, so a fixed seed
-  // here would defeat the randomization. Reproduce a failure with `bun test --seed <printed seed>`.
   const testTable = record(bunfig["test"], "bunfig.toml test");
   if (testTable["randomize"] !== true) throw new Error("bunfig.toml test.randomize must be true");
   if (testTable["seed"] !== undefined)
@@ -107,9 +105,8 @@ async function projectVitestConfigs(root: string): Promise<string[]> {
 }
 
 /**
- * ADR-0016: Vitest order follows the bunfig.toml rule (METRO-35). A project does not inherit the root
- * `test.sequence` (measured in workerd), so vitest.shared.ts turns `shuffle` on and every config must spread
- * `sharedTestOptions`, with no fixed `seed` and no shuffle off. The configs are TypeScript, so this reads text.
+ * Vitest runs in random order too. A project does not inherit the root `test.sequence`, so every config must spread
+ * `sharedTestOptions`, with no fixed seed. The configs are TypeScript, so this reads their text.
  */
 async function validateVitestConfigs(root: string): Promise<void> {
   const read = async (file: string): Promise<string> =>
@@ -130,7 +127,7 @@ async function validateVitestConfigs(root: string): Promise<void> {
     if (/\bshuffle\s*:\s*false\b/u.test(source))
       throw new Error(`${file}: test.sequence.shuffle must not be false`);
     if (file === VITEST_SHARED_OPTIONS) continue;
-    // Inline projects (METRO-176) are checked one by one below, so the root's own spread is looked for outside them.
+    // Inline projects are checked one by one below, so the root's own spread is looked for outside them.
     const { outside, projects, unsupported } = splitInlineProjects(source);
     // Fail closed: a call, identifier or spread could hide a project that does not spread the options.
     if (unsupported.length > 0)
@@ -151,10 +148,7 @@ async function validateVitestConfigs(root: string): Promise<void> {
 
 const SPREAD = /\.\.\.\s*sharedTestOptions\b/u;
 
-/**
- * Splits a Vitest config into the text outside its `projects: [...]` array and the inline object entries; a string
- * entry names a directory checked as its own file, any other entry is unsupported. Quoted text is skipped.
- */
+/** Splits a Vitest config into the text outside its `projects: [...]` array, its inline objects and unsupported entries. */
 function splitInlineProjects(source: string): {
   outside: string;
   projects: string[];
@@ -191,7 +185,7 @@ function splitInlineProjects(source: string): {
 }
 
 const RELEASE_COOLDOWN_SECONDS = 259200;
-/** Reviewed install-script allow list (METRO-46). Empty: no dependency may run install scripts. */
+/** Reviewed install-script allow list. Empty: no dependency may run install scripts. */
 const REVIEWED_TRUSTED_DEPENDENCIES: readonly string[] = [];
 const RENOVATE_FILE = ".github/renovate.json5";
 

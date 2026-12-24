@@ -6,12 +6,7 @@ import { expectRejection } from "../lib/test-support.ts";
 import { BROWSER_TARGETS } from "./browser-targets.ts";
 import { MAPS_KEY_NAME, REQUIRE_MAPS_KEY_FLAG } from "./maps-key.ts";
 
-/**
- * planning#171 review: what the real `apps/web/vite.config.ts` resolves to, so removing or mis-scoping a setting
- * fails `check`. The browser matrix (ADR-0031) applies to the client only; the Worker keeps the target the
- * Cloudflare plugin sets. The React Compiler gate (ADR-0032) is wired in: its options reach the compiler and its
- * plugin fails the build on a skipped component.
- */
+/** What the real `apps/web/vite.config.ts` resolves to, so removing or mis-scoping a setting fails `check`. */
 const web = join(import.meta.dir, "..", "..", "apps", "web");
 const resolveProduction = () =>
   resolveConfig(
@@ -29,25 +24,25 @@ const plugin = (name: string): Plugin => {
   return found;
 };
 
-test("planning#171 METRO-182 the client builds for the browser matrix and emits the manifest; the Worker keeps the Cloudflare plugin's target and has none", () => {
+test("the client builds for the browser matrix and emits the manifest; the Worker keeps the Cloudflare plugin's target and has none", () => {
   expect(client?.build.target).toEqual(BROWSER_TARGETS);
   expect(client?.build.cssTarget).toEqual(BROWSER_TARGETS);
   expect(client?.build.manifest).toBe(true);
-  // @cloudflare/vite-plugin 1.72.1 sets es2026 for the Worker; no browser target may be merged into it.
+  // The Cloudflare plugin sets es2026 for the Worker; no browser target may be merged into it.
   expect(workers.map(([, environment]) => environment.build.target)).toEqual(["es2026"]);
   expect(workers.map(([, environment]) => environment.build.manifest)).toEqual([false]);
 });
 
-test("planning#185 planning#265 the client keeps dependency preloading without the polyfill, and the preload filter is wired", () => {
+test("the client keeps dependency preloading without the polyfill, and the preload filter is wired", () => {
   const preload = client?.build.modulePreload;
-  // Only the polyfill is off (ADR-0031 note): `modulePreload: false` would turn dependency preloading off.
+  // Only the polyfill is off: `modulePreload: false` would turn dependency preloading off.
   if (preload === false || preload === undefined) throw new Error("modulePreload is off");
   expect(preload).toMatchObject({ polyfill: false });
   expect(preload.resolveDependencies).toBeInstanceOf(Function);
   expect(plugin("metro-preload-deps").apply).toBe("build");
 });
 
-test("METRO-122 the site origin plugin is registered and runs before Vite's own HTML processing", () => {
+test("the site origin plugin is registered and runs before Vite's own HTML processing", () => {
   expect(plugin("metro-site-origin")).toMatchObject({ transformIndexHtml: { order: "pre" } });
 });
 
@@ -71,12 +66,12 @@ export function Broken({ on }: { on: boolean }) {
 }
 `;
 
-test("planning#171 the React Compiler gate is wired in: a skipped component fails the real build's gate", async () => {
+test("the React Compiler gate is wired in: a skipped component fails the real build's gate", async () => {
   const gate = plugin("metro-react-compiler-gate");
   expect(gate.apply).toBe("build");
   const babel = plugin("@rolldown/plugin-babel");
   if (client === undefined) throw new Error("no client environment");
-  // Drive the hooks Vite calls for the client environment, then the transform, with the config's own options.
+  // Call the hooks as Vite does for the client environment, with the config's own options.
   const environment = { name: "client", config: { ...client, consumer: "client" } };
   expect(await callHook(babel.applyToEnvironment, babel, environment)).toBe(true);
   await callHook(babel.transform, { environment }, broken, join(web, "src", "Broken.tsx"), {
@@ -88,7 +83,7 @@ test("planning#171 the React Compiler gate is wired in: a skipped component fail
   );
 }, 30000);
 
-test("planning#173 the real config fails a build with a blank key only when the deploy flag is set", async () => {
+test("the real config fails a build with a blank key only when the deploy flag is set", async () => {
   const saved = { flag: process.env[REQUIRE_MAPS_KEY_FLAG], key: process.env[MAPS_KEY_NAME] };
   // A process variable beats the root `.env`, so a blank one makes the result independent of the owner's file.
   process.env[MAPS_KEY_NAME] = "";

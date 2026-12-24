@@ -21,11 +21,11 @@ import {
 
 const BASE = "a".repeat(40);
 const HEAD = "b".repeat(40);
-/** planning#260: head of the last successful Quality push run, the start of a push's range. */
+/** Head of the last successful Quality push run, the start of a push's range. */
 const GREEN = "c".repeat(40);
 const ZERO = "0".repeat(40);
 const pr = { EVENT_NAME: "pull_request", BASE_SHA: BASE, HEAD_SHA: HEAD };
-/** planning#260, planning#282: a push to `main`; `after` is HEAD_SHA, BASE_SHA is not used. */
+/** A push to `main`; `after` is HEAD_SHA. */
 const push = { EVENT_NAME: "push", REF: "refs/heads/main", HEAD_SHA: HEAD };
 const fails = (what: string) => (): never => {
   throw new Error(`${what} failed`);
@@ -45,7 +45,7 @@ function deps(paths: readonly string[], extra: Partial<Deps> = {}): Deps {
 const product = (paths: readonly string[], env: Record<string, string | undefined> = pr) =>
   productFor(env, deps(paths));
 
-test("planning#328 docs, scripts, GitHub and agent settings, root markdown and tool config are not product", () => {
+test("docs, scripts, GitHub and agent settings, root markdown and tool config are not product", () => {
   const paths = [
     "README.md AGENTS.md docs/agents/testing.md docs/diagram.png docs/agents/skills.lock.json",
     "scripts/ci/ci-results.ts scripts/ci/install-playwright.test.ts scripts/gates/links.ts scripts/release/preview.ts",
@@ -59,7 +59,7 @@ test("planning#328 docs, scripts, GitHub and agent settings, root markdown and t
     expect(product(["README.md", path]), path).toBe(false);
 });
 
-test("planning#328 anything that can change what ships or what the browser jobs run is product", () => {
+test("anything that can change what ships or what the browser jobs run is product", () => {
   const paths = [
     "apps/web/src/main.tsx apps/web/docs/x.md apps/api/src/app.ts packages/core/README.md",
     "e2e/fare.e2e.ts scripts/build/prerender.ts scripts/smoke/smoke-port.ts scripts/lib/guards.ts",
@@ -73,12 +73,12 @@ test("planning#328 anything that can change what ships or what the browser jobs 
   for (const path of paths.join(" ").split(" "))
     expect(product(["README.md", path]), path).toBe(true);
   expect(isProductChange([])).toBe(true);
-  // An empty diff through the full path is doubt too; a list of only non-product paths is not product.
+  // An empty diff is doubt too.
   expect(product([])).toBe(true);
   expect(isProductChange(["docs/a.md", "scripts/x.ts", ".github/workflows/x.yml"])).toBe(false);
 });
 
-test("planning#328 anything but a readable filtered range runs everything", () => {
+test("anything but a readable filtered range runs everything", () => {
   for (const env of [
     { ...pr, EVENT_NAME: "push" },
     { ...push, REF: "refs/heads/feature/metro-rebuild" },
@@ -101,7 +101,7 @@ test("planning#328 anything but a readable filtered range runs everything", () =
     expect(product(["README.md"], env), JSON.stringify(env)).toBe(true);
 });
 
-test("planning#328 the Reviewer record classifier is apps, packages and e2e; an empty change counts", () => {
+test("the Reviewer record classifier is apps, packages and e2e; an empty change counts", () => {
   for (const path of ["apps/web/x.ts", "packages/core/README.md", "e2e/a.e2e.ts", "docs/../apps/x"])
     expect(touchesProductCode(["docs/a.md", path]), path).toBe(true);
   expect(touchesProductCode([])).toBe(true);
@@ -109,7 +109,7 @@ test("planning#328 the Reviewer record classifier is apps, packages and e2e; an 
     expect(touchesProductCode([path]), path).toBe(false);
 });
 
-test("planning#260 a push is classified from the last green push run's head to after, never from before", () => {
+test("a push is classified from the last green push run's head to after, never from before", () => {
   const ranges: string[] = [];
   const tracked = (paths: string[]) =>
     deps(paths, {
@@ -129,7 +129,7 @@ test("planning#260 a push is classified from the last green push run's head to a
   ).toBe(false);
 });
 
-test("planning#260 planning#271 each fallback runs everything and logs its fixed reason, never the error's message", () => {
+test("each fallback runs everything and logs its fixed reason, never the error's message", () => {
   const secret = "https://api.example.test/token-scope";
   const leak = (): never => {
     throw new Error(secret);
@@ -166,7 +166,7 @@ test("planning#260 planning#271 each fallback runs everything and logs its fixed
 
 const rev = (name: string) => execFileSync("git", ["rev-parse", name], { encoding: "utf8" }).trim();
 
-test("planning#260 gitIsAncestor answers from git merge-base and throws when git cannot tell", () => {
+test("gitIsAncestor answers from git merge-base and throws when git cannot tell", () => {
   const head = rev("HEAD");
   const parent = rev("HEAD~1");
   expect(gitIsAncestor(parent, head)).toBe(true);
@@ -190,7 +190,7 @@ function newest(body: unknown): string {
   return ghLastGreenPush({ REPOSITORY: "o/r" });
 }
 
-test("planning#260 planning#271 the anchor is the newest listed successful push on main, whatever the API filtered", async () => {
+test("the anchor is the newest listed successful push on main, whatever the API filtered", async () => {
   expect(() => ghGreenPushRuns({ REPOSITORY: "o/r; rm" })).toThrow("REPOSITORY is not owner/name");
   expect(() => ghLastGreenPush({})).toThrow("REPOSITORY is not owner/name");
   const mixed = [
@@ -220,7 +220,7 @@ test("planning#260 planning#271 the anchor is the newest listed successful push 
   });
 });
 
-test("planning#328 planning#260 planning#271 main appends product to GITHUB_OUTPUT after one lookup and any fallback reason", () => {
+test("main appends product to GITHUB_OUTPUT after one lookup and any fallback reason", () => {
   const dir = mkdtempSync(join(tmpdir(), "changed-files-"));
   const output = join(dir, "out");
   const run = (paths: string[], env: Record<string, string>, extra: Partial<Deps> = {}) => {
@@ -253,12 +253,12 @@ test("planning#328 planning#260 planning#271 main appends product to GITHUB_OUTP
   }
 });
 
-test("METRO-62 with no GITHUB_OUTPUT the default reader fails safe on missing commits and prints the value", () => {
+test("with no GITHUB_OUTPUT the default reader fails safe on missing commits and prints the value", () => {
   const spy = jest.spyOn(console, "log").mockImplementation(() => {});
   try {
     changedFilesMain(pr);
     expect(spy).toHaveBeenLastCalledWith("product=true");
-    // planning#260: the default push lookup refuses a missing REPOSITORY before calling gh, so everything runs.
+    // The default push lookup refuses a missing REPOSITORY before calling gh, so everything runs.
     changedFilesMain(push);
     expect(spy).toHaveBeenLastCalledWith("product=true");
   } finally {
@@ -266,12 +266,12 @@ test("METRO-62 with no GITHUB_OUTPUT the default reader fails safe on missing co
   }
 });
 
-test("METRO-134 the git subprocess never receives the GitHub token or GIT_* redirects", () => {
+test("the git subprocess never receives the GitHub token or GIT_* redirects", () => {
   const env = { GH_TOKEN: "s", GITHUB_TOKEN: "s", GIT_DIR: "x", PATH: "p", EMPTY: undefined };
   expect(gitProcessEnv(env)).toEqual({ PATH: "p" });
 });
 
-test("METRO-36 a rename lists both paths, so the old path counts; a bad range fails", () => {
+test("a rename lists both paths, so the old path counts; a bad range fails", () => {
   expect(() => gitChangedPaths(BASE, BASE)).toThrow("git diff failed");
   const dir = mkdtempSync(join(tmpdir(), "metro-rename-"));
   try {

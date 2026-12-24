@@ -1,18 +1,9 @@
 /**
- * planning#324: an unknown page path answers 404 with the owner's 404 design (ADR-0040).
+ * The 404 pages. Cloudflare answers a path that matches no file with the nearest `404.html`:
  *
- * - Cloudflare serves the nearest `404.html` with a 404 for a path that matches no file (`not_found_handling`
- *   "404-page" in `apps/api/wrangler.jsonc`). The build writes three:
- *   - `404.html`, the 404 page, from `apps/web/src/not-found/not-found.html`;
- *   - `station/404.html` and `fare/404.html`, copies of the prerendered `station.html` and `fare.html`: the app still
- *     answers a station page the line lacks (`/station/<id>`, it moves to the picker) and a fare page with an unknown
- *     end (`/fare/<from>/<to>`, it says which end), now with a 404 status, and the page paints that route's screen
- *     first (`main.tsx` then draws it afresh, as `data-page` differs from the path).
- * - The 404 page loads none of the app. Its stylesheet and script (`src/not-found/not-found.ts`) are a build of
- *   their own, like the offline worker's, so they are not in the app's chunks, manifest or code-splitting groups and
- *   the app's first visit does not change. The script is a classic one at the end of the body (CSP: `script-src
- *   'self'`, no inline script). The font keeps the app's file name (same content, same hash), so a later visit to the
- *   app reuses it.
+ * - `404.html` is the 404 page. Its script and stylesheet are a build of their own, so the app's bundle does not grow.
+ * - `station/404.html` and `fare/404.html` are copies of the prerendered route pages, because the app itself answers
+ *   an unknown station or fare end.
  */
 
 import { readFile } from "node:fs/promises";
@@ -50,8 +41,8 @@ export interface NotFoundAssets {
 }
 
 /**
- * The 404 page from its template and its build. Throws when the template has not exactly one head and one script
- * placeholder, or holds an inline script, a `<style>` element or a `style` attribute (CSP, ADR-0021).
+ * The 404 page from its template and its build. Throws on a missing placeholder and on an inline script or style,
+ * which the CSP blocks.
  */
 export function notFoundPage(template: string, assets: NotFoundAssets): string {
   if (template.split(HEAD).length !== 2 || template.split(SCRIPT).length !== 2)
@@ -69,10 +60,7 @@ export function notFoundPage(template: string, assets: NotFoundAssets): string {
     .replace(SCRIPT, () => `<script src="/${assets.script}"></script>`);
 }
 
-/**
- * Builds `src/not-found/not-found.ts` and its stylesheet for the browser targets, apart from the app: one classic
- * script, one stylesheet and the Latin font it uses. Throws on any other shape.
- */
+/** Builds the 404 page's own files: one classic script, one stylesheet and the Latin font. Throws on any other shape. */
 export async function buildNotFoundAssets(root: string): Promise<NotFoundAssets> {
   const result = await build({
     configFile: false,
@@ -136,11 +124,7 @@ interface Emitter {
 const sameBytes = (a: string | Uint8Array, b: string | Uint8Array): boolean =>
   Buffer.from(a).equals(Buffer.from(b));
 
-/**
- * The Vite plugin, client build only, after the prerender (it copies the route pages the prerender wrote). It writes
- * the 404 page, its own files (a file the app's build already has, the font, must have the same bytes) and the route
- * pages for `station/` and `fare/`. `assets` is injectable for tests.
- */
+/** The Vite plugin, client build only. It runs after the prerender, whose route pages it copies. */
 export function notFoundPagePlugin(
   assets: (root: string) => Promise<NotFoundAssets> = buildNotFoundAssets,
 ) {
@@ -155,7 +139,6 @@ export function notFoundPagePlugin(
     generateBundle: {
       order: "post" as const,
       async handler(this: Emitter, _options: unknown, bundle: Record<string, Item>) {
-        // The copies must be the prerendered pages, so this plugin runs after the prerender's.
         const copies = APP_NOT_FOUND_PAGES.map(([fileName, from, route]) => {
           const page = bundle[from]?.source;
           if (typeof page !== "string") throw new Error(`not-found: the bundle has no ${from}`);

@@ -37,7 +37,7 @@ function decide(patch: Partial<ReviewContext> = {}) {
   return { ...evaluateReviewer(context), reads };
 }
 
-test("planning#328 pull requests outside apps, packages and e2e, and planning#322 Renovate ones, pass with no lookup", () => {
+test("pull requests outside apps, packages and e2e, and Renovate ones, pass with no lookup", () => {
   for (const patch of [
     { paths: ["docs/a.md", ".vscode/tasks.json", "scripts/ci/ci-results.ts", "package.json"] },
     { paths: [".github/workflows/quality.yml", "bun.lock", "playwright.config.ts"] },
@@ -51,7 +51,7 @@ test("planning#328 pull requests outside apps, packages and e2e, and planning#32
         "hk.pkl",
       ],
     },
-    // planning#328: mise's per-tool lock folders are outside apps/, packages/ and e2e/, so they need no record.
+    // mise's per-tool lock folders are outside apps/, packages/ and e2e/.
     { author: "renovate[bot]", paths: ["mise.lock", ".mise/locks/npm-renovate/1~a/package.json"] },
   ]) {
     const result = decide(patch);
@@ -76,7 +76,7 @@ test("planning#328 pull requests outside apps, packages and e2e, and planning#32
     expect(decide({ ...patch, records: () => [] }).decision, JSON.stringify(patch)).toBe("pending");
 });
 
-test("planning#322 the newest bound record decides; none bound, or a short SHA, is pending; another verdict fails", () => {
+test("the newest bound record decides; none bound, or a short SHA, is pending; another verdict fails", () => {
   expect(decide().decision).toBe("pass");
   expect(decide({ records: () => [record(HEAD.slice(0, 7))] }).decision).toBe("pending");
   expect(decide({ records: () => [] }).decision).toBe("pending");
@@ -96,7 +96,7 @@ test("planning#322 the newest bound record decides; none bound, or a short SHA, 
   expect(decide({ records: () => [record(BASE, ""), record(HEAD)] }).decision).toBe("pass");
 });
 
-test("planning#322 a record names its head on exactly one well-formed line", () => {
+test("a record names its head on exactly one well-formed line", () => {
   expect(reviewedHead(`Reviewed-head: ${HEAD}`)).toBe(HEAD);
   expect(reviewedHead(`x\r\nReviewed-head: ${BASE}\r\n`)).toBe(BASE);
   for (const text of [
@@ -120,7 +120,7 @@ test("planning#322 a record names its head on exactly one well-formed line", () 
     expect(isApproved(text), text).toBe(false);
 });
 
-test("planning#322 only the owner's reviews with a head line count, newest first; a bad answer throws", () => {
+test("only the owner's reviews with a head line count, newest first; a bad answer throws", () => {
   const owner = { login: "O", type: "User" };
   const pages = [
     [
@@ -148,7 +148,7 @@ test("planning#322 only the owner's reviews with a head line count, newest first
     );
 });
 
-test("planning#322 gh lists every review page of the pull request", async () => {
+test("gh lists every review page of the pull request", async () => {
   await withFakeGh(() => {
     process.env["FAKE_GH"] = 'stdout:[[{"id":1}]]';
     expect(ghReviews("o/r", "35")).toEqual([[{ id: 1 }]]);
@@ -157,7 +157,7 @@ test("planning#322 gh lists every review page of the pull request", async () => 
   });
 }, 30000);
 
-test("planning#322 a reviewed commit binds when it is the head or only base merges follow it", async () => {
+test("a reviewed commit binds when it is the head or only base merges follow it", async () => {
   const dir = await mkdtemp(join(tmpdir(), "metro-binds-"));
   try {
     const git = (...args: string[]): string => {
@@ -245,7 +245,7 @@ function run(env: Record<string, string | undefined>, patch: Partial<Deps> = {})
   return { errors, logs, exitCode, calls, outputs };
 }
 
-test("planning#211 the entry point reports pass, pending or fail with the reason; only fail exits 1", () => {
+test("the entry point reports pass, pending or fail with the reason; only fail exits 1", () => {
   const pass = run(goodEnv);
   expect(pass.exitCode ?? 0).toBe(0);
   expect(pass.calls).toEqual([
@@ -267,7 +267,7 @@ test("planning#211 the entry point reports pass, pending or fail with the reason
   expect(fail.outputs[0]).toEqual(["decision", "fail"]);
 });
 
-test("planning#322 the entry point rejects missing or malformed settings before any git or GitHub call", () => {
+test("the entry point rejects missing or malformed settings before any git or GitHub call", () => {
   for (const patch of [
     { BASE_SHA: "--output=x" },
     { HEAD_SHA: undefined },
@@ -289,7 +289,7 @@ test("planning#322 the entry point rejects missing or malformed settings before 
   }
 });
 
-test("planning#322 a failed read fails closed with fixed text and no decision", () => {
+test("a failed read fails closed with fixed text and no decision", () => {
   for (const patch of [
     { reviews: () => ({ message: "tok-secret" }) },
     {
@@ -312,7 +312,7 @@ test("planning#322 a failed read fails closed with fixed text and no decision", 
   }
 });
 
-test("planning#322 the default dependencies use real git, gh and the output file", async () => {
+test("the default dependencies use real git, gh and the output file", async () => {
   const head = Bun.spawnSync(["git", "rev-parse", "HEAD"]).stdout.toString().trim();
   const dir = await mkdtemp(join(tmpdir(), "metro-output-"));
   const outputFile = join(dir, "output");

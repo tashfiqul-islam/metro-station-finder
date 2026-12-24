@@ -34,7 +34,7 @@ const at = (start: string) => steps.indexOf(stepNamed(steps, start));
 const runOf = (start: string) => String(stepNamed(steps, start)["run"]);
 const runText = (step: Step): string => (typeof step["run"] === "string" ? step["run"] : "");
 
-test("METRO-57 METRO-172 the workflow runs only on pushed v* tags and manual dispatch, one deploy job at a time, never cancelled", () => {
+test("the workflow runs only on pushed v* tags and manual dispatch, one deploy job at a time, never cancelled", () => {
   const triggers = record(doc["on"], "on");
   expect(new Set(Object.keys(triggers))).toEqual(new Set(["push", "workflow_dispatch"]));
   expect(triggers["push"]).toEqual({ tags: ["v[0-9]+.[0-9]+.[0-9]+"] });
@@ -43,7 +43,7 @@ test("METRO-57 METRO-172 the workflow runs only on pushed v* tags and manual dis
   expect(Object.keys(record(doc["jobs"], "jobs"))).toEqual(["deploy"]);
 });
 
-test("METRO-57 the deploy job holds the production environment and is off until the owner enables it", () => {
+test("the deploy job holds the production environment and is off until the owner enables it", () => {
   expect(deploy["if"]).toBe("${{ vars.PRODUCTION_DEPLOY_ENABLED == 'true' }}");
   const guard = stepNamed(steps, "Refuse unless");
   expect(guard["run"]).toBe("node scripts/release/production.ts guard");
@@ -54,7 +54,7 @@ test("METRO-57 the deploy job holds the production environment and is off until 
   expect(JSON.stringify(guard["env"])).not.toContain("CLOUDFLARE_");
 });
 
-test("METRO-57 the production Worker is the only target, and no other workflow targets it", () => {
+test("the production Worker is the only target, and no other workflow targets it", () => {
   expect(workflow).not.toContain("metro-station-finder-pr");
   expect(workflow.replaceAll("PREVIEW_SHA", "")).not.toMatch(/preview/iu);
   expect(workflow).not.toMatch(/CLOUDFLARE_ENVs*:/u);
@@ -76,7 +76,7 @@ test("METRO-57 the production Worker is the only target, and no other workflow t
   );
 });
 
-test("METRO-57 the rollout uploads a version, stages it, smokes it, then rolls it out and smokes again", () => {
+test("the rollout uploads a version, stages it, smokes it, then rolls it out and smokes again", () => {
   const order = [
     "Record the version that serves production now",
     "Upload the new version",
@@ -100,7 +100,7 @@ test("METRO-57 the rollout uploads a version, stages it, smokes it, then rolls i
   );
 });
 
-test("METRO-57 a failed step rolls back to the previous version and smokes it", () => {
+test("a failed step rolls back to the previous version and smokes it", () => {
   const rollback = stepNamed(steps, "Roll back");
   const condition = String(rollback["if"]);
   for (const part of [
@@ -121,7 +121,7 @@ test("METRO-57 a failed step rolls back to the previous version and smokes it", 
   expect(deploy["timeout-minutes"]).toBeGreaterThanOrEqual(15);
 });
 
-test("METRO-57 every step that holds a Cloudflare name only runs Wrangler or a presence test, and no run holds an expression", () => {
+test("every step that holds a Cloudflare name only runs Wrangler or a presence test, and no run holds an expression", () => {
   const holders = steps.filter((s) =>
     Object.keys(isRecord(s["env"]) ? s["env"] : {}).some((key) => key.startsWith("CLOUDFLARE_")),
   );
@@ -135,9 +135,9 @@ test("METRO-57 every step that holds a Cloudflare name only runs Wrangler or a p
   for (const step of steps) expect(runText(step)).not.toContain("${{");
 });
 
-test("METRO-174 the production token is checked for expiry before the upload, and only by the one reviewed script", () => {
+test("the production token is checked for expiry before the upload, and only by the one reviewed script", () => {
   const check = stepNamed(steps, TOKEN_CHECK_STEP);
-  // planning#340: bash and curl, no Node or Bun, so the token never reaches a JavaScript runtime.
+  // Bash and curl, no Node or Bun, so the token never reaches a JavaScript runtime.
   expect(check["run"]).toBe("bash scripts/release/cloudflare-token-check.sh");
   expect(check["env"]).toEqual({
     CLOUDFLARE_API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}",
@@ -152,7 +152,7 @@ test("METRO-174 the production token is checked for expiry before the upload, an
   expect(workflow.match(/cloudflare-token-check\.sh/gu)).toHaveLength(1);
 });
 
-test("METRO-57 the tagged commit must be on main before any tool or repository script runs", () => {
+test("the tagged commit must be on main before any tool or repository script runs", () => {
   const [checkout = {}, lineage = {}] = steps;
   expect(String(checkout["uses"])).toStartWith("actions/checkout@");
   expect(checkout["with"]).toMatchObject({ "fetch-depth": 0, "persist-credentials": false });
@@ -170,8 +170,8 @@ test("METRO-57 the tagged commit must be on main before any tool or repository s
 });
 
 /**
- * The one reviewed build step (planning#173): exactly the build command with the Maps key and the flag. The key
- * is public once built (referrer-restricted), unlike the Cloudflare token, and the step holds nothing else.
+ * The one reviewed build step: exactly the build command with the Maps key and the flag. The key is public once built,
+ * unlike the Cloudflare token, and the step holds nothing else.
  */
 const isReviewedBuild = (step: Step): boolean =>
   String(step["name"]).startsWith("Build with the default configuration") &&
@@ -191,8 +191,8 @@ const unreviewedSecretRunners = (list: Step[]): Step[] =>
       !isReviewedBuild(step),
   );
 
-test("METRO-57 no step that runs Node or Bun ever receives the Cloudflare token", () => {
-  // The token check is bash and curl (planning#340), so the build is the one reviewed exception.
+test("no step that runs Node or Bun ever receives the Cloudflare token", () => {
+  // The token check is bash and curl, so the build is the one reviewed exception.
   expect(steps.filter(isReviewedBuild)).toHaveLength(1);
   expect(unreviewedSecretRunners(steps)).toEqual([]);
   expect(runOf("Require the Cloudflare credentials")).toContain('test -n "$CLOUDFLARE_API_TOKEN"');
@@ -205,7 +205,7 @@ const otherSecret = (step: Step): Step => ({
   env: { ...record(step["env"], "env"), CLOUDFLARE_API_TOKEN: "${{ secrets.OTHER }}" },
 });
 
-test("METRO-174 planning#173 a Node command on the token-check step, or the build with another secret, is caught", () => {
+test("a Node command on the token-check step, or the build with another secret, is caught", () => {
   for (const [start, change] of [
     [
       TOKEN_CHECK_STEP,
@@ -222,7 +222,7 @@ test("METRO-174 planning#173 a Node command on the token-check step, or the buil
   }
 });
 
-test("METRO-57 the Wrangler outputs are parsed by steps that hold no secret", () => {
+test("the Wrangler outputs are parsed by steps that hold no secret", () => {
   for (const name of [
     "Record the version that serves production now",
     "Read the uploaded version id",
@@ -232,7 +232,7 @@ test("METRO-57 the Wrangler outputs are parsed by steps that hold no secret", ()
   }
 });
 
-test("planning#173 each deploy build step reads its environment's Maps key and requires it", () => {
+test("each deploy build step reads its environment's Maps key and requires it", () => {
   for (const [file, name, step, secret] of [
     ["production-deploy.yml", "deploy", "Build", "VITE_GOOGLE_MAPS_API_KEY"],
     ["quality.yml", "preview", "Build the preview environment", "GOOGLE_MAPS_API_KEY"],
@@ -246,7 +246,7 @@ test("planning#173 each deploy build step reads its environment's Maps key and r
   }
 });
 
-test("planning#173 the smoke after a rollback names no commit, so it does not require the key", () => {
+test("the smoke after a rollback names no commit, so it does not require the key", () => {
   const smoke = stepNamed(steps, "Smoke production after the rollback");
   expect(smoke["run"]).toBe('node scripts/release/production.ts smoke "$PRODUCTION_URL"');
   expect(smoke["env"]).toBeUndefined();

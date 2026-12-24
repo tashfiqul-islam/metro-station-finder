@@ -4,12 +4,9 @@ import { resolve } from "node:path";
 import { emptyMiseConfig, miseConfigProblem } from "./mise-config";
 
 /**
- * planning#210: `bun run setup` runs the per-worktree setup from AGENTS.md, in order, stopping at the first
- * failure. Every step is idempotent: a second run installs nothing and rewrites the same hook config.
- * Steps are spawned directly (no shell) with an empty global mise config, because a personal config that
- * pins `latest` makes `mise install --locked` fail. MISE_CEILING_PATHS is the checkout's parent folder, so mise
- * loads no parent-folder config, such as ~/.config/mise/config.toml for a checkout under the home folder
- * (planning#232; https://mise.jdx.dev/configuration/settings.html#ceiling_paths).
+ * `bun run setup`: the per-worktree setup, in order, stopping at the first failure; safe to run again. It empties the
+ * global mise config and stops mise at the parent folder, because a personal config that pins `latest` makes
+ * `mise install --locked` fail.
  */
 export const SETUP_STEPS: readonly (readonly string[])[] = [
   ["mise", "install", "--locked"],
@@ -64,8 +61,7 @@ export function setupMain(
     // A checkout at a drive or filesystem root has no parent folder to stop at.
     ...(parent === resolve(cwd) ? {} : { MISE_CEILING_PATHS: parent }),
   };
-  // Before step 1, so a config that survives the emptied global config (a system config, say) gets the fix
-  // instead of the bare `mise install --locked` error (planning#239).
+  // Before step 1, so a config that remains gets the fix and not the bare `mise install --locked` error.
   const problem = deps.miseProblem(cwd, stepEnv);
   if (problem !== undefined) {
     deps.error(`setup: ${problem}`);

@@ -3,10 +3,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { isRecord } from "../lib/guards";
 
 /**
- * METRO-47, planning#330: the one workflow rule zizmor and actionlint do not cover. On `pull_request`, GitHub hands
- * secrets to any branch in this repository, including Renovate's, whose dependency code (`bun install`, `wrangler`)
- * then runs beside the token. zizmor's bot-conditions audit only flags a spoofable bot check; it does not require one.
- * So a credentialed job in a pull request workflow ANDs the same-repository check and every bot exclusion, never `||`.
+ * The one workflow rule zizmor and actionlint do not cover. On `pull_request`, GitHub hands secrets to any branch in
+ * this repository, including Renovate's, whose dependency code then runs beside the token. So a credentialed job in a
+ * pull request workflow ANDs the same-repository check and every bot exclusion, never `||`.
  */
 const REQUIRED = [
   "github.event.pull_request.head.repo.full_name == github.repository",
@@ -40,7 +39,7 @@ function violations(file: string, text: string): string[] {
   });
 }
 
-test("METRO-47 every credentialed pull request job excludes forks and bots", () => {
+test("every credentialed pull request job excludes forks and bots", () => {
   const files = readdirSync(".github/workflows").filter((name) => /\.ya?ml$/u.test(name));
   expect(files.length).toBeGreaterThan(3);
   expect(
@@ -52,7 +51,7 @@ test("METRO-47 every credentialed pull request job excludes forks and bots", () 
 const workflow = (condition: string) =>
   `on:\n  pull_request:\njobs:\n  one:\n    if: \${{ ${condition} }}\n    environment: preview\n    steps: []\n`;
 
-test("METRO-47 the rule catches a missing term and an OR", () => {
+test("the rule catches a missing term and an OR", () => {
   expect(violations("x.yml", workflow(REQUIRED.join(" && ")))).toEqual([]);
   expect(violations("x.yml", workflow(REQUIRED.slice(1).join(" && ")))).toEqual([
     `x.yml job one: if lacks ${REQUIRED[0]}`,

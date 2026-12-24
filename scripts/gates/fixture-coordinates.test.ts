@@ -16,7 +16,7 @@ const pair = (lat: string, lng: string, glue = ", "): string => `${lat}${glue}${
 const PLANTED = { lat: ["23", "7123"].join("."), lng: ["90", "4012"].join(".") };
 const lines = (text: string): number[] => coordinateHits(text);
 
-test("METRO-201 a coordinate pair inside Dhaka that is no station point is found in every format", () => {
+test("a coordinate pair inside Dhaka that is no station point is found in every format", () => {
   const { lat, lng } = PLANTED;
   expect(lines(`const p = { lat: ${lat}, lng: ${lng} };`)).toEqual([1]);
   expect(lines(`const p = { latitude: ${lat}, longitude: ${lng}, accuracy: 20 };`)).toEqual([1]);
@@ -29,7 +29,7 @@ test("METRO-201 a coordinate pair inside Dhaka that is no station point is found
   expect(lines(`a\nconst p = {\n  lat: ${lat},\n  lng: ${lng},\n};`)).toEqual([3]);
 });
 
-test("METRO-201 an encoded comma, quoted numbers and one key between the pair are found", () => {
+test("an encoded comma, quoted numbers and one key between the pair are found", () => {
   const { lat, lng } = PLANTED;
   expect(lines(`goto("/x?from=${pair(lat, lng, "%2C")}");`)).toEqual([1]);
   expect(lines(`goto("/x?from=${pair(lat, lng, "%2c")}");`)).toEqual([1]);
@@ -40,7 +40,7 @@ test("METRO-201 an encoded comma, quoted numbers and one key between the pair ar
   expect(lines(`const p = { lat: ${lat}, accuracy: 20.5, lng: ${lng} };`)).toEqual([1]);
 });
 
-test("METRO-201 numbers in separate statements or items are not joined into a pair", () => {
+test("numbers in separate statements or items are not joined into a pair", () => {
   const { lat, lng } = PLANTED;
   expect(lines(`expect(a).toBe(${lat});\nexpect(b).toBe(${lng});`)).toEqual([]);
   expect(lines(`f(${lat}, 1, 2);\ng({ lng: ${lng} });`)).toEqual([]);
@@ -49,7 +49,7 @@ test("METRO-201 numbers in separate statements or items are not joined into a pa
   expect(lines('["23.87", "90.367", "23.728", "90.419"]')).toEqual([]);
 });
 
-test("METRO-201 station points, 6-decimal station points and synthetic points pass", () => {
+test("station points, 6-decimal station points and synthetic points pass", () => {
   for (const station of baselineDataset.stations) {
     const { lat, lng } = station.coordinate;
     expect(lines(`{ lat: ${lat}, lng: ${lng} }`)).toEqual([]);
@@ -59,7 +59,7 @@ test("METRO-201 station points, 6-decimal station points and synthetic points pa
   expect(SYNTHETIC.length).toBeLessThanOrEqual(20);
 });
 
-test("METRO-201 numbers that are no pair, or lie outside the Dhaka box, pass", () => {
+test("numbers that are no pair, or lie outside the Dhaka box, pass", () => {
   expect(lines(`expect(north).toBeGreaterThan(${PLANTED.lat});`)).toEqual([]);
   expect(lines(`const p = { lat: ${PLANTED.lat} };`)).toEqual([]);
   expect(lines(`{ lat: ${PLANTED.lat}, accuracy: 20.5, lng: 1 }`)).toEqual([]);
@@ -68,7 +68,7 @@ test("METRO-201 numbers that are no pair, or lie outside the Dhaka box, pass", (
   expect(lines(`version ${pair(PLANTED.lat, PLANTED.lng, ".")}.1`)).toEqual([]);
 });
 
-test("METRO-201 only tests, e2e files and fixtures are scanned", () => {
+test("only tests, e2e files and fixtures are scanned", () => {
   for (const path of [
     "apps/web/src/a.test.tsx",
     "packages/core/src/geo/b.test.ts",
@@ -122,8 +122,8 @@ function runGate(directory: string): { errors: string[]; logs: string[]; exitCod
   }
 }
 
-test("METRO-201 the gate fails a planted coordinate in a test file and names the line", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "metro201-"));
+test("the gate fails a planted coordinate in a test file and names the line", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "metro-coordinates-"));
   try {
     const git = (...args: string[]) =>
       Bun.spawnSync(["git", "-C", dir, ...args], { env: cleanGitEnv() }).exitCode;
@@ -151,7 +151,7 @@ test("METRO-201 the gate fails a planted coordinate in a test file and names the
   }
 }, 30000);
 
-test("METRO-201 the repository holds no fixture coordinate outside the stations and the allowlist", () => {
+test("the repository holds no fixture coordinate outside the stations and the allowlist", () => {
   const started = performance.now();
   const result = runGate(root);
   expect(result.errors).toEqual([]);

@@ -4,9 +4,8 @@ import { isRecord } from "../lib/guards.ts";
 import { gitChangedPaths } from "./changed-files.ts";
 
 /**
- * METRO-201: a pull request that changes the dataset must cite a `Source: <http(s) URL>` line in its body. It proves
- * the line exists, not that the URL supports the change (the reviewer checks that). The untrusted body is read from
- * the event payload file (no size limit, unlike an environment variable), parsed as data and never echoed.
+ * A pull request that changes the dataset must cite a `Source: <http(s) URL>` line in its body. This proves the line
+ * exists; the reviewer checks that the URL supports the change. The body is untrusted: parsed as data, never echoed.
  */
 export const DATASET = "packages/core/src/stations/dataset.ts";
 

@@ -38,11 +38,11 @@ async function lint(source: string, path?: string) {
   }
 }
 
-test("FND-S4 accepts a pinned, least-privilege fixture", async () => {
+test("accepts a pinned, least-privilege fixture", async () => {
   expect(await lint(workflow({}))).toEqual({ ok: true, output: "" });
 }, 60000);
 
-test("FND-S4 METRO-182 rejects an unpinned action, title injection, write-all and an unquoted shell variable", async () => {
+test("rejects an unpinned action, title injection, write-all and an unquoted shell variable", async () => {
   const result = await lint(
     workflow({
       uses: "actions/checkout@v4",
@@ -55,7 +55,7 @@ test("FND-S4 METRO-182 rejects an unpinned action, title injection, write-all an
     expect(result.output).toContain(finding);
 }, 60000);
 
-test("METRO-92 the command prints the problem and sets a failing exit code for an empty directory", async () => {
+test("the command prints the problem and sets a failing exit code for an empty directory", async () => {
   const directory = await mkdtemp(join(tmpdir(), "metro-workflows-main-"));
   const error = jest.spyOn(console, "error").mockImplementation(() => {});
   const previous = process.exitCode;
@@ -71,7 +71,7 @@ test("METRO-92 the command prints the problem and sets a failing exit code for a
   }
 });
 
-test("METRO-182 fails visibly when actionlint, or shellcheck alone, is not installed", async () => {
+test("fails visibly when actionlint, or shellcheck alone, is not installed", async () => {
   const bin = await mkdtemp(join(tmpdir(), "metro-workflows-nopath-"));
   try {
     expect((await lint(workflow({}), bin)).output).toContain("actionlint is not installed");

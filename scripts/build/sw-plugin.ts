@@ -3,10 +3,8 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 /**
- * Build step of the offline shell worker (METRO-106, ADR-0024): after the client build is on disk it lists
- * the shell, checks the list against Vite's manifest, derives the version from the content and writes
- * `sw.js` beside `index.html`. The worker source itself (`apps/web/src/sw/`) is bundled by the caller,
- * which injects `bundle`, so this module stays free of Vite and testable with a plain directory.
+ * Build step of the offline shell worker: lists the built shell, checks it against Vite's manifest, derives the version
+ * from the content and writes `sw.js`. The caller injects `bundle`, which bundles the worker (`apps/web/src/sw/`).
  */
 
 export interface WorkerConfig {
@@ -15,40 +13,33 @@ export interface WorkerConfig {
   readonly kill: boolean;
 }
 
-/**
- * Build output that is never part of the offline shell. `sw.js` is excluded because it is the worker.
- * `favicon.ico` stays in the shell (METRO-123): a page fetch of it fails only while Playwright intercepts the
- * request, which is a test-tool abort, not a server behaviour (evidence: https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-123.md).
- */
+/** Build output that is never part of the offline shell. */
 const NOT_SHELL = new Set([
   "sw.js",
-  // The large, maskable and monochrome PNG icons are only read by an install prompt, online (METRO-106 review):
-  // about 250 KB the offline shell does not need. `icons/icon-192.png` and `apple-touch-icon.png` stay.
+  // Read only by an install prompt, online.
   "icons/icon-512.png",
   "icons/icon-maskable-192.png",
   "icons/icon-maskable-512.png",
   "icons/icon-monochrome-512.png",
-  // The share image is fetched by link-preview crawlers, never by the app: about 0.5 MB the shell must not
-  // download or serve from a worker (METRO-122).
+  // Read only by link-preview crawlers.
   "og/og-default.png",
-  // The manifest screenshots are read only by an install prompt, online (planning#303).
+  // Read only by an install prompt, online.
   "screenshots/fare-narrow.png",
   "screenshots/fare-wide.png",
   "_headers",
   ".assetsignore",
   "robots.txt",
-  // planning#348: read only by crawlers, like robots.txt.
+  // Read only by crawlers.
   "sitemap.xml",
   "licenses.txt",
   "wrangler.json",
   ".dev.vars",
-  // planning#324 (`not-found-page.ts`): the 404 pages answer only online misses, with a 404 (`/404.html` itself
-  // redirects, so it could not be precached). Offline, an unknown path gets `/` as before (`pageKey`).
+  // The 404 pages answer online misses only; offline, an unknown path gets `/` (`pageKey`).
   "404.html",
   "station/404.html",
   "fare/404.html",
 ]);
-/** The 404 page's own script and stylesheet (planning#324): never needed offline. */
+/** The 404 page's own script and stylesheet: never needed offline. */
 const NOT_FOUND_FILE = /^assets\/not-found-[^/]+\.(?:js|css)$/u;
 const NOT_SHELL_DIRECTORIES = new Set([".vite"]);
 
@@ -75,10 +66,7 @@ export async function listFiles(root: string, directory = root): Promise<string[
   return found;
 }
 
-/**
- * A route's own page at the build root (`fare.html`, planning#244), or a station's under its route's folder
- * (`station/farmgate.html`, planning#305): served at `/fare` and `/station/farmgate`, so cached under that path.
- */
+/** A route's page (`fare.html`) or a station's (`station/farmgate.html`), cached under the path that serves it. */
 const ROUTE_PAGE = /^([a-z][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)?)\.html$/u;
 
 /** The file a shell path is read from: `/` is index.html, a route's page path its `.html` file, else the path. */
@@ -89,16 +77,10 @@ export const shellFile = (path: string): string =>
       ? `${path.slice(1)}.html`
       : path.slice(1);
 
-/**
- * A fare pair's page (`fare/uttara-north/motijheel.html`, planning#306): 240 of them, about 6.5 MB, never precached.
- * Offline, a pair's link gets the `/fare` page (`pageKey`), which draws the pair afresh.
- */
+/** A fare pair's page: too many to precache. Offline, a pair's link gets the `/fare` page (`pageKey`). */
 const FARE_PAIR_PAGE = /^fare\/[^/]+\/[^/]+\.html$/u;
 
-/**
- * URL paths of the shell: "/" first (index.html), then every other file, sorted; a route's page (`fare.html`) by the
- * path that serves it (`/fare`). No source maps and no fare pair pages.
- */
+/** URL paths of the shell: "/" first, then every other file, sorted, each by the path that serves it. */
 export function shellPaths(files: readonly string[]): string[] {
   const paths = files
     .filter(
@@ -154,7 +136,7 @@ export function versionOf(entries: readonly (readonly [string, Uint8Array])[]): 
 export interface WorkerBuild {
   /** Bundles `apps/web/src/sw/sw.ts` with the config baked in; returns the script text. */
   readonly bundle: (config: WorkerConfig) => Promise<string>;
-  /** Build the kill-switch worker instead of the shell worker (ADR-0024). */
+  /** Build the kill-switch worker, which removes itself, instead of the shell worker. */
   readonly kill: boolean;
 }
 
@@ -169,9 +151,8 @@ export async function writeWorker(root: string, build: WorkerBuild): Promise<Wor
   const entries = await Promise.all(
     precache.map(async (path) => [path, await readFile(join(root, shellFile(path)))] as const),
   );
-  // The version covers the worker's own bytes too: a release that changes only the worker logic (or switches
-  // the kill flag) must not reuse the cache name of the worker that is live. The bundle contains its version,
-  // so it is built once with a fixed placeholder, hashed, and built again with the real one.
+  // The version covers the worker's own bytes and the kill flag, so a change in either gives a new cache name. The bundle
+  // contains its version, so it is built with a placeholder, hashed, and built again with the real one.
   const text = new TextEncoder();
   const draft = await build.bundle({ version: PLACEHOLDER_VERSION, precache, kill: build.kill });
   const version = versionOf([

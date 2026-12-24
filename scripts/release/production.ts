@@ -3,10 +3,7 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { isRecord } from "../lib/guards.ts";
 import { smokePreview } from "./preview.ts";
 
-/**
- * Helpers for the production deploy workflow (METRO-57, ADR-0012). Everything that decides pass or
- * fail lives here so it is unit tested; `.github/workflows/production-deploy.yml` only orchestrates.
- */
+/** The production deploy commands that `.github/workflows/production-deploy.yml` runs. */
 
 /** The production Worker: the `name` in apps/api/wrangler.jsonc. Previews are `metro-station-finder-pr-<n>`. */
 export const PRODUCTION_WORKER = "metro-station-finder";
@@ -44,11 +41,8 @@ export interface DeployRequest {
 }
 
 /**
- * Fail-closed gate. The owner switches production deploys on with the repository variable
- * PRODUCTION_DEPLOY_ENABLED=true; only a stable `v*` tag or `main` may deploy; the URL must be valid.
- * It never reads credentials: the workflow tests them inline, so no secret is ever in the environment of
- * repository code (ADR-0012). The workflow also checks the variable in the job condition, so a
- * disabled repository never even references the `production` environment.
+ * Fails closed unless the owner switched production deploys on, the ref is a stable `v*` tag or `main`, and the URL is
+ * valid. It never reads credentials, so no secret is in the environment of repository code.
  */
 export function checkDeployRequest(
   env: Readonly<Record<string, string | undefined>>,
@@ -104,12 +98,9 @@ export function uploadedVersionId(ndjson: string): string {
 }
 
 /**
- * The version serving 100 percent of production traffic, from `wrangler deployments status --json`.
- * Refuses a split deployment: a rollout that is already in progress must be settled by the owner.
- * `deployments status --json` prints the one latest deployment object (Repo-verified in the installed
- * wrangler 4.156.0 source); `deployments list --json` is a bare array sorted oldest first, so a first element
- * would be the wrong deployment and an array is refused. The live response is Unverified until the first run;
- * any other shape fails closed.
+ * The version serving 100 percent of production traffic, from `wrangler deployments status --json`, which prints the
+ * one latest deployment object. An array is refused: `deployments list --json` is sorted oldest first, so its first
+ * element is the wrong deployment. A split deployment is refused too; the owner must settle it first.
  */
 export function currentVersionId(json: string): string {
   const deployment: unknown = JSON.parse(json);
@@ -164,8 +155,8 @@ export async function runProductionCli(
       if (first === undefined) throw new Error("usage: smoke <url> [sha] [version-id]");
       const origin = productionOrigin(first);
       const sha = second === undefined || second === "" ? undefined : second;
-      // planning#173: only a smoke that names the released commit proves a build of this release, so only it
-      // requires the key. The smoke after a rollback names none: it may land on a version built before the key.
+      // Only a smoke that names the released commit proves a build of this release, so only it requires the key. After
+      // a rollback the version may be older than the key.
       const checked = { ...smokeOptions, mapsKey: sha !== undefined };
       const options =
         third === undefined ? checked : { ...checked, headers: versionOverrideHeader(third) };

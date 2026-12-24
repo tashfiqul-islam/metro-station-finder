@@ -16,8 +16,7 @@ test("cleanGitEnv removes every GIT_* variable and keeps the rest", () => {
   expect(cleaned).toEqual({ PATH: "/bin" });
 });
 
-// Git exports GIT_DIR to hooks run from linked worktrees. Fixture suites invoked by a hook
-// must not write commits or config into that repository.
+// Git exports GIT_DIR to hooks, and a test run by a hook must not write into that repository.
 test("fixture suites never touch a repository named by an inherited GIT_DIR", async () => {
   const decoy = await mkdtemp(join(tmpdir(), "metro-decoy-"));
   const git = (...args: string[]) =>

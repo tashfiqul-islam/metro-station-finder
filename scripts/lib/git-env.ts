@@ -1,8 +1,6 @@
 /**
- * Environment for processes that must act on an explicit repository.
- * Git exports GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE and similar variables to hooks
- * (notably from linked worktrees); inherited, they redirect `git init/config/commit`
- * in disposable fixtures into the caller's real repository.
+ * Environment for processes that must act on an explicit repository. Git exports GIT_DIR and similar variables to
+ * hooks; inherited, they would redirect a test fixture's git commands into the caller's real repository.
  */
 export function cleanGitEnv(
   base: Readonly<Record<string, string | undefined>> = process.env,

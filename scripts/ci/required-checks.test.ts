@@ -2,13 +2,10 @@ import { readFileSync } from "node:fs";
 
 import { isRecord } from "../lib/guards";
 
-// planning#273: a required check whose job is renamed, or whose CodeQL language is dropped, stays Pending on every
-// pull request. Each GitHub Actions context the rulesets require must be a job name one of these workflows produces.
-
 /**
- * The GitHub Actions (app 15368) contexts the `main` ruleset requires that a workflow job produces. The other two
- * required contexts are not jobs: `Reviewer record` is a commit status (reviewer-record-workflow.test.ts) and `CodeQL`
- * is the code scanning result of GitHub Advanced Security (app 57789).
+ * The checks the `main` ruleset requires that a workflow job produces. A required check whose job is renamed stays
+ * Pending on every pull request, so each must be a job name in one of these workflows. The other two required checks
+ * are not jobs: `Reviewer record` is a commit status and `CodeQL` is a code scanning result.
  */
 const JOB_CONTEXTS = [
   "Quality gates",
@@ -20,10 +17,8 @@ const JOB_CONTEXTS = [
 const WORKFLOWS = ["codeql.yml", "quality.yml"];
 
 /**
- * The check names a job produces: its `name` (or key), once per `matrix.include` entry when it uses one. A matrix
- * with any other axis, one built by an expression, or include entries under a name with no `${{ matrix.* }}` (GitHub
- * appends the values, as in `Quality gates (ubuntu-24.04)`) changes the names in ways this does not model, so the
- * job produces no name here and a required job that gains one fails (fail closed).
+ * The check names a job produces: its `name` (or key), once per `matrix.include` entry when it uses one. Any other
+ * matrix makes GitHub change the names in ways this does not model, so the job produces no name here (fail closed).
  */
 function jobNames(key: string, job: Record<string, unknown>): string[] {
   const name = typeof job["name"] === "string" ? job["name"] : key;
@@ -58,7 +53,7 @@ function missing(edit: (file: string, text: string) => string = (_, text) => tex
   return JOB_CONTEXTS.filter((context) => !names.has(context));
 }
 
-test("planning#273 every required Actions check is a job name in codeql or quality; renaming one, dropping a CodeQL language or adding a matrix axis fails", () => {
+test("every required Actions check is a job name in codeql or quality; renaming one, dropping a CodeQL language or adding a matrix axis fails", () => {
   expect(missing()).toEqual([]);
   const cases: [string, string, string, string[]][] = [
     ["quality.yml", "    name: Quality gates\n", "    name: Quality gate\n", ["Quality gates"]],

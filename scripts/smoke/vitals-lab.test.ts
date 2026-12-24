@@ -46,7 +46,7 @@ test("values at the web.dev limits pass; over them, or a missing LCP, fail", () 
   ]);
 });
 
-test("planning#244 the median is the middle value, or the mean of the two middle values", () => {
+test("the median is the middle value, or the mean of the two middle values", () => {
   expect(median([3, 1, 2])).toBe(2);
   expect(median([4, 1, 3, 2])).toBe(2.5);
   expect(() => median([])).toThrow("median of no values");
@@ -60,13 +60,9 @@ test("planning#244 the median is the middle value, or the mean of the two middle
   });
 });
 
-test("planning#244 a throttled median at the 2,500 ms target passes; above it, a shifting load, a missing LCP or too few loads fail", () => {
-  // The target is the good LCP (ADR-0037); loosening it needs an ADR (ADR-0035).
+test("a throttled median at the 2,500 ms target passes; above it, a shifting load, a missing LCP or too few loads fail", () => {
   expect(LCP_LIMIT_MS).toBe(2500);
   expect(evaluateThrottledLcp(runs(LCP_LIMIT_MS)).problems).toEqual([]);
-  // The hosted median after prerendering (1,956 ms) passes; the base before it (3,256 ms) fails.
-  expect(evaluateThrottledLcp(runs(1956)).problems).toEqual([]);
-  expect(evaluateThrottledLcp(runs(3256)).problems).not.toEqual([]);
   // One slow load does not decide it; the median does.
   expect(evaluateThrottledLcp([...runs(2300).slice(1), load(9000)]).median).toBe(2300);
   expect(evaluateThrottledLcp(runs(LCP_LIMIT_MS + 0.6)).problems).toEqual([
@@ -84,7 +80,7 @@ test("planning#244 a throttled median at the 2,500 ms target passes; above it, a
   ]);
 });
 
-test("METRO-44 planning#244 the log lines are stable", () => {
+test("the log lines are stable", () => {
   expect(describeVitals(evaluateVitals({ lcp: 812.6, shifts: [shift(1, 0.0123)] }))).toBe(
     "web-vitals-lab LCP=813ms (limit 2500ms) CLS=0.0123 (limit 0.1)",
   );

@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 
 import { isRecord } from "../lib/guards";
 
-// planning#214: when the security workflows and the token check run, what they scan and when they fail.
-// Pins, permissions, secrets and caches are checked for every workflow by `lint:workflows` and ci-hardening.test.ts.
+// When the security workflows run, what they scan and when they fail. Pins, permissions and caches are checked for every
+// workflow by `lint:workflows` and ci-hardening.test.ts.
 
 function parse(file: string): Record<string, unknown> {
   const doc: unknown = Bun.YAML.parse(readFileSync(`.github/workflows/${file}`, "utf8"));
@@ -26,23 +26,22 @@ const steps = (file: string) =>
       : [],
   );
 
-// planning#282: main is the only integration branch.
 const BRANCHES = { branches: ["main"] };
 
-test("METRO-48, METRO-175, METRO-33, planning#325 each workflow runs on exactly its triggers", () => {
+test("each workflow runs on exactly its triggers", () => {
   expect(parse("codeql.yml")["on"]).toEqual({
     pull_request: BRANCHES,
     push: BRANCHES,
     schedule: [{ cron: "29 4 * * 2" }],
   });
-  // planning#330: never on pull requests, whose code would then hold the preview token.
+  // Never on pull requests, whose code would then hold the preview token.
   expect(parse("scheduled-checks.yml")["on"]).toEqual({
     workflow_dispatch: null,
     schedule: [{ cron: "17 6 * * 1" }],
   });
 });
 
-test("METRO-48, METRO-175, planning#214, planning#325 the review and the audit fail on findings, never continue on error", () => {
+test("the review and the audit fail on findings, never continue on error", () => {
   const review = job("codeql.yml", "review");
   expect(isRecord(review) && review["if"]).toBe("${{ github.event_name == 'pull_request' }}");
   const action = steps("codeql.yml").find((step) =>
@@ -61,7 +60,7 @@ test("METRO-48, METRO-175, planning#214, planning#325 the review and the audit f
       expect(isRecord(entry) ? entry["continue-on-error"] : true, file).toBeUndefined();
 });
 
-test("METRO-175 CodeQL analyzes the TypeScript and the workflows", () => {
+test("CodeQL analyzes the TypeScript and the workflows", () => {
   const analyze = job("codeql.yml", "analyze");
   const strategy = isRecord(analyze) ? analyze["strategy"] : undefined;
   expect(isRecord(strategy) ? strategy["matrix"] : undefined).toEqual({

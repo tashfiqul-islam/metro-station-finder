@@ -5,9 +5,8 @@ import { join, resolve } from "node:path";
 import { isRecord } from "../lib/guards.ts";
 
 /**
- * METRO-88, planning#340: Google stays inside apps/web/src/adapters/maps. The oxlint rules in .oxlintrc.json catch
- * the ambient global in values; a type-only `google.maps.X` is not a value, so the text scan below covers it and
- * every other source tree (apps/api and packages load no google.maps types, so the scan is their proof too).
+ * Google stays inside apps/web/src/adapters/maps. The oxlint rules catch the ambient global in values; a type-only
+ * `google.maps.X` is not a value, so the text scan below covers it and every other source tree.
  */
 const root = resolve(import.meta.dir, "..", "..");
 const ADAPTER = "apps/web/src/adapters/maps/";
@@ -26,8 +25,8 @@ const PROBE = [
   "export const googleLike = 1; // mentions Google in prose",
 ].join("\n");
 
-test("METRO-88 oxlint flags every value use of the Google global outside the adapter, and none inside it", () => {
-  // The two Google overrides of the real config, without type-aware linting (which needs the repository's tsconfig).
+test("oxlint flags every value use of the Google global outside the adapter, and none inside it", () => {
+  // Without type-aware linting, which needs the repository's tsconfig.
   const config: unknown = Bun.JSONC.parse(readFileSync(join(root, ".oxlintrc.json"), "utf8"));
   const overrides = (
     isRecord(config) && Array.isArray(config["overrides"]) ? config["overrides"] : []
@@ -66,7 +65,7 @@ test("METRO-88 oxlint flags every value use of the Google global outside the ada
   }
 });
 
-test("METRO-88 the text scan catches the type-only form oxlint cannot see, and no source outside the adapter uses Google", () => {
+test("the text scan catches the type-only form oxlint cannot see, and no source outside the adapter uses Google", () => {
   expect(PROBE.split("\n").map((line) => GOOGLE_TEXT.test(line))).toEqual([
     true,
     true,

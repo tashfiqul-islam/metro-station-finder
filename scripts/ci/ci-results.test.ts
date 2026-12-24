@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { DISPATCH_REF_MESSAGE, requiredJobsSucceeded, runCiResults } from "./ci-results";
 
 const passing = {
-  // A product change: everything ran (planning#328).
+  // A product change: everything ran.
   changes: { result: "success", outputs: { product: "true" } },
   checks: { result: "success" },
   build: { result: "success" },
@@ -17,7 +17,7 @@ const nonProduct = (product = "false", result = "success") => ({
   build: skipped,
   smoke: skipped,
 });
-/** planning#282: `main` is the integration branch. */
+/** The integration branch. */
 const MAIN = "refs/heads/main";
 
 test("aggregate accepts all required successes and an extra successful job", () => {
@@ -41,7 +41,7 @@ test("aggregate rejects any required job that failed, was cancelled, skipped, un
     expect(requiredJobsSucceeded(value), JSON.stringify(value)).toBe(false);
 });
 
-test("planning#328 a pull request or main push with product exactly false may skip build and smoke", () => {
+test("a pull request or main push with product exactly false may skip build and smoke", () => {
   for (const [event, ref] of [
     ["pull_request", undefined],
     ["push", MAIN],
@@ -58,7 +58,7 @@ test("planning#328 a pull request or main push with product exactly false may sk
   }
 });
 
-test("planning#328 a skip fails unless changes succeeded with product exactly false", () => {
+test("a skip fails unless changes succeeded with product exactly false", () => {
   for (const product of ["true", "", "FALSE", "False", " false", "0"])
     expect(requiredJobsSucceeded(nonProduct(product), "pull_request"), product).toBe(false);
   for (const result of ["failure", "cancelled", "skipped"])
@@ -76,7 +76,7 @@ test("planning#328 a skip fails unless changes succeeded with product exactly fa
     ).toBe(false);
 });
 
-test("planning#328 a skip fails on every other event or ref, a dispatch on main included", () => {
+test("a skip fails on every other event or ref, a dispatch on main included", () => {
   for (const event of ["push", "workflow_dispatch", "schedule", "", undefined])
     expect(requiredJobsSucceeded(nonProduct(), event), String(event)).toBe(false);
   for (const ref of [
@@ -91,10 +91,9 @@ test("planning#328 a skip fails on every other event or ref, a dispatch on main 
   expect(requiredJobsSucceeded(nonProduct(), "workflow_dispatch", MAIN)).toBe(false);
 });
 
-test("planning#203 a workflow_dispatch passes only on main, and the CLI says why", () => {
+test("a workflow_dispatch passes only on main, and the CLI says why", () => {
   expect(requiredJobsSucceeded(passing, "workflow_dispatch", MAIN)).toBe(true);
   for (const ref of [
-    // planning#282: the retired integration branch is refused like any other.
     "refs/heads/feature/metro-rebuild",
     "refs/heads/ticket/metro-203-ci-browser-tiers",
     "refs/heads/feature/metro-rebuild-2",
@@ -116,12 +115,12 @@ const runEntry = (value: string) =>
     env: { ...process.env, REQUIRED_JOB_RESULTS: value, EVENT_NAME: "", REF: "" },
   }).exitCode;
 
-test("planning#203 the aggregate CLI reads the jobs, the event and the ref, and fails visibly", () => {
+test("the aggregate CLI reads the jobs, the event and the ref, and fails visibly", () => {
   const log = jest.spyOn(console, "log").mockImplementation(() => {});
   try {
     const skippedSmoke = JSON.stringify(nonProduct());
     runCiResults({ REQUIRED_JOB_RESULTS: skippedSmoke, EVENT_NAME: "pull_request" });
-    // planning#260, planning#282: a push to main may skip it; a push to another branch may not.
+    // A push to main may skip it; a push to another branch may not.
     runCiResults({ REQUIRED_JOB_RESULTS: skippedSmoke, EVENT_NAME: "push", REF: MAIN });
     expect(log).toHaveBeenCalledTimes(2);
   } finally {

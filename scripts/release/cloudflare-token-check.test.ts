@@ -3,13 +3,9 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 
 /**
- * planning#340: runs `cloudflare-token-check.sh` against a stub `curl` on PATH. The stub records its argv and the
- * header it read on stdin, answers the account endpoint with ACCOUNT_CODE and the user endpoint with 200, and
- * writes BODY as the response.
- *
- * planning#342: every case starts at once in `beforeAll`, each in its own folder with its own stub and environment,
- * and each test awaits and checks its own run. Run one after another they took over 10 seconds on Windows, where each
- * case starts several Git Bash processes.
+ * Runs `cloudflare-token-check.sh` against a stub `curl` on PATH. The stub records its argv and the header it read on
+ * stdin, answers with ACCOUNT_CODE or USER_CODE, and writes BODY as the response. Every case starts at once in
+ * `beforeAll`, each in its own folder: one after another they are slow on Windows.
  */
 const TOKEN = "stub-secret-token-value";
 /** Forward slashes: Git Bash on Windows reads them, and backslashes would be escapes. */
@@ -250,7 +246,7 @@ async function runCase(root: string, index: number, kase: Case): Promise<Run> {
   return { dir, exitCode, output: `${stdout}${stderr}` };
 }
 
-describe("cloudflare-token-check.sh with a stub curl (METRO-33, METRO-174)", () => {
+describe("cloudflare-token-check.sh with a stub curl", () => {
   let root = "";
   /** One run per case, at the case's index in CASES. */
   const runs: Promise<Run>[] = [];
@@ -268,14 +264,14 @@ describe("cloudflare-token-check.sh with a stub curl (METRO-33, METRO-174)", () 
   });
 
   test("a bash with jq, mktemp and date is available", () => {
-    // Never skip silently: this suite is the only proof of the token check (planning#340).
+    // Never skip silently: this suite is the only proof of the token check.
     expect(
       bash,
       "no usable bash: install Git for Windows (Git Bash) and jq (mise), or bash and jq on POSIX",
     ).not.toBeNull();
   });
 
-  // Every case starts at once, so one can wait behind the others: allow far more than the ~2 s suite time on Windows.
+  // Every case starts at once, so one can wait behind the others.
   test.each(CASES.map((kase, index) => [kase.name, index] as const))(
     "%s",
     async (name, index) => {

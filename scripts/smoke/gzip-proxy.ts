@@ -4,17 +4,12 @@ import { gzipSync } from "node:zlib";
 import { portOf } from "./smoke-port.ts";
 
 /**
- * A gzip-encoding front for the preview server (planning#244, ADR-0036). `vite preview` sends JS and CSS
- * uncompressed; the Cloudflare edge compresses them for a browser that accepts it. The throttled LCP check measures
- * the bytes a rider downloads, so it loads the app through this front: every response passes through unchanged except
- * that a text body is gzip-encoded when the browser accepts gzip. Gzip, not Brotli: the edge may send either, and gzip
- * is the larger, so the check errs on the slow side.
+ * A gzip front for the preview server. `vite preview` sends JS and CSS uncompressed, but the Cloudflare edge compresses
+ * them, so the throttled LCP check loads the app through this front to measure the bytes a rider downloads. Gzip, not
+ * Brotli: the edge may send either, and gzip is the larger, so the check errs on the slow side.
  *
- * It forwards only to its one upstream origin, and only the paths it was given (`/` and the built files): a GET or
- * HEAD whose request target is one of those paths. Anything else (another method, an absolute or protocol-relative
- * target, a target that resolves to another origin, a path not in the list) gets a fixed 400, 404 or 405 and is never
- * fetched. The fetched URL is built from the fixed origin and the listed path, never from the request's own text. A
- * redirect is passed on only when its `Location` stays on the upstream origin.
+ * It forwards only a GET or HEAD for a listed path to its one upstream; anything else gets a fixed 400, 404 or 405 and
+ * is never fetched. The fetched URL is built from the fixed origin and the listed path, never from the request's text.
  */
 export interface GzipProxy {
   readonly origin: string;

@@ -7,7 +7,7 @@ import { DATASET, dataSourceDecision, dataSourceMain } from "./data-source.ts";
 const touched = [DATASET, "docs/a.md"];
 const other = ["scripts/x.ts", "packages/core/src/stations/dataset.test.ts"];
 
-test("METRO-201 a PR that changes dataset.ts fails without a Source line; one that leaves it alone needs none", () => {
+test("a PR that changes dataset.ts fails without a Source line; one that leaves it alone needs none", () => {
   expect(dataSourceDecision(undefined, other).ok).toBe(true);
   for (const body of [
     undefined,
@@ -32,7 +32,7 @@ test("METRO-201 a PR that changes dataset.ts fails without a Source line; one th
     expect(dataSourceDecision(body, touched), String(body)).toMatchObject({ ok: false });
 });
 
-test("METRO-201 a PR that changes dataset.ts passes with a Source line holding an http(s) URL", () => {
+test("a PR that changes dataset.ts passes with a Source line holding an http(s) URL", () => {
   for (const body of [
     "Source: https://example.test/fares",
     "source: http://example.test/fares#t=1",
@@ -63,7 +63,7 @@ async function runMain(
   event: unknown,
   paths: string[],
 ): Promise<{ errors: string[]; logs: string[]; exitCode: number; asked: string[][] }> {
-  const dir = await mkdtemp(join(tmpdir(), "metro201-"));
+  const dir = await mkdtemp(join(tmpdir(), "metro-data-source-"));
   const file = join(dir, "event.json");
   const errors: string[] = [];
   const logs: string[] = [];
@@ -92,7 +92,7 @@ async function runMain(
 }
 const pull = (body: unknown) => ({ pull_request: { body, base: { sha: A }, head: { sha: B } } });
 
-test("METRO-201 the entry diffs the PR range: a dataset change fails without a source, passes with one", async () => {
+test("the entry diffs the PR range: a dataset change fails without a source, passes with one", async () => {
   const missing = await runMain(pull("no source"), touched);
   expect(missing.asked).toEqual([[A, B]]);
   expect(missing.exitCode).toBe(1);
@@ -104,7 +104,7 @@ test("METRO-201 the entry diffs the PR range: a dataset change fails without a s
   expect((await runMain(pull("none"), other)).exitCode).toBe(0);
 });
 
-test("METRO-201 the entry fails on a missing or malformed event payload", async () => {
+test("the entry fails on a missing or malformed event payload", async () => {
   for (const event of [
     "not json",
     {},
