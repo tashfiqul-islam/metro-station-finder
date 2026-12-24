@@ -4,8 +4,7 @@
  * Vite plugin below swaps the token for this constant in the built page and in the dev server. Change the
  * origin here and nowhere else; `scripts/build/site-origin.test.ts` fails if the page repeats a literal origin.
  *
- * The owner holds metro-station-finder.com (apex canonical; `www` redirects to it, tracked separately). The
- * URL answers from the old `metro-scaffold` Worker until the cutover (docs/runbooks/cutover-runbook.md).
+ * The owner holds metro-station-finder.com (apex canonical; `www` redirects to it).
  */
 export const SITE_ORIGIN = "https://metro-station-finder.com";
 

@@ -4,7 +4,7 @@ Log rules: [observability](../agents/observability.md). Rollback: [deploy runboo
 
 ## The probe
 
-`.github/workflows/uptime-probe.yml` runs two `curl` requests every 30 minutes (:07 and :37) with no secret, no checkout and no token permission:
+`.github/workflows/uptime-probe.yml` asks for a run every 30 minutes (:07 and :37). GitHub delays and drops scheduled runs, so expect only a few a day, hours apart. Each run sends two `curl` requests with no secret, no checkout and no token permission:
 
 1. `GET /` must be 200 `text/html` with a non-empty CSP, `X-Content-Type-Options: nosniff` and the HSTS value of `apps/web/public/_headers`: the static site answers with its security headers.
 2. `GET /api/uptime-probe-does-not-exist` with the `x-request-id` `uptime-probe-<run id>-<attempt>` must be 404 and echo that id: the Worker answers.
@@ -24,11 +24,11 @@ GitHub disables schedules after 60 days without repository activity. Once a mont
 gh run list --repo $R --workflow uptime-probe.yml --event schedule --limit 1 --json conclusion,createdAt
 ```
 
-The newest run must be `success` and under 2 hours old. `skipped` means `PRODUCTION_URL` is missing; no recent run means schedules stopped: `gh workflow enable uptime-probe.yml --repo $R`, then dispatch once.
+The newest run must be `success` and less than a day old. `skipped` means `PRODUCTION_URL` is missing; no recent run means schedules stopped: `gh workflow enable uptime-probe.yml --repo $R`, then dispatch once.
 
 ## SLO
 
-99.5 percent of executed runs in a calendar month pass (skipped runs excluded). That is about 7 failed runs a month (6 in February); the next one breaches. It allows about 3.6 hours, enough for a bad deploy found and rolled back the same day. A failed run counts as 30 minutes, which is coarse in both directions. The probe checks reachability and headers from GitHub's network, not the station search.
+99.5 percent of executed runs in a calendar month pass (skipped runs excluded). GitHub runs only some of the scheduled probes, so in a month with fewer than 200 runs a single failure misses the target: treat every failure as worth a look. The probe can miss a short outage. It checks reachability and headers from GitHub's network, not the station search.
 
 ## Triage
 

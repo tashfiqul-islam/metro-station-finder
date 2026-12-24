@@ -1,31 +1,28 @@
 # Documentation map
 
-A document stays only if an agent or the owner reads it before a task. Agents start from the root `AGENTS.md`, which routes to the guides. Back after a long break? Start with [coming back](runbooks/coming-back.md).
+Back after a long break? Start with [coming back](runbooks/coming-back.md). Agents start from [AGENTS.md](../AGENTS.md).
 
-| Path                                                          | What it is                                                                           |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `docs/agents/`                                                | guides: standing rules routed from `AGENTS.md`                                       |
-| `docs/agents/skills.lock.json`                                | pinned skill hashes; a test checks it holds no home path                             |
-| `docs/runbooks/`                                              | owner procedures: coming back, deploy, release, uptime, tokens                       |
-| `docs/adr/`                                                   | decisions, `NNNN-title.md`; `README.md` indexes them, `0000-template.md` is the form |
-| `docs/specifications/`                                        | settled product behavior that code and tests do not state                            |
-| `docs/evidence/`                                              | the station and fare data sources                                                    |
-| `docs/product/`                                               | legacy parity, glossary, brand                                                       |
-| `docs/development.md`                                         | local workspace facts                                                                |
-| `docs/templates/`                                             | specification and ticket forms                                                       |
-| `docs/examples/`                                              | synthetic untrusted-input fixture                                                    |
-| `docs/assets/readme/`                                         | SVGs for the root `README.md`, light and dark                                        |
-| `README.md`, `ARCHITECTURE.md`                                | root: what the app is, and the map of the code                                       |
-| `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`        | root: how to contribute, report a vulnerability, behave                              |
-| `AGENTS.md`, `CLAUDE.md`                                      | root: agent entry point; `CLAUDE.md` only imports `AGENTS.md`                        |
-| `scripts/README.md`                                           | what each `scripts/` folder holds                                                    |
-| `.claude/agents/independent-reviewer.md`                      | the read-only reviewer agent, bound to the review checklist                          |
-| `.github/pull_request_template.md`, `.github/ISSUE_TEMPLATE/` | pull request and public issue forms                                                  |
+| Path                                                   | What it is                                                           |
+| ------------------------------------------------------ | -------------------------------------------------------------------- |
+| [Coming back](runbooks/coming-back.md)                 | from nothing to a safe release, on one page                          |
+| `docs/runbooks/`                                       | owner procedures: deploy and release, tokens and data checks, uptime |
+| [`docs/adr/`](adr/README.md)                           | the decisions in force, and why                                      |
+| `docs/agents/`                                         | standing rules, one guide per kind of work, routed from `AGENTS.md`  |
+| [Local workspace](development.md)                      | setup, commands and platform notes                                   |
+| [Glossary](product/glossary.md)                        | the words the app, code and documents use                            |
+| [Nearest station](specifications/nearest-station.md)   | the station and fare rules, with their reasons                       |
+| [Legacy parity](product/feature-parity.md)             | what the 2024 app did, and what replaced it                          |
+| [Brand](product/brand.md)                              | logo, icons, share image and screenshots                             |
+| [Line 6 data](evidence/dhaka-mrt-line-6.md)            | the source of every station and fare                                 |
+| `docs/assets/`                                         | README pictures and release posters                                  |
+| `docs/examples/`                                       | a made-up hostile ticket, for testing agents                         |
+| `README.md`, `ARCHITECTURE.md`                         | what the app is, and the map of the code                             |
+| `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` | how to contribute, report a vulnerability and behave                 |
 
 ## Rules
 
-- Code owns exact shapes. A doc links the file; it does not copy the type.
-- The tracker (`metro-station-finder/planning`) owns work and status. No task lists in documents.
-- Git owns history. Superseded text is deleted. ADR structure, status words and relation lines are in [the template](adr/0000-template.md); `docs/adr/README.md` indexes the current ADRs by topic.
-- Size caps, tested by `scripts/gates/doc-size.test.ts`: `AGENTS.md` at most 8,192 bytes, each guide at most 6,144 bytes, each runbook at most 12,288 bytes.
-- Older evidence lives at the signed tag `docs-archive-2026-12`; later deletions are in git history only. `AGENTS.md` and the guides never link the archive.
+- Keep a document only if someone reads it before doing a task. One fact lives in one place; link to it.
+- Write plain, short sentences that say what is true today. Git owns history and the tracker owns tasks: no ticket numbers, dated amendments or status notes.
+- Code owns exact shapes. Name the file; do not copy the type.
+- Size caps, checked by `scripts/gates/doc-size.test.ts`: `AGENTS.md` 8,192 bytes, a guide 6,144 bytes, a runbook 12,288 bytes.
+- Older evidence is at the signed tag `docs-archive-2026-12`.

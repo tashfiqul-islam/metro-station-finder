@@ -5,17 +5,17 @@
 
 ## Context
 
-Open questions: the API's error body, and whether response schemas tolerate additive change. RFC 9457 problem details is the standard option. Only our own SPA consumes the API, and one Worker deployment serves the SPA and the API together, so the only version skew is a stale open tab.
+Only our own web app uses the API, and one deployment ships both, so the only version mismatch is a browser tab left open. The standard alternative is RFC 9457 problem details.
 
 ## Decision
 
-**(a) Error format.** Every error body is `{ "error": { "code": string, "message": string } }` with `Content-Type: application/json`, no `status` member and no `Cache-Control`, except the missing-asset 404, which sets `no-store`. `code` is a closed set, extended on purpose. Current codes (`apps/api/src/app.ts`, `apps/api/src/vitals.ts`):
+Every error body is `{ "error": { "code": string, "message": string } }` with `Content-Type: application/json`. `code` comes from a closed set:
 
 | Status | `error.code`             | When                                              |
 | ------ | ------------------------ | ------------------------------------------------- |
 | 400    | `invalid_body`           | `POST /api/vitals` body is not JSON               |
 | 400    | `invalid_payload`        | body does not match the contract                  |
-| 403    | `forbidden_origin`       | cross-origin or `Origin`-less post                |
+| 403    | `forbidden_origin`       | cross-origin post, or one without `Origin`        |
 | 404    | `not_found`              | unknown `/api/*`, or a missing Worker-first asset |
 | 405    | `method_not_allowed`     | wrong method, with an `Allow` header              |
 | 413    | `payload_too_large`      | body over the size cap                            |
@@ -23,14 +23,11 @@ Open questions: the API's error body, and whether response schemas tolerate addi
 | 429    | `rate_limited`           | the vitals rate limiter refused                   |
 | 500    | `internal_error`         | unexpected failure; the cause is never echoed     |
 
-We do not adopt `application/problem+json`. Revisit by a new ADR when a third-party consumer appears, when standard problem-details tooling is needed, or when a second error shape appears.
-
-**(b) Response compatibility.** Response and request schemas stay strict (`strictObject`). An unknown request field is a client bug and is rejected. Revisit at the first additive response change or the first native client: the likely move is a tolerant reader on responses only (Valibot `object` or `looseObject`), which needs a new ADR, an owner decision and the tests below changed in the same pull request.
+Request and response schemas stay strict. An unknown request field is a bug in the client and is rejected.
 
 ## Consequences
 
-- One error shape and no content negotiation; no machine-readable `type` URI or `instance`.
-- Any additive response change, including a new envelope field, breaks stale tabs until (b) is revisited; they show the error state.
-- The API types error bodies with `ErrorEnvelope` but does not validate them at run time; tests parse real responses with `errorEnvelopeSchema`.
+- One error shape and nothing to negotiate.
+- Any added response field breaks an open tab. At the first such change, or the first client that is not ours, revisit both rules in a new ADR with the owner.
 
-Enforced by: `apps/api/src/error-format.test.ts` (envelope, content type, no `status`, no `Cache-Control`), `apps/api/src/vitals.test.ts`, and the strictness tests in `packages/contracts/src/contracts.test.ts`.
+Enforced by: `apps/api/src/error-format.test.ts`, `apps/api/src/vitals.test.ts` and the strictness tests in `packages/contracts/src/contracts.test.ts`.
