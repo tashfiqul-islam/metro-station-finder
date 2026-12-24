@@ -765,6 +765,25 @@ test("locating and every notice or result ask the sheet to settle at half", asyn
   expect(onSettle).toHaveBeenCalledTimes(3);
 });
 
+const searchAction = (): HTMLElement => screen.getByRole("button", { name: copy.searchLabel });
+const searchBox = (): HTMLElement | null =>
+  screen.queryByRole("textbox", { name: "fake search box" });
+
+test("over the directions view a notice's search action moves into the open search, and opens a closed one", async () => {
+  geolocation((_success, failure) => failure(denied));
+  render(<NearestStation />);
+  pickPlace(NEAR_MOTIJHEEL);
+  pressLocate();
+  await screen.findByRole("group", { name: copy.denied.search });
+  fireEvent.click(searchAction());
+  expect(document.activeElement).toBe(must(searchBox()));
+  fireEvent.click(screen.getByRole("button", { name: copy.backToDirections }));
+  expect(searchBox()).toBeNull();
+  fireEvent.click(searchAction());
+  expect(searchBox()).not.toBeNull();
+  expect(fieldProps().focusOnMount).toBe(true);
+});
+
 function setOnline(value: boolean | null): void {
   if (value === null) Reflect.deleteProperty(navigator, "onLine");
   else Object.defineProperty(navigator, "onLine", { configurable: true, value });

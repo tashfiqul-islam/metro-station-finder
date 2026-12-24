@@ -152,8 +152,8 @@ export function NearestStation({
       type="button"
       className="btn btn--quiet btn--sm"
       onClick={() => {
-        // Over the directions view the search is not drawn: it opens to choose another start, focused.
-        if (result === null) focusSearch();
+        // Over the directions view the search may not be drawn: it opens to choose another start, focused.
+        if (result === null || editing) focusSearch();
         else setEditing(true);
       }}
       ref={(node) => {
