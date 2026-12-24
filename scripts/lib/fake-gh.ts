@@ -30,8 +30,8 @@ export function assertStandIn(stdout: string | null | undefined, copy: string): 
 /**
  * Test helper: runs `run` with a stand-in `gh` first on PATH, so code that spawns `gh` runs without a network or a
  * token. The stand-in is a copy of node that preloads a script. Behaviour follows `process.env.FAKE_GH`, which `run`
- * may set: unset prints `listing <arguments>`, `fail` prints to both streams and exits 4, `silent` exits 5 with no
- * output, and `stdout:<text>` prints `<text>`. The environment is restored afterwards.
+ * may set: unset prints `listing <arguments>`, `fail` prints to both streams and exits 4, and
+ * `stdout:<text>` prints `<text>`. The environment is restored afterwards.
  */
 export async function withFakeGh<T>(run: () => Promise<T> | T): Promise<T> {
   const node = pickNode(
@@ -57,8 +57,7 @@ export async function withFakeGh<T>(run: () => Promise<T> | T): Promise<T> {
         '  process.stderr.write("gh: denied ");',
         '  process.stdout.write("by policy");',
         "  process.exit(4);",
-        '} else if (process.env.FAKE_GH === "silent") process.exit(5);',
-        'else if (process.env.FAKE_GH?.startsWith("stdout:")) {',
+        '} else if (process.env.FAKE_GH?.startsWith("stdout:")) {',
         "  process.stdout.write(process.env.FAKE_GH.slice(7));",
         "  process.exit(0);",
         "}",
