@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { isRecord } from "../lib/guards";
 import {
   foreignMiseTools,
+  MISE_CEILING_FIX,
   MISE_GLOBAL_FIX,
   miseConfigProblem,
   parseMiseConfigs,
@@ -39,6 +40,26 @@ test("a missing mise fails with setup advice and no spawn error text", () => {
   expect(miseConfigProblem(resolve("."), { PATH: "" })).toBe(
     "`mise config ls --json` failed. Is mise installed and on PATH? Run the documented mise setup.",
   );
+});
+
+test("a global config that is also in a parent folder gets the ceiling fix; one elsewhere does not", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "metro-mise-fix-"));
+  try {
+    const problem = (global: string, parentFolder: boolean) =>
+      miseConfigProblem(join(dir, "repo"), { MISE_GLOBAL_CONFIG_FILE: global }, (_, seen) => {
+        // As mise answers: the ceiling hides a parent-folder file, and an empty global config hides a global one.
+        const listed = parentFolder
+          ? seen["MISE_CEILING_PATHS"] === undefined || seen["MISE_GLOBAL_CONFIG_FILE"] === global
+          : seen["MISE_GLOBAL_CONFIG_FILE"] === global;
+        return listed ? [`jq (${global})`] : [];
+      });
+    expect(problem("/home/me/.config/mise/config.toml", true)).toContain(MISE_CEILING_FIX);
+    const elsewhere = problem("/elsewhere/global.toml", false);
+    expect(elsewhere).toContain("jq (/elsewhere/global.toml)");
+    expect(elsewhere).not.toContain(MISE_CEILING_FIX);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 // Every global source points into the temporary directory. HOME stays: mise and Bun keep their tools under it on Linux.
