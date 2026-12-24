@@ -1,3 +1,4 @@
+import { handOffFocus } from "../shell/hand-off-focus";
 import { SKIP_WAITING } from "./message";
 
 /**
@@ -132,7 +133,7 @@ function fillPrompt(session: Session, region: HTMLElement): void {
   dismiss.addEventListener("click", () => {
     const hadFocus = toast.contains(document.activeElement);
     toast.remove();
-    if (hadFocus) document.querySelector<HTMLElement>(".panel__scroll")?.focus();
+    if (hadFocus) handOffFocus();
   });
   toast.append(text, reload, dismiss);
   region.append(toast);
