@@ -23,8 +23,8 @@ function subscribe(listener: () => void): () => void {
 }
 
 /**
- * The shown theme, re-read on a theme choice (the toggle or Settings, `subscribePreference`) and on an OS change
- * under System (planning#197: the base map restyles on both).
+ * The shown theme, re-read on a theme choice (the toggle or Settings) and on an OS change under System: the base map
+ * restyles on both.
  */
 export function useMapTheme(): MapTheme {
   return useSyncExternalStore(subscribe, shownTheme);

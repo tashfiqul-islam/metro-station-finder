@@ -100,8 +100,8 @@
 .scrub__flag {
   position: absolute;
   left: 50%;
-  /* planning#303: shifts by the handle's own --pos share of the flag's width, so the flag starts at the handle at
-     the first stop, ends at it at the last and never leaves the track, which lies inside the card. */
+  /* Shifts by the handle's own --pos share of the flag's width, so the flag starts at the handle at the first
+     stop, ends at it at the last and never leaves the track, which lies inside the card. */
   transform: translateX(calc(var(--pos) * -1));
   white-space: nowrap;
   padding: 3px 10px;
@@ -111,8 +111,7 @@
   line-height: 16px;
   pointer-events: none;
   box-shadow: var(--shadow-1);
-  /* planning#304: glides with the handle's `left`, so the flag never jumps ahead of it; base.css drops it under
-     reduced motion. */
+  /* Glides with the handle's `left`, so the flag never jumps ahead of it; base.css drops it under reduced motion. */
   transition: transform var(--dur-base) var(--ease-out);
 }
 .scrub__handle--from .scrub__flag {
@@ -283,7 +282,7 @@
   cursor: grabbing;
 }
 /* Forced colours: the track and fill keep a shape, and From stays a hollow ring while To is solid, so the two
-   handles differ by shape, not hue (handoff, Things that rely on colour). */
+   handles differ by shape, not hue. */
 @media (forced-colors: active) {
   .scrub__track {
     border: 1px solid CanvasText;

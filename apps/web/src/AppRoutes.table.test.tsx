@@ -20,9 +20,8 @@ import type { MapOverlay } from "./shell/map/overlay";
 import { MapOverlayContext } from "./shell/map/overlay-context";
 
 /**
- * The route table and the shell it draws, with injected tables (planning#341 folded two files into this one): lazy
- * chunks per route, deep links, load and render failures and each screen's map overlay (METRO-159, METRO-177), then
- * the section nav built from the table (planning#160).
+ * The route table and the shell it draws, with injected tables: lazy chunks per route, deep links, load and render
+ * failures, each screen's map overlay, and the section nav built from the table.
  */
 setupAppRoutes([() => import("./shell/map/MapLayer"), () => import("./shell/SectionNav")]);
 beforeEach(() => {
@@ -31,7 +30,7 @@ beforeEach(() => {
   loadSecond.mockClear();
 });
 
-// The route table (METRO-159) and each screen's map overlay (METRO-177).
+// The route table and each screen's map overlay.
 
 const FIRST_OVERLAY: MapOverlay = {
   highlighted: [knownStation("pallabi")],
@@ -80,7 +79,7 @@ const settle = () => act(async () => {});
 /** Back and Forward to an entry already in the history. */
 const goTo = async (path: string): Promise<void> => popTo(path, "replace");
 
-test("METRO-159 AC1 a table with one entry loads one chunk and keeps the plain shell", async () => {
+test("a table with one entry loads one chunk and keeps the plain shell", async () => {
   render(<AppRoutes routes={one} />);
   expect(await screen.findByRole("heading", { name: "First screen" })).toBeTruthy();
   expect(loadFirst).toHaveBeenCalledTimes(1);
@@ -88,7 +87,7 @@ test("METRO-159 AC1 a table with one entry loads one chunk and keeps the plain s
   expect(document.querySelector(".app")?.classList.contains("app--plain")).toBe(true);
 });
 
-test("METRO-159 AC1 a second entry adds a second lazy chunk that is fetched only when its route shows, with no other file edited", async () => {
+test("a second entry adds a second lazy chunk that is fetched only when its route shows, with no other file edited", async () => {
   render(<AppRoutes routes={two} />);
   await screen.findByRole("heading", { name: "First screen" });
   expect(loadSecond).not.toHaveBeenCalled();
@@ -98,7 +97,7 @@ test("METRO-159 AC1 a second entry adds a second lazy chunk that is fetched only
   expect(loadSecond).toHaveBeenCalledTimes(1);
 });
 
-test("METRO-159 a deep link opens its route, Back returns, and an unknown path shows the first route", async () => {
+test("a deep link opens its route, Back returns, and an unknown path shows the first route", async () => {
   window.history.replaceState(null, "", "/second/");
   render(<AppRoutes routes={two} />);
   expect(await screen.findByRole("heading", { name: "Second screen" })).toBeTruthy();
@@ -106,7 +105,7 @@ test("METRO-159 a deep link opens its route, Back returns, and an unknown path s
   expect(await screen.findByRole("heading", { name: "First screen" })).toBeTruthy();
 });
 
-test("METRO-177 a screen's overlay is drawn on its own route only; the map itself stays", async () => {
+test("a screen's overlay is drawn on its own route only; the map itself stays", async () => {
   render(<AppRoutes routes={two} />);
   const show = await screen.findByRole("button", { name: "Show map" });
   await screen.findByRole("region", { name: "Line map" });
@@ -126,7 +125,7 @@ test("METRO-177 a screen's overlay is drawn on its own route only; the map itsel
   expect(mapDesc()).toContain("Highlighted: Pallabi.");
 });
 
-test("METRO-177 a screen outside AppRoutes that sets an overlay fails visibly", () => {
+test("a screen outside AppRoutes that sets an overlay fails visibly", () => {
   allowConsoleError("Error: useMapOverlay needs AppRoutes");
   render(
     <ErrorBoundary>
@@ -136,7 +135,7 @@ test("METRO-177 a screen outside AppRoutes that sets an overlay fails visibly", 
   expect(screen.getByRole("alert").textContent).toContain("Something went wrong");
 });
 
-test("METRO-159 AC3 a route whose loader rejects shows the failure with focus on its container", async () => {
+test("a route whose loader rejects shows the failure with focus on its container", async () => {
   allowConsoleError("TypeError: offline");
   const failing: RouteTable = [
     ...one,
@@ -161,7 +160,7 @@ test("METRO-159 AC3 a route whose loader rejects shows the failure with focus on
   expect(screen.getByRole("button", { name: "Reload the page" })).toBeTruthy();
 });
 
-test("METRO-159 AC4 a screen's own render error reaches the root error boundary exactly once", async () => {
+test("a screen's own render error reaches the root error boundary exactly once", async () => {
   const errors = allowConsoleError("Render error: ");
   const broken: RouteTable = [
     defineRoute({
@@ -181,7 +180,7 @@ test("METRO-159 AC4 a screen's own render error reaches the root error boundary 
       </ErrorBoundary>,
     );
   });
-  // Every import the render started (the screen and the shell's lazy parts) settles inside act (planning#237).
+  // Every import the render started (the screen and the shell's lazy parts) settles inside act.
   await act(async () => {
     await vi.dynamicImportSettled();
   });
@@ -207,7 +206,7 @@ function Leaky() {
   );
 }
 
-test("METRO-177 a hidden screen's setter, called while another route shows, never draws on the shown route's map", async () => {
+test("a hidden screen's setter, called while another route shows, never draws on the shown route's map", async () => {
   const table: RouteTable = [
     defineRoute({
       path: "/",
@@ -235,12 +234,9 @@ test("METRO-177 a hidden screen's setter, called while another route shows, neve
   expect(mapDesc()).toContain("Highlighted: Pallabi.");
 });
 
-// The section nav (planning#160).
+// The section nav.
 
-/**
- * planning#160: the section nav is built from the route table and drawn only from two routes. The app has one
- * route today, so the four-tab bar of revision 10 is proven here with an injected four-route table (CTO ruling).
- */
+/** The section nav is built from the route table and drawn only from two routes. */
 const screenOf = (name: string) => () => <h1>{name} screen</h1>;
 /** A loader that waits until the test lets it resolve, so the pending state of an unloaded route can be seen. */
 let releaseLine: () => void = () => {};
@@ -282,9 +278,8 @@ const four: RouteTable = [
   }),
 ];
 
-// Revision 10, handoff.md "Breakpoints and layout": "DOM order: header → nav → main." interactions.md "Chrome":
-// "Tabs semantics: links with `aria-current="page"` (router links), never `role="tab"`."
-test("planning#160 four routes draw a four-link section nav between the header and main, the current one marked", async () => {
+// The nav's links are links with `aria-current="page"`, never tabs.
+test("four routes draw a four-link section nav between the header and main, the current one marked", async () => {
   const { container } = render(<AppRoutes routes={four} />);
   const nav = await screen.findByRole("navigation", { name: "Sections" });
   expect([...container.querySelectorAll("header, nav, main")].map((node) => node.tagName)).toEqual([
@@ -311,7 +306,7 @@ test("planning#160 four routes draw a four-link section nav between the header a
   expect(container.querySelector(".app")?.classList.contains("app--plain")).toBe(false);
 });
 
-test("planning#160 a tab opens its route in the page and moves aria-current to it", async () => {
+test("a tab opens its route in the page and moves aria-current to it", async () => {
   render(<AppRoutes routes={four} />);
   await screen.findByRole("heading", { name: "Nearby screen" });
   const fare = await screen.findByRole("link", { name: "Fare" });
@@ -324,8 +319,7 @@ test("planning#160 a tab opens its route in the page and moves aria-current to i
   expect(screen.getByRole("link", { name: "Nearby" }).hasAttribute("aria-current")).toBe(false);
 });
 
-// interactions.md "Bottom sheet", snap rules by event: "opening a tab from peek → half".
-test("planning#160 opening a tab from a peeking sheet opens it to half", async () => {
+test("opening a tab from a peeking sheet opens it to half", async () => {
   const { container } = render(<AppRoutes routes={four} />);
   await screen.findByRole("heading", { name: "Nearby screen" });
   const app = container.querySelector(".app");
@@ -339,9 +333,9 @@ test("planning#160 opening a tab from a peeking sheet opens it to half", async (
   expect(app?.getAttribute("data-snap")).toBe("half");
 });
 
-// CTO note on planning#160: the first visit to a route whose chunk is not loaded must announce once, not the
-// pending "Loading" status and the route status both.
-test("planning#160 a navigation to an unloaded route announces once: the route status, not the pending text", async () => {
+// The first visit to a route whose chunk is not loaded announces once: not both the pending status and the route
+// status.
+test("a navigation to an unloaded route announces once: the route status, not the pending text", async () => {
   render(<AppRoutes routes={four} />);
   await screen.findByRole("heading", { name: "Nearby screen" });
   const lineTab = await screen.findByRole("link", { name: "Line" });
@@ -362,15 +356,15 @@ test("planning#160 a navigation to an unloaded route announces once: the route s
   expect(await screen.findByRole("heading", { name: "Line screen" })).toBeTruthy();
 });
 
-test("planning#160 one route draws no section nav and the sheet takes the plain geometry", async () => {
+test("one route draws no section nav and the sheet takes the plain geometry", async () => {
   const { container } = render(<AppRoutes routes={[four[0]]} />);
   await screen.findByRole("heading", { name: "Nearby screen" });
   expect(screen.queryByRole("navigation")).toBeNull();
   expect(container.querySelector(".app")?.classList.contains("app--plain")).toBe(true);
 });
 
-// CTO ruling on planning#160: `nav` is optional; a route without it (Station detail, a later ticket) is no tab.
-test("planning#160 a route without nav is no tab, and two routes with only one tab draw no nav", async () => {
+// `nav` is optional: a route without it (Station detail) is no tab.
+test("a route without nav is no tab, and two routes with only one tab draw no nav", async () => {
   const station = defineRoute({
     path: "/station",
     title: "Station title",

@@ -48,7 +48,7 @@ function Harness() {
   );
 }
 
-test("METRO-112 a render error in the line map is contained in the map frame: a fixed message and Reload, the page keeps working, no error text", () => {
+test("a render error in the line map is contained in the map frame: a fixed message and Reload, the page keeps working, no error text", () => {
   allowConsoleError("Error: map render failed");
   render(<Harness />);
   const alert = document.querySelector<HTMLElement>(".map-failed");
@@ -70,7 +70,7 @@ test("METRO-112 a render error in the line map is contained in the map frame: a 
   expect(screen.getByRole("heading", { level: 2, name: "Farmgate" })).toBeTruthy();
 });
 
-test("METRO-112 the map failure region reloads the page through its button", () => {
+test("the map failure region reloads the page through its button", () => {
   allowConsoleError("Error: boom");
   const reload = vi.fn<() => void>();
   render(
@@ -82,7 +82,7 @@ test("METRO-112 the map failure region reloads the page through its button", () 
   expect(reload).toHaveBeenCalledTimes(1);
 });
 
-test("METRO-112 the default reload is window.location.reload", () => {
+test("the default reload is window.location.reload", () => {
   allowConsoleError("Error: boom");
   const reload = vi.fn<() => void>();
   vi.stubGlobal("location", { reload });
@@ -99,7 +99,7 @@ test("METRO-112 the default reload is window.location.reload", () => {
   }
 });
 
-test("METRO-112 a map that renders shows its children and no failure region", () => {
+test("a map that renders shows its children and no failure region", () => {
   render(
     <MapBoundary>
       <p>fine</p>

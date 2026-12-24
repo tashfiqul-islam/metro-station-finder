@@ -10,28 +10,27 @@ import { fareHref, stationHref } from "./features/station/href";
 import { matchRoute } from "./navigation";
 import { shellCopy } from "./shell/copy";
 
-/** What the build writes for the prerendered page at the document's path (planning#244, planning#300). */
+/** What the build writes for the prerendered page at the document's path. */
 export interface Prerendered {
   /** The markup of `app` at this path once the route table and its screen are in: the content of `#root`. */
   readonly html: string;
   /**
-   * The page's document title, then the brand (planning#348 m4): the route's, the station's name on a station's page
-   * (planning#305), or the pair on a fare pair's page.
+   * The page's document title, then the brand: the route's, the station's name on a station's page, or the pair on a
+   * fare pair's page.
    */
   readonly title: string;
-  /** The page's description: the meta description, `og:description` and `twitter:description` (planning#348 m4). */
+  /** The page's description: the meta description, `og:description` and `twitter:description`. */
   readonly description: string;
   /**
    * The paths of every page but `/`, each prerendered to a page of its own (`scripts/build/prerender.ts`): every
-   * other route, then each station's page, `/station/<id>` (planning#305), then each fare pair's page,
-   * `/fare/<from>/<to>` (planning#306).
+   * other route, then each station's page, `/station/<id>`, then each fare pair's page, `/fare/<from>/<to>`.
    */
   readonly paths: readonly string[];
 }
 
 /**
- * Each page's description (planning#348 m4). Build-time text only: it is written into the page's head and never
- * reaches the app's scripts. Fixed text and the dataset's names and fares, never user input.
+ * Each page's description, written into the page's head at build time only. Fixed text and the dataset's names and
+ * fares, never user input.
  */
 const HOME_DESCRIPTION = "Find the nearest Dhaka MRT Line 6 station and see the fare.";
 const ROUTE_DESCRIPTIONS: Readonly<Record<string, string>> = {
@@ -57,10 +56,9 @@ function pairDescription(from: Station, to: Station): string {
 }
 
 /**
- * The build's prerender of one page (planning#244, planning#300, ADR-0037). Runs at build time on a document at the
- * page's path. It waits for the route table and the route's screen, as `main.tsx` does before it hydrates, so both
- * draw the same tree. Throws when either could not be loaded: the build must not ship a page that hydration would
- * replace.
+ * The build's prerender of one page, on a document at the page's path. It waits for the route table and the route's
+ * screen, as `main.tsx` does before it hydrates, so both draw the same tree. Throws when either could not be loaded:
+ * the build must not ship a page that hydration would replace.
  */
 export async function prerender(): Promise<Prerendered> {
   const table = await loadRouteTable();
@@ -91,7 +89,7 @@ export async function prerender(): Promise<Prerendered> {
     paths: [
       ...table.routes.flatMap(({ path }) => (path === "/" ? [] : [path])),
       ...stations.map(({ id }) => stationHref(id)),
-      // planning#306: every ordered pair of two stations, so a shared fare link paints its fare.
+      // Every ordered pair of two stations, so a shared fare link paints its fare.
       ...stations.flatMap((from) =>
         stations.flatMap((to) => (to === from ? [] : [fareHref({ from: from.id, to: to.id })])),
       ),

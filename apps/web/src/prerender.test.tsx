@@ -29,7 +29,7 @@ afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
-test("planning#244 the prerender draws the home screen with no Suspense boundary and lists every other route", async () => {
+test("the prerender draws the home screen with no Suspense boundary and lists every other route", async () => {
   vi.resetModules();
   const { prerender } = await import("./prerender");
   const { html, title, paths } = await prerender();
@@ -47,7 +47,7 @@ test("planning#244 the prerender draws the home screen with no Suspense boundary
   expect(theme?.querySelectorAll("svg")).toHaveLength(3);
   // The screen is busy until React has adopted it: its controls do not respond before then.
   expect(page.querySelector(".screen")?.getAttribute("aria-busy")).toBe("true");
-  // planning#305: then every station's own page. planning#306: then every ordered pair's fare page, 16 x 15.
+  // Then every station's own page, then every ordered pair's fare page, 16 x 15.
   const { stations } = baselineDataset;
   expect(paths).toEqual([
     "/fare",
@@ -63,7 +63,7 @@ test("planning#244 the prerender draws the home screen with no Suspense boundary
   expect(paths.filter((path) => path.startsWith("/fare/"))).toHaveLength(240);
 });
 
-test("planning#244 main.tsx hydrates the prerendered markup without a mismatch: the painted nodes stay, a saved theme and the lazy parts follow", async () => {
+test("main.tsx hydrates the prerendered markup without a mismatch: the painted nodes stay, a saved theme and the lazy parts follow", async () => {
   vi.resetModules();
   const { prerender } = await import("./prerender");
   const { html } = await prerender();
@@ -95,7 +95,7 @@ test("planning#244 main.tsx hydrates the prerendered markup without a mismatch: 
   );
 });
 
-test("planning#300 the prerendered Settings page hydrates without a mismatch, then shows the saved theme and pace", async () => {
+test("the prerendered Settings page hydrates without a mismatch, then shows the saved theme and pace", async () => {
   window.history.replaceState(null, "", "/settings");
   vi.resetModules();
   const { prerender } = await import("./prerender");
@@ -139,7 +139,7 @@ test("planning#300 the prerendered Settings page hydrates without a mismatch, th
   expect(root.querySelector("main h1")).toBe(heading);
 });
 
-test("planning#300 a link with a query draws its screen afresh straight over the prerendered page, never a pending one", async () => {
+test("a link with a query draws its screen afresh straight over the prerendered page, never a pending one", async () => {
   window.history.replaceState(null, "", "/station");
   vi.resetModules();
   const { prerender } = await import("./prerender");
@@ -170,13 +170,13 @@ test("planning#300 a link with a query draws its screen afresh straight over the
   expect(seen).not.toContain("pending");
   expect(seen.at(-1)).toBe("Farmgate");
   expect(root.querySelector(".screen")?.hasAttribute("aria-busy")).toBe(false);
-  // planning#305: the old link becomes the station's own page.
+  // The old link becomes the station's own page.
   await vi.waitFor(() => {
     expect(window.location.pathname + window.location.search).toBe("/station/farmgate");
   });
 });
 
-test("planning#305 a station's own page is prerendered with its name and title, and hydrates without a mismatch", async () => {
+test("a station's own page is prerendered with its name and title, and hydrates without a mismatch", async () => {
   window.history.replaceState(null, "", "/station/farmgate");
   vi.resetModules();
   const { prerender } = await import("./prerender");
@@ -201,7 +201,7 @@ test("planning#305 a station's own page is prerendered with its name and title, 
   expect(window.location.pathname + window.location.search).toBe("/station/farmgate");
 });
 
-test("planning#306 a fare pair's own page is prerendered with its ticket, and hydrates without a mismatch", async () => {
+test("a fare pair's own page is prerendered with its ticket, and hydrates without a mismatch", async () => {
   window.history.replaceState(null, "", "/fare/uttara-north/motijheel");
   vi.resetModules();
   const { prerender } = await import("./prerender");
@@ -229,7 +229,7 @@ test("planning#306 a fare pair's own page is prerendered with its ticket, and hy
   expect(window.location.pathname + window.location.search).toBe("/fare/uttara-north/motijheel");
 });
 
-test("planning#306 an old fare link with both ends renders afresh, then becomes the pair's own page with no new history entry", async () => {
+test("an old fare link with both ends renders afresh, then becomes the pair's own page with no new history entry", async () => {
   vi.resetModules();
   window.history.replaceState(null, "", "/fare");
   const { prerender } = await import("./prerender");
@@ -255,7 +255,7 @@ test("planning#306 an old fare link with both ends renders afresh, then becomes 
   expect(window.history.length).toBe(entries);
 });
 
-test("planning#305 a page served at a URL it was not built for renders afresh, never hydrates", async () => {
+test("a page served at a URL it was not built for renders afresh, never hydrates", async () => {
   vi.resetModules();
   const { prerender } = await import("./prerender");
   const { html } = await prerender();

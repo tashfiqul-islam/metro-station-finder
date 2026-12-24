@@ -23,23 +23,23 @@ export interface LineMapProps {
   /** The user's position, drawn only; never stored or sent anywhere. */
   readonly position?: Coordinate;
   /**
-   * The rider's end of the route (a chosen place or the device position, planning#345), its start unless `reversed`:
-   * marked, and framed with the station and the route.
+   * The rider's end of the route (a chosen place or the device position), its start unless `reversed`: marked, and
+   * framed with the station and the route.
    */
   readonly origin?: Coordinate;
   /** The route's path, in the direction it runs. */
   readonly walk?: readonly Coordinate[];
-  /** The path is a car route (planning#355): drawn solid instead of dotted. */
+  /** The path is a car route: drawn solid instead of dotted. */
   readonly drive?: boolean;
-  /** The route's time, drawn as a small label on it (planning#372). */
+  /** The route's time, drawn as a small label on it. */
   readonly time?: string | null;
-  /** The route runs from the station to `origin` (planning#371): its start and end marks change places. */
+  /** The route runs from the station to `origin`: its start and end marks change places. */
   readonly reversed?: boolean;
   /** A trip between two stations; the stretch between them is drawn over the dimmed line. */
   readonly trip?: { readonly from: StationId; readonly to: StationId };
-  /** The Google base map once it has painted (planning#197): the marks are then drawn over it. */
+  /** The Google base map once it has painted: the marks are then drawn over it. */
   readonly base?: BaseMap | null;
-  /** An interaction with the schematic asks for the base map, if opening the map did not (offline then, planning#353). */
+  /** An interaction with the schematic asks for the base map, if opening the map did not (offline then). */
   readonly onInteract?: () => void;
   /** The Google map's element, inside the map's region so Google's own text (logo, terms) is in a landmark. */
   readonly children?: ReactNode;
@@ -52,8 +52,8 @@ const LAST = STOPS[STOPS.length - 1];
 /** Google zoom from which every station name is drawn: one level past the fit of the whole line. */
 const BASE_LABELS_ZOOM = 13;
 /**
- * planning#372: the room a framed route leaves on each side: the map controls' column (a 44 px button, its 12 px edge,
- * the half of a mark at the route's end and a gap) on both, so the route stays centred, and a station name above or below an end.
+ * The room a framed route leaves on each side: the map controls' column (a 44 px button, its 12 px edge, half a mark
+ * and a gap) on both, so the route stays centred, and a station name above or below an end.
  */
 const ROUTE_ROOM = { x: 76, y: 40 } as const;
 /** A route end this close to its mark's centre is under the mark and needs no link. */
@@ -61,9 +61,9 @@ const LINK_LEAST_PX = 12;
 /** How far Google's logo and terms reach into the frame's bottom: their row, less the 8 px the map goes below it. */
 const ATTRIBUTION_PX = 20;
 /**
- * planning#373: Google's logo and terms are never covered, so over the base map a control is drawn only with the terms' row clear under
- * it: the controls start 2 px into the frame with 4 px of padding round their 44 px buttons (map.css), and the terms are
- * 14 px high at the end of the map, 8 px past the frame's.
+ * Google's logo and terms are never covered, so over the base map a control is drawn only with the terms' row clear
+ * under it: the controls start 2 px into the frame with 4 px of padding round their 44 px buttons (map.css), and the
+ * terms are 14 px high at the end of the map, 8 px past the frame's.
  */
 const controlsFit = (count: number, height: number): boolean =>
   height === 0 || 2 + 4 + count * 44 + 4 + 14 <= height + 8;
@@ -146,8 +146,8 @@ function EndMark({
 }
 
 /**
- * A name with a halo, as two texts: the halo under, the letters over it. One text with `paint-order: stroke` is wrong in
- * WebKit, which paints letter by letter, so each letter's halo covers the end of the letter before it (planning#372).
+ * A name with a halo, as two texts: the halo under, the letters over it. With `paint-order: stroke` WebKit paints
+ * letter by letter, so each letter's halo covers the end of the letter before it.
  */
 function HaloText({
   name,
@@ -192,17 +192,13 @@ function tripStops(stops: readonly LineStop[], trip: LineMapProps["trip"]): read
 }
 
 /**
- * The pure SVG schematic of MRT Line 6 (METRO-111): no network, no Google, nothing stored. Layers bottom to
- * top follow the handoff: background, dot grid, line shadow, casing, line, trip highlight, walk path,
- * user pin, station pins, labels. Every value is an attribute or a class; colours come from tokens.
+ * The SVG schematic of MRT Line 6: no network, no Google, nothing stored. Every value is an attribute or a class;
+ * colours come from tokens. The svg is `role="application"` because it is a keyboard stop that pans and zooms; the
+ * station list beside it is the text equivalent.
  *
- * The svg is `role="application"` (named by its title, described by its desc) because it is a keyboard
- * stop that pans and zooms (`use-map-view.ts`, `view.ts`); the station list beside it is the text equivalent.
- *
- * Over the Google base map (planning#197, ADR-0030) the marks (no background or dot grid) are drawn in a second,
- * presentation-only svg inside Google's overlay pane, each placed with `base.place` (`fromLatLngToDivPixel`) and
- * placed again on each Google draw; the pane moves with the map during a drag. This svg stays the transparent
- * keyboard stop (`map--overlay`): the keyboard model is unchanged.
+ * Over the Google base map the marks are drawn in a second, presentation-only svg inside Google's overlay pane, each
+ * placed with `base.place` and placed again on each Google draw. This svg stays the transparent keyboard stop
+ * (`map--overlay`).
  */
 export function LineMap({
   highlighted = NONE,
@@ -232,11 +228,11 @@ export function LineMap({
     frame: frameWalk,
     unframe,
   } = useMapView(base, onInteract);
-  // planning#355: a walk makes this the directions view, as in Google Maps: only the route and its two ends are drawn,
-  // and the rest of the line and its stations are hidden until the walk goes away.
+  // A walk makes this the directions view, as in Google Maps: only the route and its two ends are drawn, and the rest
+  // of the line is hidden until the walk goes away.
   const directions = origin !== undefined && highlighted.length > 0;
   // A walk is framed when it appears, when its route answers and when the base map takes over; the whole line is
-  // shown again when it goes away (planning#345). The camera moves only then, so a pan or zoom of the user's stays.
+  // shown again when it goes away. The camera moves only then, so a pan or zoom of the user's stays.
   const focus = walkFocus(origin, highlighted, walk);
   const focusKey = focus === null ? null : focus.map((c) => `${c.lat},${c.lng}`).join(" ");
   const framed = useRef(false);
@@ -385,7 +381,7 @@ export function LineMap({
       ))}
       {path === null ? null : (
         <>
-          {/* planning#372: the casing keeps the route clear of the streets under it, dot by dot on a walk. */}
+          {/* The casing keeps the route clear of the streets under it, dot by dot on a walk. */}
           <polyline
             className={drive ? "map__walk-casing map__walk-casing--drive" : "map__walk-casing"}
             points={points(path)}
@@ -571,7 +567,7 @@ export function LineMap({
             type="button"
             className="map-controls__btn"
             aria-label={focus === null ? mapCopy.fit : mapCopy.fitRoute}
-            // planning#355: in the directions view the button frames the route again, as Google Maps' recentre does.
+            // In the directions view the button frames the route again.
             onClick={focus === null ? fit : () => frameWalk(focus, ROUTE_ROOM)}
           >
             <Icon icon={maximize} size={18} />

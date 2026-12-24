@@ -1,12 +1,12 @@
 /**
- * The one way the app keeps a value in `localStorage` (METRO-169, ADR-0028). Each entry is a closed set of
- * strings with a guard, under a versioned key `msf:v<version>:<name>`; a new format is a new version that names
- * the old key as `legacyKey`, and the first read moves the value across. Privacy rule: a preference or a station
- * id only, never a position, a place or a coordinate (`writeStored` throws on anything that looks like one).
- * Storage may be blocked or full: every access is guarded, a read then gives null and a write lasts this page.
+ * The one way the app keeps a value in `localStorage`. Each entry is a closed set of strings with a guard, under a
+ * versioned key `msf:v<version>:<name>`; a new format is a new version that names the old key as `legacyKey`, and the
+ * first read moves the value across. Privacy rule: a preference or a station id only, never a position, a place or a
+ * coordinate (`writeStored` throws on anything that looks like one). Storage may be blocked or full: a read then
+ * gives null and a write lasts this page.
  *
- * This module is the read side, which the first paint needs (the saved theme); `storage.ts` adds the write and
- * loads with the route table (ADR-0035 amendment, planning#366).
+ * This module is the read side, which the first paint needs (the saved theme); `storage.ts` adds the write and loads
+ * with the route table.
  */
 export interface Stored<T extends string> {
   readonly key: string;

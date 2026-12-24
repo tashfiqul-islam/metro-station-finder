@@ -25,7 +25,7 @@ afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
-test("METRO-105 when the reveal module cannot load the theme still changes once and nothing is rendered about it", async () => {
+test("when the reveal module cannot load the theme still changes once and nothing is rendered about it", async () => {
   stubMatchMedia(() => false);
   Object.defineProperty(document, "startViewTransition", {
     configurable: true,

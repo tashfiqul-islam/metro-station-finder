@@ -8,7 +8,7 @@ import "../../styles/components/button-rest.css";
 
 interface Props {
   readonly children: ReactNode;
-  /** Drawn instead of the fixed message (planning#197: a failed base map falls back to the schematic). */
+  /** Drawn instead of the fixed message: a failed base map falls back to the schematic. */
   readonly fallback?: ReactNode;
   /** Replaces the page reload in tests. */
   readonly reload?: () => void;
@@ -19,11 +19,10 @@ const reloadPage = (): void => {
 };
 
 /**
- * Contains a render error of the line map. The map layer is the shell's, outside every screen's tree, so
- * without this a map error would reach the root boundary and replace the whole app. Here only the map's frame
- * shows a fixed message and a Reload button; the picker and the rest of the page keep working. The error itself
- * is dropped (its message can carry coordinates or URLs; `report-error.ts` logs only a class name). The region is
- * an alert and takes no focus: the user is not in the map.
+ * Contains a render error of the line map, which is outside every screen's tree and would otherwise replace the whole
+ * app through the root boundary. Only the map's frame shows a fixed message and a Reload button. The error itself is
+ * dropped (its message can carry coordinates or URLs). The region is an alert and takes no focus: the user is not in
+ * the map.
  */
 export class MapBoundary extends Component<Props, { readonly failed: boolean }> {
   override state = { failed: false };

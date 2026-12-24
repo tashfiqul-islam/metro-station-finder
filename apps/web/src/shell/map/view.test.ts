@@ -20,7 +20,7 @@ import {
 /** An element 470 x 880 px: one screen pixel per map unit at the fit view. */
 const RECT = { left: 10, top: 20, width: 470, height: 880 };
 
-test("the fit view is the handoff's view box 100 70 470 880", () => {
+test("the fit view is the design's view box 100 70 470 880", () => {
   expect(viewBoxOf(FIT)).toBe("100 70 470 880");
   expect(FIT.zoom).toBe(1);
 });
@@ -99,14 +99,14 @@ test("a wheel delta is normalised to pixels for pixel, line and page modes", () 
   expect(wheelPixels(1, 2, 880)).toBe(880);
 });
 
-test("METRO-115 units per pixel is the inverse of the scale, and 1 before layout", () => {
+test("units per pixel is the inverse of the scale, and 1 before layout", () => {
   expect(unitsPerPixel(FIT, { width: 0, height: 0 })).toBe(1);
   expect(unitsPerPixel(FIT, { width: 470, height: 880 })).toBe(1);
   expect(unitsPerPixel(FIT, { width: 390, height: 234 })).toBeCloseTo(880 / 234, 6);
   expect(unitsPerPixel({ ...FIT, zoom: 2 }, { width: 470, height: 880 })).toBe(0.5);
 });
 
-test("planning#345 a walk's frame holds its points with a margin, centred, within the zoom range", () => {
+test("a walk's frame holds its points with a margin, centred, within the zoom range", () => {
   const view = frameView([
     { x: 300, y: 400 },
     { x: 340, y: 480 },

@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import { FIT_VIEW, VIEW_HEIGHT, VIEW_WIDTH, lineStops, project, round1 } from "./projection";
 
-/** The handoff's table (the design handoff's Map section), rounded to one decimal in the design. */
+/** The design's table, rounded to one decimal. */
 const HANDOFF: readonly (readonly [string, number, number])[] = [
   ["Uttara North", 190.2, 116.2],
   ["Uttara Center", 180.4, 167.2],
@@ -13,7 +13,6 @@ const HANDOFF: readonly (readonly [string, number, number])[] = [
   ["Kazipara", 211.9, 499.9],
   ["Shewrapara", 231.9, 551.2],
   ["Agargaon", 254.1, 619],
-  // Bijoy Sarani: the handoff predates the METRO-67 coordinate correction (its y there is 679.2).
   ["Bijoy Sarani", 269.3, 686.3],
   ["Farmgate", 290.2, 725.5],
   ["Karwan Bazar", 319.4, 769.9],
@@ -23,12 +22,12 @@ const HANDOFF: readonly (readonly [string, number, number])[] = [
   ["Motijheel", 453.1, 898.7],
 ];
 
-test("the view box constants are the handoff's", () => {
+test("the view box constants are the design's", () => {
   expect([VIEW_WIDTH, VIEW_HEIGHT]).toEqual([710, 1055]);
   expect(FIT_VIEW).toEqual({ x: 100, y: 70, width: 470, height: 880 });
 });
 
-test("project is the equirectangular formula of the handoff", () => {
+test("project is the equirectangular formula of the design", () => {
   expect(project({ lat: 23.89, lng: 90.33 })).toEqual({ x: 0, y: 0 });
   const corner = project({ lat: 23.7, lng: 90.47 });
   expect(corner.x).toBeCloseTo(710, 6);
@@ -40,7 +39,7 @@ test("round1 rounds to one decimal", () => {
   expect(round1(190.26)).toBe(190.3);
 });
 
-test("the 16 line stops come from the core dataset in order and match the handoff coordinates", () => {
+test("the 16 line stops come from the core dataset in order and match the design's coordinates", () => {
   const stops = lineStops();
   expect(stops).toHaveLength(HANDOFF.length);
   stops.forEach((stop, index) => {

@@ -16,7 +16,7 @@ afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
-test("planning#185 a first toast, ok or error, is announced at once and drawn when its lazy chunk arrives, announced exactly once", async () => {
+test("a first toast, ok or error, is announced at once and drawn when its lazy chunk arrives, announced exactly once", async () => {
   const held: { current: ToastApi | null } = { current: null };
   function Probe(): null {
     const api = useToast();

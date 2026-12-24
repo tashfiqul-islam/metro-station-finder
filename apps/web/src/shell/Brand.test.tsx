@@ -11,7 +11,7 @@ afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
-test("METRO-105 the brand is one Home link whose name holds the whole visible wordmark", () => {
+test("the brand is one Home link whose name holds the whole visible wordmark", () => {
   const { container } = render(<Brand />);
   const link = screen.getByRole("link", { name: "Metro Station Finder, home" });
   expect(link.getAttribute("href")).toBe("/");
@@ -23,7 +23,7 @@ test("METRO-105 the brand is one Home link whose name holds the whole visible wo
   expect(link.getAttribute("aria-label")).toContain("Metro Station Finder");
 });
 
-test("METRO-105 the mark is decorative inline SVG with the intro animation hooks and no inline style", () => {
+test("the mark is decorative inline SVG with the intro animation hooks and no inline style", () => {
   const { container } = render(<Brand />);
   const svg = container.querySelector("svg.mark");
   expect(svg?.getAttribute("aria-hidden")).toBe("true");
@@ -39,7 +39,7 @@ test("METRO-105 the mark is decorative inline SVG with the intro animation hooks
   expect(container.innerHTML).not.toMatch(/#[0-9a-f]{3,8}"|rgb\(/iu);
 });
 
-test("METRO-105 two brands on one page keep separate gradient and mask ids, each referenced by its own mark", () => {
+test("two brands on one page keep separate gradient and mask ids, each referenced by its own mark", () => {
   const { container } = render(
     <>
       <Brand />

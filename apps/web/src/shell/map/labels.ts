@@ -104,14 +104,13 @@ const overlaps = (a: Box, b: Box): boolean =>
   b.top < a.bottom + GAP;
 
 /**
- * Decides which labels are drawn and on which side, for the map at `unit` map units per screen pixel (METRO-115).
+ * Decides which labels are drawn and on which side, for the map at `unit` map units per screen pixel.
  *
- * Labels have a fixed size in pixels, so at the fit view on a short frame neighbouring stops are only a few
- * pixels apart and their labels would overlap. The rule is deterministic: labels are placed in priority order,
- * marked stations (nearest, selected, in the order given) before the two termini before every other station
- * (the last only when `all` is set, from `LABELS_ZOOM`). Each takes the first side from its own, then right, left,
- * below, above, that overlaps no label already placed; one that fits on no side is not drawn (its pin and its
- * place in the station list remain).
+ * Labels have a fixed size in pixels, so on a short frame neighbouring stops are only a few pixels apart and their
+ * labels would overlap. Labels are placed in priority order: marked stations, then the two termini, then every other
+ * station (only when `all` is set, from `LABELS_ZOOM`). Each takes the first side from its own, then right, left,
+ * below, above, that overlaps no label already placed; one that fits on no side is not drawn (its pin and its place
+ * in the station list remain).
  */
 export function layoutLabels(
   stops: readonly LineStop[],
@@ -194,13 +193,12 @@ const clamp = (value: number, low: number, high: number): number =>
   Math.min(high, Math.max(low, value));
 
 /**
- * The two labels of the directions view (planning#372), in pixels. While the camera frames the route, the route is
- * centred in the frame, so a label kept within `half` a clear width of the route's centre never runs under the map
- * controls or off the edge; once the rider moves the camera the caller gives no limits (infinite ones). The
- * name goes above or below its station, on the side the route crosses least (the outer side when equal), and shifts
- * along but always stays over its mark; it leaves a side where the start's mark, the top card or Google's logo and terms
- * are. The time sits beside the route, as near its middle as it is clear of the route, the marks and the name. A label
- * with no place free is not drawn, as the sheet says it too.
+ * The two labels of the directions view, in pixels. While the camera frames the route, a label kept within `half` a
+ * clear width of the route's centre never runs under the map controls or off the edge; once the rider moves the
+ * camera the caller gives infinite limits. The name goes above or below its station, on the side the route crosses
+ * least (the outer side when equal), and shifts along but always stays over its mark; it leaves a side where the
+ * start's mark, the top card or Google's logo and terms are. The time sits beside the route, as near its middle as it
+ * is clear of the route, the marks and the name. A label with no place free is not drawn, as the sheet says it too.
  */
 export function routeLabels({
   station,

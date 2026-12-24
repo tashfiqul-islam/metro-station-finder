@@ -24,7 +24,7 @@ afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
-test("planning#185 a toast whose chunk fails is still spoken, and the region shows the fixed failure, unspoken, taking no focus", async () => {
+test("a toast whose chunk fails is still spoken, and the region shows the fixed failure, unspoken, taking no focus", async () => {
   allowConsoleError("error when mocking a module");
   const held: { current: ToastApi | null } = { current: null };
   function Probe() {
@@ -54,7 +54,7 @@ test("planning#185 a toast whose chunk fails is still spoken, and the region sho
   const failure = await within(region).findByText(
     "This part of the page could not be loaded. Reload the page to try again.",
   );
-  // Shown, but not spoken: the toast's own text is what the shell announces (planning#185 review).
+  // Shown, but not spoken: the toast's own text is what the shell announces.
   expect(failure.closest("output, [role=status], [role=alert], [aria-live]")).toBeNull();
   expect(within(region).queryByRole("status")).toBeNull();
   expect(within(region).getByRole("button", { name: "Reload the page" })).toBeTruthy();
@@ -72,7 +72,7 @@ const spoken = (root: HTMLElement): string[] =>
     .map((node) => node.textContent)
     .filter((text) => text !== "");
 
-test("planning#185 after a failed chunk each toast announces only its own text, and each clears on its own time", async () => {
+test("after a failed chunk each toast announces only its own text, and each clears on its own time", async () => {
   allowConsoleError("error when mocking a module");
   stubMatchMedia(() => false);
   vi.useFakeTimers();

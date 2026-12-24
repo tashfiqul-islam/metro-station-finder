@@ -10,10 +10,7 @@ import { rootErrorOptions } from "./report-error";
 /** What the root callbacks log (`report-error.ts`): a fixed label and a class name. */
 const REPORTED = /^Render error: /u;
 
-/**
- * planning#268, in its own file: the leave it records is module state, and every other test needs a page that has not
- * left.
- */
+/** In its own file: the leave it records is module state, and every other test needs a page that has not left. */
 
 function Feature() {
   return <p>Loaded</p>;
@@ -55,7 +52,7 @@ function failingLater() {
   return { Lazy, gate };
 }
 
-test("planning#268 a load cut short as the page leaves stays pending and reports nothing; it fails once the page is still alive 3 s after beforeunload", async () => {
+test("a load cut short as the page leaves stays pending and reports nothing; it fails once the page is still alive 3 s after beforeunload", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout"] });
   try {
     const { Lazy, gate } = failingLater();

@@ -1,5 +1,5 @@
-/* not-found.css: the 404 page (planning#324), from the owner's design. The page loads only this stylesheet: the app's
-   fonts, tokens and base rules (focus ring, reduced motion, forced colours), the scene's own tokens, then the page. */
+/* The 404 page. It loads only this stylesheet: the app's fonts, tokens and base rules, the scene's own tokens,
+   then the page. */
 @import "../styles/fonts.css";
 @import "../styles/tokens.css";
 @import "../styles/tokens-scene.css";

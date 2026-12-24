@@ -39,14 +39,12 @@ function baseKey(base: BaseMap, key: string): boolean {
 }
 
 /**
- * The zoom and pan of the map as state (METRO-111). Every change is applied at once: the view box attribute is
- * set from state with no animation, so reduced motion is honoured by construction. Pointer drag pans, two
- * pointers pinch, the wheel zooms around the pointer, and the keys are the ones in the handoff's interactions
- * (arrows pan 60 px, plus and minus zoom, 0 shows the whole line). Nothing here reads or sends a position.
+ * The zoom and pan of the map as state. Every change is applied at once, with no animation, so reduced motion is
+ * honoured by construction. Pointer drag pans, two pointers pinch, the wheel zooms around the pointer, arrows pan,
+ * plus and minus zoom, 0 shows the whole line. Nothing here reads or sends a position.
  *
- * Over the Google base map (planning#197) the same keys and buttons move Google's camera instead, and pointer, wheel
- * and pinch reach Google directly (the overlay takes no pointer events). `onInteract` runs on each interaction with
- * the schematic (a press, the wheel, one of our keys, a button): the first map interaction may load the base map.
+ * Over the Google base map the same keys and buttons move Google's camera instead, and pointer, wheel and pinch reach
+ * Google directly. `onInteract` runs on each interaction with the schematic: the first one may load the base map.
  */
 export function useMapView(base: BaseMap | null = null, onInteract?: () => void) {
   const [view, setView] = useState<View>(FIT);
@@ -63,10 +61,9 @@ export function useMapView(base: BaseMap | null = null, onInteract?: () => void)
   // The last size reported, read outside React: the same size sets no state and renders nothing.
   const seen = useRef({ width: 0, height: 0 });
 
-  // The map's box changes with the sheet (the shell's frame ends where the sheet starts) and the window; the
-  // size is what keeps labels and pins at a fixed size on screen.
-  // A layout effect, and a first read of the box before the observer reports: WebKit reports a first size a
-  // frame later, and until then the labels would be drawn at the wrong size (METRO-115, found in CI on WebKit).
+  // The map's box changes with the sheet and the window; the size is what keeps labels and pins at a fixed size on
+  // screen. A layout effect, and a first read of the box before the observer reports: WebKit reports a first size a
+  // frame later, and until then the labels would be drawn at the wrong size.
   useLayoutEffect(() => {
     const element = svg.current;
     if (element === null) return () => {};
@@ -203,7 +200,7 @@ export function useMapView(base: BaseMap | null = null, onInteract?: () => void)
       onInteract?.();
       return setView(FIT);
     },
-    /** Frames these coordinates (a walk and its ends, planning#345) on the base map or the schematic. Not an interaction. */
+    /** Frames these coordinates (a walk and its ends) on the base map or the schematic. Not an interaction. */
     frame: (points: readonly Coordinate[], room: FrameRoom) => {
       if (base !== null) return base.frame(points, room);
       const next = frameView(points.map(project));

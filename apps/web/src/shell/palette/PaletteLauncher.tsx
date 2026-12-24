@@ -9,8 +9,8 @@ import type { PaletteTab } from "./CommandPalette";
 const NoTrigger = (): null => null;
 
 /**
- * The trigger buttons load after first paint, like the offline chip (ADR-0035): their stylesheet uses lazy tokens. A
- * trigger that cannot load fails quietly; it is never a failure region in the header.
+ * The trigger buttons load after first paint, like the offline chip. A trigger that cannot load fails quietly; it is
+ * never a failure region in the header.
  */
 const PaletteTrigger = lazyFeature(
   () => import("./PaletteTrigger").catch(() => ({ default: NoTrigger })),
@@ -25,8 +25,8 @@ const PaletteTrigger = lazyFeature(
 const loadPalette = () => import("./CommandPalette");
 const CommandPalette = lazyFeature(loadPalette, undefined, null);
 /**
- * Set once the palette's import has failed: `React.lazy` keeps that failure for the page's life, so every later opening
- * shows the failure status at once, and no key is held for a palette that cannot come (planning#335 review).
+ * Set once the palette's import has failed: `React.lazy` keeps that failure for the page's life, so every later
+ * opening shows the failure status at once, and no key is held for a palette that cannot come.
  */
 let paletteFailed = false;
 /** The longest wait for the palette to be drawn while keys are held; after it they reach the page again. */
@@ -53,9 +53,8 @@ function inTextField(event: KeyboardEvent): boolean {
 
 /**
  * One typed character: a key that prints (one code point), with no shortcut modifier. AltGr (Ctrl and Alt on Windows)
- * types. On Apple platforms Option alone types too (planning#339): Chromium reports it as Alt, never AltGraph, with
- * the composed character as the key (Web-verified, `ModifiersFromEvent` in Chromium's
- * `web_input_event_builders_mac.mm`); Firefox reports AltGraph. Elsewhere Alt without AltGraph is a shortcut.
+ * types. On Apple platforms Option alone types too: Chromium reports it as Alt, never AltGraph, with the composed
+ * character as the key; Firefox reports AltGraph. Elsewhere Alt without AltGraph is a shortcut.
  */
 const printable = (event: KeyboardEvent, apple: boolean): boolean =>
   /^.$/su.test(event.key) &&
@@ -65,16 +64,14 @@ const printable = (event: KeyboardEvent, apple: boolean): boolean =>
 export interface LauncherProps {
   /** The route table's tabs: each action shows its route's tab icon. */
   readonly tabs: readonly PaletteTab[];
-  /** The platform string; injected by tests (AC8). */
+  /** The platform string; injected by tests. */
   readonly platform?: string;
 }
 
 /**
- * The command palette's launcher (planning#195): the global Ctrl+K / Cmd+K handler and the open state. A chunk of the
- * palette bucket since planning#307, loaded once the page is hydrated (`AppRoutes`); the trigger and the palette are
- * lazy chunks of their own (planning#195), and the trigger-hiding rules stay in the entry. The
- * shortcut toggles the palette, except in a text field outside it, which keeps its own keys.
- * Focus returns to what opened the palette: the trigger, or what had focus when the shortcut was pressed.
+ * The command palette's launcher: the global Ctrl+K / Cmd+K handler and the open state, loaded once the page is
+ * hydrated. The shortcut toggles the palette, except in a text field outside it, which keeps its own keys. Focus
+ * returns to what opened the palette: the trigger, or what had focus when the shortcut was pressed.
  */
 export function PaletteLauncher({
   tabs,
@@ -85,13 +82,11 @@ export function PaletteLauncher({
   const open = opener !== undefined;
   const apple = APPLE.test(platform);
   /**
-   * planning#335: the keys typed from opening until the palette is drawn, which takes a moment on the first opening
-   * while its chunk loads; the palette starts with them as its query. A string while waiting; null once focus moves
-   * (the palette focuses its input as it is drawn), when it is closed, or when its chunk cannot load (its failure
-   * status then needs Enter). Enter is held back while waiting, so it neither runs a row the rider has not seen nor
-   * presses what has focus behind; Escape cancels the opening. Keys are held for `HOLD_MS` at most, so a load that
-   * never ends does not keep them from the page. shortcut: an IME composition is not buffered; it works once the
-   * palette is drawn.
+   * The keys typed from opening until the palette is drawn, which takes a moment while its chunk loads; the palette
+   * starts with them as its query. A string while waiting; null once focus moves, when it is closed, or when its
+   * chunk cannot load (its failure status then needs Enter). Enter is held back while waiting, so it neither runs a
+   * row the rider has not seen nor presses what has focus behind; Escape cancels the opening. Keys are held for
+   * `HOLD_MS` at most. shortcut: an IME composition is not buffered; it works once the palette is drawn.
    */
   const typed = useRef<string | null>(null);
   /** When keys stop being held (`Date.now()`), for the opening that set `typed`. */

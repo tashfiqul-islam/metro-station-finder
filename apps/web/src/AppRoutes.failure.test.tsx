@@ -11,15 +11,14 @@ vi.mock("./features/nearby/Nearby", () => {
   throw new Error("chunk 404");
 });
 
-// Loads the lazy chunks the tests render, with a hook timeout sized for a cold graph (METRO-125, planning#206). The
-// route table is one of them: left cold, its import alone outran the first `findBy` on a loaded machine (planning#253).
+// Loads the lazy chunks first, with a hook timeout sized for a cold module graph. The route table is one of them.
 setupAppRoutes([
   async () => loadRouteTable(),
   () => import("./shell/map/MapLayer"),
   () => import("./shell/SectionNav"),
 ]);
 
-test("METRO-112 when the Nearby chunk cannot load, the contained reload region shows and the shell's map still does", async () => {
+test("when the Nearby chunk cannot load, the contained reload region shows and the shell's map still does", async () => {
   allowConsoleError("error when mocking a module");
   render(
     <ErrorBoundary>
@@ -32,7 +31,7 @@ test("METRO-112 when the Nearby chunk cannot load, the contained reload region s
   // The shell around it still works, and the root fallback did not replace it.
   expect(screen.getByRole("link", { name: "Metro Station Finder, home" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
-  // The map layer is the shell's (planning#177): it loads and draws without the screen.
+  // The map layer is the shell's: it loads and draws without the screen.
   expect(await screen.findByRole("region", { name: "Line map" })).toBeTruthy();
   expect(document.activeElement).toBe(region);
   // The only status was the pending one, and it is gone.

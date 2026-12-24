@@ -23,14 +23,14 @@ afterAll(() => {
 
 const desc = (): string => document.querySelector(".line-map svg desc")?.textContent ?? "";
 
-test("METRO-177 an empty overlay draws the line only", () => {
+test("an empty overlay draws the line only", () => {
   render(<MapLayer overlay={NO_OVERLAY} />);
   expect(desc()).toBe(
     "All 16 stations from Uttara North to Motijheel. The station list after the map names every station as text.",
   );
 });
 
-test("METRO-177 the overlay's highlights, user pin and trip are drawn on the line map", () => {
+test("the overlay's highlights, user pin and trip are drawn on the line map", () => {
   render(
     <MapLayer
       overlay={{
@@ -46,7 +46,7 @@ test("METRO-177 the overlay's highlights, user pin and trip are drawn on the lin
   expect(desc()).toContain("Trip from Pallabi to Mirpur 11.");
 });
 
-test("planning#345 a chosen place's walk is drawn and framed on the schematic; the whole line returns when it goes", () => {
+test("a chosen place's walk is drawn and framed on the schematic; the whole line returns when it goes", () => {
   const pallabi = baselineDataset.stations.find((station) => station.id === "pallabi");
   if (pallabi === undefined) throw new Error("no Pallabi");
   // A synthetic place, never a real address.
@@ -74,7 +74,7 @@ test("planning#345 a chosen place's walk is drawn and framed on the schematic; t
   expect(document.querySelector(".map__walk")).toBeNull();
 });
 
-test("planning#345 a device fix's walk marks the position once, with its pulse, and no place", () => {
+test("a device fix's walk marks the position once, with its pulse, and no place", () => {
   const origin = { lat: 23.8, lng: 90.4 };
   render(
     <MapLayer

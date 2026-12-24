@@ -49,7 +49,7 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-test("METRO-177 a map layer chunk that fails shows its failure without taking focus from the screen's h1, as a polite status", async () => {
+test("a map layer chunk that fails shows its failure without taking focus from the screen's h1, as a polite status", async () => {
   allowConsoleError("error when mocking a module");
   render(
     <ErrorBoundary>

@@ -10,7 +10,7 @@ import { AppShell } from "./AppShell";
 import { SectionNav } from "./SectionNav";
 import { useSheet } from "./use-sheet";
 
-// Loads the offline chip's lazy chunk (ADR-0035), with a hook timeout sized for a cold graph (METRO-125, planning#206).
+// Loads the offline chip's lazy chunk, with a hook timeout sized for a cold module graph.
 beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   await preloadLazy(() => import("./OfflineChip"));
@@ -54,7 +54,7 @@ function pointer(
   });
 }
 
-test("METRO-105 the header holds the brand as the one Home link, by default and replaceable", () => {
+test("the header holds the brand as the one Home link, by default and replaceable", () => {
   render(<AppShell>x</AppShell>);
   expect(screen.getAllByRole("link", { name: "Metro Station Finder, home" })).toHaveLength(1);
   expect(screen.getByRole("banner").contains(screen.getByRole("link", { name: /home$/u }))).toBe(
@@ -66,7 +66,7 @@ test("METRO-105 the header holds the brand as the one Home link, by default and 
   expect(screen.getByText("own logo")).toBeTruthy();
 });
 
-test("METRO-105 the sheet leaves room for the tab bar only when a section nav is drawn", () => {
+test("the sheet leaves room for the tab bar only when a section nav is drawn", () => {
   const { container } = render(<AppShell>x</AppShell>);
   expect(app(container).classList.contains("app--plain")).toBe(true);
   expect(must(container.querySelector("main")).className).toBe("panel panel--plain");
@@ -82,7 +82,7 @@ test("METRO-105 the sheet leaves room for the tab bar only when a section nav is
   expect(must(withNav.container.querySelector("main")).className).toBe("panel");
 });
 
-test("METRO-105 landmarks: one banner, one main, a notifications region, in header-nav-main order", () => {
+test("landmarks: one banner, one main, a notifications region, in header-nav-main order", () => {
   const { container } = render(
     <AppShell
       label="Nearby"
@@ -100,7 +100,7 @@ test("METRO-105 landmarks: one banner, one main, a notifications region, in head
   expect(screen.getByText("content")).toBeTruthy();
 });
 
-test("METRO-105 the header holds the brand and action slots and the theme button; the map slot is optional", () => {
+test("the header holds the brand and action slots and the theme button; the map slot is optional", () => {
   const { container } = render(
     <AppShell
       brand={<span>logo</span>}
@@ -122,7 +122,7 @@ test("METRO-105 the header holds the brand and action slots and the theme button
   expect(bare.container.querySelector("main")?.className).toBe("panel panel--plain");
 });
 
-test("METRO-105 the section nav is links with aria-current, never tabs", () => {
+test("the section nav is links with aria-current, never tabs", () => {
   render(
     <AppShell
       nav={
@@ -145,12 +145,12 @@ test("METRO-105 the section nav is links with aria-current, never tabs", () => {
   expect(document.querySelector('[role="tablist"]')).toBeNull();
 });
 
-test("METRO-105 the scroll area is not a Tab stop of its own (Firefox would add one)", () => {
+test("the scroll area is not a Tab stop of its own (Firefox would add one)", () => {
   const { container } = render(<AppShell>x</AppShell>);
   expect(container.querySelector(".panel__scroll")?.getAttribute("tabindex")).toBe("-1");
 });
 
-test("METRO-105 the sheet starts at half and the handle row has the three controls in order", () => {
+test("the sheet starts at half and the handle row has the three controls in order", () => {
   const { container } = render(<AppShell>x</AppShell>);
   expect(app(container).getAttribute("data-snap")).toBe("half");
   const names = [...container.querySelectorAll(".panel__handle button")].map(
@@ -163,7 +163,7 @@ test("METRO-105 the sheet starts at half and the handle row has the three contro
   ]);
 });
 
-test("METRO-105 a tap on the grip cycles half, full, peek, half", () => {
+test("a tap on the grip cycles half, full, peek, half", () => {
   const { container } = render(<AppShell>x</AppShell>);
   for (const expected of ["full", "peek", "half"]) {
     fireEvent.click(grip());
@@ -171,7 +171,7 @@ test("METRO-105 a tap on the grip cycles half, full, peek, half", () => {
   }
 });
 
-test("METRO-105 the arrow keys and the two text buttons change the snap", () => {
+test("the arrow keys and the two text buttons change the snap", () => {
   const { container } = render(<AppShell initialSnap="peek">x</AppShell>);
   fireEvent.keyDown(grip(), { key: "ArrowUp" });
   expect(app(container).getAttribute("data-snap")).toBe("half");
@@ -189,7 +189,7 @@ test("METRO-105 the arrow keys and the two text buttons change the snap", () => 
   expect(app(container).getAttribute("data-snap")).toBe("peek");
 });
 
-test("METRO-105 dragging writes --sheet-h through the CSSOM, marks the panel and snaps on release", () => {
+test("dragging writes --sheet-h through the CSSOM, marks the panel and snaps on release", () => {
   const { container } = render(<AppShell>x</AppShell>);
   const panel = must(container.querySelector("main"));
   pointer("pointerdown", { clientY: 500 });
@@ -211,7 +211,7 @@ test("METRO-105 dragging writes --sheet-h through the CSSOM, marks the panel and
   expect(app(container).getAttribute("data-snap")).toBe("full");
 });
 
-test("METRO-126 a press and release under the drag threshold changes no snap and its click still cycles", () => {
+test("a press and release under the drag threshold changes no snap and its click still cycles", () => {
   const { container } = render(<AppShell>x</AppShell>);
   pointer("pointerdown", { clientY: 500 });
   pointer("pointermove", { clientY: 498 });
@@ -221,7 +221,7 @@ test("METRO-126 a press and release under the drag threshold changes no snap and
   expect(app(container).getAttribute("data-snap")).toBe("full");
 });
 
-test("METRO-126 ending a drag removes only the sheet height and keeps another inline style on the shell", () => {
+test("ending a drag removes only the sheet height and keeps another inline style on the shell", () => {
   const { container } = render(<AppShell>x</AppShell>);
   app(container).style.setProperty("--probe", "1");
   pointer("pointerdown", { clientY: 500 });
@@ -233,10 +233,10 @@ test("METRO-126 ending a drag removes only the sheet height and keeps another in
   expect(app(container).hasAttribute("style")).toBe(true);
 });
 
-test("METRO-105 a drag down to the bottom snaps to peek and a tap after a drag works again", () => {
+test("a drag down to the bottom snaps to peek and a tap after a drag works again", () => {
   const { container } = render(<AppShell>x</AppShell>);
   pointer("pointerdown", { clientY: 100 });
-  // 490 - 800 clamps to peek: revision 10 never lets a drag go below peek (was 120px).
+  // 490 - 800 clamps to peek.
   pointer("pointermove", { clientY: 900 });
   expect(app(container).style.getPropertyValue("--sheet-h")).toBe("262px");
   pointer("pointerup", { clientY: 900 });
@@ -246,7 +246,7 @@ test("METRO-105 a drag down to the bottom snaps to peek and a tap after a drag w
   expect(app(container).getAttribute("data-snap")).toBe("half");
 });
 
-test("METRO-105 a cancelled drag restores the sheet and changes no snap; a right mouse button starts none", () => {
+test("a cancelled drag restores the sheet and changes no snap; a right mouse button starts none", () => {
   const { container } = render(<AppShell>x</AppShell>);
   pointer("pointerdown", { clientY: 500 });
   pointer("pointermove", { clientY: 300 });
@@ -274,7 +274,7 @@ function Typing() {
   );
 }
 
-test("METRO-105 a slice can set the snap through useSheet and outside the shell it throws", () => {
+test("a slice can set the snap through useSheet and outside the shell it throws", () => {
   const { container } = render(
     <AppShell>
       <Typing />
@@ -322,14 +322,14 @@ function scrolledAway(content: HTMLElement, element: HTMLElement): void {
   fireEvent.scroll(content);
 }
 
-test("planning#301 when the sheet's height change ends, focused content in view is scrolled into its visible part", () => {
+test("when the sheet's height change ends, focused content in view is scrolled into its visible part", () => {
   const { panel, button, seen } = sheetWithButton();
   act(() => button.focus());
   transitionEnd(panel);
   expect(seen).toEqual([button]);
 });
 
-test("planning#301 a child's transition, focus on the scroller or outside the content scroll nothing", () => {
+test("a child's transition, focus on the scroller or outside the content scroll nothing", () => {
   const { panel, content, button, seen } = sheetWithButton();
   act(() => button.focus());
   transitionEnd(button);
@@ -341,7 +341,7 @@ test("planning#301 a child's transition, focus on the scroller or outside the co
   expect(seen).toEqual([]);
 });
 
-test("planning#301 a rider who scrolled away from the focused element keeps their place when the sheet resizes", () => {
+test("a rider who scrolled away from the focused element keeps their place when the sheet resizes", () => {
   const { panel, content, button, seen } = sheetWithButton();
   act(() => button.focus());
   scrolledAway(content, button);
@@ -349,7 +349,7 @@ test("planning#301 a rider who scrolled away from the focused element keeps thei
   expect(seen).toEqual([]);
 });
 
-test("planning#301 a scroll while the sheet's height is changing is the resize's, not the rider's", () => {
+test("a scroll while the sheet's height is changing is the resize's, not the rider's", () => {
   const { panel, content, button, seen } = sheetWithButton();
   act(() => button.focus());
   vi.spyOn(panel, "getAnimations").mockReturnValue([new Animation()]);
@@ -404,7 +404,7 @@ function drag(from: number, to: number): void {
   pointer("pointerup", { clientY: to });
 }
 
-test("planning#352 a drop to peek shows the result at the sheet's top edge, and again when the height settles", () => {
+test("a drop to peek shows the result at the sheet's top edge, and again when the height settles", () => {
   const { panel, calls } = sheetWithResult(true);
   lower();
   expect(document.querySelector(".app")?.getAttribute("data-snap")).toBe("peek");
@@ -413,14 +413,14 @@ test("planning#352 a drop to peek shows the result at the sheet's top edge, and 
   expect(calls).toEqual(["result start", "result start"]);
 });
 
-test("planning#352 before a result a drop to peek scrolls the content back to its top (heading and field)", () => {
+test("before a result a drop to peek scrolls the content back to its top (heading and field)", () => {
   const { panel, calls } = sheetWithResult(false);
   lower();
   transitionEnd(panel);
   expect(calls).toEqual(["content top", "content top"]);
 });
 
-test("planning#352 focus on the result heading keeps the result aligned at peek; focus elsewhere in view wins", () => {
+test("focus on the result heading keeps the result aligned at peek; focus elsewhere in view wins", () => {
   const { calls } = sheetWithResult(true);
   act(() => screen.getByRole("heading", { name: "result" }).focus());
   drag(300, 600);
@@ -432,7 +432,7 @@ test("planning#352 focus on the result heading keeps the result aligned at peek;
   expect(calls).toEqual(["result start", "field nearest"]);
 });
 
-test("planning#352 a sidebar (no handle drawn) keeps its scroll when a slice sets peek", () => {
+test("a sidebar (no handle drawn) keeps its scroll when a slice sets peek", () => {
   const { panel, calls } = sheetWithResult(true);
   // shell.css hides the handle at 768 px and up; happy-dom has no stylesheet, so the test hides it inline.
   must(document.querySelector<HTMLElement>(".panel__handle")).style.display = "none";
@@ -444,7 +444,7 @@ test("planning#352 a sidebar (no handle drawn) keeps its scroll when a slice set
   expect(calls).toEqual([]);
 });
 
-test("planning#352 at half or full the content keeps its scroll: only the focused element is followed", () => {
+test("at half or full the content keeps its scroll: only the focused element is followed", () => {
   const { panel, calls } = sheetWithResult(true);
   transitionEnd(panel);
   fireEvent.keyDown(grip(), { key: "ArrowUp" });
@@ -452,13 +452,13 @@ test("planning#352 at half or full the content keeps its scroll: only the focuse
   expect(calls).toEqual([]);
 });
 
-test("METRO-105 the toast region is present and empty, and no element has a style attribute at rest", () => {
+test("the toast region is present and empty, and no element has a style attribute at rest", () => {
   const { container } = render(<AppShell>x</AppShell>);
   expect(screen.getByRole("region", { name: "Notifications" }).textContent).toBe("");
   expect(container.querySelectorAll("[style]")).toHaveLength(0);
 });
 
-test("planning#372 focus on the sheet's own scroller, as Safari gives it on a button press, keeps the peek", () => {
+test("focus on the sheet's own scroller, as Safari gives it on a button press, keeps the peek", () => {
   const { container } = render(<AppShell initialSnap="peek">x</AppShell>);
   const scroller = container.querySelector<HTMLElement>(".panel__scroll");
   act(() => scroller?.focus());
@@ -466,7 +466,7 @@ test("planning#372 focus on the sheet's own scroller, as Safari gives it on a bu
   expect(app(container).getAttribute("data-snap")).toBe("peek");
 });
 
-test("planning#372 Skip to content raises a peeking sheet to half", () => {
+test("Skip to content raises a peeking sheet to half", () => {
   const { container } = render(<AppShell initialSnap="peek">x</AppShell>);
   const skip = screen.getByRole("link", { name: "Skip to content" });
   act(() => skip.focus());
@@ -475,7 +475,7 @@ test("planning#372 Skip to content raises a peeking sheet to half", () => {
   expect(app(container).getAttribute("data-snap")).toBe("half");
 });
 
-test("METRO-105 keyboard focus entering the content of a peeking sheet opens it to half", () => {
+test("keyboard focus entering the content of a peeking sheet opens it to half", () => {
   const { container } = render(
     <AppShell initialSnap="peek">
       <button type="button">first control</button>
@@ -490,7 +490,7 @@ test("METRO-105 keyboard focus entering the content of a peeking sheet opens it 
   expect(app(container).getAttribute("data-snap")).toBe("half");
 });
 
-test("METRO-105 focus in the content leaves a half or full sheet where it is", () => {
+test("focus in the content leaves a half or full sheet where it is", () => {
   for (const initial of ["half", "full"] as const) {
     const { container } = render(
       <AppShell initialSnap={initial}>
@@ -503,7 +503,7 @@ test("METRO-105 focus in the content leaves a half or full sheet where it is", (
   }
 });
 
-test("METRO-105 each snap change is announced politely as panel text", () => {
+test("each snap change is announced politely as panel text", () => {
   render(<AppShell>x</AppShell>);
   const status = must(document.querySelector(".panel__handle output"));
   expect(status.textContent).toBe("Panel half height");
@@ -512,7 +512,7 @@ test("METRO-105 each snap change is announced politely as panel text", () => {
   expect(status.textContent).toBe("Panel full height");
 });
 
-test("METRO-105 a lost pointer capture restores the sheet and changes no snap", () => {
+test("a lost pointer capture restores the sheet and changes no snap", () => {
   const { container } = render(<AppShell>x</AppShell>);
   pointer("pointerdown", { clientY: 500 });
   pointer("pointermove", { clientY: 300 });
@@ -524,7 +524,7 @@ test("METRO-105 a lost pointer capture restores the sheet and changes no snap", 
   expect(must(container.querySelector("main")).hasAttribute("data-dragging")).toBe(false);
 });
 
-test("METRO-105 unmounting during a drag leaves no dragging marker or sheet height behind", () => {
+test("unmounting during a drag leaves no dragging marker or sheet height behind", () => {
   const { container, unmount } = render(<AppShell>x</AppShell>);
   const shell = app(container);
   const panel = must(container.querySelector("main"));
@@ -537,7 +537,7 @@ test("METRO-105 unmounting during a drag leaves no dragging marker or sheet heig
   expect(shell.hasAttribute("style")).toBe(false);
 });
 
-test("METRO-105 a second pointer during a drag is ignored and the first still finishes it", () => {
+test("a second pointer during a drag is ignored and the first still finishes it", () => {
   const { container } = render(<AppShell>x</AppShell>);
   pointer("pointerdown", { clientY: 500, pointerId: 1 });
   pointer("pointermove", { clientY: 400, pointerId: 1 });
@@ -554,7 +554,7 @@ test("METRO-105 a second pointer during a drag is ignored and the first still fi
   expect(app(container).style.getPropertyValue("--sheet-h")).toBe("");
 });
 
-test("METRO-105 a key press after a drag that ended off the grip is not swallowed", () => {
+test("a key press after a drag that ended off the grip is not swallowed", () => {
   const { container } = render(<AppShell>x</AppShell>);
   pointer("pointerdown", { clientY: 500 });
   pointer("pointermove", { clientY: 300 });
@@ -564,7 +564,7 @@ test("METRO-105 a key press after a drag that ended off the grip is not swallowe
   expect(app(container).getAttribute("data-snap")).toBe("full");
 });
 
-test("METRO-111 the map slot comes after the panel in the DOM, so the header and panel are reached first", () => {
+test("the map slot comes after the panel in the DOM, so the header and panel are reached first", () => {
   const { container } = render(
     <AppShell map={<button type="button">map control</button>}>
       <button type="button">panel control</button>
@@ -583,7 +583,7 @@ test("METRO-111 the map slot comes after the panel in the DOM, so the header and
   expect(buttons.indexOf("panel control")).toBeLessThan(buttons.indexOf("map control"));
 });
 
-test("METRO-115 when the sheet reaches full while focus is in the map, focus moves to the sheet grip", () => {
+test("when the sheet reaches full while focus is in the map, focus moves to the sheet grip", () => {
   render(
     <AppShell initialSnap="half" map={<button type="button">inside the map</button>}>
       x
@@ -594,7 +594,7 @@ test("METRO-115 when the sheet reaches full while focus is in the map, focus mov
   expect(document.activeElement).toBe(grip());
 });
 
-test("METRO-115 a full sheet leaves focus alone when it is not in the map", () => {
+test("a full sheet leaves focus alone when it is not in the map", () => {
   render(
     <AppShell initialSnap="half" map={<button type="button">inside the map</button>}>
       <button type="button">in the panel</button>
@@ -606,9 +606,9 @@ test("METRO-115 a full sheet leaves focus alone when it is not in the map", () =
   expect(document.activeElement).toBe(inPanel);
 });
 
-// Revision 10, interactions.md "Chrome": "Controls cluster: palette trigger, then theme. It is a `role="group"`
-// labelled "App controls"." The palette trigger is absent until the palette ticket (CTO ruling on planning#160).
-test("planning#160 the header is the brand, then the App controls group holding the theme button; no palette trigger", () => {
+// The controls cluster is a `role="group"` labelled "App controls", the palette trigger first and the theme button
+// last.
+test("the header is the brand, then the App controls group holding the theme button; no palette trigger", () => {
   render(<AppShell actions={<button type="button">extra</button>}>x</AppShell>);
   const header = screen.getByRole("banner");
   const group = screen.getByRole("group", { name: "App controls" });
@@ -640,19 +640,17 @@ function connection(online: boolean): void {
 }
 
 /**
- * Waits for the chip's lazy boundary to resolve. The chunk is already loaded (`beforeAll`), so this is only the
- * lazy hand-off; `vi.dynamicImportSettled` resolves when every started import has settled and one timer tick later.
+ * Waits for the chip's lazy boundary to resolve. The chunk is already loaded (`beforeAll`), so this is only the lazy
+ * hand-off.
  */
 const chipLoaded = (): Promise<void> =>
   act(async () => {
     await vi.dynamicImportSettled();
   });
 
-// Revision 10, handoff.md "Offline chip (rev 3)": "`.offline-chip` reads "Offline" with the `wifi-off` icon. It
-// shows whenever `navigator.onLine` is false and disappears on the `online` event. Phone: in the header row,
-// directly after the brand chip. [...] It is a status, not a control, and is announced once through the polite
-// live region together with the offline notice."
-test("planning#160 the offline chip shows while the browser reports no connection, after the brand, and is not a control or a live region", async () => {
+// The chip is a status, not a control: "Offline" with the `wifi-off` icon, shown whenever `navigator.onLine` is
+// false.
+test("the offline chip shows while the browser reports no connection, after the brand, and is not a control or a live region", async () => {
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   render(<AppShell>x</AppShell>);
   await chipLoaded();
@@ -671,7 +669,7 @@ test("planning#160 the offline chip shows while the browser reports no connectio
   expect(screen.getByText("Offline")).toBeTruthy();
 });
 
-test("planning#160 online, no offline chip is drawn", async () => {
+test("online, no offline chip is drawn", async () => {
   // A fresh shell whose chip import is counted, so the case cannot pass while the lazy boundary is still pending.
   vi.resetModules();
   const chunk = vi.fn<(importOriginal: () => Promise<unknown>) => Promise<unknown>>(
@@ -690,9 +688,9 @@ test("planning#160 online, no offline chip is drawn", async () => {
   }
 });
 
-// planning#160 review: a status chip fails quietly. A chip chunk that cannot load draws nothing: no failure region
-// and no extra Tab stop in the header.
-test("planning#160 a chip chunk that cannot load leaves the header with no extra focusable element", async () => {
+// A status chip fails quietly. A chip chunk that cannot load draws nothing: no failure region and no extra Tab stop
+// in the header.
+test("a chip chunk that cannot load leaves the header with no extra focusable element", async () => {
   vi.resetModules();
   const chunk = vi.fn<() => never>(() => {
     throw new TypeError("chunk failed");
@@ -720,7 +718,7 @@ test("planning#160 a chip chunk that cannot load leaves the header with no extra
   }
 });
 
-test("planning#348 m10 the skip link comes first and moves focus into the content, leaving the URL alone", () => {
+test("the skip link comes first and moves focus into the content, leaving the URL alone", () => {
   const { container } = render(<AppShell>x</AppShell>);
   const skip = screen.getByRole("link", { name: "Skip to content" });
   const [first] = container.querySelectorAll("a[href], button");
@@ -732,7 +730,7 @@ test("planning#348 m10 the skip link comes first and moves focus into the conten
   expect(location.href).toBe(before);
 });
 
-test("planning#356 a control focused in the band the scroller keeps clear at its top is scrolled into view", async () => {
+test("a control focused in the band the scroller keeps clear at its top is scrolled into view", async () => {
   render(
     <AppShell>
       <button type="button">in the band</button>
@@ -744,7 +742,7 @@ test("planning#356 a control focused in the band the scroller keeps clear at its
   const button = screen.getByRole("button", { name: "in the band" });
   const into = vi.fn<(options?: ScrollIntoViewOptions) => void>();
   button.scrollIntoView = into;
-  // Keyboard focus (planning#355: only it is moved).
+  // Keyboard focus: only it is moved.
   const own = button.matches.bind(button);
   Object.defineProperty(button, "matches", {
     value: (query: string) => query === ":focus-visible" || own(query),
@@ -758,18 +756,18 @@ test("planning#356 a control focused in the band the scroller keeps clear at its
   });
   // The control's top is 40 px into the scroller, inside its 124 px band (WebKit leaves it there).
   fireEvent.focus(button);
-  // planning#355: the check runs in the next frame.
+  // The check runs in the next frame.
   await new Promise((resolve) => requestAnimationFrame(resolve));
   expect(into.mock.calls).toEqual([[{ block: "nearest" }]]);
   // Below the band nothing moves.
   top = 300;
   fireEvent.focus(button);
-  // planning#355: the check runs in the next frame.
+  // The check runs in the next frame.
   await new Promise((resolve) => requestAnimationFrame(resolve));
   expect(into.mock.calls).toHaveLength(1);
 });
 
-test("planning#355 :focus-visible is read a frame after the focus event, when WebKit first matches it", async () => {
+test(":focus-visible is read a frame after the focus event, when WebKit first matches it", async () => {
   render(
     <AppShell>
       <button type="button">in the band</button>
@@ -799,7 +797,7 @@ test("planning#355 :focus-visible is read a frame after the focus event, when We
   expect(into.mock.calls).toEqual([[{ block: "nearest" }]]);
 });
 
-test("planning#369 keyboard focus below the scroller's view is scrolled into view; a tap there is not", async () => {
+test("keyboard focus below the scroller's view is scrolled into view; a tap there is not", async () => {
   render(
     <AppShell>
       <button type="button">below the view</button>
@@ -848,7 +846,7 @@ test("planning#369 keyboard focus below the scroller's view is scrolled into vie
   expect(into.mock.calls).toHaveLength(2);
 });
 
-test("planning#355 pointer focus in the band is never scrolled; keyboard focus there still is", async () => {
+test("pointer focus in the band is never scrolled; keyboard focus there still is", async () => {
   render(
     <AppShell>
       <button type="button">in the band</button>
@@ -872,12 +870,12 @@ test("planning#355 pointer focus in the band is never scrolled; keyboard focus t
   });
   // A tap or click: no :focus-visible, so the control stays where the pointer pressed it.
   fireEvent.focus(button);
-  // planning#355: the check runs in the next frame.
+  // The check runs in the next frame.
   await new Promise((resolve) => requestAnimationFrame(resolve));
   expect(into).not.toHaveBeenCalled();
   keyboard = true;
   fireEvent.focus(button);
-  // planning#355: the check runs in the next frame.
+  // The check runs in the next frame.
   await new Promise((resolve) => requestAnimationFrame(resolve));
   expect(into.mock.calls).toEqual([[{ block: "nearest" }]]);
 });

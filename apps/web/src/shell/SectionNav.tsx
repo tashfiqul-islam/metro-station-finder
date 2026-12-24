@@ -7,7 +7,7 @@ import { Link } from "../navigation";
 import "../styles/tokens-parts.css";
 import "../styles/components/nav.css";
 
-/** The nav's name (English only), with the nav: it loads lazily with the deferred shell (ADR-0035). */
+/** The nav's name (English only), here so it loads with the nav. */
 const NAV_LABEL = "Sections";
 
 interface NavItem {

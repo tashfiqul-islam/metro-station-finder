@@ -13,9 +13,9 @@ interface Teardown {
 }
 
 /**
- * The setup every `AppRoutes*.test.tsx` file shares (planning#341): the act environment, the lazy chunks its tests
- * render loaded in `beforeAll` with a hook timeout sized for a cold graph (METRO-125, planning#206), and every
- * import a test started settled inside act before the cleanup (planning#237). Call it once, at the top of the file.
+ * The setup every `AppRoutes*.test.tsx` file shares: the act environment, the lazy chunks its tests render loaded in
+ * `beforeAll` with a hook timeout sized for a cold module graph, and every import a test started settled inside act
+ * before the cleanup. Call it once, at the top of the file.
  */
 export function setupAppRoutes(
   loads: readonly (() => Promise<unknown>)[] = [],
@@ -64,6 +64,6 @@ export function knownStation(raw: string): StationId {
   return raw;
 }
 
-/** The accessible name of the contained region a chunk that cannot load leaves (METRO-112). */
+/** The accessible name of the contained region a chunk that cannot load leaves. */
 export const RELOAD_REGION =
   "This part of the page could not be loaded. Reload the page to try again.";

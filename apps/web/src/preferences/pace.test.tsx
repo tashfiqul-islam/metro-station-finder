@@ -49,12 +49,12 @@ afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
-test("planning#193 AC3 the pace is kept under the versioned key msf:v1:pace", async () => {
+test("the pace is kept under the versioned key msf:v1:pace", async () => {
   const { PACE_KEY } = await fresh();
   expect(PACE_KEY).toBe("msf:v1:pace");
 });
 
-test("planning#193 AC3 a fresh profile reads Normal; a saved Slower is read back after a reload", async () => {
+test("a fresh profile reads Normal; a saved Slower is read back after a reload", async () => {
   const first = await fresh();
   expect(first.readPace()).toBe("normal");
   first.setPace("slower");
@@ -64,7 +64,7 @@ test("planning#193 AC3 a fresh profile reads Normal; a saved Slower is read back
   expect(reloaded.readPace()).toBe("slower");
 });
 
-test("planning#193 AC3 a stored value outside the two reads as Normal", async () => {
+test("a stored value outside the two reads as Normal", async () => {
   const { PACE_KEY, readPace } = await fresh();
   for (const value of ["fast", "Slower", "", "1.6"]) {
     localStorage.setItem(PACE_KEY, value);
@@ -72,9 +72,9 @@ test("planning#193 AC3 a stored value outside the two reads as Normal", async ()
   }
 });
 
-test("planning#193 AC5 with blocked storage a choice still holds for this page and nothing throws", async () => {
+test("with blocked storage a choice still holds for this page and nothing throws", async () => {
   const blocked = blockStorage();
-  // Restored here as well as by afterEach: under some seeds Vitest 5 left the spy in place for the next test.
+  // Restored here as well as by afterEach: under some seeds Vitest leaves the spy in place for the next test.
   try {
     const { readPace, setPace } = await fresh();
     expect(readPace()).toBe("normal");
@@ -85,9 +85,9 @@ test("planning#193 AC5 with blocked storage a choice still holds for this page a
   }
 });
 
-test("planning#193 AC5 with full storage a choice still holds for this page and nothing throws", async () => {
+test("with full storage a choice still holds for this page and nothing throws", async () => {
   const full = fullStorage();
-  // Restored here as well as by afterEach: under some seeds Vitest 5 left the spy in place for the next test.
+  // Restored here as well as by afterEach: under some seeds Vitest leaves the spy in place for the next test.
   try {
     const { readPace, setPace } = await fresh();
     expect(() => setPace("slower")).not.toThrow();
@@ -98,7 +98,7 @@ test("planning#193 AC5 with full storage a choice still holds for this page and 
   }
 });
 
-test("planning#193 usePace re-renders every reader when the pace changes, and stops after unmount", async () => {
+test("usePace re-renders every reader when the pace changes, and stops after unmount", async () => {
   const { setPace, usePace } = await fresh();
   let renders = 0;
   function Reader() {

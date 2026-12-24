@@ -14,7 +14,7 @@ import { applyPreference } from "../../theme/theme";
 import MapLayer from "./MapLayer";
 import { NO_OVERLAY } from "./overlay";
 
-/** planning#197: the map layer over the Google base map, with a fake handle in place of Google. */
+/** The map layer over the Google base map, with a fake handle in place of Google. */
 beforeAll(() => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 });
@@ -22,8 +22,7 @@ type Report = (entries: readonly { readonly contentRect: DOMRect }[]) => void;
 
 /**
  * The size `.gmap` reports: a laid-out map unless a test says otherwise. The browser's ResizeObserver reports a
- * non-zero size when observing starts, and layout (`getBoundingClientRect`) gives the same size; only `.gmap` is
- * answered here (every other box stays happy-dom's empty one), so the schematic's own sizing is unchanged.
+ * non-zero size when observing starts, and layout gives the same size; every other box stays happy-dom's empty one.
  */
 const gmapSize = { width: 800, height: 600, reports: new Set<Report>() };
 beforeEach(() => {
@@ -142,7 +141,7 @@ class FakePoint {
   }
 }
 
-test("planning#197 AC2 the schematic stays until Google reports idle, then the svg is the overlay over .gmap", () => {
+test("the schematic stays until Google reports idle, then the svg is the overlay over .gmap", () => {
   const handle = fakeHandle();
   let ready: (() => void) | null = null;
   const factory = vi.fn<BaseMapFactory>((_element, _theme, onReady) => {
@@ -173,7 +172,7 @@ test("planning#197 AC2 the schematic stays until Google reports idle, then the s
   expect(document.querySelectorAll(".map__pin")).toHaveLength(16);
 });
 
-test("planning#272 the factory receives the line to fit: every baseline station's coordinate, in order", () => {
+test("the factory receives the line to fit: every baseline station's coordinate, in order", () => {
   const factory = vi.fn<BaseMapFactory>(() => fakeHandle());
   render(withMaps(state({ baseMap: factory }), <MapLayer overlay={NO_OVERLAY} />));
   expect(factory).toHaveBeenCalledTimes(1);
@@ -182,7 +181,7 @@ test("planning#272 the factory receives the line to fit: every baseline station'
   expect(factory.mock.calls[0]?.[4]).toEqual(line);
 });
 
-test("planning#241 the base map shows only while .gmap has a size; the schematic stays while it has none", () => {
+test("the base map shows only while .gmap has a size; the schematic stays while it has none", () => {
   gmapSize.height = 0;
   const handle = fakeHandle();
   let ready: (() => void) | null = null;
@@ -203,9 +202,8 @@ test("planning#241 the base map shows only while .gmap has a size; the schematic
   expect(document.querySelector(".map__bg")).not.toBeNull();
 });
 
-test("planning#291 the base map shows from the laid-out size, with no ResizeObserver report (no rendering update)", () => {
-  // A ResizeObserver reports only in a rendering update. Inferred cause of planning#291: hosted WebKit made none for
-  // about 6.5 s (run 49647481701: no screencast frame between 13349 and 19895 ms).
+test("the base map shows from the laid-out size, with no ResizeObserver report (no rendering update)", () => {
+  // A ResizeObserver reports only in a rendering update, which a browser can hold back for seconds.
   vi.stubGlobal(
     "ResizeObserver",
     class Silent extends globalThis.ResizeObserver {
@@ -224,7 +222,7 @@ test("planning#291 the base map shows from the laid-out size, with no ResizeObse
   expect(document.querySelector(".map__bg")).toBeNull();
 });
 
-test("planning#241 a base map that never shows its tiles is dropped alone; the schematic stays", () => {
+test("a base map that never shows its tiles is dropped alone; the schematic stays", () => {
   const handle = fakeHandle();
   let fail: (() => void) | null = null;
   const factory = vi.fn<BaseMapFactory>((_element, _theme, _onReady, onFail) => {
@@ -240,7 +238,7 @@ test("planning#241 a base map that never shows its tiles is dropped alone; the s
   expect(factory).toHaveBeenCalledTimes(1);
 });
 
-test("planning#197 AC4 a theme change restyles the same map, and no new map is made", () => {
+test("a theme change restyles the same map, and no new map is made", () => {
   const handle = fakeHandle();
   let ready: (() => void) | null = null;
   const factory = vi.fn<BaseMapFactory>((_element, _theme, onReady) => {
@@ -256,7 +254,7 @@ test("planning#197 AC4 a theme change restyles the same map, and no new map is m
   expect(factory).toHaveBeenCalledTimes(1);
 });
 
-test("planning#197 AC6 when Maps becomes unavailable the map is let go and the schematic is drawn again", () => {
+test("when Maps becomes unavailable the map is let go and the schematic is drawn again", () => {
   const handle = fakeHandle();
   let ready: (() => void) | null = null;
   const factory: BaseMapFactory = (_element, _theme, onReady) => {
@@ -277,7 +275,7 @@ const missingToken: BaseMapFactory = () => {
   throw new MissingMapToken("--color-map-land-built");
 };
 
-test("planning#197 a missing map token draws the schematic alone, with no message from the error", () => {
+test("a missing map token draws the schematic alone, with no message from the error", () => {
   allowConsoleError("MissingMapToken: --color-map-land-built");
   render(withMaps(state({ baseMap: missingToken }), <MapLayer overlay={NO_OVERLAY} />));
   expect(document.querySelector(".map__bg")).not.toBeNull();
@@ -285,7 +283,7 @@ test("planning#197 a missing map token draws the schematic alone, with no messag
   expect(document.body.textContent).not.toContain("--color-map");
 });
 
-test("planning#197 AC2 a route that does not opt in never asks for Google, even when used", () => {
+test("a route that does not opt in never asks for Google, even when used", () => {
   const load = vi.fn<() => void>();
   render(withMaps(state({ status: "idle", load }), <MapLayer overlay={NO_OVERLAY} />));
   fireEvent.pointerDown(map(), { button: 0, pointerId: 1 });
@@ -293,7 +291,7 @@ test("planning#197 AC2 a route that does not opt in never asks for Google, even 
   expect(load).not.toHaveBeenCalled();
 });
 
-test("planning#353 on Data Saver a Show Google map button asks for Google, and goes once asked", () => {
+test("on Data Saver a Show Google map button asks for Google, and goes once asked", () => {
   Object.defineProperty(navigator, "connection", {
     value: { saveData: true },
     configurable: true,
@@ -319,7 +317,7 @@ test("planning#353 on Data Saver a Show Google map button asks for Google, and g
   }
 });
 
-test("planning#353 on Data Saver and offline no Show Google map button is offered: it would do nothing", () => {
+test("on Data Saver and offline no Show Google map button is offered: it would do nothing", () => {
   Object.defineProperty(navigator, "connection", {
     value: { saveData: true },
     configurable: true,
@@ -339,10 +337,10 @@ test("planning#353 on Data Saver and offline no Show Google map button is offere
   }
 });
 
-test("planning#197 AC2 on a route that opts in, each map interaction asks again (the provider keeps it to one load)", () => {
+test("on a route that opts in, each map interaction asks again (the provider keeps it to one load)", () => {
   const load = vi.fn<() => void>();
   render(withMaps(state({ status: "idle", load }), <MapLayer overlay={NO_OVERLAY} loadsGoogle />));
-  // Opening the map asks nothing here: the provider asks on open (planning#353).
+  // Opening the map asks nothing here: the provider asks on open.
   expect(load).not.toHaveBeenCalled();
   fireEvent.keyDown(map(), { key: "Tab" });
   expect(load).not.toHaveBeenCalled();
@@ -368,7 +366,7 @@ function overBase(handle: BaseMap) {
   return view;
 }
 
-test("planning#197 AC8 every map key and button moves Google's camera; other keys stay the browser's", () => {
+test("every map key and button moves Google's camera; other keys stay the browser's", () => {
   const handle = fakeHandle();
   overBase(handle);
   for (const key of ["=", "-", "_", "ArrowDown"]) fireEvent.keyDown(map(), { key });
@@ -383,7 +381,7 @@ test("planning#197 AC8 every map key and button moves Google's camera; other key
   expect(handle.fit).toHaveBeenCalledWith();
 });
 
-test("planning#197 every station name is drawn from one Google level past the fit", () => {
+test("every station name is drawn from one Google level past the fit", () => {
   // Far apart, so no label collides with another and each is drawn.
   const handle = { ...fakeHandle(100_000), zoom: () => 14 };
   overBase(handle);
@@ -391,7 +389,7 @@ test("planning#197 every station name is drawn from one Google level past the fi
   expect(document.querySelectorAll(".map__label, .map__pill-text")).toHaveLength(16);
 });
 
-test("planning#197 a mark Google cannot place leaves the schematic, and a position it cannot place is drawn schematic", () => {
+test("a mark Google cannot place leaves the schematic, and a position it cannot place is drawn schematic", () => {
   const blind = { ...fakeHandle(), place: () => null, zoom: () => null };
   const view = overBase(blind);
   expect(map().classList.contains("map--overlay")).toBe(false);
@@ -415,7 +413,7 @@ test("planning#197 a mark Google cannot place leaves the schematic, and a positi
   expect(document.querySelector(".map__me")).not.toBeNull();
 });
 
-test("planning#197 Google answering after the map layer is gone changes nothing", () => {
+test("Google answering after the map layer is gone changes nothing", () => {
   let ready: (() => void) | null = null;
   const handle = fakeHandle();
   const factory: BaseMapFactory = (_element, _theme, onReady) => {
@@ -428,7 +426,7 @@ test("planning#197 Google answering after the map layer is gone changes nothing"
   expect(handle.destroy).toHaveBeenCalledTimes(1);
 });
 
-test("planning#197 AC4 under System the OS preference picks the theme the map is made in", () => {
+test("under System the OS preference picks the theme the map is made in", () => {
   const original = window.matchMedia;
   let dark = true;
   const lists: EventTarget[] = [];
@@ -465,7 +463,7 @@ test("planning#197 AC4 under System the OS preference picks the theme the map is
   }
 });
 
-test("planning#197 AC7 offline, a map interaction asks for nothing", () => {
+test("offline, a map interaction asks for nothing", () => {
   const load = vi.fn<() => void>();
   const offline = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   try {
@@ -479,7 +477,7 @@ test("planning#197 AC7 offline, a map interaction asks for nothing", () => {
   }
 });
 
-test("planning#197 under StrictMode exactly one Map is made, and the marks go into Google's pane", async () => {
+test("under StrictMode exactly one Map is made, and the marks go into Google's pane", async () => {
   let made = 0;
   const pane = document.createElement("div");
   pane.className = "fake-pane";
@@ -558,7 +556,7 @@ test("planning#197 under StrictMode exactly one Map is made, and the marks go in
 /** How many station names are drawn. */
 const labels = (): number => document.querySelectorAll(".map__label, .map__pill-text").length;
 
-test("planning#197 a Google draw is committed at once: the marks never lag a zoom by a frame", () => {
+test("a Google draw is committed at once: the marks never lag a zoom by a frame", () => {
   // Far apart, so every label fits once the zoom shows them all.
   let zoom = 12;
   const handle = { ...fakeHandle(100_000), zoom: () => zoom };
@@ -576,7 +574,7 @@ test("planning#197 a Google draw is committed at once: the marks never lag a zoo
   }
 });
 
-test("planning#345 over the base map a walk is drawn in Google's pane and framed by Google's camera, then let go", () => {
+test("over the base map a walk is drawn in Google's pane and framed by Google's camera, then let go", () => {
   const handle = fakeHandle();
   let ready: (() => void) | null = null;
   const factory = vi.fn<BaseMapFactory>((_element, _theme, onReady) => {

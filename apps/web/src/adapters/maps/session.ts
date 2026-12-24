@@ -1,8 +1,7 @@
 /**
- * One Autocomplete billing session at a time (ADR-0009 amendment 5). `token()` makes a token when none is open and
- * returns the same one until `end()`; after `end()` the next `token()` makes a new one, so a finished token is
- * never handed out again. `make` is Google's `AutocompleteSessionToken` constructor in the app and a counter in
- * tests; nothing here knows Google.
+ * One Autocomplete billing session at a time. `token()` makes a token when none is open and returns the same one
+ * until `end()`, so a finished token is never handed out again. `make` is Google's `AutocompleteSessionToken`
+ * constructor in the app and a counter in tests.
  */
 export interface Session<Token> {
   /** The open session's token, started now when there is none. */

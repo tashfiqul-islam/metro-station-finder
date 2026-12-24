@@ -21,7 +21,7 @@ function fakeApi(result: RouteResponse) {
   return { api: { computeRoutes: calls }, calls };
 }
 
-test("planning#345 asks for WALKING with only distance, duration and path, and returns plain values", async () => {
+test("asks for WALKING with only distance, duration and path, and returns plain values", async () => {
   const { api, calls } = fakeApi({
     routes: [{ distanceMeters: 1234, durationMillis: 900_400, path }],
   });
@@ -41,7 +41,7 @@ test("planning#345 asks for WALKING with only distance, duration and path, and r
   });
 });
 
-test("planning#358 a route with an end outside Dhaka is refused before any request, whatever the order", async () => {
+test("a route with an end outside Dhaka is refused before any request, whatever the order", async () => {
   const { api, calls } = fakeApi({ routes: [{ distanceMeters: 10, durationMillis: 1000, path }] });
   const service = createRouteService(api);
   // Synthetic points: the open Atlantic, and an invalid (NaN) point, are both outside the area.
@@ -56,7 +56,7 @@ test("planning#358 a route with an end outside Dhaka is refused before any reque
   expect(calls).toHaveBeenCalledTimes(1);
 });
 
-test("METRO-88 one request per pair: repeats and StrictMode re-runs share the result", async () => {
+test("one request per pair: repeats and StrictMode re-runs share the result", async () => {
   const { api, calls } = fakeApi({ routes: [{ distanceMeters: 10, durationMillis: 1000, path }] });
   const first = createRouteService(api);
   const second = createRouteService(api);
@@ -72,7 +72,7 @@ test("METRO-88 one request per pair: repeats and StrictMode re-runs share the re
   expect(calls).toHaveBeenCalledTimes(2);
 });
 
-test("METRO-88 a repeated position fix in the same rounding cell reuses the route; a farther one asks again", async () => {
+test("a repeated position fix in the same rounding cell reuses the route; a farther one asks again", async () => {
   const { api, calls } = fakeApi({ routes: [{ distanceMeters: 10, durationMillis: 1000, path }] });
   const service = createRouteService(api);
   await service.walk(origin, destination);
@@ -85,7 +85,7 @@ test("METRO-88 a repeated position fix in the same rounding cell reuses the rout
   expect(calls).toHaveBeenCalledTimes(3);
 });
 
-test("METRO-88 an empty or incomplete result is a failure with no usable message", async () => {
+test("an empty or incomplete result is a failure with no usable message", async () => {
   for (const result of [
     { routes: [] },
     { routes: undefined },
@@ -99,7 +99,7 @@ test("METRO-88 an empty or incomplete result is a failure with no usable message
   }
 });
 
-test("METRO-88 a rejected request is not cached and not retried by itself", async () => {
+test("a rejected request is not cached and not retried by itself", async () => {
   const calls = vi
     .fn<RouteApi["computeRoutes"]>()
     .mockRejectedValueOnce(new Error("secret https://example.test?lat=23.8"))
@@ -116,14 +116,14 @@ test("METRO-88 a rejected request is not cached and not retried by itself", asyn
   expect(calls).toHaveBeenCalledTimes(2);
 });
 
-test("METRO-88 a negative distance from the provider is a failure, not a value", async () => {
+test("a negative distance from the provider is a failure, not a value", async () => {
   const { api } = fakeApi({ routes: [{ distanceMeters: -1, durationMillis: 1000, path }] });
   await expect(createRouteService(api).walk(origin, destination)).rejects.toThrow(
     "Walking distance must be",
   );
 });
 
-test("planning#355 a car route asks DRIVING without traffic, the same three fields, cached apart from the walk", async () => {
+test("a car route asks DRIVING without traffic, the same three fields, cached apart from the walk", async () => {
   const { api, calls } = fakeApi({
     routes: [{ distanceMeters: 2600, durationMillis: 360_000, path }],
   });
@@ -143,7 +143,7 @@ test("planning#355 a car route asks DRIVING without traffic, the same three fiel
   });
 });
 
-test("planning#355 a car route with an end outside Dhaka is refused before any request", async () => {
+test("a car route with an end outside Dhaka is refused before any request", async () => {
   const { api, calls } = fakeApi({ routes: [{ distanceMeters: 10, durationMillis: 1000, path }] });
   const service = createRouteService(api);
   // Synthetic: the open Atlantic.

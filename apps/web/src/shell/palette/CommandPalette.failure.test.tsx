@@ -28,7 +28,7 @@ afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
-test("planning#195 a palette chunk that cannot load shows the fixed lazy failure, never the error's message", async () => {
+test("a palette chunk that cannot load shows the fixed lazy failure, never the error's message", async () => {
   // React reports the rejected lazy import that the boundary caught; Vitest names a throwing mock factory this way.
   allowConsoleError("error when mocking a module");
   render(
@@ -49,11 +49,11 @@ test("planning#195 a palette chunk that cannot load shows the fixed lazy failure
   expect(document.body.textContent).not.toContain("chunk 404");
   // A secondary failure takes no focus from where the rider was.
   expect(document.activeElement).toBe(theme);
-  // planning#335: nothing is held back for a palette that will not come, so Enter reaches the Reload button.
+  // Nothing is held back for a palette that will not come, so Enter reaches the Reload button.
   expect(fireEvent.keyDown(theme, { key: "Enter" })).toBe(true);
   expect(fireEvent.keyDown(theme, { key: "a" })).toBe(true);
-  // planning#335 review: React keeps the failed import, so a second opening shows the failure at once and its load
-  // never rejects again; the keys still reach the page.
+  // React keeps the failed import, so a second opening shows the failure at once and its load never rejects again;
+  // the keys still reach the page.
   await act(async () => {
     fireEvent.keyDown(theme, { key: "k", ctrlKey: true });
   });

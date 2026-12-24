@@ -36,13 +36,13 @@ function fakeWindow(narrow: boolean, length: number) {
   return { win, back, assign, matchMedia, resize };
 }
 
-test("planning#324 the scene shows all of the map when wide and the crop around the pin when narrow", () => {
+test("the scene shows all of the map when wide and the crop around the pin when narrow", () => {
   expect(sceneViewBox(false)).toBe("0 0 1600 1000");
   expect(sceneViewBox(true)).toBe("960 250 460 520");
   expect(NARROW_QUERY).toBe("(max-width: 879px)");
 });
 
-test("planning#324 the scene is fitted at start and again when the screen crosses the narrow width", () => {
+test("the scene is fitted at start and again when the screen crosses the narrow width", () => {
   const { scene } = page();
   const fake = fakeWindow(true, 1);
   startNotFoundPage(document, fake.win);
@@ -55,7 +55,7 @@ test("planning#324 the scene is fitted at start and again when the screen crosse
   expect(scene.getAttribute("viewBox")).toBe("960 250 460 520");
 });
 
-test("planning#324 Go back returns to the previous page when there is one", () => {
+test("Go back returns to the previous page when there is one", () => {
   const { back } = page();
   const fake = fakeWindow(false, 3);
   startNotFoundPage(document, fake.win);
@@ -64,7 +64,7 @@ test("planning#324 Go back returns to the previous page when there is one", () =
   expect(fake.assign).not.toHaveBeenCalled();
 });
 
-test("planning#324 Go back goes home when the page is the first in its tab", () => {
+test("Go back goes home when the page is the first in its tab", () => {
   const { back } = page();
   const fake = fakeWindow(false, 1);
   startNotFoundPage(document, fake.win);
@@ -73,7 +73,7 @@ test("planning#324 Go back goes home when the page is the first in its tab", () 
   expect(fake.back).not.toHaveBeenCalled();
 });
 
-test("planning#324 a page without its scene or Go back button fails visibly", () => {
+test("a page without its scene or Go back button fails visibly", () => {
   document.body.innerHTML = '<button id="back" type="button">Go back</button>';
   expect(() => startNotFoundPage(document, fakeWindow(false, 1).win)).toThrow(
     "The 404 page has no scene or Go back button",

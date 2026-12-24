@@ -1,8 +1,8 @@
 import type { PaletteAction } from "./palette-model";
 
 /**
- * All fixed text of the command palette and its trigger (planning#195; English only). The shell's own copy is
- * `shell/copy.ts`; the palette keeps its text here so it loads with the palette's chunks.
+ * All fixed text of the command palette and its trigger (English only), apart from `shell/copy.ts` so it loads with
+ * the palette's chunks.
  */
 export const paletteCopy = {
   /** The dialog's name, the input's label and the trigger's text. */
@@ -25,7 +25,7 @@ export const paletteCopy = {
   keyOpen: "Open",
   keyClose: "Close",
   esc: "Esc",
-  /** The trigger's shortcut label: the handoff's fonts have no "⌘", so it shows only on Apple platforms. */
+  /** The trigger's shortcut label: the app's fonts have no "⌘", so it shows only on Apple platforms. */
   shortcutApple: "⌘K",
   shortcutOther: "Ctrl K",
 } as const;

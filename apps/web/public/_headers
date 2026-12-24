@@ -2,7 +2,7 @@
 # never to Worker-generated /api/* responses; those get their headers in apps/api/src/app.ts.
 # See docs/adr/0011-security-headers.md. Keep the shared values below identical to app.ts.
 # style-src carries 'unsafe-inline' for the styles Google's map code injects, and no hash or nonce: a browser ignores
-# 'unsafe-inline' while one is present (ADR-0011, 2026-12-14 note). script-src never gets it.
+# 'unsafe-inline' while one is present (ADR-0011). script-src never gets it.
 /*
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
@@ -16,7 +16,7 @@
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
-# planning#348 m11: the share image keeps its name, so it is cached for 30 days, not marked immutable. A new image
+# The share image keeps its name, so it is cached for 30 days, not marked immutable. A new image
 # reaches link previews within that time; rename the file for an immediate change.
 /og/*
   Cache-Control: public, max-age=2592000

@@ -51,14 +51,14 @@ afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
-test("METRO-58 renders children when nothing throws", async () => {
+test("renders children when nothing throws", async () => {
   shouldThrow = false;
   await mount();
   expect(container.textContent).toBe("Recovered content");
   expect(alert()).toBeNull();
 });
 
-test("METRO-58 shows a named alert with a retry button and focuses the alert", async () => {
+test("shows a named alert with a retry button and focuses the alert", async () => {
   allowConsoleError(REPORTED);
   await mount();
   const region = alert();
@@ -70,7 +70,7 @@ test("METRO-58 shows a named alert with a retry button and focuses the alert", a
   expect(container.textContent).not.toContain("Recovered content");
 });
 
-test("METRO-58 the fallback does not echo the error message, coordinates or URL", async () => {
+test("the fallback does not echo the error message, coordinates or URL", async () => {
   allowConsoleError(REPORTED);
   await mount();
   const text = container.textContent ?? "";
@@ -79,7 +79,7 @@ test("METRO-58 the fallback does not echo the error message, coordinates or URL"
   expect(text).not.toContain("lat=");
 });
 
-test("METRO-58 the report logs only the error class, never the message", async () => {
+test("the report logs only the error class, never the message", async () => {
   const errors = allowConsoleError(REPORTED);
   await mount();
   expect(errors).toContainEqual(["Render error: TypeError"]);
@@ -89,7 +89,7 @@ test("METRO-58 the report logs only the error class, never the message", async (
   expect(logged).not.toContain("lat=");
 });
 
-test("METRO-58 retry re-renders the children and can recover", async () => {
+test("retry re-renders the children and can recover", async () => {
   allowConsoleError(REPORTED);
   await mount();
   shouldThrow = false;
@@ -100,7 +100,7 @@ test("METRO-58 retry re-renders the children and can recover", async () => {
   expect(alert()).toBeNull();
 });
 
-test("METRO-58 retry shows the fallback again when the child still throws", async () => {
+test("retry shows the fallback again when the child still throws", async () => {
   allowConsoleError(REPORTED);
   await mount();
   await act(async () => {
@@ -110,7 +110,7 @@ test("METRO-58 retry shows the fallback again when the child still throws", asyn
   expect(document.activeElement).toBe(alert());
 });
 
-test("METRO-58 an uncaught and a recoverable error are reported the same safe way", () => {
+test("an uncaught and a recoverable error are reported the same safe way", () => {
   const errors = allowConsoleError(REPORTED);
   const info = { componentStack: "in Bomb" };
   rootErrorOptions.onUncaughtError?.(new RangeError(LEAK), info);

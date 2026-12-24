@@ -20,14 +20,14 @@ const full: MapOverlay = {
   walk: { origin: { lat: 12.34, lng: 56.78 }, path: [] },
 };
 
-test("METRO-177 overlays that draw the same thing are the same, whatever their identity", () => {
+test("overlays that draw the same thing are the same, whatever their identity", () => {
   expect(sameOverlay(NO_OVERLAY, { highlighted: [], position: null, trip: null, walk: null })).toBe(
     true,
   );
   expect(sameOverlay(full, { ...full, highlighted: [...full.highlighted] })).toBe(true);
 });
 
-test("METRO-177 any drawn difference makes overlays differ", () => {
+test("any drawn difference makes overlays differ", () => {
   for (const other of [
     { ...full, highlighted: [pallabi] },
     { ...full, highlighted: [mirpur11, pallabi] },

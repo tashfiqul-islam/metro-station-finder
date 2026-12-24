@@ -12,7 +12,7 @@ function must<T>(value: T | null | undefined): T {
   return value;
 }
 
-/** The line the caller passes (planning#265): the adapter holds no station data. */
+/** The line the caller passes: the adapter holds no station data. */
 const LINE = baselineDataset.stations.map((station) => station.coordinate);
 
 /** Token values per theme: synthetic colours, the dark ones differ from the light ones. */
@@ -186,7 +186,7 @@ const moving = (): boolean => false;
 const withoutLandBuilt = (name: string): string =>
   name === "--color-map-land-built" ? "" : tokens().read(name);
 
-test("planning#197 AC2 the map is the Map class with the shown theme's styles and scheme, raster and no map ID", () => {
+test("the map is the Map class with the shown theme's styles and scheme, raster and no map ID", () => {
   const { read } = tokens();
   const fake = fakeLibrary();
   const map = createBaseMap(
@@ -211,7 +211,7 @@ test("planning#197 AC2 the map is the Map class with the shown theme's styles an
     gestureHandling: "greedy",
     minZoom: 10,
     maxZoom: 18,
-    // planning#358: the Dhaka area with a 0.05 degree margin, relaxed bounds.
+    // The Dhaka area with a 0.05 degree margin, relaxed bounds.
     restriction: {
       latLngBounds: {
         north: DHAKA_AREA.north + 0.05,
@@ -229,7 +229,7 @@ test("planning#197 AC2 the map is the Map class with the shown theme's styles an
   expect(fake.fitBounds).toHaveBeenCalledTimes(1);
 });
 
-test("planning#197 AC2 the dark map is made with the dark scheme and the dark token values", () => {
+test("the dark map is made with the dark scheme and the dark token values", () => {
   const { state, read } = tokens();
   state.dark = true;
   const fake = fakeLibrary();
@@ -240,7 +240,7 @@ test("planning#197 AC2 the dark map is made with the dark scheme and the dark to
   ]);
 });
 
-test("planning#241 ready is reported once, only after Google's first tilesloaded, never on idle alone", () => {
+test("ready is reported once, only after Google's first tilesloaded, never on idle alone", () => {
   const fake = fakeLibrary();
   const ready = vi.fn<() => void>();
   const fail = vi.fn<() => void>();
@@ -254,7 +254,7 @@ test("planning#241 ready is reported once, only after Google's first tilesloaded
   expect(fail).not.toHaveBeenCalled();
 });
 
-test("planning#241 a map with no tiles within the watchdog fails once; tiles in time stop the watchdog", () => {
+test("a map with no tiles within the watchdog fails once; tiles in time stop the watchdog", () => {
   vi.useFakeTimers();
   try {
     const fake = fakeLibrary();
@@ -288,7 +288,7 @@ test("planning#241 a map with no tiles within the watchdog fails once; tiles in 
   }
 });
 
-test("planning#241 the watchdog waits while the element has no size (a short viewport), then gives a full window", () => {
+test("the watchdog waits while the element has no size (a short viewport), then gives a full window", () => {
   vi.useFakeTimers();
   try {
     const fake = fakeLibrary();
@@ -310,7 +310,7 @@ test("planning#241 the watchdog waits while the element has no size (a short vie
   }
 });
 
-test("planning#241 a map that gains its size late gets a full window: size at 19 s, tiles at 25 s, it stays", () => {
+test("a map that gains its size late gets a full window: size at 19 s, tiles at 25 s, it stays", () => {
   vi.useFakeTimers();
   try {
     const fake = fakeLibrary();
@@ -332,7 +332,7 @@ test("planning#241 a map that gains its size late gets a full window: size at 19
   }
 });
 
-test("planning#241 the watchdog stops when the last handle is let go, and a re-attached handle is told", () => {
+test("the watchdog stops when the last handle is let go, and a re-attached handle is told", () => {
   vi.useFakeTimers();
   try {
     const fake = fakeLibrary();
@@ -360,7 +360,7 @@ test("planning#241 the watchdog stops when the last handle is let go, and a re-a
   }
 });
 
-test("planning#197 AC4 a theme switch calls setOptions once with exactly the re-read styles and makes no new map", () => {
+test("a theme switch calls setOptions once with exactly the re-read styles and makes no new map", () => {
   const { state, read } = tokens();
   const fake = fakeLibrary();
   const map = createBaseMap(
@@ -387,7 +387,7 @@ test("planning#197 AC4 a theme switch calls setOptions once with exactly the re-
   expect(fake.made).toHaveLength(1);
 });
 
-test("planning#197 a missing token throws before any map is made (a visible failure, never a default colour)", () => {
+test("a missing token throws before any map is made (a visible failure, never a default colour)", () => {
   const fake = fakeLibrary();
   expect(() =>
     createBaseMap(
@@ -403,7 +403,7 @@ test("planning#197 a missing token throws before any map is made (a visible fail
   expect(fake.made).toHaveLength(0);
 });
 
-test("planning#197 AC6 a Map constructor that throws gives null and drops the cause", () => {
+test("a Map constructor that throws gives null and drops the cause", () => {
   const fake = fakeLibrary({ throws: true });
   expect(
     createBaseMap(
@@ -418,7 +418,7 @@ test("planning#197 AC6 a Map constructor that throws gives null and drops the ca
   ).toBeNull();
 });
 
-test("planning#197 the marks layer gives its pane, reports each draw, places in pane pixels and is detached on destroy", () => {
+test("the marks layer gives its pane, reports each draw, places in pane pixels and is detached on destroy", () => {
   const fake = fakeLibrary();
   const host = element();
   const map = createBaseMap(
@@ -445,7 +445,7 @@ test("planning#197 the marks layer gives its pane, reports each draw, places in 
   expect(map?.pane()).toBeNull();
 });
 
-test("planning#197 AC8 the camera keys reach Google: pan by pixels, zoom one level within 10 to 18, fit the line", () => {
+test("the camera keys reach Google: pan by pixels, zoom one level within 10 to 18, fit the line", () => {
   const fake = fakeLibrary();
   const map = createBaseMap(
     fake.library,
@@ -467,7 +467,7 @@ test("planning#197 AC8 the camera keys reach Google: pan by pixels, zoom one lev
   expect(fake.moveCamera).not.toHaveBeenCalled();
 });
 
-test("planning#197 before Google has a zoom or a projection, nothing is projected and the zoom keys do nothing", () => {
+test("before Google has a zoom or a projection, nothing is projected and the zoom keys do nothing", () => {
   const fake = fakeLibrary({ blank: true });
   const map = createBaseMap(
     fake.library,
@@ -485,7 +485,7 @@ test("planning#197 before Google has a zoom or a projection, nothing is projecte
   expect(fake.setZoom).not.toHaveBeenCalled();
 });
 
-test("planning#197 the zoom keys stay within the handoff's 10 to 18", () => {
+test("the zoom keys stay within 10 to 18", () => {
   const fake = fakeLibrary();
   const map = createBaseMap(
     fake.library,
@@ -505,7 +505,7 @@ test("planning#197 the zoom keys stay within the handoff's 10 to 18", () => {
 const boxOf = (left: number, top: number, right: number, bottom: number) => () =>
   DOMRect.fromRect({ x: left, y: top, width: right - left, height: bottom - top });
 
-test("planning#197 the camera padding is the frame (the map element's parent) inside the map element", () => {
+test("the camera padding is the frame (the map element's parent) inside the map element", () => {
   const fake = fakeLibrary();
   const frame = element();
   const host = element();
@@ -516,7 +516,7 @@ test("planning#197 the camera padding is the frame (the map element's parent) in
   expect(fake.fitBounds.mock.calls[0]?.[1]).toEqual({ top: 84, right: 76, bottom: 20, left: 396 });
 });
 
-test("planning#197 a second call for the same element re-attaches its map: one Map, ready again, the new theme applied", async () => {
+test("a second call for the same element re-attaches its map: one Map, ready again, the new theme applied", async () => {
   const { state, read } = tokens();
   const fake = fakeLibrary();
   const host = sized();
@@ -544,7 +544,7 @@ test("planning#197 a second call for the same element re-attaches its map: one M
   expect(fake.made).toHaveLength(2);
 });
 
-test("planning#197 under reduced motion a pan moves the camera at once, the same pixels away, never animated", () => {
+test("under reduced motion a pan moves the camera at once, the same pixels away, never animated", () => {
   const fake = fakeLibrary();
   const map = createBaseMap(
     fake.library,
@@ -565,7 +565,7 @@ test("planning#197 under reduced motion a pan moves the camera at once, the same
   expect(centre?.lng).toBeCloseTo(62, 6);
 });
 
-test("planning#197 under reduced motion and before Google has a centre or projection, a pan does nothing", () => {
+test("under reduced motion and before Google has a centre or projection, a pan does nothing", () => {
   const fake = fakeLibrary({ blank: true });
   const map = createBaseMap(
     fake.library,
@@ -582,7 +582,7 @@ test("planning#197 under reduced motion and before Google has a centre or projec
   expect(fake.moveCamera).not.toHaveBeenCalled();
 });
 
-test("planning#230 under reduced motion Show whole line moves the camera at once, to the fit fitBounds would reach", () => {
+test("under reduced motion Show whole line moves the camera at once, to the fit fitBounds would reach", () => {
   const fake = fakeLibrary({ pixelsPerDegree: 5000 });
   const frame = element();
   const host = element();
@@ -630,7 +630,7 @@ test("planning#230 under reduced motion Show whole line moves the camera at once
   expect((Math.min(...ys) + Math.max(...ys)) / 2).toBeCloseTo((84 + 780) / 2, 6);
 });
 
-test("planning#230 under reduced motion and before Google has a projection, a fit falls back to fitBounds", () => {
+test("under reduced motion and before Google has a projection, a fit falls back to fitBounds", () => {
   const fake = fakeLibrary({ blank: true });
   const map = createBaseMap(
     fake.library,
@@ -647,7 +647,7 @@ test("planning#230 under reduced motion and before Google has a projection, a fi
   expect(fake.moveCamera).not.toHaveBeenCalled();
 });
 
-test("planning#230 under reduced motion, when the projection gives no pixel or no coordinate, a fit falls back to fitBounds", () => {
+test("under reduced motion, when the projection gives no pixel or no coordinate, a fit falls back to fitBounds", () => {
   for (const missing of [{ noPixel: true }, { noCoordinate: true }]) {
     const fake = fakeLibrary({ pixelsPerDegree: 5000, ...missing });
     const host = element();
@@ -669,7 +669,7 @@ test("planning#230 under reduced motion, when the projection gives no pixel or n
   }
 });
 
-test("planning#230 under reduced motion the fit's zoom stays within the handoff's 10 to 18", () => {
+test("under reduced motion the fit's zoom stays within 10 to 18", () => {
   // At 1 px a degree the line is a dot (it would fit far past 18); at 10,000,000 it is far wider than the map.
   for (const [pixelsPerDegree, zoom] of [
     [1, 18],
@@ -693,14 +693,14 @@ test("planning#230 under reduced motion the fit's zoom stays within the handoff'
   }
 });
 
-/** A walk's ends and path (planning#345): synthetic points, never a real street. */
+/** A walk's ends and path: synthetic points, never a real street. */
 const WALK = [
   { lat: 23.8, lng: 90.4 },
   { lat: 23.81, lng: 90.41 },
   { lat: 23.75, lng: 90.39 },
 ];
 
-test("planning#345 a walk is framed with fitBounds on its own extent and the frame's padding, the line untouched", () => {
+test("a walk is framed with fitBounds on its own extent and the frame's padding, the line untouched", () => {
   const fake = fakeLibrary();
   const frame = element();
   const host = element();
@@ -731,7 +731,7 @@ test("planning#345 a walk is framed with fitBounds on its own extent and the fra
   );
 });
 
-test("planning#345 under reduced motion a walk is framed at once: the largest whole zoom that holds it, centred", () => {
+test("under reduced motion a walk is framed at once: the largest whole zoom that holds it, centred", () => {
   const fake = fakeLibrary({ pixelsPerDegree: 5000 });
   const frame = element();
   const host = element();
@@ -802,8 +802,8 @@ function stubResize(): (only?: Element) => void {
 }
 
 /**
- * A 390 x 844 phone (planning#347): the map ends above the sheet and the frame below the header, 64 px down. A full
- * sheet leaves the map 64 px tall and the frame none; the half sheet leaves a frame 198 px tall.
+ * A 390 x 844 phone: the map ends above the sheet and the frame below the header, 64 px down. A full sheet leaves the
+ * map 64 px tall and the frame none; the half sheet leaves a frame 198 px tall.
  */
 function phone(): { host: HTMLElement; half: () => void } {
   const frame = element();
@@ -820,7 +820,7 @@ function phone(): { host: HTMLElement; half: () => void } {
   };
 }
 
-test("planning#347 a fit with no room in the frame (a full sheet over a phone's map) waits for a resize that leaves room", () => {
+test("a fit with no room in the frame (a full sheet over a phone's map) waits for a resize that leaves room", () => {
   for (const reduced of [moving, still]) {
     const resize = stubResize();
     const fake = fakeLibrary({ pixelsPerDegree: 5000 });
@@ -837,8 +837,7 @@ test("planning#347 a fit with no room in the frame (a full sheet over a phone's 
     );
     map?.fit();
     resize();
-    // Google's fit with padding that fills the map: live QA observed the live map centred about 5 degrees north of the
-    // line after one (observed, not reproduced here).
+    // A fit whose padding fills the map centres it far from the line.
     expect(fake.fitBounds, reduced.name).not.toHaveBeenCalled();
     expect(fake.moveCamera, reduced.name).not.toHaveBeenCalled();
     half();
@@ -856,7 +855,7 @@ test("planning#347 a fit with no room in the frame (a full sheet over a phone's 
   }
 });
 
-test("planning#347 a fit with room replaces one still waiting, so a later resize does not move the camera back", () => {
+test("a fit with room replaces one still waiting, so a later resize does not move the camera back", () => {
   const resize = stubResize();
   const fake = fakeLibrary();
   const { host, half } = phone();
@@ -882,7 +881,7 @@ test("planning#347 a fit with room replaces one still waiting, so a later resize
   );
 });
 
-test("planning#372 a framed route follows the map's own size until the rider or a control moves the camera", () => {
+test("a framed route follows the map's own size until the rider or a control moves the camera", () => {
   const moves: readonly ((map: BaseMap, host: HTMLElement) => void)[] = [
     (_map, host) => host.dispatchEvent(new Event("pointerdown", { bubbles: true })),
     (_map, host) => host.dispatchEvent(new Event("wheel", { bubbles: true })),
@@ -920,7 +919,7 @@ test("planning#372 a framed route follows the map's own size until the rider or 
   }
 });
 
-test("planning#372 a framed route keeps its room on each side, except on an axis too short to spare it", () => {
+test("a framed route keeps its room on each side, except on an axis too short to spare it", () => {
   const fake = fakeLibrary();
   const { host, half } = phone();
   half();
@@ -951,7 +950,7 @@ test("planning#372 a framed route keeps its room on each side, except on an axis
   });
 });
 
-test("planning#353 the watchdog waits while a full sheet leaves the frame no room (a long phone search), then gives a full window", () => {
+test("the watchdog waits while a full sheet leaves the frame no room (a long phone search), then gives a full window", () => {
   vi.useFakeTimers();
   try {
     const resize = stubResize();
@@ -961,7 +960,6 @@ test("planning#353 the watchdog waits while a full sheet leaves the frame no roo
     const { host, half } = phone();
     createBaseMap(fake.library, host, "light", ready, tokens().read, fail, LINE);
     // The map is 64 px tall above the full sheet, but the frame has no room: no camera, so Google draws no tiles.
-    // The live site gave the base map up here, and a station picked after 45 s showed only the schematic.
     vi.advanceTimersByTime(TILES_WATCHDOG_MS * 3);
     expect(fail).not.toHaveBeenCalled();
     half();
@@ -975,7 +973,7 @@ test("planning#353 the watchdog waits while a full sheet leaves the frame no roo
   }
 });
 
-test("planning#353 once the frame has room, a map with no tiles is still given up after a full window", () => {
+test("once the frame has room, a map with no tiles is still given up after a full window", () => {
   vi.useFakeTimers();
   try {
     const resize = stubResize();
@@ -996,7 +994,7 @@ test("planning#353 once the frame has room, a map with no tiles is still given u
   }
 });
 
-test("planning#347 a map with no size yet fits nothing until it has one", () => {
+test("a map with no size yet fits nothing until it has one", () => {
   const resize = stubResize();
   const fake = fakeLibrary();
   const host = element();

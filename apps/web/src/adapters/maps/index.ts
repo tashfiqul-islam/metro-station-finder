@@ -7,15 +7,15 @@ import { loadMaps } from "./services";
 
 declare global {
   interface Window {
-    /** Google calls this global when the key is refused (Context7-verified, Maps JavaScript "Events" page). */
+    /** Google calls this global when the key is refused. */
     gm_authFailure?: () => void;
   }
 }
 
 function noop(): void {}
 
-// The same value as `UNAVAILABLE` in `context.ts`, written here so this chunk imports nothing from the entry: an
-// import from the entry made the bundler split React out of it into a chunk of its own (planning#177 measurement).
+// The same value as `UNAVAILABLE` in `context.ts`, written here so this chunk imports nothing from the entry: such an
+// import makes the bundler split React out of the entry.
 const UNAVAILABLE: MapsState = { status: "unavailable", routes: null, places: null, load: noop };
 
 /** How long the Maps script may take before the libraries count as failed. */
@@ -40,16 +40,13 @@ export interface LoaderFakes {
 }
 
 /**
- * The Maps loader (planning#177, ADR-0030), the entry of the adapter's lazy chunk (`src/adapters/maps/index.ts`): `MapsProvider` starts it on the first
- * request. It loads the Maps libraries once and reports each state: ready, or unavailable when the load fails or
- * the watchdog gives up (a late answer is then ignored, and the page reads as unavailable until it is reloaded). A
- * load that failed while the browser was offline is tried again when it reports the connection back. Returns a
- * stop function: after it, nothing is reported and nothing is tried again. No React here, so the chunk shares no
- * React code with the entry.
+ * The Maps loader, the entry of the adapter's lazy chunk: `MapsProvider` starts it on the first request. It loads the
+ * Maps libraries once and reports each state: ready, or unavailable when the load fails or the watchdog gives up (a
+ * late answer is then ignored). A load that failed while the browser was offline is tried again when the connection
+ * returns. After the returned stop function runs, nothing is reported or tried again.
  *
- * Ready also offers the base map factory (planning#197). Google's `gm_authFailure` (a refused key, and possibly the
- * daily map-load cap: Unverified until the owner's live run) and a `Map` constructor that throws make Maps
- * unavailable for good: the shell then draws the schematic again, and nothing is retried.
+ * Ready also offers the base map factory. Google's `gm_authFailure` (a refused key) and a `Map` constructor that
+ * throws make Maps unavailable for good, with no retry: the shell draws the schematic.
  */
 export function startMaps(
   apiKey: string,

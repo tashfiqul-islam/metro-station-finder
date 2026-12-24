@@ -4,19 +4,18 @@ import { expect, test } from "vitest";
 import { setupAppRoutes } from "../test-support/app-routes";
 import { AppRoutes } from "./AppRoutes";
 
-// Loads the lazy chunks the tests render, with a hook timeout sized for a cold graph (METRO-125, planning#206).
-// The pending status below is still seen first: the lazy boundary has not rendered yet, and a loaded module does
-// not make it resolve at once.
+// Loads the lazy chunks first, with a hook timeout sized for a cold module graph. The pending status below is still
+// seen: a loaded module does not make a lazy boundary resolve at once.
 setupAppRoutes([
   () => import("./features/nearby/Nearby"),
   () => import("./shell/map/MapLayer"),
   () => import("./shell/SectionNav"),
 ]);
 
-test("METRO-93 the app renders the nearest-station slice with the real adapter and no key", async () => {
+test("the app renders the nearest-station slice with the real adapter and no key", async () => {
   render(<AppRoutes />);
-  // The slice is a lazy chunk (ADR-0021): a fixed pending box first, then the slice inside the shell. The route
-  // table's box is silent and the screen's is the one status (planning#207); the map beside it is silent too.
+  // A pending box first, then the slice inside the shell. The route table's box and the map are silent; the screen's
+  // box is the one status.
   expect(screen.getByText("Loading").closest(".lazy")).not.toBeNull();
   expect(
     await screen.findByRole("heading", { level: 1, name: "Nearest Metro station" }),

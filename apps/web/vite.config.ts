@@ -14,9 +14,8 @@ import { serviceWorkerPlugin, type WorkerConfig } from "../../scripts/build/sw-p
 import { previewPort } from "../../scripts/smoke/smoke-port.ts";
 
 /**
- * Bundles the offline shell worker (METRO-106, ADR-0024) as one classic script with the build's config
- * baked in. A separate small build, so the worker is not a chunk of the app, is not hashed and is not in
- * the manifest; the plugin writes it to `sw.js` once the client output exists.
+ * Bundles the offline shell worker as one classic script with the build's config baked in. A separate small build, so
+ * the worker is not a chunk of the app, is not hashed and is not in the manifest.
  */
 async function bundleWorker(config: WorkerConfig): Promise<string> {
   const result = await build({
@@ -45,42 +44,28 @@ const literalPath = (path: string) =>
   path.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&").replaceAll("/", "[\\\\/]");
 
 /**
- * Matches a Rolldown module id (an absolute path, either separator) that ends in one of the given repository paths. Each
- * path starts at `apps/web/src/` or `packages/core/src/`, is preceded by a separator, and is matched literally:
- * regex metacharacters are escaped and `/` matches either separator.
+ * Matches a Rolldown module id (an absolute path, either separator) that ends in one of the given repository paths.
  */
 const modules = (paths: readonly string[]) =>
   new RegExp(`[\\\\/](?:${paths.map(literalPath).join("|")})$`, "u");
 
 /**
- * planning#244: the home screen's shared modules, merged into three chunks instead of about twenty. Over HTTP/1.1 every
- * first-visit request waits for one of six connections, and each pays the full round trip on a slow phone network, so
- * twenty small files cost several rounds more than three. `home-shared` holds what only screens share with Nearby.
- * `home-small` holds small modules and two stylesheets (`empty-rest.css`, and `tokens-parts.css`, which TypeScript
- * imports once so it is not copied into every chunk's stylesheet, planning#265) that the palette or the deferred shell
- * share too; `home-rest` holds the two stylesheets the map layer or the palette share. They are two groups because the map
- * layer needs only `home-rest`: one merged group measured 12,380 / 12,600 gzip in its bucket, against 11,299 with two.
- * planning#366: `home-small` also holds the small modules that left the entry for the route table (`mounted.ts`, the
- * theme and storage writers, `use-sheet.ts`, `use-toast.ts`), so no page gains a request.
- * Both are matched before `home-shared` (priority 2), so a module on two lists goes to the smaller group. The station
- * data stays in its own chunk: the map layer and the palette load it. `online.ts` stays in its own chunk:
- * `e2e/station-picker.e2e.ts` allows the `offline` event name only in a chunk named `online-*`. A module left off
- * these lists falls back to Rolldown's default split, which costs requests, never correctness.
+ * The home screen's shared modules, merged into three chunks instead of about twenty: each first-visit request waits
+ * for a connection and pays the full round trip on a slow phone network. `home-shared` holds what only screens share
+ * with Nearby; `home-small` holds small modules and two stylesheets that the palette or the deferred shell share too;
+ * `home-rest` holds the two stylesheets the map layer or the palette share, apart because the map layer needs only
+ * those. `home-small` and `home-rest` are matched before `home-shared`, so a module on two lists goes to the smaller
+ * group. A module left off these lists falls back to Rolldown's default split, which costs requests, never
+ * correctness. `online.ts` stays in its own chunk: `e2e/station-picker.e2e.ts` allows the `offline` event name only
+ * in a chunk named `online-*`.
  *
- * Any home group alone also moved React's JSX runtime and `privacy.ts` out of the entry into two small first-visit chunks
- * (Rolldown 1.4.0), about 450 gzip bytes of split cost. The `app` group (planning#244, ADR-0037) holds every module
- * the entry loads statically (Rolldown's built-in `$initial` tag), the entry's own module included, so Rolldown keeps
- * them in the one entry chunk: the first visit is one script again, and a lazy chunk imports what it shares from it.
+ * The `app` group holds every module the entry loads statically (Rolldown's built-in `$initial` tag), so the first
+ * visit is one script; without it a home group moves shared modules out of the entry into small extra chunks.
  *
- * `includeDependenciesRecursively: false` keeps each group to the listed modules, so a group does not pull in the
- * station data or React. Rolldown's types recommend `output.strictExecutionOrder: true` with it. That option is not
- * set: it wraps every module, adds a runtime chunk and makes the route table a non-facade chunk, so the build fails
- * (`scripts/build/route-table-preload.ts`) and first-visit JS would be about 252,100 / 81,300 of 250,000 / 80,000.
- * Without it, order is safe here (ADR-0036 amendment): the build reports no circular chunk and no static import cycle;
- * no grouped module has a module-level effect outside the module (declarations and pure initialisers), and cross-chunk
- * reads are ordered because there is no chunk cycle; and on `/` the base and grouped builds load the same 458 rules
- * and give identical computed styles for all 211 elements at 412 px (light, dark) and 1,280 px. The four reordered rule
- * pairs that share a class and a property all differ in specificity.
+ * `includeDependenciesRecursively: false` keeps each group to the listed modules. Rolldown's types recommend
+ * `output.strictExecutionOrder: true` with it. That option stays off: it makes the route table a non-facade chunk, so
+ * `scripts/build/route-table-preload.ts` fails the build, and it grows the first visit. Order is safe without it
+ * (ADR-0036).
  */
 const FIRST_SCREEN_GROUPS = [
   { name: "app", priority: 0, tags: ["$initial" as const] },
@@ -146,41 +131,39 @@ const FIRST_SCREEN_GROUPS = [
   },
 ];
 
-// planning#171: a component or hook the React Compiler skips fails `vite build` (panicThreshold stays 'none').
+// A component or hook the React Compiler skips fails `vite build` (panicThreshold stays 'none').
 const compilerGate = reactCompilerGate();
 
-// planning#265: a dynamic import's preload list leaves out the chunks its importer already loaded statically.
+// A dynamic import's preload list leaves out the chunks its importer already loaded statically.
 const deps = preloadDeps();
 
 export default defineConfig({
-  // The owner keeps the Maps key in the repository root `.env` (git-ignored). Only `VITE_`-prefixed
-  // names reach the client bundle, so the other secrets in that file stay out of it.
+  // The Maps key is in the repository root `.env` (git-ignored). Only `VITE_`-prefixed names reach the client bundle,
+  // so the other secrets in that file stay out of it.
   envDir: "../..",
   plugins: [
-    // %SITE_ORIGIN% in index.html becomes the one origin constant (METRO-122).
+    // %SITE_ORIGIN% in index.html becomes the one origin constant.
     siteOriginPlugin(),
     react(),
-    // planning#244, planning#300 (ADR-0037): every route's page ships its first screen as HTML, hydrated by main.tsx,
-    // and preloads the lazy route table and its own screen (planning#207), so they download beside the entry.
+    // Every route's page ships its first screen as HTML, hydrated by main.tsx, and preloads the lazy route table and
+    // its own screen, so they download beside the entry.
     prerenderPlugin(),
-    // planning#324 (ADR-0040): the 404 page, built apart from the app, and the route pages' copies for `station/` and
-    // `fare/`. After the prerender: it copies the prerendered station.html and fare.html.
+    // The 404 page, built apart from the app, and the route pages' copies for `station/` and `fare/`. After the
+    // prerender: it copies the prerendered station.html and fare.html.
     notFoundPagePlugin(),
     deps.plugin,
     babel({ presets: [reactCompilerPreset(compilerGate.options)] }),
     compilerGate.plugin,
-    // planning#173: the preview and production build steps set the flag, and then a missing key fails the build.
+    // The preview and production build steps set the flag, and then a missing key fails the build.
     mapsKeyPlugin(process.env[REQUIRE_MAPS_KEY_FLAG] === "1"),
     cloudflare({ configPath: "../api/wrangler.jsonc" }),
-    // METRO_SW_KILL=1 builds the worker that removes itself and its caches (the kill switch, ADR-0024).
+    // METRO_SW_KILL=1 builds the worker that removes itself and its caches (the kill switch).
     serviceWorkerPlugin({ bundle: bundleWorker, kill: process.env["METRO_SW_KILL"] === "1" }),
   ],
-  // Client only, like the browser matrix (ADR-0031): a top-level build option is merged into the Worker
-  // environment too, and a top-level target would replace the Worker's own. CSS follows the target, as
-  // build.cssTarget defaults to build.target. The manifest feeds the first-visit bundle budget, which reads
-  // dist/client/.vite/manifest.json (METRO-104, ADR-0035); the Worker build needs none. No modulepreload polyfill
-  // (planning#185, ADR-0031 note): only Firefox 114 and Safari 16.4-16.x lack modulepreload, and they then fetch a
-  // lazy chunk's imports one round trip later; behaviour is unchanged.
+  // Client only: a top-level build option is merged into the Worker environment too, and would replace the Worker's
+  // own target. The manifest feeds the first-visit bundle budget, which reads dist/client/.vite/manifest.json. No
+  // modulepreload polyfill: the oldest supported browsers without modulepreload fetch a lazy chunk's imports one
+  // round trip later, with the same behaviour.
   environments: {
     client: {
       build: {
@@ -192,10 +175,9 @@ export default defineConfig({
     },
   },
   server: { host: "127.0.0.1", port: 5173, strictPort: true },
-  // planning#278: an explicit SMOKE_PORT is used exactly (strictPort); otherwise the preview binds the first free port
-  // from 4173 and Playwright reads the bound port from its output (scripts/smoke/smoke-port.ts).
-  // planning#335: no CORS middleware, as in production (the site is same-origin only). Its `Vary: Origin` kept the
-  // offline worker's install from reusing the files the page had just downloaded (a module script's request carries
-  // `Origin`, the worker's does not), so every install fetched them again from the one shared preview server.
+  // An explicit SMOKE_PORT is used exactly (strictPort); otherwise the preview binds the first free port from 4173
+  // and Playwright reads the bound port from its output (scripts/smoke/smoke-port.ts). No CORS middleware, as in
+  // production: its `Vary: Origin` keeps the offline worker's install from reusing the files the page has just
+  // downloaded.
   preview: { host: "127.0.0.1", cors: false, ...previewPort(process.env) },
 });

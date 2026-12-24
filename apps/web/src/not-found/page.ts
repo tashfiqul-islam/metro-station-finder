@@ -1,4 +1,4 @@
-/** The 404 page's one script (planning#324): crops the scene on a narrow screen and runs "Go back". */
+/** The 404 page's one script: crops the scene on a narrow screen and runs "Go back". */
 
 /** Narrow screens put the scene above the copy (`not-found.css`). */
 export const NARROW_QUERY = "(max-width: 879px)";

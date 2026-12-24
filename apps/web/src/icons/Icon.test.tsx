@@ -19,9 +19,9 @@ const icons = Object.entries(modules).flatMap(([file, exports]) =>
   Object.entries(exports).map(([name, shapes]) => ({ file, name, shapes })),
 );
 
-// planning#311, planning#355: 30 shape modules, the ones the app imports; `bun run unused:production` (Knip) fails a shape module
-// that no production import reaches, so an unused one is deleted rather than counted here.
-test("METRO-105 the icon set has 30 shape modules, one icon each, with at least one shape", () => {
+// `bun run unused:production` fails a shape module that no production import reaches, so an unused one is deleted
+// rather than counted here.
+test("the icon set has 30 shape modules, one icon each, with at least one shape", () => {
   expect(Object.keys(modules)).toHaveLength(30);
   expect(icons).toHaveLength(30);
   for (const { file, name, shapes } of icons) {
@@ -32,7 +32,7 @@ test("METRO-105 the icon set has 30 shape modules, one icon each, with at least 
   }
 });
 
-test("METRO-105 every icon renders a hidden, unfocusable currentColor SVG by default", () => {
+test("every icon renders a hidden, unfocusable currentColor SVG by default", () => {
   for (const { name, shapes } of icons) {
     const { container } = render(<Icon icon={shapes} />);
     const svg = container.querySelector("svg");
@@ -47,7 +47,7 @@ test("METRO-105 every icon renders a hidden, unfocusable currentColor SVG by def
   }
 });
 
-test("METRO-105 a label makes the icon an image with that name and size can change", () => {
+test("a label makes the icon an image with that name and size can change", () => {
   const { container } = render(<Icon icon={search} size={16} label="Search" />);
   const svg = container.querySelector("svg");
   expect(svg?.getAttribute("role")).toBe("img");

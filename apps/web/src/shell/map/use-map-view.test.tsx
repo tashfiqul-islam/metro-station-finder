@@ -12,7 +12,7 @@ afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
-test("METRO-126 a view whose svg was never attached wires no wheel listener and starts at the fit view", () => {
+test("a view whose svg was never attached wires no wheel listener and starts at the fit view", () => {
   const { result, unmount } = renderHook(() => useMapView());
   expect(result.current.svg.current).toBeNull();
   expect(result.current.view).toEqual(FIT);

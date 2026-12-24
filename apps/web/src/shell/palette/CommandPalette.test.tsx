@@ -117,7 +117,7 @@ function expectActive(name: string): void {
   expect(input().getAttribute("aria-activedescendant")).toBe(active?.id);
 }
 
-test("planning#195 AC1 Ctrl+K opens the modal palette with focus in its input and the page behind inert; Ctrl+K again closes it and focus returns", async () => {
+test("Ctrl+K opens the modal palette with focus in its input and the page behind inert; Ctrl+K again closes it and focus returns", async () => {
   await show();
   themeButton().focus();
   expect(await shortcut()).toBe(false);
@@ -136,7 +136,7 @@ test("planning#195 AC1 Ctrl+K opens the modal palette with focus in its input an
   expect(document.activeElement).toBe(themeButton());
 });
 
-test("planning#335 keys typed before the palette is drawn become its query; Enter and the keys never reach the page", async () => {
+test("keys typed before the palette is drawn become its query; Enter and the keys never reach the page", async () => {
   await show();
   themeButton().focus();
   const passed: boolean[] = [];
@@ -162,7 +162,7 @@ test("planning#335 keys typed before the palette is drawn become its query; Ente
   expect(input().value).toBe("");
 });
 
-test("planning#335 review: AltGr characters (Ctrl and Alt both reported) are held for the query too", async () => {
+test("AltGr characters (Ctrl and Alt both reported) are held for the query too", async () => {
   await show();
   themeButton().focus();
   let passed = true;
@@ -176,7 +176,7 @@ test("planning#335 review: AltGr characters (Ctrl and Alt both reported) are hel
 
 /**
  * A keydown whose `getModifierState("AltGraph")` reports `altGraph` as a browser does. happy-dom's reports `altKey`
- * for "AltGraph", so it cannot tell Alt from AltGr (planning#339).
+ * for "AltGraph", so it cannot tell Alt from AltGr.
  */
 function modifiedKey(
   init: { key: string; altKey?: boolean; ctrlKey?: boolean; metaKey?: boolean },
@@ -200,7 +200,7 @@ async function heldWhileLoading(presses: readonly (() => boolean)[]): Promise<bo
   return passed;
 }
 
-test("planning#339 AltGr with the AltGraph state reported is held; Alt+f and Ctrl+Alt+f without it are shortcuts, not held", async () => {
+test("AltGr with the AltGraph state reported is held; Alt+f and Ctrl+Alt+f without it are shortcuts, not held", async () => {
   await show();
   themeButton().focus();
   const passed = await heldWhileLoading([
@@ -212,7 +212,7 @@ test("planning#339 AltGr with the AltGraph state reported is held; Alt+f and Ctr
   expect(input().value).toBe("ł");
 });
 
-test("planning#339 on an Apple platform an Option-typed character is held, while Option chords and dead keys are not", async () => {
+test("on an Apple platform an Option-typed character is held, while Option chords and dead keys are not", async () => {
   await show({ platform: "MacIntel" });
   themeButton().focus();
   // Chromium reports Option as Alt only (no AltGraph), with the composed character as the key.
@@ -227,7 +227,7 @@ test("planning#339 on an Apple platform an Option-typed character is held, while
   expect(input().value).toBe("åƒ");
 });
 
-test("planning#335 review: Escape before the palette is drawn cancels the opening and drops the keys", async () => {
+test("Escape before the palette is drawn cancels the opening and drops the keys", async () => {
   await show();
   themeButton().focus();
   let escaped = true;
@@ -245,7 +245,7 @@ test("planning#335 review: Escape before the palette is drawn cancels the openin
   expect(input().value).toBe("");
 });
 
-test("planning#335 review: keys are held for a bounded time only; a load that never ends gives them back to the page", async () => {
+test("keys are held for a bounded time only; a load that never ends gives them back to the page", async () => {
   await show();
   themeButton().focus();
   const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
@@ -266,7 +266,7 @@ test("planning#335 review: keys are held for a bounded time only; a load that ne
   expect(input().value).toBe("fa");
 });
 
-test("planning#195 AC1 Cmd+K opens it too; Escape and a click on the scrim close it and return focus", async () => {
+test("Cmd+K opens it too; Escape and a click on the scrim close it and return focus", async () => {
   await show();
   themeButton().focus();
   await shortcut(true);
@@ -289,7 +289,7 @@ test("planning#195 AC1 Cmd+K opens it too; Escape and a click on the scrim close
   expect(document.activeElement).toBe(themeButton());
 });
 
-test("planning#195 the shortcut is not taken from a text field outside the palette; other keys never open it", async () => {
+test("the shortcut is not taken from a text field outside the palette; other keys never open it", async () => {
   await show();
   screen.getByRole("textbox", { name: "Note" }).focus();
   expect(await shortcut()).toBe(true);
@@ -304,7 +304,7 @@ test("planning#195 the shortcut is not taken from a text field outside the palet
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-test("planning#195 AC2 the empty query lists the actions, then 16 stations in line order, with one active option showing the Enter icon", async () => {
+test("the empty query lists the actions, then 16 stations in line order, with one active option showing the Enter icon", async () => {
   await show();
   await shortcut();
   expect(names()).toEqual([
@@ -329,14 +329,14 @@ test("planning#195 AC2 the empty query lists the actions, then 16 stations in li
   expect(dialog().querySelector(".palette__foot")?.getAttribute("aria-hidden")).toBe("true");
 });
 
-test("planning#195 only the actions whose route is in the table show, and no station without Station detail", async () => {
+test("only the actions whose route is in the table show, and no station without Station detail", async () => {
   setRoutePaths(["/", "/settings"]);
   await show();
   await shortcut();
   expect(names()).toEqual(["Use my location", "Settings", "Switch to dark theme"]);
 });
 
-test("planning#195 AC3 the text filters: theme, farm, and an empty state for Sadarghat", async () => {
+test("the text filters: theme, farm, and an empty state for Sadarghat", async () => {
   await show();
   await shortcut();
   await type("theme");
@@ -356,7 +356,7 @@ test("planning#195 AC3 the text filters: theme, farm, and an empty state for Sad
   expect(dialog()).toBeTruthy();
 });
 
-test("planning#195 AC4 ArrowDown, ArrowUp and the pointer move the one active option, scroll it into view and set aria-activedescendant", async () => {
+test("ArrowDown, ArrowUp and the pointer move the one active option, scroll it into view and set aria-activedescendant", async () => {
   const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
   await show();
   await shortcut();
@@ -378,7 +378,7 @@ test("planning#195 AC4 ArrowDown, ArrowUp and the pointer move the one active op
   expectActive("Farmgate");
 });
 
-test("planning#195 AC5 Enter on Settings navigates in the page and closes the palette; a click runs a row too", async () => {
+test("Enter on Settings navigates in the page and closes the palette; a click runs a row too", async () => {
   await show();
   await shortcut();
   await type("settings");
@@ -398,7 +398,7 @@ test("planning#195 AC5 Enter on Settings navigates in the page and closes the pa
   expect(window.location.pathname).toBe("/line");
 });
 
-test("planning#195 AC5 Enter on a station opens Station detail and brings a peeking sheet to half", async () => {
+test("Enter on a station opens Station detail and brings a peeking sheet to half", async () => {
   await show({ snap: "peek" });
   await shortcut();
   await type("farm");
@@ -407,7 +407,7 @@ test("planning#195 AC5 Enter on a station opens Station detail and brings a peek
   expect(snapOf()).toBe("half");
 });
 
-test("planning#195 AC5 a station leaves a full sheet as it is", async () => {
+test("a station leaves a full sheet as it is", async () => {
   await show({ snap: "full" });
   await shortcut();
   await type("farm");
@@ -416,7 +416,7 @@ test("planning#195 AC5 a station leaves a full sheet as it is", async () => {
   expect(snapOf()).toBe("full");
 });
 
-test("planning#195 AC6 Use my location goes to Nearby with the sheet at half and its button as the focus target, and asks for no position", async () => {
+test("Use my location goes to Nearby with the sheet at half and its button as the focus target, and asks for no position", async () => {
   const getCurrentPosition = vi.fn<Geolocation["getCurrentPosition"]>();
   const watchPosition = vi.fn<Geolocation["watchPosition"]>();
   Object.defineProperty(navigator, "geolocation", {
@@ -436,7 +436,7 @@ test("planning#195 AC6 Use my location goes to Nearby with the sheet at half and
   expect(watchPosition).not.toHaveBeenCalled();
 });
 
-test("planning#195 AC7 the theme action switches to the opposite appearance, is saved, and then offers the other one", async () => {
+test("the theme action switches to the opposite appearance, is saved, and then offers the other one", async () => {
   await show();
   await shortcut();
   await type("theme");
@@ -453,7 +453,7 @@ test("planning#195 AC7 the theme action switches to the opposite appearance, is 
   expect(document.documentElement.getAttribute("data-theme")).toBe("light");
 });
 
-test("planning#195 the theme action follows the system appearance while the preference is System", async () => {
+test("the theme action follows the system appearance while the preference is System", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
   await show();
   await shortcut();
@@ -461,7 +461,7 @@ test("planning#195 the theme action follows the system appearance while the pref
   expect(names()).toEqual(["Switch to light theme"]);
 });
 
-test("planning#195 AC8 the trigger shows ⌘K on an Apple platform and Ctrl K elsewhere", async () => {
+test("the trigger shows ⌘K on an Apple platform and Ctrl K elsewhere", async () => {
   await show({ platform: "MacIntel" });
   expect(document.querySelector(".search-trigger kbd")?.textContent).toBe("⌘K");
   cleanup();
@@ -469,7 +469,7 @@ test("planning#195 AC8 the trigger shows ⌘K on an Apple platform and Ctrl K el
   expect(document.querySelector(".search-trigger kbd")?.textContent).toBe("Ctrl K");
 });
 
-test("planning#195 the trigger opens the palette, says it does, names the shortcut, and takes focus back on close", async () => {
+test("the trigger opens the palette, says it does, names the shortcut, and takes focus back on close", async () => {
   await show();
   const [wide, icon] = screen.getAllByRole("button", { name: new RegExp(NAME, "u") });
   for (const button of [wide, icon]) {
@@ -485,7 +485,7 @@ test("planning#195 the trigger opens the palette, says it does, names the shortc
   expect(document.activeElement).toBe(icon);
 });
 
-test("planning#195 review: Escape closes the palette wherever focus is, and focus returns to the opener", async () => {
+test("Escape closes the palette wherever focus is, and focus returns to the opener", async () => {
   await show();
   themeButton().focus();
   await shortcut();
@@ -499,7 +499,7 @@ test("planning#195 review: Escape closes the palette wherever focus is, and focu
   expect(document.activeElement).toBe(themeButton());
 });
 
-test("planning#195 review: a press in the box off the input keeps focus in the input or brings it back", async () => {
+test("a press in the box off the input keeps focus in the input or brings it back", async () => {
   await show();
   await shortcut();
   const foot = dialog().querySelector(".palette__foot");
@@ -516,7 +516,7 @@ test("planning#195 review: a press in the box off the input keeps focus in the i
   expect(fireEvent.mouseDown(input())).toBe(true);
 });
 
-test("planning#195 review: only a press that starts and ends on the scrim closes the palette", async () => {
+test("only a press that starts and ends on the scrim closes the palette", async () => {
   await show();
   await shortcut();
   const scrim = dialog().parentElement ?? document.body;
@@ -533,7 +533,7 @@ test("planning#195 review: only a press that starts and ends on the scrim closes
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-test("planning#195 review: a held shortcut (key repeat) does not toggle the palette again", async () => {
+test("a held shortcut (key repeat) does not toggle the palette again", async () => {
   await show();
   themeButton().focus();
   await shortcut();
@@ -543,7 +543,7 @@ test("planning#195 review: a held shortcut (key repeat) does not toggle the pale
   expect(dialog()).toBeTruthy();
 });
 
-test("planning#195 the actions show their tab's icon from the route table", async () => {
+test("the actions show their tab's icon from the route table", async () => {
   await show();
   await shortcut();
   const icons = options()

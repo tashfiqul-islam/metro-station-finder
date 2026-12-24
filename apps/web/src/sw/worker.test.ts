@@ -99,7 +99,7 @@ const waitEvent = () => {
 
 const installFetcher = (input: string | Request): Promise<Response> =>
   Promise.resolve(input === "/" ? page() : script());
-/** The pages `/` and `/fare` as HTML (planning#244), every other file as a script. */
+/** The pages `/` and `/fare` as HTML, every other file as a script. */
 const routePages = (input: string | Request): Promise<Response> =>
   Promise.resolve(input === "/fare" ? page("<html>fare</html>") : installFetcher(input));
 const noNetwork = (): Promise<Response> => Promise.reject(new TypeError("offline"));
@@ -151,7 +151,7 @@ describe("route", () => {
     expect(route(request("/licenses.txt"), ORIGIN, shell)).toBe("pass");
   });
 
-  test("planning#244 an offline navigation gets its route's own page, never the prerendered home screen; else /", () => {
+  test("an offline navigation gets its route's own page, never the prerendered home screen; else /", () => {
     const routed = new Set([...config.precache, "/fare"]);
     expect(pageKey("/fare", routed)).toBe("/fare");
     expect(pageKey("/fare/", routed)).toBe("/fare");
@@ -160,7 +160,7 @@ describe("route", () => {
     expect(pageKey("/fare", shell)).toBe("/");
   });
 
-  test("planning#306 a fare pair's page, never precached, is answered offline by the /fare page; other deep paths by /", () => {
+  test("a fare pair's page, never precached, is answered offline by the /fare page; other deep paths by /", () => {
     const routed = new Set([...config.precache, "/fare", "/station/farmgate"]);
     expect(pageKey("/fare/uttara-north/motijheel", routed)).toBe("/fare");
     expect(pageKey("/fare/uttara-north/motijheel/", routed)).toBe("/fare");
@@ -208,7 +208,7 @@ describe("installShell", () => {
     await expect(installShell(depsWith(fetcher))).rejects.toThrow("shell file not cacheable");
   });
 
-  test("planning#244 stores a route's own page under its path, and fails when that page is not HTML", async () => {
+  test("stores a route's own page under its path, and fails when that page is not HTML", async () => {
     const routed = { ...config, precache: [...config.precache, "/fare"] };
     const caches = fakeCaches();
     await installShell(depsWith(routePages, caches, undefined, { config: routed }));
@@ -461,7 +461,7 @@ describe("cacheFirst", () => {
     }
   });
 
-  test("METRO-126 an answer with no content-type is not HTML, so a hashed asset is stored", async () => {
+  test("an answer with no content-type is not HTML, so a hashed asset is stored", async () => {
     const caches = await withCurrent();
     // A byte body has no default content-type, unlike a string body.
     const bare = basic(new Response(new Uint8Array([110, 101, 116]), { status: 200 }));

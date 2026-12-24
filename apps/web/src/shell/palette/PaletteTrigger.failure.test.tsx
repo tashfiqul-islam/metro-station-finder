@@ -6,8 +6,8 @@ import { setRoutePaths } from "../../navigation";
 import { AppShell } from "../AppShell";
 import { PaletteLauncher } from "./PaletteLauncher";
 
-// The trigger's chunk cannot be fetched. Accepted exception (planning#195 ruling): it draws nothing, because the
-// shortcut still opens the palette and the trigger is only an entry point.
+// The trigger's chunk cannot be fetched. It draws nothing, because the shortcut still opens the palette and the
+// trigger is only an entry point.
 vi.mock("./PaletteTrigger", () => {
   throw new Error("chunk 404 https://example.invalid/assets/PaletteTrigger.js");
 });
@@ -27,7 +27,7 @@ afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
-test("planning#195 a trigger chunk that cannot load draws nothing, and Ctrl+K still opens the palette", async () => {
+test("a trigger chunk that cannot load draws nothing, and Ctrl+K still opens the palette", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   setRoutePaths(["/"]);
   render(

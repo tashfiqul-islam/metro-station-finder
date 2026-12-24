@@ -23,7 +23,7 @@ afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
-test("planning#294 the start-up chunk is scheduled once, only after React has committed the shell", async () => {
+test("the start-up chunk is scheduled once, only after React has committed the shell", async () => {
   // Before the first commit nothing is scheduled: the offline worker's prompt must never write into the shell's
   // toast region while React is still adopting the prerendered markup, or hydration fails.
   expect(started).toEqual([]);

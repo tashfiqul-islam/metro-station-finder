@@ -5,7 +5,7 @@ import type { Schedule } from "../idle";
 import { startServiceWorker } from "./start";
 import type { LoadRegistration } from "./start";
 
-test("METRO-106 nothing is scheduled, let alone loaded, unless enabled (dev server, unit tests)", () => {
+test("nothing is scheduled, let alone loaded, unless enabled (dev server, unit tests)", () => {
   const schedule = vi.fn<Schedule>();
   const load = vi.fn<LoadRegistration>();
   startServiceWorker(false, schedule, load);
@@ -13,7 +13,7 @@ test("METRO-106 nothing is scheduled, let alone loaded, unless enabled (dev serv
   expect(load).not.toHaveBeenCalled();
 });
 
-test("METRO-106 the registration chunk loads only when the scheduler runs the task, then registers", async () => {
+test("the registration chunk loads only when the scheduler runs the task, then registers", async () => {
   const registerWorker = vi.fn<() => Promise<void>>(() => Promise.resolve());
   const load = vi.fn<LoadRegistration>(() => Promise.resolve({ registerWorker }));
   const tasks: (() => void)[] = [];
@@ -31,7 +31,7 @@ test("METRO-106 the registration chunk loads only when the scheduler runs the ta
   });
 });
 
-test("METRO-106 a chunk that cannot load, or a registration that fails, is dropped without a log", async () => {
+test("a chunk that cannot load, or a registration that fails, is dropped without a log", async () => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   const tasks: (() => void)[] = [];
   const schedule = (run: () => void): void => {
@@ -50,7 +50,7 @@ test("METRO-106 a chunk that cannot load, or a registration that fails, is dropp
   warn.mockRestore();
 });
 
-test("METRO-106 the default loader imports the real registration module, which does nothing without worker support", async () => {
+test("the default loader imports the real registration module, which does nothing without worker support", async () => {
   // happy-dom has no navigator.serviceWorker: registration returns quietly and mounts nothing.
   const tasks: (() => void)[] = [];
   startServiceWorker(true, (run) => {

@@ -18,6 +18,6 @@ afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
-test("METRO-126 the map fails visibly, with a fixed message, when the station dataset is empty", () => {
+test("the map fails visibly, with a fixed message, when the station dataset is empty", () => {
   expect(() => render(<LineMap />)).toThrow("The station dataset is empty");
 });

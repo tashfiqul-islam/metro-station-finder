@@ -55,12 +55,12 @@ interface PaletteProps {
   readonly onClose: () => void;
   /**
    * The route table's tabs: an action shows its route's tab icon. Passed in rather than imported, so the palette
-   * shares no icon chunk with the route table and the first-visit preload does not carry one (planning#195 review).
+   * shares no icon chunk with the route table.
    */
   readonly tabs: readonly PaletteTab[];
   /** The line's stations; the bundled dataset by default. */
   readonly stations?: readonly Station[];
-  /** The keys typed while the palette's chunk loaded (planning#335): the query it starts with. Read once. */
+  /** The keys typed while the palette's chunk loaded: the query it starts with. Read once. */
   readonly typed?: () => string;
 }
 
@@ -71,13 +71,12 @@ type Row =
   | { readonly kind: "station"; readonly station: Station };
 
 /**
- * The command palette (planning#195, handoff `interactions.md` "Command palette"): a modal dialog over the whole
- * page, a portal child of `body`. While it is open every other child of `body` is `inert`, so Tab, the pointer and
- * assistive technology reach only the dialog; focus goes to its input. The input is a WAI-ARIA combobox over one
- * listbox in two groups, Actions then Stations, with one active option (`aria-activedescendant`). ArrowDown and
- * ArrowUp move it, wrap and scroll it into view, the pointer moving over a row makes that row active, Enter or a
- * click runs it. Escape, a click on the scrim, the shortcut again or running a row closes it; focus returns to what
- * opened it, and an action that navigates then moves focus as any arrival does.
+ * The command palette: a modal dialog over the whole page, a portal child of `body`. While it is open every other
+ * child of `body` is `inert`, so Tab, the pointer and assistive technology reach only the dialog. The input is a
+ * WAI-ARIA combobox over one listbox in two groups, Actions then Stations, with one active option
+ * (`aria-activedescendant`). ArrowDown and ArrowUp move it and wrap, the pointer moving over a row makes that row
+ * active, Enter or a click runs it. Escape, a click on the scrim, the shortcut again or running a row closes it;
+ * focus returns to what opened it, and an action that navigates then moves focus as any arrival does.
  */
 export default function CommandPalette({
   returnTo,
@@ -120,9 +119,8 @@ export default function CommandPalette({
     };
   }, []);
 
-  // Focus goes back once the palette is gone, after React's commit: React puts focus back on the element that had
-  // it before the commit when that element is still there (the page body, after a Tab out of the dialog), which
-  // would undo a return made during the commit (planning#195 review). An action's arrival focus runs after this.
+  // Focus goes back once the palette is gone, after React's commit: React restores focus to the element that had it
+  // before the commit, which would undo a return made during the commit. An action's arrival focus runs after this.
   useEffect(
     () => () => {
       returnTo?.focus();
@@ -159,10 +157,10 @@ export default function CommandPalette({
       applyPreference(target, document.documentElement);
       savePreference(target);
     } else if (row.action === "locate") {
-      // Decision 4: Nearby with its button focused; no position is asked for here.
+      // Nearby with its button focused; no position is asked for here.
       setSnap("half");
-      // planning#355: Use my location at rest; over the directions view, the start field, which opens the search
-      // with Use my location beside it. Focus only: the palette never asks for a position.
+      // Use my location at rest; over the directions view, the start field, which opens the search with Use my
+      // location beside it.
       navigate(PATHS.locate, { focus: ".ns-locate, button.dir-field" });
     } else navigate(PATHS[row.action]);
   }
@@ -251,7 +249,7 @@ export default function CommandPalette({
         className="palette__box"
         onPointerDown={keepFocus}
         onMouseDown={holdFocus}
-        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a native <dialog> needs its user-agent box reset in palette.css (planning#195, ADR-0034); the page behind is made inert instead
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a native <dialog> needs its user-agent box reset in palette.css; the page behind is made inert instead
         role="dialog"
         aria-modal="true"
         aria-label={paletteCopy.name}
@@ -291,7 +289,7 @@ export default function CommandPalette({
           {results.actions.length === 0 ? null : (
             <div
               className="palette__set"
-              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a fieldset breaks option ownership: Chromium exposes its options as generic (planning#242)
+              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a fieldset breaks option ownership: Chromium exposes its options as generic
               role="group"
               aria-labelledby={`${base}-actions`}
             >
@@ -304,7 +302,7 @@ export default function CommandPalette({
           {results.stations.length === 0 ? null : (
             <div
               className="palette__set"
-              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a fieldset breaks option ownership: Chromium exposes its options as generic (planning#242)
+              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a fieldset breaks option ownership: Chromium exposes its options as generic
               role="group"
               aria-labelledby={`${base}-stations`}
             >

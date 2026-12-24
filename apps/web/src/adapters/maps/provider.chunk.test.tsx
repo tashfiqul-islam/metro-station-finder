@@ -27,7 +27,7 @@ function Probe() {
   );
 }
 
-test("METRO-177 an adapter chunk that cannot be fetched reads as unavailable, with no cause shown or logged", async () => {
+test("an adapter chunk that cannot be fetched reads as unavailable, with no cause shown or logged", async () => {
   render(
     <MapsProvider apiKey="fake-key-for-tests">
       <Probe />
@@ -40,7 +40,7 @@ test("METRO-177 an adapter chunk that cannot be fetched reads as unavailable, wi
   expect(assertNoUnexpectedConsoleError).not.toThrow();
 });
 
-test("METRO-177 a provider gone before the chunk answers updates nothing", async () => {
+test("a provider gone before the chunk answers updates nothing", async () => {
   const view = render(
     <MapsProvider apiKey="fake-key-for-tests">
       <Probe />

@@ -10,8 +10,8 @@ import type { MapOverlay } from "./shell/map/overlay-context";
 import { mounted } from "./shell/mounted";
 
 /**
- * How `AppRoutes` draws a routed screen (METRO-159, METRO-169, ADR-0028). It loads with the route table, through
- * `routes.tsx`, not with the entry: none of it runs before a table is in (planning#207).
+ * How `AppRoutes` draws a routed screen. It loads with the route table, through `routes.tsx`: none of it runs before
+ * a table is in.
  */
 /** What `AppRoutes` hands a route's loaded component: the route's own query string. */
 export interface RouteProps {
@@ -42,10 +42,8 @@ for (const type of ["load", "error"])
   );
 
 /**
- * The longest wait for stylesheets in flight before focus goes ahead anyway. A screen's stylesheets are a few KB from
- * our own origin and normally arrive in tens of milliseconds; 1 s leaves room for a slow phone network and stays
- * short enough that a rider is never left without focus for long if a sheet hangs (WebKit may then drop the focus,
- * the rarer failure, rather than never giving it).
+ * The longest wait for stylesheets in flight before focus goes ahead anyway. Long enough for a slow phone network,
+ * short enough that a sheet that hangs never leaves a rider without focus for long.
  */
 const SHEET_WAIT_MS = 1000;
 
@@ -72,19 +70,16 @@ function sheetsSettled(links: readonly HTMLLinkElement[]): Promise<unknown> {
 
 /**
  * The longest a screen waits for its loaded stylesheets to apply. Longer than a slow phone network takes to finish
- * the few KB of deferred shell CSS already requested (1 s was not, on a loaded machine); short enough that a sheet
- * that never settles cannot leave the rider on "Loading".
+ * the deferred shell CSS; short enough that a sheet that never settles cannot leave the rider on "Loading".
  */
 const APPLY_WAIT_MS = 5000;
 /** How long the applied-sheet check waits for a frame before it checks again anyway. */
 const FRAME_FALLBACK_MS = 100;
 
 /**
- * Settles once every stylesheet that has loaded applies, checked each frame (each 100 ms without frames), or after
- * `APPLY_WAIT_MS` (planning#254). Vite resolves a screen's import after its stylesheets' `load` events, but WebKit applies no newly
- * loaded sheet while another stylesheet link is still loading (a deferred shell part's): it keeps it out of
- * `document.styleSheets`, and a screen drawn then shows unstyled until the last one settles. Elsewhere a loaded sheet
- * is already applied and nothing waits.
+ * Settles once every stylesheet that has loaded applies, checked each frame, or after `APPLY_WAIT_MS`. WebKit applies
+ * no newly loaded sheet while another stylesheet link is still loading: it keeps it out of `document.styleSheets`,
+ * and a screen drawn then shows unstyled. Elsewhere a loaded sheet is already applied and nothing waits.
  */
 export async function sheetsApplied(until = performance.now() + APPLY_WAIT_MS): Promise<void> {
   const applied = new Set<StyleSheet>(document.styleSheets);
@@ -92,8 +87,7 @@ export async function sheetsApplied(until = performance.now() + APPLY_WAIT_MS): 
     ({ sheet }) => sheet !== null && !applied.has(sheet),
   );
   if (pending && performance.now() <= until) {
-    // The next frame, or a timer when no frame comes: WebKit draws no frame for a page another page has covered,
-    // and a check left waiting for one held a deferred shell part back past the cap (planning#319).
+    // The next frame, or a timer when no frame comes: WebKit draws no frame for a page another page has covered.
     await new Promise((resolve) => {
       requestAnimationFrame(resolve);
       setTimeout(resolve, FRAME_FALLBACK_MS);
@@ -110,9 +104,8 @@ export async function sheetsApplied(until = performance.now() + APPLY_WAIT_MS): 
 function Arrival({ children }: { readonly children: ReactNode }): ReactNode {
   const box = useRef<HTMLDivElement>(null);
   const navigations = useNavigations();
-  // The prerendered `/` (ADR-0037): React adopts the screen after the shell, at low priority (its `Activity` hydrates
-  // as a boundary of its own), and its controls respond only then. Busy until it has, so assistive technology and the
-  // journeys know; a screen React draws itself is never busy.
+  // React adopts a prerendered screen after the shell, at low priority, and its controls respond only then. Busy
+  // until it has, so assistive technology and the journeys know; a screen React draws itself is never busy.
   const hydrated = useHydrated();
   useEffect(() => {
     let live = true;
@@ -121,15 +114,14 @@ function Arrival({ children }: { readonly children: ReactNode }): ReactNode {
       if (heading === null) throw new Error("A routed screen has no h1");
       // Focusable by script only: the heading never becomes a Tab stop.
       heading.tabIndex = -1;
-      // A navigation may name its own target in the screen (planning#195); the heading is the fallback.
+      // A navigation may name its own target in the screen; the heading is the fallback.
       const target = arrivalFocus();
       const into =
         (target === null ? null : mounted(box).querySelector<HTMLElement>(target)) ?? heading;
-      // Another route still loading may have stylesheets in flight (Vite adds a screen's CSS before its chunk
-      // runs). While one is, WebKit leaves this just-shown screen unstyled: the heading takes focus and loses it to
-      // the body once the sheet arrives (planning#192). So focus waits for every sheet in flight, loaded or failed;
-      // a later navigation hides this screen, and the cleanup drops the wait, so the last navigation wins. If the
-      // rider moves focus during the wait, it stays where they put it.
+      // Another route still loading may have stylesheets in flight. While one is, WebKit leaves this just-shown
+      // screen unstyled: the heading takes focus and loses it to the body once the sheet arrives. So focus waits for
+      // every sheet in flight. A later navigation hides this screen, and the cleanup drops the wait. If the rider
+      // moves focus meanwhile, it stays where they put it.
       const inFlight = inFlightSheets();
       const before = document.activeElement;
       if (inFlight.length === 0) into.focus();
@@ -151,9 +143,9 @@ function Arrival({ children }: { readonly children: ReactNode }): ReactNode {
 }
 
 /**
- * A route's pending state. After a navigation the route status names the screen, so the pending text is shown but
- * not announced: one navigation, one announcement (planning#160). The first load has no route status, so there the
- * pending status speaks; the route table's pending box before it is silent (planning#207), so it speaks once.
+ * A route's pending state. After a navigation the route status names the screen, so the pending text is shown but not
+ * announced: one navigation, one announcement. The first load has no route status, so there the pending status
+ * speaks.
  */
 function RoutePending(): ReactNode {
   return <Pending quiet={useNavigations() > 0} />;
@@ -161,7 +153,7 @@ function RoutePending(): ReactNode {
 
 interface KeptProps {
   readonly route: ScreenRoute;
-  /** The page's screen imports (planning#259); `AppRoutes` starts the first one before the table's commit. */
+  /** The page's screen imports; `AppRoutes` starts the first one before the table's commit. */
   readonly screens: SettledCache<RouteProps>;
   readonly search: string;
   readonly shown: boolean;
@@ -169,11 +161,10 @@ interface KeptProps {
 }
 
 /**
- * One visited screen, kept alive while another shows. Its overlay setter is bound to its own path, so even a
- * late call while it is hidden stores the overlay under its route and never draws on the shown one. Until its import
- * settles it shows the route's pending state outside any Suspense boundary (planning#244, planning#259); a failed one
- * is drawn through a lazy boundary over the same rejected import, which shows the fixed failure region without asking
- * for the chunk again (planning#276). A settled screen never changes form, so it never loses its state.
+ * One visited screen, kept alive while another shows. Its overlay setter is bound to its own path, so a late call
+ * while it is hidden never draws on the shown route. Until its import settles it shows the route's pending state
+ * outside any Suspense boundary; a failed one is drawn through a lazy boundary over the same rejected import, which
+ * shows the fixed failure region without asking for the chunk again.
  */
 export function Kept({
   route: { path, load },

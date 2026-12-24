@@ -1,6 +1,6 @@
 /**
- * The View Transitions reveal of a theme change. Its own module so the entry chunk does not carry it: the
- * theme button loads it with `import()` on first use (ADR-0021, entry budget).
+ * The View Transitions reveal of a theme change. Its own module so the entry does not carry it: the theme button
+ * loads it on first use.
  */
 
 export interface RevealOrigin {
@@ -20,12 +20,9 @@ export interface TransitionHost {
 }
 
 /**
- * Runs `change` (which flips the theme). Where the View Transitions API exists and motion is allowed, the new
- * theme is revealed as a circle growing from `origin` over 560 ms; `html.vt-theme` pauses the page's own
- * animations meanwhile (base.css). Anywhere else the theme switches at once. Web-verified 2026-11-08 (MDN):
- * `startViewTransition` is Baseline 2025 (newly available) and feature-detected here; the callback runs
- * even when the transition is skipped (MDN is silent, the spec says so: Unverified here). Animating the
- * `::view-transition-new(root)` pseudo-element through `pseudoElement` is the standard WAAPI form.
+ * Runs `change` (which flips the theme). Where the View Transitions API exists and motion is allowed, the new theme
+ * is revealed as a circle growing from `origin` over 560 ms; `html.vt-theme` pauses the page's own animations
+ * meanwhile (base.css). Anywhere else the theme switches at once.
  */
 export async function revealTheme(
   change: () => void,
