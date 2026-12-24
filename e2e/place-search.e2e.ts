@@ -410,17 +410,19 @@ test.describe("places and routes together", () => {
     expect((await stub.calls()).routes).toHaveLength(1);
   });
 
-  test("A rough fix asks Google for nothing more: the script the app opened with, no route", async ({
+  test("A rough fix asks Google for no route and sends no position to our /api", async ({
     page,
   }) => {
     await stubGeolocation(page, { lat: 23.87, lng: 90.367, accuracy: 25_000 });
     const stub = await open(page);
     await stub.loaded();
+    const apiRequests = trackApiRequests(page);
     await locateButton(page).click();
     await expect(
       page.getByRole("group", { name: /found your position only roughly/u }),
     ).toBeVisible();
     await afterRender(page);
+    await expectNoCoordinateInApi(page, apiRequests);
     const seen = await stub.calls();
     expect(seen.scriptUrls).toHaveLength(1);
     expect(seen.routes).toEqual([]);

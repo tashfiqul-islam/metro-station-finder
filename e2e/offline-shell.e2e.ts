@@ -212,7 +212,7 @@ test.describe("offline shell on the real server", () => {
     }
   });
 
-  test("Offline, every kind of address opens its own cached page and no query is stored", async ({
+  test("Offline, the app works and every kind of address opens its own cached page, with no query stored", async ({
     page,
     context,
     browserName,
@@ -221,6 +221,9 @@ test.describe("offline shell on the real server", () => {
     await open(page);
     await shellReady(page);
     await context.setOffline(true);
+
+    // Under the Worker's own headers and CSP, which the static server below does not send.
+    await offlineJourney(page, true);
 
     // An unknown address opens the home page.
     await page.goto("/some/path?lat=23.7&q=secret");

@@ -72,7 +72,7 @@ test("A place outside Dhaka replaces a picked station with the notice and asks f
   await expect(notice).toBeVisible();
   await expect(notice.getByRole("button", { name: "Search for a place" })).toBeFocused();
   await expect(page.locator(".result")).toHaveCount(0);
-  await expect(page.locator(".result")).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 2, name: "Farmgate" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Directions" })).toHaveCount(0);
   await expect(page.locator(".line-map svg.map desc")).toContainText("All 16 stations");
   const calls = await stub.calls();

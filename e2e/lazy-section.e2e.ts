@@ -11,54 +11,55 @@ const FAILED = "This part of the page could not be loaded. Reload the page to tr
 const EXPECTED_ERRORS =
   /^(Render error: TypeError|Failed to load resource.*|.*(net::ERR|Importing a module script failed|error loading dynamically imported module).*)$/u;
 
-/** In dark; the axe check every test ends with covers light elsewhere. */
-async function open(page: Page): Promise<void> {
-  await page.addInitScript(() => localStorage.setItem("msf:v1:theme", "dark"));
+async function open(page: Page, theme: "light" | "dark"): Promise<void> {
+  await page.addInitScript((value) => localStorage.setItem("msf:v1:theme", value), theme);
   await installMapsStub(page);
 }
 
 test.describe("lazy section states", () => {
   test.use({ allowedConsoleError: EXPECTED_ERRORS });
 
-  test('While a screen\'s chunk is pending it shows "Loading", the route status alone speaks, and the screen replaces it', async ({
-    page,
-  }) => {
-    await open(page);
-    const gate = Promise.withResolvers<void>();
-    // Every page arrives prerendered, so a rider meets the pending state only on an in-app move to a new screen.
-    await page.route(PENDING_CHUNK, async (route) => {
-      await gate.promise;
-      await route.continue();
+  for (const theme of ["light", "dark"] as const) {
+    test(`While a screen's chunk is pending it shows "Loading" in ${theme}, the route status alone speaks, and the screen replaces it`, async ({
+      page,
+    }) => {
+      await open(page, theme);
+      const gate = Promise.withResolvers<void>();
+      // Every page arrives prerendered, so a rider meets the pending state only on an in-app move to a new screen.
+      await page.route(PENDING_CHUNK, async (route) => {
+        await gate.promise;
+        await route.continue();
+      });
+      try {
+        await page.goto("/");
+        await screenReady(page);
+        await page
+          .getByRole("navigation", { name: "Sections" })
+          .getByRole("link", { name: "Line", exact: true })
+          .click();
+        const pending = page.getByRole("main").locator(".lazy");
+        await expect(pending).toHaveText("Loading");
+        await expect(pending).not.toHaveRole("status");
+        await expect(page.locator("output.route-status")).toHaveRole("status");
+        await expect(page.locator("output.route-status")).toHaveText("Line 6");
+        await expect(pending.locator(".lazy__bars")).toHaveAttribute("aria-hidden", "true");
+        expect((await axeBuilder(page).analyze()).violations.map((v) => v.id)).toEqual([]);
+        gate.resolve();
+        await expect(
+          page.getByRole("heading", { level: 1, name: "Line 6", exact: true }),
+        ).toBeVisible();
+        await expect(pending).toBeHidden();
+      } finally {
+        // Release the parked request even when an assertion failed, so the failure is reported, not a teardown stall.
+        gate.resolve();
+      }
     });
-    try {
-      await page.goto("/");
-      await screenReady(page);
-      await page
-        .getByRole("navigation", { name: "Sections" })
-        .getByRole("link", { name: "Line", exact: true })
-        .click();
-      const pending = page.getByRole("main").locator(".lazy");
-      await expect(pending).toHaveText("Loading");
-      await expect(pending).not.toHaveRole("status");
-      await expect(page.locator("output.route-status")).toHaveRole("status");
-      await expect(page.locator("output.route-status")).toHaveText("Line 6");
-      await expect(pending.locator(".lazy__bars")).toHaveAttribute("aria-hidden", "true");
-      expect((await axeBuilder(page).analyze()).violations.map((v) => v.id)).toEqual([]);
-      gate.resolve();
-      await expect(
-        page.getByRole("heading", { level: 1, name: "Line 6", exact: true }),
-      ).toBeVisible();
-      await expect(pending).toBeHidden();
-    } finally {
-      // Release the parked request even when an assertion failed, so the failure is reported, not a teardown stall.
-      gate.resolve();
-    }
-  });
+  }
 
   test("When a screen's chunk cannot load the failure takes focus without an alert, and its button reloads the page", async ({
     page,
   }) => {
-    await open(page);
+    await open(page, "dark");
     await page.route(SCREEN_CHUNK, (route) => route.abort());
     await page.goto("/");
     const region = page.getByRole("region", { name: FAILED });
