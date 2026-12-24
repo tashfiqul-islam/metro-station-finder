@@ -58,6 +58,11 @@ export interface StubOptions {
   readonly holdOverlay?: boolean;
   /** The map's frame holds a tab stop, as Google's map div and attribution links do on the live map (planning#238). */
   readonly focusableMap?: boolean;
+  /**
+   * `fitBounds` scales and centres what it frames to fill the room its padding leaves, as close as Google's fit can come
+   * (planning#372), and `setZoom` and `panBy` then scale and move that camera. Off, the camera stays and the call is only recorded.
+   */
+  readonly movingCamera?: boolean;
 }
 
 /** One `google.maps.Map` the page made, as the stub saw it (planning#197). */
@@ -178,6 +183,7 @@ const STUB_SCRIPT = `
       this.handlers = [];
       this.overlays = [];
       this.offset = { x: 0, y: 0 };
+      this.scale = 5000;
       // A synthetic point from the coordinate gate's list, never a real place.
       this.center = { lat: 23.8, lng: 90.4 };
       this.record = { options: JSON.parse(JSON.stringify(options)), setOptions: [] };
@@ -207,12 +213,14 @@ const STUB_SCRIPT = `
         ["stub-attribution stub-logo", "Google", "left"],
         ["stub-attribution stub-terms", "Terms", "right"],
       ]) {
+        // The terms are a row 14 px high, as measured on the live map (planning#373); the logo is taller.
         // Text, not links: Google's own logo and terms links add tab stops on the live map, which only a check by
         // hand against real Google can count.
         const mark = document.createElement("span");
         mark.className = name;
         mark.textContent = text;
         place(mark, { position: "absolute", bottom: "0", [side]: "0", padding: "4px", background: "#fff", color: "#000" });
+        if (side === "right") place(mark, { padding: "0 6px", font: "10px/14px sans-serif" });
         frame.append(mark);
       }
       if (state.options.focusableMap) {
@@ -248,7 +256,24 @@ const STUB_SCRIPT = `
         ...bounds,
         room: Math.min(box.width - padding.left - padding.right, box.height - padding.top - padding.bottom),
       });
+      if (state.options.movingCamera) {
+        this.scale = Math.min(
+          (box.width - padding.left - padding.right) / (bounds.east - bounds.west),
+          (box.height - padding.top - padding.bottom) / (bounds.north - bounds.south),
+        );
+        const x = ((bounds.west + bounds.east) / 2 - 90.33) * this.scale + box.width / 4;
+        const y = (23.89 - (bounds.north + bounds.south) / 2) * this.scale + box.height / 8;
+        this.slide(
+          (padding.left + box.width - padding.right) / 2 - x,
+          (padding.top + box.height - padding.bottom) / 2 - y,
+        );
+      }
       this.redraw();
+    }
+    // With movingCamera: where the pane is, in pixels.
+    slide(x, y) {
+      this.at = { x, y };
+      this.pane.style.setProperty("transform", "translate(" + x + "px, " + y + "px)");
     }
     // Both move the pane by the same pixels: panBy as Google's animated pan, moveCamera at once (one projection
     // scale, 5000 px per degree). Each call is recorded, so a test can tell which one the app used.
@@ -270,7 +295,8 @@ const STUB_SCRIPT = `
     }
     panBy(x, y) {
       state.camera.push("panBy");
-      this.shift(x, y);
+      if (this.at) this.slide(this.at.x - x, this.at.y - y);
+      else this.shift(x, y);
     }
     getCenter() {
       const { lat, lng } = this.center;
@@ -289,6 +315,14 @@ const STUB_SCRIPT = `
       return this.zoom;
     }
     setZoom(zoom) {
+      // With movingCamera: a level doubles the scale around the middle of the map, as Google's zoom does.
+      if (this.at) {
+        const box = this.element.getBoundingClientRect();
+        const by = 2 ** (zoom - this.zoom);
+        const move = (size, from, at) => size / 2 - ((size / 2 - at - from) * by + from);
+        this.scale *= by;
+        this.slide(move(box.width, box.width / 4, this.at.x), move(box.height, box.height / 8, this.at.y));
+      }
       this.zoom = zoom;
       this.redraw();
     }
@@ -320,12 +354,12 @@ const STUB_SCRIPT = `
       const box = this.map.element.getBoundingClientRect();
       return {
         fromLatLngToDivPixel: ({ lat, lng }) => ({
-          x: (lng - 90.33) * 5000 + box.width / 4,
-          y: (23.89 - lat) * 5000 + box.height / 8,
+          x: (lng - 90.33) * this.map.scale + box.width / 4,
+          y: (23.89 - lat) * this.map.scale + box.height / 8,
         }),
         fromDivPixelToLatLng: ({ x, y }) => ({
-          lat: () => 23.89 - (y - box.height / 8) / 5000,
-          lng: () => 90.33 + (x - box.width / 4) / 5000,
+          lat: () => 23.89 - (y - box.height / 8) / this.map.scale,
+          lng: () => 90.33 + (x - box.width / 4) / this.map.scale,
         }),
       };
     }

@@ -55,10 +55,10 @@ test("the token files define both themes with the same names, the OS fallback eq
   expect(core.light["--color-map-bg"]).toBeDefined();
 });
 
-test("the pair table is the handoff's 81 rows less the three removed notice-title rows (planning#272)", () => {
-  expect(PAIRS).toHaveLength(78);
-  expect(PAIRS.filter(([kind]) => kind === "text")).toHaveLength(49);
-  expect(new Set(PAIRS.map(([, use, fg, bg]) => `${use}|${fg}|${bg}`)).size).toBe(78);
+test("the pair table is the handoff's 81 rows less the three removed notice-title rows (planning#272), plus the route's two (planning#372)", () => {
+  expect(PAIRS).toHaveLength(80);
+  expect(PAIRS.filter(([kind]) => kind === "text")).toHaveLength(50);
+  expect(new Set(PAIRS.map(([, use, fg, bg]) => `${use}|${fg}|${bg}`)).size).toBe(80);
 });
 
 /** The header brand (METRO-105): not in the handoff table, so checked here with the same rules. */
@@ -73,7 +73,7 @@ const reduced = extractReducedTransparency(css);
 
 for (const theme of ["light", "dark"] as const) {
   test(`every ${theme} pair, the header brand and the base map labels (planning#197) meet their WCAG ratio`, () => {
-    expect(evaluatePairs(tokens[theme])).toHaveLength(78);
+    expect(evaluatePairs(tokens[theme])).toHaveLength(80);
     expect(evaluatePairs(tokens[theme], BASE_MAP_PAIRS)).toHaveLength(13);
     expect(
       failures(evaluatePairs(tokens[theme], [...PAIRS, ...BRAND_PAIRS, ...BASE_MAP_PAIRS])),

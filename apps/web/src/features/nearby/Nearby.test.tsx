@@ -273,7 +273,7 @@ test("METRO-113 picking the same station again after a fix brings its result bac
   render(<Harness />);
   pick("uttara");
   fireEvent.click(locate());
-  await screen.findByText(/straight-line$/u);
+  await screen.findByText(/in a straight line\.$/u);
   pick("uttara");
   expect(document.querySelectorAll(".result")).toHaveLength(0);
   expect(document.activeElement).toBe(

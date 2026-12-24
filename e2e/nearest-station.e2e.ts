@@ -51,7 +51,7 @@ async function shellControls(page: Page): Promise<number> {
 // METRO-163: the one search field; the places behind it are covered in place-search.e2e.ts.
 const searchFor = searchForPlace;
 /** planning#355: the directions sheet's summary of the walk. */
-const ROUTE_TEXT = "15 min walk · about 1.2 km · est.";
+const ROUTE_TEXT = "15 min walk, about 1.2 km";
 const summary = (page: Page) => page.locator(".dir-summary output");
 
 const station = (page: Page, name: string) => page.getByRole("heading", { level: 2, name });
@@ -65,11 +65,11 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
     await searchFor(page, "motijheel");
 
     await expect(station(page, "Motijheel")).toBeFocused();
-    await expect(page.getByText(/straight-line$/u)).toBeVisible();
+    await expect(page.locator(".dir-station .metric__about")).toContainText("Nearest");
     await expect(summary(page)).toContainText(ROUTE_TEXT);
     // METRO-113: the destination picker is gone; the result shows the fare range and its footnote.
     const fare = page.locator(".result__fare");
-    await expect(fare).toContainText("Single fare from here");
+    await expect(fare).toContainText("Single fare from this station");
     await expect(fare).toContainText("20 taka");
     await expect(fare).toContainText("100 taka");
     await expect(
@@ -151,7 +151,7 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
     const apiRequests = trackApiRequests(page);
     await page.locator("button.ns-locate").click();
     await expect(station(page, "Uttara North")).toBeFocused();
-    await expect(page.getByText(/straight-line$/u)).toBeVisible();
+    await expect(page.locator(".dir-station .metric__about")).toContainText("Nearest");
     // A good fix asks for exactly one route, shown as an estimate; no place search was needed.
     await stub.routed();
     await expect(summary(page)).toContainText(ROUTE_TEXT);
@@ -179,7 +179,7 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
       );
       await expect(notice.getByRole("button", { name: "Try again" })).toBeFocused();
       await expect(page.locator(".result")).toHaveCount(0);
-      await expect(page.getByText(/straight-line$/u)).toHaveCount(0);
+      await expect(page.getByText(/in a straight line\.$/u)).toHaveCount(0);
       await expectNoCoordinateInApi(page, apiRequests);
       // A rough fix asks for no route; the one script is the one the app opened with (planning#353).
       expect((await stub.calls()).routes).toEqual([]);
@@ -221,7 +221,7 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
       await expect(page.locator("body")).not.toContainText("secret");
       await page.locator("button.ns-locate").click();
       await expect(station(page, "Motijheel")).toBeVisible();
-      await expect(page.locator(".result__fare")).toContainText("Single fare from here");
+      await expect(page.locator(".result__fare")).toContainText("Single fare from this station");
     });
   });
 
@@ -236,7 +236,9 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
       );
       await expect(page.locator("body")).not.toContainText("secret");
       await expect(station(page, "Motijheel")).toBeVisible();
-      await expect(page.locator(".result__fare")).toContainText("Single fare from here");
+      // planning#372: with no route distance, how far the station is in a straight line.
+      await expect(page.getByText(/in a straight line\.$/u)).toBeVisible();
+      await expect(page.locator(".result__fare")).toContainText("Single fare from this station");
     });
   });
 
@@ -256,7 +258,7 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
       await expect(page.getByRole("alert")).toHaveText(
         "The walking route is unavailable. The station and fare are still correct.",
       );
-      await expect(page.locator(".result__fare")).toContainText("Single fare from here");
+      await expect(page.locator(".result__fare")).toContainText("Single fare from this station");
       // The same failure makes place search unavailable: the notice shows under the field, which stays for
       // station names (METRO-163). planning#355: the field opens from the directions card's start.
       await page.getByRole("button", { name: /change the start/u }).click();
@@ -298,8 +300,8 @@ test.describe("nearest station from a searched place (METRO-88)", () => {
     await expect(page.getByRole("main")).toMatchAriaSnapshot(`
       - main:
         - heading "Nearest Metro station" [level=1]
-        - region "Where are you?":
-          - heading "Where are you?" [level=2]
+        - region "Choose a place":
+          - heading "Choose a place" [level=2]
           - combobox "Search a place or station"
           - status
           - button "Use my location"

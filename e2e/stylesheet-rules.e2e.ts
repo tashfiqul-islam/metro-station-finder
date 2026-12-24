@@ -158,6 +158,8 @@ test("planning#268 a deferred shell part (the section nav) is styled in the comm
   );
   expect(styled).toBeGreaterThanOrEqual(38);
   expect(await page.locator("html").getAttribute("data-tab-at-commit")).toBe(String(styled));
+  // The map's handler may still be waiting for the nav: a test that ends first fails it.
+  await page.unrouteAll({ behavior: "wait" });
 });
 
 test("planning#207 a stylesheet loaded twice fails the rules", async ({ page }) => {

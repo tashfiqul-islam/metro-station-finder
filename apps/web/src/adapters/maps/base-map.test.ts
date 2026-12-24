@@ -3,8 +3,14 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { TILES_WATCHDOG_MS, createBaseMap } from "./base-map";
 import type { BaseMapOptions, MapsLibrary } from "./base-map";
+import type { BaseMap } from "./context";
 import { MAP_STYLE_RULES, MissingMapToken } from "./map-style";
 import type { MapStyleRule } from "./map-style";
+
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error("expected a value");
+  return value;
+}
 
 /** The line the caller passes (planning#265): the adapter holds no station data. */
 const LINE = baselineDataset.stations.map((station) => station.coordinate);
@@ -766,20 +772,32 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** A ResizeObserver the test drives: `resize()` reports, as the browser does when the sheet or the window moves. */
-function stubResize(): () => void {
-  const reports: (() => void)[] = [];
+/**
+ * A ResizeObserver the test drives: `resize()` reports every observed element, as the browser does when the sheet or
+ * the window moves, and `resize(only)` that element alone.
+ */
+function stubResize(): (only?: Element) => void {
+  const reports: ((only?: Element) => void)[] = [];
   class Stub {
-    constructor(callback: () => void) {
-      reports.push(callback);
+    readonly targets = new Set<Element>();
+    constructor(callback: (entries: readonly { readonly target: Element }[]) => void) {
+      reports.push((only) =>
+        callback(
+          [...this.targets]
+            .filter((target) => only === undefined || target === only)
+            .map((target) => ({ target })),
+        ),
+      );
     }
-    observe(): void {}
+    observe(target: Element): void {
+      this.targets.add(target);
+    }
     unobserve(): void {}
     disconnect(): void {}
   }
   vi.stubGlobal("ResizeObserver", Stub);
-  return () => {
-    for (const report of reports) report();
+  return (only) => {
+    for (const report of reports) report(only);
   };
 }
 
@@ -854,12 +872,83 @@ test("planning#347 a fit with room replaces one still waiting, so a later resize
   );
   half();
   map?.frame(WALK);
-  resize();
+  // A sheet drag resizes the frame alone.
+  resize(must(host.parentElement));
   expect(fake.fitBounds).toHaveBeenCalledTimes(1);
+  resize();
   expect(fake.fitBounds).toHaveBeenLastCalledWith(
     { north: 23.81, south: 23.75, east: 90.41, west: 90.39 },
     expect.anything(),
   );
+});
+
+test("planning#372 a framed route follows the map's own size until the rider or a control moves the camera", () => {
+  const moves: readonly ((map: BaseMap, host: HTMLElement) => void)[] = [
+    (_map, host) => host.dispatchEvent(new Event("pointerdown", { bubbles: true })),
+    (_map, host) => host.dispatchEvent(new Event("wheel", { bubbles: true })),
+    (map) => map.zoomBy(1),
+    (map) => map.panBy(60, 0),
+    (map) => map.fit(),
+  ];
+  for (const move of moves) {
+    const resize = stubResize();
+    const fake = fakeLibrary();
+    const { host, half } = phone();
+    half();
+    const map = must(
+      createBaseMap(
+        fake.library,
+        host,
+        "light",
+        vi.fn<() => void>(),
+        tokens().read,
+        noFail,
+        LINE,
+        moving,
+      ),
+    );
+    map.frame(WALK);
+    fake.fitBounds.mockClear();
+    resize();
+    expect(fake.fitBounds).toHaveBeenCalledTimes(1);
+    expect(map.framed()).toBe(true);
+    move(map, host);
+    expect(map.framed()).toBe(false);
+    fake.fitBounds.mockClear();
+    resize();
+    expect(fake.fitBounds).not.toHaveBeenCalled();
+  }
+});
+
+test("planning#372 a framed route keeps its room on each side, except on an axis too short to spare it", () => {
+  const fake = fakeLibrary();
+  const { host, half } = phone();
+  half();
+  const map = createBaseMap(
+    fake.library,
+    host,
+    "light",
+    vi.fn<() => void>(),
+    tokens().read,
+    noFail,
+    LINE,
+    moving,
+  );
+  // The frame is 390 by 198 px: 64 px fit on each side, and 40 px above and below; 60 px do not.
+  map?.frame(WALK, { x: 64, y: 40 });
+  expect(fake.fitBounds).toHaveBeenLastCalledWith(expect.anything(), {
+    top: 104,
+    right: 64,
+    bottom: 48,
+    left: 64,
+  });
+  map?.frame(WALK, { x: 64, y: 60 });
+  expect(fake.fitBounds).toHaveBeenLastCalledWith(expect.anything(), {
+    top: 64,
+    right: 64,
+    bottom: 8,
+    left: 64,
+  });
 });
 
 test("planning#353 the watchdog waits while a full sheet leaves the frame no room (a long phone search), then gives a full window", () => {

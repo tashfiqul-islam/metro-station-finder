@@ -1,6 +1,6 @@
 import type { Coordinate, StationId } from "@metro/core";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement, ReactNode, SVGAttributes } from "react";
 import { createPortal, flushSync } from "react-dom";
 
 import type { BaseMap } from "../../adapters/maps/context";
@@ -9,7 +9,7 @@ import { maximize } from "../../icons/shapes/maximize";
 import { minus } from "../../icons/shapes/minus";
 import { plus } from "../../icons/shapes/plus";
 import { mapCopy } from "./copy";
-import { layoutLabels } from "./labels";
+import { layoutLabels, routeLabels } from "./labels";
 import { lineStops, project, round1 } from "./projection";
 import type { LineStop, Point } from "./projection";
 import { useMapView } from "./use-map-view";
@@ -23,14 +23,18 @@ export interface LineMapProps {
   /** The user's position, drawn only; never stored or sent anywhere. */
   readonly position?: Coordinate;
   /**
-   * Where a walk to the highlighted station starts (a chosen place or the device position, planning#345): marked,
-   * and framed with the station and the walk.
+   * The rider's end of the route (a chosen place or the device position, planning#345), its start unless `reversed`:
+   * marked, and framed with the station and the route.
    */
   readonly origin?: Coordinate;
-  /** A walking path, as coordinates from the position to the station. */
+  /** The route's path, in the direction it runs. */
   readonly walk?: readonly Coordinate[];
   /** The path is a car route (planning#355): drawn solid instead of dotted. */
   readonly drive?: boolean;
+  /** The route's time, drawn as a small label on it (planning#372). */
+  readonly time?: string | null;
+  /** The route runs from the station to `origin` (planning#371): its start and end marks change places. */
+  readonly reversed?: boolean;
   /** A trip between two stations; the stretch between them is drawn over the dimmed line. */
   readonly trip?: { readonly from: StationId; readonly to: StationId };
   /** The Google base map once it has painted (planning#197): the marks are then drawn over it. */
@@ -47,12 +51,32 @@ const FIRST = STOPS[0];
 const LAST = STOPS[STOPS.length - 1];
 /** Google zoom from which every station name is drawn: one level past the fit of the whole line. */
 const BASE_LABELS_ZOOM = 13;
+/**
+ * planning#372: the room a framed route leaves on each side: the map controls' column (a 44 px button, its 12 px edge,
+ * the half of a mark at the route's end and a gap) on both, so the route stays centred, and a station name above or below an end.
+ */
+const ROUTE_ROOM = { x: 76, y: 40 } as const;
+/** A route end this close to its mark's centre is under the mark and needs no link. */
+const LINK_LEAST_PX = 12;
+/** How far Google's logo and terms reach into the frame's bottom: their row, less the 8 px the map goes below it. */
+const ATTRIBUTION_PX = 20;
+/**
+ * planning#373: Google's logo and terms are never covered, so over the base map a control is drawn only with the terms' row clear under
+ * it: the controls start 2 px into the frame with 4 px of padding round their 44 px buttons (map.css), and the terms are
+ * 14 px high at the end of the map, 8 px past the frame's.
+ */
+const controlsFit = (count: number, height: number): boolean =>
+  height === 0 || 2 + 4 + count * 44 + 4 + 14 <= height + 8;
+/** The least half-width the labels get (a narrow or not yet measured frame). */
+const LEAST_HALF_PX = 96;
 
 /** The marks pane at one Google draw: a coordinate in the pane's pixels (null without a projection), the zoom. */
 interface Frame {
   readonly pane: Element | null;
   readonly place: (coordinate: Coordinate) => Point | null;
   readonly zoom: number;
+  /** The camera still frames the route: the rider has not moved it. */
+  readonly framed: boolean;
 }
 
 /**
@@ -67,6 +91,7 @@ function useFrame(base: BaseMap | null): Frame | null {
       pane: base.pane(),
       place: (coordinate) => base.place(coordinate),
       zoom: base.zoom() ?? 0,
+      framed: base.framed(),
     });
     const redraw = (): void => setFrame(read());
     redraw();
@@ -100,7 +125,54 @@ function nameOf(id: StationId): string {
   return STOPS.find((stop) => stop.id === id)?.name ?? "";
 }
 
-/** The points a walk frames: its start, the highlighted stations and the path; null when there is no walk to frame. */
+/** An end of the route as the directions card marks it: a ring for the start, a heavier accent one for the end. */
+function EndMark({
+  kind,
+  name,
+}: {
+  readonly kind: "start" | "end";
+  readonly name: string;
+}): ReactElement {
+  return (
+    <>
+      <circle className="map__end-edge" r="10.5" />
+      <circle
+        className={`${name} map__end map__end--${kind}`}
+        r={kind === "start" ? 6.5 : 6}
+        strokeWidth={kind === "start" ? 3.5 : 6}
+      />
+    </>
+  );
+}
+
+/**
+ * A name with a halo, as two texts: the halo under, the letters over it. One text with `paint-order: stroke` is wrong in
+ * WebKit, which paints letter by letter, so each letter's halo covers the end of the letter before it (planning#372).
+ */
+function HaloText({
+  name,
+  halo,
+  children,
+  ...at
+}: SVGAttributes<SVGTextElement> & {
+  readonly name: string;
+  /** The halo's stroke width: half of it shows around the letters. */
+  readonly halo: number;
+  readonly children: string;
+}): ReactElement {
+  return (
+    <>
+      <text {...at} className={`${name}-halo`} strokeWidth={halo} aria-hidden="true">
+        {children}
+      </text>
+      <text {...at} className={name}>
+        {children}
+      </text>
+    </>
+  );
+}
+
+/** The points a route frames: the rider's end, the highlighted stations and the path; null when there is no walk to frame. */
 function walkFocus(
   origin: Coordinate | undefined,
   highlighted: readonly StationId[],
@@ -138,6 +210,8 @@ export function LineMap({
   origin,
   walk,
   drive = false,
+  time = null,
+  reversed = false,
   trip,
   base = null,
   onInteract,
@@ -147,6 +221,9 @@ export function LineMap({
   const {
     view,
     unit: schematicUnit,
+    width,
+    height,
+    framed: schematicFramed,
     svg,
     handlers,
     zoomIn,
@@ -165,7 +242,7 @@ export function LineMap({
   const framed = useRef(false);
   // The arguments only say when to run: the event reads the current focus itself.
   const reframe = useEffectEvent((_key: string | null, _base: BaseMap | null): void => {
-    if (focus !== null) frameWalk(focus);
+    if (focus !== null) frameWalk(focus, ROUTE_ROOM);
     else if (framed.current) unframe();
     framed.current = focus !== null;
   });
@@ -176,16 +253,45 @@ export function LineMap({
   const place = (coordinate: Coordinate): Point =>
     (over === null || frame === null ? null : frame.place(coordinate)) ?? project(coordinate);
   const unit = over === null ? schematicUnit : 1;
+  // Only while the camera frames the route is its middle the frame's, so only then do the frame's edges limit the labels.
+  const held = over === null || frame === null ? schematicFramed : frame.framed;
   const allLabels =
     over === null || frame === null ? view.zoom >= LABELS_ZOOM : frame.zoom >= BASE_LABELS_ZOOM;
   const drawn = directions ? stops.filter((stop) => highlighted.includes(stop.id)) : stops;
-  const labels = layoutLabels(drawn, highlighted, allLabels, unit);
+  const labels = directions ? null : layoutLabels(drawn, highlighted, allLabels, unit);
   const marked = new Set<StationId>(highlighted);
   const stretch = tripStops(stops, trip);
   const user = position === undefined ? null : place(position);
   // A chosen place is marked as the device position is, but without the pulse: it is not where the user is.
   const start = origin === undefined || position !== undefined ? null : place(origin);
   const path = walk === undefined || walk.length < 2 ? null : walk.map((c) => place(c));
+  const px = ({ x, y }: Point): Point => ({ x: x / unit, y: y / unit });
+  const [end] = drawn;
+  // The route Google gives starts and ends on a street: a faint dotted link joins each of its ends to its own mark.
+  const ends =
+    path === null || origin === undefined || end === undefined
+      ? []
+      : reversed
+        ? [end, place(origin)]
+        : [place(origin), end];
+  const links = [path?.[0], path?.at(-1)].flatMap((from, index) => {
+    const to = ends[index];
+    if (from === undefined || to === undefined) return [];
+    return Math.hypot(from.x - to.x, from.y - to.y) > LINK_LEAST_PX * unit ? [[from, to]] : [];
+  });
+  const route =
+    origin === undefined || !directions || end === undefined
+      ? null
+      : routeLabels({
+          station: px(end),
+          start: px(place(origin)),
+          path: (path ?? []).map(px),
+          name: end.name,
+          time,
+          half: held ? Math.max(LEAST_HALF_PX, width / 2 - ROUTE_ROOM.x) : Number.POSITIVE_INFINITY,
+          above: held && height > 0 ? height / 2 : Number.POSITIVE_INFINITY,
+          below: held && height > 0 ? height / 2 - ATTRIBUTION_PX : Number.POSITIVE_INFINITY,
+        });
   const all = points(stops);
   const head = place(FIRST.coordinate);
   const tail = place(LAST.coordinate);
@@ -267,19 +373,40 @@ export function LineMap({
           ) : null}
         </>
       )}
-      {path === null ? null : (
+      {links.map((link) => (
         <polyline
-          className={drive ? "map__walk map__walk--drive" : "map__walk"}
-          points={points(path)}
+          key={points(link)}
+          className="map__walk-link"
+          points={points(link)}
           fill="none"
-          strokeWidth={drive ? "5" : "2.5"}
+          strokeWidth="4"
           strokeLinecap="round"
-          strokeLinejoin="round"
         />
+      ))}
+      {path === null ? null : (
+        <>
+          {/* planning#372: the casing keeps the route clear of the streets under it, dot by dot on a walk. */}
+          <polyline
+            className={drive ? "map__walk-casing map__walk-casing--drive" : "map__walk-casing"}
+            points={points(path)}
+            fill="none"
+            strokeWidth={drive ? "10" : "10.5"}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <polyline
+            className={drive ? "map__walk map__walk--drive" : "map__walk"}
+            points={points(path)}
+            fill="none"
+            strokeWidth={drive ? "6" : "7"}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </>
       )}
       {start === null ? null : (
         <g transform={placeAt(start, unit)}>
-          <circle className="map__place" r="8" strokeWidth="3" />
+          <EndMark kind={reversed ? "end" : "start"} name="map__place" />
         </g>
       )}
       {user === null ? null : (
@@ -290,7 +417,9 @@ export function LineMap({
       )}
       {drawn.map((stop) => (
         <g key={stop.id} transform={placeAt(stop, unit)}>
-          {marked.has(stop.id) ? (
+          {directions ? (
+            <EndMark kind={reversed ? "start" : "end"} name="map__pin map__pin--hl" />
+          ) : marked.has(stop.id) ? (
             <>
               <circle className="map__pin-halo" r="15" />
               <circle className="map__pin map__pin--hl" r="7.5" strokeWidth="3" />
@@ -301,7 +430,7 @@ export function LineMap({
         </g>
       ))}
       {drawn.map((stop) => {
-        const label = labels.get(stop.id);
+        const label = labels?.get(stop.id);
         if (label === undefined) return null;
         return (
           <g key={stop.id} transform={placeAt(stop, unit)}>
@@ -326,20 +455,60 @@ export function LineMap({
                 </text>
               </>
             ) : (
-              <text
-                className="map__label"
+              <HaloText
+                name="map__label"
+                halo={3.5}
                 x={label.textX}
                 y={label.textY}
                 textAnchor={label.anchor}
                 fontSize="11.5"
-                strokeWidth="3.5"
               >
                 {stop.name}
-              </text>
+              </HaloText>
             )}
           </g>
         );
       })}
+      {route === null || end === undefined ? null : (
+        <g transform={`scale(${scaleText(unit)})`}>
+          {route.name === null ? null : (
+            <HaloText
+              name="map__end-name"
+              halo={6}
+              x={route.name.x}
+              y={route.name.y}
+              textAnchor="middle"
+              dominantBaseline="central"
+              fontSize="13"
+            >
+              {end.name}
+            </HaloText>
+          )}
+          {route.time === null ? null : (
+            <>
+              <rect
+                className="map__time"
+                x={round1(route.time.x - route.time.width / 2)}
+                y={round1(route.time.y - route.time.height / 2)}
+                width={route.time.width}
+                height={route.time.height}
+                rx={route.time.height / 2}
+                strokeWidth="2"
+              />
+              <text
+                className="map__time-text"
+                x={route.time.x}
+                y={route.time.y}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontSize="12.5"
+              >
+                {time}
+              </text>
+            </>
+          )}
+        </g>
+      )}
     </>
   );
 
@@ -376,7 +545,11 @@ export function LineMap({
             </svg>,
             frame.pane,
           )}
-      <fieldset className="map-controls" aria-label={mapCopy.controls}>
+      <fieldset
+        className="map-controls"
+        aria-label={mapCopy.controls}
+        hidden={over !== null && !controlsFit(2, height)}
+      >
         <button
           type="button"
           className="map-controls__btn"
@@ -393,15 +566,17 @@ export function LineMap({
         >
           <Icon icon={minus} />
         </button>
-        <button
-          type="button"
-          className="map-controls__btn"
-          aria-label={focus === null ? mapCopy.fit : mapCopy.fitRoute}
-          // planning#355: in the directions view the button frames the route again, as Google Maps' recentre does.
-          onClick={focus === null ? fit : () => frameWalk(focus)}
-        >
-          <Icon icon={maximize} size={18} />
-        </button>
+        {over === null || controlsFit(3, height) ? (
+          <button
+            type="button"
+            className="map-controls__btn"
+            aria-label={focus === null ? mapCopy.fit : mapCopy.fitRoute}
+            // planning#355: in the directions view the button frames the route again, as Google Maps' recentre does.
+            onClick={focus === null ? fit : () => frameWalk(focus, ROUTE_ROOM)}
+          >
+            <Icon icon={maximize} size={18} />
+          </button>
+        ) : null}
       </fieldset>
       <ol className="line-map__list visually-hidden" aria-label={mapCopy.listLabel}>
         {STOPS.map((stop) => (

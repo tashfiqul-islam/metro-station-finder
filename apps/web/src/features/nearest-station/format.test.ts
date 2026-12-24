@@ -8,6 +8,14 @@ test("METRO-88 duration is whole minutes and never less than one", () => {
   expect(formatMinutes(0)).toBe("1 min");
 });
 
+test("planning#372 an hour or more reads as hours and minutes", () => {
+  expect(formatMinutes(59 * 60)).toBe("59 min");
+  expect(formatMinutes(59 * 60 + 40)).toBe("1 hr");
+  expect(formatMinutes(3600)).toBe("1 hr");
+  expect(formatMinutes(3900)).toBe("1 hr 5 min");
+  expect(formatMinutes(2 * 3600 + 60)).toBe("2 hr 1 min");
+});
+
 test("METRO-88 ISO dates read as day month year without a time zone shift", () => {
   expect(formatIsoDate("2022-09-08")).toBe("8 September 2022");
   expect(formatIsoDate("2026-11-05")).toBe("5 November 2026");

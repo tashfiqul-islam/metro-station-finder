@@ -11,7 +11,7 @@ import type { FitRecord, MapsStub } from "./maps-stub";
  * read from the camera calls; how the real map frames the walk only a check by hand against real Google shows.
  */
 
-const ROUTE_TEXT = "15 min walk · about 1.2 km · est.";
+const ROUTE_TEXT = "15 min walk, about 1.2 km";
 /** planning#354: Google's Routes reference requires this warning wherever a walking route is shown. */
 const WALK_WARNING = "Walking routes are in beta and can miss clear sidewalks or paths.";
 const marks = (page: Page) => page.locator(".gmap svg.map__marks");
@@ -98,14 +98,14 @@ test("planning#345 a chosen place draws the walking route over the base map, mar
   await expectRouteThenLine(page, stub, walked);
 });
 
-test("planning#354 the walking route carries Google's beta warning, visible and in the same status as the estimate", async ({
+test("planning#354 the walking route carries Google's beta warning, visible and in a status of its own", async ({
   page,
 }) => {
   await chooseMotijheelArea(page);
-  const status = page.locator(".dir-summary output");
-  await expect(status).toHaveRole("status");
-  await expect(status).toHaveText(`${ROUTE_TEXT} ${WALK_WARNING}`);
-  await expect(status.getByText(WALK_WARNING, { exact: true })).toBeVisible();
+  await expect(page.locator(".dir-summary output")).toHaveText(ROUTE_TEXT);
+  const note = page.getByText(WALK_WARNING, { exact: true });
+  await expect(note).toHaveRole("status");
+  await expect(note).toBeVisible();
 });
 
 test("planning#345 under reduced motion the walk is framed at once, never with an animated fitBounds", async ({

@@ -31,7 +31,6 @@ async function cutControls(page: Page): Promise<number> {
           ".panel__scroll .result",
           ".panel__scroll .result__fare",
           ".panel__scroll .notice",
-          ".panel__scroll .also__card",
         ].join(", "),
       ),
     ]

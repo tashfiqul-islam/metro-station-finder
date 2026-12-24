@@ -35,7 +35,7 @@ export interface PlaceSearchService {
 export interface WalkingRoute {
   readonly distance: WalkingDistanceMeters;
   readonly durationSeconds: number;
-  /** The walk as drawn, from the origin to the station (at least two points). */
+  /** The route as drawn, from the asked origin to the asked destination (at least two points). */
   readonly path: readonly Coordinate[];
 }
 
@@ -52,6 +52,12 @@ export interface RouteService {
  * (planning#336).
  */
 export type LinePoints = readonly Coordinate[];
+
+/** Extra room around framed points, in CSS pixels: left and right, top and bottom. */
+export interface FrameRoom {
+  readonly x: number;
+  readonly y: number;
+}
 
 /** The theme the base map is drawn in. */
 export type MapTheme = "light" | "dark";
@@ -85,10 +91,15 @@ export interface BaseMap {
   readonly panBy: (dx: number, dy: number) => void;
   /** Zooms in (+1) or out (-1) one level. */
   readonly zoomBy: (levels: number) => void;
+  /** Whether the last `frame` still holds: false once the rider or a control moves the camera. */
+  readonly framed: () => boolean;
   /** Fits the whole line inside the map frame (the element's parent). */
   readonly fit: () => void;
-  /** Fits these points inside the map frame, as `fit` does the line (a walk and its two ends, planning#345). */
-  readonly frame: (points: readonly Coordinate[]) => void;
+  /**
+   * Fits these points inside the map frame, as `fit` does the line (a walk and its two ends, planning#345), with this
+   * much more room on each side for their labels and the map controls (planning#372).
+   */
+  readonly frame: (points: readonly Coordinate[], room?: FrameRoom) => void;
   /** Detaches the marks layer and every listener. */
   readonly destroy: () => void;
 }

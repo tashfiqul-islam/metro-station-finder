@@ -11,7 +11,7 @@ export interface LocationOutcome {
   readonly stationId: StationId | null;
   /** The device position, for the map pin; null for a searched place (it is not where the user is). */
   readonly position: Coordinate | null;
-  /** Where the walk to the station starts (the device position or the searched place); null with no station. */
+  /** The rider's end of the route (the device position or the searched place), start or destination; null with no station. */
   readonly origin: Coordinate | null;
 }
 
@@ -25,6 +25,8 @@ export type Notice =
       readonly focus: boolean;
       /** A searched place, not the device position: the notice does not suggest searching for a place again. */
       readonly place: boolean;
+      /** How that place was chosen: after a pointer the notice takes focus without a ring; undefined for a device fix. */
+      readonly source: "keyboard" | "pointer" | undefined;
     };
 
 /** Where a location result came from: a good device fix or a place the user searched for. Both ask for one walking route. */
@@ -35,6 +37,8 @@ interface ShownResult {
   /** The chosen place, named in the directions view and its link; null for the device position (planning#371). */
   readonly place: PlaceSuggestion | null;
   readonly focus: boolean;
+  /** How the place was chosen: after a pointer the heading takes focus without a ring; undefined for a device fix. */
+  readonly source: "keyboard" | "pointer" | undefined;
   /** Counts results, so a second result at the same point still mounts a new one and moves focus. */
   readonly seq: number;
 }
@@ -121,13 +125,18 @@ export function useLocationOutcome({ onLocation, onSettle }: Arguments) {
       setSearchFailed(true);
     },
     /** The result for a good device fix (no place) or a chosen place; `focus` false keeps focus and the sheet where they are. */
-    show(origin: Coordinate, place: PlaceSuggestion | null, focus: boolean): void {
+    show(
+      origin: Coordinate,
+      place: PlaceSuggestion | null,
+      focus: boolean,
+      source?: "keyboard" | "pointer",
+    ): void {
       const next = findNearestStation(stations, origin);
       results.current += 1;
       setSearchFailed(false);
       setLocating(false);
       setNotice(null);
-      setShown({ origin, place, focus, seq: results.current });
+      setShown({ origin, place, focus, source, seq: results.current });
       onLocation?.({
         stationId: next.kind === "nearest" ? next.station.id : null,
         position: place === null && next.kind === "nearest" ? origin : null,
@@ -141,11 +150,11 @@ export function useLocationOutcome({ onLocation, onSettle }: Arguments) {
      * chosen place is the user's new current result, so it replaces a picked station with "no station"; a device fix
      * only clears a location result, as a rough fix does (METRO-113).
      */
-    showOutside(focus: boolean, source: LocationSource): void {
+    showOutside(focus: boolean, from: LocationSource, source?: "keyboard" | "pointer"): void {
       setSearchFailed(false);
       setShown(null);
-      onLocation?.(source === "place" ? { stationId: null, position: null, origin: null } : null);
-      showNotice({ kind: "outside", focus, place: source === "place" });
+      onLocation?.(from === "place" ? { stationId: null, position: null, origin: null } : null);
+      showNotice({ kind: "outside", focus, place: from === "place", source });
     },
     /** A rough fix clears the earlier location result, requests no route and keeps no pin. */
     showRough(meters: number | null, focus: boolean): void {

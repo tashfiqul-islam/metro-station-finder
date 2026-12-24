@@ -94,6 +94,7 @@
 .map__shadow,
 .map__casing,
 .map__line,
+.map__walk-casing,
 .map__walk {
   vector-effect: non-scaling-stroke;
 }
@@ -126,13 +127,21 @@
 .map__pin-halo {
   fill: var(--color-accent-soft);
 }
-.map__label {
+.map__label,
+.map__end-name {
   fill: var(--color-map-label);
+}
+/* A halo is its own text under the letters (LineMap.tsx `HaloText`). */
+.map__label-halo,
+.map__end-name-halo {
+  fill: none;
   stroke: var(--color-map-halo);
+  stroke-linejoin: round;
+}
+.map__label,
+.map__label-halo {
   font-family: var(--font-sans);
   font-weight: var(--fw-medium);
-  paint-order: stroke;
-  stroke-linejoin: round;
 }
 .map__pill {
   fill: var(--color-map-label);
@@ -155,15 +164,55 @@
   transform-origin: center;
   animation: ping-ring 2s ease-out infinite;
 }
+/* planning#372: the route is the strongest thing on the map: the accent with a casing, a walk as round dots (dashes of
+   no length with round caps), a car route solid (planning#355), as Google Maps draws them. */
 .map__walk {
   stroke: var(--color-map-walk);
-  stroke-dasharray: 2 6;
-  animation: walk-march 1.1s linear infinite;
 }
-/* planning#355: a car route, solid and wider, as Google Maps draws a drive. */
-.map__walk--drive {
+.map__walk-casing {
+  stroke: var(--color-map-casing);
+}
+.map__walk,
+.map__walk-casing {
+  stroke-dasharray: 0.01 11;
+}
+.map__walk--drive,
+.map__walk-casing--drive {
   stroke-dasharray: none;
-  animation: none;
+}
+.map__walk-link {
+  stroke: var(--color-map-walk);
+  stroke-dasharray: 0.01 7;
+  opacity: 0.7;
+  vector-effect: non-scaling-stroke;
+}
+/* The two ends match the directions card's marks (directions.css): a ring for the start, the accent for the end. */
+.map__end {
+  fill: var(--color-map-pin);
+}
+.map__end--start {
+  stroke: var(--color-map-label);
+}
+.map__end--end {
+  stroke: var(--color-map-walk);
+}
+.map__end-edge {
+  fill: var(--color-map-casing);
+}
+.map__end-name,
+.map__end-name-halo {
+  font-family: var(--font-sans);
+  font-weight: var(--fw-strong);
+}
+.map__time {
+  fill: var(--color-map-walk);
+  stroke: var(--color-map-casing);
+}
+.map__time-text {
+  fill: var(--color-on-accent);
+  font-family: var(--font-sans);
+  font-weight: var(--fw-bold);
+  font-variant-numeric: tabular-nums;
 }
 /* The user pin's pulse (planning#355: kept here with the pin, once the Use my location tile that shared it went). */
 @keyframes ping-ring {
@@ -176,14 +225,8 @@
     opacity: 0;
   }
 }
-@keyframes walk-march {
-  to {
-    stroke-dashoffset: -16;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
-  .map__me-pulse,
-  .map__walk {
+  .map__me-pulse {
     animation: none;
   }
 }
@@ -214,6 +257,9 @@
     top: 84px;
   }
 }
+.map-controls[hidden] {
+  display: none;
+}
 .map-controls__btn {
   display: flex;
   align-items: center;
@@ -222,9 +268,16 @@
   height: var(--target);
   border-radius: var(--radius-pill);
   color: var(--color-fg);
+  transition:
+    background-color var(--dur-fast),
+    transform var(--dur-instant) var(--ease-out);
 }
 .map-controls__btn:hover {
   background: var(--color-muted);
+}
+.map-controls__btn:active {
+  background: var(--color-muted-2);
+  transform: scale(0.94);
 }
 .map__pill--term {
   fill: var(--color-card);
@@ -269,6 +322,9 @@
   }
   .map__label {
     fill: CanvasText;
+  }
+  .map__label-halo,
+  .map__end-name-halo {
     stroke: Canvas;
   }
   .map__pin {
@@ -300,6 +356,30 @@
   }
   .map__walk {
     stroke: CanvasText;
+  }
+  .map__walk-casing {
+    stroke: Canvas;
+  }
+  .map__walk-link {
+    stroke: CanvasText;
+  }
+  .map__end {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+  .map__end--end {
+    stroke: Highlight;
+  }
+  .map__end-edge,
+  .map__time {
+    fill: Canvas;
+  }
+  .map__time {
+    stroke: CanvasText;
+  }
+  .map__end-name,
+  .map__time-text {
+    fill: CanvasText;
   }
 }
 

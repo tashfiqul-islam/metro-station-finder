@@ -1,7 +1,13 @@
 import type { Locator, Page, TestInfo } from "@playwright/test";
 
 import { expect, mapReady, screenReady, test } from "./fixtures";
-import { installMapsStub, stubGeolocation } from "./maps-stub";
+import {
+  installMapsStub,
+  placeOptions,
+  placeQuery,
+  searchForPlace,
+  stubGeolocation,
+} from "./maps-stub";
 
 /**
  * METRO-118: script-moved focus (the result heading) draws a ring only when the last input was the keyboard
@@ -14,7 +20,14 @@ const MAP_NAME = "Schematic map of MRT Line 6";
 const locate = (page: Page): Locator => page.locator("button.ns-locate");
 const combo = (page: Page): Locator =>
   page.getByRole("combobox", { name: "Search a place or station" });
-const resultName = (page: Page): Locator => page.locator("h2.result__name");
+const resultName = (page: Page): Locator =>
+  page.locator("h2:is(.result__name, .dir-station__name)");
+
+/** The out-of-area notice's one action, which takes focus. */
+const outsideAction = (page: Page): Locator =>
+  page
+    .getByRole("group", { name: /That place is outside Dhaka/u })
+    .getByRole("button", { name: "Search for a place" });
 
 async function open(page: Page): Promise<void> {
   await installMapsStub(page);
@@ -149,6 +162,74 @@ test.describe("focus ring after script-moved focus (METRO-118)", () => {
     await expect(resultName(page)).toBeFocused();
     await animationsEnded(page);
     expect((await ring(resultName(page))).outline).toBe(true);
+  });
+
+  test("planning#372 typing a place then clicking or tapping the option draws no ring on the station's name", async ({
+    page,
+  }, info) => {
+    await open(page);
+    await press(combo(page), info);
+    await page.keyboard.type(placeQuery("motijheel"));
+    await press(placeOptions(page).first(), info);
+    await expect(resultName(page)).toBeFocused();
+    await animationsEnded(page);
+    expect(await ring(resultName(page))).toEqual({ outline: false, shadow: false });
+  });
+
+  test("planning#372 choosing a place with the keyboard draws a ring clear of the Bangla name under it", async ({
+    page,
+  }) => {
+    await open(page);
+    await searchForPlace(page, "motijheel");
+    await expect(resultName(page)).toBeFocused();
+    await animationsEnded(page);
+    expect((await ring(resultName(page))).outline).toBe(true);
+    const gap = await resultName(page).evaluate((heading) => {
+      const { outlineOffset, outlineWidth } = getComputedStyle(heading);
+      const reach = Number.parseFloat(outlineOffset) + Number.parseFloat(outlineWidth);
+      const under = heading.nextElementSibling?.getBoundingClientRect().top ?? 0;
+      return under - heading.getBoundingClientRect().bottom - reach;
+    });
+    expect(gap).toBeGreaterThanOrEqual(0);
+  });
+
+  test("planning#373 the out-of-area notice shows no ring after a tap or click on a place", async ({
+    page,
+  }, info) => {
+    await open(page);
+    const action = outsideAction(page);
+    await press(combo(page), info);
+    await page.keyboard.type(placeQuery("offshore"));
+    await press(placeOptions(page).first(), info);
+    await expect(action).toBeFocused();
+    await animationsEnded(page);
+    expect((await ring(action)).outline).toBe(false);
+  });
+
+  test("planning#373 the out-of-area notice shows a ring after a keyboard choice", async ({
+    page,
+  }) => {
+    await open(page);
+    await searchForPlace(page, "offshore");
+    const action = outsideAction(page);
+    await expect(action).toBeFocused();
+    await animationsEnded(page);
+    expect((await ring(action)).outline).toBe(true);
+  });
+
+  test("planning#372 the ring on Walk and Car is drawn whole, inside the button", async ({
+    page,
+  }) => {
+    await open(page);
+    await searchForPlace(page, "motijheel");
+    const walk = page.getByRole("button", { name: /^Walk/u });
+    await walk.focus();
+    const reach = await walk.evaluate((node) => {
+      const { outlineOffset, outlineWidth } = getComputedStyle(node);
+      return Number.parseFloat(outlineOffset) + Number.parseFloat(outlineWidth);
+    });
+    expect((await ring(walk)).outline).toBe(true);
+    expect(reach).toBeLessThanOrEqual(0);
   });
 
   test.describe("error fallback", () => {

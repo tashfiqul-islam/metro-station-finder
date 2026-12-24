@@ -99,6 +99,7 @@ function fakeHandle(scale = 100) {
     setTheme: vi.fn<BaseMap["setTheme"]>(),
     panBy: vi.fn<BaseMap["panBy"]>(),
     zoomBy: vi.fn<BaseMap["zoomBy"]>(),
+    framed: vi.fn<BaseMap["framed"]>(() => true),
     fit: vi.fn<BaseMap["fit"]>(),
     frame: vi.fn<BaseMap["frame"]>(),
     destroy: vi.fn<BaseMap["destroy"]>(),
@@ -593,7 +594,10 @@ test("planning#345 over the base map a walk is drawn in Google's pane and framed
   );
   expect(handle.frame).not.toHaveBeenCalled();
   act(() => ready?.());
-  expect(handle.frame).toHaveBeenCalledExactlyOnceWith([origin, pallabi.coordinate, ...path]);
+  expect(handle.frame).toHaveBeenCalledExactlyOnceWith([origin, pallabi.coordinate, ...path], {
+    x: 76,
+    y: 40,
+  });
   act(() => handle.draw());
   expect(document.querySelectorAll(".fake-pane .map__walk")).toHaveLength(1);
   // A Google draw (a drag, a zoom) never moves the camera again.

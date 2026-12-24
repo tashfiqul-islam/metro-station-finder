@@ -6,7 +6,11 @@ import type { Outcome } from "./use-location-outcome";
 
 export interface ChosenPlace {
   /** A place chosen in the search field: its result, or the out-of-area notice (planning#336). Takes focus. */
-  readonly choose: (location: Coordinate, place: PlaceSuggestion) => void;
+  readonly choose: (
+    location: Coordinate,
+    place: PlaceSuggestion,
+    source: "keyboard" | "pointer",
+  ) => void;
   /** The chosen place's location could not be fetched: the field stays and an alert says so. */
   readonly fail: () => void;
 }
@@ -17,10 +21,10 @@ export interface ChosenPlace {
  */
 export function useChosenPlace(outcome: Outcome): ChosenPlace {
   return {
-    choose: (location, place) => {
+    choose: (location, place, source) => {
       outcome.beginAction();
-      if (isOutside(location)) outcome.showOutside(true, "place");
-      else outcome.show(location, place, true);
+      if (isOutside(location)) outcome.showOutside(true, "place", source);
+      else outcome.show(location, place, true, source);
     },
     fail: () => outcome.failSearch(),
   };

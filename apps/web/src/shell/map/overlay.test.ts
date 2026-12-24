@@ -40,6 +40,14 @@ test("METRO-177 any drawn difference makes overlays differ", () => {
     { ...full, walk: null },
     { ...full, walk: { origin: { lat: 12.34, lng: 56.79 }, path: full.walk?.path ?? [] } },
     { ...full, walk: { origin: { lat: 12.35, lng: 56.78 }, path: full.walk?.path ?? [] } },
+    {
+      ...full,
+      walk: { origin: { lat: 12.34, lng: 56.78 }, path: full.walk?.path ?? [], time: "9 min" },
+    },
+    {
+      ...full,
+      walk: { origin: { lat: 12.34, lng: 56.78 }, path: full.walk?.path ?? [], reversed: true },
+    },
     // A new route answer is a new array, even with the same points.
     { ...full, walk: { origin: { lat: 12.34, lng: 56.78 }, path: [] } },
   ] satisfies MapOverlay[]) {

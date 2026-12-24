@@ -9,7 +9,7 @@
   --color-map-pin-ring: #0b7a84;
   --color-map-label: #0d0f12;
   --color-map-halo: #e8efef;
-  --color-map-walk: #0d0f12;
+  --color-map-walk: #0b7a84;
   --color-map-water: #cfe0ea;
   --color-map-water-ink: #2d5a77;
   --color-map-road: #ffffff;
@@ -32,22 +32,22 @@
   --color-map-pin: #141619;
   --color-map-pin-ring: #3fd5c8;
   --color-map-label: #f2f3f5;
-  --color-map-halo: #090e0e;
-  --color-map-walk: #f2f3f5;
-  --color-map-water: #0e1b24;
+  --color-map-halo: #111a1d;
+  --color-map-walk: #3fd5c8;
+  --color-map-water: #14364d;
   --color-map-water-ink: #7fb2d4;
-  --color-map-road: #16191d;
-  --color-map-road-edge: #0a0d0e;
-  --color-map-park: #0c1715;
-  --color-map-area: #9aa0ab;
-  --color-map-land-built: #0b1111;
-  --color-map-land-natural: #0a1010;
-  --color-map-boundary: #1e2a2b;
+  --color-map-road: #2f3f47;
+  --color-map-road-edge: #0c1315;
+  --color-map-park: #15352d;
+  --color-map-area: #b0b7bf;
+  --color-map-land-built: #131d20;
+  --color-map-land-natural: #111a1d;
+  --color-map-boundary: #3a4d55;
   --color-map-locality: #d5d9de;
-  --color-map-highway: #1d2226;
-  --color-map-highway-edge: #0a0d0e;
-  --color-map-road-local: #111517;
-  --color-map-label-stroke: #090e0e;
+  --color-map-highway: #364851;
+  --color-map-highway-edge: #0c1315;
+  --color-map-road-local: #24323a;
+  --color-map-label-stroke: #111a1d;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
@@ -57,21 +57,21 @@
     --color-map-pin: #141619;
     --color-map-pin-ring: #3fd5c8;
     --color-map-label: #f2f3f5;
-    --color-map-halo: #090e0e;
-    --color-map-walk: #f2f3f5;
-    --color-map-water: #0e1b24;
+    --color-map-halo: #111a1d;
+    --color-map-walk: #3fd5c8;
+    --color-map-water: #14364d;
     --color-map-water-ink: #7fb2d4;
-    --color-map-road: #16191d;
-    --color-map-road-edge: #0a0d0e;
-    --color-map-park: #0c1715;
-    --color-map-area: #9aa0ab;
-    --color-map-land-built: #0b1111;
-    --color-map-land-natural: #0a1010;
-    --color-map-boundary: #1e2a2b;
+    --color-map-road: #2f3f47;
+    --color-map-road-edge: #0c1315;
+    --color-map-park: #15352d;
+    --color-map-area: #b0b7bf;
+    --color-map-land-built: #131d20;
+    --color-map-land-natural: #111a1d;
+    --color-map-boundary: #3a4d55;
     --color-map-locality: #d5d9de;
-    --color-map-highway: #1d2226;
-    --color-map-highway-edge: #0a0d0e;
-    --color-map-road-local: #111517;
-    --color-map-label-stroke: #090e0e;
+    --color-map-highway: #364851;
+    --color-map-highway-edge: #0c1315;
+    --color-map-road-local: #24323a;
+    --color-map-label-stroke: #111a1d;
   }
 }

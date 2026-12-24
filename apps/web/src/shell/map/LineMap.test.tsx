@@ -1,7 +1,9 @@
-import { stationId } from "@metro/core";
+import { baselineDataset, stationId } from "@metro/core";
+import type { Coordinate } from "@metro/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
+import type { BaseMap } from "../../adapters/maps/context";
 import * as labels from "./labels";
 import { LineMap } from "./LineMap";
 
@@ -197,7 +199,7 @@ test("METRO-111 a user position and a walk path are drawn and described, from pr
   );
   expect(container.querySelector(".map__me")?.getAttribute("r")).toBe("8");
   expect(container.querySelector(".map__me-pulse")).not.toBeNull();
-  expect(container.querySelector("polyline.map__walk")?.getAttribute("stroke-width")).toBe("2.5");
+  expect(container.querySelector("polyline.map__walk")?.getAttribute("stroke-width")).toBe("7");
   const description = container.querySelector("desc")?.textContent ?? "";
   expect(description).toContain("Your position is shown.");
   expect(description).toContain("A dashed walking path is drawn.");
@@ -290,4 +292,105 @@ test("METRO-115 the reported size decides where the end labels go: a short frame
   // The marked station keeps its side; the terminus beside it moves to another or is not drawn.
   expect(short["Bangladesh Secretariat"]).toBe(tall["Bangladesh Secretariat"]);
   expect(short["Motijheel"]).not.toBe(tall["Motijheel"]);
+});
+
+const ROUTE_START = { lat: 23.75, lng: 90.39 };
+const linkCount = (container: HTMLElement): number =>
+  container.querySelectorAll(".map__walk-link").length;
+
+/** The mark at the rider's end, then the station's. */
+function endMarks(reversed: boolean): readonly string[] {
+  const { container, unmount } = render(
+    <LineMap highlighted={[karwan]} origin={ROUTE_START} reversed={reversed} />,
+  );
+  const marks = [".map__place", ".map__pin--hl"].map((mark) =>
+    ["start", "end"]
+      .filter((kind) => container.querySelector(mark)?.classList.contains(`map__end--${kind}`))
+      .join(),
+  );
+  unmount();
+  return marks;
+}
+
+test("planning#372 the two marks follow the direction the route runs", () => {
+  expect(endMarks(false)).toEqual(["start", "end"]);
+  expect(endMarks(true)).toEqual(["end", "start"]);
+});
+
+// Station points stand in for the rider's end and for the streets where Google's path stops.
+const at = (name: string): Coordinate => {
+  const found = baselineDataset.stations.find((stop) => stop.name === name);
+  if (found === undefined) throw new Error(name);
+  return found.coordinate;
+};
+
+test("planning#372 a link joins each route end that stops short of its mark, and none that reaches it", () => {
+  const station = at("Karwan Bazar");
+  const far = at("Uttara North");
+  const draw = (walk: readonly Coordinate[], reversed: boolean): number => {
+    const { container, unmount } = render(
+      <LineMap highlighted={[karwan]} origin={far} walk={walk} reversed={reversed} />,
+    );
+    const count = linkCount(container);
+    unmount();
+    return count;
+  };
+  expect(draw([far, station], false)).toBe(0);
+  expect(draw([station, far], true)).toBe(0);
+  const nearPlace = at("Pallabi");
+  const nearStation = at("Bijoy Sarani");
+  expect(draw([nearPlace, nearStation], false)).toBe(2);
+  expect(draw([nearStation, nearPlace], true)).toBe(2);
+});
+
+test("planning#372 on the schematic the station of a route keeps its name when the rider zooms in", () => {
+  const resize = stubResize();
+  const { container } = render(
+    <LineMap highlighted={[stationId("uttara-north")]} origin={ROUTE_START} />,
+  );
+  resize(390, 300);
+  const name = (): string | null | undefined =>
+    container.querySelector(".map__end-name")?.textContent;
+  expect(name()).toBe("Uttara North");
+  for (let press = 0; press < 6; press += 1)
+    fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+  expect(name()).toBe("Uttara North");
+});
+
+const controlNames = (): (string | null)[] =>
+  screen.queryAllByRole("button").map((button) => button.getAttribute("aria-label"));
+
+const none = (): void => {};
+
+test("planning#373 a short map drops the fit button, then the zoom buttons, before they reach Google's terms", () => {
+  const resize = stubResize();
+  const pane = document.createElement("div");
+  const base: BaseMap = {
+    pane: () => pane,
+    place: ({ lat, lng }) => ({ x: lng, y: -lat }),
+    zoom: () => 12,
+    framed: () => true,
+    subscribe: () => none,
+    setTheme: none,
+    panBy: none,
+    zoomBy: none,
+    fit: none,
+    frame: none,
+    destroy: none,
+  };
+  const { rerender } = render(<LineMap base={base} />);
+  const all = ["Zoom in", "Zoom out", "Show whole line"];
+  // Not measured yet: all of them.
+  expect(controlNames()).toEqual(all);
+  resize(360, 148);
+  expect(controlNames()).toEqual(all);
+  resize(360, 147);
+  expect(controlNames()).toEqual(all.slice(0, 2));
+  resize(360, 104);
+  expect(controlNames()).toEqual(all.slice(0, 2));
+  resize(360, 103);
+  expect(controlNames()).toEqual([]);
+  // The schematic has no Google marks: it keeps all of them at any height.
+  rerender(<LineMap />);
+  expect(controlNames()).toEqual(all);
 });

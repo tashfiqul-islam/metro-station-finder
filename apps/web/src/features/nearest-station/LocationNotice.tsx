@@ -21,6 +21,8 @@ interface LocationNoticeProps {
    * late outcome while the user types elsewhere): then it is `role="alert"` so it is announced.
    */
   readonly takeFocus: boolean;
+  /** How the place was chosen: after a tap or click the action must not inherit the field's ring (METRO-118). */
+  readonly source?: "keyboard" | "pointer" | undefined;
 }
 
 /**
@@ -33,13 +35,16 @@ export function LocationNotice({
   text,
   actions,
   takeFocus,
+  source,
 }: LocationNoticeProps): ReactElement {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!takeFocus) return;
     const first = box.current?.querySelector<HTMLElement>("a[href], button");
-    (first ?? box.current)?.focus();
-  }, [takeFocus]);
+    (first ?? box.current)?.focus(
+      source === undefined ? undefined : { focusVisible: source === "keyboard" },
+    );
+  }, [takeFocus, source]);
   return (
     <div
       ref={box}

@@ -14,8 +14,8 @@ export interface MapOverlay {
   /** A trip between two stations, drawn over the dimmed line. */
   readonly trip: { readonly from: StationId; readonly to: StationId } | null;
   /**
-   * The walk to the highlighted station (planning#345): its start (a chosen place or the device position), marked and
-   * framed with the station, and the walking route Google returned, empty until it answers or when it failed. Drawn
+   * The route between the highlighted station and the rider's end, `origin` (planning#345: a chosen place or the device
+   * position), both marked and framed, and the route Google returned, empty until it answers or when it failed. Drawn
    * only, as `position`. While a walk is shown the map is the directions view (planning#355): only the route and its two
    * ends are drawn, never the rest of the line.
    */
@@ -24,6 +24,10 @@ export interface MapOverlay {
     readonly path: readonly Coordinate[];
     /** planning#355: a car route is drawn solid, a walk dotted. Absent is a walk. */
     readonly drive?: boolean;
+    /** planning#372: the route's time, a small label on it; null or absent draws none. */
+    readonly time?: string | null;
+    /** planning#371: the route runs from the station to `origin`; the two marks follow it. Absent runs to the station. */
+    readonly reversed?: boolean;
   } | null;
 }
 

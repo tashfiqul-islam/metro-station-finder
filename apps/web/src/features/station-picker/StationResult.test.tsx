@@ -55,7 +55,7 @@ test("METRO-112 a station with no known fare shows no amount and no fare footnot
   expect(screen.getByRole("heading", { level: 2, name: station.name })).toBeTruthy();
   expect(screen.getByRole("article").textContent).not.toContain("৳");
   expect(screen.queryByText(/^Fares as of:/u)).toBeNull();
-  expect(screen.queryByText("Single fare from here")).toBeNull();
+  expect(screen.queryByText("Single fare from this station")).toBeNull();
   expect(screen.getByRole("link", { name: /^Directions in Google Maps/u })).toBeTruthy();
 });
 

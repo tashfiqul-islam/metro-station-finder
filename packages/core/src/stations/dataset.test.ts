@@ -128,6 +128,26 @@ const aliasesById: Record<string, readonly string[]> = {
   motijheel: ["Motijhil"],
 };
 
+/** Google's place ID of each station, in line order (planning#371, evidence S22): a swapped pair opens the wrong station. */
+const placeIds = [
+  "ChIJsSTh7GTDVTcRLQzIP_ssVPc",
+  "ChIJQWhrBhjDVTcRn_2JVBaolKY",
+  "ChIJeWKT_w7BVTcRzTRsArglSc8",
+  "ChIJpczHt0PBVTcRAtmYmkIg9Ws",
+  "ChIJn0Jfe2DBVTcRkoBL9aLvD6k",
+  "ChIJVee3_3nBVTcRFTW8iUD7W9g",
+  "ChIJF3Cpu_PBVTcRzvaGfpEtp8A",
+  "ChIJv2e4LKzHVTcRHTcnQdOzZiM",
+  "ChIJ6Z4jgqrHVTcRNDlmq0g-r3g",
+  "ChIJo-1SbVfHVTcRSEac9ueOqUU",
+  "ChIJMXAI4va5VTcRB5Z5EGPAczs",
+  "ChIJ42_tXQC5VTcRmL7qgJ5JI9s",
+  "ChIJvZzWQwC5VTcRWXujY-kVVfw",
+  "ChIJG3BP0iK5VTcR2j-czE8kyOQ",
+  "ChIJhZTnZdK5VTcRptXtAr6wuAY",
+  "ChIJGUn2O8C5VTcRQr7nsm1YvAc",
+];
+
 /** The DMTCL stations page (Bangla), read 2026-12-23, content updated 4 October 2023, in line order, as NFC. */
 const officialBangla = [
   "উত্তরা উত্তর",
@@ -209,9 +229,10 @@ describe("baseline dataset v2 (legacy af903d7 plus METRO-67 corrections)", () =>
   });
 
   test("planning#371 every station has its own Google Maps name and place ID", () => {
-    const ids = stations.map((s) => s.maps.placeId);
-    expect(new Set(ids).size).toBe(16);
-    for (const id of ids) expect(id).toMatch(/^ChIJ[\w-]{23}$/u);
+    // The station ids and their order are pinned by the legacy snapshot test, so this pins each pair.
+    expect(stations.map((s) => s.maps.placeId)).toEqual(placeIds);
+    expect(new Set(placeIds).size).toBe(16);
+    for (const id of placeIds) expect(id).toMatch(/^ChIJ[\w-]{23}$/u);
     for (const s of stations) expect(s.maps.name.trim()).not.toBe("");
     expect(stations[15]?.maps).toEqual({
       name: "Motijheel Metro Rail Station",

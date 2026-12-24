@@ -15,6 +15,7 @@ import type {
 } from "../../adapters/maps/context";
 import { copy } from "./copy";
 import { LocationResult } from "./LocationResult";
+import type { ShownRoute } from "./LocationResult";
 import { ROUTE_WATCHDOG_MS } from "./walking-route";
 
 const override = vi.hoisted(() => ({ fare: null as unknown }));
@@ -159,7 +160,7 @@ test("METRO-88 a failed route request shows fixed copy and keeps the station and
   expect(assertNoUnexpectedConsoleError).not.toThrow();
 });
 
-test("planning#354 a shown walking route carries Google's beta warning inside the same status as the estimate", async () => {
+test("planning#354 a shown walking route carries Google's beta warning in a status of its own, right after the answer", async () => {
   render(
     result(
       maps(() => Promise.resolve(route(1234, 900))),
@@ -170,8 +171,10 @@ test("planning#354 a shown walking route carries Google's beta warning inside th
   // While the route loads there is no route, so no warning.
   expect(screen.queryByText(copy.walkWarning)).toBeNull();
   await screen.findByText("15 min", { selector: ".dir-summary__time" });
-  expect(status.textContent).toBe(`15 min walk · about 1.2 km · est. ${copy.walkWarning}`);
-  expect(within(status).getByText(copy.walkWarning).className).toBe("result__walk-note");
+  expect(status.textContent).toBe("15 min walk, about 1.2 km");
+  const note = screen.getByText(copy.walkWarning);
+  expect(note.tagName).toBe("OUTPUT");
+  expect(must(document.querySelector(".dir-sheet")).contains(note)).toBe(true);
 });
 
 test("planning#354 a failed route shows no walking-route warning: no route is shown", async () => {
@@ -183,6 +186,10 @@ test("planning#354 a failed route shows no walking-route warning: no route is sh
   );
   await screen.findByText(copy.routeUnavailable);
   expect(screen.queryByText(copy.walkWarning)).toBeNull();
+  // planning#372: with no route distance, the note says how far the station is.
+  expect(must(document.querySelector(".dir-note")).textContent).toMatch(
+    /^The station is about [\d.]+ (m|km) away in a straight line\.$/u,
+  );
 });
 
 test("planning#355 a car route shows no walking-route warning", async () => {
@@ -199,12 +206,13 @@ test("planning#355 a car route shows no walking-route warning", async () => {
   await act(async () => screen.getByRole("button", { name: /Car/u }).click());
   await screen.findByText("6 min", { selector: ".dir-summary__time" });
   expect(screen.queryByText(copy.walkWarning)).toBeNull();
+  expect(screen.getByText(copy.driveNote)).toBeTruthy();
 });
 
 test("METRO-113 the result shows the fare range from core, the footnote from the provenance and the Directions link", () => {
   render(result(maps(null), NEAR_MOTIJHEEL));
   const fare = must(document.querySelector<HTMLElement>(".result__fare"));
-  expect(fare.textContent).toContain("Single fare from here");
+  expect(fare.textContent).toContain("Single fare from this station");
   // Motijheel is the end of the line: the cheapest is the next stop, the dearest the far end.
   expect(fare.textContent).toContain("20 taka");
   expect(fare.textContent).toContain("100 taka");
@@ -246,20 +254,21 @@ test("planning#355 other stations nearby are destinations: one tap routes there 
   expect(within(section).getByRole("heading", { level: 3, name: copy.alsoNearby })).toBeTruthy();
   const buttons = within(section).getAllByRole("button");
   expect(buttons.map((button) => button.querySelector(".also__name")?.textContent)).toEqual([
-    copy.routeTo("Bangladesh Secretariat"),
-    copy.routeTo("Dhaka University"),
+    `${copy.routeTo} Bangladesh Secretariat`,
+    `${copy.routeTo} Dhaka University`,
   ]);
   for (const button of buttons) {
-    expect(button.querySelector(".also__meta")?.textContent).toMatch(
-      /^about [\d.]+ (m|km) · est\.$/u,
-    );
+    expect(button.querySelector(".also__meta")?.textContent).toMatch(/^about [\d.]+ (m|km)$/u);
   }
   await act(async () => {
     must(buttons[0]).click();
     await new Promise((resolve) => requestAnimationFrame(resolve));
   });
   expect(document.activeElement).toBe(heading("Bangladesh Secretariat"));
-  expect(screen.getByText(copy.chosenStation)).toBeTruthy();
+  // Only the nearest station says so.
+  const line = must(document.querySelector(".dir-station .metric__about"));
+  expect(line.textContent).toContain("Stop 15 of 16");
+  expect(line.textContent).not.toContain(copy.nearest);
   const secretariat = must(
     Core.baselineDataset.stations.find((s) => s.name === "Bangladesh Secretariat"),
   );
@@ -497,4 +506,34 @@ test("planning#355 on Walk no car route is asked, even after a failed one: Car, 
   await act(async () => screen.getByRole("button", { name: copy.swap }).click());
   await act(async () => {});
   expect(drive).toHaveBeenCalledTimes(1);
+});
+
+const marks = (): readonly string[] =>
+  Array.from(document.querySelectorAll(".dir-field__mark"), (mark) =>
+    mark.className.replace(/.*dir-field__mark--/u, ""),
+  );
+
+test("planning#372 the card's marks and the map's direction follow the route: start first, end second", async () => {
+  const onRoute = vi.fn<(route: ShownRoute | null) => void>();
+  const show = (place: PlaceSuggestion | null): ReactElement => (
+    <MapsContext value={maps(() => Promise.resolve(route(1234, 900)))}>
+      <LocationResult origin={NEAR_MOTIJHEEL} place={place} focus onRoute={onRoute} />
+    </MapsContext>
+  );
+  const { unmount } = render(show(PLACE));
+  await act(async () => {});
+  expect(marks()).toEqual(["start", "end"]);
+  expect(onRoute).toHaveBeenLastCalledWith(
+    expect.objectContaining({ reversed: true, time: "15 min" }),
+  );
+  await act(async () => screen.getByRole("button", { name: copy.swap }).click());
+  expect(marks()).toEqual(["start", "end"]);
+  expect(onRoute).toHaveBeenLastCalledWith(expect.objectContaining({ reversed: false }));
+  unmount();
+  // The device position keeps its own dot, whichever end it is.
+  render(show(null));
+  await act(async () => {});
+  expect(marks()).toEqual(["me", "end"]);
+  await act(async () => screen.getByRole("button", { name: copy.swap }).click());
+  expect(marks()).toEqual(["start", "me"]);
 });

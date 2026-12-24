@@ -77,7 +77,7 @@ test("METRO-112 the result shows the station, the fare range, the footnote from 
   const result = screen.getByRole("article");
   expect(result.getAttribute("aria-labelledby")).toBe(heading.id);
   expect(within(result).getByText("Stop 12 of 16")).toBeTruthy();
-  expect(within(result).getByText("Single fare from here")).toBeTruthy();
+  expect(within(result).getByText("Single fare from this station")).toBeTruthy();
   expect(spoken(result).replaceAll(/\s+/gu, " ")).toContain("20 taka to 80 taka");
   // planning#348 c2: the visible range has no space around the dash.
   const visible = result.querySelector(".ticket__amount [aria-hidden='true']");

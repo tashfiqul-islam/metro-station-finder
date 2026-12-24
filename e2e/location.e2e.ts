@@ -135,9 +135,9 @@ test.describe("use my location (METRO-113)", () => {
     const stub = await open(page);
     await locate(page).click();
     await expect(heading(page, "Uttara North")).toBeFocused();
-    await expect(page.getByText(/straight-line$/u)).toBeVisible();
+    await expect(page.locator(".dir-station .metric__about")).toContainText("Nearest");
     await expect(page.locator(".metric__about").first()).toBeVisible();
-    await expect(page.locator(".result__fare")).toContainText("Single fare from here");
+    await expect(page.locator(".result__fare")).toContainText("Single fare from this station");
     await expect(page.getByText(/^Fares as of: DTCA notice dated/u)).toBeVisible();
     const also = page.getByRole("region", { name: "Other stations nearby" });
     await expect(also.getByRole("listitem")).toHaveCount(2);
@@ -150,7 +150,7 @@ test.describe("use my location (METRO-113)", () => {
     await expect(mapMarks(page, ".map__me")).toHaveCount(1);
     // METRO-114: a good fix asks for one walking route and shows it as an estimate.
     await stub.routed();
-    await expect(page.locator(".dir-summary")).toContainText("15 min walk · about 1.2 km · est.");
+    await expect(page.locator(".dir-summary")).toContainText("15 min walk, about 1.2 km");
     await expect(page.getByText("The walking route is unavailable.")).toHaveCount(0);
     expect(await snap(page)).toBe("peek");
     // One result: a single article, no ticket.
@@ -459,7 +459,7 @@ test.describe("use my location (METRO-113)", () => {
     expect(startAt, "start field").toBeGreaterThan(-1);
     expect(index(/^To/u), "station field").toBeGreaterThan(startAt);
     expect(index("Close directions"), "close").toBeGreaterThan(startAt);
-    expect(index(/^Walk/u), "Walk mode").toBeGreaterThan(index("Swap start and station"));
+    expect(index(/^Walk/u), "Walk mode").toBeGreaterThan(index("Swap start and end"));
     // The search is not drawn over the directions view.
     expect(index("Search a place or station")).toBe(-1);
     if (await linksAreTabbable(page)) {
