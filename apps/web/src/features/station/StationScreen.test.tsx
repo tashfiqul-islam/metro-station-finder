@@ -2,7 +2,7 @@ import { baselineDataset, cardFare, findFare, stationId } from "@metro/core";
 import type { StationDataset, StationId } from "@metro/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { COLD_GRAPH_MS } from "../../../test-support/lazy";
 import { settleShell } from "../../../test-support/shell";
@@ -15,7 +15,6 @@ import { MapOverlayContext } from "../../shell/map/overlay-context";
 import StationScreen from "./StationScreen";
 
 beforeAll(async () => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   await settleShell();
 }, COLD_GRAPH_MS);
 beforeEach(() => {
@@ -26,9 +25,6 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   setRoutePaths([]);
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 const { stations } = baselineDataset;

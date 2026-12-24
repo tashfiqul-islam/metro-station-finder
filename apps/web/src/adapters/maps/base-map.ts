@@ -163,6 +163,8 @@ const made = new WeakMap<
  *
  * A missing token throws here (`MissingMapToken`), before the map is made. A constructor that throws gives null, and
  * the caller reports Maps unavailable.
+ *
+ * No click handler and no `marker` library: our own svg draws the marks (ADR-0009).
  */
 export function createBaseMap<M extends MapLike>(
   library: MapsLibrary<M>,
@@ -287,7 +289,7 @@ export function createBaseMap<M extends MapLike>(
     const fits = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.floor(zoom + Math.log2(ratio))));
     const scale = 2 ** (zoom - fits);
     // shortcut: moves a point Google returned, because `google.maps.Point` lives in the `core` library the app does
-    // not load. It relies on Google returning a fresh Point per call; use `new Point` if that changes.
+    // not load: ADR-0009 fixes the libraries. It relies on Google returning a fresh Point per call; use `new Point` if that changes.
     a.x = (a.x + b.x) / 2 - ((padding.left - padding.right) / 2) * scale;
     a.y = (a.y + b.y) / 2 - ((padding.top - padding.bottom) / 2) * scale;
     const center = projection.fromDivPixelToLatLng(a);

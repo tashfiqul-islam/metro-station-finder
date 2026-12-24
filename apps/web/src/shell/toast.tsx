@@ -114,6 +114,9 @@ export function ToastProvider({ children }: { readonly children: ReactNode }): R
  * arrives: an `<output>` (implicit `role="status"`, polite) for a toast and an `aria-live="assertive"` region for an
  * error toast. Both are here, not in the lazy view, so a toast is announced before its view has loaded and also when
  * it cannot load. The text is a new element each time, so the same words shown twice are announced twice.
+ *
+ * The error region is not `role="alert"`, so the page has no empty alert at rest. The visible copy in the view is
+ * `aria-hidden`, so the text is not read a second time.
  */
 export function ToastLive(): ReactElement {
   const current = useContext(StateContext)?.current;

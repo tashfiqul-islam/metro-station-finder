@@ -3,7 +3,7 @@ import type { Coordinate } from "@metro/core";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import type { ComponentType, ReactNode } from "react";
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { assertNoUnexpectedConsoleError } from "../../../test-support/console-guard";
 import { COLD_GRAPH_MS } from "../../../test-support/lazy";
@@ -21,7 +21,6 @@ import { fakePosition } from "../nearest-station/geolocation-fakes";
 import Nearby from "./Nearby";
 
 beforeAll(async () => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   await settleShell();
 }, COLD_GRAPH_MS);
 afterEach(() => {
@@ -29,9 +28,6 @@ afterEach(() => {
   // A station picked in one test would be a recent station of the next.
   localStorage.clear();
   Reflect.deleteProperty(navigator, "geolocation");
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 function noop(): void {}

@@ -3,7 +3,7 @@ import * as Core from "@metro/core";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import type { ReactElement } from "react";
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { assertNoUnexpectedConsoleError } from "../../../test-support/console-guard";
 import { MapsContext } from "../../adapters/maps/context";
@@ -35,16 +35,10 @@ const NEAR_MOTIJHEEL: Coordinate = { lat: 23.728, lng: 90.419 };
 /** A walking route's path, as the adapter gives it: synthetic points, never a real street. */
 const PATH: readonly Coordinate[] = [NEAR_UTTARA_NORTH, NEAR_MOTIJHEEL];
 
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
 afterEach(() => {
   cleanup();
   localStorage.clear();
   override.fare = null;
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 function maps(

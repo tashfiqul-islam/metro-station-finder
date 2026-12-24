@@ -7,7 +7,8 @@ import { SKIP_WAITING } from "./message";
  * A new worker installs and then waits. The page keeps running on the version it loaded; a prompt offers "Reload".
  * Only that press lets the new worker take over, and the page reloads once it has. Another tab on the old version
  * hears the takeover (`controllerchange`) and gets the same prompt, whose Reload then only reloads. Ignoring the
- * prompt is safe: the waiting worker takes over once every tab is closed. All copy is fixed; no error is ever shown.
+ * prompt is safe: the waiting worker takes over once every tab is closed. A dismissed prompt is not offered again in
+ * that page view. All copy is fixed; no error is ever shown.
  */
 export const swCopy = {
   ready: "A new version is ready.",

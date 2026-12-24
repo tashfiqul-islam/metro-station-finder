@@ -1,7 +1,7 @@
 import { walkingDistanceMeters } from "@metro/core";
 import type { Coordinate } from "@metro/core";
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { MapsState, RouteService } from "../../adapters/maps/context";
 import { formatMinutes } from "./format";
@@ -23,18 +23,12 @@ async function load() {
   return { LocationResult, MapsContext, ...pace };
 }
 
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
 beforeEach(() => {
   localStorage.clear();
 });
 afterEach(() => {
   cleanup();
   localStorage.clear();
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 function maps(walk: RouteService["walk"]): MapsState {
