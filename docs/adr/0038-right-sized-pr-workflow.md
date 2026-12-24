@@ -10,7 +10,7 @@ Review effort should go where a mistake reaches riders. Agents write much of the
 ## Decision
 
 1. Only a pull request that touches `apps/`, `packages/` or `e2e/` needs an independent review, unless Renovate opened it and it changes only the files Renovate manages.
-2. The record is one pull request review, bound to the reviewed commit. Without an approving one, the merge is blocked. The format is in [workflow](../agents/workflow.md#independent-review).
+2. The review is working practice, noted in one line in the pull request. No check enforces it: a check could prove only that a note was posted, not that a review ran. The steps are in [workflow](../agents/workflow.md#independent-review).
 3. Tracker fields and milestones are optional. A pull request still names its ticket.
 4. Renovate rebases only on a conflict, so a reviewed commit stays the head. Patch and minor updates of development dependencies, Actions and tools, and lockfile maintenance, merge themselves once the required checks pass. Major updates and runtime dependencies are merged by hand.
 
@@ -18,4 +18,4 @@ Review effort should go where a mistake reaches riders. Agents write much of the
 
 - Docs, scripts, workflows and tool settings merge on green checks alone.
 
-Enforced by: `scripts/ci/reviewer-record.test.ts`, `scripts/ci/post-review.test.ts` and `scripts/ci/reviewer-record-workflow.test.ts`.
+Enforced by: `scripts/ci/independent-review.test.ts` keeps the reviewer read-only; the rest is practice.
