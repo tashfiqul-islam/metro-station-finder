@@ -120,6 +120,10 @@ test("a drag captures the nearer handle, follows the pointer, stays on the line,
   fireEvent.pointerMove(area, { ...pointer, pointerId: 1, clientX: 74 });
   expect(to.style.getPropertyValue("--pos")).toBe(`${(74 / 150) * 100}%`);
   expect(to.getAttribute("aria-valuenow")).toBe("8");
+  // A move that stays nearest the same stop moves the handle alone.
+  fireEvent.pointerMove(area, { ...pointer, pointerId: 1, clientX: 72 });
+  expect(to.style.getPropertyValue("--pos")).toBe(`${(72 / 150) * 100}%`);
+  expect(to.getAttribute("aria-valuenow")).toBe("8");
   expect(toastText()).toBe("");
   // The screen's ends (and so the URL) change once, on release, not at each stop.
   expect(screen.getByRole("button", { name: "To: Station 13" })).toBeTruthy();
@@ -156,13 +160,17 @@ test("a drag back to where it began shows no toast; a cancelled drag puts the ha
   expect(toastText()).toBe("");
 });
 
-test("a mouse button other than the main one does nothing; a move with no drag does nothing", () => {
+test("a mouse drags with its main button only; a move with no drag does nothing", () => {
   const area = show({ from: stop(5), to: stop(13) });
-  fireEvent.pointerDown(area, { pointerType: "mouse", button: 2, pointerId: 1, clientX: xOf(1) });
-  fireEvent.pointerMove(area, { pointerType: "mouse", button: 0, pointerId: 1, clientX: xOf(1) });
-  fireEvent.pointerUp(area, { pointerType: "mouse", button: 0, pointerId: 1, clientX: xOf(1) });
+  vi.spyOn(area, "setPointerCapture");
+  const mouse = { pointerType: "mouse", isPrimary: true, pointerId: 1, clientX: xOf(1) };
+  fireEvent.pointerDown(area, { ...mouse, button: 2 });
+  fireEvent.pointerMove(area, { ...mouse, button: 0 });
+  fireEvent.pointerUp(area, { ...mouse, button: 0 });
   expect(slider("From").getAttribute("aria-valuenow")).toBe("5");
   expect(area.hasAttribute("data-dragging")).toBe(false);
+  fireEvent.pointerDown(area, { ...mouse, button: 0 });
+  expect(slider("From").getAttribute("aria-valuenow")).toBe("1");
 });
 
 test("the end labels are the termini of the line, hidden from assistive technology", () => {

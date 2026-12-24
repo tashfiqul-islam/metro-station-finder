@@ -593,43 +593,87 @@ async function frame(): Promise<void> {
   });
 }
 
-test("the card watcher measures the card again when a Details opens or the suggestion list closes", async () => {
+/** The screen on a phone, with a top card of the height the test sets. */
+async function phoneCard(height: number) {
   stubMatchMedia((query) => query === "(max-width: 767.98px)");
-  let height = 200;
+  const size = { height };
   const rect = vi
     .spyOn(HTMLElement.prototype, "getBoundingClientRect")
     .mockImplementation(function measure(this: HTMLElement) {
-      return this.classList.contains("top-card") ? new DOMRect(0, 0, 400, height) : new DOMRect();
+      return this.classList.contains("top-card")
+        ? new DOMRect(0, 0, 400, size.height)
+        : new DOMRect();
     });
+  render(<Harness />);
+  await frame();
+  const shell = must(document.querySelector<HTMLElement>(".app"));
+  return {
+    size,
+    shell,
+    card: must(document.querySelector<HTMLElement>(".top-card")),
+    topHeight: () => shell.style.getPropertyValue("--top-h"),
+    restore: () => {
+      rect.mockRestore();
+      vi.unstubAllGlobals();
+    },
+  };
+}
+
+test("the card is measured again when a Details opens or the suggestion list closes", async () => {
+  const { size, card, topHeight, restore } = await phoneCard(200);
   try {
-    render(<Harness />);
-    const shell = document.querySelector<HTMLElement>(".app");
-    const card = document.querySelector<HTMLElement>(".top-card");
-    const list = card?.querySelector("[aria-expanded]");
-    if (shell === null || card === null || !list)
-      throw new Error("no shell, top card or search field");
-    await frame();
     // Past the rest card's 7.75 rem (124 px at 16 px), so the phone's map layout takes the card's own height.
-    expect(shell.style.getPropertyValue("--top-h")).toBe("200px");
+    expect(topHeight()).toBe("200px");
     // An attribute outside the filter changes no measured height, even when the card has grown.
-    height = 260;
+    size.height = 260;
     card.setAttribute("data-probe", "");
     await frame();
-    expect(shell.style.getPropertyValue("--top-h")).toBe("200px");
+    expect(topHeight()).toBe("200px");
     // A Details opening adds no node: its `open` attribute alone brings the new height.
     card.setAttribute("open", "");
     await frame();
-    expect(shell.style.getPropertyValue("--top-h")).toBe("260px");
+    expect(topHeight()).toBe("260px");
     // While the suggestion list is open the resting height is kept; its closing brings the new one.
-    height = 300;
+    const list = must(card.querySelector("[aria-expanded]"));
+    size.height = 300;
     list.setAttribute("aria-expanded", "true");
     await frame();
-    expect(shell.style.getPropertyValue("--top-h")).toBe("260px");
+    expect(topHeight()).toBe("260px");
     list.setAttribute("aria-expanded", "false");
     await frame();
-    expect(shell.style.getPropertyValue("--top-h")).toBe("300px");
+    expect(topHeight()).toBe("300px");
   } finally {
-    rect.mockRestore();
-    vi.unstubAllGlobals();
+    restore();
+  }
+});
+
+test("a card back at its usual height leaves only the shell's other inline styles", async () => {
+  const { size, shell, card, topHeight, restore } = await phoneCard(200);
+  try {
+    expect(topHeight()).toBe("200px");
+    // The height a sheet drag writes on the same element.
+    shell.style.setProperty("--sheet-h", "300px");
+    size.height = 100;
+    card.setAttribute("open", "");
+    await frame();
+    expect(shell.getAttribute("style")).toBe("--sheet-h: 300px;");
+  } finally {
+    restore();
+  }
+});
+
+test("a screen with no top card leaves no height on the shell", async () => {
+  // An invalid position is the empty state: neither the search nor the directions card shows.
+  geolocation(20, 200, 0);
+  const { shell, topHeight, restore } = await phoneCard(200);
+  try {
+    expect(topHeight()).toBe("200px");
+    fireEvent.click(locate());
+    await flush();
+    await frame();
+    expect(document.querySelector(".top-card")).toBeNull();
+    expect(shell.hasAttribute("style")).toBe(false);
+  } finally {
+    restore();
   }
 });

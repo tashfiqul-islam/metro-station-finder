@@ -144,6 +144,15 @@ test("the legend shows the lowest and the highest fare of the table", () => {
   expect(scale?.textContent).toContain("৳60 60 taka");
 });
 
+test("a table with no fare at all has no scale in its legend", () => {
+  const { order } = dataset.fares;
+  renderFareScreen({
+    ...dataset,
+    fares: { order, amounts: order.map(() => order.map(() => -1)) },
+  });
+  expect(document.querySelector(".fare-map__legend")?.textContent).toBe(fareCopy.legend);
+});
+
 test("with no trip the reading is neutral; the pointer reads a cell on hover and sets it on click", async () => {
   const grid = show();
   expect(reading()).toBe(fareCopy.fareMapPrompt);
