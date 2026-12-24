@@ -22,7 +22,7 @@ function only(rows: readonly Row[]): Row {
   return row;
 }
 
-test("planning#334 a station option shows its stop, the matched part in bold, and reports a pointer choice", () => {
+test("a station option shows its stop, the matched part in bold, and reports a pointer choice", () => {
   const station = stations[1];
   if (station === undefined) throw new Error("station missing");
   const row = only(buildRows([{ station, range: [0, 2] }], []));
@@ -37,7 +37,7 @@ test("planning#334 a station option shows its stop, the matched part in bold, an
   expect(onChoose).toHaveBeenCalledWith(row, "pointer");
 });
 
-test("planning#334 a place option shows its detail only when there is one; a virtual click counts as keyboard", () => {
+test("a place option shows its detail only when there is one; a virtual click counts as keyboard", () => {
   const withDetail = only(
     buildRows([], [{ id: "g1", name: "Sample Place A", detail: "Dhaka", range: null }]),
   );

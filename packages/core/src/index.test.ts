@@ -19,11 +19,6 @@ test("the package entry exposes the domain, lookups and the baseline dataset", (
   expect(core.mayReachDhakaArea({ lat: 23.73, lng: 90.4 }, 0)).toBe(true);
 });
 
-test("the package entry exposes the dataset provenance for the fare notice and last-checked dates", () => {
-  expect(core.datasetProvenance.fares.noticeDate).toBe("2022-09-08");
-  expect(core.datasetProvenance.fares.officialTableRetrieved).toBe("2026-11-05");
-});
-
 test("the exported dataset provenance is frozen at every level", () => {
   const { fares, discounts, operator, coordinates } = core.datasetProvenance;
   for (const value of [

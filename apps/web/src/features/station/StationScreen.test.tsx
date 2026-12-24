@@ -95,7 +95,7 @@ const ends = (): { text: string | null; start: boolean }[] =>
     start: node.classList.contains("nb__end--start") && node.querySelector("svg") !== null,
   }));
 
-test("planning#355, planning#359 the station page shows the Bangla name under the h1, marked as Bangla", () => {
+test("the station page shows the Bangla name under the h1, marked as Bangla", () => {
   show({ station: idOf("Farmgate") });
   const farmgate = baselineDataset.stations.find((station) => station.name === "Farmgate");
   const bn = document.querySelector(".detail-head .station-bn");
@@ -103,7 +103,7 @@ test("planning#355, planning#359 the station page shows the Bangla name under th
   expect(bn?.getAttribute("lang")).toBe("bn");
 });
 
-test("planning#194 AC1 Farmgate: h1, Stop 11 of 16, both neighbours as links, the coordinates, highlighted on the map", () => {
+test("Farmgate: h1, Stop 11 of 16, both neighbours as links, the coordinates, highlighted on the map", () => {
   show({ station: idOf("Farmgate") });
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Farmgate");
   expect(screen.getByText("Stop 11 of 16").className).toBe("eyebrow");
@@ -127,7 +127,7 @@ test("planning#194 AC1 Farmgate: h1, Stop 11 of 16, both neighbours as links, th
   if (farmgate === undefined) throw new Error("no station named Farmgate");
   const { lat, lng } = farmgate.coordinate;
   expect(info?.querySelector("dd")?.textContent).toBe(`${lat.toFixed(5)}, ${lng.toFixed(5)}`);
-  // No "From you" row (decision 3): the coordinate is the only fact.
+  // The coordinate is the only fact.
   expect(info?.querySelectorAll("dt")).toHaveLength(1);
   expect(lastOverlay).toEqual({
     highlighted: [idOf("Farmgate")],
@@ -140,7 +140,7 @@ test("planning#194 AC1 Farmgate: h1, Stop 11 of 16, both neighbours as links, th
   ).toContain("Farmgate");
 });
 
-test("planning#194 AC1 a neighbour link opens that station's detail", () => {
+test("a neighbour link opens that station's detail", () => {
   show({ station: idOf("Farmgate") });
   fireEvent.click(within(position()).getByRole("link", { name: "Karwan Bazar" }));
   expect(window.location.pathname + window.location.search).toBe("/station/karwan-bazar");
@@ -150,7 +150,7 @@ test.each([
   ["Uttara North", "Uttara Center", { text: "Motijheel", start: false }],
   ["Motijheel", "Bangladesh Secretariat", { text: "Uttara North", start: true }],
 ])(
-  "planning#194 AC2 the terminus %s shows one neighbour and one end label pointing its way",
+  "the terminus %s shows one neighbour and one end label pointing its way",
   (name, neighbour, end) => {
     show({ station: idOf(name) });
     expect(
@@ -169,13 +169,13 @@ test.each([
 test.each([
   ["Set as origin", "/fare?from=farmgate"],
   ["Set as destination", "/fare?to=farmgate"],
-])("planning#194 AC3 %s opens Route and fare with this station as that end only", (name, url) => {
+])("%s opens Route and fare with this station as that end only", (name, url) => {
   show({ station: idOf("Farmgate") });
   fireEvent.click(screen.getByRole("button", { name }));
   expect(window.location.pathname + window.location.search).toBe(url);
 });
 
-test("planning#194 AC4 Fares from here lists the 15 other stations in line order, each fare from findFare, each a link to the pair", () => {
+test("Fares from here lists the 15 other stations in line order, each fare from findFare, each a link to the pair", () => {
   show({ station: idOf("Agargaon") });
   expect(screen.getByRole("heading", { level: 2, name: "Fares from here" })).toBeTruthy();
   const others = stations.filter((station) => station.id !== idOf("Agargaon"));
@@ -221,7 +221,7 @@ function withGaps(): StationDataset {
   };
 }
 
-test("planning#194 AC4 a pair with no fare, or a zero, has no row; never a zero", () => {
+test("a pair with no fare, or a zero, has no row; never a zero", () => {
   show({ station: idOf("Farmgate"), dataset: withGaps() });
   const names = fareRows().map((row) => row.querySelector(".fares__name")?.textContent);
   expect(names).toHaveLength(13);
@@ -231,7 +231,7 @@ test("planning#194 AC4 a pair with no fare, or a zero, has no row; never a zero"
   expect(document.querySelector('.fares__bar[data-fare="0"]')).toBeNull();
 });
 
-test("planning#194 AC5 Show on map from a full sheet drops it to peek, then focuses the map", () => {
+test("Show on map from a full sheet drops it to peek, then focuses the map", () => {
   show({ station: idOf("Farmgate"), initialSnap: "full" });
   expect(snap()).toBe("full");
   // A hidden map (full sheet) cannot take focus: record the sheet snap at the moment focus is asked for.
@@ -247,7 +247,7 @@ test("planning#194 AC5 Show on map from a full sheet drops it to peek, then focu
   focus.mockRestore();
 });
 
-test("planning#194 AC5 Show on map at half puts focus on the map", () => {
+test("Show on map at half puts focus on the map", () => {
   show({ station: idOf("Farmgate") });
   act(() => {
     fireEvent.click(screen.getByRole("button", { name: "Show on map" }));
@@ -258,7 +258,7 @@ test("planning#194 AC5 Show on map at half puts focus on the map", () => {
   );
 });
 
-test("planning#194 AC5 arriving with a peeking sheet opens it to half; another snap is left as it is", () => {
+test("arriving with a peeking sheet opens it to half; another snap is left as it is", () => {
   show({ station: idOf("Farmgate"), initialSnap: "peek" });
   expect(snap()).toBe("half");
   cleanup();
@@ -270,13 +270,13 @@ test("planning#194 AC5 arriving with a peeking sheet opens it to half; another s
   expect(snap()).toBe("peek");
 });
 
-test("planning#194 AC5 a sheet the rider drops to peek on the screen stays there", () => {
+test("a sheet the rider drops to peek on the screen stays there", () => {
   show({ station: idOf("Farmgate") });
   fireEvent.click(screen.getByRole("button", { name: "Make panel smaller" }));
   expect(snap()).toBe("peek");
 });
 
-test("planning#194 the Directions link opens Google Maps at the station only, in a new tab", () => {
+test("the Directions link opens Google Maps at the station only, in a new tab", () => {
   show({ station: idOf("Farmgate") });
   const link = screen.getByRole("link", { name: /^Directions in Google Maps/u });
   expect(link.getAttribute("href")).toBe(
@@ -287,24 +287,25 @@ test("planning#194 the Directions link opens Google Maps at the station only, in
   expect(link.textContent).toBe("Directions in Google Maps (opens in a new tab)");
 });
 
-test("planning#194 AC6 no station shows the empty state with a link to Nearby, and nothing on the map", () => {
+test("no station shows the empty state with a link to Nearby, and nothing on the map", () => {
   show();
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Station");
   expect(screen.getByText("Choose a station on the line")).toBeTruthy();
   const link = screen.getByRole("link", { name: "Go to Nearby" });
   expect(link.getAttribute("href")).toBe("/");
   expect(screen.queryByRole("group", { name: "Position on the line" })).toBeNull();
+  expect(screen.queryByText("The link’s station isn’t on Line 6.")).toBeNull();
   expect(lastOverlay).toEqual(NO_OVERLAY);
   fireEvent.click(link);
   expect(window.location.pathname).toBe("/");
 });
 
-test("planning#194 AC6 an id the dataset lacks shows the empty state too", () => {
+test("an id the dataset lacks shows the empty state too", () => {
   show({ station: stationId("not-a-station") });
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Station");
 });
 
-test("planning#335 a link to a station the line lacks says so above the empty state, and the URL becomes /station", () => {
+test("a link to a station the line lacks says so above the empty state, and the URL becomes /station", () => {
   window.history.replaceState(null, "", "/station/nowhere");
   const view = show({ station: "unknown" });
   const notice = screen.getByText("The link’s station isn’t on Line 6.").closest(".notice");
@@ -320,12 +321,7 @@ test("planning#335 a link to a station the line lacks says so above the empty st
   expect(screen.queryByText("The link’s station isn’t on Line 6.")).toBeNull();
 });
 
-test("planning#335 no station named shows the empty state with no notice", () => {
-  show();
-  expect(screen.queryByText("The link’s station isn’t on Line 6.")).toBeNull();
-});
-
-test("planning#194 Back on a first load goes to Nearby in the page, not a step out of the app", () => {
+test("Back on a first load goes to Nearby in the page, not a step out of the app", () => {
   const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
   show({ station: idOf("Farmgate") });
   const link = screen.getByRole("link", { name: "Back" });
@@ -335,7 +331,7 @@ test("planning#194 Back on a first load goes to Nearby in the page, not a step o
   expect(window.location.pathname).toBe("/");
 });
 
-test("planning#194 Back after a deep link, a navigation and the browser's Back goes to Nearby, never out of the app", () => {
+test("Back after a deep link, a navigation and the browser's Back goes to Nearby, never out of the app", () => {
   // The deep-linked entry: made by the browser, so it carries no in-app depth.
   window.history.replaceState(null, "", "/station/farmgate");
   show({ station: idOf("Farmgate") });
@@ -353,7 +349,7 @@ test("planning#194 Back after a deep link, a navigation and the browser's Back g
   expect(window.location.pathname + window.location.search).toBe("/");
 });
 
-test("planning#194 Back after an arrival inside the app goes back in history; a modified click is the browser's", () => {
+test("Back after an arrival inside the app goes back in history; a modified click is the browser's", () => {
   show({ station: idOf("Farmgate") });
   // A neighbour link is a navigation inside the app.
   fireEvent.click(within(position()).getByRole("link", { name: "Karwan Bazar" }));
@@ -368,7 +364,7 @@ test("planning#194 Back after an arrival inside the app goes back in history; a 
   expect(back).toHaveBeenCalledOnce();
 });
 
-test("planning#194 Tab order: Back, neighbours, Set as origin, Set as destination, Show on map, Directions, fares", () => {
+test("Tab order: Back, neighbours, Set as origin, Set as destination, Show on map, Directions, fares", () => {
   show({ station: idOf("Farmgate") });
   const panel = document.querySelector(".panel__body");
   const stops = [...(panel?.querySelectorAll<HTMLElement>("a[href], button") ?? [])].map(

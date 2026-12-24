@@ -21,13 +21,8 @@
 .search__feedback {
   display: contents;
 }
-/* One focus ring, drawn by the input in the field's pill shape (planning#301): the input is a pill of its own,
-   inside the field between the icon and the buttons, and draws an inset outline; the keyboard check sees the
-   focused control change its own look, and no other control covers it. The field keeps only its hairline, with no
-   halo (planning#348 c3: the halo read as a second ring), so a focused button inside it also shows one ring. The
-   doubled classes outrank
-   search.css whatever order the chunks' stylesheets load in (planning#195 moved search.css into a shared chunk
-   that loads after this file). */
+/* One focus ring, drawn by the input in the field's pill shape; the field keeps only its hairline, so a focused button
+   inside it also shows one ring. The doubled classes outrank search.css whatever order the stylesheets load in. */
 .search.search--place:focus-within {
   box-shadow: inset 0 0 0 1px var(--color-ctl-line);
 }

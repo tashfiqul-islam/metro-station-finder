@@ -13,7 +13,7 @@ const shellCss = readFileSync(
 
 const phone = { phone: true, mapLayout: true, directions: false, rootPx: 16 };
 
-test("planning#355 the card heights match shell.css's --top-h for the rest and the directions card", () => {
+test("the card heights match shell.css's --top-h for the rest and the directions card", () => {
   const rest = /\.app\[data-layout="map"\]\s*\{[^}]*?--top-h:\s*([\d.]+)rem/u.exec(shellCss);
   const directions =
     /\.app\[data-layout="map"\]\[data-top="directions"\]\s*\{[^}]*?--top-h:\s*([\d.]+)px/u.exec(
@@ -23,7 +23,7 @@ test("planning#355 the card heights match shell.css's --top-h for the rest and t
   expect(Number(directions?.[1])).toBe(DIRECTIONS_CARD_PX);
 });
 
-test("planning#355 a card grown past its CSS height writes its own height on a phone's map layout only", () => {
+test("a card grown past its CSS height writes its own height on a phone's map layout only", () => {
   // 7.75rem at 16 px is 124 px; the directions card is 102 px at any text size.
   expect(topHeight(124, phone)).toBe("");
   expect(topHeight(150, phone)).toBe("150px");

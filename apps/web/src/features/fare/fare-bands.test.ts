@@ -20,7 +20,7 @@ const table: FareTable = {
   ],
 };
 
-test("planning#191 a cell is the same station, a fare, or no fare for a gap or a zero", () => {
+test("a cell is the same station, a fare, or no fare for a gap or a zero", () => {
   expect(fareCell(table, a, a)).toEqual({ kind: "same" });
   expect(fareCell(table, a, c)).toEqual({ kind: "fare", amount: 25 });
   expect(fareCell(table, c, d)).toEqual({ kind: "none" });
@@ -29,7 +29,7 @@ test("planning#191 a cell is the same station, a fare, or no fare for a gap or a
   expect(fareCell(table, a, stationId("stop-z"))).toEqual({ kind: "none" });
 });
 
-test("planning#191 the range is read from the fares, not typed; no fare at all has none", () => {
+test("the range is read from the fares, not typed; no fare at all has none", () => {
   const cells = [a, b, c, d].flatMap((row) =>
     [a, b, c, d].map((column) => fareCell(table, row, column)),
   );
@@ -37,7 +37,7 @@ test("planning#191 the range is read from the fares, not typed; no fare at all h
   expect(fareRange([{ kind: "same" }, { kind: "none" }])).toBeNull();
 });
 
-test("planning#191 bands spread evenly from the lowest fare (1) to the highest (9); one fare alone is band 1", () => {
+test("bands spread evenly from the lowest fare (1) to the highest (9); one fare alone is band 1", () => {
   const range = { low: 20, high: 100 };
   // The real table's 20 to 100 taka in steps of 10: one band each.
   expect([20, 30, 40, 50, 60, 70, 80, 90, 100].map((amount) => bandOf(amount, range))).toEqual([
@@ -46,7 +46,7 @@ test("planning#191 bands spread evenly from the lowest fare (1) to the highest (
   expect(bandOf(40, { low: 40, high: 40 })).toBe(1);
 });
 
-test("planning#191 AC5 the same station is band 0; a gap has no band, never a zero", () => {
+test("the same station is band 0; a gap has no band, never a zero", () => {
   const range = { low: 15, high: 35 };
   expect(cellBand({ kind: "same" }, range)).toBe(0);
   expect(cellBand({ kind: "fare", amount: 35 }, range)).toBe(9);

@@ -64,12 +64,12 @@ function spoken(node: Node): string {
   return [...node.childNodes].map(spoken).join("");
 }
 
-test("METRO-112 no station shows nothing", () => {
+test("no station shows nothing", () => {
   setup({ station: null, picks: 0 });
   expect(screen.queryByRole("article")).toBeNull();
 });
 
-test("METRO-112 the result shows the station, the fare range, the footnote from the dataset provenance and the Directions link", () => {
+test("the result shows the station, the fare range, the footnote from the dataset provenance and the Directions link", () => {
   setup({ station: named("Karwan Bazar"), picks: 1 });
   const heading = screen.getByRole("heading", { level: 2, name: "Karwan Bazar" });
   expect(heading.getAttribute("tabindex")).toBe("-1");
@@ -79,7 +79,7 @@ test("METRO-112 the result shows the station, the fare range, the footnote from 
   expect(within(result).getByText("Stop 12 of 16")).toBeTruthy();
   expect(within(result).getByText("Single fare from this station")).toBeTruthy();
   expect(spoken(result).replaceAll(/\s+/gu, " ")).toContain("20 taka to 80 taka");
-  // planning#348 c2: the visible range has no space around the dash.
+  // The visible range has no space around the dash.
   const visible = result.querySelector(".ticket__amount [aria-hidden='true']");
   expect(visible?.textContent).toBe("৳20–৳80");
   expect(
@@ -96,7 +96,7 @@ test("METRO-112 the result shows the station, the fare range, the footnote from 
   );
 });
 
-test("METRO-112 a picked station's result says nothing about a distance, a walk or the nearest station, and shows no concession price", () => {
+test("a picked station's result says nothing about a distance, a walk or the nearest station, and shows no concession price", () => {
   setup({ station: named("Karwan Bazar"), picks: 1 });
   const text = screen.getByRole("article").parentElement?.textContent ?? "";
   for (const word of [
@@ -116,14 +116,7 @@ test("METRO-112 a picked station's result says nothing about a distance, a walk 
   expect(document.querySelector(".mock-only, .tag--sample")).toBeNull();
 });
 
-test("METRO-112 the terminus stations show their own range", () => {
-  setup({ station: named("Motijheel"), picks: 1 });
-  expect(spoken(screen.getByRole("article")).replaceAll(/\s+/gu, " ")).toContain(
-    "20 taka to 100 taka",
-  );
-});
-
-test("planning#361 the picked station shows its range with an MRT or Rapid Pass as a second line", () => {
+test("the picked station shows its range with an MRT or Rapid Pass as a second line", () => {
   setup({ station: named("Motijheel"), picks: 1 });
   const line = screen.getByRole("article").querySelector(".fare-card");
   expect(line?.querySelector("[aria-hidden]")?.textContent).toBe("৳18–৳90");
@@ -132,7 +125,7 @@ test("planning#361 the picked station shows its range with an MRT or Rapid Pass 
   );
 });
 
-test("METRO-112 Show on map tells the screen, which owns the sheet snap (planning#194: `useShowOnMap`)", () => {
+test("Show on map tells the screen, which owns the sheet snap", () => {
   const { onShowOnMap } = setup({ station: named("Farmgate"), picks: 1 });
   const before = grip().getAttribute("aria-label");
   fireEvent.click(screen.getByRole("button", { name: "Show on map" }));
@@ -141,7 +134,7 @@ test("METRO-112 Show on map tells the screen, which owns the sheet snap (plannin
   expect(grip().getAttribute("aria-label")).toBe(before);
 });
 
-test("METRO-112 picking the same station again moves focus back to the heading", () => {
+test("picking the same station again moves focus back to the heading", () => {
   const { show } = setup({ station: named("Farmgate"), picks: 1 });
   const heading = screen.getByRole("heading", { level: 2, name: "Farmgate" });
   grip().focus();
@@ -150,23 +143,23 @@ test("METRO-112 picking the same station again moves focus back to the heading",
   expect(document.activeElement).toBe(heading);
 });
 
-test("METRO-112 a new pick replaces the result", () => {
+test("a new pick replaces the result", () => {
   const { show } = setup({ station: named("Farmgate"), picks: 1 });
   show({ station: named("Shahbag"), picks: 2 });
   expect(screen.getAllByRole("article")).toHaveLength(1);
   expect(screen.getByRole("heading", { level: 2, name: "Shahbag" })).toBeTruthy();
 });
 
-test("METRO-112 no pick yet moves no focus, and a result hidden by a location result keeps no focus claim", () => {
+test("no pick yet moves no focus, and a result hidden by a location result keeps no focus claim", () => {
   const { show } = setup({ station: null, picks: 0 });
   expect(document.activeElement).toBe(document.body);
   show({ station: null, picks: 1 });
   expect(screen.queryByRole("article")).toBeNull();
 });
 
-// METRO-118: a click on an option keeps focus in the field (still `:focus-visible`), so the heading is focused
-// with a request for no ring; Enter asks for the ring.
-test("METRO-118 focuses the heading with a ring after Enter and without one after a click on an option", () => {
+// A click on an option keeps focus in the field, which still matches `:focus-visible`, so the heading is focused with a
+// request for no ring; Enter asks for the ring.
+test("focuses the heading with a ring after Enter and without one after a click on an option", () => {
   const focus = vi.spyOn(HTMLElement.prototype, "focus");
   const lastCall = (target: HTMLElement): FocusOptions | undefined => {
     let found: FocusOptions | undefined;

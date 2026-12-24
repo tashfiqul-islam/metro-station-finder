@@ -3,11 +3,10 @@ import { expect, test } from "vitest";
 
 import { createApp, type ApiApp } from "./app";
 
-// ADR-0013 keeps the { error: { code, message } } envelope and does not adopt RFC 9457
-// application/problem+json. These tests pin what 404, 405 and 500 return today, so adopting
-// problem+json (or any new error shape) must change them deliberately, through a new ADR.
+// These tests pin the { error: { code, message } } envelope: a new error shape, such as RFC 9457 problem+json, is a
+// contract change.
 
-// The 500 comes from a probe route registered through the `register` seam (the one real route cannot fail).
+// The 500 comes from a probe route: the one real route cannot fail.
 const probe = (app: ApiApp) => {
   app.get("/api/probe", () => {
     throw new Error("secret internal detail");
@@ -15,7 +14,7 @@ const probe = (app: ApiApp) => {
 };
 const makeApp = () => createApp(undefined, probe);
 
-test("METRO-53 ADR-0013 error responses are application/json envelopes, not problem+json", async () => {
+test("error responses are application/json envelopes, not problem+json", async () => {
   const cases = [
     [await makeApp().request("/api/unknown"), 404, "not_found"],
     [await makeApp().request("/assets/x.js", { method: "POST" }), 405, "method_not_allowed"],
@@ -31,7 +30,7 @@ test("METRO-53 ADR-0013 error responses are application/json envelopes, not prob
   }
 });
 
-test("METRO-53 ADR-0013 the API 404, 405 and 500 set no Cache-Control", async () => {
+test("the API 404, 405 and 500 set no Cache-Control", async () => {
   const app = makeApp();
   for (const response of [
     await app.request("/api/unknown"),
@@ -42,7 +41,7 @@ test("METRO-53 ADR-0013 the API 404, 405 and 500 set no Cache-Control", async ()
   }
 });
 
-test("METRO-93 a 500 never leaks the thrown error's text in the body", async () => {
+test("a 500 never leaks the thrown error's text in the body", async () => {
   const response = await makeApp().request("/api/probe");
   expect(response.status).toBe(500);
   const text = await response.text();

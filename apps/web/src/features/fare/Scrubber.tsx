@@ -24,11 +24,9 @@ interface Drag {
   readonly previous: Station;
 }
 
-/** Undoes a drag in the DOM: no `--pos`, no empty style attribute, no `data-dragging`. */
+/** Undoes a drag in the DOM: no `--pos` (the handle's one inline style), no `data-dragging`. */
 function clearDrag(area: HTMLElement, handle: HTMLElement): void {
-  handle.style.removeProperty("--pos");
-  // removeProperty leaves an empty style attribute behind; drop it so the page has none at rest.
-  if (handle.style.length === 0) handle.removeAttribute("style");
+  handle.removeAttribute("style");
   area.removeAttribute("data-dragging");
 }
 
@@ -39,13 +37,10 @@ function fractionOf(event: PointerEvent<HTMLElement>): number {
 }
 
 /**
- * The scrubber (handoff `interactions.md`, Route and fare: Scrubber): two `role="slider"` handles on a track of
- * one tick per station. A tap with an end unset sets From, then To. With both set, a pointer on the track captures
- * the nearer handle; it follows the pointer (`--pos` through the CSSOM) and its slider value snaps to the nearest
- * stop. The end is set once, with the toast, when the drag ends: the screen writes its ends to the URL in an
- * effect, and a pointer move is a continuous update whose effects React may flush in the same render as the next
- * move, so a write per stop could bring back a stop already left. Arrows move a handle one stop, Home and End to
- * the termini. Ticks, fill and resting handles are placed by `data-pos`, `data-a` and `data-b` (`scrubber.css`).
+ * Two `role="slider"` handles on a track of one tick per station. A tap with an end unset sets From, then To. With both
+ * set, a pointer on the track captures the nearer handle, which follows it and snaps to the nearest stop. The end is
+ * set once, when the drag ends: the screen writes its ends to the URL in an effect, and a write per stop could bring
+ * back a stop already left. Arrows move a handle one stop, Home and End to the termini.
  */
 export function Scrubber({ stations, from, to, onMove, onSet }: ScrubberProps): ReactElement {
   const fromHandle = useRef<HTMLSpanElement>(null);

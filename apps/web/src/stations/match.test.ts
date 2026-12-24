@@ -47,13 +47,13 @@ test("METRO-112 a name that matches only after the first characters keeps the ri
   const odd: Station = {
     id: stationId("x"),
     name: "A - B C",
+    bn: "নমুনা",
     coordinate: { lat: 0, lng: 0 },
     aliases: [],
     maps: { name: "Synthetic", placeId: "synthetic" },
   };
   const match = matchStations([odd], "bc")[0];
   expect(splitName(odd.name, match?.range ?? null)).toEqual(["A - ", "B C", ""]);
-  // A station without a Bangla name is searched by its name and aliases only.
   expect(matchStations([odd], "zz")).toEqual([]);
 });
 

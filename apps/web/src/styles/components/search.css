@@ -61,30 +61,6 @@
 .search__clear:hover {
   background: var(--color-muted);
 }
-.search__sep {
-  flex: none;
-  width: 1px;
-  height: 24px;
-  background: var(--color-hair);
-}
-.search__locate {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: var(--target);
-  height: var(--target);
-  border-radius: var(--radius-pill);
-  background: var(--color-accent-soft);
-  color: var(--color-on-soft);
-  transition:
-    background-color var(--dur-fast),
-    color var(--dur-fast);
-}
-.search__locate:hover {
-  background: var(--color-accent);
-  color: var(--color-on-accent);
-}
 .search-block {
   display: flex;
   flex-direction: column;
