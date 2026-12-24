@@ -13,7 +13,10 @@ export const CHUNK_BYTES = 64 * 1024 * 1024;
 /** Per-object allowance for the `cat-file --batch` header and trailing newline. */
 const FRAMING_BYTES = 256;
 
-/** Arguments for a git call on `root`. A local `refs/replace` entry must not change the bytes that are scanned. */
+/**
+ * Arguments for a git call on `root`. A local `refs/replace` entry must not change the bytes that are scanned.
+ * It is a flag because `cleanGitEnv` strips `GIT_NO_REPLACE_OBJECTS` with the other `GIT_*` variables.
+ */
 export function gitArgs(root: string, args: readonly string[]): string[] {
   return ["--no-replace-objects", "-C", root, ...args];
 }
