@@ -140,7 +140,7 @@ async function repo() {
 }
 
 test("range mode fails on a bad subject, an agent Signed-off-by, a bad range or an oversized read", async () => {
-  const { root, ok } = await repo();
+  const { root, run, ok } = await repo();
   const error = jest.spyOn(console, "error").mockImplementation(() => {});
   const check = (range: string) => commitMessageMain(["--range", range], root);
   try {
@@ -164,6 +164,10 @@ test("range mode fails on a bad subject, an agent Signed-off-by, a bad range or 
     error.mockClear();
     expect(check(`${base}..HEAD`)).toBe(1);
     expect(error.mock.calls.flat().join("\n")).toMatch(/update stuff[^]*Signed-off-by/u);
+    // Once as the process CI starts: the exit code must reach the shell.
+    const ci = run(["node", "scripts/ci/commit-message.ts", "--range", `${base}..HEAD`]);
+    expect(ci.stderr.toString()).toContain("update stuff");
+    expect(ci.exitCode).toBe(1);
   } finally {
     error.mockRestore();
     await rm(root, { recursive: true, force: true });

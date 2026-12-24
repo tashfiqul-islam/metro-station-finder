@@ -117,6 +117,7 @@ export function evaluateReviewer(context: ReviewContext): ReviewerDecision {
 
 /**
  * Whether `reviewed` is the head, or a commit after which only merges of base commits came (GitHub's "Update branch").
+ * The content of those merge commits, such as a conflict resolution, is not inspected.
  * Only a full commit id binds: a short name could resolve to a tag or branch. Throws when git fails in any other way.
  */
 export function gitBinds(base: string, head: string, reviewed: string, cwd?: string): boolean {
