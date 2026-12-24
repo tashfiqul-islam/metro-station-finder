@@ -16,11 +16,10 @@ interface LoaderDeps<Places, Routes, Maps> {
   readonly maps: () => Promise<Maps>;
 }
 
-/** What one load gives: the three libraries. */
+/** What one load gives: the `maps` library, and the other two still on their way. */
 interface Libraries<Places, Routes, Maps> {
-  readonly places: Places;
-  readonly routes: Routes;
   readonly maps: Maps;
+  readonly rest: Promise<{ readonly places: Places; readonly routes: Routes }>;
 }
 
 export interface Loader<Places, Routes, Maps> {
@@ -34,8 +33,8 @@ export interface Loader<Places, Routes, Maps> {
 
 /**
  * Loads the Maps JavaScript API once, when the first caller asks (METRO-114: never by the page itself; planning#353: the map layer asks when it opens). The first call sets the options (key and pinned
- * version) and imports the `places`, `routes` and `maps` libraries
- * together (planning#197: `maps` for the base map), so one script request serves all three; every later call, a
+ * version) and imports the `maps` library alone, so the map does not share a slow connection with the larger `places`
+ * and `routes` libraries, which follow as soon as it is in; every later call, a
  * StrictMode re-run or a remount returns the same promise. A failure is kept, not retried: a page reload is
  * the retry, because each attempt is another request to Google. While the browser reports itself offline, a load
  * fails at once without a request (planning#302).
@@ -55,12 +54,12 @@ export function createLoader<Places, Routes, Maps>(
           optionsSet = true;
           deps.setOptions({ key: apiKey, v: MAPS_VERSION, region: MAPS_REGION });
         }
-        const [places, routes, maps] = await Promise.all([
-          deps.places(),
-          deps.routes(),
-          deps.maps(),
-        ]);
-        return { places, routes, maps };
+        const maps = await deps.maps();
+        const rest = Promise.all([deps.places(), deps.routes()]).then(([places, routes]) => ({
+          places,
+          routes,
+        }));
+        return { maps, rest };
       })();
       return loading;
     },

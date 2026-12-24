@@ -156,7 +156,7 @@ test("planning#353 loadOnOpen asks once when the app opens, under StrictMode too
   mount({ apiKey: "fake-key-for-tests", load, loadOnOpen: true, lean: () => false }, true);
   await chunkLoaded();
   expect(await screen.findByText("ready/routes/places")).toBeTruthy();
-  expect(load).toHaveBeenCalledExactlyOnceWith("fake-key-for-tests");
+  expect(load).toHaveBeenCalledExactlyOnceWith("fake-key-for-tests", expect.any(Function));
   cleanup();
   const keyless = vi.fn<Load>(() => Promise.resolve(loaded));
   mount({ apiKey: null, load: keyless, loadOnOpen: true, lean: () => false });
@@ -295,7 +295,7 @@ test("METRO-114 asking loads once (however often it is asked), shows loading, th
   ask();
   expect(screen.getByText("loading/no-routes/no-places")).toBeTruthy();
   await chunkLoaded();
-  expect(load).toHaveBeenCalledExactlyOnceWith("fake-key-for-tests");
+  expect(load).toHaveBeenCalledExactlyOnceWith("fake-key-for-tests", expect.any(Function));
   await act(async () => {
     pending.resolve(loaded);
     await Promise.resolve();
@@ -458,7 +458,7 @@ test("METRO-177 load() called twice in one commit starts one loader", async () =
   });
   await chunkLoaded();
   await chunkLoaded();
-  expect(load).toHaveBeenCalledExactlyOnceWith("fake-key-for-tests");
+  expect(load).toHaveBeenCalledExactlyOnceWith("fake-key-for-tests", expect.any(Function));
 });
 
 test("METRO-177 a StrictMode mount that asks from an effect starts one loader and leaves one online listener, and an offline failure retries once", async () => {

@@ -37,6 +37,9 @@ const BUNDLE = {
     ["assets/nearby.css", "assets/index.css"],
   ),
   "assets/format.js": chunk("assets/format.js", null, [], ["assets/format.css"]),
+  "assets/maps.js": chunk("assets/maps.js", "D:\\app\\src\\adapters\\maps\\index.ts", [
+    "assets/icon.js",
+  ]),
   "assets/index.css": { type: "asset" as const },
 };
 
@@ -51,6 +54,7 @@ test("planning#207 planning#244 the route table, the home screen, their static i
   expect(sorted(modules)).toEqual([
     "assets/format.js",
     "assets/icon.js",
+    "assets/maps.js",
     "assets/nearby.js",
     "assets/routes.js",
   ]);
@@ -81,6 +85,8 @@ test("planning#207 planning#244 the route table, the home screen, their static i
     "assets/nearby.js": chunk("assets/nearby.js", "/app/src/features/nearby/Nearby.tsx"),
   };
   expect(sorted(routeTablePreloads(posix, "assets/index.js").modules)).toEqual([
+    "assets/icon.js",
+    "assets/maps.js",
     "assets/nearby.js",
     "assets/routes.js",
   ]);
@@ -98,6 +104,12 @@ test.each([
     "assets/nearby.js",
     "The build has no screen of / chunk",
     ["/app/src/features/nearby/Nearby.ts", "/app/src/features/near/Nearby.tsx", null],
+  ],
+  [
+    "planning#376",
+    "assets/maps.js",
+    "The build has no Maps adapter chunk",
+    ["/app/src/adapters/maps/index.tsx", "/app/src/adapters/index.ts", null],
   ],
 ] as const)(
   "%s a build without %s's module, or with a lookalike, fails",

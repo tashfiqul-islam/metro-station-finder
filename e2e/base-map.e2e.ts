@@ -3,6 +3,7 @@ import type { Page, Request } from "@playwright/test";
 import { DHAKA_AREA } from "../packages/core/src/geo/dhaka-area.ts";
 import { isRecord } from "../scripts/lib/guards";
 import {
+  GOOGLE_HOSTS,
   animationsSettled,
   emulateMedia,
   expect,
@@ -212,16 +213,16 @@ interface MapsLoad {
 }
 
 /**
- * Every request the page starts towards Google, from the page's start to the end of the test: the Maps adapter chunk
- * (`maps-*.js`, the first step of any load) and the Maps script. A test notes when its control interaction begins
- * and checks at its end that nothing arrived before then, so a load that starts late is still caught.
+ * Every request the page starts towards Google, from the page's start to the end of the test. A test notes when its
+ * control interaction begins and checks at its end that nothing arrived before then, so a load that starts late is
+ * still caught. Our own Maps chunk does not count: the home page's HTML preloads it, and it asks Google for nothing by
+ * itself.
  */
 function watchMapsLoads(page: Page): MapsLoad[] {
   const seen: MapsLoad[] = [];
   page.on("request", (request) => {
     const url = request.url();
-    if (/\/assets\/maps-[\w-]+\.js$/u.test(url) || url.startsWith("https://maps.googleapis.com/"))
-      seen.push({ url, at: Date.now() });
+    if (GOOGLE_HOSTS.test(url)) seen.push({ url, at: Date.now() });
   });
   return seen;
 }
@@ -388,7 +389,7 @@ test("planning#197 AC7 opened offline, nothing loads, not even on an interaction
   const loads = watchMapsLoads(page);
   const stub = await open(page);
   await expectSchematic(page);
-  // Offline, an interaction asks nothing either (no adapter chunk, no script).
+  // Offline, an interaction asks nothing either.
   await dragMap(page);
   await expectSchematic(page);
   expect(loads).toEqual([]);

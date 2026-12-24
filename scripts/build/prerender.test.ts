@@ -242,6 +242,7 @@ const bundle = () => ({
     [],
     ["assets/nearby.css"],
   ),
+  "assets/maps.js": chunk("assets/maps.js", "/app/src/adapters/maps/index.ts", [], []),
   "assets/fare.js": chunk(
     "assets/fare.js",
     "/app/src/features/fare/FareScreen.tsx",

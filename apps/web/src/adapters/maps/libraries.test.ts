@@ -2,6 +2,13 @@ import { expect, test, vi } from "vitest";
 
 import { MAPS_VERSION } from "./config";
 import { createLoader, loadLibraries, resetLibraries } from "./libraries";
+import type { Loader } from "./libraries";
+
+/** What a whole load gives, once every library is in. */
+async function whole<P, R, M>(loading: ReturnType<Loader<P, R, M>["load"]>) {
+  const { maps, rest } = await loading;
+  return { maps, ...(await rest) };
+}
 
 type SetOptions = (options: { key: string; v: string; region: string }) => void;
 
@@ -25,7 +32,7 @@ test("planning#197 planning#358 the loader sets the key, pinned version and Bang
   const first = load("fake-key-for-tests");
   const second = load("another-key");
   expect(second).toBe(first);
-  expect(await first).toEqual({
+  expect(await whole(first)).toEqual({
     places: "places-library",
     routes: "routes-library",
     maps: "maps-library",
@@ -40,6 +47,22 @@ test("planning#197 planning#358 the loader sets the key, pinned version and Bang
   expect(maps).toHaveBeenCalledTimes(1);
 });
 
+test("the map library is in before search and routes are asked for", async () => {
+  const places = vi.fn<() => Promise<string>>(() => Promise.resolve("places-library"));
+  const routes = vi.fn<() => Promise<string>>(() => Promise.resolve("routes-library"));
+  const gate: { open?: (library: string) => void } = {};
+  const maps = () => new Promise<string>((resolve) => (gate.open = resolve));
+  const loading = createLoader({ setOptions: vi.fn<SetOptions>(), places, routes, maps }).load(
+    "fake-key-for-tests",
+  );
+  expect(places).not.toHaveBeenCalled();
+  expect(routes).not.toHaveBeenCalled();
+  gate.open?.("maps-library");
+  expect((await loading).maps).toBe("maps-library");
+  expect(places).toHaveBeenCalledTimes(1);
+  expect(routes).toHaveBeenCalledTimes(1);
+});
+
 test("METRO-88 a failed load is kept and not retried", async () => {
   const places = vi.fn<() => Promise<string>>(() =>
     Promise.reject(new Error("script blocked key=abc")),
@@ -51,13 +74,13 @@ test("METRO-88 a failed load is kept and not retried", async () => {
     routes,
     maps: mapsLibrary,
   });
-  await expect(load("fake-key-for-tests")).rejects.toThrow("script blocked");
-  await expect(load("fake-key-for-tests")).rejects.toThrow("script blocked");
+  await expect(whole(load("fake-key-for-tests"))).rejects.toThrow("script blocked");
+  await expect(whole(load("fake-key-for-tests"))).rejects.toThrow("script blocked");
   expect(places).toHaveBeenCalledTimes(1);
 });
 
 test("planning#197 the real loader is wired to js-api-loader v2 setOptions and importLibrary", async () => {
-  const libraries = await loadLibraries("fake-key-for-tests");
+  const libraries = await whole(loadLibraries("fake-key-for-tests"));
   expect(libraries).toEqual({
     places: "library:places",
     routes: "library:routes",
@@ -68,7 +91,7 @@ test("planning#197 the real loader is wired to js-api-loader v2 setOptions and i
     v: MAPS_VERSION,
     region: "BD",
   });
-  expect(loader.importLibrary.mock.calls).toEqual([["places"], ["routes"], ["maps"]]);
+  expect(loader.importLibrary.mock.calls).toEqual([["maps"], ["places"], ["routes"]]);
 });
 
 test("METRO-114 reset forgets a failure so a later load tries again, with the options set once", async () => {
@@ -79,9 +102,9 @@ test("METRO-114 reset forgets a failure so a later load tries again, with the op
     .mockResolvedValue("places-library");
   const routes = vi.fn<() => Promise<string>>(() => Promise.resolve("routes-library"));
   const { load, reset } = createLoader({ setOptions, places, routes, maps: mapsLibrary });
-  await expect(load("fake-key-for-tests")).rejects.toThrow("offline");
+  await expect(whole(load("fake-key-for-tests"))).rejects.toThrow("offline");
   reset();
-  expect(await load("fake-key-for-tests")).toEqual({
+  expect(await whole(load("fake-key-for-tests"))).toEqual({
     places: "places-library",
     routes: "routes-library",
     maps: "maps-library",
@@ -110,7 +133,7 @@ test("planning#302 offline, a load starts no script request, and after reset it 
     Reflect.deleteProperty(navigator, "onLine");
   }
   reset();
-  expect(await load("fake-key-for-tests")).toEqual({
+  expect(await whole(load("fake-key-for-tests"))).toEqual({
     places: "places-library",
     routes: "routes-library",
     maps: "maps-library",
