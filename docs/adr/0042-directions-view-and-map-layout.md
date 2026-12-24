@@ -56,7 +56,7 @@ We will draw the Nearby screen as Google Maps draws directions.
   scrolls to its top edge: the directions view's whole result card, or a notice, so no card edge or control is cut
   there; the shell finds it with `SHEET_KEY_SELECTOR` (`shell/sheet.ts`).
 - **Resting sheet (planning#372).** At peek the directions sheet shows the modes, the time, the station and the whole
-  "Open in Google Maps" button. `--sheet-peek` is 18rem there, capped so that the map controls and Google's terms
+  "Open in Google Maps" button. `--sheet-peek` is 17.75rem there, capped so that the map controls and Google's terms
   stay clear on a short phone, and never under 262px. The grip's 44px row lies wholly on the sheet, never over Google's
   logo and terms, and the modes start right under it.
 - **Sheet rules (Nearby).** A result, a status, a notice or a pick settles the sheet at peek; typing opens nothing (the

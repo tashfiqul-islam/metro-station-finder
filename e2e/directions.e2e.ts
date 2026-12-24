@@ -404,7 +404,8 @@ for (const size of PHONES) {
             false,
           );
         // Google's terms can be wider than the stub's: no part of the control is over the map at all.
-        expect(box.top, control).toBeGreaterThanOrEqual((await boxOf(page, ".gmap")).bottom);
+        // Half a pixel, as in `overlap`: the control and the map may share an edge.
+        expect(box.top, control).toBeGreaterThanOrEqual((await boxOf(page, ".gmap")).bottom - 0.5);
       }
     });
 
@@ -453,3 +454,88 @@ for (const size of PHONES) {
     });
   });
 }
+
+for (const height of [600, 568]) {
+  test.describe(`directions on a short phone, 360 x ${height} (planning#372)`, () => {
+    test.use({ viewport: { width: 360, height }, hasTouch: true });
+
+    test("planning#372 no map label runs under the top card, whichever way the route goes", async ({
+      page,
+    }) => {
+      await open(page, { movingCamera: true });
+      await searchForPlace(page, "motijheel");
+      await expect(page.locator(".dir-summary__time")).toHaveText("15 min");
+      const labels = page.locator(".gmap").locator(".map__end-name, .map__time");
+      for (const station of ["Motijheel", "Bangladesh Secretariat", "Uttara North"]) {
+        // The nearest station is chosen already, and its option reads "Motijheel (nearest)".
+        if (station !== "Motijheel")
+          await page.locator(".dir-field select").selectOption({ label: station });
+        await expect(page.locator(".dir-summary__time")).toHaveText("15 min");
+        await animationsSettled(page);
+        const card = await boxOf(page, ".dir-card");
+        const tops = await labels.evaluateAll((nodes) =>
+          nodes.map((node) => node.getBoundingClientRect().top),
+        );
+        for (const top of tops) expect(top, station).toBeGreaterThanOrEqual(card.bottom - 0.5);
+      }
+    });
+  });
+}
+
+/** Pixels near the colour in a screenshot of the box, decoded in a blank page (the app's own page has a strict CSP). */
+async function pixelsNear(page: Page, box: Box, colour: string): Promise<number> {
+  const shot = await page.screenshot({
+    clip: { x: box.left, y: box.top, width: box.right - box.left, height: box.bottom - box.top },
+  });
+  const blank = await page.context().newPage();
+  const count = await blank.evaluate(
+    async ([data, wanted]) => {
+      const bytes = Uint8Array.from(atob(data), (char) => char.codePointAt(0) ?? 0);
+      const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext("2d");
+      if (context === null) throw new Error("no 2d canvas");
+      context.drawImage(image, 0, 0);
+      const { data: seen } = context.getImageData(0, 0, image.width, image.height);
+      const [red = 0, green = 0, blue = 0] = (wanted.match(/\d+/gu) ?? []).map(Number);
+      let near = 0;
+      for (let at = 0; at < seen.length; at += 4) {
+        const off =
+          Math.abs((seen[at] ?? 0) - red) +
+          Math.abs((seen[at + 1] ?? 0) - green) +
+          Math.abs((seen[at + 2] ?? 0) - blue);
+        if (off < 120) near += 1;
+      }
+      return near;
+    },
+    [shot.toString("base64"), colour] as const,
+  );
+  await blank.close();
+  return count;
+}
+
+test.describe("map names (planning#372)", () => {
+  test.use({ deviceScaleFactor: 3, viewport: { width: 390, height: 844 } });
+
+  test("planning#372 a name's halo covers none of its letters", async ({ page }) => {
+    await open(page, { movingCamera: true });
+    await searchForPlace(page, "motijheel");
+    await page.locator(".dir-field select").selectOption({ label: "Dhaka University" });
+    await expect(page.locator(".dir-summary__time")).toHaveText("15 min");
+    await animationsSettled(page);
+    const name = page.locator(".gmap .map__end-name");
+    await expect(name).toHaveText("Dhaka University");
+    const box = await boxOf(page, ".gmap .map__end-name");
+    const colour = await name.evaluate((node) => getComputedStyle(node).fill);
+    const withHalo = await pixelsNear(page, box, colour);
+    // The letters alone: WebKit once painted each letter's halo over the letter before it.
+    await page.locator(".gmap .map__marks").evaluate((marks) => {
+      for (const text of marks.querySelectorAll("text")) text.style.setProperty("stroke", "none");
+    });
+    const alone = await pixelsNear(page, box, colour);
+    expect(alone).toBeGreaterThan(100);
+    expect(withHalo / alone).toBeGreaterThan(0.95);
+  });
+});

@@ -143,12 +143,13 @@ const ROUTE = {
   name: "Dhaka University",
   time: "34 min",
   half: 140,
+  above: 200,
   below: 200,
 };
 
 test("planning#372 the station's name sits on its outer side and the time beside the route, clear of it and the marks", () => {
   const { name, time } = routeLabels(ROUTE);
-  expect(name.y).toBeLessThan(ROUTE.station.y);
+  expect(name?.y).toBeLessThan(ROUTE.station.y);
   expect(time).not.toBeNull();
   if (time === null) return;
   const half = { x: time.width / 2, y: time.height / 2 };
@@ -164,16 +165,16 @@ test("planning#372 the station's name sits on its outer side and the time beside
 
 test("planning#372 a name near the edge moves in, off the map controls, and stays over its mark", () => {
   const wide = { ...ROUTE, name: "Bangladesh Secretariat" };
-  const free = routeLabels({ ...wide, half: 400 }).name.x;
-  const kept = routeLabels({ ...wide, half: 110 }).name.x;
+  const free = routeLabels({ ...wide, half: 400 }).name?.x;
+  const kept = routeLabels({ ...wide, half: 110 }).name?.x;
   expect(free).toBe(200);
   expect(kept).toBeLessThan(200);
-  expect(200 - kept).toBeLessThan((wide.name.length * 7.4) / 2);
+  expect(200 - (kept ?? 0)).toBeLessThan((wide.name.length * 7.4) / 2);
 });
 
 test("planning#372 a name moves to the other side when the route runs through it", () => {
   const up = [ROUTE.station, { x: 200, y: 20 }, { x: 60, y: 20 }, ROUTE.start];
-  expect(routeLabels({ ...ROUTE, path: up }).name.y).toBeGreaterThan(ROUTE.station.y);
+  expect(routeLabels({ ...ROUTE, path: up }).name?.y).toBeGreaterThan(ROUTE.station.y);
 });
 
 test("planning#372 a name leaves the side where the start's mark is, even with the route on the other", () => {
@@ -187,15 +188,28 @@ test("planning#372 a name leaves the side where the start's mark is, even with t
     { x: 200, y: 160 },
     ROUTE.station,
   ];
-  expect(routeLabels({ ...ROUTE, start, path }).name.y).toBeGreaterThan(ROUTE.station.y);
+  expect(routeLabels({ ...ROUTE, start, path }).name?.y).toBeGreaterThan(ROUTE.station.y);
 });
 
 test("planning#372 a name under the lowest end moves above it when Google's logo and terms are there", () => {
   // Upside down: the station is the low end, the route leaves it upwards.
   const low = { ...ROUTE, station: ROUTE.start, start: ROUTE.station };
-  expect(routeLabels(low).name.y).toBeGreaterThan(low.station.y);
+  expect(routeLabels(low).name?.y).toBeGreaterThan(low.station.y);
   // The route's middle is y = 200 and the station is 100 under it.
-  expect(routeLabels({ ...low, below: 120 }).name.y).toBeLessThan(low.station.y);
+  expect(routeLabels({ ...low, below: 120 }).name?.y).toBeLessThan(low.station.y);
+});
+
+test("planning#372 a name over the highest end moves under it when the top card is there, and hides with no place at all", () => {
+  expect(routeLabels(ROUTE).name?.y).toBeLessThan(ROUTE.station.y);
+  // The route's middle is y = 200 and the station is 100 over it.
+  expect(routeLabels({ ...ROUTE, above: 120 }).name?.y).toBeGreaterThan(ROUTE.station.y);
+  // The start's mark is right under the station and the top card over it.
+  const start = { x: 200, y: 132 };
+  const shut = { ...ROUTE, start, path: [start, { x: 260, y: 116 }, ROUTE.station], above: 30 };
+  expect(routeLabels(shut).name).toBeNull();
+  // On a very short map the only free side is along the route itself: the name would hide it.
+  const along = [ROUTE.start, { x: 150, y: 130 }, { x: 250, y: 130 }, ROUTE.station];
+  expect(routeLabels({ ...ROUTE, path: along, above: 120 }).name).toBeNull();
 });
 
 test("planning#372 a time that fits nowhere in the free width is not drawn, never put under the map controls", () => {

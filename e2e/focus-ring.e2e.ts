@@ -1,7 +1,13 @@
 import type { Locator, Page, TestInfo } from "@playwright/test";
 
 import { expect, mapReady, screenReady, test } from "./fixtures";
-import { installMapsStub, stubGeolocation } from "./maps-stub";
+import {
+  installMapsStub,
+  placeOptions,
+  placeQuery,
+  searchForPlace,
+  stubGeolocation,
+} from "./maps-stub";
 
 /**
  * METRO-118: script-moved focus (the result heading) draws a ring only when the last input was the keyboard
@@ -150,6 +156,50 @@ test.describe("focus ring after script-moved focus (METRO-118)", () => {
     await expect(resultName(page)).toBeFocused();
     await animationsEnded(page);
     expect((await ring(resultName(page))).outline).toBe(true);
+  });
+
+  test("planning#372 typing a place then clicking or tapping the option draws no ring on the station's name", async ({
+    page,
+  }, info) => {
+    await open(page);
+    await press(combo(page), info);
+    await page.keyboard.type(placeQuery("motijheel"));
+    await press(placeOptions(page).first(), info);
+    await expect(resultName(page)).toBeFocused();
+    await animationsEnded(page);
+    expect(await ring(resultName(page))).toEqual({ outline: false, shadow: false });
+  });
+
+  test("planning#372 choosing a place with the keyboard draws a ring clear of the Bangla name under it", async ({
+    page,
+  }) => {
+    await open(page);
+    await searchForPlace(page, "motijheel");
+    await expect(resultName(page)).toBeFocused();
+    await animationsEnded(page);
+    expect((await ring(resultName(page))).outline).toBe(true);
+    const gap = await resultName(page).evaluate((heading) => {
+      const { outlineOffset, outlineWidth } = getComputedStyle(heading);
+      const reach = Number.parseFloat(outlineOffset) + Number.parseFloat(outlineWidth);
+      const under = heading.nextElementSibling?.getBoundingClientRect().top ?? 0;
+      return under - heading.getBoundingClientRect().bottom - reach;
+    });
+    expect(gap).toBeGreaterThanOrEqual(0);
+  });
+
+  test("planning#372 the ring on Walk and Car is drawn whole, inside the button", async ({
+    page,
+  }) => {
+    await open(page);
+    await searchForPlace(page, "motijheel");
+    const walk = page.getByRole("button", { name: /^Walk/u });
+    await walk.focus();
+    const reach = await walk.evaluate((node) => {
+      const { outlineOffset, outlineWidth } = getComputedStyle(node);
+      return Number.parseFloat(outlineOffset) + Number.parseFloat(outlineWidth);
+    });
+    expect((await ring(walk)).outline).toBe(true);
+    expect(reach).toBeLessThanOrEqual(0);
   });
 
   test.describe("error fallback", () => {

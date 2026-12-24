@@ -35,6 +35,8 @@ interface ShownResult {
   /** The chosen place, named in the directions view and its link; null for the device position (planning#371). */
   readonly place: PlaceSuggestion | null;
   readonly focus: boolean;
+  /** How the place was chosen: after a pointer the heading takes focus without a ring; undefined for a device fix. */
+  readonly source: "keyboard" | "pointer" | undefined;
   /** Counts results, so a second result at the same point still mounts a new one and moves focus. */
   readonly seq: number;
 }
@@ -121,13 +123,18 @@ export function useLocationOutcome({ onLocation, onSettle }: Arguments) {
       setSearchFailed(true);
     },
     /** The result for a good device fix (no place) or a chosen place; `focus` false keeps focus and the sheet where they are. */
-    show(origin: Coordinate, place: PlaceSuggestion | null, focus: boolean): void {
+    show(
+      origin: Coordinate,
+      place: PlaceSuggestion | null,
+      focus: boolean,
+      source?: "keyboard" | "pointer",
+    ): void {
       const next = findNearestStation(stations, origin);
       results.current += 1;
       setSearchFailed(false);
       setLocating(false);
       setNotice(null);
-      setShown({ origin, place, focus, seq: results.current });
+      setShown({ origin, place, focus, source, seq: results.current });
       onLocation?.({
         stationId: next.kind === "nearest" ? next.station.id : null,
         position: place === null && next.kind === "nearest" ? origin : null,

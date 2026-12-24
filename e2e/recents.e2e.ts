@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { axeBuilder, expect, screenReady, test } from "./fixtures";
+import { axeBuilder, expect, fontsLoaded, screenReady, test } from "./fixtures";
 import { installMapsStub, placeSearch, searchForPlace } from "./maps-stub";
 
 /**
@@ -39,6 +39,8 @@ test("planning#308 a station picked in search is listed under Recent after a rel
   await pickStation(page, "farm", "Farmgate");
   await pickStation(page, "agar", "Agargaon");
   expect(await stored(page)).toBe("agargaon farmgate");
+  // The picked station shows its fares in the mono face: a reload during its download is a console error in Firefox.
+  await fontsLoaded(page);
   await page.reload();
   await screenReady(page);
   const field = placeSearch(page);

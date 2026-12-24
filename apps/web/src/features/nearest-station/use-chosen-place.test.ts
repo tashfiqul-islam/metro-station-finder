@@ -22,7 +22,7 @@ afterAll(() => {
 function choose(location: Coordinate) {
   const onLocation = vi.fn<(outcome: LocationOutcome | null) => void>();
   const { result } = renderHook(() => useChosenPlace(useLocationOutcome({ onLocation })));
-  act(() => result.current.choose(location, PLACE));
+  act(() => result.current.choose(location, PLACE, "keyboard"));
   return onLocation;
 }
 

@@ -294,6 +294,7 @@ export function NearestStation({
             origin={result.origin}
             place={result.place}
             focus={result.focus}
+            source={result.source}
             onRoute={onRoute}
             editing={editing}
             onEdit={() => setEditing(true)}

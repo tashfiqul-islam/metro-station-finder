@@ -353,7 +353,7 @@
     --sheet-peek: max(
       262px,
       min(
-        18rem,
+        17.75rem,
         calc(100dvh - var(--top-h) - env(safe-area-inset-top) - var(--sheet-reserve) - 180px)
       )
     );
@@ -387,14 +387,14 @@
     backdrop-filter: none;
   }
   /* The grip follows the content in the DOM (focus order) and is drawn at the sheet's top. planning#372: its bar sits
-     at the top of its 44px row and the content starts right under the row. The whole target stays on the sheet: above
+     a little over the middle of its 44px row and the content starts right under the row. The whole target stays on the sheet: above
      the edge are Google's logo and terms. */
   .app[data-layout="map"] .panel__handle {
     order: -1;
   }
   .app[data-layout="map"] .panel__grip {
     align-items: flex-start;
-    padding-top: 9px;
+    padding-top: 16px;
   }
   .app[data-layout="map"] .panel__scroll {
     padding-top: 0;

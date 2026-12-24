@@ -8,6 +8,7 @@ import { buildRows, listStations, placesView, recentStations, statusText } from 
 import type { Row } from "./model";
 import { addRecent, useRecents } from "./recents";
 import { usePlaceChoice } from "./use-place-choice";
+import type { ChoiceSource } from "./use-place-choice";
 import { usePlaceSuggestions } from "./use-place-suggestions";
 import { usePlacesAvailable } from "./use-places-available";
 import { usePressHold } from "./use-press-hold";
@@ -16,7 +17,7 @@ interface Arguments {
   readonly stations: readonly Station[];
   readonly input: RefObject<HTMLInputElement | null>;
   readonly onStation: (station: Station, source: "keyboard" | "pointer") => void;
-  readonly onPlace: (location: Coordinate, place: PlaceSuggestion) => void;
+  readonly onPlace: (location: Coordinate, place: PlaceSuggestion, source: ChoiceSource) => void;
   readonly onPlaceFailure: () => void;
   readonly onEngage: () => void;
 }
@@ -118,7 +119,7 @@ export function useSearchField({
       onStation(row.match.station, source);
     } else {
       settle(row.suggestion.name);
-      place.choose(row.suggestion);
+      place.choose(row.suggestion, source);
     }
   }
 

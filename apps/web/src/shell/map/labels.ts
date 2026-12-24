@@ -158,12 +158,14 @@ const STEP = 4;
 const ALONG = [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74];
 /** More than any route has samples: a side of the station no name may take while the other is free. */
 const TAKEN = 1e6;
+/** The most of the route, in samples, a name may cover: the route going straight through it, a slope included. */
+const THROUGH = 6;
 /** Clear space between the route's middle line and the time beside it. */
 const TIME_GAP = 9;
 
 export interface RouteLabels {
-  /** The middle of the station's name. */
-  readonly name: Point;
+  /** The middle of the station's name; null with no clear place for it. */
+  readonly name: Point | null;
   /** The time's box around its middle, beside the route; null with no time or no clear place for it. */
   readonly time: (Point & { readonly width: number; readonly height: number }) | null;
 }
@@ -195,9 +197,9 @@ const clamp = (value: number, low: number, high: number): number =>
  * The two labels of the directions view (planning#372), in pixels. The camera centres the route in the frame, so a
  * label kept within `half` a clear width of the route's centre never runs under the map controls or off the edge. The
  * name goes above or below its station, on the side the route crosses least (the outer side when equal), and shifts
- * along but always stays over its mark; it leaves a side where the start's mark or Google's logo and terms are. The time
- * sits beside the route, as near its middle as it is clear of the route, the marks and the name; with no place free it
- * is not drawn, as the sheet says it too.
+ * along but always stays over its mark; it leaves a side where the start's mark, the top card or Google's logo and terms
+ * are. The time sits beside the route, as near its middle as it is clear of the route, the marks and the name. A label
+ * with no place free is not drawn, as the sheet says it too.
  */
 export function routeLabels({
   station,
@@ -206,6 +208,7 @@ export function routeLabels({
   name,
   time,
   half,
+  above,
   below,
 }: {
   readonly station: Point;
@@ -215,6 +218,8 @@ export function routeLabels({
   readonly time: string | null;
   /** Half the width free for labels. */
   readonly half: number;
+  /** How far over the route's middle labels may reach: the top card is above. */
+  readonly above: number;
   /** How far under the route's middle labels may reach: Google's logo and terms are below. */
   readonly below: number;
 }): RouteLabels {
@@ -238,18 +243,20 @@ export function routeLabels({
       .length;
   const nameAt = (offset: number): Box => boxAt({ x, y: station.y + offset }, width, NAME_HEIGHT);
   const startBox = boxAt(start, 2 * MARK_REACH, 2 * MARK_REACH);
+  const ceiling = middle("y") - above;
   const floor = middle("y") + below;
   const cost = (offset: number): number => {
     const box = nameAt(offset);
-    return crossed(box) + (overlaps(box, startBox) || box.bottom > floor ? TAKEN : 0);
+    const taken = overlaps(box, startBox) || box.top < ceiling || box.bottom > floor;
+    return crossed(box) + (taken ? TAKEN : 0);
   };
-  const y = station.y + (cost(-outer) < cost(outer) ? -outer : outer);
-  const placed = { x: round1(x), y: round1(y) };
+  const side = cost(-outer) < cost(outer) ? -outer : outer;
+  const placed = cost(side) <= THROUGH ? { x: round1(x), y: round1(station.y + side) } : null;
   if (time === null || along.length === 0) return { name: placed, time: null };
 
   const size = { width: round1(time.length * 6.8 + 18), height: TIME_HEIGHT };
   const taken = [
-    boxAt(placed, width, NAME_HEIGHT),
+    ...(placed === null ? [] : [boxAt(placed, width, NAME_HEIGHT)]),
     boxAt(station, 2 * MARK_REACH, 2 * MARK_REACH),
     startBox,
   ];
@@ -266,6 +273,7 @@ export function routeLabels({
   }).filter(
     (at) =>
       Math.abs(at.x - centre) + size.width / 2 <= half &&
+      at.y - size.height / 2 >= ceiling &&
       at.y + size.height / 2 <= floor &&
       !taken.some((other) => overlaps(boxAt(at, size.width, size.height), other)),
   );

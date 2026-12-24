@@ -127,13 +127,21 @@
 .map__pin-halo {
   fill: var(--color-accent-soft);
 }
-.map__label {
+.map__label,
+.map__end-name {
   fill: var(--color-map-label);
+}
+/* A halo is its own text under the letters (LineMap.tsx `HaloText`). */
+.map__label-halo,
+.map__end-name-halo {
+  fill: none;
   stroke: var(--color-map-halo);
+  stroke-linejoin: round;
+}
+.map__label,
+.map__label-halo {
   font-family: var(--font-sans);
   font-weight: var(--fw-medium);
-  paint-order: stroke;
-  stroke-linejoin: round;
 }
 .map__pill {
   fill: var(--color-map-label);
@@ -191,13 +199,10 @@
 .map__end-edge {
   fill: var(--color-map-casing);
 }
-.map__end-name {
-  fill: var(--color-map-label);
-  stroke: var(--color-map-halo);
+.map__end-name,
+.map__end-name-halo {
   font-family: var(--font-sans);
   font-weight: var(--fw-strong);
-  paint-order: stroke;
-  stroke-linejoin: round;
 }
 .map__time {
   fill: var(--color-map-walk);
@@ -314,6 +319,9 @@
   }
   .map__label {
     fill: CanvasText;
+  }
+  .map__label-halo,
+  .map__end-name-halo {
     stroke: Canvas;
   }
   .map__pin {
@@ -369,10 +377,6 @@
   .map__end-name,
   .map__time-text {
     fill: CanvasText;
-    stroke: Canvas;
-  }
-  .map__time-text {
-    stroke: none;
   }
 }
 

@@ -1,6 +1,6 @@
 import type { Coordinate, StationId } from "@metro/core";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement, ReactNode, SVGAttributes } from "react";
 import { createPortal, flushSync } from "react-dom";
 
 import type { BaseMap } from "../../adapters/maps/context";
@@ -135,6 +135,33 @@ function EndMark({
   );
 }
 
+/**
+ * A name with a halo, as two texts: the halo under, the letters over it. One text with `paint-order: stroke` is wrong in
+ * WebKit, which paints letter by letter, so each letter's halo covers the end of the letter before it (planning#372).
+ */
+function HaloText({
+  name,
+  halo,
+  children,
+  ...at
+}: SVGAttributes<SVGTextElement> & {
+  readonly name: string;
+  /** The halo's stroke width: half of it shows around the letters. */
+  readonly halo: number;
+  readonly children: string;
+}): ReactElement {
+  return (
+    <>
+      <text {...at} className={`${name}-halo`} strokeWidth={halo} aria-hidden="true">
+        {children}
+      </text>
+      <text {...at} className={name}>
+        {children}
+      </text>
+    </>
+  );
+}
+
 /** The points a route frames: the rider's end, the highlighted stations and the path; null when there is no walk to frame. */
 function walkFocus(
   origin: Coordinate | undefined,
@@ -249,6 +276,7 @@ export function LineMap({
           name: end.name,
           time,
           half: Math.max(LEAST_HALF_PX, width / 2 - ROUTE_ROOM.x),
+          above: height === 0 ? Number.POSITIVE_INFINITY : height / 2,
           below: height === 0 ? Number.POSITIVE_INFINITY : height / 2 - ATTRIBUTION_PX,
         });
   const all = points(stops);
@@ -414,33 +442,35 @@ export function LineMap({
                 </text>
               </>
             ) : (
-              <text
-                className="map__label"
+              <HaloText
+                name="map__label"
+                halo={3.5}
                 x={label.textX}
                 y={label.textY}
                 textAnchor={label.anchor}
                 fontSize="11.5"
-                strokeWidth="3.5"
               >
                 {stop.name}
-              </text>
+              </HaloText>
             )}
           </g>
         );
       })}
       {route === null || end === undefined ? null : (
         <g transform={`scale(${scaleText(unit)})`}>
-          <text
-            className="map__end-name"
-            x={route.name.x}
-            y={route.name.y}
-            textAnchor="middle"
-            dominantBaseline="central"
-            fontSize="13"
-            strokeWidth="6"
-          >
-            {end.name}
-          </text>
+          {route.name === null ? null : (
+            <HaloText
+              name="map__end-name"
+              halo={6}
+              x={route.name.x}
+              y={route.name.y}
+              textAnchor="middle"
+              dominantBaseline="central"
+              fontSize="13"
+            >
+              {end.name}
+            </HaloText>
+          )}
           {route.time === null ? null : (
             <>
               <rect

@@ -183,8 +183,9 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  /* Wide enough for "Car" and "15 min" alike, so a time that arrives moves nothing. */
-  min-width: 6rem;
+  /* Wide enough for "Car" and "15 min" alike, so a time that arrives moves nothing; never over half the row, so large
+     text does not scroll the sheet sideways. */
+  min-width: min(6rem, 50% - var(--space-1));
   min-height: var(--target);
   padding: 0 var(--space-1);
   font-size: var(--fs-15);
@@ -226,22 +227,26 @@
     color: var(--color-fg);
   }
 }
-/* On a phone the grip's 44px row is above: the label sits in the upper part of its own 44px target, and the hairline
-   and the underline 8px above the target's end, so the modes look close to the grip and both keep their size. */
+/* Inset: the sheet's scroller would cut the ring at the row's top edge. */
+.dir-mode:focus-visible {
+  outline-offset: calc(var(--focus-width) * -1);
+}
+/* On a phone the grip's 44px row is above: the label sits at the top of its own 44px target, and the hairline
+   and the underline 11px above the target's end, so the modes look close to the grip and both keep their size. */
 @media (max-width: 767.98px) {
   .dir-modes {
     border-bottom: 0;
-    background: linear-gradient(var(--color-hair), var(--color-hair)) 0 calc(100% - 8px) / 100% 1px
+    background: linear-gradient(var(--color-hair), var(--color-hair)) 0 calc(100% - 11px) / 100% 1px
       no-repeat;
   }
   .dir-mode {
-    padding-bottom: 12px;
+    padding-bottom: 18px;
   }
   .dir-mode::after {
-    bottom: 8px;
+    bottom: 11px;
   }
   .dir-modes + .dir-summary {
-    margin-top: 0;
+    margin-top: -3px;
   }
 }
 @media (forced-colors: active) {
@@ -286,10 +291,21 @@
   min-width: 0;
 }
 .dir-station__name {
+  width: fit-content;
+  /* Room for the focus ring beside the letters. */
+  margin: 0 -4px;
+  padding: 0 4px;
   font-size: var(--fs-18);
   line-height: 1.25;
   font-weight: var(--fw-bold);
   letter-spacing: -0.015em;
+}
+/* The name's focus ring sits close to it, so it does not cut the Bangla letters under it. */
+.dir-station__name:focus-visible {
+  outline-offset: 0;
+}
+.dir-station__name + .metric__about {
+  margin-top: 3px;
 }
 .dir-open {
   width: 100%;

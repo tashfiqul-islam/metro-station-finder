@@ -56,6 +56,8 @@ interface LocationResultProps {
   readonly origin: Coordinate;
   /** Whether the result heading takes focus when this mounts (false when a late result lands while typing). */
   readonly focus: boolean;
+  /** How the place was chosen: after a tap or click the heading must not inherit the field's ring (METRO-118). */
+  readonly source?: "keyboard" | "pointer" | undefined;
   /** The chosen place, where the route ends at first; null for the device position ("Your location", the start). */
   readonly place?: PlaceSuggestion | null | undefined;
   /** The route the map shows, on every change (planning#345, planning#355). */
@@ -96,6 +98,7 @@ function summaryOf(view: RouteView, mode: TravelMode, pace: ReturnType<typeof us
 export function LocationResult({
   origin,
   focus,
+  source,
   place = null,
   onRoute,
   onEdit,
@@ -146,9 +149,10 @@ export function LocationResult({
   /** Stable, so focus moves when the heading mounts and not on every render. */
   const focusHeading = useCallback(
     (node: HTMLElement | null): void => {
-      if (node !== null && focus) node.focus();
+      if (node === null || !focus) return;
+      node.focus(source === undefined ? undefined : { focusVisible: source === "keyboard" });
     },
-    [focus],
+    [focus, source],
   );
 
   if (found === null || station === null) {
