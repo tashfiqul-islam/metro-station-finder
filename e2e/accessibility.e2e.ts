@@ -18,6 +18,13 @@ const CONTROLS_OK =
   "<!doctype html><html lang='en'><head><title>t</title></head><body><main><h1>t</h1>" +
   "<button>one</button> <input aria-label='field'> <button>two</button></main></body></html>";
 
+/** CONTROLS_OK with a fixed overlay that `removal` (script source, `cover` in scope) takes away once a button has focus. */
+const coveredUntil = (removal: string): string =>
+  CONTROLS_OK.replace(
+    "</main>",
+    `</main><div class='cover' style='position:fixed;inset:0 0 0 0;background:#fff;pointer-events:auto'></div><script>addEventListener('focusin',(e)=>{if(e.target.tagName!=='BUTTON')return;const cover=document.querySelector('.cover');${removal}});</script>`,
+  );
+
 test.describe("axe configuration (METRO-41)", () => {
   test("METRO-41 the scan runs the WCAG 2.2 AA tag list plus best-practice", async ({ page }) => {
     await page.setContent(CONTROLS_OK);
@@ -458,6 +465,22 @@ test.describe("keyboard flow (METRO-41)", () => {
       ),
     );
     // planning#238: the message names the control and what covers it, so a CI failure carries its cause.
+    await expect(expectTabReachesEveryControl(page, { expected: 3 })).rejects.toThrow(
+      /control 0 \(button\) is not covered \(first covering element: div\.cover\)/u,
+    );
+  });
+
+  test("planning#370 a cover gone a frame after focus passes, as the app's own focus scroll does", async ({
+    page,
+  }) => {
+    await page.setContent(coveredUntil("requestAnimationFrame(()=>cover?.remove());"));
+    expect(await expectTabReachesEveryControl(page, { expected: 3 })).toBe(3);
+  });
+
+  test("planning#370 the check fails on a control still covered a second after it takes focus", async ({
+    page,
+  }) => {
+    await page.setContent(coveredUntil("setTimeout(()=>cover?.remove(),1000);"));
     await expect(expectTabReachesEveryControl(page, { expected: 3 })).rejects.toThrow(
       /control 0 \(button\) is not covered \(first covering element: div\.cover\)/u,
     );
