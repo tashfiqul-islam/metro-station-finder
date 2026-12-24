@@ -1,12 +1,10 @@
 /**
- * METRO-105 (ADR-0021): WCAG contrast of the design tokens in both themes. `PAIRS` is the design handoff's
- * accessibility table (81 rows less three removed notice-title rows, planning#272). A translucent surface is
- * composited over every backdrop it can sit on and the lowest ratio counts: `glass` over the map background and
- * the page; `raised`, `muted`, `muted-2` and `accent-soft` over the card, the page and the glass panel.
+ * WCAG contrast of the design tokens in both themes. A translucent surface is composited over every backdrop it can sit
+ * on, and the lowest ratio counts.
  */
 
 /** Red, green, blue (0 to 255) and alpha (0 to 1). */
-export type Rgba = readonly [number, number, number, number];
+type Rgba = readonly [number, number, number, number];
 export type Tokens = Readonly<Record<string, string>>;
 
 export function parseColor(text: string): Rgba {
@@ -76,7 +74,7 @@ function declarations(body: string | null): Tokens {
   );
 }
 
-export interface ThemeTokens {
+interface ThemeTokens {
   readonly light: Tokens;
   /** Light tokens with the dark overrides applied. */
   readonly dark: Tokens;
@@ -96,10 +94,7 @@ function extractOne(css: string): Omit<ThemeTokens, "dark"> {
   return { light, darkOverrides, fallbackOverrides };
 }
 
-/**
- * The tokens of one or more token files (`tokens.css` and the files that hold the feedback and map colours),
- * merged: each file has the same three theme blocks.
- */
+/** The merged tokens of one or more token files, each with the same three theme blocks. */
 export function extractTokens(css: string, ...more: readonly string[]): ThemeTokens {
   const parts = [css, ...more].map(extractOne);
   const merge = (pick: (part: Omit<ThemeTokens, "dark">) => Tokens): Tokens =>
@@ -114,7 +109,7 @@ export function extractTokens(css: string, ...more: readonly string[]): ThemeTok
   };
 }
 
-export interface ReducedTransparency {
+interface ReducedTransparency {
   /** The selectors of the `prefers-reduced-transparency` rule, trimmed. */
   readonly selectors: readonly string[];
   readonly overrides: Tokens;
@@ -129,7 +124,7 @@ export function extractReducedTransparency(css: string): ReducedTransparency {
   const inner = media ?? "";
   const open = inner.indexOf("{");
   const selectorText = open === -1 ? "" : inner.slice(0, open);
-  // Text after the rule: no theme block may follow it (the rule's own selector list is inside `inner`).
+  // No theme block may follow the rule.
   const after = media === null ? "" : css.slice(css.indexOf(marker) + marker.length + inner.length);
   const themeAfter =
     after.includes(':root[data-theme="dark"]') || after.includes(":root:not([data-theme])");
@@ -161,10 +156,9 @@ const colorOf = (tokens: Tokens, name: string): Rgba => {
   return parseColor(value);
 };
 
-/** Every opaque colour the token can appear as on screen (see the file comment). */
+/** Every opaque colour the token can appear as on screen. */
 export function surfaces(tokens: Tokens, name: string): Rgba[] {
-  // "a on b": token a painted over every surface b can be (rev 2 and 3 rows, e.g. "accent-soft on raised on glass-thick",
-  // "muted on glass-thick", "glass-thick on accent"); chains read right to left.
+  // "a on b" paints token a over every surface b can be; chains read right to left.
   const split = name.indexOf(" on ");
   if (split !== -1) {
     const top = colorOf(tokens, name.slice(0, split));
@@ -216,7 +210,7 @@ export function evaluatePairs(tokens: Tokens, pairs: readonly PairRow[] = PAIRS)
 const text = (use: string, fg: string, bg: string): PairRow => ["text", use, fg, bg, 4.5];
 const nonText = (use: string, fg: string, bg: string): PairRow => ["non-text", use, fg, bg, 3];
 
-/** The handoff table: rows 0 to 49 are revision 1, the rest revisions 2 and 3 (METRO-157). */
+/** Every foreground and surface pair the design uses. */
 export const PAIRS: readonly PairRow[] = [
   text("Body text on page", "fg", "bg"),
   text("Body text on card / ticket", "fg", "card"),
@@ -318,10 +312,7 @@ export const PAIRS: readonly PairRow[] = [
   text("Line card: label", "muted-fg", "raised"),
 ];
 
-/**
- * The Google base map's label colours (planning#197): `map-locality` and `map-area` text on the surfaces the style
- * array draws them on, with a `map-label-stroke` halo. Not in the handoff's table.
- */
+/** The Google base map's label colours, on the surfaces the style array draws them on. */
 export const BASE_MAP_PAIRS: readonly PairRow[] = [
   ...[
     "map-bg",

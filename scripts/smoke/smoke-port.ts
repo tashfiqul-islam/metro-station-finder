@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import type { AddressInfo } from "node:net";
 import { constants } from "node:os";
 
-/** The port every smoke consumer used before METRO-130; still the fallback when nothing resolved one. */
+/** The preview server's first choice of port, and the fallback when none was reported. */
 const DEFAULT_SMOKE_PORT = 4173;
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -17,9 +17,8 @@ export function parsePort(raw: string): number {
 }
 
 /**
- * The smoke origin's port: SMOKE_PORT, else 4173. Without an explicit SMOKE_PORT the Playwright main process sees
- * 4173 here, and its workers see the port the preview server bound, which `webServer.wait` stored in SMOKE_PORT
- * (planning#278).
+ * The smoke origin's port: SMOKE_PORT, else 4173. Playwright's workers see the port the preview server bound, which
+ * `webServer.wait` stored in SMOKE_PORT.
  */
 export function smokePort(env: Env): number {
   return previewPort(env).port;
@@ -34,10 +33,9 @@ export function portOf(address: string | AddressInfo | null): number {
 }
 
 /**
- * planning#278: the preview server's port options. An explicit SMOKE_PORT is used exactly (strictPort: a clash fails
- * loudly, and the live check's key lists only that origin). Without one, `vite preview` binds the first free port
- * from 4173 itself, moving on when a bind fails, and Playwright reads the bound port from SMOKE_READY. No port is
- * picked ahead of the bind, so a port taken in between cannot fail the run (it did in run 49522476549).
+ * The preview server's port options. An explicit SMOKE_PORT is used exactly, because the live check's key lists only
+ * that origin. Without one, `vite preview` binds the first free port from 4173 itself and Playwright reads it from
+ * SMOKE_READY: a port picked ahead of the bind could be taken in between.
  */
 export function previewPort(env: Env): { port: number; strictPort: boolean } {
   const raw = env["SMOKE_PORT"];
@@ -53,17 +51,15 @@ export function previewPort(env: Env): { port: number; strictPort: boolean } {
 export const SMOKE_READY = /Local:\s+http:\/\/127\.0\.0\.1:(?<smoke_port>\d+)\//u;
 
 /** How a smoke child ended: its exit code, and whether a signal (forwarded to it or its own) ended it. */
-export interface SmokeOutcome {
+interface SmokeOutcome {
   readonly code: number;
   readonly interrupted: boolean;
 }
 
 /**
- * Runs `<runner> <cli> test ...args`; resolves with how it ended. An explicit SMOKE_PORT reaches the child through
- * its environment; otherwise the preview server picks its own port (planning#278, see previewPort).
- * SIGINT and SIGTERM are forwarded to the child, and the parent waits for it, so a killed parent does not
- * leave Playwright and its preview server running on the port. A run that ended from a signal is `interrupted`
- * and its code is the conventional 128 plus the signal number (METRO-128: the caller then stops).
+ * Runs `<runner> <cli> test ...args` and resolves with how it ended. SIGINT and SIGTERM are forwarded and the parent
+ * waits, so a killed parent does not leave Playwright and its server running. A run that a signal ended is
+ * `interrupted`, with the conventional code of 128 plus the signal number.
  */
 function spawnSmoke(
   args: readonly string[],
@@ -112,7 +108,7 @@ function spawnSmoke(
 /** The flag that asks for the lab web-vitals run alone (the CI step); it is not passed on to Playwright. */
 const LAB_FLAG = "--vitals-lab";
 
-export interface SmokeRun {
+interface SmokeRun {
   readonly args: readonly string[];
   /** The lab web-vitals project only (`SMOKE_VITALS_LAB=1`), else every other project. */
   readonly lab: boolean;
@@ -128,13 +124,11 @@ function namesLab(arg: string): boolean {
 }
 
 /**
- * METRO-128: the lab web-vitals spec measures LCP, so no other test may share its CPU. It is its own Playwright
- * project in its own invocation (one worker). A full run is the main run, then the lab run. `--vitals-lab` (the
- * CI step, once per CI run), `--project=vitals-lab` or the lab spec's path is only the lab run. A run narrowed by
- * any other filter (`--project`, `--shard`, `--grep`, a test-file path) is only the main run, so the sharded CI
- * jobs never repeat the lab spec.
- * shortcut: a flag value in a separate token (`--reporter line`) reads as a file filter and skips the lab run;
- * write `--reporter=line`. A shuffle seed in its own token is recognised.
+ * The lab web-vitals spec measures LCP, so no other test may share its CPU: it is its own Playwright project in its own
+ * run. A full run is the main run, then the lab run. `--vitals-lab`, the lab project or the lab spec's path is only the
+ * lab run. Any other filter is only the main run, so the sharded CI jobs never repeat the lab spec.
+ * shortcut: a flag value in a separate token (`--reporter line`) reads as a file filter and skips the lab run; write
+ * `--reporter=line`. A shuffle seed in its own token is recognised.
  */
 export function planSmokeRuns(args: readonly string[]): SmokeRun[] {
   const rest = args.filter((arg) => arg !== LAB_FLAG);

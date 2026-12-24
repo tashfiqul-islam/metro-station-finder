@@ -1,7 +1,7 @@
 import { assertStandIn, pickNode, withFakeGh } from "./fake-gh";
 import { expectRejection } from "./test-support";
 
-test("METRO-92 on Windows only a real .exe qualifies, never an extensionless shim; elsewhere the first result", () => {
+test("on Windows only a real .exe qualifies, never an extensionless shim; elsewhere the first result", () => {
   const shim = String.raw`C:\Tools\node`;
   const exe = String.raw`C:\Program Files\nodejs\node.exe`;
   expect(pickNode([shim, "", exe], "win32")).toBe(exe);
@@ -11,7 +11,7 @@ test("METRO-92 on Windows only a real .exe qualifies, never an extensionless shi
   expect(() => pickNode(["", " "], "linux")).toThrow("nothing");
 });
 
-test("METRO-92 a stand-in that did not run the preload is rejected with what it printed", () => {
+test("a stand-in that did not run the preload is rejected with what it printed", () => {
   expect(() => assertStandIn("v26.13.0\n", "/tmp/gh")).toThrow(
     'did not run the preload (printed "v26.13.0\\n")',
   );
@@ -26,7 +26,7 @@ const snapshot = () => ({
   FAKE_GH: process.env["FAKE_GH"],
 });
 
-test("METRO-92 the helper's PATH, NODE_OPTIONS and FAKE_GH are visible only inside run", async () => {
+test("the helper's PATH, NODE_OPTIONS and FAKE_GH are visible only inside run", async () => {
   const saved = process.env["FAKE_GH"];
   try {
     for (const prior of [undefined, "prior-value"]) {

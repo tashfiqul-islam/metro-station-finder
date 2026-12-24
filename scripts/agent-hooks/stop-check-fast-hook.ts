@@ -7,8 +7,6 @@ try {
   process.exitCode = stopMain(readFileSync(0, "utf8"), process.versions.node);
 } catch {
   // A crash reports without blocking (exit 1), so it cannot loop; the error text is not shown.
-  console.error(
-    "Stop hook crashed before check:fast finished; run bun run check:fast by hand (planning#266).",
-  );
+  console.error("Stop hook crashed before check:fast finished; run bun run check:fast by hand.");
   process.exitCode = 1;
 }

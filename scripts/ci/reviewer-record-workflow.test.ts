@@ -1,28 +1,17 @@
 import { readFileSync } from "node:fs";
 
-import { isRecord } from "../lib/guards";
+import { record, workflow, workflowJob } from "../lib/test-support";
 
-const text = readFileSync(".github/workflows/reviewer-record.yml", "utf8");
-
-function record(value: unknown, what: string): Record<string, unknown> {
-  if (!isRecord(value)) throw new Error(`${what} is not an object`);
-  return value;
-}
-
-function parsedJob(id: string) {
-  const doc = record(Bun.YAML.parse(text), "workflow");
-  const jobs = record(doc["jobs"], "jobs");
-  const job = record(jobs[id], `jobs.${id}`);
-  const steps = job["steps"];
-  if (!Array.isArray(steps)) throw new Error("steps is not a list");
-  return { doc, jobs, job, steps: (steps as unknown[]).map((s, i) => record(s, `step ${i}`)) };
-}
+const FILE = "reviewer-record.yml";
+const text = readFileSync(`.github/workflows/${FILE}`, "utf8");
+const doc = workflow(FILE);
+const parsedJob = (id: string) => workflowJob(FILE, id);
 
 /** The evaluate job: the one that checks out code and runs third-party actions. */
 const parsed = () => parsedJob("evaluate");
 
-test("planning#211 the workflow is named Reviewer record and has the start, evaluate and finish jobs", () => {
-  const { doc, jobs, job } = parsed();
+test("the workflow is named Reviewer record and has the start, evaluate and finish jobs", () => {
+  const jobs = record(doc["jobs"], "jobs");
   expect(doc["name"]).toBe("Reviewer record");
   expect(Object.keys(jobs)).toEqual(["start", "evaluate", "finish"]);
   // No job is named like the required check, or its own result would compete with the commit status; a skipped or
@@ -32,11 +21,10 @@ test("planning#211 the workflow is named Reviewer record and has the start, eval
     "Evaluate the Reviewer record",
     "Finish the Reviewer record",
   ]);
-  expect(job["if"]).toBeUndefined();
+  expect(parsed().job["if"]).toBeUndefined();
 });
 
-test("planning#322 it runs on pull_request, including body edits, and when a review is submitted", () => {
-  const { doc } = parsed();
+test("it runs on pull_request, including body edits, and when a review is submitted", () => {
   const on = record(doc["on"], "on");
   expect(Object.keys(on)).toEqual(["pull_request", "pull_request_review"]);
   const pr = record(on["pull_request"], "on.pull_request");
@@ -47,11 +35,10 @@ test("planning#322 it runs on pull_request, including body edits, and when a rev
   });
 });
 
-test("METRO-36 it has its own per-pull-request concurrency group, not the Quality one", () => {
-  const { doc } = parsed();
+test("it has its own per-pull-request concurrency group, not the Quality one", () => {
   expect(doc["concurrency"]).toEqual({
     group: "reviewer-record-${{ github.event.pull_request.number }}",
-    // planning#217: every run posts its own result, so runs queue instead of cancelling.
+    // Every run posts its own result, so runs queue instead of cancelling.
     "cancel-in-progress": false,
   });
 });
@@ -63,7 +50,7 @@ const STATUS_ENV = {
   RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
 };
 
-test("planning#256 start has one gh api step that sets the Reviewer record commit status pending", () => {
+test("start has one gh api step that sets the Reviewer record commit status pending", () => {
   const { job, steps } = parsedJob("start");
   expect(steps).toHaveLength(1);
   const [step = {}] = steps;
@@ -78,15 +65,14 @@ test("planning#256 start has one gh api step that sets the Reviewer record commi
     undefined,
     undefined,
   ]);
-  // No job creates a check run: the required check is a commit status.
+  // The required check is a commit status, so no job creates a check run.
   expect(text).not.toMatch(/check-runs|checks: write/u);
 });
 
 /**
- * Plays jobs in the given order against one fake commit, each timeline in the same shell, and returns the arguments
- * (without -f) of the latest status POST after each timeline, `none` when nothing was posted. A step is `start <run>`
- * or `finish <run> <decision> [<evaluate result>]`; each run has its own RUN_URL, as each workflow run has its own id.
- * The fake gh answers a read with the `target_url` of the latest POST, which finish compares with its own RUN_URL.
+ * Plays jobs in order against one fake commit and returns the arguments of the latest status POST of each timeline,
+ * `none` when nothing was posted. A step is `start <run>` or `finish <run> <decision> [<evaluate result>]`. The fake gh
+ * answers a read with the `target_url` of the latest POST, which finish compares with its own RUN_URL.
  */
 function playRuns(timelines: readonly (readonly string[])[]): string[] {
   const fake = [
@@ -127,7 +113,7 @@ function playRuns(timelines: readonly (readonly string[])[]): string[] {
 
 const stateOf = (post: string) => /\|state=(\w+)\|/u.exec(post)?.[1] ?? post;
 
-test("planning#211 finish has one gh api step that always runs once start set the status pending", () => {
+test("finish has one gh api step that always runs once start set the status pending", () => {
   const { job, steps } = parsedJob("finish");
   expect(steps).toHaveLength(1);
   expect(job["needs"]).toEqual(["start", "evaluate"]);
@@ -141,11 +127,11 @@ test("planning#211 finish has one gh api step that always runs once start set th
   });
 });
 
-test("planning#256 finish sets the status of the pull request head from the decision", () => {
+test("finish sets the status of the pull request head from the decision", () => {
   expect(playRuns([["start 1", "finish 1 pass"]])).toEqual([
     "|api|--method|POST|repos/o/r/statuses/abc|state=success|context=Reviewer record|description=r|target_url=https://example.test/run/1",
   ]);
-  // planning#248: a pending record posts pending, which blocks the merge without showing the pull request as failed.
+  // A pending status blocks the merge without showing the pull request as failed.
   expect(
     playRuns([
       ["start 1", "finish 1 fail"],
@@ -154,10 +140,9 @@ test("planning#256 finish sets the status of the pull request head from the deci
   ).toEqual(["failure", "pending"]);
 });
 
-test("planning#257 finish reads the target_url of the newest Reviewer record status that GitHub Actions set", () => {
-  // The fake gh answers any query, so the exact read is pinned here. jq is not a pinned mise tool, so no test runs
-  // it. A `[-1]` (the oldest status), a missing context filter (another context's status) or a missing creator
-  // filter (a status someone else set can make every finish skip) changes this string.
+test("finish reads the target_url of the newest Reviewer record status that GitHub Actions set", () => {
+  // The fake gh answers any query, so the exact read is pinned here: the newest status, of this context, set by GitHub
+  // Actions. A status someone else set could otherwise make every finish skip.
   const script = String(parsedJob("finish").steps[0]?.["run"]);
   expect(
     script
@@ -169,7 +154,7 @@ test("planning#257 finish reads the target_url of the newest Reviewer record sta
   ]);
 });
 
-test("planning#256 a broken, cancelled or silent evaluator sets the status failed, never pending or passed", () => {
+test("a broken, cancelled or silent evaluator sets the status failed, never pending or passed", () => {
   const cases = [
     "'' failure",
     "'' cancelled",
@@ -184,7 +169,7 @@ test("planning#256 a broken, cancelled or silent evaluator sets the status faile
     );
 });
 
-test("planning#248 planning#256 the PR #249 timeline ends pending, and an older run's finish never overwrites a newer run's status", () => {
+test("the newest run decides the status, and an older run's finish never overwrites it", () => {
   expect(
     playRuns([
       ["start 1", "finish 1 pending", "start 2", "finish 2 pass", "start 3", "finish 3 pending"],
@@ -193,7 +178,7 @@ test("planning#248 planning#256 the PR #249 timeline ends pending, and an older 
       // Run 1's finish fails, the body is edited, run 2 posts its result, then someone re-runs run 1's failed jobs.
       ["start 1", "start 2", "finish 2 pending", "finish 1 pass"],
       ["start 1", "start 2", "finish 2 fail", "finish 1 pass"],
-      // A re-run of the newest run's own finish still posts (the run id, and so RUN_URL, is stable across attempts).
+      // A re-run of the newest run's own finish still posts: RUN_URL is stable across attempts.
       ["start 1", "finish 1 pending", "start 2", "finish 2 pending", "finish 2 pass"],
     ]).map(stateOf),
   ).toEqual(["pending", "success", "failure", "pending", "failure", "success"]);
@@ -203,7 +188,8 @@ test("planning#248 planning#256 the PR #249 timeline ends pending, and an older 
     "none",
   ]);
 });
-test("planning#211 planning#322 the evaluator outputs the decision and gets no label, title or body; the author only exempts Renovate", () => {
+
+test("the evaluator outputs the decision and gets no label, title or body; the author only exempts Renovate", () => {
   const { job, steps } = parsed();
   expect(job["outputs"]).toEqual({
     decision: "${{ steps.check.outputs.decision }}",
@@ -224,7 +210,7 @@ test("planning#211 planning#322 the evaluator outputs the decision and gets no l
   expect(text).not.toMatch(/labels|labeled|\.title|github\.actor/u);
 });
 
-test("METRO-201 the data source check is a step before the reviewer check and takes no body or token", () => {
+test("the data source check is a step before the reviewer check and takes no body or token", () => {
   const { steps } = parsed();
   const source = steps.findIndex((step) => step["run"] === "node scripts/ci/data-source.ts");
   const check = steps.findIndex((step) => step["run"] === "node scripts/ci/reviewer-record.ts");

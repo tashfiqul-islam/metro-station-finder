@@ -1,9 +1,7 @@
 /**
- * Claude Code Stop hook (planning#266): runs `bun run check:fast` through mise when the agent tries to
- * finish. On failure it exits 2, which keeps the agent working and hands it the output tail as the
- * reason (code.claude.com/docs/en/hooks, Stop decision control). When the agent is already continuing
- * because of this hook (`stop_hook_active`), a second failure exits 1 instead: the user sees it and
- * the agent stops, so a failure the agent cannot fix does not loop.
+ * Claude Code Stop hook: runs `bun run check:fast` when the agent tries to finish. A failure exits 2, which keeps the
+ * agent working on it. A second failure in a row (`stop_hook_active`) exits 1, so a check the agent cannot fix
+ * does not loop.
  */
 import { spawnSync } from "node:child_process";
 
@@ -49,7 +47,7 @@ export function stopDecision(
   };
 }
 
-/** Runs the check and keeps only the spawn error's code. The command is a seam so tests spawn a cheap stand-in. */
+/** Runs the check and keeps only the spawn error's code. */
 export function runCheck(
   command = "mise",
   args: readonly string[] = ["exec", "--", "bun", "run", "check:fast"],

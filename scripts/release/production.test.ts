@@ -26,7 +26,7 @@ const ok = {
 };
 const URL = "https://metro.example.com";
 
-test("METRO-57 the gate fails closed unless the owner enabled production deploys, and never reads credentials", () => {
+test("the gate fails closed unless the owner enabled production deploys, and never reads credentials", () => {
   // `ok` holds no Cloudflare secret: the guard passes without one, so no secret reaches repository code.
   expect(checkDeployRequest(ok)).toEqual({ kind: "tag", ref: "v1.0.0" });
   for (const value of [undefined, "false", "TRUE", " true"])
@@ -35,7 +35,7 @@ test("METRO-57 the gate fails closed unless the owner enabled production deploys
     );
 });
 
-test("METRO-57 only stable v* tags and the main branch may deploy", () => {
+test("only stable v* tags and the main branch may deploy", () => {
   expect(checkDeployRequest({ ...ok, REF_TYPE: "branch", REF_NAME: "main" })).toEqual({
     kind: "branch",
     ref: "main",
@@ -53,7 +53,7 @@ test("METRO-57 only stable v* tags and the main branch may deploy", () => {
     );
 });
 
-test("METRO-57 the production URL must be a bare https origin that is not a preview Worker", () => {
+test("the production URL must be a bare https origin that is not a preview Worker", () => {
   for (const url of [
     "http://metro.example.com",
     "https://metro.example.com/path",
@@ -64,14 +64,14 @@ test("METRO-57 the production URL must be a bare https origin that is not a prev
     expect(() => checkDeployRequest({ ...ok, PRODUCTION_URL: url })).toThrow("PRODUCTION_URL");
 });
 
-test("METRO-57 the release label is derived from digits and hex only and differs per attempt", () => {
+test("the release label is derived from digits and hex only and differs per attempt", () => {
   expect(releaseLabel(SHA, "12345", "2")).toBe("0123456789ab-12345-2");
   expect(() => releaseLabel("zz", "1")).toThrow("commit SHA");
   expect(() => releaseLabel(SHA, "1; rm")).toThrow("run id");
   expect(() => releaseLabel(SHA, "1", "x")).toThrow("run attempt");
 });
 
-test("METRO-57 the uploaded version id comes from the Wrangler output file for this Worker", () => {
+test("the uploaded version id comes from the Wrangler output file for this Worker", () => {
   const line = (extra: object) =>
     JSON.stringify({
       type: "version-upload",
@@ -92,15 +92,14 @@ test("METRO-57 the uploaded version id comes from the Wrangler output file for t
   expect(() => uploadedVersionId("{not json")).toThrow("JSON");
 });
 
-test("METRO-57 the current version is the single one serving 100 percent", () => {
+test("the current version is the single one serving 100 percent", () => {
   const one = [{ version_id: OLD, percentage: 100 }];
   expect(currentVersionId(JSON.stringify(deployment(one)))).toBe(OLD);
   const split = [
     { version_id: OLD, percentage: 90 },
     { version_id: NEW, percentage: 10 },
   ];
-  // `deployments list --json` is a bare array sorted oldest first (wrangler 4.156.0 source), so its
-  // first element is NOT the current deployment; only the single object of `deployments status` is read.
+  // `deployments list --json` is a bare array sorted oldest first, so its first element is not the current deployment.
   for (const [bad, reason] of [
     [JSON.stringify([deployment(one)]), "single deployment"],
     ["null", "lists no versions"],
@@ -113,14 +112,14 @@ test("METRO-57 the current version is the single one serving 100 percent", () =>
     expect(() => currentVersionId(bad)).toThrow(reason);
 });
 
-test("METRO-57 the override header targets the production Worker and a valid version id only", () => {
+test("the override header targets the production Worker and a valid version id only", () => {
   expect(versionOverrideHeader(NEW)).toEqual({
     "Cloudflare-Workers-Version-Overrides": `${PRODUCTION_WORKER}="${NEW}"`,
   });
   expect(() => versionOverrideHeader('x"; y="z')).toThrow("version id");
 });
 
-test("METRO-57 the CLI wires guard, version and current, and productionMain writes step outputs or fails the step", async () => {
+test("the CLI wires guard, version and current, and productionMain writes step outputs or fails the step", async () => {
   const dir = await mkdtemp(join(tmpdir(), "metro-production-"));
   const out = join(dir, "output");
   const log = jest.spyOn(console, "log").mockImplementation(() => {});
@@ -153,7 +152,7 @@ test("METRO-57 the CLI wires guard, version and current, and productionMain writ
   }
 });
 
-/** A key-shaped string built at run time, so no key-like text sits in the source (planning#173). */
+/** A key-shaped string built at run time, so no key-like text sits in the source. */
 const FAKE_MAPS_KEY = `AIza${"x".repeat(35)}`;
 const ENTRY = "/assets/index-abc123.js";
 const CHUNK = "/assets/maps-def456.js";
@@ -198,7 +197,7 @@ function production(
 const smoke = (args: string[], fetch: ReturnType<typeof production>) =>
   runProductionCli(["smoke", URL, ...args], {}, { attempts: 1, delayMs: 0, fetch });
 
-test("METRO-92 a healthy production passes the smoke, and a version override reaches every request", async () => {
+test("a healthy production passes the smoke, and a version override reaches every request", async () => {
   const seen: (Record<string, string> | undefined)[] = [];
   expect(await smoke([SHA], production(`var k="${FAKE_MAPS_KEY}"`, seen))).toBe(
     `Smoke passed for ${URL}`,
@@ -206,12 +205,12 @@ test("METRO-92 a healthy production passes the smoke, and a version override rea
   expect(seen).toEqual([undefined, undefined, undefined]);
   seen.length = 0;
   await smoke(["", NEW], production(`var k="${FAKE_MAPS_KEY}"`, seen));
-  // No commit named: no key check, so no script request (planning#173).
+  // No commit named: no key check, so no script request.
   expect(seen).toEqual(Array.from({ length: 2 }, () => versionOverrideHeader(NEW)));
   await expectRejection(runProductionCli(["smoke", "http://x.test", SHA], {}), "PRODUCTION_URL");
 });
 
-test("planning#173 the production smoke fails when the built bundle has no Maps key, and never prints a value", async () => {
+test("the production smoke fails when the built bundle has no Maps key, and never prints a value", async () => {
   // A blank build leaves nothing key-shaped; a short or other-shaped string is not a key either.
   for (const bundle of [
     'var k=""',
@@ -229,7 +228,7 @@ test("planning#173 the production smoke fails when the built bundle has no Maps 
   expect(await smoke([], production('var k=""'))).toBe(`Smoke passed for ${URL}`);
 });
 
-test("planning#173 the production smoke fails when the page lists no entry script or the script is missing", async () => {
+test("the production smoke fails when the page lists no entry script or the script is missing", async () => {
   await expectRejection(
     smoke(
       [SHA],

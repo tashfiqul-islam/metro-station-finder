@@ -1,17 +1,10 @@
 /**
- * Claude Code PreToolUse guard for the Bash and PowerShell tools (planning#266). The deny rules in
- * `.claude/settings.json` match by prefix, so `git -C . commit --no-verify`, `sh -c '...'` or
- * `$env:HK_SKIP_STEPS = 'x'` slip past them. This guard looks for the bypass text anywhere in the
- * command, case-insensitively. Exit 2 blocks the call and shows stderr to the agent; any other failure
- * blocks too, because the hook sets `onFailure: "block"` (code.claude.com/docs/en/hooks). It never
- * writes stdout, so it can never return an allow decision.
+ * Claude Code PreToolUse guard for the Bash and PowerShell tools. The deny rules in `.claude/settings.json` match by
+ * prefix, so `git -C . commit --no-verify` slips past them; this looks for the bypass text anywhere in the command.
+ * It never writes stdout, so it can never return an allow decision.
  *
- * Limits:
- * - The short flag is not caught: `git commit -nm x` and `git -C . commit -n` skip hooks unseen
- *   (only the prefix deny rules `git commit -n *` and friends cover the plain spellings).
- * - False positives: a command that only mentions the words is blocked too, such as a commit message
- *   or PR body that names them. Put that text in a file (`git commit -F`, `gh pr create --body-file`),
- *   and search code with the Grep tool instead of shell grep.
+ * Limits: the short flag (`git commit -nm x`) is not caught, and a command that only mentions the words is blocked,
+ * so put such text in a file (`git commit -F`, `gh pr create --body-file`).
  */
 import { isRecord } from "../lib/guards.ts";
 import { nodePinProblem, pinnedNode } from "./node-pin.ts";
@@ -44,6 +37,6 @@ export function guardMain(input: string, nodeVersion: string, pinned = pinnedNod
   if (typeof command !== "string") throw new Error("PreToolUse input has no tool_input.command");
   const reason = bypassReason(command);
   if (reason === undefined) return 0;
-  console.error(`Blocked by the bypass guard (planning#266): ${reason}. See AGENTS.md hard rules.`);
+  console.error(`Blocked by the bypass guard: ${reason}. See AGENTS.md hard rules.`);
   return 2;
 }

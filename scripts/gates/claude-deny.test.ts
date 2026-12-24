@@ -17,7 +17,7 @@ const deny = [...REQUIRED_DENY_RULES];
 const HOOKS_PROBLEM =
   ".claude/settings.json: hooks must equal REVIEWED_HOOKS in scripts/gates/claude-deny.ts";
 
-// Literal pins, independent of the exported lists: shrinking a list and the file together still fails (planning#270).
+// Literal pins, independent of the exported lists: shrinking a list and the file together still fails.
 const PINNED_READERS = [
   "cat",
   "type",
@@ -32,7 +32,7 @@ const PINNED_READERS = [
   "Select-String",
   "sls",
 ];
-// Every non-reader command pattern, spelled out (planning#270): no rule can leave both places unnoticed.
+// Every non-reader command pattern, spelled out.
 const PINNED_COMMANDS = [
   "git push --force*",
   "git push * --force*",
@@ -105,7 +105,7 @@ const PINNED_READS = [".env", ".dev.vars"].flatMap((file) =>
   ["./", "/", "**/"].flatMap((anchor) => [`Read(${anchor}${file})`, `Read(${anchor}${file}.*)`]),
 );
 
-test("planning#225 planning#270 the checked-in settings pass, and the rules are exactly the pinned ones for both shells", () => {
+test("the checked-in settings pass, and the rules are exactly the pinned ones for both shells", () => {
   expect(denyRuleProblems(settings)).toEqual([]);
   const pinned = [
     ...PINNED_READERS.flatMap((reader) => [`${reader} *.env*`, `${reader} *.dev.vars*`]),
@@ -123,7 +123,7 @@ test("planning#225 planning#270 the checked-in settings pass, and the rules are 
   for (const { hardRule } of COMMAND_DENY_RULES) expect(hardRule).not.toBe("");
 });
 
-test("planning#225 removing any one required deny rule fails the gate naming that rule", () => {
+test("removing any one required deny rule fails the gate naming that rule", () => {
   for (const rule of REQUIRED_DENY_RULES)
     expect(
       denyRuleProblems({
@@ -133,7 +133,7 @@ test("planning#225 removing any one required deny rule fails the gate naming tha
     ).toEqual([`.claude/settings.json: deny rule missing: ${rule}`]);
 });
 
-test("planning#225 an extra permissions or top-level key fails", () => {
+test("an extra permissions or top-level key fails", () => {
   for (const key of ["allow", "ask", "defaultMode"])
     expect(denyRuleProblems({ permissions: { deny, [key]: [] }, hooks: REVIEWED_HOOKS })).toEqual([
       `.claude/settings.json: permissions may hold only "deny", found "${key}"`,
@@ -144,7 +144,7 @@ test("planning#225 an extra permissions or top-level key fails", () => {
     ]);
 });
 
-test("planning#225 a missing deny list, missing permissions or a non-object file fail", () => {
+test("a missing deny list, missing permissions or a non-object file fail", () => {
   expect(denyRuleProblems({ permissions: {}, hooks: REVIEWED_HOOKS })).toHaveLength(deny.length);
   for (const broken of [{}, { permissions: [] }])
     expect(denyRuleProblems(broken)).toEqual([".claude/settings.json: permissions object missing"]);
@@ -158,7 +158,7 @@ const hook = (script: string) => ({
   args: ["exec", "-C", "${CLAUDE_PROJECT_DIR}", "--", "node", `\${CLAUDE_PROJECT_DIR}/${script}`],
 });
 
-test("planning#266 the checked-in hooks are exactly the fail-closed bypass guard and the Stop hook", () => {
+test("the checked-in hooks are exactly the fail-closed bypass guard and the Stop hook", () => {
   expect(isRecord(settings) ? settings["hooks"] : undefined).toEqual({
     PreToolUse: [
       {
@@ -170,7 +170,7 @@ test("planning#266 the checked-in hooks are exactly the fail-closed bypass guard
   });
 });
 
-test("planning#266 a missing, extra or changed hook fails the gate", () => {
+test("a missing, extra or changed hook fails the gate", () => {
   const { Stop: _stop, ...noStop } = REVIEWED_HOOKS;
   const failOpen = {
     ...REVIEWED_HOOKS,

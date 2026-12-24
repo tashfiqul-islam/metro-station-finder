@@ -16,6 +16,7 @@
   ],
   "exclude": [
     "./*/*.test.ts",
+    "./lib/test-support.ts",
     "./gates/configuration.ts",
     "./gates/hooks-status.ts",
     "./gates/tools.ts"

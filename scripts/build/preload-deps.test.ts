@@ -39,7 +39,7 @@ const recorded = () => {
 
 const js = (hostId: string) => ({ hostId, hostType: "js" as const });
 
-test("planning#265 a dynamic import's preload list leaves out every chunk its importer loads statically", () => {
+test("a dynamic import's preload list leaves out every chunk its importer loads statically", () => {
   const { resolveDependencies } = recorded();
   expect(resolveDependencies("assets/screen.js", SCREEN_DEPS, js("assets/routes.js"))).toEqual([
     "assets/screen.js",
@@ -60,7 +60,7 @@ test("planning#265 a dynamic import's preload list leaves out every chunk its im
   ).toEqual(["assets/jsx.js"]);
 });
 
-test("planning#265 with no bundle recorded, or a host the bundle lacks, the build fails", () => {
+test("with no bundle recorded, or a host the bundle lacks, the build fails", () => {
   expect(() =>
     preloadDeps().resolveDependencies("assets/screen.js", SCREEN_DEPS, js("assets/routes.js")),
   ).toThrow("preload-deps: no client bundle recorded");
@@ -69,7 +69,7 @@ test("planning#265 with no bundle recorded, or a host the bundle lacks, the buil
   ).toThrow("preload-deps: the bundle has no chunk assets/gone.js");
 });
 
-test("planning#265 the plugin runs in the client build only, before Vite's own generateBundle", () => {
+test("the plugin runs in the client build only, before Vite's own generateBundle", () => {
   const { plugin } = preloadDeps();
   expect(plugin).toMatchObject({ apply: "build", generateBundle: { order: "pre" } });
   expect(plugin.applyToEnvironment({ name: "client" })).toBe(true);

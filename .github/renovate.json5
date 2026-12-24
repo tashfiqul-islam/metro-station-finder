@@ -2,29 +2,24 @@
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
   extends: ["config:best-practices"],
   enabledManagers: ["bun", "mise", "github-actions", "custom.regex"],
-  // No baseBranchPatterns on purpose (ADR-0008, METRO-61): Renovate reads this file only from the default branch and, without the option, processes only that branch, so it targets main after the cutover with no edit.
+  // No baseBranchPatterns: without it Renovate processes only the default branch.
   rangeStrategy: "pin",
   // Must equal bunfig.toml install.minimumReleaseAge (259200 seconds); scripts/gates/configuration.ts enforces it.
   minimumReleaseAge: "3 days",
   // Security fixes are not delayed by the cooldown.
   vulnerabilityAlerts: { minimumReleaseAge: null, rangeStrategy: "pin" },
-  // planning#293 (ADR-0038): rebase only on a conflict. The default `auto` rebases on every push to main under the
-  // strict ruleset, and each rebase is a new head that voids the review record. `gh pr update-branch` at merge time
-  // brings the branch up to date with a base merge, which the record still binds to.
+  // Rebase only on a conflict: each rebase is a new head that voids the review record. The main ruleset does not require
+  // branches to be up to date, so auto-merge does not stall.
   rebaseWhen: "conflicted",
-  // planning#326: the automerge rules below use GitHub auto-merge, so the main ruleset's required checks gate every
-  // merge. The ruleset does not require branches to be up to date, so `conflicted` does not stall auto-merge.
+  // GitHub auto-merge, so the main ruleset's required checks gate every merge.
   automergeType: "pr",
   platformAutomerge: true,
   prConcurrentLimit: 5,
-  // planning#316: embed no release notes in any PR. Notes pushed bodies over the 32,768-character Reviewer record limit
-  // three times: mise #324 (49,290 characters, planning#297), renovate #331 (49,729, planning#313) and the cloudflare
-  // group #361 (49,697). This replaces the per-package rules those two tickets added. The dependency table still links
-  // each package's source and releases.
+  // Release notes can push a pull request body over GitHub's and the Reviewer record's limits; the dependency table still
+  // links each package's releases.
   fetchChangeLogs: "off",
   lockFileMaintenance: { enabled: true, schedule: ["before 5am on monday"] },
-  // planning#286 (ADR-0038): the pull request template's Ticket and Checks sections, placed after Renovate's own body.
-  // planning#322: Renovate pull requests need no Reviewer record, so the footer has no Reviewer section.
+  // The pull request template's Ticket and Checks sections. Renovate pull requests need no Reviewer record.
   prFooter: "## Ticket\n\n- Ticket ID: metro-station-finder/planning#289\n- Closes ticket: no\n\n## Checks run\n\nHosted `Quality gates` on the head; Renovate runs no local checks.\n\n## Checks not run\n\nLocal checks (Renovate bot).",
   customManagers: [
     {
@@ -65,8 +60,7 @@
     { groupName: "typescript", matchPackageNames: ["typescript", "@typescript/**"] },
     { groupName: "hk", matchPackageNames: ["jdx/hk", "hk"] },
     { groupName: "playwright", matchPackageNames: ["playwright", "@playwright/**", "@axe-core/playwright"] },
-    // planning#326: automerge patch and minor updates of devDependencies, Actions (versions and digests), tools
-    // (mise and the regex-managed hk, mise and gcloud versions) and lockfile maintenance. Majors and runtime
+    // Automerge patch and minor updates of devDependencies, Actions, tools and lockfile maintenance. Majors and runtime
     // dependencies stay manual; a group automerges only when every update in it matches a rule here.
     {
       matchManagers: ["bun"],
@@ -82,16 +76,16 @@
     { matchUpdateTypes: ["lockFileMaintenance"], automerge: true },
     {
       description: [
-        "planning#296 (ADR-0032): hold @babel/core on 7. babel-plugin-react-compiler 1.0.0, the latest stable, depends on @babel/types ^7.26.0; under Babel 8 it skips every component with a destructuring default (Expected object property value to be an LVal, got: AssignmentPattern) and the skip gate fails the build (Renovate PR #327).",
-        "Exit condition: remove this rule when a stable babel-plugin-react-compiler release supports Babel 8 (its @babel/types range admits 8), then upgrade @babel/core with it on one branch (planning#186).",
+        "Hold @babel/core on 7: babel-plugin-react-compiler 1.0.0 skips every component with a destructuring default under Babel 8, and the skip gate fails the build.",
+        "Remove this rule when a stable babel-plugin-react-compiler release supports Babel 8.",
       ],
       matchPackageNames: ["@babel/core"],
       allowedVersions: "<8",
     },
     {
       description: [
-        "planning#312: hold the GitHub-hosted ubuntu runner below 26. On ubuntu-26.04 (Renovate PR #334, PR #351 run 49999945739) Playwright 1.66's WebKit build for 26.04 failed one theme-change test in four of five smoke shards (a View Transition that finishes but stays listed, a theme the page does not show), while every WebKit shard on ubuntu-24.04 passes.",
-        "Exit condition: remove this rule when a Playwright release with a newer WebKit build passes all WebKit smoke shards on ubuntu-26.04 twice in a row, then move every workflow to ubuntu-26.04 on one branch with a .github/actionlint.yaml label entry while the pinned actionlint does not know the label.",
+        "Hold the GitHub-hosted ubuntu runner below 26: Playwright 1.66's WebKit build for 26.04 fails a theme-change test that passes on 24.04.",
+        "Remove this rule when a newer Playwright passes all WebKit smoke shards on ubuntu-26.04 twice in a row, then move every workflow together, with a .github/actionlint.yaml label entry if the pinned actionlint does not know the label.",
       ],
       matchDepTypes: ["github-runner"],
       matchPackageNames: ["ubuntu"],
@@ -100,8 +94,8 @@
     },
     {
       description: [
-        "planning#314 (ADR-0002 amendment 2026-12-17): hold @cloudflare/vite-plugin on 1. v2 reads only cloudflare.config.ts and no Wrangler configuration, needs the new cf package, writes .cloudflare/output instead of apps/web/dist, and Cloudflare's v2 guide says Wrangler cannot deploy what it builds, while the preview and production jobs deploy and roll back with Wrangler and the Vitest plugin reads apps/api/wrangler.jsonc (Renovate PR #330).",
-        "Exit condition: remove this rule in the ticket that approves the cf dependency and moves the preview and production deploys to the v2 Build Output, then upgrade on that branch.",
+        "Hold @cloudflare/vite-plugin on 1: v2 reads no Wrangler configuration and writes output that Wrangler cannot deploy, and both deploy jobs use Wrangler.",
+        "Remove this rule with the ticket that approves the cf dependency and moves the deploys to the v2 output.",
       ],
       matchPackageNames: ["@cloudflare/vite-plugin"],
       allowedVersions: "<2",
