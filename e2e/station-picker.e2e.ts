@@ -180,7 +180,7 @@ test.describe("station picker", () => {
     const result = page.getByRole("article");
     await expect(result.getByRole("heading", { level: 2, name: "Karwan Bazar" })).toBeFocused();
     await expect(result).toContainText("Stop 12 of 16");
-    await expect(result).toContainText("Single fare from here");
+    await expect(result).toContainText("Single fare from this station");
     // planning#348 c2: one visible range with no space around the dash, and the spoken range beside it.
     await expect(result.locator(".ticket__amount [aria-hidden='true']")).toHaveText("৳20–৳80");
     await expect(result.getByText("20 taka to 80 taka", { exact: true })).toBeAttached();

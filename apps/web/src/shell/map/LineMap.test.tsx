@@ -1,4 +1,5 @@
-import { stationId } from "@metro/core";
+import { baselineDataset, stationId } from "@metro/core";
+import type { Coordinate } from "@metro/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
@@ -197,7 +198,7 @@ test("METRO-111 a user position and a walk path are drawn and described, from pr
   );
   expect(container.querySelector(".map__me")?.getAttribute("r")).toBe("8");
   expect(container.querySelector(".map__me-pulse")).not.toBeNull();
-  expect(container.querySelector("polyline.map__walk")?.getAttribute("stroke-width")).toBe("2.5");
+  expect(container.querySelector("polyline.map__walk")?.getAttribute("stroke-width")).toBe("7");
   const description = container.querySelector("desc")?.textContent ?? "";
   expect(description).toContain("Your position is shown.");
   expect(description).toContain("A dashed walking path is drawn.");
@@ -290,4 +291,53 @@ test("METRO-115 the reported size decides where the end labels go: a short frame
   // The marked station keeps its side; the terminus beside it moves to another or is not drawn.
   expect(short["Bangladesh Secretariat"]).toBe(tall["Bangladesh Secretariat"]);
   expect(short["Motijheel"]).not.toBe(tall["Motijheel"]);
+});
+
+const ROUTE_START = { lat: 23.75, lng: 90.39 };
+const linkCount = (container: HTMLElement): number =>
+  container.querySelectorAll(".map__walk-link").length;
+
+/** The mark at the rider's end, then the station's. */
+function endMarks(reversed: boolean): readonly string[] {
+  const { container, unmount } = render(
+    <LineMap highlighted={[karwan]} origin={ROUTE_START} reversed={reversed} />,
+  );
+  const marks = [".map__place", ".map__pin--hl"].map((mark) =>
+    ["start", "end"]
+      .filter((kind) => container.querySelector(mark)?.classList.contains(`map__end--${kind}`))
+      .join(),
+  );
+  unmount();
+  return marks;
+}
+
+test("planning#372 the two marks follow the direction the route runs", () => {
+  expect(endMarks(false)).toEqual(["start", "end"]);
+  expect(endMarks(true)).toEqual(["end", "start"]);
+});
+
+// Station points stand in for the rider's end and for the streets where Google's path stops.
+const at = (name: string): Coordinate => {
+  const found = baselineDataset.stations.find((stop) => stop.name === name);
+  if (found === undefined) throw new Error(name);
+  return found.coordinate;
+};
+
+test("planning#372 a link joins each route end that stops short of its mark, and none that reaches it", () => {
+  const station = at("Karwan Bazar");
+  const far = at("Uttara North");
+  const draw = (walk: readonly Coordinate[], reversed: boolean): number => {
+    const { container, unmount } = render(
+      <LineMap highlighted={[karwan]} origin={far} walk={walk} reversed={reversed} />,
+    );
+    const count = linkCount(container);
+    unmount();
+    return count;
+  };
+  expect(draw([far, station], false)).toBe(0);
+  expect(draw([station, far], true)).toBe(0);
+  const nearPlace = at("Pallabi");
+  const nearStation = at("Bijoy Sarani");
+  expect(draw([nearPlace, nearStation], false)).toBe(2);
+  expect(draw([nearStation, nearPlace], true)).toBe(2);
 });

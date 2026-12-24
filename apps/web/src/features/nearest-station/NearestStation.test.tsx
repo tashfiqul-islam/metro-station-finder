@@ -199,9 +199,8 @@ const pressLocate = (): void => {
 const summary =
   (text: string) =>
   (_content: string, element: Element | null): boolean =>
-    // planning#354: a walking route carries Google's beta warning in the same status.
-    element?.tagName === "OUTPUT" && element.textContent === `${text} ${copy.walkWarning}`;
-const ROUTE_TEXT = summary("15 min walk · about 1.2 km · est.");
+    element?.tagName === "OUTPUT" && element.textContent === text;
+const ROUTE_TEXT = summary("15 min walk, about 1.2 km");
 
 test("METRO-88 idle: search, the location button and the consent line, and no result", () => {
   render(<NearestStation />);
@@ -563,7 +562,7 @@ test("METRO-88 a stale route answer for an earlier place is never shown for a la
     resolvers[1]?.(route(222, 120));
     await Promise.resolve();
   });
-  expect(screen.getByText(summary("2 min walk · about 220 m · est."))).toBeTruthy();
+  expect(screen.getByText(summary("2 min walk, about 220 m"))).toBeTruthy();
 });
 
 test("METRO-88 a late route failure for an earlier place is ignored", async () => {
@@ -1141,4 +1140,26 @@ test("planning#355 Back to directions puts focus on the start field; a station p
   // The screen makes the pick the current result (suppressing the directions): no stale Back remains.
   rerender(<NearestStation onPickStation={onPickStation} suppressed />);
   expect(screen.queryByRole("button", { name: copy.backToDirections })).toBeNull();
+});
+
+test("planning#371 each new result starts in its own direction, whichever way the last one was swapped", async () => {
+  good();
+  render(<NearestStation />);
+  pickPlace(NEAR_MOTIJHEEL);
+  fireEvent.click(screen.getByRole("button", { name: copy.swap }));
+  expect(screen.getByRole("button", { name: "From: Sample Place, change the start" })).toBeTruthy();
+  // The device position after a swapped place: from the rider to the station.
+  pressLocate();
+  expect(
+    await screen.findByRole("button", { name: "From: Your location, change the start" }),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: copy.swap }));
+  expect(screen.getByRole("button", { name: "To: Your location, change the end" })).toBeTruthy();
+  // A place after a swapped device position, and after a swapped place: from the station to the place.
+  for (const name of ["Second Place", "Third Place"]) {
+    fireEvent.click(screen.getByRole("button", { name: /, change the (?:start|end)$/u }));
+    pickPlace(NEAR_MOTIJHEEL, name);
+    expect(screen.getByRole("button", { name: `To: ${name}, change the end` })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: copy.swap }));
+  }
 });

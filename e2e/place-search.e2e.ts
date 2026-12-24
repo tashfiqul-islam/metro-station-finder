@@ -31,7 +31,7 @@ const NOTICE = "Place search is unavailable right now. Station names still work.
 const NO_CONNECTION =
   "You’re offline. Stations and fares still work. Place search returns when you reconnect.";
 /** planning#355: the directions sheet's summary of the walk. */
-const ROUTE_TEXT = "15 min walk · about 1.2 km · est.";
+const ROUTE_TEXT = "15 min walk, about 1.2 km";
 const summary = (page: Page): Locator => page.locator(".dir-summary output");
 const GOOD_FIX = { lat: 23.87, lng: 90.367, accuracy: 20 } as const;
 const DEBOUNCE_MS = 180;
@@ -456,7 +456,7 @@ test.describe("the list and the keys (METRO-163)", () => {
     await expect(field).toHaveValue("Karwan Bazar");
     await expect(field).toHaveAttribute("aria-expanded", "false");
     expect(await snap(page)).toBe("peek");
-    await expect(page.getByRole("article")).toContainText("Single fare from here");
+    await expect(page.getByRole("article")).toContainText("Single fare from this station");
     // A station pick fetches no place and plans no route.
     await afterRender(page);
     const seen = await stub.calls();

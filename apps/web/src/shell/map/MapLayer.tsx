@@ -139,7 +139,13 @@ export default function MapLayer({
     ...(trip === null ? {} : { trip }),
     ...(walk === null
       ? {}
-      : { origin: walk.origin, walk: walk.path, ...(walk.drive === true ? { drive: true } : {}) }),
+      : {
+          origin: walk.origin,
+          walk: walk.path,
+          time: walk.time ?? null,
+          reversed: walk.reversed ?? false,
+          ...(walk.drive === true ? { drive: true } : {}),
+        }),
   };
   return (
     <MapBoundary>

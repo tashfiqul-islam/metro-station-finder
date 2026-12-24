@@ -5,6 +5,7 @@ import { sheetActions } from "./AppShell";
 import { mounted } from "./mounted";
 import {
   DRAG_THRESHOLD_PX,
+  PEEK_PX,
   SHEET_KEY_SELECTOR,
   clampHeight,
   cycleSnap,
@@ -72,6 +73,11 @@ function keepInView(scroller: HTMLElement, focused: Element): void {
     if (box.top < top || box.bottom > bottom) focused.scrollIntoView({ block: "nearest" });
   });
 }
+
+/** The resting height the page's CSS gives (shell.css writes it as the panel's minimum height, planning#372). */
+const peekOf = (panel: HTMLElement): number =>
+  Number.parseFloat(getComputedStyle(panel).minHeight) || PEEK_PX;
+
 /** Undoes a drag in the DOM: no `--sheet-h`, no empty style attribute, no `data-dragging`. */
 function clearDrag(shell: HTMLElement, panel: HTMLElement): void {
   shell.style.removeProperty("--sheet-h");
@@ -100,6 +106,7 @@ function finish(event: PointerEvent<HTMLElement>, scope: SheetScope): void {
           window.innerHeight,
           scope.hasNav,
           document.querySelector(".top-card")?.getBoundingClientRect().bottom,
+          peekOf(mounted(scope.panel)),
         ),
       );
   }
@@ -128,9 +135,12 @@ const actions: SheetActions = {
   // every route; only Nearby (the map layout) draws a top card or marks key content today.
   focus: (event: FocusEvent<HTMLElement>, snap, setSnap) => {
     const kept = event.target.closest(`.top-card,${SHEET_KEY_SELECTOR}`);
-    if (snap === "peek" && !kept) setSnap("half");
-    // Focus scrolls its element into view; the scroller itself is not content.
-    seen = event.target === event.currentTarget ? null : event.target;
+    // The scroller itself is not content. planning#372: Safari does not focus a button that is pressed, it focuses the
+    // scroller round it, so a press on a mode or on Swap would otherwise raise the sheet.
+    const content = event.target !== event.currentTarget;
+    if (snap === "peek" && content && !kept) setSnap("half");
+    // Focus scrolls its element into view.
+    seen = content ? event.target : null;
     if (seen !== null) keepInView(event.currentTarget, seen);
   },
   // The rider scrolled the focused element out of view; a scroll while the sheet resizes is the resize's.
@@ -169,7 +179,12 @@ const actions: SheetActions = {
       current.moved = true;
       mounted(scope.panel).setAttribute("data-dragging", "");
     }
-    current.height = clampHeight(current.startHeight + delta, window.innerHeight, scope.hasNav);
+    current.height = clampHeight(
+      current.startHeight + delta,
+      window.innerHeight,
+      scope.hasNav,
+      peekOf(mounted(scope.panel)),
+    );
     mounted(scope.app).style.setProperty("--sheet-h", `${current.height}px`);
   },
   finish,

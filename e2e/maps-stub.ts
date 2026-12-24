@@ -58,6 +58,11 @@ export interface StubOptions {
   readonly holdOverlay?: boolean;
   /** The map's frame holds a tab stop, as Google's map div and attribution links do on the live map (planning#238). */
   readonly focusableMap?: boolean;
+  /**
+   * `fitBounds` centres what it frames in the room its padding leaves, as Google does (planning#372), at the stub's one
+   * scale. Off, the camera stays and the call is only recorded.
+   */
+  readonly movingCamera?: boolean;
 }
 
 /** One `google.maps.Map` the page made, as the stub saw it (planning#197). */
@@ -248,6 +253,16 @@ const STUB_SCRIPT = `
         ...bounds,
         room: Math.min(box.width - padding.left - padding.right, box.height - padding.top - padding.bottom),
       });
+      if (state.options.movingCamera) {
+        const x = ((bounds.west + bounds.east) / 2 - 90.33) * 5000 + box.width / 4;
+        const y = (23.89 - (bounds.north + bounds.south) / 2) * 5000 + box.height / 8;
+        this.pane.style.setProperty(
+          "transform",
+          "translate(" +
+            ((padding.left + box.width - padding.right) / 2 - x) + "px, " +
+            ((padding.top + box.height - padding.bottom) / 2 - y) + "px)",
+        );
+      }
       this.redraw();
     }
     // Both move the pane by the same pixels: panBy as Google's animated pan, moveCamera at once (one projection

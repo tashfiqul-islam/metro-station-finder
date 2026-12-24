@@ -593,7 +593,10 @@ test("planning#345 over the base map a walk is drawn in Google's pane and framed
   );
   expect(handle.frame).not.toHaveBeenCalled();
   act(() => ready?.());
-  expect(handle.frame).toHaveBeenCalledExactlyOnceWith([origin, pallabi.coordinate, ...path]);
+  expect(handle.frame).toHaveBeenCalledExactlyOnceWith([origin, pallabi.coordinate, ...path], {
+    x: 64,
+    y: 40,
+  });
   act(() => handle.draw());
   expect(document.querySelectorAll(".fake-pane .map__walk")).toHaveLength(1);
   // A Google draw (a drag, a zoom) never moves the camera again.

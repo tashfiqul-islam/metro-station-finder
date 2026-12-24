@@ -11,11 +11,11 @@ const SNAPS = ["peek", "half", "full"] as const;
 export type Snap = (typeof SNAPS)[number];
 
 /**
- * CSS values: `--sheet-peek` 262px, `--sheet-half` 58dvh, and full = 100dvh - `--sheet-top` (64px) -
+ * CSS values: `--sheet-peek` 262px (taller in the directions view, planning#372: the caller passes it), `--sheet-half` 58dvh, and full = 100dvh - `--sheet-top` (64px) -
  * `--sheet-reserve` - safe-area-bottom. The reserve is the tab bar and its gap (84px) when a section nav is
  * drawn and the 8px side gap when it is not, so the full-height inset is 148px with a nav and 72px without.
  */
-const PEEK_PX = 262;
+export const PEEK_PX = 262;
 const HALF_RATIO = 0.58;
 /** `--sheet-top` outside the map layout. */
 const SHEET_TOP_PX = 64;
@@ -40,15 +40,16 @@ export function snapHeights(
   viewportHeight: number,
   hasNav = true,
   cardBottom = 0,
+  peek = PEEK_PX,
 ): Record<Snap, number> {
   const inset = hasNav ? FULL_INSET_WITH_NAV_PX : FULL_INSET_PLAIN_PX;
   return {
-    peek: PEEK_PX,
+    peek,
     // planning#355: under a floating card (its bottom edge, the map layout) half is capped as `--sheet-half` is in
     // shell.css: 100dvh - top card height - safe area top - reserve - the map controls' room. The card's bottom edge
     // already holds the safe area, its 8px offset and its height, so the offset comes back off.
     half: Math.max(
-      PEEK_PX,
+      peek,
       Math.min(
         Math.round(viewportHeight * HALF_RATIO),
         cardBottom > 0
@@ -60,13 +61,18 @@ export function snapHeights(
           : viewportHeight,
       ),
     ),
-    full: Math.max(PEEK_PX, viewportHeight - inset),
+    full: Math.max(peek, viewportHeight - inset),
   };
 }
 
 /** A drag stays between peek and full: the sheet is never dragged below its smallest snap (handoff rev 10). */
-export function clampHeight(height: number, viewportHeight: number, hasNav = true): number {
-  return Math.min(Math.max(height, PEEK_PX), snapHeights(viewportHeight, hasNav).full);
+export function clampHeight(
+  height: number,
+  viewportHeight: number,
+  hasNav = true,
+  peek = PEEK_PX,
+): number {
+  return Math.min(Math.max(height, peek), snapHeights(viewportHeight, hasNav, 0, peek).full);
 }
 
 /** The snap whose height is closest to `height`. */
@@ -75,8 +81,9 @@ export function nearestSnap(
   viewportHeight: number,
   hasNav = true,
   cardBottom = 0,
+  peek = PEEK_PX,
 ): Snap {
-  const heights = snapHeights(viewportHeight, hasNav, cardBottom);
+  const heights = snapHeights(viewportHeight, hasNav, cardBottom, peek);
   let best: Snap = "peek";
   for (const snap of SNAPS) {
     if (Math.abs(heights[snap] - height) < Math.abs(heights[best] - height)) best = snap;

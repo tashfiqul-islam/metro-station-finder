@@ -1,7 +1,7 @@
 import type { StationId } from "@metro/core";
 
 import { round1 } from "./projection";
-import type { LineStop } from "./projection";
+import type { LineStop, Point } from "./projection";
 
 /** Which side of its pin a label sits on. */
 type Side = "right" | "left" | "below" | "above";
@@ -143,4 +143,127 @@ export function layoutLabels(
     }
   }
   return placed;
+}
+
+/** The station's name in the directions view: 13px text, about 7.4px a character, centred at (x, y). */
+const NAME_HEIGHT = 16;
+/** From the pin's centre to the middle of its name, clear of the mark. */
+const NAME_OFFSET = 30;
+const TIME_HEIGHT = 22;
+/** Half the square kept clear around each end's mark. */
+const MARK_REACH = 13;
+/** How far apart the route is sampled. */
+const STEP = 4;
+/** Where the time may sit beside the route, the middle first. */
+const ALONG = [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74];
+/** Clear space between the route's middle line and the time beside it. */
+const TIME_GAP = 9;
+
+export interface RouteLabels {
+  /** The middle of the station's name. */
+  readonly name: Point;
+  /** The time's box around its middle, beside the route; null with no time or no clear place for it. */
+  readonly time: (Point & { readonly width: number; readonly height: number }) | null;
+}
+
+const boxAt = ({ x, y }: Point, width: number, height: number): Box => ({
+  left: x - width / 2,
+  top: y - height / 2,
+  right: x + width / 2,
+  bottom: y + height / 2,
+});
+
+/** Points every few pixels along the path, its own corners included. */
+function sample(path: readonly Point[]): readonly Point[] {
+  return path.flatMap((to, index) => {
+    const from = path[index - 1];
+    if (from === undefined) return [to];
+    const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / STEP));
+    return Array.from({ length: steps }, (_, step) => ({
+      x: from.x + ((to.x - from.x) * (step + 1)) / steps,
+      y: from.y + ((to.y - from.y) * (step + 1)) / steps,
+    }));
+  });
+}
+
+const clamp = (value: number, low: number, high: number): number =>
+  Math.min(high, Math.max(low, value));
+
+/**
+ * The two labels of the directions view (planning#372), in pixels. The camera centres the route in the frame, so a
+ * label kept within `half` a clear width of the route's centre never runs under the map controls or off the edge. The
+ * name goes above or below its station, on the side the route crosses least (the outer side when equal), and shifts
+ * along but always stays over its mark. The time sits beside the route, as near its middle as it is clear of the route,
+ * the marks and the name.
+ */
+export function routeLabels({
+  station,
+  start,
+  path,
+  name,
+  time,
+  half,
+}: {
+  readonly station: Point;
+  readonly start: Point;
+  readonly path: readonly Point[];
+  readonly name: string;
+  readonly time: string | null;
+  /** Half the width free for labels; the time ignores it once the rider has zoomed past it. */
+  readonly half: number;
+}): RouteLabels {
+  const all = [station, start, ...path];
+  const middle = (axis: "x" | "y"): number => {
+    const values = all.map((point) => point[axis]);
+    return (Math.min(...values) + Math.max(...values)) / 2;
+  };
+  const centre = middle("x");
+  const along = sample(path);
+  const width = name.length * 7.4;
+  const free = Math.max(0, half - width / 2);
+  const x = clamp(
+    clamp(station.x, centre - free, centre + free),
+    station.x - width / 2 + MARK_REACH,
+    station.x + width / 2 - MARK_REACH,
+  );
+  const outer = station.y <= middle("y") ? -NAME_OFFSET : NAME_OFFSET;
+  const crossed = (box: Box): number =>
+    along.filter((p) => p.x > box.left && p.x < box.right && p.y > box.top && p.y < box.bottom)
+      .length;
+  const nameAt = (offset: number): Box => boxAt({ x, y: station.y + offset }, width, NAME_HEIGHT);
+  const y = station.y + (crossed(nameAt(-outer)) < crossed(nameAt(outer)) ? -outer : outer);
+  const placed = { x: round1(x), y: round1(y) };
+  if (time === null || along.length === 0) return { name: placed, time: null };
+
+  const size = { width: round1(time.length * 6.8 + 18), height: TIME_HEIGHT };
+  const taken = [
+    boxAt(placed, width, NAME_HEIGHT),
+    boxAt(station, 2 * MARK_REACH, 2 * MARK_REACH),
+    boxAt(start, 2 * MARK_REACH, 2 * MARK_REACH),
+  ];
+  const across = size.width / 2 + TIME_GAP;
+  const down = size.height / 2 + TIME_GAP;
+  const beside = ALONG.flatMap((share) => {
+    const on = along[Math.floor(share * (along.length - 1))] ?? station;
+    return [
+      { x: on.x + across, y: on.y },
+      { x: on.x - across, y: on.y },
+      { x: on.x, y: on.y - down },
+      { x: on.x, y: on.y + down },
+    ];
+  }).filter((at) => !taken.some((other) => overlaps(boxAt(at, size.width, size.height), other)));
+  const inside = beside.filter((at) => Math.abs(at.x - centre) + size.width / 2 <= half);
+  // The least of the route under it: none, unless the route winds round every place.
+  const over = (point: Point): number =>
+    crossed(boxAt(point, size.width + TIME_GAP, size.height + TIME_GAP));
+  const places = (inside.length > 0 ? inside : beside).map((point) => ({
+    point,
+    over: over(point),
+  }));
+  const least = Math.min(...places.map((place) => place.over));
+  const at = places.find((place) => place.over === least)?.point;
+  return {
+    name: placed,
+    time: at === undefined ? null : { x: round1(at.x), y: round1(at.y), ...size },
+  };
 }

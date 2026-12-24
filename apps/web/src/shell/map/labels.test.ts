@@ -1,7 +1,7 @@
 import { stationId } from "@metro/core";
 import { expect, test } from "vitest";
 
-import { layoutLabels } from "./labels";
+import { layoutLabels, routeLabels } from "./labels";
 import type { Label } from "./labels";
 import { lineStops } from "./projection";
 import type { LineStop } from "./projection";
@@ -130,4 +130,54 @@ test("METRO-115 above is the last side tried, for a pill and for a halo label", 
   expect(halo?.y).toBe(-20);
   expect(halo?.textY).toBe(-10);
   expect(halo?.anchor).toBe("middle");
+});
+
+const ROUTE = {
+  station: { x: 200, y: 100 },
+  start: { x: 60, y: 300 },
+  path: [
+    { x: 60, y: 300 },
+    { x: 60, y: 100 },
+    { x: 200, y: 100 },
+  ],
+  name: "Dhaka University",
+  time: "34 min",
+  half: 140,
+};
+
+test("planning#372 the station's name sits on its outer side and the time beside the route, clear of it and the marks", () => {
+  const { name, time } = routeLabels(ROUTE);
+  expect(name.y).toBeLessThan(ROUTE.station.y);
+  expect(time).not.toBeNull();
+  if (time === null) return;
+  const half = { x: time.width / 2, y: time.height / 2 };
+  // The route's two straight parts, x = 60 and y = 100: near one of them, over neither.
+  expect(Math.min(Math.abs(time.x - 60) - half.x, Math.abs(time.y - 100) - half.y)).toBeLessThan(
+    12,
+  );
+  expect(time.x - half.x > 60 || time.x + half.x < 60 || time.y + half.y < 100).toBe(true);
+  expect(time.y - half.y > 100 || time.y + half.y < 100 || time.x + half.x < 60).toBe(true);
+  for (const mark of [ROUTE.station, ROUTE.start])
+    expect(Math.abs(time.x - mark.x) > half.x || Math.abs(time.y - mark.y) > half.y).toBe(true);
+});
+
+test("planning#372 a name near the edge moves in, off the map controls, and stays over its mark", () => {
+  const wide = { ...ROUTE, name: "Bangladesh Secretariat" };
+  const free = routeLabels({ ...wide, half: 400 }).name.x;
+  const kept = routeLabels({ ...wide, half: 110 }).name.x;
+  expect(free).toBe(200);
+  expect(kept).toBeLessThan(200);
+  expect(200 - kept).toBeLessThan((wide.name.length * 7.4) / 2);
+});
+
+test("planning#372 a name moves to the other side when the route runs through it", () => {
+  const up = [ROUTE.station, { x: 200, y: 20 }, { x: 60, y: 20 }, ROUTE.start];
+  expect(routeLabels({ ...ROUTE, path: up }).name.y).toBeGreaterThan(ROUTE.station.y);
+});
+
+test("planning#372 no time is drawn without a route, or with no place for it clear of the marks", () => {
+  expect(routeLabels({ ...ROUTE, path: [] }).time).toBeNull();
+  expect(routeLabels({ ...ROUTE, time: null }).time).toBeNull();
+  const near = { x: 205, y: 104 };
+  expect(routeLabels({ ...ROUTE, start: near, path: [near, ROUTE.station] }).time).toBeNull();
 });

@@ -26,7 +26,9 @@ export function sameOverlay(a: MapOverlay, b: MapOverlay): boolean {
     a.walk?.origin.lng === b.walk?.origin.lng &&
     // The path is one array per route answer, so the same answer is the same array.
     a.walk?.path === b.walk?.path &&
-    a.walk?.drive === b.walk?.drive
+    a.walk?.drive === b.walk?.drive &&
+    a.walk?.time === b.walk?.time &&
+    a.walk?.reversed === b.walk?.reversed
   );
 }
 

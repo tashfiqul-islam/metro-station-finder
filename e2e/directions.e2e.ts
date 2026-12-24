@@ -70,11 +70,12 @@ test.describe("directions view (planning#355)", () => {
     const heading = page.getByRole("heading", { level: 2, name: "Motijheel" });
     await expect(heading).toBeFocused();
     const card = page.getByRole("region", { name: "Directions" });
+    const sheet = page.getByRole("article", { name: "Motijheel" });
     await expect(
       card.getByRole("button", { name: /^To: Motijheel Area, change the end$/u }),
     ).toBeVisible();
     await expect(card.getByRole("combobox", { name: "From" })).toHaveValue(/.+/u);
-    await expect(card.getByRole("button", { name: /Walk 15 min/u })).toHaveAttribute(
+    await expect(sheet.getByRole("button", { name: /Walk 15 min/u })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
@@ -297,3 +298,113 @@ test.describe("directions view on a phone (planning#355)", () => {
     await expect(page.locator(".app")).toHaveAttribute("data-snap", "half");
   });
 });
+
+/** Where the element is, in CSS pixels from the top left of the viewport. */
+interface Box {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+async function boxOf(page: Page, selector: string): Promise<Box> {
+  return page
+    .locator(selector)
+    .first()
+    .evaluate((node) => {
+      const { left, top, right, bottom } = node.getBoundingClientRect();
+      return { left, top, right, bottom };
+    });
+}
+
+const overlap = (a: Box, b: Box): boolean =>
+  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/** The common Android sizes in Dhaka, the smallest supported width, and the owner's reference phone. */
+const PHONES = [
+  { width: 390, height: 844 },
+  { width: 360, height: 640 },
+  { width: 320, height: 640 },
+] as const;
+
+for (const size of PHONES) {
+  test.describe(`directions polish at ${size.width} x ${size.height} (planning#372)`, () => {
+    test.use({ viewport: size, hasTouch: true });
+
+    test("planning#372 the grip and the whole Google Maps button show at the resting sheet, and the card stays low", async ({
+      page,
+    }) => {
+      await open(page);
+      await searchForPlace(page, "motijheel");
+      await expect(page.locator(".dir-summary__time")).toHaveText("15 min");
+      await expect(page.locator(".app")).toHaveAttribute("data-snap", "peek");
+      await animationsSettled(page);
+      const sheet = await boxOf(page, ".panel");
+      for (const part of [".dir-modes", ".dir-open"]) {
+        const box = await boxOf(page, part);
+        expect(box.top, part).toBeGreaterThanOrEqual(sheet.top);
+        expect(box.bottom, part).toBeLessThanOrEqual(sheet.bottom);
+      }
+      // The grip's 44 px target starts above the sheet's edge by design; its bar is on the sheet and nothing covers it.
+      const grip = await boxOf(page, ".panel__grip");
+      expect(grip.bottom - grip.top).toBeGreaterThanOrEqual(44);
+      expect(grip.bottom).toBeGreaterThan(sheet.top + 20);
+      expect(
+        await page.evaluate(
+          ([x, top, bottom]) =>
+            [top + 2, (top + bottom) / 2, bottom - 2].every(
+              (y) =>
+                document.elementFromPoint(x, y)?.matches(".panel__grip, .panel__grip *") === true,
+            ),
+          [(grip.left + grip.right) / 2, grip.top, grip.bottom] as const,
+        ),
+      ).toBe(true);
+      const card = await boxOf(page, ".dir-card");
+      expect(card.bottom - card.top).toBeLessThanOrEqual(112);
+    });
+
+    test("planning#372 a mode change and a swap move nothing in the sheet, while the route loads or once it answers", async ({
+      page,
+    }) => {
+      const stub = await open(page, { holdRoute: true });
+      await searchForPlace(page, "motijheel");
+      await expect(page.getByText("Finding the walking route…")).toBeVisible();
+      await animationsSettled(page);
+      const parts = [".dir-modes", ".dir-station", ".dir-open", ".result__fare", ".dir-also"];
+      const places = async (): Promise<readonly number[]> =>
+        Promise.all(parts.map(async (part) => Math.round((await boxOf(page, part)).top)));
+      const resting = await places();
+      await page.getByRole("button", { name: /^Car/u }).click();
+      await expect(page.getByText("Finding the car route…")).toBeVisible();
+      expect(await places()).toEqual(resting);
+      await stub.releaseRoute();
+      await expect(page.locator(".dir-summary__time")).toHaveText("6 min");
+      expect(await places()).toEqual(resting);
+      await page.getByRole("button", { name: /^Walk/u }).click();
+      await expect(page.locator(".dir-summary__time")).toHaveText("15 min");
+      expect(await places()).toEqual(resting);
+      await page.getByRole("button", { name: "Swap start and end" }).click();
+      await expect(page.locator(".dir-summary__time")).toHaveText("15 min");
+      expect(await places()).toEqual(resting);
+    });
+
+    test("planning#372 the station's name and Google's marks are clear of the map controls", async ({
+      page,
+    }) => {
+      await open(page, { movingCamera: true });
+      await searchForPlace(page, "motijheel");
+      const name = page.locator(".gmap svg.map__marks .map__end-name");
+      // The nearest, then the longest name in the list.
+      for (const station of ["Motijheel", "Bangladesh Secretariat"]) {
+        if (station !== "Motijheel")
+          await page.locator(".dir-field select").selectOption({ label: station });
+        await expect(name).toHaveText(station);
+        await expect(page.locator(".dir-summary__time")).toHaveText("15 min");
+        await animationsSettled(page);
+        const controls = await boxOf(page, ".map-controls");
+        for (const mark of [".map__end-name", ".map__pin--hl", ".stub-logo", ".stub-terms"])
+          expect(overlap(controls, await boxOf(page, `.gmap ${mark}`)), mark).toBe(false);
+      }
+    });
+  });
+}

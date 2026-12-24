@@ -310,6 +310,8 @@ export const PAIRS: readonly PairRow[] = [
   text("Map: chosen station time label", "map-halo", "map-label"),
   nonText("Map: route on map background", "map-walk", "map-bg"),
   nonText("Map: route over a road", "map-walk", "map-road"),
+  nonText("Map: route on its casing", "map-walk", "map-casing"),
+  text("Map: time label on the route", "on-accent", "map-walk"),
   text("Map: Google place labels (style array)", "map-area", "map-bg"),
   text("Map: Google water labels (style array)", "map-water-ink", "map-water"),
   text("Line card: value", "fg", "raised"),

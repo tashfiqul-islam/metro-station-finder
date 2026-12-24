@@ -24,7 +24,7 @@ function dropTopHeight(shell: HTMLElement): void {
 
 /**
  * planning#355: marks the shell with `data-top="directions"` while the directions card is drawn, so the map layout's CSS
- * gives the map frame (the camera's clear area), the header and the full sheet the taller card's height (a rem value).
+ * gives the map frame (the camera's clear area), the header and the full sheet that card's height (a rem value).
  * On a phone, a card that grows past it (a notice in the search, larger text) writes its own height to `--top-h`, so no
  * map control sits under it; nothing is written on a wider screen, nor while the suggestion list is open (it covers the
  * map anyway), and at the usual size no style attribute is written (METRO-31, METRO-88 A5). The card changes with the
@@ -135,6 +135,8 @@ export default function Nearby(): ReactElement {
   const position = current?.kind === "location" ? current.outcome.position : null;
   const path = route?.path ?? null;
   const drive = route?.drive ?? false;
+  const time = route?.time ?? null;
+  const reversed = route?.reversed ?? false;
 
   useMapOverlay(
     useMemo(
@@ -142,9 +144,9 @@ export default function Nearby(): ReactElement {
         highlighted: highlightedId === null ? [] : [highlightedId],
         position,
         trip: null,
-        walk: origin === null ? null : { origin, path: path ?? NO_PATH, drive },
+        walk: origin === null ? null : { origin, path: path ?? NO_PATH, drive, time, reversed },
       }),
-      [highlightedId, position, origin, path, drive],
+      [highlightedId, position, origin, path, drive, time, reversed],
     ),
   );
 

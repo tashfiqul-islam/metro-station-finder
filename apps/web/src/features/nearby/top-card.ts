@@ -1,8 +1,10 @@
 /**
- * The floating top card's CSS height in the phone's map layout (`--top-h` in shell.css): the rest card, and the taller
- * directions card while the shell is marked `data-top="directions"`. In rem, so it grows with the text size.
+ * The floating top card's CSS height in the phone's map layout (`--top-h` in shell.css): the rest card, and the lower
+ * directions card while the shell is marked `data-top="directions"`. The rest card is in rem, so it grows with the text
+ * size; the directions card is two 44 px rows, which hold their text well past the usual size (planning#372).
  */
-export const TOP_CARD_REM = { rest: 7.75, directions: 10.25 } as const;
+export const REST_CARD_REM = 7.75;
+export const DIRECTIONS_CARD_PX = 102;
 
 /** Where the card is measured: the shell's layout and kind, and whether the viewport is a phone's. */
 export interface TopCardPlace {
@@ -20,6 +22,6 @@ export interface TopCardPlace {
  */
 export function topHeight(height: number, place: TopCardPlace): string {
   if (!place.phone || !place.mapLayout) return "";
-  const rem = place.directions ? TOP_CARD_REM.directions : TOP_CARD_REM.rest;
-  return height > rem * place.rootPx ? `${height}px` : "";
+  const expected = place.directions ? DIRECTIONS_CARD_PX : REST_CARD_REM * place.rootPx;
+  return height > expected ? `${height}px` : "";
 }

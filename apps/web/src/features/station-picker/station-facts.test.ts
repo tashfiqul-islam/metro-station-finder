@@ -87,7 +87,7 @@ test("planning#371 the link has the two ends in the order given, in the chosen m
   });
 });
 
-test("planning#371 an end with no name to give (the device position) is left out for Google to fill", () => {
+test("planning#371 a destination with no name to give (the device position) is left out, for the rider to enter", () => {
   const { maps } = named("Motijheel");
   expect(query(directionsUrl(maps, null, "drive"))).toEqual({
     api: "1",

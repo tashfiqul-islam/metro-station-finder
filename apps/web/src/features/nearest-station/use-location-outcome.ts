@@ -11,7 +11,7 @@ export interface LocationOutcome {
   readonly stationId: StationId | null;
   /** The device position, for the map pin; null for a searched place (it is not where the user is). */
   readonly position: Coordinate | null;
-  /** Where the walk to the station starts (the device position or the searched place); null with no station. */
+  /** The rider's end of the route (the device position or the searched place), start or destination; null with no station. */
   readonly origin: Coordinate | null;
 }
 

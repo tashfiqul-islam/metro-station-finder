@@ -14,7 +14,8 @@ const MAP_NAME = "Schematic map of MRT Line 6";
 const locate = (page: Page): Locator => page.locator("button.ns-locate");
 const combo = (page: Page): Locator =>
   page.getByRole("combobox", { name: "Search a place or station" });
-const resultName = (page: Page): Locator => page.locator("h2.result__name");
+const resultName = (page: Page): Locator =>
+  page.locator("h2:is(.result__name, .dir-station__name)");
 
 async function open(page: Page): Promise<void> {
   await installMapsStub(page);

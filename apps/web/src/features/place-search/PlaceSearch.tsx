@@ -34,7 +34,7 @@ interface PlaceSearchProps {
   readonly stations: readonly Station[];
   /** A station was chosen: by Enter (`keyboard`) or a click or tap on an option (`pointer`). */
   readonly onStation: (station: Station, source: "keyboard" | "pointer") => void;
-  /** A place was chosen and its location fetched; `name` is the suggestion's name. */
+  /** A place was chosen and its location fetched; `place` is the suggestion: its name, address line and Google place ID. */
   readonly onPlace: (location: Coordinate, place: PlaceSuggestion) => void;
   /** The chosen place's location could not be fetched. Carries no cause on purpose. */
   readonly onPlaceFailure: () => void;

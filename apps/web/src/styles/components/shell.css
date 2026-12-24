@@ -261,6 +261,9 @@
   left: var(--space-3);
 }
 .panel__scroll {
+  /* Contains the content's visually hidden (absolute) text: laid out against the panel instead, it would let
+     `scrollIntoView` scroll the panel itself and take the grip out of view (planning#372). */
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -317,18 +320,19 @@
 /* ════════════ Map layout (planning#355, ADR-0042) ════════════ */
 /* The Google Maps pattern on a phone: the map owns the screen, the screen's own top card (`.top-card`, the search or
    the directions card) floats at the top, and the sheet is drawn only while the screen has content for it
-   (`data-sheet="none"` otherwise). `--top-h` is the top card's height, taller while the screen marks `data-top="directions"`. The fixed card
+   (`data-sheet="none"` otherwise). `--top-h` is the top card's height, lower while the screen marks `data-top="directions"`. The fixed card
    stays inside `main`, so the focus and reading order are the card, then the sheet; the panel therefore takes no
    backdrop filter here, which would make it the card's containing block. */
 @media (max-width: 767.98px) {
   .app[data-layout="map"] {
-    /* The floating card's height: the rest card (field, privacy line, padding), or the directions card (two fields,
-       the modes, padding) while the screen marks it. In rem, so it grows with the text size. */
+    /* The floating card's height: the rest card (field, privacy line, padding), or the directions card (two rows,
+       padding) while the screen marks it. The rest card is in rem, so it
+       grows with the text size; a card that grows past its height writes its own. */
     /* 7.75rem: padding, the 52 px field and the 44 px privacy Details target, with a little room.
-       `TOP_CARD_REM` (features/nearby/top-card.ts) mirrors both card heights to tell when a grown card must write
+       features/nearby/top-card.ts mirrors both card heights to tell when a grown card must write
        its own; top-card.test.ts holds them equal. */
     --top-h: 7.75rem;
-    --sheet-top: calc(var(--top-h) + env(safe-area-inset-top) + 16px);
+    --sheet-top: calc(var(--top-h) + env(safe-area-inset-top) + 24px);
     /* WCAG 2.4.11: at half the map frame between the card and the sheet keeps room for the map controls (142 px from
        the frame's top, plus margins), so no control sits under the sheet; never below peek. */
     --sheet-half: max(
@@ -340,7 +344,23 @@
     );
   }
   .app[data-layout="map"][data-top="directions"] {
-    --top-h: 10.25rem;
+    /* Two 44 px rows and the padding. In px: the rows grow only once the text outgrows them, and then the card writes
+       its own height, so larger text leaves the sheet the room its button needs. */
+    --top-h: 102px;
+    /* planning#372: the modes, the time, the station, the whole Google Maps button and the walking warning show at
+       rest. On a short phone the map keeps the 180px its controls and Google's terms under them need, and the warning
+       may start under the edge. The height is in rem, so it grows with the text size. */
+    --sheet-peek: max(
+      262px,
+      min(
+        17.75rem,
+        calc(100dvh - var(--top-h) - env(safe-area-inset-top) - var(--sheet-reserve) - 180px)
+      )
+    );
+  }
+  /* Read back by a drag (`peekOf` in sheet-actions.ts) as the resting height in pixels. */
+  .app[data-layout="map"]:not([data-sheet="none"]) .panel {
+    min-height: var(--sheet-peek);
   }
   .app[data-layout="map"] .app__map-frame {
     top: calc(var(--top-h) + env(safe-area-inset-top) + 8px);
@@ -366,9 +386,26 @@
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  /* The grip follows the content in the DOM (focus order) and is drawn at the sheet's top. */
+  /* The grip follows the content in the DOM (focus order) and is drawn at the sheet's top. planning#372: a 28px row,
+     so the content starts close under it; the grip keeps its 44px target by reaching 16px above the sheet's edge, over
+     the map. The panel clips nothing, and the scroller keeps the content inside the round bottom corners. */
+  .app[data-layout="map"]:not([data-sheet="none"]) .panel {
+    overflow: visible;
+  }
+  .app[data-layout="map"]:not([data-sheet="none"]) .panel__scroll {
+    border-radius: 0 0 var(--radius-sheet) var(--radius-sheet);
+  }
   .app[data-layout="map"] .panel__handle {
     order: -1;
+    align-items: flex-end;
+    height: 28px;
+  }
+  .app[data-layout="map"] .panel__grip {
+    align-items: flex-start;
+    padding-top: 25px;
+  }
+  .app[data-layout="map"] .panel__snap {
+    top: -16px;
   }
   /* No sheet: the panel sits under the floating card, only as tall as what is in its flow (nothing at rest; a
      screen's failure region if its chunk could not load), so `main` keeps a box and the map takes every other touch. */

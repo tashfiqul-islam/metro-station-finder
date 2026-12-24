@@ -82,3 +82,11 @@ test("planning#355 under a floating card the drag model's half matches the cappe
   // A release at 430 px is nearer the capped half than full.
   expect(nearestSnap(430, 844, true, 180)).toBe("half");
 });
+
+test("planning#372 a taller resting height (the directions view) moves peek, the drag's floor and the nearest snap", () => {
+  expect(snapHeights(844, true, 110, 300).peek).toBe(300);
+  expect(clampHeight(100, 844, true, 300)).toBe(300);
+  expect(nearestSnap(320, 844, true, 110, 300)).toBe("peek");
+  // Half never drops below it.
+  expect(snapHeights(640, true, 110, 300).half).toBe(300);
+});

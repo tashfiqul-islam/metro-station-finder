@@ -42,8 +42,9 @@ export function placeEnd({ name, detail, id }: PlaceSuggestion): MapsPlace {
 /**
  * The Google Maps directions link between two ends, each a name with its place ID, so Google shows both real names
  * (planning#371; https://developers.google.com/maps/documentation/urls/get-started, read 2026-12-24). An end is null
- * when the link does not say it, and Google fills it in: the device position is always null, and no coordinate can
- * be passed at all (ADR-0009).
+ * when the link does not say it: the device position is always null, and no coordinate can be passed at all
+ * (ADR-0009). Google starts an omitted origin at the rider's position; an omitted destination stays empty, for the
+ * rider to enter.
  */
 export function directionsUrl(
   origin: MapsPlace | null,

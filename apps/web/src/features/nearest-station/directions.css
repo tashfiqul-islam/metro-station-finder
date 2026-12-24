@@ -1,4 +1,4 @@
-/* directions.css: the directions view (planning#355): the top card and the sheet's summary. Tokens only. */
+/* directions.css: the directions view (planning#355): the top card and the sheet. Tokens only. */
 
 /* The floating card over the map (shell.css places it in the map layout); in the desktop panel it is the panel's
    first block. */
@@ -18,23 +18,44 @@
       var(--shadow-2);
   }
 }
+/* planning#372: one quiet surface. Two borderless rows split by a hairline, their marks joined by a short dotted
+   connector, Close and Swap at the end. */
 .dir-card {
   display: grid;
   grid-template-columns: 1fr auto;
-  grid-template-areas:
-    "ends side"
-    "modes modes";
-  gap: var(--space-2);
+  /* Padding of the two 44 px targets beside the rows; the focus rings (4 px) stay inside it. */
+  padding: 6px;
+}
+@media (min-width: 768px) {
+  .dir-card {
+    border-radius: var(--radius-card);
+    background: var(--color-raised);
+    box-shadow:
+      var(--shadow-rim),
+      0 0 0 1px var(--color-hair),
+      var(--shadow-1);
+  }
 }
 .dir-card__ends {
-  grid-area: ends;
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
   min-width: 0;
 }
+/* The connector: three dots centred between the two marks. */
+.dir-card__ends::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 17px;
+  width: 4px;
+  height: 18px;
+  background: radial-gradient(circle, var(--color-ctl-line) 1.2px, transparent 1.7px) 0 0 / 4px 6px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
 .dir-card__side {
-  grid-area: side;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -48,25 +69,51 @@
   height: var(--target);
   border-radius: var(--radius-pill);
   color: var(--color-fg);
+  transition:
+    background-color var(--dur-fast),
+    transform var(--dur-instant) var(--ease-out);
 }
-.dir-card__btn:hover {
-  background: var(--color-muted);
+.dir-card__btn .icon {
+  transition: transform var(--dur-base) var(--ease-out);
+}
+/* The swap turns over with the route, from where it is: a second press turns it back mid-way. */
+.dir-card__btn[data-turned] .icon {
+  transform: rotate(180deg);
+}
+.dir-card__btn:active {
+  background: var(--color-muted-2);
+  transform: scale(0.94);
 }
 .dir-field {
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: 14px;
   min-height: var(--target);
   padding: 0 var(--space-3);
   border-radius: var(--radius-field);
-  background: var(--color-card);
-  box-shadow: inset 0 0 0 1px var(--color-ctl-line);
   /* 16 px: iOS Safari zooms the page into a smaller select or field on focus. */
   font-size: var(--fs-16);
   font-weight: var(--fw-medium);
   color: var(--color-fg);
   text-align: start;
+  transition: background-color var(--dur-fast);
+}
+.dir-field:active {
+  background: var(--color-muted-2);
+}
+/* The hairline starts at the text, so the marks and their connector stay one line. */
+.dir-field + .dir-field {
+  margin-top: 1px;
+}
+.dir-field + .dir-field::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  right: 0;
+  left: 40px;
+  height: 1px;
+  background: var(--color-hair);
 }
 .dir-field__text {
   flex: 1;
@@ -75,89 +122,234 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* The native select fills its field: the platform's own picker on a phone, the keyboard model for free. */
+/* The native select fills its row, mark included: the platform's own picker on a phone, the keyboard model for free. */
 .dir-field--select select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
   appearance: none;
   border: 0;
-  padding: 0;
-  height: var(--target);
+  border-radius: inherit;
+  padding: 0 var(--space-3) 0 40px;
   background: none;
   color: inherit;
   font: inherit;
   cursor: pointer;
 }
+.dir-field:focus-visible,
+.dir-field select:focus-visible {
+  outline-offset: calc(var(--focus-width) * -1);
+}
+/* The marks are the map's (map.css): a ring for the start, the accent for the end, and the rider's own dot. */
 .dir-field__mark {
   flex: none;
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   border-radius: var(--radius-pill);
+  background: var(--color-card);
 }
 .dir-field__mark--start {
-  background: var(--color-accent);
-  box-shadow: 0 0 0 3px var(--color-accent-soft);
+  border: 3px solid var(--color-fg);
 }
-.dir-field__mark--station {
-  border-radius: var(--radius-xs);
-  background: var(--color-fg);
+.dir-field__mark--end {
+  border: 5px solid var(--color-accent);
+}
+.dir-field__mark--me {
+  border: 2px solid var(--color-accent-soft);
+  background: var(--color-accent);
+}
+@media (hover: hover) and (pointer: fine) {
+  .dir-card__btn:hover,
+  .dir-field:hover,
+  .dir-alt:hover {
+    background: var(--color-muted);
+  }
+}
+
+/* ─── Sheet: one surface, no inner card (planning#372) ─── */
+.result.dir-sheet {
+  border-radius: 0;
+  overflow: visible;
+  background: none;
+  box-shadow: none;
 }
 .dir-modes {
-  grid-area: modes;
   display: flex;
   gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
+  border-bottom: 1px solid var(--color-hair);
 }
 .dir-mode {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
+  /* Wide enough for "Car" and "15 min" alike, so a time that arrives moves nothing. */
+  min-width: 6rem;
   min-height: var(--target);
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-pill);
-  font-size: var(--fs-14);
+  padding: 0 var(--space-1);
+  font-size: var(--fs-15);
   font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--color-muted-fg);
+  transition:
+    color var(--dur-fast),
+    transform var(--dur-instant) var(--ease-out);
+}
+.dir-mode::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--color-accent);
+  opacity: 0;
+  transform: scaleX(0.6);
+  transition:
+    opacity var(--dur-fast),
+    transform var(--dur-base) var(--ease-out);
+}
+.dir-mode[aria-pressed="true"] {
+  color: var(--color-accent);
+}
+.dir-mode[aria-pressed="true"]::after {
+  opacity: 1;
+  transform: none;
+}
+.dir-mode:active {
+  transform: scale(0.97);
+}
+@media (hover: hover) and (pointer: fine) {
+  .dir-mode[aria-pressed="false"]:hover {
+    color: var(--color-fg);
+  }
+}
+/* One height for the time, the loading line and the two-line failure. */
+.dir-summary {
+  display: flex;
+  align-items: center;
+  min-height: 2.5rem;
+  margin-top: var(--space-2);
+  font-size: var(--fs-14);
+  line-height: 1.4;
+  color: var(--color-muted-fg);
+}
+.dir-summary__time {
+  margin-right: var(--space-1);
+  font-size: var(--fs-30);
+  line-height: 1.2;
+  font-weight: var(--fw-strong);
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
   color: var(--color-fg);
-  box-shadow: inset 0 0 0 1px var(--color-ctl-line);
 }
-.dir-mode--on {
-  background: var(--color-accent-soft);
-  color: var(--color-on-soft);
-  box-shadow: inset 0 0 0 1px var(--color-accent);
-}
-.dir-mode__time {
+.dir-summary__meta {
+  font-size: var(--fs-16);
   font-weight: var(--fw-medium);
   font-variant-numeric: tabular-nums;
 }
-
-/* ─── Sheet ─── */
-.dir-sheet {
+.dir-station {
+  display: flex;
+  align-items: center;
   gap: var(--space-3);
+  margin-top: 6px;
 }
-.dir-summary {
-  font-size: var(--fs-14);
-  line-height: 1.4;
+.dir-station .roundel {
+  --roundel-size: 40px;
 }
-.dir-summary__time {
-  font-size: var(--fs-30);
-  font-weight: var(--fw-strong);
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
+.dir-station__text {
+  min-width: 0;
 }
-.dir-summary__meta {
-  color: var(--color-muted-fg);
+.dir-station__name {
+  font-size: var(--fs-18);
+  line-height: 1.25;
+  font-weight: var(--fw-bold);
+  letter-spacing: -0.015em;
 }
 .dir-open {
-  align-self: flex-start;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 14px;
+  font-size: var(--fs-15);
+  box-shadow: var(--shadow-1);
+}
+.dir-open .icon {
+  flex: none;
+}
+/* Google's walking warning (planning#354), or Car's note in its place: one line kept, two where the warning wraps. */
+.dir-note {
+  display: block;
+  min-height: 1.4em;
+  margin-top: 10px;
+  font-size: var(--fs-12);
+  line-height: 1.4;
+  color: var(--color-muted-fg);
+  text-wrap: balance;
+}
+@media (max-width: 419.98px) {
+  .dir-note {
+    min-height: 2.8em;
+  }
+}
+.dir-fare {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-hair);
+}
+.dir-fare > * {
+  padding: 0;
+}
+.dir-fare .result__fare {
+  background: none;
+  font-size: var(--fs-14);
+  font-weight: var(--fw-medium);
+}
+.dir-fare .fare-card {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-weight: var(--fw-medium);
+}
+.dir-also {
+  gap: 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-hair);
+}
+.dir-also__title {
+  padding-bottom: var(--space-1);
+  font-size: var(--fs-14);
+  font-weight: var(--fw-strong);
 }
 .dir-alt {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
   width: 100%;
+  min-height: 52px;
+  border-radius: var(--radius-sm);
   text-align: start;
+  transition:
+    background-color var(--dur-fast),
+    transform var(--dur-instant) var(--ease-out);
 }
-.dir-alt:hover {
-  background: var(--color-muted);
+.dir-alt:active {
+  background: var(--color-muted-2);
+  transform: scale(0.985);
+}
+.dir-also li + li {
+  border-top: 1px solid var(--color-hair);
+}
+.dir-alt .also__name {
+  flex: 1;
+  min-width: 0;
+}
+.dir-alt .also__meta {
+  flex: none;
 }
 
 /* planning#355 arrival: the sheet's height transition is the lead; the card swap rides with it, one short fade and

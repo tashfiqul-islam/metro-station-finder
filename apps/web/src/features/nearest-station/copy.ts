@@ -8,7 +8,7 @@ export interface NoticeVariants {
 export const copy = {
   heading: "Nearest Metro station",
   intro: "Find the nearest Dhaka MRT Line 6 station, the walk to it and the fare.",
-  whereHeading: "Where are you?",
+  whereHeading: "Choose a place",
   // The name of the action in a location notice, which moves focus to the one search field (METRO-163).
   searchLabel: "Search for a place",
   locateButton: "Use my location",
@@ -78,24 +78,27 @@ export const copy = {
   // A chosen place is the end of the route until Swap; the device position is the end after it (planning#371).
   changeEnd: ", change the end",
   backToDirections: "Back to directions",
-  swap: "Swap start and station",
+  swap: "Swap start and end",
   travelMode: "Travel mode",
   walkMode: "Walk",
   driveMode: "Car",
+  // planning#372: said to a screen reader between the time and the distance; the chosen mode shows it to the eye.
   walkVerb: "walk",
   driveVerb: "by car",
+  // Car routes are asked for without traffic (ADR-0042); it holds the place of the walking warning on Car.
+  driveNote: "Car time without live traffic.",
   nearestOption: (name: string): string => `${name} (nearest)`,
-  chosenStation: "Station",
-  straightLine: (size: string): string => `about ${size} straight-line`,
-  routeMeta: (verb: string, distance: string): string => `${verb} · about ${distance} · est.`,
+  nearest: "Nearest",
+  straightLine: (size: string): string => `The station is about ${size} away in a straight line.`,
+  about: (distance: string): string => `about ${distance}`,
   driveLoading: "Finding the car route…",
   driveUnavailable: "The car route is unavailable. The station and fare are still correct.",
   openInMaps: "Open in Google Maps",
-  routeTo: (name: string): string => `Route to ${name}`,
+  /** Said before a nearby station's name, which alone shows. */
+  routeTo: "Route to",
   // planning#355: the one-sentence privacy line beside Use my location, with today's full text behind Details.
   privacy: "Your position and searches go only to Google.",
   privacyDetails: "Details",
-  alsoMeta: (size: string): string => `about ${size} · est.`,
   faresAsOf: (notice: string, checked: string): string =>
     `Fares as of: DTCA notice dated ${notice}; last checked ${checked}.`,
 } as const;

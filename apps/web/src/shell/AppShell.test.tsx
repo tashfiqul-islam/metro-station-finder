@@ -458,6 +458,14 @@ test("METRO-105 the toast region is present and empty, and no element has a styl
   expect(container.querySelectorAll("[style]")).toHaveLength(0);
 });
 
+test("planning#372 focus on the sheet's own scroller, as Safari gives it on a button press, keeps the peek", () => {
+  const { container } = render(<AppShell initialSnap="peek">x</AppShell>);
+  const scroller = container.querySelector<HTMLElement>(".panel__scroll");
+  act(() => scroller?.focus());
+  expect(document.activeElement).toBe(scroller);
+  expect(app(container).getAttribute("data-snap")).toBe("peek");
+});
+
 test("METRO-105 keyboard focus entering the content of a peeking sheet opens it to half", () => {
   const { container } = render(
     <AppShell initialSnap="peek">

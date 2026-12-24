@@ -9,7 +9,7 @@ const upToOneDecimal = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1
 
 /**
  * A straight-line distance that is an estimate (the device position is a circle, not a point): metres to the
- * nearest 10 below 1 km (never "0 m"), else kilometres with one decimal. The caller adds "about" and "est.".
+ * nearest 10 below 1 km (never "0 m"), else kilometres with one decimal. The caller adds "about".
  */
 export function formatEstimate(km: number): string {
   // Not a number (never from the dataset): no figure rather than "NaN m".
@@ -30,9 +30,13 @@ export function formatAccuracy(meters: number): string {
   return `about ${upToOneDecimal.format(km)} km`;
 }
 
-/** Whole minutes, at least 1. */
+/** Whole minutes, at least 1, with hours from 60: "15 min", "1 hr", "1 hr 5 min" (planning#372). */
 export function formatMinutes(seconds: number): string {
-  return `${Math.max(1, Math.round(seconds / 60))} min`;
+  const total = Math.max(1, Math.round(seconds / 60));
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  if (hours === 0) return `${minutes} min`;
+  return minutes === 0 ? `${hours} hr` : `${hours} hr ${minutes} min`;
 }
 
 /** "8 September 2022" from an ISO 8601 date (no time zone shift). */

@@ -1,7 +1,7 @@
 import type { Coordinate } from "@metro/core";
 
 import { reducedMotion } from "../../motion";
-import type { BaseMap, LinePoints, MapTheme, PanePoint } from "./context";
+import type { BaseMap, FrameRoom, LinePoints, MapTheme, PanePoint } from "./context";
 import { DHAKA_RESTRICTION } from "./dhaka-guard";
 import { mapToken, resolveMapStyle } from "./map-style";
 import type { MapStyleRule, ReadToken } from "./map-style";
@@ -135,6 +135,17 @@ function framePadding(element: HTMLElement): Padding {
   };
 }
 
+/** The least a fit may leave for the points themselves once `room` is taken; under it the room is not. */
+const LEAST_FIT_PX = 80;
+
+/** The padding with the room added on each axis that can spare it (a short phone frame cannot, planning#372). */
+function withRoom(padding: Padding, room: FrameRoom, box: DOMRect): Padding {
+  const { top, right, bottom, left } = padding;
+  const x = box.width - left - right - 2 * room.x >= LEAST_FIT_PX ? room.x : 0;
+  const y = box.height - top - bottom - 2 * room.y >= LEAST_FIT_PX ? room.y : 0;
+  return { top: top + y, right: right + x, bottom: bottom + y, left: left + x };
+}
+
 /**
  * The map already made in an element, re-attached on a second call: React's StrictMode runs an effect twice in
  * development, and each new `Map` is a billable map load, so one element never gets a second map.
@@ -206,7 +217,17 @@ export function createBaseMap<M extends MapLike>(
   let watchdog: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
   /** The points of a fit that found no room, fitted at the next resize that leaves some (planning#347). */
-  let pending: readonly Coordinate[] | null = null;
+  let pending: { readonly points: readonly Coordinate[]; readonly room: FrameRoom } | null = null;
+  /**
+   * planning#372: the framed route, until the rider or a control moves the camera. The sheet can appear or settle after
+   * the frame was asked for, so a new size of the map's own area frames it again, clear of the card and the sheet.
+   */
+  let framed: { readonly points: readonly Coordinate[]; readonly room: FrameRoom } | null = null;
+  const release = (): void => {
+    framed = null;
+  };
+  element.addEventListener("pointerdown", release, { capture: true, passive: true });
+  element.addEventListener("wheel", release, { capture: true, passive: true });
   class Marks extends library.OverlayView {
     onAdd(): void {
       pane = this.getPanes()?.overlayLayer ?? null;
@@ -253,15 +274,15 @@ export function createBaseMap<M extends MapLike>(
   // Under reduced motion the camera moves at once (`moveCamera`) to the fit worked out on the projection: the largest
   // whole zoom at which the line fits the frame, the line centred in it. Div pixels scale by 2 per zoom level.
   // `setZoom`'s entry says nothing on animation, so the zoom keys keep it.
-  const fitTo = (points: readonly Coordinate[]): void => {
-    const padding = framePadding(element);
+  const fitTo = (points: readonly Coordinate[], room: FrameRoom = { x: 0, y: 0 }): void => {
     const box = element.getBoundingClientRect();
+    const padding = withRoom(framePadding(element), room, box);
     // planning#347: a frame with no room waits, and the fit runs when a resize leaves room. On a phone the map is made
     // while a full sheet covers it, and the Maps stub recorded that first fit with no room; a map with no size yet has
     // none either. Live QA then saw the map centred about 5 degrees north of the line until Show whole line; how Google
     // fits with no room was observed there, not reproduced.
     if (!hasRoom()) {
-      pending = points;
+      pending = { points, room };
       return;
     }
     pending = null;
@@ -278,11 +299,11 @@ export function createBaseMap<M extends MapLike>(
       map.fitBounds(bounds, padding);
       return;
     }
-    const room = Math.min(
+    const ratio = Math.min(
       (box.width - padding.left - padding.right) / (b.x - a.x),
       (box.height - padding.top - padding.bottom) / (b.y - a.y),
     );
-    const fits = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.floor(zoom + Math.log2(room))));
+    const fits = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.floor(zoom + Math.log2(ratio))));
     const scale = 2 ** (zoom - fits);
     // shortcut: the projection takes a `google.maps.Point`, which lives in the `core` library the app does not load
     // (loading it would change the ADR-0009 library set), so the fit and the pan move a point Google returned. This
@@ -294,10 +315,16 @@ export function createBaseMap<M extends MapLike>(
     if (center) map.moveCamera({ center, zoom: fits });
     else map.fitBounds(bounds, padding);
   };
-  const fit = (): void => fitTo(line);
-  // The map and its frame (the padding) both change size with the sheet and the window.
-  const resized = new ResizeObserver(() => {
-    if (pending !== null) fitTo(pending);
+  const fit = (): void => {
+    release();
+    fitTo(line);
+  };
+  // The map and its frame (the padding) both change size with the sheet and the window. A sheet drag resizes the frame
+  // on every move and the map only once it rests (`--sheet-rest`), so a framed route follows the map's size alone.
+  const resized = new ResizeObserver((entries) => {
+    if (pending !== null) fitTo(pending.points, pending.room);
+    else if (framed !== null && entries.some(({ target }) => target === element))
+      fitTo(framed.points, framed.room);
   });
   const setTheme = (next: MapTheme): void => {
     if (next === shown) return;
@@ -327,6 +354,7 @@ export function createBaseMap<M extends MapLike>(
       },
       setTheme,
       panBy: (dx, dy) => {
+        release();
         // Google animates a pan shorter than the map (`panBy`, Context7-verified, Maps JavaScript reference "Map").
         // Under reduced motion the camera moves at once (`moveCamera`, "without animation"), to the centre the same
         // pixels away on the projection.
@@ -346,11 +374,15 @@ export function createBaseMap<M extends MapLike>(
         if (center) map.moveCamera({ center });
       },
       zoomBy: (levels) => {
+        release();
         const zoom = map.getZoom();
         if (zoom !== undefined) map.setZoom(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom + levels)));
       },
       fit,
-      frame: fitTo,
+      frame: (points, room = { x: 0, y: 0 }) => {
+        framed = { points, room };
+        fitTo(points, room);
+      },
       destroy: () => {
         if (!attached) return;
         attached = false;

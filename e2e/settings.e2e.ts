@@ -10,7 +10,6 @@ import type { MapsStub } from "./maps-stub";
  * time Nearby already shows, in place, with no new Maps request (the stub counts every one). Synthetic places only.
  */
 /** planning#354: the walking route's output carries Google's required warning after the estimate. */
-const WALK_WARNING = "Walking routes are in beta and can miss clear sidewalks or paths.";
 const toggle = (page: Page) => page.getByRole("button", { name: /^Theme: /u });
 const tab = (page: Page, name: string) =>
   page.getByRole("navigation").getByRole("link", { name, exact: true });
@@ -113,18 +112,18 @@ test("planning#193 AC4 Slower turns a 15 minute walk into 24 minutes on the kept
   await searchForPlace(page, "motijheel");
   // planning#355: the directions sheet's summary.
   const walk = page.locator(".dir-summary output");
-  await expect(walk).toHaveText(`15 min walk · about 1.2 km · est. ${WALK_WARNING}`);
+  await expect(walk).toHaveText("15 min walk, about 1.2 km");
   await expect.poll(async () => (await stub.calls()).routesAnswered).toBe(1);
   const before = await stub.calls();
 
   await tab(page, "Settings").click();
   await choose(page, "Walking pace", "Slower");
   await tab(page, "Nearby").click();
-  await expect(walk).toHaveText(`24 min walk · about 1.2 km · est. ${WALK_WARNING}`);
+  await expect(walk).toHaveText("24 min walk, about 1.2 km");
   await tab(page, "Settings").click();
   await choose(page, "Walking pace", "Normal");
   await tab(page, "Nearby").click();
-  await expect(walk).toHaveText(`15 min walk · about 1.2 km · est. ${WALK_WARNING}`);
+  await expect(walk).toHaveText("15 min walk, about 1.2 km");
 
   const after = await stub.calls();
   expect(after.routes).toHaveLength(1);
