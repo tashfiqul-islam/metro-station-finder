@@ -16,7 +16,7 @@ interface LoaderDeps<Places, Routes, Maps> {
   readonly maps: () => Promise<Maps>;
 }
 
-/** What one load gives: the `maps` library, and the other two still on their way. */
+/** What one load gives: the `maps` library, and the other two, which can still be on their way. */
 interface Libraries<Places, Routes, Maps> {
   readonly maps: Maps;
   readonly rest: Promise<{ readonly places: Places; readonly routes: Routes }>;
@@ -33,9 +33,9 @@ export interface Loader<Places, Routes, Maps> {
 
 /**
  * Loads the Maps JavaScript API once, when the first caller asks (METRO-114: never by the page itself; planning#353: the map layer asks when it opens). The first call sets the options (key and pinned
- * version) and imports the `maps` library alone, so the map does not share a slow connection with the larger `places`
- * and `routes` libraries, which follow as soon as it is in; every later call, a
- * StrictMode re-run or a remount returns the same promise. A failure is kept, not retried: a page reload is
+ * version) and imports the three libraries together, so one script request serves them all; every later call, a
+ * StrictMode re-run or a remount returns the same promise. It gives the `maps` library as soon as that is in. Asking for
+ * `maps` alone first is no faster: Google then fetches the map's shared modules only after its main script has run. A failure is kept, not retried: a page reload is
  * the retry, because each attempt is another request to Google. While the browser reports itself offline, a load
  * fails at once without a request (planning#302).
  */
@@ -54,12 +54,14 @@ export function createLoader<Places, Routes, Maps>(
           optionsSet = true;
           deps.setOptions({ key: apiKey, v: MAPS_VERSION, region: MAPS_REGION });
         }
-        const maps = await deps.maps();
+        const maps = deps.maps();
         const rest = Promise.all([deps.places(), deps.routes()]).then(([places, routes]) => ({
           places,
           routes,
         }));
-        return { maps, rest };
+        // Whoever reads `rest` handles its failure; with no map library nobody gets to read it.
+        rest.catch(() => null);
+        return { maps: await maps, rest };
       })();
       return loading;
     },

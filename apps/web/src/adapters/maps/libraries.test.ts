@@ -47,20 +47,28 @@ test("planning#197 planning#358 the loader sets the key, pinned version and Bang
   expect(maps).toHaveBeenCalledTimes(1);
 });
 
-test("the map library is in before search and routes are asked for", async () => {
-  const places = vi.fn<() => Promise<string>>(() => Promise.resolve("places-library"));
-  const routes = vi.fn<() => Promise<string>>(() => Promise.resolve("routes-library"));
+test("the map library is given without waiting for search and routes, all asked for at once", async () => {
   const gate: { open?: (library: string) => void } = {};
-  const maps = () => new Promise<string>((resolve) => (gate.open = resolve));
-  const loading = createLoader({ setOptions: vi.fn<SetOptions>(), places, routes, maps }).load(
-    "fake-key-for-tests",
+  const places = vi.fn<() => Promise<string>>(
+    () =>
+      new Promise((resolve) => {
+        gate.open = resolve;
+      }),
   );
-  expect(places).not.toHaveBeenCalled();
-  expect(routes).not.toHaveBeenCalled();
-  gate.open?.("maps-library");
-  expect((await loading).maps).toBe("maps-library");
+  const routes = vi.fn<() => Promise<string>>(() => Promise.resolve("routes-library"));
+  const { load } = createLoader({
+    setOptions: vi.fn<SetOptions>(),
+    places,
+    routes,
+    maps: mapsLibrary,
+  });
+  const loading = load("fake-key-for-tests");
   expect(places).toHaveBeenCalledTimes(1);
   expect(routes).toHaveBeenCalledTimes(1);
+  const { maps, rest } = await loading;
+  expect(maps).toBe("maps-library");
+  gate.open?.("places-library");
+  expect(await rest).toEqual({ places: "places-library", routes: "routes-library" });
 });
 
 test("METRO-88 a failed load is kept and not retried", async () => {

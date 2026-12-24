@@ -106,7 +106,7 @@ test.each([
     ["/app/src/features/nearby/Nearby.ts", "/app/src/features/near/Nearby.tsx", null],
   ],
   [
-    "planning#376",
+    "the open map",
     "assets/maps.js",
     "The build has no Maps adapter chunk",
     ["/app/src/adapters/maps/index.tsx", "/app/src/adapters/index.ts", null],
