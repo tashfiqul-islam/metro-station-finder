@@ -38,8 +38,11 @@ test("METRO-58 main.tsx wraps the app in StrictMode and mounts the nearest-stati
     await import("./main");
   });
   // StrictMode must wrap the boundary too: dev StrictMode renders every class component it contains
-  // twice, so a StrictMode placed only inside the boundary would leave this at 1.
-  expect(renderSpy).toHaveBeenCalledTimes(2);
+  // twice, so a StrictMode placed only inside the boundary would leave this at 1. planning#370: an empty root renders
+  // once the route table and the first screen are in, which may be after the import has returned.
+  await waitFor(() => {
+    expect(renderSpy).toHaveBeenCalledTimes(2);
+  });
   renderSpy.mockRestore();
   // The slice is a lazy chunk (ADR-0021): it appears inside the shell once its chunk has loaded.
   await waitFor(() => {
