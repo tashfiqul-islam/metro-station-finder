@@ -7,7 +7,7 @@ on:
         required: false
         default: ""
         type: string
-  # Every 30 minutes: the cadence bounds how late an outage is seen (docs/runbooks/uptime-runbook.md).
+  # Asks for a run every 30 minutes. GitHub delays or drops scheduled runs, so real gaps can be hours.
   schedule:
     - cron: "7,37 * * * *"
 permissions: {}
@@ -17,7 +17,7 @@ concurrency:
 jobs:
   probe:
     name: Probe the production site
-    # Without PRODUCTION_URL a scheduled run skips the job instead of failing every 30 minutes. A dispatch with no URL,
+    # Without PRODUCTION_URL a scheduled run skips the job instead of failing each time. A dispatch with no URL,
     # or a variable that is set but invalid, still fails in the script.
     if: ${{ github.event_name != 'schedule' || vars.PRODUCTION_URL != '' }}
     runs-on: ubuntu-24.04

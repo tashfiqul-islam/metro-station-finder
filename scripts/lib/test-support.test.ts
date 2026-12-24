@@ -28,5 +28,11 @@ test("captureEntry returns the output and the exit code, and restores the caller
 
 test("a missing job, a job without steps or a value that is no object fails visibly", () => {
   expect(() => workflowJob("quality.yml", "none")).toThrow("jobs.none is not an object");
+  const parse = jest.spyOn(Bun.YAML, "parse").mockReturnValue({ jobs: { called: { uses: "x" } } });
+  try {
+    expect(() => workflowJob("quality.yml", "called")).toThrow("steps is not a list");
+  } finally {
+    parse.mockRestore();
+  }
   expect(() => record([], "a list")).toThrow("a list is not an object");
 });
