@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { ChangeEvent, KeyboardEvent, RefObject } from "react";
 
 import { useMaps } from "../../adapters/maps/context";
+import type { PlaceSuggestion } from "../../adapters/maps/context";
 import { buildRows, listStations, placesView, recentStations, statusText } from "./model";
 import type { Row } from "./model";
 import { addRecent, useRecents } from "./recents";
@@ -15,7 +16,7 @@ interface Arguments {
   readonly stations: readonly Station[];
   readonly input: RefObject<HTMLInputElement | null>;
   readonly onStation: (station: Station, source: "keyboard" | "pointer") => void;
-  readonly onPlace: (location: Coordinate, name: string) => void;
+  readonly onPlace: (location: Coordinate, place: PlaceSuggestion) => void;
   readonly onPlaceFailure: () => void;
   readonly onEngage: () => void;
 }

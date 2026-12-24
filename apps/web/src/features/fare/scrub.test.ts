@@ -10,6 +10,7 @@ const line: Station[] = ["north-end", "middle", "south-end"].map((id) => ({
   name: id,
   coordinate: { lat: 0, lng: 0 },
   aliases: [],
+  maps: { name: "Synthetic", placeId: "synthetic" },
 }));
 
 test("planning#191 a pointer's x is a fraction of the track, clamped to it; a track with no width reads as its start", () => {

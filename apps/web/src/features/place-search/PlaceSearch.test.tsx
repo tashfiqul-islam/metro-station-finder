@@ -55,7 +55,7 @@ interface Setup {
 
 const callbacks = {
   onStation: vi.fn<(station: Station, source: "keyboard" | "pointer") => void>(),
-  onPlace: vi.fn<(location: Coordinate, name: string) => void>(),
+  onPlace: vi.fn<(location: Coordinate, place: PlaceSuggestion) => void>(),
   onPlaceFailure: vi.fn<() => void>(),
   onLocate: vi.fn<() => void>(),
   onEngage: vi.fn<() => void>(),
@@ -336,10 +336,7 @@ test("METRO-163 Enter on a place fetches its location once and reports it; the t
   expect(box().value).toBe("Sample Place A");
   expect(box().getAttribute("aria-expanded")).toBe("false");
   await pause(0);
-  expect(callbacks.onPlace).toHaveBeenCalledExactlyOnceWith(
-    { lat: 23.8, lng: 90.4 },
-    "Sample Place A",
-  );
+  expect(callbacks.onPlace).toHaveBeenCalledExactlyOnceWith({ lat: 23.8, lng: 90.4 }, PLACE_A);
   // The text came from the pick, not from typing: it asks Places for nothing.
   await pause(1000);
   expect(service.suggest).toHaveBeenCalledTimes(1);

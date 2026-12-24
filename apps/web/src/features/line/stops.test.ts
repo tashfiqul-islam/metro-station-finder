@@ -10,6 +10,7 @@ const line: Station[] = ["north-end", "middle", "south-end"].map((id) => ({
   name: id,
   coordinate: { lat: 0, lng: 0 },
   aliases: [],
+  maps: { name: "Synthetic", placeId: "synthetic" },
 }));
 
 test("planning#192 towards the south end the stations keep dataset order and their own stop numbers", () => {

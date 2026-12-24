@@ -29,6 +29,7 @@ const line: Station[] = NAMES.map((name) => ({
   name,
   coordinate: { lat: 0, lng: 0 },
   aliases: [],
+  maps: { name: "Synthetic", placeId: "synthetic" },
 }));
 
 const show = () => render(<LineScreen params={{}} stations={line} />);

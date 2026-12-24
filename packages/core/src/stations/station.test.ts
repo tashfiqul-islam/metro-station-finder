@@ -18,7 +18,12 @@ describe("StationId", () => {
   });
 
   test("the Bangla name is optional", () => {
-    const base = { id: stationId("pallabi"), coordinate: { lat: 23.8, lng: 90.3 }, aliases: [] };
+    const base = {
+      id: stationId("pallabi"),
+      coordinate: { lat: 23.8, lng: 90.3 },
+      aliases: [],
+      maps: { name: "Synthetic", placeId: "synthetic" },
+    };
     const without: Station = { ...base, name: "Pallabi" };
     const withBn: Station = { ...base, name: "Pallabi", bn: "পল্লবী" };
     expect(without.bn).toBeUndefined();
@@ -31,6 +36,7 @@ describe("StationId", () => {
       name: "Pallabi",
       coordinate: { lat: 23.8, lng: 90.3 },
       aliases: [],
+      maps: { name: "Synthetic", placeId: "synthetic" },
     };
     // @ts-expect-error unbranded string
     const bad: Station = { ...station, id: "pallabi" };

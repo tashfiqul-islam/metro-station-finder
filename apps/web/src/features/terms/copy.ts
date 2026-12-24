@@ -63,7 +63,7 @@ export const termsCopy = {
         },
         {
           label: "Directions.",
-          text: "This opens Google Maps with the station as the start or the end of the route.",
+          text: "When you press it, Google Maps opens with the station and, if you searched for a place, the name and Google place ID of that place. Your position is never in the link.",
         },
       ],
     },

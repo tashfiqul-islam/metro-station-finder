@@ -460,11 +460,11 @@ export const placeSearch = (page: Page) => {
 };
 
 /**
- * planning#355: over the directions view the search is not drawn; pressing the start field opens it, as in Google
- * Maps. Does nothing at rest.
+ * planning#355: over the directions view the search is not drawn; pressing the place or position field opens it, as in
+ * Google Maps. Does nothing at rest.
  */
 export async function openStart(page: Page): Promise<void> {
-  const start = page.getByRole("button", { name: /, change the start$/u });
+  const start = page.getByRole("button", { name: /, change the (?:start|end)$/u });
   if ((await start.count()) > 0) await start.click();
 }
 

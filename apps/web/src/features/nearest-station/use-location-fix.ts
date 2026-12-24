@@ -76,7 +76,7 @@ export function useLocationFix({ outcome, pickSeq }: Arguments): LocationFix {
       outcome.showOutside(focus, "device");
     } else if (reliable) {
       // A late device fix never pulls focus (or the sheet) out of the search box the user is typing in.
-      outcome.show(coordinate, "device", focus);
+      outcome.show(coordinate, null, focus);
     } else {
       outcome.showRough(accuracyMeters ?? null, focus);
     }

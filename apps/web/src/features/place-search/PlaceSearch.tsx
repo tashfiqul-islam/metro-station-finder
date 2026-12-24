@@ -2,6 +2,7 @@ import type { Coordinate, Station } from "@metro/core";
 import { useEffect, useId, useRef } from "react";
 import type { ReactElement } from "react";
 
+import type { PlaceSuggestion } from "../../adapters/maps/context";
 import { Icon } from "../../icons/Icon";
 import { locate } from "../../icons/shapes/locate";
 import { search } from "../../icons/shapes/search";
@@ -34,7 +35,7 @@ interface PlaceSearchProps {
   /** A station was chosen: by Enter (`keyboard`) or a click or tap on an option (`pointer`). */
   readonly onStation: (station: Station, source: "keyboard" | "pointer") => void;
   /** A place was chosen and its location fetched; `name` is the suggestion's name. */
-  readonly onPlace: (location: Coordinate, name: string) => void;
+  readonly onPlace: (location: Coordinate, place: PlaceSuggestion) => void;
   /** The chosen place's location could not be fetched. Carries no cause on purpose. */
   readonly onPlaceFailure: () => void;
   /**

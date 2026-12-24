@@ -92,7 +92,7 @@ test("METRO-112 the result shows the station, the fare range, the footnote from 
   expect(link.getAttribute("target")).toBe("_blank");
   expect(link.getAttribute("rel")).toBe("noopener noreferrer");
   expect(link.getAttribute("href")).toBe(
-    "https://www.google.com/maps/dir/?api=1&destination=23.751353,90.392977&travelmode=walking",
+    "https://www.google.com/maps/dir/?api=1&destination=Karwan+Bazar+Metro+Rail+Station&destination_place_id=ChIJ42_tXQC5VTcRmL7qgJ5JI9s&travelmode=walking",
   );
 });
 

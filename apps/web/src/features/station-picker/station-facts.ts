@@ -1,5 +1,8 @@
 import { findFare } from "@metro/core";
-import type { FareTable, Station } from "@metro/core";
+import type { FareTable, MapsPlace, Station } from "@metro/core";
+
+import type { PlaceSuggestion } from "../../adapters/maps/context";
+import type { TravelMode } from "../../adapters/maps/routes";
 
 export interface FareRange {
   readonly cheapest: number;
@@ -26,22 +29,35 @@ export function fareRange(
 }
 
 /**
- * The Google Maps directions link for a station. The station's own public coordinate is the only point in it: the
- * destination, or the origin after the directions view's Swap (`from`, planning#355); the other end and the user's
- * position are never in the link (ADR-0009). The travel mode is walking (planning#348 m3) unless the directions view
- * chose the car (planning#355); the mode carries no user data.
+ * The most of a name a link carries, in characters. A Google Maps URL holds at most 2,048 characters and a Bangla
+ * letter takes nine of them encoded; the place ID, not the name, decides which place opens.
+ */
+const MAX_NAME = 120;
+
+/** A place chosen in the search as an end of the link: its name with its detail line, and its Google place ID. */
+export function placeEnd({ name, detail, id }: PlaceSuggestion): MapsPlace {
+  return { name: detail === "" ? name : `${name}, ${detail}`, placeId: id };
+}
+
+/**
+ * The Google Maps directions link between two ends, each a name with its place ID, so Google shows both real names
+ * (planning#371; https://developers.google.com/maps/documentation/urls/get-started, read 2026-12-24). An end is null
+ * when the link does not say it, and Google fills it in: the device position is always null, and no coordinate can
+ * be passed at all (ADR-0009).
  */
 export function directionsUrl(
-  station: Station,
-  mode: "walk" | "drive" = "walk",
-  from = false,
+  origin: MapsPlace | null,
+  destination: MapsPlace | null,
+  mode: TravelMode,
 ): string {
-  const { lat, lng } = station.coordinate;
-  // planning#355: the car mode, and a swapped route that starts at the station. Either way the station is the only
-  // point in the link: the other end is left for Google Maps to ask for (ADR-0009).
-  const end = from ? "origin" : "destination";
-  const travel = mode === "walk" ? "walking" : "driving";
-  return `https://www.google.com/maps/dir/?api=1&${end}=${lat.toFixed(6)},${lng.toFixed(6)}&travelmode=${travel}`;
+  const query = new URLSearchParams({ api: "1" });
+  for (const [end, place] of Object.entries({ origin, destination })) {
+    if (place === null) continue;
+    query.set(end, Array.from(place.name).slice(0, MAX_NAME).join(""));
+    query.set(`${end}_place_id`, place.placeId);
+  }
+  query.set("travelmode", mode === "walk" ? "walking" : "driving");
+  return `https://www.google.com/maps/dir/?${query.toString()}`;
 }
 
 /** "05" for the fifth station of the line, as the roundel shows it. */

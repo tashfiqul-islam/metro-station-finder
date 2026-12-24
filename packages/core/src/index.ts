@@ -7,7 +7,7 @@ export type { AreaBox } from "./geo/dhaka-area.ts";
 export { SLOWER_PACE_FACTOR, isWalkingPace, walkingSeconds } from "./geo/pace.ts";
 export type { WalkingPace } from "./geo/pace.ts";
 export { isStationId, stationId } from "./stations/station.ts";
-export type { Station, StationId } from "./stations/station.ts";
+export type { MapsPlace, Station, StationId } from "./stations/station.ts";
 export { isKnownStationId, stationIds } from "./stations/station-ids.ts";
 export { baselineDataset, datasetProvenance } from "./stations/dataset.ts";
 export type { DatasetProvenance } from "./stations/dataset.ts";

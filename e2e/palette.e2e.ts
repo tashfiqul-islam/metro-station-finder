@@ -362,7 +362,7 @@ test("planning#355 over the directions view, Use my location focuses the start f
   await page.keyboard.type("location");
   await expect(active(page)).toContainText("Use my location");
   await page.keyboard.press("Enter");
-  const start = page.getByRole("button", { name: /, change the start$/u });
+  const start = page.getByRole("button", { name: /, change the end$/u });
   await expect(start).toBeFocused();
   // The start field opens the search with the one Use my location beside it.
   await page.keyboard.press("Enter");

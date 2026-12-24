@@ -280,7 +280,7 @@ test("planning#194 the Directions link opens Google Maps at the station only, in
   show({ station: idOf("Farmgate") });
   const link = screen.getByRole("link", { name: /^Directions in Google Maps/u });
   expect(link.getAttribute("href")).toBe(
-    "https://www.google.com/maps/dir/?api=1&destination=23.759344,90.387217&travelmode=walking",
+    "https://www.google.com/maps/dir/?api=1&destination=Farmgate+Metro+Rail+Station&destination_place_id=ChIJMXAI4va5VTcRB5Z5EGPAczs&travelmode=walking",
   );
   expect(link.getAttribute("target")).toBe("_blank");
   expect(link.getAttribute("rel")).toBe("noopener noreferrer");
