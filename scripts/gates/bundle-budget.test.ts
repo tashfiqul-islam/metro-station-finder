@@ -146,7 +146,15 @@ test("bundleMain reads a real build folder and fails when a chunk registers a wo
     await writeFile(join(root, "index.html"), '<script src="/assets/entry.js"></script>');
     await writeFile(join(root, "assets", "entry.js"), "console.log(1);\n");
     await writeFile(join(root, "404.html"), "<!doctype html><title>Page not found</title>");
+    await mkdir(join(root, "assets", "lazy"));
+    await writeFile(join(root, "assets", "lazy", "big.js"), `${"1;".repeat(50)}\n`);
+    const log = jest.spyOn(console, "log").mockImplementation(() => {});
     expect(await bundleMain([root])).toBe(0);
+    // Largest first.
+    expect(log.mock.calls.slice(1, 3).map(([line]) => String(line).trim().split(":")[0])).toEqual([
+      "assets/lazy/big.js",
+      "assets/entry.js",
+    ]);
     await writeFile(
       join(root, "assets", "entry.js"),
       'navigator.serviceWorker.register("/sw.js");\n',
@@ -154,18 +162,17 @@ test("bundleMain reads a real build folder and fails when a chunk registers a wo
     expect(await bundleMain([root])).toBe(1);
     await writeFile(join(root, "sw.js"), "self;\n");
     expect(await bundleMain([root])).toBe(0);
-    // A build without its 404 page fails with the fixed message.
+    // A build without its 404 page fails with the fixed message, as does one whose first visit cannot be computed.
     await rm(join(root, "404.html"));
-    const error = console.error;
-    const errors: string[] = [];
-    console.error = (text: string) => void errors.push(text);
-    try {
-      expect(await bundleMain([root])).toBe(1);
-    } finally {
-      console.error = error;
-    }
-    expect(errors).toEqual([NOT_FOUND_PAGE_MISSING]);
+    const error = jest.spyOn(console, "error").mockImplementation(() => {});
+    expect(await bundleMain([root])).toBe(1);
+    expect(error.mock.calls).toEqual([[NOT_FOUND_PAGE_MISSING]]);
+    await rm(join(root, "index.html"));
+    await rm(join(root, ".vite"), { recursive: true });
+    expect(await bundleMain([root])).toBe(1);
+    expect(error).toHaveBeenCalledWith(MANIFEST_FAILURE);
   } finally {
+    jest.restoreAllMocks();
     await rm(root, { recursive: true, force: true });
   }
 });

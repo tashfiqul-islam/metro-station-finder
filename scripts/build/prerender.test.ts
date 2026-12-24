@@ -291,7 +291,7 @@ describe("prerenderPlugin", () => {
     expect(plugin.applyToEnvironment({ name: "metro_station_finder" })).toBe(false);
   });
 
-  test("fails the build on an unresolved asset placeholder, and with no index.html", async () => {
+  test("fails the build on an unresolved asset placeholder, a second entry chunk, and with no index.html", async () => {
     const plugin = prerenderPlugin(async () => [HOME], []);
     const emitter = { emitFile: () => "" };
     const built = bundle();
@@ -299,6 +299,12 @@ describe("prerenderPlugin", () => {
     expect(await failure(plugin.generateBundle.handler.call(emitter, {}, built))).toContain(
       "__VITE_ASSET__",
     );
+    const second = chunk("assets/other.js", "/app/other.html", [], [], true);
+    expect(
+      await failure(
+        plugin.generateBundle.handler.call(emitter, {}, { ...bundle(), "assets/other.js": second }),
+      ),
+    ).toContain("no single entry chunk");
     const { "index.html": _gone, ...noHtml } = bundle();
     expect(await failure(plugin.generateBundle.handler.call(emitter, {}, noHtml))).toContain(
       "no index.html",

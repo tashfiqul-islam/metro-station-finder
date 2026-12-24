@@ -108,6 +108,10 @@ test('"a on b" paints token a over every surface b can be, and chains read right
   expect(surfaces(light, "muted on glass-thick")).toHaveLength(2);
 });
 
+test("a rule that is never closed holds no tokens", () => {
+  expect(extractTokens(":root { --a: 1;").light).toEqual({});
+});
+
 test("a weakened token fails its pairs, and a missing token is a loud error", () => {
   const failing = evaluatePairs({ ...tokens.light, "--color-muted-fg": "#C0C4CC" }).filter(
     (result) => !result.pass,

@@ -293,6 +293,9 @@ test(
       const object = indexedObject(root, "fixture.ts");
       expect(objectSizes(root, [])).toEqual(new Map());
       const tree = git(root, "write-tree").stdout.toString().trim();
+      expect(() => objectSizes(`${root}-gone`, [tree])).toThrow(
+        "git cat-file --batch-check failed",
+      );
       expect(() => objectSizes(root, [tree])).toThrow("not a readable blob");
       expect(() => objectSizes(root, ["0".repeat(object.length)])).toThrow("not a readable blob");
       expect(() => readChunk(root, [object], new Map([[object, 999]]))).toThrow(

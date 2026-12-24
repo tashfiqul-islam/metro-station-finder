@@ -3,7 +3,12 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { cleanGitEnv } from "../lib/git-env";
-import { validateMessage, validateRange, validateSubject } from "./commit-message";
+import {
+  commitMessageMain,
+  validateMessage,
+  validateRange,
+  validateSubject,
+} from "./commit-message";
 
 test("conventional and Git-generated subjects pass", () => {
   for (const subject of [
@@ -135,19 +140,19 @@ async function repo() {
 }
 
 test("range mode fails on a bad subject, an agent Signed-off-by, a bad range or an oversized read", async () => {
-  const { root, run, ok } = await repo();
-  const check = (range: string) => run(["node", "scripts/ci/commit-message.ts", "--range", range]);
+  const { root, ok } = await repo();
+  const error = jest.spyOn(console, "error").mockImplementation(() => {});
+  const check = (range: string) => commitMessageMain(["--range", range], root);
   try {
     const base = ok(["git", "rev-parse", "HEAD"]).trim();
     // A 16-byte read limit stands in for the real 64 MiB one.
     expect(() => validateRange(base, root, 16)).toThrow(/exceed the 64 MiB read limit/u);
-    expect(validateRange(base, root)).toEqual([]);
     expect(() => validateRange("no-such-ref..HEAD", root, 1024)).toThrow(/no-such-ref/u);
-    expect(check("HEAD..HEAD").exitCode).toBe(0);
-    expect(check("nope..HEAD").exitCode).not.toBe(0);
+    expect(check("HEAD..HEAD")).toBe(0);
+    expect(check("nope..HEAD")).toBe(1);
     await writeFile(join(root, "a.txt"), "2\n");
     ok(["git", "commit", "-am", "fix(core): good one", "-m", agentTrailer]);
-    expect(check(`${base}..HEAD`).exitCode).toBe(0);
+    expect(check(`${base}..HEAD`)).toBe(0);
     await writeFile(join(root, "a.txt"), "3\n");
     await writeFile(
       join(root, "msg.txt"),
@@ -156,14 +161,32 @@ test("range mode fails on a bad subject, an agent Signed-off-by, a bad range or 
     ok(["git", "commit", "-a", "--cleanup=verbatim", "-F", "msg.txt"]);
     await writeFile(join(root, "a.txt"), "4\n");
     ok(["git", "commit", "-am", "update stuff"]);
-    const result = check(`${base}..HEAD`);
-    expect(result.exitCode).not.toBe(0);
-    expect(result.stderr.toString()).toContain("update stuff");
-    expect(result.stderr.toString()).toContain("Signed-off-by");
+    error.mockClear();
+    expect(check(`${base}..HEAD`)).toBe(1);
+    expect(error.mock.calls.flat().join("\n")).toMatch(/update stuff[^]*Signed-off-by/u);
   } finally {
+    error.mockRestore();
     await rm(root, { recursive: true, force: true });
   }
 }, 60000);
+
+test("file mode reads one message, and any other call is a usage error", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "metro-commitmsg-"));
+  const error = jest.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const file = join(dir, "MSG");
+    await writeFile(file, "feat: add x\n");
+    expect(commitMessageMain([file])).toBe(0);
+    await writeFile(file, "update stuff\n");
+    expect(commitMessageMain([file])).toBe(1);
+    for (const args of [[], ["--range"], ["--other", "x"]])
+      expect(commitMessageMain(args), args.join(" ")).toBe(1);
+    expect(error).toHaveBeenLastCalledWith(expect.stringContaining("Usage: commit-message.ts"));
+  } finally {
+    error.mockRestore();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
 
 test("the installed commit-msg hook rejects a bad subject, keeps the index and accepts a merge", async () => {
   const { root, run, ok } = await repo();

@@ -263,6 +263,11 @@ test("a port taken before the preview server binds cannot fail the run: the serv
   }
 });
 
+test("an address with no port is refused", () => {
+  for (const address of [null, "/tmp/pipe"])
+    expect(() => portOf(address)).toThrow("did not report a free port");
+});
+
 test("an explicit SMOKE_PORT is used exactly; without one Playwright waits for the bound port", async () => {
   expect(previewPort({ SMOKE_PORT: "4999" })).toEqual({ port: 4999, strictPort: true });
   expect(previewPort({})).toEqual({ port: 4173, strictPort: false });

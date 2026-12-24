@@ -186,7 +186,7 @@ export function runnerDeps(
   sourcesDir: string,
   run: Deps["run"] = runCommand,
   sleep: Deps["sleep"] = sleepSeconds,
-  log: Deps["log"] = (line) => console.log(line),
+  log: Deps["log"] = console.log,
 ): Deps {
   return {
     run,

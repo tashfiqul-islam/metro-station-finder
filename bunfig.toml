@@ -18,4 +18,4 @@ pathIgnorePatterns = ["apps/api/**", "apps/web/**", "packages/core/**", "package
 coverage = true
 coverageReporter = ["text", "lcov"]
 coverageDir = "coverage"
-coverageThreshold = { lines = 0.8, functions = 0.8 }
+coverageThreshold = { lines = 1.0, functions = 1.0 }

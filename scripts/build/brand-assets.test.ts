@@ -1,8 +1,9 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 
 import { isRecord } from "../lib/guards.ts";
-import { BRAND_DIR, LOCK_FILE, PUBLIC_DIR, brandLock } from "./brand-lock.ts";
+import { BRAND_DIR, LOCK_FILE, PUBLIC_DIR, brandLock, brandLockMain } from "./brand-lock.ts";
 
 /**
  * The committed brand and install assets, checked as files. `assets.lock.json` pins every master and output byte for
@@ -135,6 +136,20 @@ describe("brand assets on disk", () => {
 
   test("the committed masters and outputs agree with assets.lock.json, byte for byte", () => {
     expect(readFileSync(join(brandDir, LOCK_FILE), "utf8")).toBe(brandLock(root));
+  });
+
+  test("the lock is rewritten only on --write", () => {
+    const copy = mkdtempSync(join(tmpdir(), "metro-brand-"));
+    try {
+      for (const directory of [BRAND_DIR, PUBLIC_DIR])
+        cpSync(join(root, directory), join(copy, directory), { recursive: true });
+      rmSync(join(copy, BRAND_DIR, LOCK_FILE));
+      expect(() => brandLockMain([], copy)).toThrow("Usage: brand-lock.ts --write");
+      brandLockMain(["--write"], copy);
+      expect(readFileSync(join(copy, BRAND_DIR, LOCK_FILE), "utf8")).toBe(brandLock(root));
+    } finally {
+      rmSync(copy, { recursive: true, force: true });
+    }
   });
 
   test("the share image master is 1200 x 630 vector shapes only, in the approved palette", () => {

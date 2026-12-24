@@ -111,6 +111,9 @@ test("the proxy forwards a path to its upstream, gzip-encoded, and refuses every
     expect((await send(proxy, "GET", "/home")).headers["location"]).toBe("/index.html?x=1");
     expect(other.hits).toEqual([]);
     expect(upstream.hits).toEqual(["/assets/app.js", "/assets/app.js", "/away", "/home"]);
+    await close(upstream.server);
+    const down = await send(proxy, "GET", "/home");
+    expect([down.status, down.body.toString()]).toEqual([502, "upstream unavailable"]);
   } finally {
     await proxy.close();
     await close(upstream.server);

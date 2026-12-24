@@ -1,8 +1,10 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 
 import {
   APP_NOT_FOUND_PAGES,
+  NOT_FOUND_ENTRY,
   NOT_FOUND_PAGE,
   NOT_FOUND_TEMPLATE,
   buildNotFoundAssets,
@@ -94,6 +96,12 @@ test("the plugin writes the page, its own files once, and the route pages for st
   expect(emitted.at(-1)?.source).toBe(ROUTES["fare.html"].source);
   // A font the app lacks is written too.
   expect((await generate(ROUTES)).map(({ fileName }) => fileName)).toContain(FONT);
+  // The Worker build has no pages.
+  const { applyToEnvironment } = notFoundPagePlugin();
+  expect(["client", "metro_station_finder"].map((name) => applyToEnvironment({ name }))).toEqual([
+    true,
+    false,
+  ]);
 });
 
 /** The message a run failed with, or "resolved". */
@@ -134,4 +142,27 @@ test("the page's own build is one classic script, one stylesheet and the app's L
   expect(text(built.styles[0] ?? "")).toContain("--color-scene-wall");
   expect(text(built.script)).not.toContain("--color-scene-wall");
   expect(text(built.script)).not.toMatch(/^import|\bexport\b/mu);
+}, 60_000);
+
+test("a page build of any other shape fails", async () => {
+  const root = mkdtempSync(join(tmpdir(), "metro-not-found-"));
+  const entry = join(root, NOT_FOUND_ENTRY);
+  const write = (name: string, text: string) => writeFileSync(join(dirname(entry), name), text);
+  try {
+    mkdirSync(dirname(entry), { recursive: true });
+    write("not-found.ts", "console.log(1);");
+    expect(await failure(buildNotFoundAssets(root))).toContain(
+      "no single script, stylesheet and font",
+    );
+    write("not-found.ts", 'import "./page.css";');
+    write(
+      "page.css",
+      '@font-face{font-family:a;src:url("./a.woff2")}body{background:url("./b.png")}',
+    );
+    write("a.woff2", "font");
+    write("b.png", "image");
+    expect(await failure(buildNotFoundAssets(root))).toContain("emitted a file it should not");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 }, 60_000);

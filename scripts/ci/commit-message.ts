@@ -92,19 +92,15 @@ export function validateRange(range: string, cwd?: string, maxBuffer = MAX_RANGE
   });
 }
 
-/** CLI body: returns the problems found for `<message-file>` or `--range <base>..<head>`. */
-export function runCommitMessageCli(args: string[]): string[] {
+/** Process entry: checks `<message-file>` or `--range <base>..<head>` and returns the exit code (0 when valid). */
+export function commitMessageMain(args: readonly string[], cwd?: string): number {
   const [flag, value] = args;
-  if (flag === "--range" && value) return validateRange(value);
-  if (flag && !flag.startsWith("-"))
-    return [validateMessage(readFileSync(flag, "utf8"))].filter((error) => error !== null);
-  throw new Error("Usage: commit-message.ts <message-file> | --range <base>..<head>");
-}
-
-/** Runs the CLI and returns the process exit code (0 = valid). */
-export function commitMessageMain(args: string[]): number {
   try {
-    const problems = runCommitMessageCli(args);
+    let problems: string[];
+    if (flag === "--range" && value) problems = validateRange(value, cwd);
+    else if (flag && !flag.startsWith("-"))
+      problems = [validateMessage(readFileSync(flag, "utf8"))].filter((error) => error !== null);
+    else throw new Error("Usage: commit-message.ts <message-file> | --range <base>..<head>");
     if (problems.length) console.error(problems.join("\n"));
     return problems.length ? 1 : 0;
   } catch (error) {

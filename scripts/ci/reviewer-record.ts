@@ -166,11 +166,11 @@ const LOGIN = /^[\w-]{1,39}(?:\[bot\])?$/u;
 export function reviewerRecordMain(
   env: Readonly<Record<string, string | undefined>>,
   deps: Deps = {
-    changedPaths: (base, head) => gitChangedPaths(base, head),
+    changedPaths: gitChangedPaths,
     reviews: ghReviews,
-    binds: (base, head, reviewed) => gitBinds(base, head, reviewed),
-    log: (m) => console.log(m),
-    error: (m) => console.error(m),
+    binds: gitBinds,
+    log: console.log,
+    error: console.error,
     output: (name, value) => appendFileSync(env["GITHUB_OUTPUT"] ?? "", `${name}=${value}\n`),
   },
 ): void {

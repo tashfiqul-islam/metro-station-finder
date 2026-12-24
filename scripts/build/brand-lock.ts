@@ -47,7 +47,10 @@ export function brandLock(root: string): string {
   return `${JSON.stringify(lock, null, 2)}\n`;
 }
 
-if (import.meta.main) {
-  if (process.argv[2] !== "--write") throw new Error("Usage: brand-lock.ts --write");
-  writeFileSync(join(BRAND_DIR, LOCK_FILE), brandLock("."));
+/** Process entry: `--write` pins the files as they are now. */
+export function brandLockMain(args: readonly string[], root = "."): void {
+  if (args[0] !== "--write") throw new Error("Usage: brand-lock.ts --write");
+  writeFileSync(join(root, BRAND_DIR, LOCK_FILE), brandLock(root));
 }
+
+if (import.meta.main) brandLockMain(process.argv.slice(2));
