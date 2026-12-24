@@ -7,6 +7,8 @@
 
 <!-- "yes": close the ticket after the merge (the project then sets Done). "no": this pull request is one step of the ticket, which stays open. Nothing automates either (docs/agents/tracker.md). -->
 
+<!-- A change to station or fare data names the URL of its source here. No check asks for it. -->
+
 ## Checks run
 
 <!-- Exact command and result for each, for example `bun run check`: pass. -->

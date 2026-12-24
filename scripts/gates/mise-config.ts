@@ -81,15 +81,19 @@ function listForeign(
   return foreignMiseTools(root, parseMiseConfigs(JSON.parse(result.stdout)));
 }
 
-/** Runs `mise config ls --json` in the repository; returns the fixed problem text, or undefined when clean. */
+/**
+ * Runs `mise config ls --json` in the repository; returns the fixed problem text, or undefined when clean. `list` is a
+ * parameter so the choice of fix can be proven without starting mise.
+ */
 export function miseConfigProblem(
   root: string,
   env: Readonly<Record<string, string | undefined>>,
+  list: typeof listForeign = listForeign,
 ): string | undefined {
   // The spawn error and stderr are not printed: they can carry local paths beyond the config files.
   const failed =
     "`mise config ls --json` failed. Is mise installed and on PATH? Run the documented mise setup.";
-  const foreign = listForeign(root, env);
+  const foreign = list(root, env);
   if (foreign === undefined) return failed;
   if (foreign.length === 0) return undefined;
   // Whether the ceiling fix applies: an entry that survives an empty global config but not the ceiling comes from a
@@ -99,11 +103,10 @@ export function miseConfigProblem(
   if (parent !== resolve(root)) {
     const empty = emptyMiseConfig(root);
     const noGlobal = { ...env, MISE_GLOBAL_CONFIG_FILE: empty };
-    const uncapped =
-      env["MISE_GLOBAL_CONFIG_FILE"] === empty ? foreign : listForeign(root, noGlobal);
+    const uncapped = env["MISE_GLOBAL_CONFIG_FILE"] === empty ? foreign : list(root, noGlobal);
     if (uncapped === undefined) return failed;
     if (uncapped.length > 0) {
-      const ceiled = listForeign(root, { ...noGlobal, MISE_CEILING_PATHS: parent });
+      const ceiled = list(root, { ...noGlobal, MISE_CEILING_PATHS: parent });
       if (ceiled === undefined) return failed;
       parentFolder = uncapped.some((entry) => !ceiled.includes(entry));
     }

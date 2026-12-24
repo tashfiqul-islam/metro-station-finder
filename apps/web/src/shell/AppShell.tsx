@@ -216,7 +216,7 @@ export function AppShell({
           >
             {mapLayout ? null : handle}
             {/* Keyboard focus entering the content of a peeking sheet opens it to half, so a keyboard user never
-                sits in a clipped control. Other snap rules (typing, a result, "show on map") belong to the
+                sits in a clipped control. Other snap rules (a result, "show on map") belong to the
                 slices, through `useSheet().setSnap`. */}
             <div
               className="panel__scroll"
