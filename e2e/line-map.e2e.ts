@@ -21,12 +21,12 @@ import { installMapsStub } from "./maps-stub";
 const MAP_NAME = "Schematic map of MRT Line 6";
 const FIT = "100 70 470 880";
 
-async function open(page: Page, saved?: "light" | "dark"): Promise<void> {
+async function open(page: Page, saved?: "light" | "dark", path = "/"): Promise<void> {
   if (saved !== undefined) {
     await page.addInitScript((value) => localStorage.setItem("msf:v1:theme", value), saved);
   }
   await installMapsStub(page, { holdIdle: true });
-  await page.goto("/");
+  await page.goto(path);
   await screenReady(page);
   await mapReady(page);
   await expect(page.getByRole("application", { name: MAP_NAME, exact: true })).toBeVisible();
@@ -141,7 +141,7 @@ test.describe("line map", () => {
     page,
   }) => {
     await open(page);
-    await expect(page.locator("button.locate")).toBeVisible();
+    await expect(page.locator("button.ns-locate")).toBeVisible();
     await page.evaluate(() => {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     });
@@ -167,7 +167,14 @@ test.describe("line map", () => {
     }
     // Where this browser Tabs to links, the skip link comes first (planning#348 m10), then the Home link in the
     // header; else the first stop is in the header (the theme button).
-    if (await linksAreTabbable(page)) {
+    // planning#355: Nearby on a phone floats its search card in the header's place, so the header holds no stop
+    // there and the first stop after the skip link and the tabs is the card, in the panel.
+    const phone = (page.viewportSize()?.width ?? 0) < 768;
+    if (phone) {
+      if (await linksAreTabbable(page)) expect(names[0]).toBe("Skip to content");
+      expect(regions).not.toContain("header");
+      expect(regions.find((region) => region !== "other")).toBe("panel");
+    } else if (await linksAreTabbable(page)) {
       expect(names[0]).toBe("Skip to content");
       expect(regions[1]).toBe("header");
       expect(names[1]).toMatch(/home/iu);
@@ -187,7 +194,8 @@ test.describe("line map", () => {
       page,
     }) => {
       await page.setViewportSize(size);
-      await open(page);
+      // planning#355: on Line, a screen with the usual header; Nearby floats its own card there (directions.e2e.ts).
+      await open(page, undefined, "/line");
       const controls = await page.locator(".map-controls").boundingBox();
       const header = await page.locator(".app-header > *").first().boundingBox();
       if (controls === null || header === null) throw new Error("no layout");

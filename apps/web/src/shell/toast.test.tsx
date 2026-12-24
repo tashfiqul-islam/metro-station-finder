@@ -4,9 +4,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 
 import { stubMatchMedia } from "../../test-support/match-media";
 import { AppShell } from "./AppShell";
-import { ToastLive, ToastRegion, useToast } from "./toast";
+import { ToastLive, ToastRegion } from "./toast";
 import type { ToastApi } from "./toast";
 import { toastCopy } from "./toast-view";
+import { useToast } from "./use-toast";
 
 beforeAll(async () => {
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);

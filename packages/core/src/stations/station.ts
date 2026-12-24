@@ -10,8 +10,8 @@ export interface Station {
   /** Proposed canonical display name. */
   readonly name: string;
   /**
-   * Optional Bangla name, the operator's (DMTCL) spelling in NFC. Station search matches it (planning#359); no
-   * screen renders it yet (METRO-109).
+   * Optional Bangla name, the operator's (DMTCL) spelling in NFC. Station search matches it (planning#359); the
+   * directions view and the station page show it under the name (planning#355).
    */
   readonly bn?: string;
   readonly coordinate: Coordinate;

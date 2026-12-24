@@ -15,7 +15,7 @@ Bundle limits had been raised to each feature's measured size, so they recorded 
 - A limit changes only in a pull request that adds an ADR, or an amendment, naming the performance reason. "It no longer fits" is not a reason.
 - The first-visit limit is never raised while the measured throttled LCP misses 2,500 ms.
 - The gate fails closed when `index.html` loads a head script the build lacks, or the app registers `/sw.js` and the build has none.
-- The theme button and the sheet drag stay in the entry, because a press would otherwise wait on a fetch. The palette launcher is lazy ([ADR-0034](0034-command-palette.md)).
+- No press waits on a fetch. The theme button and the sheet are drawn by the entry; what they do (and `navigate`) loads with the route table, which hydration and every fresh render of a built page already wait for (amendment of 2026-12-24). The palette launcher is lazy ([ADR-0034](0034-command-palette.md)).
 
 ## Consequences
 
@@ -23,8 +23,9 @@ Bundle limits had been raised to each feature's measured size, so they recorded 
 - A lazy screen can grow inside the total budget without a per-screen signal, and a route can add first-visit bytes unnoticed until the aggregate fills.
 - Fonts and third-party scripts are not counted. Revisit when real-user p75 LCP from `/api/vitals` exists.
 
-Enforced by: `scripts/gates/bundle-budget.test.ts`, `bun run bundle:check`, `e2e/web-vitals-lab.e2e.ts`.
+Enforced by: `scripts/gates/bundle-budget.test.ts`, `bun run bundle:check`, `e2e/web-vitals-lab.e2e.ts`, `apps/web/src/lazy-hooks.actions.test.ts`.
 
 ## Amendments
 
 - 2026-12-22, planning#321: two budgets, first-visit JS and total JS, replace the per-chunk buckets.
+- 2026-12-24, planning#366 (coordinator ruling): the sheet's behaviour (`shell/sheet-actions.ts`: drag, snap buttons and keys, content alignment), the theme button's press and its following of other tabs (`theme/theme-actions.ts`), `navigate`'s checks (`navigate.ts`), the storage write and the `useSheet` and `useToast` hooks leave the entry. The entry keeps the markup and state of the sheet and the button and calls the actions through `sheetActions`, `themeActions` and `historyActions`, which `lazy-hooks.ts` fills when the route table chunk is evaluated. Reason: [ADR-0037](0037-prerender-home-screen-and-hydrate.md) makes every built page hydrate, or render afresh, only after the route table has loaded, so in production no press waits on a fetch, offline too once the offline worker holds the chunk. Trade-off: when the route table cannot load, the page shows the reload region in the shell and its sheet and theme button do not respond; with an empty root (the dev server) they respond once the table arrives. Measured on the planning#355 head `802e601`: first-visit JS from 249,929 raw / 79,651 gzip to 244,751 / 77,833 (headroom 5,249 / 2,167); total JS from 442,223 / 158,941 to 443,267 / 159,963; every prerendered page's markup and each page's preload count unchanged.

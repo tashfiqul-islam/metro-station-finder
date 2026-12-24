@@ -13,6 +13,7 @@ import {
   installMapsStub,
   placeOptions,
   placeQuery,
+  openStart,
   placeSearch,
   searchForPlace,
   stubGeolocation,
@@ -29,7 +30,9 @@ import type { MapsStub, StubOptions } from "./maps-stub";
 const NOTICE = "Place search is unavailable right now. Station names still work.";
 const NO_CONNECTION =
   "You’re offline. Stations and fares still work. Place search returns when you reconnect.";
-const ROUTE_TEXT = "about 1.2 km, 15 min · est.";
+/** planning#355: the directions sheet's summary of the walk. */
+const ROUTE_TEXT = "15 min walk · about 1.2 km · est.";
+const summary = (page: Page): Locator => page.locator(".dir-summary output");
 const GOOD_FIX = { lat: 23.87, lng: 90.367, accuracy: 20 } as const;
 const DEBOUNCE_MS = 180;
 /** "Agargaon" in Bangla, as DMTCL writes it (planning#359). */
@@ -71,7 +74,7 @@ const heading = (page: Page, name: string): Locator =>
 const listbox = (page: Page): Locator => page.getByRole("listbox", { name: "Suggestions" });
 const stationOptions = (page: Page): Locator =>
   page.getByRole("group", { name: "Stations", exact: true }).getByRole("option");
-const locateButton = (page: Page): Locator => page.locator("button.locate");
+const locateButton = (page: Page): Locator => page.locator("button.ns-locate");
 const inFieldLocate = (page: Page): Locator => page.locator("button.search__locate");
 const snap = (page: Page): Promise<string | null> => page.locator(".app").getAttribute("data-snap");
 const calls = async (stub: MapsStub) => (await stub.calls()).autocomplete;
@@ -255,6 +258,7 @@ test.describe("volume rules (METRO-163)", () => {
     await field.press("Enter");
     await expect(heading(page, "Uttara North")).toBeFocused();
     expect((await stub.calls()).fetchFields).toEqual([["location"]]);
+    await openStart(page);
     await field.fill(placeQuery("motijheel"));
     await expect.poll(async () => (await calls(stub)).length).toBe(3);
     const third = (await calls(stub))[2];
@@ -403,7 +407,8 @@ test.describe("the list and the keys (METRO-163)", () => {
     await expect(empty).toContainText("No place or station matches that name.");
     await expect(field).toHaveAttribute("aria-expanded", "false");
     // Still there after the field loses focus, so its button can be reached with Tab.
-    await page.getByRole("heading", { level: 1 }).click();
+    // planning#355: the page heading is visually hidden; the privacy line is plain text outside the field.
+    await page.locator("#consent").click();
     const browse = page.getByRole("button", { name: "Browse all 16 stations" });
     await expect(browse).toBeVisible();
     await browse.click();
@@ -438,18 +443,19 @@ test.describe("the list and the keys (METRO-163)", () => {
     await expect.poll(activeIndex).toBe(3);
   });
 
-  test("METRO-163 AC5 Enter on a station shows its result and settles the sheet at half", async ({
+  test("planning#355 Enter on a station shows its result and settles the sheet at peek", async ({
     page,
   }) => {
     const stub = await open(page);
     const field = placeSearch(page);
     await field.fill("karwan");
-    await expect.poll(() => snap(page)).toBe("full");
+    // planning#355: the list opens in the floating search card; no sheet is drawn while typing.
+    await expect(page.locator(".app")).toHaveAttribute("data-sheet", "none");
     await field.press("Enter");
     await expect(heading(page, "Karwan Bazar")).toBeFocused();
     await expect(field).toHaveValue("Karwan Bazar");
     await expect(field).toHaveAttribute("aria-expanded", "false");
-    expect(await snap(page)).toBe("half");
+    expect(await snap(page)).toBe("peek");
     await expect(page.getByRole("article")).toContainText("Single fare from here");
     // A station pick fetches no place and plans no route.
     await afterRender(page);
@@ -480,11 +486,14 @@ test.describe("the list and the keys (METRO-163)", () => {
     const stub = await open(page);
     await searchForPlace(page, "uttara");
     await expect(heading(page, "Uttara North")).toBeFocused();
-    await expect(page.getByText(ROUTE_TEXT)).toBeVisible();
+    await expect(summary(page)).toContainText(ROUTE_TEXT);
     expect((await stub.calls()).fetchFields).toEqual([["location"]]);
     expect((await stub.calls()).routes).toHaveLength(1);
-    expect(await snap(page)).toBe("half");
-    await expect(placeSearch(page)).toHaveValue("Uttara Area");
+    expect(await snap(page)).toBe("peek");
+    // planning#355: the directions card names the place as the start.
+    await expect(
+      page.getByRole("button", { name: "From: Uttara Area, change the start" }),
+    ).toBeVisible();
     // No user pin in either map: the schematic svg or, once Google is shown, the marks in its pane (planning#197).
     await expect(page.locator(".line-map .map__me")).toHaveCount(0);
     await expect(page.locator(".line-map .map__pin--hl")).toHaveCount(1);
@@ -531,7 +540,8 @@ test.describe("the list and the keys (METRO-163)", () => {
     await open(page);
     const field = placeSearch(page);
     await expect(field).not.toBeFocused();
-    await page.getByRole("heading", { level: 1 }).click();
+    // planning#355: the page heading is visually hidden; the privacy line is plain text outside the field.
+    await page.locator("#consent").click();
     await page.keyboard.press("/");
     await expect(field).toBeFocused();
     await expect(field).toHaveValue("");
@@ -540,7 +550,7 @@ test.describe("the list and the keys (METRO-163)", () => {
     await expect(field).toHaveValue("/");
   });
 
-  test("METRO-163 AC5 the clear button and the locate button inside the field", async ({
+  test("planning#355 the clear button inside the field, and the one Use my location beside it", async ({
     page,
   }) => {
     await stubGeolocation(page, GOOD_FIX);
@@ -551,13 +561,16 @@ test.describe("the list and the keys (METRO-163)", () => {
     await expect(field).toHaveValue("");
     await expect(field).toBeFocused();
     await expect(page.getByRole("button", { name: "Clear search" })).toHaveCount(0);
-    await inFieldLocate(page).click();
+    // The field draws no locate twin: one Use my location for pointer and keyboard alike.
+    await expect(inFieldLocate(page)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Use my location" })).toHaveCount(1);
+    await locateButton(page).click();
     await expect(heading(page, "Uttara North")).toBeFocused();
     await stub.routed();
-    await expect(page.getByText(ROUTE_TEXT)).toBeVisible();
+    await expect(summary(page)).toContainText(ROUTE_TEXT);
   });
 
-  test("METRO-163 AC5 targets are at least 44 px and the focus order follows the field, its buttons, then the page's own", async ({
+  test("planning#355 targets are at least 44 px and the focus order is the field, its clear button, then Use my location", async ({
     page,
   }) => {
     await open(page);
@@ -566,38 +579,40 @@ test.describe("the list and the keys (METRO-163)", () => {
     await expect(page.getByRole("option").first()).toBeVisible();
     await settle(page);
     const sizes = await page.evaluate(() =>
-      [".search__input", ".search__clear", ".search__locate", "[role=option]", "button.locate"].map(
-        (selector) => {
-          const box = document.querySelector(selector)?.getBoundingClientRect();
-          return { selector, width: box?.width ?? 0, height: box?.height ?? 0 };
-        },
-      ),
+      [
+        ".search__input",
+        ".search__clear",
+        "[role=option]",
+        "button.ns-locate",
+        ".ns-privacy__more summary",
+      ].map((selector) => {
+        const box = document.querySelector(selector)?.getBoundingClientRect();
+        return { selector, width: box?.width ?? 0, height: box?.height ?? 0 };
+      }),
     );
     for (const { selector, width, height } of sizes) {
       expect(width, `${selector} width`).toBeGreaterThanOrEqual(44);
       expect(height, `${selector} height`).toBeGreaterThanOrEqual(44);
     }
-    // Tab from the field: the clear button, then the page's own "Use my location" button. The locate button inside
-    // the field is its pointer twin and no Tab stop, so the keyboard meets one "Use my location" (planning#301).
     await field.press("Tab");
     await expect(page.getByRole("button", { name: "Clear search" })).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(locateButton(page)).toBeFocused();
-    await expect(inFieldLocate(page)).toHaveAttribute("tabindex", "-1");
   });
 
-  test("METRO-163 AC5 typing opens the sheet to full; a pick settles it at half", async ({
+  test("planning#355 typing opens no sheet: the list is in the floating card; a pick peeks", async ({
     page,
   }) => {
     await open(page);
-    expect(await snap(page)).not.toBe("full");
+    await expect(page.locator(".app")).toHaveAttribute("data-sheet", "none");
     await placeSearch(page).focus();
-    expect(await snap(page)).not.toBe("full");
     await placeSearch(page).fill("mir");
-    await expect.poll(() => snap(page)).toBe("full");
+    await expect(listbox(page)).toBeVisible();
+    await expect(page.locator(".app")).toHaveAttribute("data-sheet", "none");
     await stationOptions(page).first().click();
     await expect(heading(page, "Mirpur 11")).toBeFocused();
-    expect(await snap(page)).toBe("half");
+    await expect(page.locator(".app")).not.toHaveAttribute("data-sheet", /.*/u);
+    expect(await snap(page)).toBe("peek");
   });
 
   test("METRO-163 AC6 no Google widget exists any more", async ({ page }) => {
@@ -629,11 +644,12 @@ test.describe("places and routes together (METRO-163)", () => {
     expect((await stub.calls()).routes).toEqual([]);
     await searchForPlace(page, "uttara");
     await expect(heading(page, "Uttara North")).toBeFocused();
-    await expect(page.getByText(ROUTE_TEXT)).toBeVisible();
+    await expect(summary(page)).toContainText(ROUTE_TEXT);
     await expect(page.locator(".ticket")).toHaveCount(0);
     await expect(page.getByRole("article")).toHaveCount(1);
     await expect(page.locator("body")).not.toContainText(/sample data/iu);
     expect((await stub.calls()).routes).toHaveLength(1);
+    await openStart(page);
     await field.fill("farm");
     await field.press("Enter");
     await expect(heading(page, "Farmgate")).toBeFocused();
@@ -646,14 +662,28 @@ test.describe("places and routes together (METRO-163)", () => {
     const stub = await open(page);
     await locateButton(page).click();
     await stub.routed();
-    await expect(page.getByText(ROUTE_TEXT)).toBeVisible();
+    await expect(summary(page)).toContainText(ROUTE_TEXT);
     expect((await stub.calls()).routes).toHaveLength(1);
     const theme = page.getByRole("button", { name: /theme/iu });
-    const before = (await theme.getAttribute("aria-label")) ?? "";
-    await theme.click();
-    await expect(theme).not.toHaveAttribute("aria-label", before);
+    if (await theme.isVisible()) {
+      const before = (await theme.getAttribute("aria-label")) ?? "";
+      await theme.click();
+      await expect(theme).not.toHaveAttribute("aria-label", before);
+    } else {
+      // planning#355: Nearby on a phone draws no header theme button; the theme changes in Settings, kept result and all.
+      const nav = page.getByRole("navigation", { name: "Sections" });
+      await nav.getByRole("link", { name: "Settings", exact: true }).click();
+      await page
+        .getByRole("group", { name: "Theme", exact: true })
+        .locator("label")
+        .filter({ has: page.getByRole("radio", { name: "Dark", exact: true }) })
+        .click();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+      await nav.getByRole("link", { name: "Nearby", exact: true }).click();
+    }
     await afterRender(page);
     expect((await stub.calls()).routes).toHaveLength(1);
+    await openStart(page);
     await placeSearch(page).fill("farm");
     await placeSearch(page).press("Enter");
     await expect(heading(page, "Farmgate")).toBeFocused();
@@ -687,6 +717,7 @@ test.describe("places and routes together (METRO-163)", () => {
     await locateButton(page).click();
     await expect(heading(page, "Uttara North")).toBeFocused();
     await expect(page.getByText("Finding the walking route…")).toBeVisible();
+    await openStart(page);
     await placeSearch(page).fill("farm");
     await placeSearch(page).press("Enter");
     await expect(heading(page, "Farmgate")).toBeFocused();
@@ -712,13 +743,14 @@ test.describe("places and routes together (METRO-163)", () => {
     await expect(heading(page, "Uttara North")).toBeFocused();
     await script;
     await expect.poll(async () => (await stub.calls()).routes.length).toBe(1);
+    await openStart(page);
     await placeSearch(page).fill("farm");
     await placeSearch(page).press("Enter");
     await expect(heading(page, "Farmgate")).toBeFocused();
     await stub.releaseRoute();
     await expect.poll(async () => (await stub.calls()).routesAnswered).toBe(1);
     await afterRender(page);
-    await expect(page.getByText(ROUTE_TEXT)).toHaveCount(0);
+    await expect(page.locator(".dir-summary__time")).toHaveCount(0);
     await expect(page.locator(".result")).toHaveCount(0);
     await expect(heading(page, "Farmgate")).toBeFocused();
   });
@@ -750,7 +782,7 @@ test.describe("places and routes together (METRO-163)", () => {
     const apiRequests = trackApiRequests(page);
     await locateButton(page).click();
     await stub.routed();
-    await expect(page.getByText(ROUTE_TEXT)).toBeVisible();
+    await expect(summary(page)).toContainText(ROUTE_TEXT);
     await searchForPlace(page, "motijheel");
     await expect(heading(page, "Motijheel")).toBeFocused();
     await expectNoCoordinateInApi(page, apiRequests);
@@ -904,7 +936,8 @@ test.describe("the list above the sheet (METRO-163)", () => {
       await placeSearch(page).fill("mir");
       await stub.loaded();
       await expect(placeOptions(page)).toHaveCount(2);
-      await expect.poll(() => snap(page)).toBe("full");
+      // planning#355: the list opens in the search card, which floats over the map on a phone; no sheet moves.
+      await expect(page.locator(".app")).toHaveAttribute("data-sheet", "none");
       await settle(page);
       const geometry = await page.evaluate(() => {
         const list = document.querySelector<HTMLElement>("[role=listbox]");
@@ -916,16 +949,18 @@ test.describe("the list above the sheet (METRO-163)", () => {
         const clipped: string[] = [];
         for (let node = list.parentElement; node !== null; node = node.parentElement) {
           const style = getComputedStyle(node);
-          if (style.overflowX === "visible" && style.overflowY === "visible") continue;
           const box = node.getBoundingClientRect();
           if (
-            rect.left < box.left - 0.5 ||
-            rect.right > box.right + 0.5 ||
-            rect.top < box.top - 0.5 ||
-            rect.bottom > box.bottom + 0.5
+            !(style.overflowX === "visible" && style.overflowY === "visible") &&
+            (rect.left < box.left - 0.5 ||
+              rect.right > box.right + 0.5 ||
+              rect.top < box.top - 0.5 ||
+              rect.bottom > box.bottom + 0.5)
           ) {
             clipped.push(node.className || node.tagName);
           }
+          // A fixed box (the floating search card, planning#355) is not clipped by the overflow of its ancestors.
+          if (style.position === "fixed") break;
         }
         const attr = document.querySelector<HTMLElement>(".search__attr");
         if (attr === null) return null;
@@ -985,7 +1020,8 @@ test.describe("the list above the sheet (METRO-163)", () => {
       // Choosing an option with the pointer selects it.
       await placeOptions(page).first().click();
       await expect(heading(page, "Uttara North")).toBeFocused();
-      expect(await snap(page)).toBe("half");
+      // planning#355: a result peeks.
+      expect(await snap(page)).toBe("peek");
     });
   }
 });
@@ -1047,18 +1083,18 @@ test.describe("axe on the new field (METRO-163)", () => {
   }
 });
 
-test("planning#348 M3 Clear search drops the place's result, its walk and its marks, and focus returns to the field", async ({
+test("planning#355 Close drops the place's directions, its walk and its marks, and focus returns to the empty field", async ({
   page,
 }) => {
   await open(page);
   await searchForPlace(page, "motijheel");
   await expect(page.getByRole("heading", { level: 2, name: "Motijheel" })).toBeFocused();
   await expect(page.locator(".gmap svg.map__marks polyline.map__walk")).toHaveCount(1);
-  await page.getByRole("button", { name: "Clear search" }).click();
+  await page.getByRole("button", { name: "Close directions" }).click();
   await expect(placeSearch(page)).toBeFocused();
   await expect(placeSearch(page)).toHaveValue("");
   await expect(page.locator(".result")).toHaveCount(0);
-  await expect(page.getByText("Also nearby")).toHaveCount(0);
+  await expect(page.getByText("Other stations nearby")).toHaveCount(0);
   await expect(page.locator(".gmap svg.map__marks polyline.map__walk")).toHaveCount(0);
   await expect(page.locator(".gmap svg.map__marks circle.map__place")).toHaveCount(0);
   // A search with no match afterwards shows its message alone, with no stale result beside it (two letters ask

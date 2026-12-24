@@ -31,17 +31,18 @@ Current decisions only, grouped by topic. Each ADR follows [the template](0000-t
 
 ## Web app and UI
 
-| ADR                                                                               | Decision                                                                               |
-| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| [0021 Styling](0021-design-foundation-styling.md)                                 | Plain CSS with design tokens; screens load lazily.                                     |
-| [0022 Nearby screen](0022-nearby-screen-one-lazy-boundary.md)                     | The Nearby screen is one lazy boundary; the station picker is a WAI-ARIA combobox.     |
-| [0024 Offline app shell](0024-offline-app-shell.md)                               | A small hand-written service worker precaches the shell, with a kill switch.           |
-| [0025 Phone map labels](0025-phone-map-fixed-size-labels.md)                      | The map spans the screen above the sheet; labels and pins keep a fixed on-screen size. |
-| [0028 Screen composition](0028-screen-composition.md)                             | Screens on the History API with kept screens, typed URL params and one storage seam.   |
-| [0030 Map layer and provider](0030-persistent-map-layer-and-app-maps-provider.md) | One persistent map layer and one app-level Maps provider, fed by typed overlays.       |
-| [0031 Browser support](0031-browser-support-matrix.md)                            | Baseline Widely Available on 2026-01-01, as an explicit target matrix.                 |
-| [0034 Command palette](0034-command-palette.md)                                   | An inert-page modal with one global shortcut and a fixed list of actions.              |
-| [0040 Real 404 page](0040-real-404-page.md)                                       | Unknown page paths get a static 404 page with a real 404 status.                       |
+| ADR                                                                               | Decision                                                                                  |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| [0021 Styling](0021-design-foundation-styling.md)                                 | Plain CSS with design tokens; screens load lazily.                                        |
+| [0022 Nearby screen](0022-nearby-screen-one-lazy-boundary.md)                     | The Nearby screen is one lazy boundary; the station picker is a WAI-ARIA combobox.        |
+| [0024 Offline app shell](0024-offline-app-shell.md)                               | A small hand-written service worker precaches the shell, with a kill switch.              |
+| [0025 Phone map labels](0025-phone-map-fixed-size-labels.md)                      | The map spans the screen above the sheet; labels and pins keep a fixed on-screen size.    |
+| [0028 Screen composition](0028-screen-composition.md)                             | Screens on the History API with kept screens, typed URL params and one storage seam.      |
+| [0030 Map layer and provider](0030-persistent-map-layer-and-app-maps-provider.md) | One persistent map layer and one app-level Maps provider, fed by typed overlays.          |
+| [0031 Browser support](0031-browser-support-matrix.md)                            | Baseline Widely Available on 2026-01-01, as an explicit target matrix.                    |
+| [0034 Command palette](0034-command-palette.md)                                   | An inert-page modal with one global shortcut and a fixed list of actions.                 |
+| [0040 Real 404 page](0040-real-404-page.md)                                       | Unknown page paths get a static 404 page with a real 404 status.                          |
+| [0042 Directions view](0042-directions-view-and-map-layout.md)                    | Nearby is map-first: Google Maps-style directions, with Car in Compute Routes Essentials. |
 
 ## Performance
 

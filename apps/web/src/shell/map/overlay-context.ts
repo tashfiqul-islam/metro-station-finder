@@ -16,9 +16,15 @@ export interface MapOverlay {
   /**
    * The walk to the highlighted station (planning#345): its start (a chosen place or the device position), marked and
    * framed with the station, and the walking route Google returned, empty until it answers or when it failed. Drawn
-   * only, as `position`.
+   * only, as `position`. While a walk is shown the map is the directions view (planning#355): only the route and its two
+   * ends are drawn, never the rest of the line.
    */
-  readonly walk: { readonly origin: Coordinate; readonly path: readonly Coordinate[] } | null;
+  readonly walk: {
+    readonly origin: Coordinate;
+    readonly path: readonly Coordinate[];
+    /** planning#355: a car route is drawn solid, a walk dotted. Absent is a walk. */
+    readonly drive?: boolean;
+  } | null;
 }
 
 /** The shown screen's setter, provided per route by `AppRoutes`. */

@@ -1,5 +1,8 @@
 import { loadHooks } from "./lazy-feature";
+import { startNavigate } from "./navigate";
 import { sheetsApplied } from "./route-screens";
+import { startSheetActions } from "./shell/sheet-actions";
+import { startThemeActions } from "./theme/theme-actions";
 
 /**
  * Sets the lazy-load hooks of `lazy-feature.tsx` (planning#268). `routes.tsx` calls it once, as the route table
@@ -26,8 +29,15 @@ import { sheetsApplied } from "./route-screens";
  *
  * shortcut: a load that settles before the route table has run is not covered (it draws or fails as before); move
  * this into `lazy-feature.tsx` once the first-visit JS budget has room for it.
+ *
+ * It also fills the actions of `navigate`, the sheet and the theme button (`navigate.ts`, `sheet-actions.ts`,
+ * `theme-actions.ts`; ADR-0035 amendment, planning#366): hydration and every fresh render of a built page wait for
+ * this module (ADR-0037).
  */
 export function startLazyHooks(): void {
+  startNavigate();
+  startSheetActions();
+  startThemeActions();
   loadHooks.applied = sheetsApplied;
   onbeforeunload = () => {
     loadHooks.failed = new Promise((resolve) => setTimeout(resolve, 3000));

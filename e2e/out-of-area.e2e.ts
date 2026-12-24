@@ -26,7 +26,7 @@ async function open(page: Page): Promise<MapsStub> {
   const stub = await installMapsStub(page);
   await page.goto("/");
   await screenReady(page);
-  await expect(page.locator("button.locate")).toBeVisible();
+  await expect(page.locator("button.ns-locate")).toBeVisible();
   return stub;
 }
 
@@ -53,7 +53,7 @@ test.describe("out of the Dhaka area (planning#336)", () => {
     await stubGeolocation(page, { lat: 0, lng: -30, accuracy: 20 });
     const stub = await open(page);
     const apiRequests = trackApiRequests(page);
-    await page.locator("button.locate").click();
+    await page.locator("button.ns-locate").click();
 
     const notice = page.getByRole("group", { name: OUTSIDE });
     await expect(notice).toBeVisible();

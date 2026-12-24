@@ -95,6 +95,14 @@ const ends = (): { text: string | null; start: boolean }[] =>
     start: node.classList.contains("nb__end--start") && node.querySelector("svg") !== null,
   }));
 
+test("planning#355, planning#359 the station page shows the Bangla name under the h1, marked as Bangla", () => {
+  show({ station: idOf("Farmgate") });
+  const farmgate = baselineDataset.stations.find((station) => station.name === "Farmgate");
+  const bn = document.querySelector(".detail-head .station-bn");
+  expect(bn?.textContent).toBe(farmgate?.bn);
+  expect(bn?.getAttribute("lang")).toBe("bn");
+});
+
 test("planning#194 AC1 Farmgate: h1, Stop 11 of 16, both neighbours as links, the coordinates, highlighted on the map", () => {
   show({ station: idOf("Farmgate") });
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Farmgate");

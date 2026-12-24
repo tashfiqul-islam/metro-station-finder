@@ -1,0 +1,294 @@
+import type { Page } from "@playwright/test";
+
+import { isRecord } from "../scripts/lib/guards";
+import { animationsSettled, expect, mapReady, screenReady, test } from "./fixtures";
+import {
+  expectNoCoordinateInApi,
+  installMapsStub,
+  placeSearch,
+  searchForPlace,
+  stubGeolocation,
+  trackApiRequests,
+} from "./maps-stub";
+import type { MapsStub, StubOptions } from "./maps-stub";
+
+/**
+ * planning#355: the Google Maps-style directions view on the Maps stub. Rest is the floating search over the whole
+ * line; a chosen place, a typed address or the device position opens the directions card and a peeking sheet, the map
+ * shows only the route and its ends; Car asks for one car route; another station routes there; Close is rest again.
+ * Synthetic points only; the stub's routes are not real streets.
+ */
+
+const mapDesc = (page: Page) => page.locator(".line-map svg.map desc");
+const sheetKind = (page: Page) => page.locator(".app").getAttribute("data-sheet");
+
+async function open(page: Page, options: StubOptions = {}): Promise<MapsStub> {
+  const stub = await installMapsStub(page, options);
+  await page.goto("/");
+  await screenReady(page);
+  await mapReady(page);
+  return stub;
+}
+
+function modes(request: unknown): string {
+  return isRecord(request) && typeof request["travelMode"] === "string"
+    ? request["travelMode"]
+    : "";
+}
+
+test.describe("directions view (planning#355)", () => {
+  test("planning#355 rest: the search and one Use my location over the whole line, no sheet", async ({
+    page,
+  }) => {
+    await open(page);
+    await expect(placeSearch(page)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Use my location" })).toHaveCount(1);
+    await expect(page.locator("#consent")).toHaveText(
+      "Your position and searches go only to Google.",
+    );
+    expect(await sheetKind(page)).toBe("none");
+    await expect(mapDesc(page)).toContainText("All 16 stations");
+    await page.getByText("Details", { exact: true }).click();
+    await expect(page.getByText(/not sent to our server/u)).toBeVisible();
+    // planning#356: the full text links the Terms and privacy page; Use my location is described by the text only.
+    await expect(page.getByRole("link", { name: "Terms and privacy" })).toHaveAttribute(
+      "href",
+      "/terms",
+    );
+    await expect(page.getByRole("button", { name: "Use my location" })).toHaveAttribute(
+      "aria-describedby",
+      "consent consent-full",
+    );
+  });
+
+  test("planning#355 a chosen place opens directions: start, nearest station, Walk time, only the route on the map", async ({
+    page,
+  }) => {
+    const stub = await open(page);
+    const api = trackApiRequests(page);
+    await searchForPlace(page, "motijheel");
+    const heading = page.getByRole("heading", { level: 2, name: "Motijheel" });
+    await expect(heading).toBeFocused();
+    const card = page.getByRole("region", { name: "Directions" });
+    await expect(
+      card.getByRole("button", { name: /^From: Motijheel Area, change the start$/u }),
+    ).toBeVisible();
+    await expect(card.getByRole("combobox", { name: "To" })).toHaveValue(/.+/u);
+    await expect(card.getByRole("button", { name: /Walk 15 min/u })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(page.locator(".dir-summary__time")).toHaveText("15 min");
+    await expect(mapDesc(page)).toContainText("Only the route and its two ends are shown.");
+    expect(await sheetKind(page)).toBeNull();
+    await expect(page.locator(".app")).toHaveAttribute("data-snap", "peek");
+    expect((await stub.calls()).routes.map(modes)).toEqual(["WALKING"]);
+    await expectNoCoordinateInApi(page, api);
+  });
+
+  test("planning#355 the device position starts at Your location", async ({ page }) => {
+    await stubGeolocation(page, { lat: 23.87, lng: 90.367 });
+    await open(page);
+    await page.getByRole("button", { name: "Use my location" }).click();
+    await expect(page.getByRole("heading", { level: 2, name: "Uttara North" })).toBeFocused();
+    await expect(
+      page.getByRole("button", { name: /^From: Your location, change the start$/u }),
+    ).toBeVisible();
+    await expect(mapDesc(page)).toContainText("Your position is shown.");
+  });
+
+  test("planning#355 a typed address chosen with the keyboard opens the same view", async ({
+    page,
+  }) => {
+    await open(page);
+    const field = placeSearch(page);
+    await field.pressSequentially("Uttara Area");
+    const option = page.getByRole("option", { name: /Uttara Area/u }).first();
+    await expect(option).toBeVisible();
+    await field.press("ArrowDown");
+    await field.press("Enter");
+    await expect(page.getByRole("heading", { level: 2, name: "Uttara North" })).toBeFocused();
+  });
+
+  test("planning#355 Car asks for one car route when chosen, shows its time and switches back without asking", async ({
+    page,
+  }) => {
+    const stub = await open(page);
+    await searchForPlace(page, "motijheel");
+    await expect(page.locator(".dir-summary__time")).toHaveText("15 min");
+    expect((await stub.calls()).routes.map(modes)).toEqual(["WALKING"]);
+    await page.getByRole("button", { name: /Car/u }).click();
+    await expect(page.locator(".dir-summary__time")).toHaveText("6 min");
+    await expect(page.getByRole("button", { name: /Car 6 min/u })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(mapDesc(page)).toContainText("A solid car route is drawn.");
+    await expect(page.getByRole("link", { name: /Open in Google Maps/u })).toHaveAttribute(
+      "href",
+      /travelmode=driving/u,
+    );
+    await page.getByRole("button", { name: /Walk/u }).click();
+    await expect(page.locator(".dir-summary__time")).toHaveText("15 min");
+    const sent = (await stub.calls()).routes;
+    expect(sent.map(modes)).toEqual(["WALKING", "DRIVING"]);
+    // Essentials only: no traffic, the three fields.
+    expect(sent[1]).toMatchObject({
+      routingPreference: "TRAFFIC_UNAWARE",
+      fields: ["distanceMeters", "durationMillis", "path"],
+    });
+  });
+
+  test("planning#355 another nearby station routes there and its name takes focus", async ({
+    page,
+  }) => {
+    const stub = await open(page);
+    await searchForPlace(page, "motijheel");
+    await expect(page.locator(".dir-summary__time")).toHaveText("15 min");
+    await page.getByRole("button", { name: /Route to Bangladesh Secretariat/u }).click();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Bangladesh Secretariat" }),
+    ).toBeFocused();
+    await expect(mapDesc(page)).toContainText("Highlighted: Bangladesh Secretariat.");
+    await expect.poll(async () => (await stub.calls()).routes.length).toBe(2);
+  });
+
+  test("planning#355 Close returns to rest: no sheet, the whole line, focus in the search", async ({
+    page,
+  }) => {
+    await open(page);
+    await searchForPlace(page, "motijheel");
+    await expect(page.locator(".dir-summary__time")).toHaveText("15 min");
+    await page.getByRole("button", { name: "Close directions" }).click();
+    await expect(placeSearch(page)).toBeFocused();
+    await expect(mapDesc(page)).toContainText("All 16 stations");
+    await expect(page.locator(".result")).toHaveCount(0);
+    expect(await sheetKind(page)).toBe("none");
+  });
+
+  test("planning#355 a place outside Dhaka keeps the rest card and shows the notice in the sheet", async ({
+    page,
+  }) => {
+    const stub = await open(page);
+    await searchForPlace(page, "offshore");
+    await expect(page.getByRole("group", { name: /That place is outside Dhaka/u })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Directions" })).toHaveCount(0);
+    await expect(mapDesc(page)).toContainText("All 16 stations");
+    expect((await stub.calls()).routes).toEqual([]);
+  });
+
+  test("planning#355 a failed route keeps the station and fare with fixed copy", async ({
+    page,
+  }) => {
+    await open(page, { routeFails: true });
+    await searchForPlace(page, "motijheel");
+    await expect(page.getByRole("alert")).toHaveText(
+      "The walking route is unavailable. The station and fare are still correct.",
+    );
+    await expect(page.locator(".result__fare")).toBeVisible();
+    await expect(page.locator("body")).not.toContainText("secret");
+  });
+});
+
+test.describe("directions view on a phone (planning#355)", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("planning#355 the map controls and the map frame start under the floating card, at rest and with directions", async ({
+    page,
+  }) => {
+    await open(page);
+    const below = async (): Promise<void> => {
+      const card = await page.locator(".top-card").first().boundingBox();
+      const controls = await page.locator(".map-controls").boundingBox();
+      if (card === null || controls === null) throw new Error("no layout");
+      expect(controls.y).toBeGreaterThanOrEqual(card.y + card.height);
+    };
+    await below();
+    // With no sheet, the base map, and Google's logo and terms at its bottom, reach down to the tab bar. The search
+    // focus loads Google (the stub), which makes the map element.
+    await placeSearch(page).focus();
+    await page.locator(".gmap").waitFor({ state: "attached" });
+    await expect
+      .poll(async () => {
+        const map = await page.locator(".gmap").boundingBox();
+        const tabs = await page.getByRole("navigation", { name: "Sections" }).boundingBox();
+        return (
+          map !== null &&
+          tabs !== null &&
+          map.y + map.height <= tabs.y + 0.5 &&
+          map.y + map.height > tabs.y - 40
+        );
+      })
+      .toBe(true);
+    await searchForPlace(page, "motijheel");
+    await expect(page.locator(".app")).toHaveAttribute("data-top", "directions");
+    await expect(page.locator(".dir-summary__time")).toHaveText("15 min");
+    await below();
+    // The card's height is CSS, not a measured inline value: the shell carries no style attribute.
+    expect(await page.locator(".app").getAttribute("style")).toBeNull();
+  });
+
+  test("planning#355 a card that grows (the offline notice) writes its height, so the map controls stay below it", async ({
+    page,
+    context,
+  }) => {
+    await open(page);
+    const card = page.locator(".top-card").first();
+    const before = (await card.boundingBox())?.height ?? 0;
+    // The app's last load of its own finishes first, so no request fails offline: the idle start-up chunk has fetched
+    // web vitals (a resource entry is added once its response has ended). The offline worker is blocked in this spec.
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          performance.getEntriesByType("resource").some((entry) => /web-vitals-/u.test(entry.name)),
+        ),
+      )
+      .toBe(true);
+    await context.setOffline(true);
+    await expect(
+      page.getByText(
+        "You’re offline. Stations and fares still work. Place search returns when you reconnect.",
+      ),
+    ).toBeVisible();
+    await expect.poll(async () => (await card.boundingBox())?.height ?? 0).toBeGreaterThan(before);
+    // The card is now taller than its CSS height: the shell carries the measured value.
+    await expect
+      .poll(() => page.locator(".app").evaluate((node) => node.style.getPropertyValue("--top-h")))
+      .toMatch(/^\d+px$/u);
+    await expect
+      .poll(async () => {
+        const box = await card.boundingBox();
+        const controls = await page.locator(".map-controls").boundingBox();
+        return box !== null && controls !== null && controls.y >= box.y + box.height;
+      })
+      .toBe(true);
+    await context.setOffline(false);
+  });
+
+  test("planning#355 the sheet's grip drags it with touch between peek and half", async ({
+    page,
+    browserName,
+  }) => {
+    // Touch input goes through the DevTools protocol, which only Chromium (and mobile-chrome) has; WebKit covers the
+    // sheet with the keyboard in sheet-peek.e2e.ts.
+    test.skip(browserName !== "chromium", "touch input through CDP exists only in Chromium");
+    await open(page);
+    await searchForPlace(page, "motijheel");
+    await expect(page.locator(".app")).toHaveAttribute("data-snap", "peek");
+    await animationsSettled(page);
+    const box = await page.getByRole("button", { name: /^Resize panel/u }).boundingBox();
+    if (box === null) throw new Error("the grip has no box");
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", at: number): Promise<unknown> =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: type === "touchEnd" ? [] : [{ x, y: at }],
+      });
+    await touch("touchStart", y);
+    for (let step = 1; step <= 8; step += 1) await touch("touchMove", y - step * 25);
+    await touch("touchEnd", y - 200);
+    await expect(page.locator(".app")).toHaveAttribute("data-snap", "half");
+  });
+});

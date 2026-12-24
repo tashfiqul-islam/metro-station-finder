@@ -374,6 +374,10 @@ const STUB_SCRIPT = `
             point(origin.lat, destination.lng),
             point(destination.lat, destination.lng),
           ];
+          // planning#355: a car route answers its own numbers, so a test can tell the modes apart.
+          if (request.travelMode === "DRIVING") {
+            return { routes: [{ distanceMeters: 2600, durationMillis: 360000, path }] };
+          }
           return { routes: [{ distanceMeters: 1234, durationMillis: 900000, path }] };
         },
       },
@@ -455,6 +459,15 @@ export const placeSearch = (page: Page) => {
   return page.getByRole("combobox", { name: "Search a place or station", exact: true });
 };
 
+/**
+ * planning#355: over the directions view the search is not drawn; pressing the start field opens it, as in Google
+ * Maps. Does nothing at rest.
+ */
+export async function openStart(page: Page): Promise<void> {
+  const start = page.getByRole("button", { name: /, change the start$/u });
+  if ((await start.count()) > 0) await start.click();
+}
+
 /** The Places group's options of the open list: place suggestions, never stations. */
 export const placeOptions = (page: Page) =>
   page.getByRole("group", { name: "Places", exact: true }).getByRole("option");
@@ -473,6 +486,7 @@ async function librariesLoaded(page: Page): Promise<void> {
  * are waited for, then ArrowDown to the first place and Enter. Waits on the page, never on time.
  */
 export async function searchForPlace(page: Page, spot: Spot): Promise<void> {
+  await openStart(page);
   const field = placeSearch(page);
   await field.fill(placeQuery(spot));
   await librariesLoaded(page);

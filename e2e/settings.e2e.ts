@@ -72,10 +72,9 @@ test("planning#193 AC2 a header press while Settings is kept hidden shows on its
 }) => {
   await open(page, "/settings");
   await expect(option(page, "Theme", "System")).toBeChecked();
-  await tab(page, "Nearby").click();
-  await expect(
-    page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
-  ).toBeVisible();
+  // planning#355: Line keeps the header's theme button at every width (Nearby on a phone does not draw it).
+  await tab(page, "Line").click();
+  await expect(page.getByRole("heading", { level: 1, name: "Line 6" })).toBeVisible();
   await toggle(page).click();
   await expect(toggle(page)).toHaveAccessibleName("Theme: Light. Switch to Dark");
   await settled(page);
@@ -112,19 +111,20 @@ test("planning#193 AC4 Slower turns a 15 minute walk into 24 minutes on the kept
 }) => {
   const stub = await open(page);
   await searchForPlace(page, "motijheel");
-  const walk = page.locator(".result__walk output");
-  await expect(walk).toHaveText(`about 1.2 km, 15 min · est. ${WALK_WARNING}`);
+  // planning#355: the directions sheet's summary.
+  const walk = page.locator(".dir-summary output");
+  await expect(walk).toHaveText(`15 min walk · about 1.2 km · est. ${WALK_WARNING}`);
   await expect.poll(async () => (await stub.calls()).routesAnswered).toBe(1);
   const before = await stub.calls();
 
   await tab(page, "Settings").click();
   await choose(page, "Walking pace", "Slower");
   await tab(page, "Nearby").click();
-  await expect(walk).toHaveText(`about 1.2 km, 24 min · est. ${WALK_WARNING}`);
+  await expect(walk).toHaveText(`24 min walk · about 1.2 km · est. ${WALK_WARNING}`);
   await tab(page, "Settings").click();
   await choose(page, "Walking pace", "Normal");
   await tab(page, "Nearby").click();
-  await expect(walk).toHaveText(`about 1.2 km, 15 min · est. ${WALK_WARNING}`);
+  await expect(walk).toHaveText(`15 min walk · about 1.2 km · est. ${WALK_WARNING}`);
 
   const after = await stub.calls();
   expect(after.routes).toHaveLength(1);

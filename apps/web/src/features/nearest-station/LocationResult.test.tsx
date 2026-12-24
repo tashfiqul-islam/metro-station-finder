@@ -41,8 +41,16 @@ afterAll(() => {
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
-function maps(walk: RouteService["walk"] | null): MapsState {
-  return { status: "ready", routes: walk === null ? null : { walk }, places: null, load: () => {} };
+function maps(
+  walk: RouteService["walk"] | null,
+  drive: RouteService["drive"] = () => Promise.reject(new Error("no car route in this test")),
+): MapsState {
+  return {
+    status: "ready",
+    routes: walk === null ? null : { walk, drive },
+    places: null,
+    load: () => {},
+  };
 }
 
 function route(meters: number, durationSeconds: number): WalkingRoute {
@@ -64,8 +72,6 @@ function must<T>(value: T | null | undefined): T {
   if (value === null || value === undefined) throw new Error("missing");
   return value;
 }
-
-const ROUTE_TEXT = "about 1.2 km, 15 min · est.";
 
 test("METRO-114 a stored failure followed by a new service object does not ask again for the same result", async () => {
   vi.useFakeTimers();
@@ -115,7 +121,7 @@ test("METRO-114 a route that never answers ends as the fixed failure after the w
       answer?.(route(1234, 900));
       await Promise.resolve();
     });
-    expect(screen.queryByText(ROUTE_TEXT)).toBeNull();
+    expect(document.querySelector(".dir-summary__time")).toBeNull();
     expect(heading("Uttara North")).toBeTruthy();
   } finally {
     vi.useRealTimers();
@@ -143,11 +149,11 @@ test("planning#354 a shown walking route carries Google's beta warning inside th
       NEAR_UTTARA_NORTH,
     ),
   );
-  const status = screen.getByRole("status");
+  const status = must(document.querySelector<HTMLElement>(".dir-summary output"));
   // While the route loads there is no route, so no warning.
   expect(screen.queryByText(copy.walkWarning)).toBeNull();
-  await screen.findByText(ROUTE_TEXT);
-  expect(status.textContent).toBe(`${ROUTE_TEXT} ${copy.walkWarning}`);
+  await screen.findByText("15 min", { selector: ".dir-summary__time" });
+  expect(status.textContent).toBe(`15 min walk · about 1.2 km · est. ${copy.walkWarning}`);
   expect(within(status).getByText(copy.walkWarning).className).toBe("result__walk-note");
 });
 
@@ -159,6 +165,22 @@ test("planning#354 a failed route shows no walking-route warning: no route is sh
     ),
   );
   await screen.findByText(copy.routeUnavailable);
+  expect(screen.queryByText(copy.walkWarning)).toBeNull();
+});
+
+test("planning#355 a car route shows no walking-route warning", async () => {
+  render(
+    result(
+      maps(
+        () => Promise.resolve(route(1234, 900)),
+        () => Promise.resolve(route(2600, 360)),
+      ),
+      NEAR_UTTARA_NORTH,
+    ),
+  );
+  await screen.findByText(copy.walkWarning);
+  await act(async () => screen.getByRole("button", { name: /Car/u }).click());
+  await screen.findByText("6 min", { selector: ".dir-summary__time" });
   expect(screen.queryByText(copy.walkWarning)).toBeNull();
 });
 
@@ -179,7 +201,7 @@ test("METRO-113 the result shows the fare range from core, the footnote from the
     ),
   ).toBeTruthy();
   expect(document.body.textContent).not.toMatch(/sample data/iu);
-  const link = screen.getByRole("link", { name: /Directions in Google Maps/u });
+  const link = screen.getByRole("link", { name: /Open in Google Maps/u });
   const url = new URL(link.getAttribute("href") ?? "");
   expect(Array.from(url.searchParams)).toHaveLength(3);
   expect(url.searchParams.get("api")).toBe("1");
@@ -200,23 +222,87 @@ test("METRO-113 a station without any known fare shows no fare and no footnote, 
   expect(document.body.textContent).not.toContain("0 taka");
 });
 
-test("METRO-113 Also nearby lists the two next-nearest stations with labelled estimates", () => {
-  render(result(maps(null), NEAR_MOTIJHEEL));
+test("planning#355 other stations nearby are destinations: one tap routes there and its name takes focus", async () => {
+  const walk = vi.fn<RouteService["walk"]>(() => Promise.resolve(route(1234, 900)));
+  render(result(maps(walk), NEAR_MOTIJHEEL));
   const section = must(document.querySelector<HTMLElement>(".also"));
   expect(within(section).getByRole("heading", { level: 3, name: copy.alsoNearby })).toBeTruthy();
-  const cards = within(section).getAllByRole("listitem");
-  expect(cards.map((card) => card.querySelector(".also__name")?.textContent)).toEqual([
-    "Bangladesh Secretariat",
-    "Dhaka University",
+  const buttons = within(section).getAllByRole("button");
+  expect(buttons.map((button) => button.querySelector(".also__name")?.textContent)).toEqual([
+    copy.routeTo("Bangladesh Secretariat"),
+    copy.routeTo("Dhaka University"),
   ]);
-  for (const card of cards) {
-    expect(card.querySelector(".also__meta")?.textContent).toMatch(
+  for (const button of buttons) {
+    expect(button.querySelector(".also__meta")?.textContent).toMatch(
       /^about [\d.]+ (m|km) · est\.$/u,
     );
   }
-  // Cards report only: no link, no button.
-  expect(within(section).queryAllByRole("link")).toEqual([]);
-  expect(within(section).queryAllByRole("button")).toEqual([]);
+  await act(async () => {
+    must(buttons[0]).click();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  });
+  expect(document.activeElement).toBe(heading("Bangladesh Secretariat"));
+  expect(screen.getByText(copy.chosenStation)).toBeTruthy();
+  const secretariat = must(
+    Core.baselineDataset.stations.find((s) => s.name === "Bangladesh Secretariat"),
+  );
+  expect(walk).toHaveBeenLastCalledWith(NEAR_MOTIJHEEL, secretariat.coordinate);
+  // The nearest station is now an alternative, so the rider can go back to it.
+  expect(within(section).getByRole("button", { name: /Route to Motijheel/u })).toBeTruthy();
+});
+
+test("planning#355 Car asks for one car route only when chosen; its time shows on the chip and the link drives", async () => {
+  const walk = vi.fn<RouteService["walk"]>(() => Promise.resolve(route(1234, 900)));
+  const drive = vi.fn<RouteService["drive"]>(() => Promise.resolve(route(2600, 360)));
+  render(result(maps(walk, drive), NEAR_MOTIJHEEL));
+  expect(await screen.findByText("15 min", { selector: ".dir-summary__time" })).toBeTruthy();
+  expect(drive).not.toHaveBeenCalled();
+  await act(async () => screen.getByRole("button", { name: /Car/u }).click());
+  expect(await screen.findByText("6 min", { selector: ".dir-summary__time" })).toBeTruthy();
+  expect(drive).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button", { name: /Car/u }).textContent).toContain("6 min");
+  const link = screen.getByRole("link", { name: /Open in Google Maps/u });
+  expect(new URL(link.getAttribute("href") ?? "").searchParams.get("travelmode")).toBe("driving");
+  await act(async () => screen.getByRole("button", { name: /Walk/u }).click());
+  expect(walk).toHaveBeenCalledTimes(1);
+  expect(drive).toHaveBeenCalledTimes(1);
+});
+
+test("planning#355 swap routes from the station to the start; the link starts at the station", async () => {
+  const walk = vi.fn<RouteService["walk"]>(() => Promise.resolve(route(1234, 900)));
+  render(result(maps(walk), NEAR_MOTIJHEEL));
+  const motijheel = must(Core.baselineDataset.stations[15]);
+  await act(async () => screen.getByRole("button", { name: copy.swap }).click());
+  expect(walk).toHaveBeenLastCalledWith(motijheel.coordinate, NEAR_MOTIJHEEL);
+  const url = new URL(
+    screen.getByRole("link", { name: /Open in Google Maps/u }).getAttribute("href") ?? "",
+  );
+  expect(url.searchParams.get("origin")).not.toBeNull();
+  expect(url.searchParams.get("destination")).toBeNull();
+});
+
+test("planning#355 the station field changes the destination to any station; a car failure keeps the result", async () => {
+  const drive = vi.fn<RouteService["drive"]>(() =>
+    Promise.reject(new Error("https://x.test?lat=23.8")),
+  );
+  render(
+    result(
+      maps(() => Promise.resolve(route(1234, 900)), drive),
+      NEAR_MOTIJHEEL,
+    ),
+  );
+  const select = screen.getByRole<HTMLSelectElement>("combobox", { name: copy.to });
+  expect(select.value).toBe(Core.baselineDataset.stations[15]?.id);
+  const first = must(Core.baselineDataset.stations[0]);
+  await act(async () => {
+    select.value = first.id;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(heading(first.name)).toBeTruthy();
+  await act(async () => screen.getByRole("button", { name: /Car/u }).click());
+  expect(await screen.findByText(copy.driveUnavailable)).toBeTruthy();
+  expect(document.body.textContent).not.toContain("x.test");
+  expect(document.querySelector(".result__fare")).not.toBeNull();
 });
 
 test("METRO-88 an invalid location is the empty state", () => {
@@ -248,4 +334,65 @@ test("METRO-88 never renders or logs a provider error or a coordinate from a fai
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
   }
+});
+
+test("planning#355 after Car and back to Walk, a swap or another station asks for no car route", async () => {
+  const walk = vi.fn<RouteService["walk"]>(() => Promise.resolve(route(1234, 900)));
+  const drive = vi.fn<RouteService["drive"]>(() => Promise.resolve(route(2600, 360)));
+  render(result(maps(walk, drive), NEAR_MOTIJHEEL));
+  await act(async () => screen.getByRole("button", { name: /Car/u }).click());
+  await screen.findByText("6 min", { selector: ".dir-summary__time" });
+  await act(async () => screen.getByRole("button", { name: /Walk/u }).click());
+  // The car time of this trip stays on its button.
+  expect(screen.getByRole("button", { name: /Car/u }).textContent).toContain("6 min");
+  await act(async () => screen.getByRole("button", { name: copy.swap }).click());
+  await act(async () =>
+    screen.getByRole("button", { name: /^Route to Bangladesh Secretariat/u }).click(),
+  );
+  await act(async () => {});
+  expect(drive).toHaveBeenCalledTimes(1);
+  // Car again asks for the new trip's car route.
+  await act(async () => screen.getByRole("button", { name: /Car/u }).click());
+  expect(drive).toHaveBeenCalledTimes(2);
+});
+
+test("planning#355 after Swap the start field names the place as the end; the station field is the start", async () => {
+  render(
+    result(
+      maps(() => Promise.resolve(route(1234, 900))),
+      NEAR_MOTIJHEEL,
+    ),
+  );
+  expect(
+    screen.getByRole("button", { name: "From: Your location, change the start" }),
+  ).toBeTruthy();
+  expect(screen.getByRole("combobox", { name: copy.to })).toBeTruthy();
+  await act(async () => screen.getByRole("button", { name: copy.swap }).click());
+  expect(screen.getByRole("button", { name: "To: Your location, change the end" })).toBeTruthy();
+  expect(screen.getByRole("combobox", { name: copy.from })).toBeTruthy();
+});
+
+test("planning#355, planning#359 the station's Bangla name shows under its name, marked as Bangla", () => {
+  render(result(maps(null), NEAR_MOTIJHEEL));
+  const motijheel = must(Core.baselineDataset.stations[15]);
+  const bn = must(document.querySelector<HTMLElement>(".result .station-bn"));
+  expect(bn.textContent).toBe(motijheel.bn);
+  expect(bn.getAttribute("lang")).toBe("bn");
+});
+
+test("planning#355 on Walk no car route is asked, even after a failed one: Car, Walk, Swap, Swap back", async () => {
+  const drive = vi.fn<RouteService["drive"]>(() => Promise.reject(new Error("no car route")));
+  render(
+    result(
+      maps(() => Promise.resolve(route(1234, 900)), drive),
+      NEAR_MOTIJHEEL,
+    ),
+  );
+  await act(async () => screen.getByRole("button", { name: /Car/u }).click());
+  expect(await screen.findByText(copy.driveUnavailable)).toBeTruthy();
+  await act(async () => screen.getByRole("button", { name: /Walk/u }).click());
+  await act(async () => screen.getByRole("button", { name: copy.swap }).click());
+  await act(async () => screen.getByRole("button", { name: copy.swap }).click());
+  await act(async () => {});
+  expect(drive).toHaveBeenCalledTimes(1);
 });

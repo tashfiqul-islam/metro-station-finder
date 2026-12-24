@@ -9,10 +9,11 @@ import { chevronLeft } from "../../icons/shapes/chevron-left";
 import { externalLink } from "../../icons/shapes/external-link";
 import { mapPin } from "../../icons/shapes/map-pin";
 import { navigation } from "../../icons/shapes/navigation";
-import { Link, canGoBackInApp, navigate, useNavigations } from "../../navigation";
-import { useSheet } from "../../shell/AppShell";
+import { canGoBackInApp } from "../../navigate";
+import { Link, navigate, useNavigations } from "../../navigation";
 import { shellCopy } from "../../shell/copy";
 import { useMapOverlay } from "../../shell/map/overlay";
+import { useSheet } from "../../shell/use-sheet";
 import { pickerCopy } from "../station-picker/copy";
 import { useShowOnMap } from "../station-picker/show-on-map";
 import { directionsUrl, stopLabel } from "../station-picker/station-facts";
@@ -116,6 +117,12 @@ function Detail({
         <div className="detail-head__text">
           <p className="eyebrow">{stationCopy.stop(position, stations.length)}</p>
           <h1 className="detail-head__name">{station.name}</h1>
+          {/* planning#359: the operator's Bangla name, under the English one. */}
+          {station.bn === undefined ? null : (
+            <p className="station-bn" lang="bn">
+              {station.bn}
+            </p>
+          )}
         </div>
       </div>
       <Neighbours station={station} stations={stations} />

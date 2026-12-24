@@ -10,17 +10,25 @@ import source from "./SettingsScreen.tsx?raw";
 
 /**
  * The pace module keeps this page's choice in memory, so each test loads a fresh module graph: the screen, the
- * header button and the theme module they share.
+ * header button and the theme module they share. The button's actions are filled in that graph too, as the route table
+ * does in the app (ADR-0035 amendment, planning#366).
  */
 async function load() {
   vi.resetModules();
-  const [{ default: Screen }, { ThemeToggle }, { ToastLive, ToastProvider, ToastRegion }, recents] =
-    await Promise.all([
-      import("./SettingsScreen"),
-      import("../../theme/ThemeToggle"),
-      import("../../shell/toast"),
-      import("../place-search/recents"),
-    ]);
+  const [
+    { default: Screen },
+    { ThemeToggle },
+    { ToastLive, ToastProvider, ToastRegion },
+    recents,
+    { startThemeActions },
+  ] = await Promise.all([
+    import("./SettingsScreen"),
+    import("../../theme/ThemeToggle"),
+    import("../../shell/toast"),
+    import("../place-search/recents"),
+    import("../../theme/theme-actions"),
+  ]);
+  startThemeActions();
   // The screen shows a toast (planning#308), so it renders under the shell's toast provider, as in the app.
   // oxlint-disable-next-line unicorn/consistent-function-scoping -- it renders this fresh graph's screen and toast parts, which the rule does not see through JSX
   function SettingsScreen() {

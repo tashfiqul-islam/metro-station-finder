@@ -26,13 +26,22 @@ export function fareRange(
 }
 
 /**
- * The Google Maps directions link for a station. The destination is the station's own public coordinate and
- * nothing else: no origin, no user position (ADR-0009). The travel mode is walking (planning#348 m3): the pages
- * quote a walk to the station, and the mode carries no user data.
+ * The Google Maps directions link for a station. The station's own public coordinate is the only point in it: the
+ * destination, or the origin after the directions view's Swap (`from`, planning#355); the other end and the user's
+ * position are never in the link (ADR-0009). The travel mode is walking (planning#348 m3) unless the directions view
+ * chose the car (planning#355); the mode carries no user data.
  */
-export function directionsUrl(station: Station): string {
+export function directionsUrl(
+  station: Station,
+  mode: "walk" | "drive" = "walk",
+  from = false,
+): string {
   const { lat, lng } = station.coordinate;
-  return `https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lng.toFixed(6)}&travelmode=walking`;
+  // planning#355: the car mode, and a swapped route that starts at the station. Either way the station is the only
+  // point in the link: the other end is left for Google Maps to ask for (ADR-0009).
+  const end = from ? "origin" : "destination";
+  const travel = mode === "walk" ? "walking" : "driving";
+  return `https://www.google.com/maps/dir/?api=1&${end}=${lat.toFixed(6)},${lng.toFixed(6)}&travelmode=${travel}`;
 }
 
 /** "05" for the fifth station of the line, as the roundel shows it. */

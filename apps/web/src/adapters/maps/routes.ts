@@ -5,15 +5,21 @@ import type { RouteService, WalkingRoute } from "./context";
 import { requireInDhaka } from "./dhaka-guard";
 
 /**
- * What we send: WALKING with distance, duration and the path, and nothing else. The path is not a billing trigger:
- * no Pro or Enterprise feature is asked for, so the request stays Compute Routes Essentials (planning#345).
+ * What we send: WALKING, or DRIVING without traffic (planning#355), with distance, duration and the path, and nothing
+ * else. Neither the path nor `TRAFFIC_UNAWARE` is a billing trigger: no Pro or Enterprise feature is asked for, so the
+ * request stays Compute Routes Essentials (planning#345, ADR-0009).
  */
-interface RouteRequest {
+type RouteRequest = {
   readonly origin: Coordinate;
   readonly destination: Coordinate;
-  readonly travelMode: "WALKING";
   readonly fields: readonly string[];
-}
+} & (
+  | { readonly travelMode: "WALKING" }
+  | { readonly travelMode: "DRIVING"; readonly routingPreference: "TRAFFIC_UNAWARE" }
+);
+
+/** How the route is travelled: on foot, or by car (planning#355). */
+export type TravelMode = "walk" | "drive";
 
 export interface RouteResponse {
   readonly routes?:
@@ -47,17 +53,24 @@ async function compute(
   api: RouteApi,
   origin: Coordinate,
   destination: Coordinate,
+  mode: TravelMode,
 ): Promise<WalkingRoute> {
   // planning#358: the one place a route request is made, so every travel mode passes this guard first.
   requireInDhaka(origin, destination);
   // Essentials fields only (Google's SKU details for Compute Routes, read 2026-12-23): the path is not a Pro or
-  // Enterprise trigger; traffic, waypoint options and traffic on polylines are, and none is asked for.
-  const { routes } = await api.computeRoutes({
+  // Enterprise trigger; traffic, waypoint options and traffic on polylines are, and none is asked for. A car route
+  // names `TRAFFIC_UNAWARE`, Google's default (Maps JavaScript "Traffic options" and the `ComputeRoutesRequest`
+  // reference, Context7, read 2026-12-23), so a changed default can never move it to Pro.
+  const ends = {
     origin: { lat: origin.lat, lng: origin.lng },
     destination: { lat: destination.lat, lng: destination.lng },
-    travelMode: "WALKING",
     fields: ["distanceMeters", "durationMillis", "path"],
-  });
+  };
+  const { routes } = await api.computeRoutes(
+    mode === "walk"
+      ? { ...ends, travelMode: "WALKING" }
+      : { ...ends, travelMode: "DRIVING", routingPreference: "TRAFFIC_UNAWARE" },
+  );
   const first = routes?.[0];
   const meters = first?.distanceMeters;
   const millis = first?.durationMillis;
@@ -68,7 +81,7 @@ async function compute(
     path === undefined ||
     path.length < 2
   ) {
-    throw new Error("No walking route");
+    throw new Error("No route");
   }
   return {
     distance: walkingDistanceMeters(meters),
@@ -79,22 +92,28 @@ async function compute(
 }
 
 /**
- * One request per (origin, destination) pair: a repeat or a StrictMode re-run reuses the pending or
+ * One request per (origin, destination, mode): a repeat or a StrictMode re-run reuses the pending or
  * finished result. A failure is dropped from the cache so a later explicit selection can try again;
  * nothing retries by itself, because every call is billable.
  */
 export function createRouteService(api: RouteApi): RouteService {
   const cache = caches.get(api) ?? new Map<string, Promise<WalkingRoute>>();
   caches.set(api, cache);
+  const route = (
+    origin: Coordinate,
+    destination: Coordinate,
+    mode: TravelMode,
+  ): Promise<WalkingRoute> => {
+    const key = `${mode}:${near(origin)}>${near(destination)}`;
+    const cached = cache.get(key);
+    if (cached !== undefined) return cached;
+    const pending = compute(api, origin, destination, mode);
+    cache.set(key, pending);
+    pending.catch(() => cache.delete(key));
+    return pending;
+  };
   return {
-    walk(origin, destination) {
-      const key = `${near(origin)}>${near(destination)}`;
-      const cached = cache.get(key);
-      if (cached !== undefined) return cached;
-      const pending = compute(api, origin, destination);
-      cache.set(key, pending);
-      pending.catch(() => cache.delete(key));
-      return pending;
-    },
+    walk: (origin, destination) => route(origin, destination, "walk"),
+    drive: (origin, destination) => route(origin, destination, "drive"),
   };
 }

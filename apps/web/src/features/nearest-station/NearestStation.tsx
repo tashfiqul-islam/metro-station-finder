@@ -1,10 +1,11 @@
-import type { Coordinate, Station } from "@metro/core";
-import { useEffect, useRef } from "react";
+import type { Station } from "@metro/core";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { flushSync } from "react-dom";
 
 import { Icon } from "../../icons/Icon";
 import { alert } from "../../icons/shapes/alert";
-import { chevronRight } from "../../icons/shapes/chevron-right";
+import { chevronLeft } from "../../icons/shapes/chevron-left";
 import { locate as locateIcon } from "../../icons/shapes/locate";
 import { locateOff } from "../../icons/shapes/locate-off";
 import { refresh } from "../../icons/shapes/refresh";
@@ -16,6 +17,7 @@ import { copy } from "./copy";
 import { formatAccuracy } from "./format";
 import { LocationNotice } from "./LocationNotice";
 import { LocationResult } from "./LocationResult";
+import type { ShownRoute } from "./LocationResult";
 import { SearchingMark } from "./SearchingMark";
 import { useChosenPlace } from "./use-chosen-place";
 import { useLocationFix } from "./use-location-fix";
@@ -35,6 +37,7 @@ import "../../styles/components/locate.css";
 import "./nearest-station.css";
 
 export type { LocationOutcome } from "./use-location-outcome";
+export type { ShownRoute } from "./LocationResult";
 
 interface SliceProps {
   /** Content between the location controls and the result (a picked station's result, METRO-112). */
@@ -48,8 +51,13 @@ interface SliceProps {
    * (null). A place outside the area sends a no-station outcome, so it also replaces a picked station (planning#336).
    */
   readonly onLocation?: (outcome: LocationOutcome | null) => void;
-  /** The shown result's walking route path for the map (planning#345); null while loading or after a failure. */
-  readonly onPath?: (path: readonly Coordinate[] | null) => void;
+  /** The directions view's station and route for the map (planning#345, planning#355). */
+  readonly onRoute?: (route: ShownRoute) => void;
+  /**
+   * Whether the slice has anything for the sheet (a status, a notice, an alert or the directions view): with nothing
+   * the map layout draws no sheet at rest (planning#355).
+   */
+  readonly onSheet?: (has: boolean) => void;
   /** Locating began, a result appeared or a notice showed: the screen snaps its sheet to half. */
   readonly onSettle?: () => void;
   /**
@@ -92,6 +100,11 @@ function noticeText(notice: Notice, searchAvailable: boolean): string {
   return searchAvailable ? variants.search : variants.pick;
 }
 
+/** The directions card's start field (planning#355). */
+function focusStart(): void {
+  document.querySelector<HTMLElement>(".dir-card button.dir-field")?.focus();
+}
+
 /** "Search for a place" in a notice: moves focus into the search field. */
 function focusSearch(): void {
   document.getElementById(SEARCH_INPUT_ID)?.focus();
@@ -106,7 +119,8 @@ export function NearestStation({
   after,
   suppressed = false,
   onLocation,
-  onPath,
+  onRoute,
+  onSheet,
   onSettle,
   onSearchEngage,
   onPickStation,
@@ -117,6 +131,18 @@ export function NearestStation({
   const { locateButton, engage, findMe: locateNow } = useLocationFix({ outcome, pickSeq });
   const place = useChosenPlace(outcome);
   const { locating, notice, shown, searchFailed } = outcome;
+  /** The search is open over the directions view to choose another start (planning#355). */
+  const [editing, setEditing] = useState(false);
+  /** The privacy Details disclosure is open (planning#355). */
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [seenResult, setSeenResult] = useState(shown?.seq);
+  if (seenResult !== shown?.seq) {
+    // A new result (or none) ends changing the start: its directions show.
+    setSeenResult(shown?.seq);
+    // A late result that must not take focus (the rider is typing) keeps the search open under their hands.
+    setEditing(shown !== null && !shown.focus);
+  }
+  const result = shown !== null && !suppressed ? shown : null;
   // Offline, no key or a library that failed to load: place suggestions are not offered and the notices name the
   // station step; the field itself keeps working for station names (METRO-163).
   const { available: searchAvailable } = usePlacesAvailable();
@@ -149,7 +175,11 @@ export function NearestStation({
     <button
       type="button"
       className="btn btn--quiet btn--sm"
-      onClick={focusSearch}
+      onClick={() => {
+        // Over the directions view the search is not drawn: it opens to choose another start, focused.
+        if (result === null) focusSearch();
+        else setEditing(true);
+      }}
       ref={(node) => {
         // The cleanup runs as React detaches the button, before the node leaves the page, so activeElement is
         // still the button if it had focus.
@@ -170,98 +200,147 @@ export function NearestStation({
   );
   // A failed selection keeps the field (the user can search again); an unavailable library or no connection shows
   // the field's own notice.
+
   const searchAlert = searchAvailable && searchFailed ? copy.searchUnavailable : null;
+  const hasSheet = locating || notice !== null || searchAlert !== null || result !== null;
+  useEffect(() => onSheet?.(hasSheet), [onSheet, hasSheet]);
 
   return (
     <>
-      <h1 className="screen-title">{copy.heading}</h1>
-      <p className="ns-lede">{copy.intro}</p>
-      <section className="ns-section" aria-labelledby="where-heading">
-        <h2 className="section-label" id="where-heading">
-          {copy.whereHeading}
-        </h2>
-        <div role="presentation" onFocus={engage} onKeyDown={engage}>
-          <PlaceSearch
-            stations={stations}
-            onStation={(station, source) => onPickStation?.(station, source)}
-            onPlace={place.choose}
-            onPlaceFailure={place.fail}
-            onLocate={findMe}
-            onClear={() => {
+      {/* planning#355: the map owns the screen; the page is named for screen readers and focus on arrival. */}
+      <h1 className="visually-hidden">{copy.heading}</h1>
+      {result !== null && !editing ? null : (
+        <section className="top-card ns-search" aria-labelledby="where-heading">
+          <h2 className="visually-hidden" id="where-heading">
+            {copy.whereHeading}
+          </h2>
+          <div className="ns-search__row">
+            {editing ? (
+              <button
+                type="button"
+                className="dir-card__btn"
+                aria-label={copy.backToDirections}
+                onClick={() => {
+                  // The Back button is gone with the search: focus goes to the start field it came from, drawn now.
+                  flushSync(() => setEditing(false));
+                  focusStart();
+                }}
+              >
+                <Icon icon={chevronLeft} size={20} />
+              </button>
+            ) : null}
+            <div
+              className="ns-search__field"
+              role="presentation"
+              onFocus={engage}
+              onKeyDown={engage}
+            >
+              <PlaceSearch
+                stations={stations}
+                onStation={(station, source) => {
+                  // A picked station replaces the directions: nothing is left to go back to.
+                  setEditing(false);
+                  onPickStation?.(station, source);
+                }}
+                onPlace={place.choose}
+                onPlaceFailure={place.fail}
+                focusOnMount={editing}
+                onClear={() => {
+                  outcome.clear();
+                  onClear?.();
+                }}
+                onEngage={() => {
+                  engage();
+                  onSearchEngage?.();
+                }}
+              />
+            </div>
+            {/* planning#355: the one Use my location control, beside the field and described by the privacy line. */}
+            <button
+              ref={locateButton}
+              type="button"
+              className="ns-locate"
+              aria-label={copy.locateButton}
+              onClick={findMe}
+              aria-disabled={locating}
+              // The privacy sentence and the full consent text, never the Terms link (planning#356 review).
+              aria-describedby="consent consent-full"
+            >
+              <Icon icon={locateIcon} size={22} />
+            </button>
+          </div>
+          <div className="ns-privacy">
+            <p className="ns-privacy__line" id="consent">
+              {copy.privacy}
+            </p>
+            <details
+              className="ns-privacy__more"
+              onToggle={(event) => setDetailsOpen(event.currentTarget.open)}
+            >
+              <summary>{copy.privacyDetails}</summary>
+              <p className="consent">
+                <span id="consent-full">{copy.consent}</span>{" "}
+                {/* planning#356: the full privacy facts and the Google Maps notice. Drawn only while Details is
+                  open: a closed disclosure's link is no Tab stop, so it is not in the page's controls either. */}
+                {detailsOpen ? <Link href="/terms">{copy.termsLink}</Link> : null}
+              </p>
+            </details>
+          </div>
+        </section>
+      )}
+      {result === null ? null : (
+        <div className="ns-section" key={result.seq}>
+          <LocationResult
+            origin={result.origin}
+            label={result.label}
+            focus={result.focus}
+            onRoute={onRoute}
+            editing={editing}
+            onEdit={() => setEditing(true)}
+            onClose={() => {
               outcome.clear();
               onClear?.();
-            }}
-            onEngage={() => {
-              engage();
-              onSearchEngage?.();
+              // The close button is gone with the card: focus goes to the search the rest view shows.
+              requestAnimationFrame(focusSearch);
             }}
           />
-        </div>
-        {searchAlert !== null && (
-          <p className="ns-alert" role="alert">
-            {searchAlert}
-          </p>
-        )}
-        {notice !== null && (
-          <LocationNotice
-            tone={notice.kind === "denied" ? "bad" : "warn"}
-            icon={notice.kind === "denied" ? locateOff : alert}
-            text={noticeText(notice, searchAvailable)}
-            takeFocus={notice.focus}
-            actions={
-              // Denied and outside offer no Try again: asking the device again gives the same answer.
-              notice.kind === "denied" || notice.kind === "outside" ? (
-                searchLink
-              ) : (
-                <>
-                  {retry}
-                  {searchLink}
-                </>
-              )
-            }
-          />
-        )}
-        <button
-          ref={locateButton}
-          type="button"
-          className="locate"
-          onClick={findMe}
-          aria-disabled={locating}
-          aria-describedby="consent"
-        >
-          <span className="locate__icon">
-            <Icon icon={locateIcon} size={24} />
-          </span>
-          <span className="locate__text">
-            <span className="locate__title">{copy.locateButton}</span>
-          </span>
-          <Icon icon={chevronRight} size={20} />
-        </button>
-        {/* The status sits right under the button, so it is in view when the sheet settles at half. */}
-        {/* Mounted from the start and empty, so the status is announced when it fills (a region inserted with its text is announced less reliably). Empty it takes no room. */}
-        <output className={locating ? "status" : "visually-hidden"}>
-          {locating && (
-            <>
-              <SearchingMark />
-              <span className="status__text">{copy.locating}</span>
-              <span className="status__sub">{copy.locatingSub}</span>
-            </>
-          )}
-        </output>
-        <p className="consent" id="consent">
-          <span>{copy.consent}</span>{" "}
-          {/* planning#356: the full privacy facts and the Google Maps notice, inline so it is not a separate target. */}
-          <Link href="/terms">{copy.termsLink}</Link>
-        </p>
-      </section>
-
-      {after}
-
-      {shown !== null && !suppressed && (
-        <div className="ns-section" key={shown.seq}>
-          <LocationResult origin={shown.origin} focus={shown.focus} onPath={onPath} />
         </div>
       )}
+      {searchAlert !== null && (
+        <p className="ns-alert" role="alert">
+          {searchAlert}
+        </p>
+      )}
+      {notice !== null && (
+        <LocationNotice
+          tone={notice.kind === "denied" ? "bad" : "warn"}
+          icon={notice.kind === "denied" ? locateOff : alert}
+          text={noticeText(notice, searchAvailable)}
+          takeFocus={notice.focus}
+          actions={
+            // Denied and outside offer no Try again: asking the device again gives the same answer.
+            notice.kind === "denied" || notice.kind === "outside" ? (
+              searchLink
+            ) : (
+              <>
+                {retry}
+                {searchLink}
+              </>
+            )
+          }
+        />
+      )}
+      {/* Mounted from the start and empty, so the status is announced when it fills (a region inserted with its text is announced less reliably). Empty it takes no room. */}
+      <output className={locating ? "status" : "visually-hidden"}>
+        {locating && (
+          <>
+            <SearchingMark />
+            <span className="status__text">{copy.locating}</span>
+            <span className="status__sub">{copy.locatingSub}</span>
+          </>
+        )}
+      </output>
+      {after}
     </>
   );
 }

@@ -10,7 +10,7 @@ import {
   test,
   triggerReady,
 } from "./fixtures";
-import { installMapsStub } from "./maps-stub";
+import { installMapsStub, searchForPlace } from "./maps-stub";
 import type { MapsStub } from "./maps-stub";
 
 /**
@@ -66,7 +66,8 @@ async function open(page: Page, path = "/line"): Promise<MapsStub> {
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   // The trigger is its own lazy chunk with no loading state: wait for it, then check it (planning#255).
   await triggerReady(page);
-  await expect(trigger(page)).toBeVisible();
+  // planning#355: Nearby on a phone draws no header controls; the shortcut still opens the palette there.
+  if (await page.locator(".ctl-cluster").isVisible()) await expect(trigger(page)).toBeVisible();
   return stub;
 }
 
@@ -341,6 +342,34 @@ test("planning#195 AC5 Enter on a station opens Station detail with a peeking sh
   await expect(page.locator(".app")).toHaveAttribute("data-snap", "half");
 });
 
+test("planning#355 over the directions view, Use my location focuses the start field and asks for no position", async ({
+  page,
+}) => {
+  const geolocationCalls = await countGeolocation(page);
+  // Not `open`: a phone's Nearby header shows no palette trigger (the floating card takes its place), but the shortcut
+  // still opens the palette once the launcher has loaded with the trigger.
+  await installMapsStub(page);
+  await page.goto("/");
+  await screenReady(page);
+  await page
+    .getByRole("button", { name: NAME, includeHidden: true })
+    .first()
+    .waitFor({ state: "attached" });
+  await searchForPlace(page, "motijheel");
+  await expect(page.getByRole("heading", { level: 2, name: "Motijheel" })).toBeFocused();
+  await shortcut(page);
+  await expectOpen(page);
+  await page.keyboard.type("location");
+  await expect(active(page)).toContainText("Use my location");
+  await page.keyboard.press("Enter");
+  const start = page.getByRole("button", { name: /, change the start$/u });
+  await expect(start).toBeFocused();
+  // The start field opens the search with the one Use my location beside it.
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Use my location" })).toBeVisible();
+  expect(await geolocationCalls()).toBe(0);
+});
+
 test("planning#195 AC6 Use my location shows Nearby with the sheet at half and its button focused, asking for no position and calling no Google host", async ({
   page,
 }) => {
@@ -353,8 +382,8 @@ test("planning#195 AC6 Use my location shows Nearby with the sheet at half and i
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/$/u);
   await expect(page.locator(".app")).toHaveAttribute("data-snap", "half");
-  // The page's own button (the field has a locate icon button of the same name).
-  await expect(page.locator("button.locate")).toBeFocused();
+  // The screen's one Use my location button (planning#355).
+  await expect(page.locator("button.ns-locate")).toBeFocused();
   expect(await geolocationCalls()).toBe(0);
   const after = await stub.calls();
   expect(after.scriptUrls).toEqual(before.scriptUrls);

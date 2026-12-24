@@ -1,3 +1,11 @@
+/**
+ * The screen-to-sheet contract (planning#352, planning#355, ADR-0042): a screen spreads `SHEET_KEY` (`sheet-key.ts`,
+ * out of the entry) on the one element a peeking sheet scrolls to its top edge (its current result or notice); the
+ * shell finds it with `SHEET_KEY_SELECTOR`. On any route, focus inside it (or inside a floating `.top-card`) keeps a peeking
+ * sheet at peek; only Nearby, the map layout, marks either today.
+ */
+export const SHEET_KEY_SELECTOR = "[data-sheet-key]";
+
 /** Bottom-sheet snap points (handoff `interactions.md`). Below 768 px the panel is a sheet; above, a sidebar. */
 const SNAPS = ["peek", "half", "full"] as const;
 export type Snap = (typeof SNAPS)[number];
@@ -9,8 +17,17 @@ export type Snap = (typeof SNAPS)[number];
  */
 const PEEK_PX = 262;
 const HALF_RATIO = 0.58;
-const FULL_INSET_WITH_NAV_PX = 64 + 84;
-const FULL_INSET_PLAIN_PX = 64 + 8;
+/** `--sheet-top` outside the map layout. */
+const SHEET_TOP_PX = 64;
+/** `--sheet-reserve`: the tab bar and its gap with a section nav, the side gap (`--space-2`) without. */
+const RESERVE_WITH_NAV_PX = 84;
+const RESERVE_PLAIN_PX = 8;
+const FULL_INSET_WITH_NAV_PX = SHEET_TOP_PX + RESERVE_WITH_NAV_PX;
+const FULL_INSET_PLAIN_PX = SHEET_TOP_PX + RESERVE_PLAIN_PX;
+/** The map layout's room for the map controls between the top card and a half sheet (the 166px of `--sheet-half`). */
+const MAP_CONTROLS_ROOM_PX = 166;
+/** The top card's distance below the safe area (`top: calc(env(safe-area-inset-top) + var(--space-2))`). */
+const CARD_TOP_PX = 8;
 /** Movement beyond this (px) turns a press on the grip into a drag; less is a tap. */
 export const DRAG_THRESHOLD_PX = 4;
 
@@ -19,11 +36,30 @@ export const DRAG_THRESHOLD_PX = 4;
  * known here, so `full` can be up to the inset (about 34 px on an iPhone) too tall until release, when the
  * CSS `data-snap` value takes over exactly.
  */
-export function snapHeights(viewportHeight: number, hasNav = true): Record<Snap, number> {
+export function snapHeights(
+  viewportHeight: number,
+  hasNav = true,
+  cardBottom = 0,
+): Record<Snap, number> {
   const inset = hasNav ? FULL_INSET_WITH_NAV_PX : FULL_INSET_PLAIN_PX;
   return {
     peek: PEEK_PX,
-    half: Math.round(viewportHeight * HALF_RATIO),
+    // planning#355: under a floating card (its bottom edge, the map layout) half is capped as `--sheet-half` is in
+    // shell.css: 100dvh - top card height - safe area top - reserve - the map controls' room. The card's bottom edge
+    // already holds the safe area, its 8px offset and its height, so the offset comes back off.
+    half: Math.max(
+      PEEK_PX,
+      Math.min(
+        Math.round(viewportHeight * HALF_RATIO),
+        cardBottom > 0
+          ? viewportHeight -
+              cardBottom -
+              (hasNav ? RESERVE_WITH_NAV_PX : RESERVE_PLAIN_PX) -
+              MAP_CONTROLS_ROOM_PX +
+              CARD_TOP_PX
+          : viewportHeight,
+      ),
+    ),
     full: Math.max(PEEK_PX, viewportHeight - inset),
   };
 }
@@ -34,8 +70,13 @@ export function clampHeight(height: number, viewportHeight: number, hasNav = tru
 }
 
 /** The snap whose height is closest to `height`. */
-export function nearestSnap(height: number, viewportHeight: number, hasNav = true): Snap {
-  const heights = snapHeights(viewportHeight, hasNav);
+export function nearestSnap(
+  height: number,
+  viewportHeight: number,
+  hasNav = true,
+  cardBottom = 0,
+): Snap {
+  const heights = snapHeights(viewportHeight, hasNav, cardBottom);
   let best: Snap = "peek";
   for (const snap of SNAPS) {
     if (Math.abs(heights[snap] - height) < Math.abs(heights[best] - height)) best = snap;

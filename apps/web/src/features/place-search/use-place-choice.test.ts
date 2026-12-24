@@ -25,7 +25,7 @@ function service(choose: PlaceSearchService["choose"]): PlaceSearchService {
 }
 
 function setup(from: PlaceSearchService | null) {
-  const onPlace = vi.fn<(location: Coordinate) => void>();
+  const onPlace = vi.fn<(location: Coordinate, name: string) => void>();
   const onPlaceFailure = vi.fn<() => void>();
   const { result } = renderHook(() => usePlaceChoice({ service: from, onPlace, onPlaceFailure }));
   return { choice: () => result.current, onPlace, onPlaceFailure };
@@ -38,7 +38,7 @@ test("planning#334 a chosen place reports the location the adapter fetched", asy
     choice().choose(PLACE);
   });
   expect(from.choose).toHaveBeenCalledWith(PLACE);
-  expect(onPlace).toHaveBeenCalledWith(SPOT);
+  expect(onPlace).toHaveBeenCalledWith(SPOT, PLACE.name);
   expect(onPlaceFailure).not.toHaveBeenCalled();
 });
 

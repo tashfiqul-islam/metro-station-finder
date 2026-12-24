@@ -11,6 +11,7 @@ import { startLazyHooks } from "./lazy-hooks";
 import { looksLikePosition } from "./privacy";
 import { sheetsApplied } from "./route-screens";
 import type { RouteProps } from "./route-screens";
+import type { ShellLayout } from "./shell/AppShell";
 
 /** Reads one query value: the typed value, or null when the text is not one. */
 type Param<T> = (raw: string) => T | null;
@@ -63,6 +64,12 @@ export interface AppRoute {
    * 2026-12-23, planning#353). Left out, it never does: the Fare page must never load Google.
    */
   readonly mapLoadsGoogle?: true;
+  /**
+   * `"map"` (planning#355, ADR-0042): the map owns the screen, the screen floats its own top card over the map and the
+   * sheet is drawn only while it has content (`AppShell` `layout`, ADR-0028). Left out, the screen sits in the panel
+   * over the map.
+   */
+  readonly layout?: ShellLayout;
   readonly load: FeatureLoader<RouteProps>;
 }
 
@@ -99,6 +106,7 @@ interface RouteSpec<S extends ParamSpec> {
   /** The query parameters the screen takes, by name. */
   readonly params: S;
   readonly mapLoadsGoogle?: true;
+  readonly layout?: ShellLayout;
   readonly load: FeatureLoader<ScreenProps<ParamValues<S>>>;
 }
 
@@ -140,6 +148,7 @@ export const routes: RouteTable = [
     nav: { label: "Nearby", icon: locate },
     params: {},
     mapLoadsGoogle: true,
+    layout: "map",
     load: () => import("./features/nearby/Nearby"),
   }),
   defineRoute({

@@ -29,6 +29,8 @@ export interface LineMapProps {
   readonly origin?: Coordinate;
   /** A walking path, as coordinates from the position to the station. */
   readonly walk?: readonly Coordinate[];
+  /** The path is a car route (planning#355): drawn solid instead of dotted. */
+  readonly drive?: boolean;
   /** A trip between two stations; the stretch between them is drawn over the dimmed line. */
   readonly trip?: { readonly from: StationId; readonly to: StationId };
   /** The Google base map once it has painted (planning#197): the marks are then drawn over it. */
@@ -135,6 +137,7 @@ export function LineMap({
   position,
   origin,
   walk,
+  drive = false,
   trip,
   base = null,
   onInteract,
@@ -152,6 +155,9 @@ export function LineMap({
     frame: frameWalk,
     unframe,
   } = useMapView(base, onInteract);
+  // planning#355: a walk makes this the directions view, as in Google Maps: only the route and its two ends are drawn,
+  // and the rest of the line and its stations are hidden until the walk goes away.
+  const directions = origin !== undefined && highlighted.length > 0;
   // A walk is framed when it appears, when its route answers and when the base map takes over; the whole line is
   // shown again when it goes away (planning#345). The camera moves only then, so a pan or zoom of the user's stays.
   const focus = walkFocus(origin, highlighted, walk);
@@ -172,7 +178,8 @@ export function LineMap({
   const unit = over === null ? schematicUnit : 1;
   const allLabels =
     over === null || frame === null ? view.zoom >= LABELS_ZOOM : frame.zoom >= BASE_LABELS_ZOOM;
-  const labels = layoutLabels(stops, highlighted, allLabels, unit);
+  const drawn = directions ? stops.filter((stop) => highlighted.includes(stop.id)) : stops;
+  const labels = layoutLabels(drawn, highlighted, allLabels, unit);
   const marked = new Set<StationId>(highlighted);
   const stretch = tripStops(stops, trip);
   const user = position === undefined ? null : place(position);
@@ -190,6 +197,8 @@ export function LineMap({
     position: user !== null,
     place: start !== null,
     walk: path !== null,
+    directions,
+    drive,
     trip:
       stretch.length > 0 && trip !== undefined
         ? { from: nameOf(trip.from), to: nameOf(trip.to) }
@@ -220,46 +229,50 @@ export function LineMap({
           <rect x="-600" y="-600" width="1910" height="2255" fill="url(#map-dots)" />
         </>
       ) : null}
-      <polyline
-        className="map__shadow"
-        points={all}
-        fill="none"
-        strokeWidth="18"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <polyline
-        className="map__casing"
-        points={all}
-        fill="none"
-        strokeWidth="12"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <polyline
-        className={stretch.length > 0 ? "map__line map__line--dim" : "map__line"}
-        points={all}
-        fill="none"
-        strokeWidth="7"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      {stretch.length > 0 ? (
-        <polyline
-          className="map__line"
-          points={points(stretch)}
-          fill="none"
-          strokeWidth="8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      ) : null}
+      {directions ? null : (
+        <>
+          <polyline
+            className="map__shadow"
+            points={all}
+            fill="none"
+            strokeWidth="18"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <polyline
+            className="map__casing"
+            points={all}
+            fill="none"
+            strokeWidth="12"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <polyline
+            className={stretch.length > 0 ? "map__line map__line--dim" : "map__line"}
+            points={all}
+            fill="none"
+            strokeWidth="7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          {stretch.length > 0 ? (
+            <polyline
+              className="map__line"
+              points={points(stretch)}
+              fill="none"
+              strokeWidth="8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          ) : null}
+        </>
+      )}
       {path === null ? null : (
         <polyline
-          className="map__walk"
+          className={drive ? "map__walk map__walk--drive" : "map__walk"}
           points={points(path)}
           fill="none"
-          strokeWidth="2.5"
+          strokeWidth={drive ? "5" : "2.5"}
           strokeLinecap="round"
           strokeLinejoin="round"
         />
@@ -275,7 +288,7 @@ export function LineMap({
           <circle className="map__me" r="8" strokeWidth="3" />
         </g>
       )}
-      {stops.map((stop) => (
+      {drawn.map((stop) => (
         <g key={stop.id} transform={placeAt(stop, unit)}>
           {marked.has(stop.id) ? (
             <>
@@ -287,7 +300,7 @@ export function LineMap({
           )}
         </g>
       ))}
-      {stops.map((stop) => {
+      {drawn.map((stop) => {
         const label = labels.get(stop.id);
         if (label === undefined) return null;
         return (
@@ -380,7 +393,13 @@ export function LineMap({
         >
           <Icon icon={minus} />
         </button>
-        <button type="button" className="map-controls__btn" aria-label={mapCopy.fit} onClick={fit}>
+        <button
+          type="button"
+          className="map-controls__btn"
+          aria-label={focus === null ? mapCopy.fit : mapCopy.fitRoute}
+          // planning#355: in the directions view the button frames the route again, as Google Maps' recentre does.
+          onClick={focus === null ? fit : () => frameWalk(focus)}
+        >
           <Icon icon={maximize} size={18} />
         </button>
       </fieldset>

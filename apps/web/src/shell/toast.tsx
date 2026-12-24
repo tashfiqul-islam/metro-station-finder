@@ -53,15 +53,8 @@ interface ToastState {
  * the life of the shell) is what `useToast` returns, and the state (the toast on screen) is read only by
  * `ToastLive` and `ToastRegion`.
  */
-const ApiContext = createContext<ToastApi | null>(null);
+export const ApiContext = createContext<ToastApi | null>(null);
 const StateContext = createContext<ToastState | null>(null);
-
-/** The toast API for a screen. Throws outside `AppShell`, so a misplaced caller fails visibly. */
-export function useToast(): ToastApi {
-  const api = useContext(ApiContext);
-  if (api === null) throw new Error("useToast needs AppShell");
-  return api;
-}
 
 /**
  * The toast provider (METRO-158): one toast at a time, owned by `AppShell`; the region is `ToastRegion`.

@@ -23,6 +23,26 @@ const mapSvg = (page: Page) => page.locator(".line-map svg.map");
 const gmap = (page: Page) => page.locator(".gmap");
 const toggle = (page: Page) => page.getByRole("button", { name: /^Theme: /u });
 
+/**
+ * Moves the theme one step (Light, Dark, System) while the base map is on Nearby: with the header's theme button,
+ * or on a phone, where Nearby floats its search card in the header's place (planning#355), with Settings' Theme
+ * choice and back to Nearby, the map kept the whole time.
+ */
+async function switchTheme(page: Page, to: "Dark" | "System"): Promise<void> {
+  if (await toggle(page).isVisible()) {
+    await toggle(page).click();
+    return;
+  }
+  const nav = page.getByRole("navigation", { name: "Sections" });
+  await nav.getByRole("link", { name: "Settings", exact: true }).click();
+  await page
+    .getByRole("group", { name: "Theme", exact: true })
+    .locator("label")
+    .filter({ has: page.getByRole("radio", { name: to, exact: true }) })
+    .click();
+  await nav.getByRole("link", { name: "Nearby", exact: true }).click();
+}
+
 async function open(page: Page, options: StubOptions = {}, path = "/"): Promise<MapsStub> {
   const stub = await installMapsStub(page, options);
   await page.goto(path);
@@ -252,7 +272,7 @@ test("planning#197 AC4 the theme toggle restyles the same map with setOptions({ 
   await placeSearch(page).focus();
   await expectOverlay(page);
   expect((await onlyMap(stub)).setOptions).toEqual([]);
-  await toggle(page).click();
+  await switchTheme(page, "Dark");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect.poll(async () => (await onlyMap(stub)).setOptions.length).toBe(1);
   const map = await onlyMap(stub);
@@ -293,7 +313,7 @@ test("planning#197 AC2 a map made in dark carries the dark scheme and the dark t
   await expectSeamsMatchToken(page);
   // planning#365: Dark cycles to System, which is light here, so a map made in dark follows the switch too.
   await page.emulateMedia({ colorScheme: "light" });
-  await toggle(page).click();
+  await switchTheme(page, "System");
   await expect(page.locator("html")).not.toHaveAttribute("data-theme", "dark");
   await expect.poll(async () => (await onlyMap(stub)).setOptions.length).toBe(1);
   await expectSeamsMatchToken(page);
@@ -665,11 +685,13 @@ test("planning#241 while the base map has no height the svg stays the schematic,
   const stub = await open(page);
   await placeSearch(page).focus();
   await expectOverlay(page);
-  await page.locator("body").click({ position: { x: 1, y: 1 } });
-  await page.getByRole("button", { name: "Make panel smaller" }).focus();
-  await page.keyboard.press("Enter");
+  // planning#355: Nearby draws no sheet at rest; a picked station brings one, peeking.
+  await placeSearch(page).fill("farm");
+  await placeSearch(page).press("Enter");
+  await expect(page.getByRole("heading", { level: 2, name: "Farmgate" })).toBeVisible();
   await expect(page.locator(".app")).toHaveAttribute("data-snap", "peek");
-  // 340 px tall: with the sheet at peek (262 px plus its reserve) nothing of the base map is left above it.
+  // 340 px tall: with the search card above and the sheet at peek (262 px plus its reserve) below, nothing of the
+  // base map is left between them.
   await page.setViewportSize({ width: 390, height: 340 });
   await expect.poll(async () => (await gmap(page).boundingBox())?.height ?? -1).toBe(0);
   // Google is ready, but shows nothing: the svg is the schematic, with its line, not a transparent overlay.
@@ -749,10 +771,9 @@ for (const width of [390, 1280]) {
     };
     await uncovered();
     if (width === 390) {
-      // At the sheet's other resting height too: the map's bottom follows the snapped sheet.
-      // The snap buttons are keyboard controls behind the grip: pressed with the keyboard, as their users do.
-      await page.getByRole("button", { name: "Make panel smaller" }).focus();
-      await page.keyboard.press("Enter");
+      // planning#355: with a sheet too (a picked station brings one, peeking): the map's bottom follows it.
+      await placeSearch(page).fill("farm");
+      await placeSearch(page).press("Enter");
       await expect(page.locator(".app")).toHaveAttribute("data-snap", "peek");
       // The sheet slides down; the check reads its resting place.
       await animationsSettled(page);

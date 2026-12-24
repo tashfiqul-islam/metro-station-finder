@@ -59,3 +59,14 @@
   font-variant-numeric: tabular-nums;
   padding: 0 4px;
 }
+/* A station's Bangla name under its English one (planning#359, planning#355). */
+.station-bn {
+  margin: 0;
+  font-size: var(--fs-15);
+  font-weight: var(--fw-medium);
+  color: var(--color-muted-fg);
+}
+.station-bn--inline {
+  font-size: inherit;
+  color: var(--color-fg);
+}

@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { vi } from "vitest";
 
 import { AppShell } from "../src/shell/AppShell";
-import { useToast } from "../src/shell/toast";
+import { useToast } from "../src/shell/use-toast";
 
 function OneToast(): null {
   const toast = useToast();

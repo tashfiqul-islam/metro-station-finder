@@ -11,7 +11,7 @@ const services = {
     choose: vi.fn<PlaceSearchService["choose"]>(),
     abandon: vi.fn<PlaceSearchService["abandon"]>(),
   },
-  routes: { walk: vi.fn<RouteService["walk"]>() },
+  routes: { walk: vi.fn<RouteService["walk"]>(), drive: vi.fn<RouteService["drive"]>() },
 };
 
 const handle: BaseMap = {

@@ -33,16 +33,21 @@ interface PlaceSearchProps {
   readonly stations: readonly Station[];
   /** A station was chosen: by Enter (`keyboard`) or a click or tap on an option (`pointer`). */
   readonly onStation: (station: Station, source: "keyboard" | "pointer") => void;
-  /** A place was chosen and its location fetched. */
-  readonly onPlace: (location: Coordinate) => void;
+  /** A place was chosen and its location fetched; `name` is the suggestion's name. */
+  readonly onPlace: (location: Coordinate, name: string) => void;
   /** The chosen place's location could not be fetched. Carries no cause on purpose. */
   readonly onPlaceFailure: () => void;
-  /** The locate button inside the field: the same action as "Use my location". */
-  readonly onLocate: () => void;
+  /**
+   * The locate button inside the field: the same action as "Use my location". Left out, the field draws none: the
+   * screen has its own one control (planning#355).
+   */
+  readonly onLocate?: (() => void) | undefined;
   /** The rider typed, cleared or asked for the full list: the sheet opens to full so the list has room. */
   readonly onEngage: () => void;
   /** The Clear search button emptied the field: the screen drops its current result (planning#348 M3). */
   readonly onClear: () => void;
+  /** The field takes focus as it mounts (the start of the directions view is being changed). */
+  readonly focusOnMount?: boolean | undefined;
 }
 
 /**
@@ -67,6 +72,7 @@ export function PlaceSearch({
   onLocate,
   onEngage,
   onClear,
+  focusOnMount = false,
 }: PlaceSearchProps): ReactElement {
   const base = useId();
   const listId = `${base}-list`;
@@ -95,6 +101,9 @@ export function PlaceSearch({
   }, [expanded]);
 
   useSlashFocus(input);
+  useEffect(() => {
+    if (focusOnMount) input.current?.focus();
+  }, [focusOnMount]);
 
   const renderRow = (row: Row): ReactElement => (
     <SearchOption
@@ -151,22 +160,26 @@ export function PlaceSearch({
             <Icon icon={x} size={16} />
           </button>
         )}
-        <span className="search__sep" aria-hidden="true" />
-        <button
-          type="button"
-          className="search__locate"
-          aria-label={searchCopy.locate}
-          // The pointer twin of the page's own "Use my location" button, which follows it: one Tab stop for the
-          // action, not two in a row with one name (planning#301), and one button for a screen reader (planning#304).
-          tabIndex={-1}
-          aria-hidden="true"
-          onClick={() => {
-            field.abandon();
-            onLocate();
-          }}
-        >
-          <Icon icon={locate} size={18} />
-        </button>
+        {onLocate === undefined ? null : (
+          <>
+            <span className="search__sep" aria-hidden="true" />
+            <button
+              type="button"
+              className="search__locate"
+              aria-label={searchCopy.locate}
+              // The pointer twin of the page's own "Use my location" button, which follows it: one Tab stop for the
+              // action, not two in a row with one name (planning#301), and one button for a screen reader (planning#304).
+              tabIndex={-1}
+              aria-hidden="true"
+              onClick={() => {
+                field.abandon();
+                onLocate();
+              }}
+            >
+              <Icon icon={locate} size={18} />
+            </button>
+          </>
+        )}
       </div>
       <div
         className="listbox"

@@ -72,7 +72,15 @@ const NEAR_UTTARA_NORTH = { lat: 23.87, lng: 90.367 } as const;
 /** The URL after the journey, then after an in-page navigation from it. */
 async function urlsAfter(page: Page): Promise<string[]> {
   const urls = [page.url()];
-  await home(page).click();
+  // planning#355: Nearby on a phone draws no Home link (its search card takes the header's place); the Nearby tab
+  // is the same in-page move to the home screen there.
+  if (await home(page).isVisible()) await home(page).click();
+  else {
+    await page
+      .getByRole("navigation", { name: "Sections" })
+      .getByRole("link", { name: "Nearby", exact: true })
+      .click();
+  }
   await expect(heading(page)).toBeFocused();
   urls.push(page.url());
   return urls;
@@ -96,7 +104,7 @@ test("METRO-169 AC4 after a location fix, no position appears in location.href",
   await installMapsStub(page);
   await page.goto("/");
   await screenReady(page);
-  await page.locator("button.locate").click();
+  await page.locator("button.ns-locate").click();
   await expect(page.getByRole("heading", { level: 2, name: "Uttara North" })).toBeFocused();
   for (const url of await urlsAfter(page)) {
     expect(positionInUrl(url), url).toBe(false);

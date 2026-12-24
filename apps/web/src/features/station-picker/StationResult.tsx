@@ -6,12 +6,12 @@ import { Icon } from "../../icons/Icon";
 import { externalLink } from "../../icons/shapes/external-link";
 import { mapPin } from "../../icons/shapes/map-pin";
 import { navigation } from "../../icons/shapes/navigation";
+import { SHEET_KEY } from "../../shell/sheet-key";
 import { CardFare } from "../fare/CardFare";
 import { copy as nearestCopy } from "../nearest-station/copy";
 import { formatIsoDate } from "../nearest-station/format";
 import { pickerCopy } from "./copy";
 import { FareRangeText } from "./FareRangeText";
-import { directionsUrl, fareRange, stopLabel } from "./station-facts";
 
 import "../../styles/tokens-parts.css";
 import "../../styles/fonts-mono.css";
@@ -21,6 +21,7 @@ import "../../styles/components/button-rest.css";
 import "../../styles/components/roundel.css";
 import "../../styles/components/result.css";
 import "../../styles/components/ticket.css";
+import { directionsUrl, fareRange, stopLabel } from "./station-facts";
 
 interface StationResultProps {
   readonly station: Station;
@@ -52,11 +53,17 @@ export function StationResult({
         <div className="ticket__top">
           <div className="result__head">
             {/* planning#352: a peeking sheet scrolls this to its top edge. */}
-            <div className="result__titles" data-sheet-key>
+            <div className="result__titles" {...SHEET_KEY}>
               <p className="eyebrow">{pickerCopy.resultEyebrow}</p>
               <h2 className="result__name" id={headingId} tabIndex={-1} ref={headingRef}>
                 {station.name}
               </h2>
+              {/* planning#359: the operator's Bangla name under the English one (planning#355). */}
+              {station.bn === undefined ? null : (
+                <p className="station-bn" lang="bn">
+                  {station.bn}
+                </p>
+              )}
               <p className="metric__about">{pickerCopy.stop(position, stations.length)}</p>
             </div>
             <span className="roundel roundel--lg" data-stop={position} aria-hidden="true">

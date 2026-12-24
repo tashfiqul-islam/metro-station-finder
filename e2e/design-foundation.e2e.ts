@@ -9,17 +9,30 @@ import { installMapsStub } from "./maps-stub";
  */
 const BG = { light: "rgb(242, 246, 246)", dark: "rgb(6, 10, 10)" } as const;
 
-async function open(page: Page, saved?: "light" | "dark" | "system"): Promise<void> {
+async function open(
+  page: Page,
+  saved?: "light" | "dark" | "system",
+  path: "/" | "/line" = "/",
+): Promise<void> {
   if (saved !== undefined) {
     await page.addInitScript((value) => localStorage.setItem("msf:v1:theme", value), saved);
   }
   await installMapsStub(page);
-  await page.goto("/");
+  await page.goto(path);
   await screenReady(page);
-  await expect(
-    page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
-  ).toBeVisible();
+  if (path === "/") {
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Nearest Metro station" }),
+    ).toBeVisible();
+  }
 }
+
+/**
+ * planning#355: Nearby is map-first (no sheet at rest, the search card in the header's place on a phone), so the
+ * shell's sheet and header, the header's theme button and the panel's material are checked on Line, which keeps them
+ * at every width.
+ */
+const openSheet = (page: Page): Promise<void> => open(page, undefined, "/line");
 
 const background = (page: Page): Promise<string> =>
   page.evaluate(() => getComputedStyle(document.body).backgroundColor);
@@ -29,7 +42,7 @@ test.describe("themes", () => {
     test(`METRO-105 the saved ${theme} theme paints the ${theme} tokens and the shell and slice pass axe`, async ({
       page,
     }) => {
-      await open(page, theme);
+      await open(page, theme, "/");
       expect(await page.evaluate(() => document.documentElement.dataset["theme"])).toBe(theme);
       expect(await background(page)).toBe(BG[theme]);
       expect(
@@ -89,7 +102,7 @@ test.describe("themes", () => {
     // transition"), and hosted WebKit can go seconds without one (planning#204), past this poll (planning#268). The
     // reveal has its own test; this one is about blocked storage.
     await emulateMedia(page, { colorScheme: "dark", reducedMotion: "reduce" });
-    await open(page);
+    await open(page, undefined, "/line");
     expect(await page.evaluate(() => document.documentElement.hasAttribute("data-theme"))).toBe(
       false,
     );
@@ -103,7 +116,7 @@ test.describe("themes", () => {
     page,
   }) => {
     await emulateMedia(page, { colorScheme: "dark", reducedMotion: "reduce" });
-    await open(page);
+    await open(page, undefined, "/line");
     const attribute = (): Promise<string | null> =>
       page.evaluate(() => document.documentElement.getAttribute("data-theme"));
     await page.getByRole("button", { name: "Theme: System. Switch to Light" }).click();
@@ -126,7 +139,7 @@ test.describe("themes", () => {
     browserName,
   }) => {
     test.skip(browserName !== "chromium", "View Transitions timing is checked on Chromium");
-    await open(page, "light");
+    await open(page, "light", "/line");
     await page.getByRole("button", { name: "Theme: Light. Switch to Dark" }).click();
     await expect
       .poll(() => page.evaluate(() => document.documentElement.dataset["theme"]))
@@ -241,7 +254,7 @@ const seconds = (value: string): number[] =>
 test.describe("user preferences", () => {
   test("METRO-105 reduced motion stops transitions and animations", async ({ page }) => {
     await emulateMedia(page, { reducedMotion: "reduce" });
-    await open(page);
+    await open(page, undefined, "/line");
     expect(await mediaMatches(page, "(prefers-reduced-motion: reduce)")).toBe(true);
     const durations = {
       panel: seconds(
@@ -261,7 +274,7 @@ test.describe("user preferences", () => {
     page,
   }) => {
     await emulateMedia(page, { reducedMotion: "no-preference" });
-    await open(page);
+    await open(page, undefined, "/line");
     expect(await mediaMatches(page, "(prefers-reduced-motion: no-preference)")).toBe(true);
     const duration = await page
       .getByRole("button", { name: /^Theme: /u })
@@ -275,9 +288,9 @@ test.describe("user preferences", () => {
   }) => {
     test.skip(browserName === "webkit", "WebKit does not emulate forced colours");
     await emulateMedia(page, { forcedColors: "active" });
-    await open(page);
+    await open(page, undefined, "/");
     expect(await page.evaluate(() => matchMedia("(forced-colors: active)").matches)).toBe(true);
-    const button = page.locator("button.locate");
+    const button = page.locator("button.ns-locate");
     expect(await button.evaluate((node) => getComputedStyle(node).borderTopWidth)).toBe("1px");
     await button.focus();
     await page.keyboard.press("Shift+Tab");
@@ -327,7 +340,7 @@ test.describe("user preferences", () => {
       await session.send("Emulation.setEmulatedMedia", {
         features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
       });
-      await open(page, saved);
+      await open(page, saved, "/line");
       expect(
         await page.evaluate(() => matchMedia("(prefers-reduced-transparency: reduce)").matches),
         "this Chromium must report prefers-reduced-transparency under emulation",
@@ -357,7 +370,7 @@ test.describe("user preferences", () => {
       page,
     }) => {
       await page.setViewportSize({ width, height });
-      await open(page);
+      await openSheet(page);
       const home = page
         .getByRole("banner")
         .getByRole("link", { name: "Metro Station Finder, home" });
@@ -392,7 +405,7 @@ test.describe("user preferences", () => {
     test(`METRO-105 the header brand passes axe and keeps its accessible name in ${theme}`, async ({
       page,
     }) => {
-      await open(page, theme);
+      await open(page, theme, "/line");
       const results = await axeBuilder(page).include("header").analyze();
       expect(results.violations.map((violation) => violation.id)).toEqual([]);
       await expect(page.getByRole("link", { name: "Metro Station Finder, home" })).toBeVisible();
@@ -455,7 +468,7 @@ test.describe("user preferences", () => {
     test("METRO-105 the drawn section nav reserves its room under the sheet; without one the sheet sits at the bottom edge", async ({
       page,
     }) => {
-      await open(page);
+      await openSheet(page);
       const bottomEdge = async (): Promise<number> => {
         const box = await page.locator(".panel").boundingBox();
         return Math.round((box?.y ?? 0) + (box?.height ?? 0));
@@ -485,7 +498,7 @@ test.describe("user preferences", () => {
     test("METRO-105 the sheet is a bottom sheet at half height with a 44 px handle row", async ({
       page,
     }) => {
-      await open(page);
+      await openSheet(page);
       const panel = await page.locator(".panel").boundingBox();
       expect(Math.round(panel?.height ?? 0)).toBe(Math.round(844 * 0.58));
       const handle = await page.locator(".panel__handle").boundingBox();
@@ -498,7 +511,7 @@ test.describe("user preferences", () => {
     test("METRO-105 tap cycles, arrow keys resize, dragging writes --sheet-h by CSSOM and leaves no style attribute", async ({
       page,
     }) => {
-      await open(page);
+      await openSheet(page);
       const app = page.locator(".app");
       const grip = page.getByRole("button", { name: /^Resize panel/u });
       await expect(app).toHaveAttribute("data-snap", "half");
@@ -546,7 +559,7 @@ test.describe("user preferences", () => {
     test("METRO-105 Tab from the handle into the content of a peeking sheet opens it to half", async ({
       page,
     }) => {
-      await open(page);
+      await openSheet(page);
       const app = page.locator(".app");
       const grip = page.getByRole("button", { name: /^Resize panel/u });
       await grip.focus();
@@ -563,7 +576,7 @@ test.describe("user preferences", () => {
     });
 
     test("METRO-105 the slice is reachable and axe passes at 390 px in dark", async ({ page }) => {
-      await open(page, "dark");
+      await open(page, "dark", "/");
       const results = await axeBuilder(page).analyze();
       expect(results.violations.map((violation) => violation.id)).toEqual([]);
       const overflow = await page.evaluate(

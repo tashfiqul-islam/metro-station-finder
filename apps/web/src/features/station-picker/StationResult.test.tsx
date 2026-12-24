@@ -58,3 +58,10 @@ test("METRO-112 a station with no known fare shows no amount and no fare footnot
   expect(screen.queryByText("Single fare from here")).toBeNull();
   expect(screen.getByRole("link", { name: /^Directions in Google Maps/u })).toBeTruthy();
 });
+
+test("planning#355, planning#359 the picked station shows its Bangla name under its name, marked as Bangla", () => {
+  show();
+  const bn = document.querySelector(".station-bn");
+  expect(bn?.textContent).toBe(station.bn);
+  expect(bn?.getAttribute("lang")).toBe("bn");
+});

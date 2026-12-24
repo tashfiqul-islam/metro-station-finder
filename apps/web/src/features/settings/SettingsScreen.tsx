@@ -6,7 +6,7 @@ import type { ReactElement } from "react";
 import { Link } from "../../navigation";
 import { setPace, usePace } from "../../preferences/pace";
 import { shellCopy } from "../../shell/copy";
-import { useToast } from "../../shell/toast";
+import { useToast } from "../../shell/use-toast";
 import {
   appliedPreference,
   applyPreference,

@@ -6,47 +6,31 @@ import { Icon } from "../icons/Icon";
 import { monitor } from "../icons/shapes/monitor";
 import { moon } from "../icons/shapes/moon";
 import { sun } from "../icons/shapes/sun";
-import { reducedMotion } from "../motion";
 import { shellCopy } from "../shell/copy";
-import {
-  THEME_KEY,
-  applyPreference,
-  appliedPreference,
-  nextPreference,
-  readPreference,
-  restorePreference,
-  savePreference,
-  subscribePreference,
-} from "./theme";
-import type { ThemePreference } from "./theme";
+import { nextPreference, readPreference } from "./saved";
+import type { ThemePreference } from "./saved";
 
-/** True while the button applies its own press, so the same-page signal cannot pull a pending press back. */
-let applying = false;
-
-/** Applies, saves and shows a preference. Idempotent, so a reveal that fails after running it is harmless. */
-function applyTheme(next: ThemePreference, show: (preference: ThemePreference) => void): void {
-  applying = true;
-  try {
-    applyPreference(next, document.documentElement);
-  } finally {
-    applying = false;
-  }
-  savePreference(next);
-  show(next);
+/** The button's behaviour (`theme-actions.ts`): its press, and following a theme chosen elsewhere. */
+export interface ThemeActions {
+  /** Follows a theme applied elsewhere (this page, another tab, a back-forward restore); returns its cleanup. */
+  readonly watch: (
+    latest: { current: ThemePreference },
+    show: (preference: ThemePreference) => void,
+  ) => () => void;
+  /** A press: the next theme after the latest choice. */
+  readonly change: (
+    event: { readonly currentTarget: HTMLElement },
+    latest: { current: ThemePreference },
+    show: (preference: ThemePreference) => void,
+  ) => void;
 }
 
-/** Loads the reveal module and runs the change inside it; a module that cannot load (offline) still changes the theme. */
-async function reveal(
-  apply: () => void,
-  origin: { readonly x: number; readonly y: number },
-): Promise<void> {
-  try {
-    const { revealTheme } = await import("./reveal");
-    await revealTheme(apply, origin);
-  } catch {
-    apply();
-  }
-}
+/**
+ * ADR-0035 amendment (2026-12-24, planning#366): the button's behaviour loads with the route table, which hydration
+ * and every built page's first render wait for (ADR-0037), so the entry holds only what the button draws. Empty until
+ * `theme-actions.ts` fills it; before that (a route table that could not load) a press changes nothing.
+ */
+export const themeActions: Partial<ThemeActions> = {};
 
 /** Static, so module-level: the React Compiler adds no per-instance cache for them (first-visit budget, planning#294). */
 const themeIcons = (
@@ -82,53 +66,14 @@ export function ThemeToggle(): ReactElement {
   const shown = useHydrated() ? preference : "system";
   const next = nextPreference(shown);
 
-  useEffect(() => {
-    // Any theme applied on this page but not by a press here: show it and cycle from it.
-    const unsubscribe = subscribePreference(() => {
-      if (applying) return;
-      const applied = appliedPreference();
-      latest.current = applied;
-      setPreference(applied);
-    });
-    // Another tab's choice (storage) or a back-forward cache restore (pageshow): re-read and apply at once, with
-    // no reveal and never a write, so two tabs cannot echo each other. A null key is localStorage.clear().
-    function sync(): void {
-      applyPreference(restorePreference(), document.documentElement);
-    }
-    function onStorage(event: StorageEvent): void {
-      if (event.key === THEME_KEY || event.key === null) sync();
-    }
-    window.addEventListener("storage", onStorage);
-    window.addEventListener("pageshow", sync);
-    return () => {
-      unsubscribe();
-      window.removeEventListener("storage", onStorage);
-      window.removeEventListener("pageshow", sync);
-    };
-  }, []);
-
-  function change(event: { currentTarget: HTMLElement }): void {
-    const target = nextPreference(latest.current);
-    latest.current = target;
-    // Without the API, or under reduced motion, the change is immediate and the reveal module is never fetched.
-    if (!("startViewTransition" in document) || reducedMotion()) {
-      applyTheme(target, setPreference);
-      return;
-    }
-    const box = event.currentTarget.getBoundingClientRect();
-    const origin = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
-    // A later press or a Settings choice made while this reveal waits supersedes it: it then applies nothing.
-    void reveal(() => {
-      if (latest.current === target) applyTheme(target, setPreference);
-    }, origin);
-  }
+  useEffect(() => themeActions.watch?.(latest, setPreference), []);
 
   return (
     <button
       type="button"
       className="icon-btn theme-btn"
       aria-label={shellCopy.themeButton(shellCopy.themeName[shown], shellCopy.themeName[next])}
-      onClick={change}
+      onClick={(event) => themeActions.change?.(event, latest, setPreference)}
     >
       {themeIcons}
     </button>

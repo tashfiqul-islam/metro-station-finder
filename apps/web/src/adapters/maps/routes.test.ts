@@ -95,9 +95,7 @@ test("METRO-88 an empty or incomplete result is a failure with no usable message
     { routes: [{ distanceMeters: 5, durationMillis: 5, path: path.slice(0, 1) }] },
   ]) {
     const { api } = fakeApi(result);
-    await expect(createRouteService(api).walk(origin, destination)).rejects.toThrow(
-      "No walking route",
-    );
+    await expect(createRouteService(api).walk(origin, destination)).rejects.toThrow("No route");
   }
 });
 
@@ -123,4 +121,34 @@ test("METRO-88 a negative distance from the provider is a failure, not a value",
   await expect(createRouteService(api).walk(origin, destination)).rejects.toThrow(
     "Walking distance must be",
   );
+});
+
+test("planning#355 a car route asks DRIVING without traffic, the same three fields, cached apart from the walk", async () => {
+  const { api, calls } = fakeApi({
+    routes: [{ distanceMeters: 2600, durationMillis: 360_000, path }],
+  });
+  const service = createRouteService(api);
+  await service.walk(origin, destination);
+  const car = await service.drive(origin, destination);
+  await service.drive(origin, destination);
+  expect(car).toEqual({ distance: 2600, durationSeconds: 360, path: [origin, destination] });
+  expect(calls).toHaveBeenCalledTimes(2);
+  // Essentials only: TRAFFIC_UNAWARE, no traffic model, no extra computations, no other field.
+  expect(calls).toHaveBeenLastCalledWith({
+    origin,
+    destination,
+    travelMode: "DRIVING",
+    routingPreference: "TRAFFIC_UNAWARE",
+    fields: ["distanceMeters", "durationMillis", "path"],
+  });
+});
+
+test("planning#355 a car route with an end outside Dhaka is refused before any request", async () => {
+  const { api, calls } = fakeApi({ routes: [{ distanceMeters: 10, durationMillis: 1000, path }] });
+  const service = createRouteService(api);
+  // Synthetic: the open Atlantic.
+  const offshore = { lat: 0, lng: -30 };
+  await expect(service.drive(offshore, destination)).rejects.toThrow("Outside the Dhaka area");
+  await expect(service.drive(origin, offshore)).rejects.toThrow("Outside the Dhaka area");
+  expect(calls).not.toHaveBeenCalled();
 });

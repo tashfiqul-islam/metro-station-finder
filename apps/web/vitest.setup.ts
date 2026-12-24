@@ -1,12 +1,21 @@
 import { act, configure, getConfig } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach } from "vitest";
 
+import { startNavigate } from "./src/navigate";
+import { startSheetActions } from "./src/shell/sheet-actions";
+import { startThemeActions } from "./src/theme/theme-actions";
 import {
   assertNoLateConsoleError,
   guardConsoleError,
   setLateAside,
   settleAndAssert,
 } from "./test-support/console-guard";
+
+// ADR-0035 amendment (planning#366): in the app the route table chunk fills the actions of `navigate`, the sheet and the
+// theme button before React draws a built page; a test that draws one of them on its own gets them the same way.
+startNavigate();
+startSheetActions();
+startThemeActions();
 
 // planning#237: every web test fails on an undeclared console.error. Registered first, so with the default
 // `sequence.hooks: "stack"` the checks run after the test file's own afterEach and afterAll (its unmounts).
