@@ -5,20 +5,17 @@
 
 ## Context
 
-The repository has one shared compiler policy file, `tsconfig.base.json`, at the root, and a root `tsconfig.json` solution file that references every project. Editors and the type-aware linter need the solution file, and `tsc -b` is the typecheck gate. The three cross-cutting configs (`tsconfig.test.json`, `tsconfig.dom-test.json`, `tsconfig.e2e.json`) span many directories, some outside the bun workspaces. TypeScript never inherits `references`, and `files`, `include` and `exclude` in an extending config replace the base, so a shared file can carry compiler options only.
+Editors, the type-aware linter and `tsc -b` need one file that names every project. Some projects, such as the browser tests, span folders outside any package.
 
 ## Decision
 
-- Keep `tsconfig.base.json` at the root, reached by a relative `extends` from every project config. Do not create a config package (such as `packages/typescript-config`).
-- Keep the root `tsconfig.json` as a solution file with `files: []` that references exactly the project configs.
-- Keep `tsconfig.test.json`, `tsconfig.dom-test.json` and `tsconfig.e2e.json` at the root; they have no single owner to move next to.
-- The base holds `compilerOptions` only.
+- `tsconfig.base.json` at the root holds shared `compilerOptions` only. Every project extends it by a relative path. There is no config package.
+- The root `tsconfig.json` has `files: []` and references every project.
+- `tsconfig.test.json`, `tsconfig.dom-test.json`, `tsconfig.e2e.json` and `tsconfig.package-test.json` stay at the root, because no single package owns them.
 
 ## Consequences
 
-- No workspace wiring or install step is needed to typecheck; `tsc` works on a fresh checkout before `bun install` (a package-name `extends` fails until the package is installed).
-- Turborepo's advice (a tsconfig per package, no project references) is not followed, because the solution file and the cross-cutting projects are deliberate.
-- The root keeps five tsconfig files.
-- Revisit when the repository needs several presets per runtime (node, dom, worker, bun), when a consumer outside this repository needs the shared options, or when Turborepo or Nx is adopted.
+- Type checking needs no workspace wiring.
+- Revisit when a consumer outside this repository needs the shared options.
 
-Enforced by: `bun run typecheck` (`tsc -b` over the solution file).
+Enforced by: `bun run typecheck`.

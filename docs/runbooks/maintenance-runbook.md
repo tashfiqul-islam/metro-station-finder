@@ -6,7 +6,7 @@ Owner procedures. Standing rules: [maintenance](../agents/maintenance.md).
 
 Riders trust the fare and the station list. Nothing alerts when DTCA or DMTCL change them, so check by hand in the first week of January, April, July and October, and once more in the week a new section opens.
 
-**Last check:** 2026-12-23 (planning#360). Next: first week of April 2027, and when the Kamalapur trial runs start (reported for February 2027).
+**Last check:** 2026-12-23. Next: first week of April 2027, and when the Kamalapur trial runs start (reported for February 2027).
 
 **What to check, and where.** Official sources first; Bangladeshi national press (BSS, Dhaka Tribune, The Business Standard) only for opening dates that no official page gives yet. Fare guide sites and Wikipedia are leads, never evidence.
 
