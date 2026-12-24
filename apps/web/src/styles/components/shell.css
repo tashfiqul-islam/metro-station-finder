@@ -363,9 +363,10 @@
       --sheet-most: 262px;
     }
   }
-  /* Read back by a drag (`peekOf` in sheet-actions.ts) as the resting height in pixels. */
+  /* Read back by a drag (`peekOf` and `fullOf` in sheet-actions.ts) as the resting and the full height in pixels. */
   .app[data-layout="map"]:not([data-sheet="none"]) .panel {
     min-height: var(--sheet-peek);
+    max-height: var(--sheet-full);
   }
   .app[data-layout="map"] .app__map-frame {
     top: calc(var(--top-h) + env(safe-area-inset-top) + 8px);
@@ -415,9 +416,7 @@
     top: calc(var(--top-h) + env(safe-area-inset-top) + 8px);
     bottom: auto;
     height: auto;
-    max-height: calc(
-      100dvh - var(--top-h) - env(safe-area-inset-top) - var(--sheet-reserve) - 16px
-    );
+    max-height: calc(var(--map-free) - 16px);
     background: none;
     box-shadow: none;
     pointer-events: none;
@@ -434,7 +433,7 @@
     top: calc(env(safe-area-inset-top) + var(--space-2));
     right: var(--space-2);
     left: var(--space-2);
-    max-height: calc(100dvh - env(safe-area-inset-top) - var(--sheet-reserve) - 16px);
+    max-height: calc(var(--map-free) + var(--top-h) - 16px);
     overflow-y: auto;
     overscroll-behavior: contain;
   }

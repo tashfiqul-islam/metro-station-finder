@@ -33,7 +33,8 @@ export const DRAG_THRESHOLD_PX = 4;
 
 /**
  * Pixel heights of the three snaps for a viewport height, during a drag only; on release the CSS `data-snap` value
- * takes over. `safeBottom` is the bottom safe area, which the CSS heights leave clear too (planning#374).
+ * takes over. `safeBottom` is the bottom safe area, which the CSS heights leave clear too (planning#374). `fullPx` is
+ * the full height where the CSS gives it: the map layout's sheet stops under the floating card (planning#375).
  */
 export function snapHeights(
   viewportHeight: number,
@@ -41,8 +42,8 @@ export function snapHeights(
   cardBottom = 0,
   peek = PEEK_PX,
   safeBottom = 0,
+  fullPx = viewportHeight - (hasNav ? FULL_INSET_WITH_NAV_PX : FULL_INSET_PLAIN_PX) - safeBottom,
 ): Record<Snap, number> {
-  const inset = hasNav ? FULL_INSET_WITH_NAV_PX : FULL_INSET_PLAIN_PX;
   return {
     peek,
     // planning#355: under a floating card (its bottom edge, the map layout) half is capped as `--sheet-half` is in
@@ -62,7 +63,7 @@ export function snapHeights(
           : viewportHeight,
       ),
     ),
-    full: Math.max(peek, viewportHeight - inset - safeBottom),
+    full: Math.max(peek, fullPx),
   };
 }
 
@@ -73,8 +74,9 @@ export function clampHeight(
   hasNav = true,
   peek = PEEK_PX,
   safeBottom = 0,
+  fullPx?: number,
 ): number {
-  const { full } = snapHeights(viewportHeight, hasNav, 0, peek, safeBottom);
+  const { full } = snapHeights(viewportHeight, hasNav, 0, peek, safeBottom, fullPx);
   return Math.min(Math.max(height, peek), full);
 }
 
@@ -86,8 +88,9 @@ export function nearestSnap(
   cardBottom = 0,
   peek = PEEK_PX,
   safeBottom = 0,
+  fullPx?: number,
 ): Snap {
-  const heights = snapHeights(viewportHeight, hasNav, cardBottom, peek, safeBottom);
+  const heights = snapHeights(viewportHeight, hasNav, cardBottom, peek, safeBottom, fullPx);
   let best: Snap = "peek";
   for (const snap of SNAPS) {
     if (Math.abs(heights[snap] - height) < Math.abs(heights[best] - height)) best = snap;

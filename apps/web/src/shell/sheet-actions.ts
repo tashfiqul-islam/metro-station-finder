@@ -80,6 +80,10 @@ function keepInView(scroller: HTMLElement, focused: Element): void {
 const peekOf = (panel: HTMLElement): number =>
   Number.parseFloat(getComputedStyle(panel).minHeight) || PEEK_PX;
 
+/** The map layout's full height, its panel's maximum in shell.css (planning#375); undefined where the CSS sets none. */
+const fullOf = (panel: HTMLElement): number | undefined =>
+  Number.parseFloat(getComputedStyle(panel).maxHeight) || undefined;
+
 /** The bottom safe area: what the sheet's `bottom` in shell.css adds to the reserve (planning#374). */
 const safeBottomOf = (panel: HTMLElement, hasNav: boolean): number => {
   const reserve = hasNav ? RESERVE_WITH_NAV_PX : RESERVE_PLAIN_PX;
@@ -117,6 +121,7 @@ function finish(event: PointerEvent<HTMLElement>, scope: SheetScope): void {
           document.querySelector(".top-card")?.getBoundingClientRect().bottom,
           peekOf(mounted(scope.panel)),
           safeBottomOf(mounted(scope.panel), scope.hasNav),
+          fullOf(mounted(scope.panel)),
         ),
       );
   }
@@ -197,6 +202,7 @@ const actions: SheetActions = {
       scope.hasNav,
       peekOf(mounted(scope.panel)),
       safeBottomOf(mounted(scope.panel), scope.hasNav),
+      fullOf(mounted(scope.panel)),
     );
     mounted(scope.app).style.setProperty("--sheet-h", `${current.height}px`);
   },

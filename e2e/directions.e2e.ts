@@ -574,21 +574,60 @@ for (const { width, height, top, bottom } of SAFE_AREAS) {
         const frame = await boxOf(page, ".app__map-frame");
         expect.soft((await boxOf(page, ".gmap")).bottom - frame.bottom, snap).toBeCloseTo(8, 0);
       }
-      // A drag knows the safe area too: pulled past the top, the sheet keeps 64px, 84px and the inset clear.
+      const drawn = async (): Promise<number> => {
+        const sheet = await boxOf(page, ".panel");
+        return Math.round(sheet.bottom - sheet.top);
+      };
+      // planning#375: pulled past the top, the sheet stops where it rests: 24px under the 102px card, over the 84px
+      // tab bar, both safe areas clear.
+      const full = height - top - bottom - 102 - 24 - 84;
       const grip = await boxOf(page, ".panel__grip");
-      await page.mouse.move((grip.left + grip.right) / 2, grip.top + 22);
+      const x = (grip.left + grip.right) / 2;
+      await page.mouse.move(x, grip.top + 22);
       await page.mouse.down();
-      await page.mouse.move((grip.left + grip.right) / 2, 0, { steps: 5 });
-      await expect
-        .poll(async () => {
-          const sheet = await boxOf(page, ".panel");
-          return Math.round(sheet.bottom - sheet.top);
-        })
-        .toBe(height - 148 - bottom);
+      await page.mouse.move(x, 0, { steps: 5 });
+      await expect.poll(drawn).toBe(full);
       await page.mouse.up();
+      await expect(page.locator(".app")).toHaveAttribute("data-snap", "full");
+      await animationsSettled(page);
+      expect(await drawn()).toBe(full);
     });
   });
 }
+
+test.describe("a drag released over a home indicator (planning#375)", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("planning#375 the sheet settles by the heights it rests at, with the safe area off both", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "only Chromium can set the safe area, through CDP");
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 47, bottom: 34 } });
+    await open(page);
+    await searchForPlace(page, "motijheel");
+    await page.getByRole("button", { name: /^Resize panel/u }).press("ArrowUp");
+    await animationsSettled(page);
+    // Half rests at 411px and full at 553px, so the middle is 482px. Without the inset half would count as 445px and
+    // the middle as 499px; with full at 662px, as before, it would be 536px.
+    for (const { to, snap } of [
+      { to: 474, snap: "half" },
+      { to: 490, snap: "full" },
+    ]) {
+      const sheet = await boxOf(page, ".panel");
+      expect(sheet.bottom - sheet.top).toBeCloseTo(411, 0);
+      const grip = await boxOf(page, ".panel__grip");
+      const x = (grip.left + grip.right) / 2;
+      await page.mouse.move(x, grip.top + 22);
+      await page.mouse.down();
+      await page.mouse.move(x, grip.top + 22 - (to - 411), { steps: 5 });
+      await page.mouse.up();
+      await expect(page.locator(".app"), `${to}px`).toHaveAttribute("data-snap", snap);
+      await animationsSettled(page);
+    }
+  });
+});
 
 test.describe("directions zoomed in on a phone (planning#372)", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
