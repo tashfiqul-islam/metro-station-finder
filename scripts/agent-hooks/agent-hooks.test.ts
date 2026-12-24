@@ -21,7 +21,7 @@ function checkRun(overrides: Partial<CheckRun>): CheckRun {
   return { status: 0, signal: null, errorCode: undefined, output: "", ...overrides };
 }
 
-test("planning#266 the guard blocks bypass spellings that the prefix deny rules miss", () => {
+test("the guard blocks bypass spellings that the prefix deny rules miss", () => {
   for (const command of [
     "git -C . commit --no-verify -m x",
     "sh -c 'git push --no-verify'",
@@ -35,7 +35,7 @@ test("planning#266 the guard blocks bypass spellings that the prefix deny rules 
     expect(bypassReason(command)).toBeDefined();
 });
 
-test("planning#266 the guard lets ordinary commands through", () => {
+test("the guard lets ordinary commands through", () => {
   for (const command of [
     "git commit -m 'fix: a thing'",
     "git commit --no-verbose -m x",
@@ -45,14 +45,14 @@ test("planning#266 the guard lets ordinary commands through", () => {
     expect(bypassReason(command)).toBeUndefined();
 });
 
-test("planning#266 the guard exits 2 on a bypass, 0 otherwise, and throws on bad input", () => {
+test("the guard exits 2 on a bypass, 0 otherwise, and throws on bad input", () => {
   expect(guardMain(preToolUse("git -C . commit --no-verify"), PIN, PIN)).toBe(2);
   expect(guardMain(preToolUse("git status"), PIN, PIN)).toBe(0);
   expect(() => guardMain(preToolUse(42), PIN, PIN)).toThrow("tool_input.command");
   expect(() => guardMain("not json", PIN, PIN)).toThrow(SyntaxError);
 });
 
-test("planning#266 the guard never writes stdout, so it can never return an allow decision", () => {
+test("the guard never writes stdout, so it can never return an allow decision", () => {
   const write = jest.spyOn(process.stdout, "write");
   const log = jest.spyOn(console, "log");
   try {
@@ -67,7 +67,7 @@ test("planning#266 the guard never writes stdout, so it can never return an allo
   }
 });
 
-test("planning#266 on a Node other than the pin, the guard blocks and the Stop hook only reports", () => {
+test("on a Node other than the pin, the guard blocks and the Stop hook only reports", () => {
   expect(nodePinProblem(PIN, PIN)).toBeUndefined();
   expect(nodePinProblem("24.1.0", PIN)).toBe(
     "Agent hook needs Node 26.15.0 (package.json engines) but got 24.1.0. Run the documented mise setup.",
@@ -79,7 +79,7 @@ test("planning#266 on a Node other than the pin, the guard blocks and the Stop h
   expect(run).not.toHaveBeenCalled();
 });
 
-test("planning#266 the real entry files run through mise exec with stdin", () => {
+test("the real entry files run through mise exec with stdin", () => {
   const root = fileURLToPath(new URL("../..", import.meta.url));
   function runEntry(file: string, input: string) {
     const result = spawnSync(
@@ -100,16 +100,16 @@ test("planning#266 the real entry files run through mise exec with stdin", () =>
   expect(runEntry("bypass-guard-hook.ts", preToolUse("git status")).status).toBe(0);
   const malformed = runEntry("bypass-guard-hook.ts", "not json");
   expect(malformed.status).toBe(2);
-  expect(malformed.stderr).toContain("Bypass guard failed, so the call is blocked (planning#266).");
+  expect(malformed.stderr).toContain("Bypass guard failed, so the call is blocked.");
   expect(malformed.stderr).not.toContain("SyntaxError");
-  // Malformed stdin makes the Stop entry run, crash and report without running check:fast.
+  // Malformed stdin crashes the Stop entry before it runs check:fast.
   const stop = runEntry("stop-check-fast-hook.ts", "not json");
   expect(stop.status).toBe(1);
   expect(stop.stderr).toContain("Stop hook crashed before check:fast finished");
   expect(stop.stderr).not.toContain("SyntaxError");
 });
 
-test("planning#266 runCheck spawns the command and keeps status, output and only the error code", () => {
+test("runCheck spawns the command and keeps status, output and only the error code", () => {
   // exitCode, not exit(): Windows pipe writes are asynchronous and exit() can drop them.
   const script =
     "process.stdout.write('out\\n'); process.stderr.write('err\\n'); process.exitCode = 3";
@@ -120,20 +120,20 @@ test("planning#266 runCheck spawns the command and keeps status, output and only
     output: "out\nerr\n",
   });
   expect(runCheck(process.execPath, ["-e", "process.exit(0)"]).status).toBe(0);
-  const missing = runCheck("metro-no-such-command-266", []);
+  const missing = runCheck("metro-no-such-command", []);
   expect(missing.errorCode).toBe("ENOENT");
   expect(stopDecision(missing, false).lines).toEqual([
     "Stop hook: could not start mise exec -- bun run check:fast (ENOENT).",
   ]);
 });
 
-test("planning#266 the engines pin the hooks assert is the Node that mise exec supplies", () => {
+test("the engines pin the hooks assert is the Node that mise exec supplies", () => {
   const mise = readFileSync(new URL("../../mise.toml", import.meta.url), "utf8");
   const pinLine = /^node = "[^"]+"$/mu.exec(mise)?.[0] ?? "mise.toml has no node pin";
   expect(`node = "${pinnedNode()}"`).toBe(pinLine);
 });
 
-test("planning#266 the hook entry files call main unconditionally", () => {
+test("the hook entry files call main unconditionally", () => {
   for (const [file, main] of [
     ["bypass-guard-hook.ts", "guardMain"],
     ["stop-check-fast-hook.ts", "stopMain"],
@@ -146,7 +146,7 @@ test("planning#266 the hook entry files call main unconditionally", () => {
   }
 });
 
-test("planning#266 the Stop hook blocks the first failure and only reports a repeat", () => {
+test("the Stop hook blocks the first failure and only reports a repeat", () => {
   const failed = checkRun({ status: 1, output: "a\nerror: lint failed\n" });
   expect(stopDecision(checkRun({}), false)).toEqual({ code: 0, lines: [] });
   expect(stopDecision(checkRun({}), true)).toEqual({ code: 0, lines: [] });
@@ -163,7 +163,7 @@ test("planning#266 the Stop hook blocks the first failure and only reports a rep
   expect(stopMain(JSON.stringify({ stop_hook_active: true }), PIN, PIN, () => failed)).toBe(1);
 });
 
-test("planning#266 a killed or over-buffer check blocks; a spawn failure reports only its code", () => {
+test("a killed or over-buffer check blocks; a spawn failure reports only its code", () => {
   const killed = stopDecision(checkRun({ status: null, signal: "SIGTERM" }), false);
   expect(killed.code).toBe(2);
   expect(killed.lines[0]).toBe(

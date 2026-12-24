@@ -39,7 +39,7 @@ function overlapping(unit: number, marked: readonly string[], all: boolean): str
   return clashes;
 }
 
-test("METRO-115 with room, the termini and marked stations get pills on their own side, the rest nothing", () => {
+test("with room, the termini and marked stations get pills on their own side, the rest nothing", () => {
   const labels = layoutLabels(STOPS, [stationId("karwan-bazar")], false, 1);
   // Placed in priority order: the marked station first, then the termini.
   expect([...labels.keys()]).toEqual(["karwan-bazar", "uttara-north", "motijheel"].map(stationId));
@@ -47,7 +47,7 @@ test("METRO-115 with room, the termini and marked stations get pills on their ow
   expect(labels.get(stationId("karwan-bazar"))?.x).toBe(14);
 });
 
-test("METRO-115 from the zoom threshold every other station gets a halo label on its own side", () => {
+test("from the zoom threshold every other station gets a halo label on its own side", () => {
   const labels = layoutLabels(STOPS, [], true, 1);
   expect(labels.size).toBe(16);
   expect(labels.get(stationId("pallabi"))?.anchor).toBe("start");
@@ -55,7 +55,7 @@ test("METRO-115 from the zoom threshold every other station gets a halo label on
   expect(labels.get(stationId("bangladesh-secretariat"))?.anchor).toBe("middle");
 });
 
-test("METRO-115 pills never overlap on a short frame, where the stops are a few pixels apart", () => {
+test("pills never overlap on a short frame, where the stops are a few pixels apart", () => {
   // 320 x 640 at half: the frame is about 190 px high, so one pixel covers about 4.6 units.
   for (const unit of [3, 4, 4.6, 6, 12]) {
     for (const marked of [
@@ -70,13 +70,13 @@ test("METRO-115 pills never overlap on a short frame, where the stops are a few 
   }
 });
 
-test("METRO-115 halo labels never overlap either when every station is named", () => {
+test("halo labels never overlap either when every station is named", () => {
   for (const unit of [0.8, 1, 1.5, 2, 3]) {
     expect(overlapping(unit, ["karwan-bazar"], true), `unit ${unit}`).toEqual([]);
   }
 });
 
-test("METRO-115 a marked station beats a terminus beats the rest: the lower priority moves or is dropped", () => {
+test("a marked station beats a terminus beats the rest: the lower priority moves or is dropped", () => {
   // Secretariat is next to Motijheel. At 12 units a pixel the two are about 4 px apart.
   const labels = layoutLabels(STOPS, [stationId("bangladesh-secretariat")], false, 12);
   const secretariat = labels.get(stationId("bangladesh-secretariat"));
@@ -86,7 +86,7 @@ test("METRO-115 a marked station beats a terminus beats the rest: the lower prio
   expect(labels.get(stationId("motijheel"))?.y).not.toBe(20);
 });
 
-test("METRO-115 a label that fits on no side is not drawn: marked stations are kept before the termini", () => {
+test("a label that fits on no side is not drawn: marked stations are kept before the termini", () => {
   // At 400 units a pixel every stop is on the same pixel and a pill has four sides: five pills, four places.
   const marked = ["farmgate", "karwan-bazar", "bijoy-sharani"].map(stationId);
   const labels = layoutLabels(STOPS, marked, false, 400);
@@ -94,7 +94,7 @@ test("METRO-115 a label that fits on no side is not drawn: marked stations are k
   for (const id of marked) expect(labels.has(id)).toBe(true);
   expect(labels.has(stationId("uttara-north")) && labels.has(stationId("motijheel"))).toBe(false);
 });
-test("METRO-115 the layout is deterministic: the same input gives the same labels", () => {
+test("the layout is deterministic: the same input gives the same labels", () => {
   const first = layoutLabels(STOPS, [stationId("farmgate")], false, 4.6);
   const second = layoutLabels(STOPS, [stationId("farmgate")], false, 4.6);
   expect([...second]).toEqual([...first]);
@@ -109,7 +109,7 @@ const crowdStop = (id: string, name: string, placement: LineStop["placement"]): 
   placement,
 });
 
-test("METRO-115 above is the last side tried, for a pill and for a halo label", () => {
+test("above is the last side tried, for a pill and for a halo label", () => {
   const marked = ["farmgate", "karwan-bazar", "bijoy-sharani"].map(stationId);
   const pills = [...layoutLabels(STOPS, marked, false, 400).values()];
   expect(Math.min(...pills.map((label) => label.y))).toBe(-44);
@@ -147,7 +147,7 @@ const ROUTE = {
   below: 200,
 };
 
-test("planning#372 the station's name sits on its outer side and the time beside the route, clear of it and the marks", () => {
+test("the station's name sits on its outer side and the time beside the route, clear of it and the marks", () => {
   const { name, time } = routeLabels(ROUTE);
   expect(name?.y).toBeLessThan(ROUTE.station.y);
   expect(time).not.toBeNull();
@@ -163,7 +163,7 @@ test("planning#372 the station's name sits on its outer side and the time beside
     expect(Math.abs(time.x - mark.x) > half.x || Math.abs(time.y - mark.y) > half.y).toBe(true);
 });
 
-test("planning#372 a name near the edge moves in, off the map controls, and stays over its mark", () => {
+test("a name near the edge moves in, off the map controls, and stays over its mark", () => {
   const wide = { ...ROUTE, name: "Bangladesh Secretariat" };
   const free = routeLabels({ ...wide, half: 400 }).name?.x;
   const kept = routeLabels({ ...wide, half: 110 }).name?.x;
@@ -172,12 +172,12 @@ test("planning#372 a name near the edge moves in, off the map controls, and stay
   expect(200 - (kept ?? 0)).toBeLessThan((wide.name.length * 7.4) / 2);
 });
 
-test("planning#372 a name moves to the other side when the route runs through it", () => {
+test("a name moves to the other side when the route runs through it", () => {
   const up = [ROUTE.station, { x: 200, y: 20 }, { x: 60, y: 20 }, ROUTE.start];
   expect(routeLabels({ ...ROUTE, path: up }).name?.y).toBeGreaterThan(ROUTE.station.y);
 });
 
-test("planning#372 a name leaves the side where the start's mark is, even with the route on the other", () => {
+test("a name leaves the side where the start's mark is, even with the route on the other", () => {
   // The start is right above the station, and the route goes round to it from below.
   const start = { x: 200, y: 68 };
   const path = [
@@ -191,7 +191,7 @@ test("planning#372 a name leaves the side where the start's mark is, even with t
   expect(routeLabels({ ...ROUTE, start, path }).name?.y).toBeGreaterThan(ROUTE.station.y);
 });
 
-test("planning#372 a name under the lowest end moves above it when Google's logo and terms are there", () => {
+test("a name under the lowest end moves above it when Google's logo and terms are there", () => {
   // Upside down: the station is the low end, the route leaves it upwards.
   const low = { ...ROUTE, station: ROUTE.start, start: ROUTE.station };
   expect(routeLabels(low).name?.y).toBeGreaterThan(low.station.y);
@@ -199,7 +199,7 @@ test("planning#372 a name under the lowest end moves above it when Google's logo
   expect(routeLabels({ ...low, below: 120 }).name?.y).toBeLessThan(low.station.y);
 });
 
-test("planning#372 a name over the highest end moves under it when the top card is there, and hides with no place at all", () => {
+test("a name over the highest end moves under it when the top card is there, and hides with no place at all", () => {
   expect(routeLabels(ROUTE).name?.y).toBeLessThan(ROUTE.station.y);
   // The route's middle is y = 200 and the station is 100 over it.
   expect(routeLabels({ ...ROUTE, above: 120 }).name?.y).toBeGreaterThan(ROUTE.station.y);
@@ -212,7 +212,7 @@ test("planning#372 a name over the highest end moves under it when the top card 
   expect(routeLabels({ ...ROUTE, path: along, above: 120 }).name).toBeNull();
 });
 
-test("planning#372 with no limits (the rider moved the camera) a route of any size keeps its name and time", () => {
+test("with no limits (the rider moved the camera) a route of any size keeps its name and time", () => {
   const none = { half: Infinity, above: Infinity, below: Infinity };
   // Zoomed in twice: four times the size, far taller and wider than any frame.
   const zoomed = {
@@ -227,12 +227,12 @@ test("planning#372 with no limits (the rider moved the camera) a route of any si
   expect(time).not.toBeNull();
 });
 
-test("planning#372 a time that fits nowhere in the free width is not drawn, never put under the map controls", () => {
+test("a time that fits nowhere in the free width is not drawn, never put under the map controls", () => {
   expect(routeLabels({ ...ROUTE, half: 110 }).time).not.toBeNull();
   expect(routeLabels({ ...ROUTE, half: 30 }).time).toBeNull();
 });
 
-test("planning#372 no time is drawn without a route, or with no place for it clear of the marks", () => {
+test("no time is drawn without a route, or with no place for it clear of the marks", () => {
   expect(routeLabels({ ...ROUTE, path: [] }).time).toBeNull();
   expect(routeLabels({ ...ROUTE, time: null }).time).toBeNull();
   const near = { x: 205, y: 104 };

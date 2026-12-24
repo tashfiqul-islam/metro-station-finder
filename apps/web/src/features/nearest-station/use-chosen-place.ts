@@ -5,7 +5,7 @@ import { isOutside } from "./use-location-outcome";
 import type { Outcome } from "./use-location-outcome";
 
 export interface ChosenPlace {
-  /** A place chosen in the search field: its result, or the out-of-area notice (planning#336). Takes focus. */
+  /** A place chosen in the search field: its result, or the out-of-area notice. Takes focus. */
   readonly choose: (
     location: Coordinate,
     place: PlaceSuggestion,
@@ -16,8 +16,8 @@ export interface ChosenPlace {
 }
 
 /**
- * The place half of the slice: a chosen place is the user's latest action, so it supersedes a position fix still
- * on its way. The location goes to the outcome only, never to our Worker (ADR-0009).
+ * The place half of the slice: a chosen place is the user's latest action, so it supersedes a position fix still on its
+ * way. The location goes to the outcome only, never to our Worker.
  */
 export function useChosenPlace(outcome: Outcome): ChosenPlace {
   return {

@@ -1,5 +1,5 @@
 const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" });
-/** Kilometres with one decimal and a thousands separator (planning#336): "1,234.5". */
+/** Kilometres with one decimal and a thousands separator: "1,234.5". */
 const oneDecimal = new Intl.NumberFormat("en-GB", {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
@@ -30,7 +30,7 @@ export function formatAccuracy(meters: number): string {
   return `about ${upToOneDecimal.format(km)} km`;
 }
 
-/** Whole minutes, at least 1, with hours from 60: "15 min", "1 hr", "1 hr 5 min" (planning#372). */
+/** Whole minutes, at least 1, with hours from 60: "15 min", "1 hr", "1 hr 5 min". */
 export function formatMinutes(seconds: number): string {
   const total = Math.max(1, Math.round(seconds / 60));
   const hours = Math.floor(total / 60);

@@ -29,7 +29,7 @@ const show = () => render(<TermsScreen params={{}} />);
 const link = (name: string): HTMLAnchorElement => screen.getByRole("link", { name });
 const region = (name: string): HTMLElement => screen.getByRole("region", { name });
 
-test("planning#356 Back goes to Settings when the app has no history to go back to; a modified click is the browser's", () => {
+test("Back goes to Settings when the app has no history to go back to; a modified click is the browser's", () => {
   setRoutePaths(["/settings", "/terms"]);
   window.history.replaceState(null, "", "/terms");
   try {
@@ -46,7 +46,7 @@ test("planning#356 Back goes to Settings when the app has no history to go back 
   }
 });
 
-test("planning#356 one h1, the dek, the updated line and the four key facts", () => {
+test("one h1, the dek, the updated line and the four key facts", () => {
   show();
   expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual([
     "Terms and privacy",
@@ -61,7 +61,7 @@ test("planning#356 one h1, the dek, the updated line and the four key facts", ()
   ]);
 });
 
-test("planning#368 each section is an h2 in order with its icon; its detail sits in a disclosure named for it, under the In short line", () => {
+test("each section is an h2 in order with its icon; its detail sits in a disclosure named for it, under the In short line", () => {
   show();
   expect(screen.getAllByRole("heading", { level: 2 }).map((h) => [h.id, h.textContent])).toEqual(
     SECTIONS.map(([id, title]) => [id, title]),
@@ -90,7 +90,7 @@ test("planning#368 each section is an h2 in order with its icon; its detail sits
     expect(region(title).querySelector("details")).toBeNull();
 });
 
-test("planning#356 the Google Maps notice of Maps Platform Terms §3.2.2(a)(i) names and links both documents", () => {
+test("the Google Maps notice names and links both of Google's documents, as its terms require", () => {
   show();
   expect(region("Google Maps").textContent).toContain(
     "This app includes Google Maps features and content. Your use of Google Maps features and content is subject to the Google Maps End User Additional Terms of Service and the Google Privacy Policy.",
@@ -103,13 +103,12 @@ test("planning#356 the Google Maps notice of Maps Platform Terms §3.2.2(a)(i) n
   expect(link("GitHub").href).toBe(termsLinks.issues);
 });
 
-test("planning#356 the privacy facts match planning#353 and the offline worker", () => {
+test("the page says what reaches Google, our server and the device", () => {
   show();
   const google = region("What goes to Google").textContent;
   expect(google).toContain(
     "The map loads from Google when you open Nearby (with Data Saver on or on a slow connection, only when you search, move the map or ask for it), so Google receives your IP address and the address of this site.",
   );
-  expect(google).toContain("the address of this site");
   expect(google).not.toContain("the address of this page");
   expect(region("What reaches our server").textContent).toContain(
     "In short: Never your position or the place you choose.",
@@ -119,15 +118,14 @@ test("planning#356 the privacy facts match planning#353 and the offline worker",
   expect(device).toContain("The app usually keeps a copy of its own files");
 });
 
-test("planning#356 the fare dates come from the dataset, and the page says to check at the station", () => {
+test("the fare dates come from the dataset, and the page says to check at the station", () => {
   show();
   const data = region("Fares and stations").textContent;
   expect(data).toContain(
     "From the DTCA fare notice dated 8 September 2022, last checked against the official table on 5 November 2026.",
   );
   expect(data).toContain("The notice at the station is the final word.");
-  // planning#368: the map data attribution and the station notice show without opening the disclosure; the fare
-  // dates are its detail.
+  // The map data attribution and the station notice show without opening the disclosure; the fare dates are its detail.
   expect(link("OpenStreetMap contributors").closest("details")).toBeNull();
   expect(
     screen.getByText(/The notice at the station is the final word\./u).closest("details"),
@@ -138,7 +136,7 @@ test("planning#356 the fare dates come from the dataset, and the page says to ch
   expect(region("No warranty").textContent).toContain("provided as is, without warranty");
 });
 
-test("planning#355 planning#367 the Google section covers walking and car routes either way, and directions from or to the station", () => {
+test("the Google section covers walking and car routes either way, and directions from or to the station", () => {
   show();
   expect(
     screen.getByText(

@@ -6,19 +6,19 @@ import { DHAKA_RESTRICTION } from "./dhaka-guard";
 import { mapToken, resolveMapStyle } from "./map-style";
 import type { MapStyleRule, ReadToken } from "./map-style";
 
-/** The options the map is made with: the handoff's list (Map, Base: Google Maps), raster, no map ID. */
+/** The options the map is made with: raster, no map ID. */
 export interface BaseMapOptions {
   styles: MapStyleRule[];
   colorScheme: "LIGHT" | "DARK";
   backgroundColor: string;
   disableDefaultUI: true;
   clickableIcons: false;
-  /** The shell's map is the one keyboard stop and handles the keys itself (arrows pan 60 px, ADR-0030). */
+  /** The shell's map is the one keyboard stop and handles the keys itself. */
   keyboardShortcuts: false;
   gestureHandling: "greedy";
   minZoom: number;
   maxZoom: number;
-  /** planning#358: the camera stays over Dhaka (`MapOptions.restriction`, Maps JavaScript reference "Map"). */
+  /** The camera stays over Dhaka. */
   restriction: typeof DHAKA_RESTRICTION;
 }
 
@@ -90,22 +90,17 @@ export type MakeBaseMap = (
 ) => BaseMap | null;
 
 /**
- * How long Google may take, while its frame has room for the line, to report its first visible tiles before the base map is
- * given up (planning#241). Giving up drops only the base map: the schematic stays, and place search and routes keep
- * working. The schematic is drawn the whole time, so a long wait costs nothing visible, while a short one would drop
- * the base map on a slow but working connection for the rest of the visit. 20 s is the budget the script itself gets
- * (`LOAD_WATCHDOG_MS`).
+ * How long Google may take, while its frame has room for the line, to report its first visible tiles before the base
+ * map is given up. Giving up drops only the base map: the schematic is drawn the whole time, so a long wait costs
+ * nothing visible, while a short one would drop the map on a slow but working connection.
  */
 export const TILES_WATCHDOG_MS = 20_000;
 
-/** The handoff's zoom range for the city. */
+/** The city's zoom range. */
 const MIN_ZOOM = 10;
 const MAX_ZOOM = 18;
 
-/**
- * The extent of some points: the line's, from the station coordinates the caller passes (planning#265: no station
- * data in this chunk), or a walk's and its two ends (planning#345).
- */
+/** The extent of some points: the line's station coordinates, or a walk and its two ends. */
 function lineBounds(points: readonly Coordinate[]): {
   north: number;
   south: number;
@@ -121,8 +116,8 @@ function lineBounds(points: readonly Coordinate[]): {
 }
 
 /**
- * The map frame (the element's parent, `.app__map-frame`) as padding inside the map element: the map fills the map
- * slot, and the frame is the area our own panels leave clear (the handoff's camera padding).
+ * The map frame (the element's parent, `.app__map-frame`) as padding inside the map element: the area our own panels
+ * leave clear.
  */
 function framePadding(element: HTMLElement): Padding {
   const map = element.getBoundingClientRect();
@@ -138,7 +133,7 @@ function framePadding(element: HTMLElement): Padding {
 /** The least a fit may leave for the points themselves once `room` is taken; under it the room is not. */
 const LEAST_FIT_PX = 80;
 
-/** The padding with the room added on each axis that can spare it (a short phone frame cannot, planning#372). */
+/** The padding with the room added on each axis that can spare it (a short phone frame cannot). */
 function withRoom(padding: Padding, room: FrameRoom, box: DOMRect): Padding {
   const { top, right, bottom, left } = padding;
   const x = box.width - left - right - 2 * room.x >= LEAST_FIT_PX ? room.x : 0;
@@ -147,8 +142,8 @@ function withRoom(padding: Padding, room: FrameRoom, box: DOMRect): Padding {
 }
 
 /**
- * The map already made in an element, re-attached on a second call: React's StrictMode runs an effect twice in
- * development, and each new `Map` is a billable map load, so one element never gets a second map.
+ * The map already made in an element. React's StrictMode runs an effect twice in development, and each new `Map` is a
+ * billable map load, so one element never gets a second map.
  */
 const made = new WeakMap<
   HTMLElement,
@@ -156,26 +151,18 @@ const made = new WeakMap<
 >();
 
 /**
- * Makes the one Google base map (planning#197): the `Map` class, which draws raster tiles, with no map ID, so the
- * styler arrays apply. Our marks stay our own SVG, drawn by the shell inside this overlay's pane (`overlayLayer`)
- * and placed with `fromLatLngToDivPixel`, as the handoff asks: the pane moves with the map during a drag, and each
- * `draw()` tells the shell to place them again. A theme switch calls `setOptions({ styles })` and nothing else
- * (`colorScheme` and `backgroundColor` are initial-only; `map.css` clears Google's frame so `.gmap`'s own themed
- * background shows between tiles, planning#365), and never makes another map, because each new map is a billable map
- * load. No click handler and no marker library (ADR-0009 amendment 4).
+ * Makes the one Google base map: raster tiles with no map ID, so the styler arrays apply. Our marks are our own SVG
+ * inside this overlay's pane; the pane moves with the map during a drag, and each `draw()` tells the shell to place
+ * them again. A theme switch calls `setOptions({ styles })` and never makes another map, because each new map is a
+ * billable load.
  *
- * Ready is Google's first `tilesloaded` ("when the visible tiles have finished loading", Maps JavaScript reference
- * "Map", Context7, read 2026-12-15), not `idle`, which the owner's run saw reported over an empty map (planning#241).
- * A map that reports no tiles within a `TILES_WATCHDOG_MS` window that began, and ended, with room in its frame calls
- * `onFail`: the map layer then drops the base map alone and keeps the schematic, never an empty map area. While the
- * frame has no room (a short viewport, or a full sheet over a phone's map, planning#353) the line is not fitted and
- * Google has no camera to draw, so windows only wait. The first window that starts with room is a fresh one, so a map
- * gets the whole budget from then: at least 20 s after it gains its room, and at most 40 s, as the room is read when
- * each window starts and ends.
+ * Ready is Google's first `tilesloaded`, not `idle`, which Google also reports over an empty map. A map that reports
+ * no tiles within a `TILES_WATCHDOG_MS` window that began and ended with room in its frame calls `onFail`, and the
+ * map layer keeps the schematic. While the frame has no room Google has no camera to draw, so windows only wait: a
+ * map gets at least the whole budget once it gains its room.
  *
- * The styles are read before the map is made, so a missing token throws here (`MissingMapToken`) and the map layer's
- * boundary shows it. A constructor that throws gives null, and the caller reports Maps unavailable. A second call for
- * the same element re-attaches the map it already has.
+ * A missing token throws here (`MissingMapToken`), before the map is made. A constructor that throws gives null, and
+ * the caller reports Maps unavailable.
  */
 export function createBaseMap<M extends MapLike>(
   library: MapsLibrary<M>,
@@ -216,11 +203,11 @@ export function createBaseMap<M extends MapLike>(
   let handles = 0;
   let watchdog: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
-  /** The points of a fit that found no room, fitted at the next resize that leaves some (planning#347). */
+  /** The points of a fit that found no room, fitted at the next resize that leaves some. */
   let pending: { readonly points: readonly Coordinate[]; readonly room: FrameRoom } | null = null;
   /**
-   * planning#372: the framed route, until the rider or a control moves the camera. The sheet can appear or settle after
-   * the frame was asked for, so a new size of the map's own area frames it again, clear of the card and the sheet.
+   * The framed route, until the rider or a control moves the camera. The sheet can appear or settle later, so a new
+   * size of the map's own area frames the route again, clear of the card and the sheet.
    */
   let framed: { readonly points: readonly Coordinate[]; readonly room: FrameRoom } | null = null;
   const release = (): void => {
@@ -240,9 +227,8 @@ export function createBaseMap<M extends MapLike>(
     }
   }
   const marks = new Marks();
-  // planning#353: room in the frame, not only a sized element. The line is fitted only once the frame has room, and
-  // until then Google has no camera and draws no tiles: on a phone a full sheet leaves the map 64 px tall and the frame
-  // none, and the live site gave the base map up during a search longer than the watchdog.
+  // Room in the frame, not only a sized element: on a phone a full sheet leaves the map 64 px tall and the frame
+  // none, and until the line is fitted Google has no camera and draws no tiles.
   const hasRoom = (): boolean => {
     const padding = framePadding(element);
     const box = element.getBoundingClientRect();
@@ -250,9 +236,8 @@ export function createBaseMap<M extends MapLike>(
       box.width - padding.left - padding.right > 0 && box.height - padding.top - padding.bottom > 0
     );
   };
-  // Only a window that began with room in the frame can give the map up. A window that began with none is followed
-  // by a fresh one, so a map that gains its room late (a phone turned upright, a sheet let down) still gets the whole
-  // budget.
+  // Only a window that began with room can give the map up. One that began with none is followed by a fresh window,
+  // so a map that gains its room late still gets the whole budget.
   const arm = (): void => {
     if (painted || watchdog !== undefined) return;
     const counting = hasRoom();
@@ -270,25 +255,21 @@ export function createBaseMap<M extends MapLike>(
     for (const ready of waiting) ready();
     waiting.clear();
   });
-  // `fitBounds` "may cause a smooth animation" (Maps JavaScript reference "Map", read 2026-12-14, planning#230).
-  // Under reduced motion the camera moves at once (`moveCamera`) to the fit worked out on the projection: the largest
-  // whole zoom at which the line fits the frame, the line centred in it. Div pixels scale by 2 per zoom level.
-  // `setZoom`'s entry says nothing on animation, so the zoom keys keep it.
+  // `fitBounds` may animate. Under reduced motion the camera moves at once (`moveCamera`) to the fit worked out on
+  // the projection: the largest whole zoom at which the points fit the frame, centred in it. Div pixels scale by 2
+  // per zoom level.
   const fitTo = (points: readonly Coordinate[], room: FrameRoom = { x: 0, y: 0 }): void => {
     const box = element.getBoundingClientRect();
     const padding = withRoom(framePadding(element), room, box);
-    // planning#347: a frame with no room waits, and the fit runs when a resize leaves room. On a phone the map is made
-    // while a full sheet covers it, and the Maps stub recorded that first fit with no room; a map with no size yet has
-    // none either. Live QA then saw the map centred about 5 degrees north of the line until Show whole line; how Google
-    // fits with no room was observed there, not reproduced.
+    // A frame with no room waits, and the fit runs when a resize leaves room: Google's fit with padding that fills
+    // the map centres it far from the line.
     if (!hasRoom()) {
       pending = { points, room };
       return;
     }
     pending = null;
-    // The projection exists once the marks are on the map (`pane`). The new map's first fit comes before that, and has
-    // no earlier view to animate from. Whenever the camera cannot be worked out, the fit is `fitBounds`, as without
-    // reduced motion, so Show whole line never does nothing.
+    // The projection exists once the marks are on the map (`pane`). Whenever the camera cannot be worked out, the fit
+    // is `fitBounds`, so Show whole line never does nothing.
     const projection = pane && reduced() ? marks.getProjection() : null;
     const zoom = map.getZoom();
     const bounds = lineBounds(points);
@@ -305,10 +286,8 @@ export function createBaseMap<M extends MapLike>(
     );
     const fits = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.floor(zoom + Math.log2(ratio))));
     const scale = 2 ** (zoom - fits);
-    // shortcut: the projection takes a `google.maps.Point`, which lives in the `core` library the app does not load
-    // (loading it would change the ADR-0009 library set), so the fit and the pan move a point Google returned. This
-    // relies on Google returning a fresh Point per call, as the unit tests' fake does; upgrade to `new Point` if Google
-    // documents otherwise.
+    // shortcut: moves a point Google returned, because `google.maps.Point` lives in the `core` library the app does
+    // not load. It relies on Google returning a fresh Point per call; use `new Point` if that changes.
     a.x = (a.x + b.x) / 2 - ((padding.left - padding.right) / 2) * scale;
     a.y = (a.y + b.y) / 2 - ((padding.top - padding.bottom) / 2) * scale;
     const center = projection.fromDivPixelToLatLng(a);
@@ -319,8 +298,8 @@ export function createBaseMap<M extends MapLike>(
     release();
     fitTo(line);
   };
-  // The map and its frame (the padding) both change size with the sheet and the window. A sheet drag resizes the frame
-  // on every move and the map only once it rests (`--sheet-rest`), so a framed route follows the map's size alone.
+  // A sheet drag resizes the frame on every move and the map only once it rests (`--sheet-rest`), so a framed route
+  // follows the map's size alone.
   const resized = new ResizeObserver((entries) => {
     if (pending !== null) fitTo(pending.points, pending.room);
     else if (framed !== null && entries.some(({ target }) => target === element))
@@ -328,7 +307,7 @@ export function createBaseMap<M extends MapLike>(
   });
   const setTheme = (next: MapTheme): void => {
     if (next === shown) return;
-    // The tokens already show `next` (the theme attribute or the OS preference changed first).
+    // The tokens already show `next`: the theme changed first.
     map.setOptions({ styles: resolveMapStyle(read) });
     shown = next;
   };
@@ -356,8 +335,7 @@ export function createBaseMap<M extends MapLike>(
       setTheme,
       panBy: (dx, dy) => {
         release();
-        // Google animates a pan shorter than the map (`panBy`, Context7-verified, Maps JavaScript reference "Map").
-        // Under reduced motion the camera moves at once (`moveCamera`, "without animation"), to the centre the same
+        // `panBy` animates. Under reduced motion the camera moves at once (`moveCamera`), to the centre the same
         // pixels away on the projection.
         if (!reduced()) {
           map.panBy(dx, dy);
@@ -368,7 +346,7 @@ export function createBaseMap<M extends MapLike>(
         const at =
           centre && projection?.fromLatLngToDivPixel({ lat: centre.lat(), lng: centre.lng() });
         if (!at) return;
-        // shortcut: moves the fresh point Google returned (see `fit`).
+        // shortcut: moves the fresh point Google returned (see `fitTo`).
         at.x += dx;
         at.y += dy;
         const center = projection?.fromDivPixelToLatLng(at);

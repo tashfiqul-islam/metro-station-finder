@@ -6,10 +6,9 @@ import { createPlaceSearch } from "./place-search";
 import { createRouteService } from "./routes";
 
 /**
- * The Google-facing half of the adapter (planning#177, ADR-0030), in its lazy chunk: fetched on the first request,
- * never with the page. Loads the Maps libraries once and wraps them in the services a feature reads through
- * `useMaps()`; nothing Google-shaped leaves it. The map maker is offered first, before the search and route libraries
- * are in.
+ * The Google-facing half of the adapter. Loads the Maps libraries once and wraps them in the services a feature reads
+ * through `useMaps()`; nothing Google-shaped leaves it. The map maker is offered first, before the search and route
+ * libraries are in.
  */
 export async function loadMaps(
   apiKey: string,

@@ -24,7 +24,7 @@ const markShapes = (id: string): string =>
 
 /** Any character that is not a word character; `replaceAll` restarts a global pattern at 0 on every call. */
 const NOT_WORD = /\W/gu;
-// Static, so module-level: the React Compiler adds no per-instance cache for it (first-visit budget, planning#294).
+// Static, so module-level: the React Compiler adds no per-instance cache for it.
 const brandName = (
   <span className="brand__name">
     <span className="brand__name-a">{shellCopy.brandName[0]}</span>{" "}
@@ -33,13 +33,11 @@ const brandName = (
 );
 
 /**
- * The header brand: the Nearest mark on its gradient tile and the wordmark, as the Home link (handoff
- * `screens/*.html`; vector sources in `apps/web/brand/`). The mark is inline SVG so its line, station and ping
- * animate in CSS on every load (mark-draw, mark-pop, mark-ping-in; still under reduced motion) and its colours
- * come from tokens. The SVG body is a string built from fixed shapes and one id made of word characters
- * (from `useId`), never from data. The wordmark shows "Metro" on phones and the full name from 768 px; the
- * link's accessible name always holds the full visible name (WCAG 2.5.3). The link goes to `/` in the page
- * (`Link`, METRO-169), with no reload.
+ * The header brand: the Nearest mark on its gradient tile and the wordmark, as the Home link (vector sources in
+ * `apps/web/brand/`). The mark is inline SVG so it animates in CSS and its colours come from tokens. The SVG body is
+ * a string built from fixed shapes and one id made of word characters (from `useId`), never from data. The wordmark
+ * shows "Metro" on phones and the full name from 768 px; the link's accessible name always holds the full visible
+ * name (WCAG 2.5.3).
  */
 export function Brand(): ReactElement {
   const id = `brand${useId().replaceAll(NOT_WORD, "")}`;

@@ -7,14 +7,14 @@ import { AppRoutes, loadRouteTable } from "./AppRoutes";
 // The Nearby chunk never arrives, so the screen's own pending state stays on the page.
 vi.mock("./features/nearby/Nearby", () => new Promise(() => null));
 
-// Loads the lazy chunks the tests render, with a hook timeout sized for a cold graph (METRO-125, planning#206).
+// Loads the lazy chunks first, with a hook timeout sized for a cold module graph.
 setupAppRoutes([
   async () => loadRouteTable(),
   () => import("./shell/map/MapLayer"),
   () => import("./shell/SectionNav"),
 ]);
 
-test("planning#207 a first load announces Loading once: the route table's box is silent, the screen's pending status speaks", async () => {
+test("a first load announces Loading once: the route table's box is silent, the screen's pending status speaks", async () => {
   render(<AppRoutes />);
   expect(screen.getByText("Loading").closest(".lazy")?.tagName).toBe("DIV");
   expect(

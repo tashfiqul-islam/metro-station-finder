@@ -4,7 +4,6 @@ import type { ReactElement } from "react";
 
 import type { PlaceSuggestion } from "../../adapters/maps/context";
 import { Icon } from "../../icons/Icon";
-import { locate } from "../../icons/shapes/locate";
 import { search } from "../../icons/shapes/search";
 import { wifiOff } from "../../icons/shapes/wifi-off";
 import { x } from "../../icons/shapes/x";
@@ -35,43 +34,32 @@ interface PlaceSearchProps {
   readonly stations: readonly Station[];
   /** A station was chosen: by Enter (`keyboard`) or a click or tap on an option (`pointer`). */
   readonly onStation: (station: Station, source: "keyboard" | "pointer") => void;
-  /** A place was chosen and its location fetched; `place` is the suggestion: its name, address line and Google place ID. */
+  /** A place was chosen and its location fetched; `place` is the suggestion. */
   readonly onPlace: (location: Coordinate, place: PlaceSuggestion, source: ChoiceSource) => void;
   /** The chosen place's location could not be fetched. Carries no cause on purpose. */
   readonly onPlaceFailure: () => void;
-  /**
-   * The locate button inside the field: the same action as "Use my location". Left out, the field draws none: the
-   * screen has its own one control (planning#355).
-   */
-  readonly onLocate?: (() => void) | undefined;
   /** The rider typed, cleared or asked for the full list: the sheet opens to full so the list has room. */
   readonly onEngage: () => void;
-  /** The Clear search button emptied the field: the screen drops its current result (planning#348 M3). */
+  /** The Clear search button emptied the field: the screen drops its current result. */
   readonly onClear: () => void;
   /** The field takes focus as it mounts (the start of the directions view is being changed). */
   readonly focusOnMount?: boolean | undefined;
 }
 
 /**
- * The one search field of Nearby (METRO-163): a WAI-ARIA editable combobox with list autocomplete over stations
- * (matched here, working offline) and places (Google, through the adapter's `PlaceSearchService`). DOM focus stays
- * on the input and `aria-activedescendant` names the active option. ArrowDown and ArrowUp move across both groups
- * and wrap; Enter chooses; Escape closes the list, then clears the text; Home, End and the arrows keep their caret
- * meaning. "/" focuses the field from anywhere outside a text field.
+ * The one search field of Nearby: a WAI-ARIA editable combobox with list autocomplete over stations (matched here,
+ * working offline) and places (Google, through the adapter). DOM focus stays on the input and `aria-activedescendant`
+ * names the active option. ArrowDown and ArrowUp move across both groups and wrap; Enter chooses; Escape closes the
+ * list, then clears the text.
  *
- * Places follow the volume rules of ADR-0009 amendment 5 (`placeQuery`, 180 ms) and are followed by the
- * "Google Maps" attribution row, right after the list and outside it, so each group holds only its label and its
- * options (planning#243). When places cannot be asked for, the Places group is left out, the unavailable notice
- * shows in the status region under the list, and station names keep working. The first station is active
- * while typing, so Enter picks it; a place is never active until the rider moves to it (a place choice costs a
- * request).
+ * The first station is active while typing, so Enter picks it; a place is never active until the rider moves to it, as
+ * a place choice costs a request. When places cannot be asked for, a notice shows and station names keep working.
  */
 export function PlaceSearch({
   stations,
   onStation,
   onPlace,
   onPlaceFailure,
-  onLocate,
   onEngage,
   onClear,
   focusOnMount = false,
@@ -85,7 +73,7 @@ export function PlaceSearch({
   const { text, shown, expanded, activeRow, status } = field;
   const { rows, noMatch } = shown;
   const activeId = activeRow === undefined ? undefined : optionId(activeRow);
-  // Places asked for and unavailable (a failed request, no service), or none can be: the status region shows it.
+  // Places cannot be asked for, or the request failed.
   const notice = !shown.available || shown.view === "unavailable";
   const stationRows = rows.filter((row) => row.kind === "station");
   const placeRows = rows.filter((row) => row.kind === "place");
@@ -94,8 +82,7 @@ export function PlaceSearch({
     if (activeId !== undefined) revealOption(activeId);
   }, [activeId]);
 
-  // When the list opens, the field and the list below it are brought into view: "nearest" does nothing when they
-  // already are, and otherwise scrolls the least. Instant, so reduced motion needs no special case.
+  // When the list opens, the field and the list below it are brought into view; "nearest" scrolls the least.
   useEffect(() => {
     if (expanded && typeof region.current?.scrollIntoView === "function") {
       region.current.scrollIntoView({ block: "nearest" });
@@ -162,26 +149,6 @@ export function PlaceSearch({
             <Icon icon={x} size={16} />
           </button>
         )}
-        {onLocate === undefined ? null : (
-          <>
-            <span className="search__sep" aria-hidden="true" />
-            <button
-              type="button"
-              className="search__locate"
-              aria-label={searchCopy.locate}
-              // The pointer twin of the page's own "Use my location" button, which follows it: one Tab stop for the
-              // action, not two in a row with one name (planning#301), and one button for a screen reader (planning#304).
-              tabIndex={-1}
-              aria-hidden="true"
-              onClick={() => {
-                field.abandon();
-                onLocate();
-              }}
-            >
-              <Icon icon={locate} size={18} />
-            </button>
-          </>
-        )}
       </div>
       <div
         className="listbox"
@@ -197,7 +164,7 @@ export function PlaceSearch({
         {expanded && stationRows.length > 0 ? (
           <div
             className="listbox__set"
-            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a fieldset breaks option ownership: Chromium exposes its options as generic (planning#242)
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a fieldset breaks option ownership: Chromium exposes its options as generic
             role="group"
             aria-labelledby={stationsLabelId}
           >
@@ -210,7 +177,7 @@ export function PlaceSearch({
         {expanded && placeRows.length > 0 ? (
           <div
             className="listbox__set"
-            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a fieldset breaks option ownership: Chromium exposes its options as generic (planning#242)
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a fieldset breaks option ownership: Chromium exposes its options as generic
             role="group"
             aria-labelledby={placesLabelId}
           >
@@ -221,7 +188,7 @@ export function PlaceSearch({
           </div>
         ) : null}
       </div>
-      {/* Google's attribution (ADR-0009 amendment 6) follows the list, outside it: a listbox group holds only options. */}
+      {/* Google's attribution follows the list, outside it: a listbox group holds only options. */}
       {expanded && placeRows.length > 0 ? (
         <p className="search__attr" translate="no">
           {searchCopy.attribution}
@@ -240,7 +207,7 @@ export function PlaceSearch({
           </>
         ) : null}
       </div>
-      {/* A status region that is always mounted. A notice that appears later (a failed load, a failed request, the connection back) fills a region that was already there, which is the reliable way to be announced; one that is there from the first render is simply part of the page. */}
+      {/* Always mounted: a region inserted together with its text is announced less reliably. */}
       <output className={notice ? undefined : "visually-hidden"}>
         {notice ? (
           <div className="notice" data-tone="warn" data-size="sm">

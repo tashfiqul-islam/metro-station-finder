@@ -8,15 +8,14 @@ saveTextLockfile = true
 minimumReleaseAge = 259200
 
 [test]
-# Random order exposes shared-state coupling. Bun picks a new seed per run and prints ` --seed=N` in the
-# summary; reproduce with `bun test --parallel=4 --seed N` (the order inside a file follows the seed; file-to-worker
-# assignment is timing-dependent, so if it does not reproduce try serial). Never set `seed` here: a fixed seed is a fixed order.
+# Random order exposes shared state. Bun prints ` --seed=N` in the summary; reproduce with
+# `bun test --parallel=4 --seed N`, or without `--parallel` if that does not. Never set `seed` here: a fixed seed is a
+# fixed order.
 randomize = true
-# Files Vitest owns (ADR-0016 stages 1, 2 and 4): the API tests run in workerd, the web tests in happy-dom and
-# the core and contracts tests in node, all under vitest, never under Bun. Bun keeps scripts/.
+# The API, web, core and contracts tests run under Vitest. Bun keeps scripts/.
 pathIgnorePatterns = ["apps/api/**", "apps/web/**", "packages/core/**", "packages/contracts/**"]
-# Per-file floor of 80 percent lines and functions (ADR-0033; Bun enforces coverageThreshold file by file). No coveragePathIgnorePatterns on purpose.
+# Per-file floor, which Bun enforces file by file. No coveragePathIgnorePatterns on purpose.
 coverage = true
 coverageReporter = ["text", "lcov"]
 coverageDir = "coverage"
-coverageThreshold = { lines = 0.8, functions = 0.8 }
+coverageThreshold = { lines = 1.0, functions = 1.0 }

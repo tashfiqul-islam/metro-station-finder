@@ -2,6 +2,7 @@ import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
+import { captureEntry } from "../lib/test-support";
 import { lintWorkflows, workflowsMain } from "./workflows";
 
 const CHECKOUT = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1";
@@ -38,11 +39,11 @@ async function lint(source: string, path?: string) {
   }
 }
 
-test("FND-S4 accepts a pinned, least-privilege fixture", async () => {
+test("accepts a pinned, least-privilege fixture", async () => {
   expect(await lint(workflow({}))).toEqual({ ok: true, output: "" });
 }, 60000);
 
-test("FND-S4 METRO-182 rejects an unpinned action, title injection, write-all and an unquoted shell variable", async () => {
+test("rejects an unpinned action, title injection, write-all and an unquoted shell variable", async () => {
   const result = await lint(
     workflow({
       uses: "actions/checkout@v4",
@@ -55,23 +56,18 @@ test("FND-S4 METRO-182 rejects an unpinned action, title injection, write-all an
     expect(result.output).toContain(finding);
 }, 60000);
 
-test("METRO-92 the command prints the problem and sets a failing exit code for an empty directory", async () => {
+test("the command prints the problem and sets a failing exit code for an empty directory", async () => {
   const directory = await mkdtemp(join(tmpdir(), "metro-workflows-main-"));
-  const error = jest.spyOn(console, "error").mockImplementation(() => {});
-  const previous = process.exitCode;
-  process.exitCode = 0;
   try {
-    workflowsMain([directory]);
-    expect(process.exitCode).toBe(1);
-    expect(String(error.mock.calls[0]?.[0])).toContain("No workflow files");
+    const result = await captureEntry(() => workflowsMain([directory]));
+    expect(result.exitCode).toBe(1);
+    expect(result.errors[0]).toContain("No workflow files");
   } finally {
-    error.mockRestore();
-    process.exitCode = previous ?? 0;
     await rm(directory, { recursive: true, force: true });
   }
 });
 
-test("METRO-182 fails visibly when actionlint, or shellcheck alone, is not installed", async () => {
+test("fails visibly when actionlint, or shellcheck alone, is not installed", async () => {
   const bin = await mkdtemp(join(tmpdir(), "metro-workflows-nopath-"));
   try {
     expect((await lint(workflow({}), bin)).output).toContain("actionlint is not installed");

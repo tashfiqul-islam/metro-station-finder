@@ -1,10 +1,6 @@
 /**
- * planning#265: Vite writes, beside each dynamic `import()`, the list of chunks to preload with it (`__vite__mapDeps`).
- * The list is the imported chunk's whole static closure, so it also names every chunk the importing chunk already
- * imports statically: the entry, React's JSX runtime and the station id chunk appear in every screen's list in the
- * route table. Those chunks have run before the importing chunk can run (ES module order), so listing them only
- * adds bytes. `build.modulePreload.resolveDependencies` drops them. It receives JS chunks only; stylesheets keep
- * Vite's own list.
+ * Vite lists, beside each dynamic `import()`, the chunks to preload with it. That list also names chunks the importing
+ * chunk has already loaded, which only adds bytes, so `build.modulePreload.resolveDependencies` drops them here.
  */
 
 import { closure } from "./route-table-preload.ts";
@@ -16,11 +12,9 @@ interface Context {
 }
 
 /**
- * The plugin that records each chunk's static closure, and the `resolveDependencies` that reads it. Vite calls
- * `resolveDependencies` from its own `generateBundle`; this plugin's runs first (`order: "pre"`). Rolldown hands each
- * plugin's `generateBundle` its own bundle view, whose chunk fields are read from the native binding, so the closures
- * are computed inside this hook and only plain file names are kept. A call with no closures recorded, or for a host
- * that has none, throws, so a change in Vite's order fails the build instead of shipping unfiltered lists.
+ * The plugin that records each chunk's static closure, and the `resolveDependencies` that reads it. The closures are
+ * computed inside the hook because Rolldown's bundle view must not be read after it returns. A missing closure throws,
+ * so a change in Vite's order fails the build.
  */
 export function preloadDeps() {
   let closures: ReadonlyMap<string, ReadonlySet<string>> | null = null;

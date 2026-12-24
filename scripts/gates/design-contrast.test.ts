@@ -55,13 +55,13 @@ test("the token files define both themes with the same names, the OS fallback eq
   expect(core.light["--color-map-bg"]).toBeDefined();
 });
 
-test("the pair table is the handoff's 81 rows less the three removed notice-title rows (planning#272), plus the route's two (planning#372)", () => {
+test("the pair table keeps every row, none twice", () => {
   expect(PAIRS).toHaveLength(80);
   expect(PAIRS.filter(([kind]) => kind === "text")).toHaveLength(50);
   expect(new Set(PAIRS.map(([, use, fg, bg]) => `${use}|${fg}|${bg}`)).size).toBe(80);
 });
 
-/** The header brand (METRO-105): not in the handoff table, so checked here with the same rules. */
+/** The header brand, checked with the same rules. */
 const BRAND_PAIRS: readonly PairRow[] = [
   ["non-text", "Mark ink on the tile gradient start", "brand-tile-ink", "brand-tile-a", 3],
   ["non-text", "Mark ink on the tile gradient end", "brand-tile-ink", "brand-tile-b", 3],
@@ -72,7 +72,7 @@ const BRAND_PAIRS: readonly PairRow[] = [
 const reduced = extractReducedTransparency(css);
 
 for (const theme of ["light", "dark"] as const) {
-  test(`every ${theme} pair, the header brand and the base map labels (planning#197) meet their WCAG ratio`, () => {
+  test(`every ${theme} pair, the header brand and the base map labels meet their WCAG ratio`, () => {
     expect(evaluatePairs(tokens[theme])).toHaveLength(80);
     expect(evaluatePairs(tokens[theme], BASE_MAP_PAIRS)).toHaveLength(13);
     expect(
@@ -108,6 +108,10 @@ test('"a on b" paints token a over every surface b can be, and chains read right
   expect(surfaces(light, "muted on glass-thick")).toHaveLength(2);
 });
 
+test("a rule that is never closed holds no tokens", () => {
+  expect(extractTokens(":root { --a: 1;").light).toEqual({});
+});
+
 test("a weakened token fails its pairs, and a missing token is a loud error", () => {
   const failing = evaluatePairs({ ...tokens.light, "--color-muted-fg": "#C0C4CC" }).filter(
     (result) => !result.pass,
@@ -120,7 +124,7 @@ test("a weakened token fails its pairs, and a missing token is a loud error", ()
 });
 
 test("reduced transparency overrides the glass tokens under every theme selector, after all of them", () => {
-  // The dark selectors are more specific than a bare :root, so each needs its own entry (METRO-105 review).
+  // The dark selectors are more specific than a bare :root, so each needs its own entry.
   expect(reduced.selectors).toEqual([
     ":root",
     ':root[data-theme="dark"]',

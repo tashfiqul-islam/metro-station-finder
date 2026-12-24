@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-/** planning#340: the inline uptime probe checks the live headers that apps/web/public/_headers sets (ADR-0011). */
+/** The uptime probe checks the live headers that apps/web/public/_headers sets. */
 const workflow = readFileSync(resolve(".github/workflows/uptime-probe.yml"), "utf8");
 const headers = readFileSync(resolve("apps/web/public/_headers"), "utf8");
 

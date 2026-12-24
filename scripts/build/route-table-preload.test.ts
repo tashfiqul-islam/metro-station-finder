@@ -49,7 +49,7 @@ const sorted = (files: readonly string[]) => {
   return copy;
 };
 
-test("planning#207 planning#244 the route table, the home screen, their static imports and stylesheets are preloaded, minus what the entry loads", () => {
+test("the route table, the home screen, their static imports and stylesheets are preloaded, minus what the entry loads", () => {
   const { modules, styles } = routeTablePreloads(BUNDLE, "assets/index.js");
   expect(sorted(modules)).toEqual([
     "assets/format.js",
@@ -59,8 +59,7 @@ test("planning#207 planning#244 the route table, the home screen, their static i
     "assets/routes.js",
   ]);
   expect(sorted(styles)).toEqual(["assets/format.css", "assets/nearby.css"]);
-  // planning#244: in the order Vite's preload helper links them for the screen's import, a static import's stylesheet
-  // before the chunk's own, because the prerendered `/` links them as stylesheets and the cascade must not change.
+  // In the order Vite links them for a lazy import, so the prerendered page has the same cascade.
   expect(styles).toEqual(["assets/format.css", "assets/nearby.css"]);
   const reversed = {
     ...BUNDLE,
@@ -78,7 +77,7 @@ test("planning#207 planning#244 the route table, the home screen, their static i
     "assets/format.css",
     "assets/nearby.css",
   ]);
-  // POSIX paths name the table and the home screen too.
+  // POSIX paths work too.
   const posix = {
     ...BUNDLE,
     "assets/routes.js": chunk("assets/routes.js", "/app/src/routes.tsx"),
@@ -94,34 +93,28 @@ test("planning#207 planning#244 the route table, the home screen, their static i
 
 test.each([
   [
-    "planning#207",
     "assets/routes.js",
     "The build has no route table (src/routes.tsx) chunk",
     ["/app/src/routes.ts", "/app/src/routes.tsx.map", "/app/src/xroutes.tsx", null],
   ],
   [
-    "planning#244",
     "assets/nearby.js",
     "The build has no screen of / chunk",
     ["/app/src/features/nearby/Nearby.ts", "/app/src/features/near/Nearby.tsx", null],
   ],
   [
-    "the open map",
     "assets/maps.js",
     "The build has no Maps adapter chunk",
     ["/app/src/adapters/maps/index.tsx", "/app/src/adapters/index.ts", null],
   ],
-] as const)(
-  "%s a build without %s's module, or with a lookalike, fails",
-  (_ticket, file, message, facades) => {
-    for (const facade of facades) {
-      const bundle = { ...BUNDLE, [file]: chunk(file, facade) };
-      expect(() => routeTablePreloads(bundle, "assets/index.js"), String(facade)).toThrow(message);
-    }
-  },
-);
+] as const)("a build without %s's module, or with a lookalike, fails", (file, message, facades) => {
+  for (const facade of facades) {
+    const bundle = { ...BUNDLE, [file]: chunk(file, facade) };
+    expect(() => routeTablePreloads(bundle, "assets/index.js"), String(facade)).toThrow(message);
+  }
+});
 
-test("planning#207 an import the bundle lacks fails", () => {
+test("an import the bundle lacks fails", () => {
   const dangling = {
     ...BUNDLE,
     "assets/routes.js": chunk("assets/routes.js", "/app/src/routes.tsx", ["assets/gone.js"]),
@@ -131,7 +124,7 @@ test("planning#207 an import the bundle lacks fails", () => {
   );
 });
 
-test("planning#300 a route page preloads the route table and its own screen only, and a route with no screen module fails", () => {
+test("a route page preloads the route table and its own screen only, and a route with no screen module fails", () => {
   const fare = {
     ...BUNDLE,
     "assets/fare.js": chunk(
@@ -157,8 +150,7 @@ test("planning#300 a route page preloads the route table and its own screen only
     "/fare/a/b/c",
   ])
     expect(() => screenOf(path)).toThrow(`No screen module for route ${path}`);
-  // planning#305: a station's page is its route's screen.
+  // A station's page and a fare pair's page use their route's screen.
   expect(screenOf("/station/farmgate")).toBe(screenOf("/station"));
-  // planning#306: so is a fare pair's page.
   expect(screenOf("/fare/farmgate/agargaon")).toBe(screenOf("/fare"));
 });

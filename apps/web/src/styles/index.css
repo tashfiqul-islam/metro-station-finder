@@ -1,5 +1,5 @@
-/* Entry set, in load order: fonts, tokens, base, then the shell (ADR-0021). Component files that a screen or
-   component needs are imported by that screen or component, so they load with its chunk. */
+/* Entry set, in load order: fonts, tokens, base, then the shell. Component files are imported by the screen or
+   component that needs them, so they load with its chunk. */
 @import "./fonts.css";
 @import "./tokens.css";
 @import "./base.css";

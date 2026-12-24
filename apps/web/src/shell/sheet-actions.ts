@@ -18,24 +18,23 @@ import {
 } from "./sheet";
 
 /**
- * What the sheet does (ADR-0035 amendment, 2026-12-24, planning#366): the drag, the snap buttons and keys, and the
- * alignment of the content to the sheet's height. `AppShell` draws the sheet and calls these through `sheetActions`;
- * this module fills that object when the route table chunk is evaluated (`lazy-hooks.ts`), so it stays out of the
- * first-visit entry. Hydration and every fresh render of a built page wait for the route table (ADR-0037), so no
- * press waits on a fetch; a page whose route table cannot load shows the reload region and a sheet that does not move.
+ * What the sheet does: the drag, the snap buttons and keys, and the alignment of the content to the sheet's height.
+ * `AppShell` draws the sheet and calls these through `sheetActions`; this module fills that object when the route
+ * table chunk is evaluated (`lazy-hooks.ts`), so it stays out of the first-visit entry. Hydration waits for the route
+ * table, so no press waits on a fetch.
  */
 
 /**
- * planning#301: the element that took focus in the sheet's content, while the rider has it in view. Module scope.
- * shortcut: one shell per page; an element scrolled out of view is not followed again until it takes focus again.
+ * The element that took focus in the sheet's content, while the rider has it in view. shortcut: module scope, so one
+ * shell per page; an element scrolled out of view is not followed again until it takes focus again.
  */
 let seen: Element | null = null;
 
 /**
- * Aligns the sheet's content to its height (`panel` is the `main`). planning#352: a peeking sheet shows its key
- * content, the slice's current result (`data-sheet-key`) at its top edge, or the top of the content before one, so
- * no control is left cut in half under the handle. Focus the rider has in view outside the result wins, and at half
- * and full only that focus is kept in view (planning#301).
+ * Aligns the sheet's content to its height (`panel` is the `main`). A peeking sheet shows its key content, the
+ * slice's current result (`data-sheet-key`) at its top edge, or the top of the content before one, so no control is
+ * left cut in half under the handle. Focus the rider has in view outside the result wins, and at half and full only
+ * that focus is kept in view.
  */
 function align(panel: HTMLElement): void {
   const focused = seen === document.activeElement ? seen : null;
@@ -55,13 +54,11 @@ function align(panel: HTMLElement): void {
 }
 
 /**
- * Keeps keyboard focus wholly in the scroller's view (WCAG 2.4.11). WebKit's focus scroll ignores `scroll-padding`
- * (planning#356), so a control that takes focus in the band the scroller keeps clear at its top, under the brand and
- * the tabs (nav.css), stays covered; and it may not scroll a focused `<summary>` into view at all, which leaves a Terms
- * Details control below the panel's view, under the map (planning#369). Scrolling it into view by script honours the
- * padding at both edges; elsewhere the browser has already done so and nothing moves. Only keyboard focus
- * (`:focus-visible`) is moved: a tap or click never scrolls, so a press on a half-faded control is never moved away.
- * Read in the next frame: WebKit does not match `:focus-visible` yet while the focus event runs (planning#355).
+ * Keeps keyboard focus wholly in the scroller's view (WCAG 2.4.11). WebKit's focus scroll ignores `scroll-padding`,
+ * so a control that takes focus under the brand and the tabs stays covered, and it may not scroll a focused
+ * `<summary>` into view at all. Scrolling it into view by script honours the padding at both edges; elsewhere the
+ * browser has already done so. Only keyboard focus (`:focus-visible`) is moved: a tap or click never scrolls. Read in
+ * the next frame: WebKit does not match `:focus-visible` yet while the focus event runs.
  */
 function keepInView(scroller: HTMLElement, focused: Element): void {
   requestAnimationFrame(() => {
@@ -76,15 +73,15 @@ function keepInView(scroller: HTMLElement, focused: Element): void {
   });
 }
 
-/** The resting height the page's CSS gives (shell.css writes it as the panel's minimum height, planning#372). */
+/** The resting height the page's CSS gives (shell.css writes it as the panel's minimum height). */
 const peekOf = (panel: HTMLElement): number =>
   Number.parseFloat(getComputedStyle(panel).minHeight) || PEEK_PX;
 
-/** The map layout's full height, its panel's maximum in shell.css (planning#375); undefined where the CSS sets none. */
+/** The map layout's full height, its panel's maximum in shell.css; undefined where the CSS sets none. */
 const fullOf = (panel: HTMLElement): number | undefined =>
   Number.parseFloat(getComputedStyle(panel).maxHeight) || undefined;
 
-/** The bottom safe area: what the sheet's `bottom` in shell.css adds to the reserve (planning#374). */
+/** The bottom safe area: what the sheet's `bottom` in shell.css adds to the reserve. */
 const safeBottomOf = (panel: HTMLElement, hasNav: boolean): number => {
   const reserve = hasNav ? RESERVE_WITH_NAV_PX : RESERVE_PLAIN_PX;
   // `auto` (no stylesheet) reads as no safe area.
@@ -111,7 +108,7 @@ function finish(event: PointerEvent<HTMLElement>, scope: SheetScope): void {
   clearDrag(mounted(scope.app), mounted(scope.panel));
   if (current.moved) {
     scope.dragged.current = true;
-    // planning#355: in the map layout half sits under the floating card (`--sheet-half`).
+    // In the map layout half sits under the floating card (`--sheet-half`).
     if (commit)
       scope.setSnap(
         nearestSnap(
@@ -128,30 +125,27 @@ function finish(event: PointerEvent<HTMLElement>, scope: SheetScope): void {
 }
 
 const actions: SheetActions = {
-  // A full sheet hides the map (shell.css). Focus inside it moves to the sheet's grip, a visible control, so it is not
-  // left on a hidden element (the grip is not drawn at 768 px and up, where the map stays). planning#352: a drop to
-  // peek aligns the content at once, so it moves with the sheet (and under reduced motion, with no transition, this
-  // is the only alignment); the transition's end aligns it again at the final height. planning#355: also when the map
-  // layout's sheet appears, which has no height transition to align at its end.
+  // A full sheet hides the map (shell.css), so focus inside it moves to the sheet's grip, a visible control. A drop
+  // to peek aligns the content at once, so it moves with the sheet; the transition's end aligns it again at the final
+  // height. So does the map layout's sheet when it appears, which has no height transition.
   settle: (snap, drawn, app, panel) => {
     const shell = mounted(app);
     if (snap === "full" && shell.querySelector(".app__map")?.contains(document.activeElement))
       shell.querySelector<HTMLElement>(".panel__grip")?.focus();
     if (snap === "peek" && drawn) align(mounted(panel));
   },
-  // planning#301 (WCAG 2.4.11): focus moved into the content while the sheet was taller can end up under the tab bar
-  // once the sheet has shrunk; when the height change ends it is scrolled back into view.
+  // Focus moved into the content while the sheet was taller can end up under the tab bar once the sheet has shrunk;
+  // when the height change ends it is scrolled back into view (WCAG 2.4.11).
   settled: (event: TransitionEvent<HTMLElement>) => {
     if (event.target === event.currentTarget) align(event.currentTarget);
   },
-  // Slice-agnostic rule: keyboard focus entering the content of a peeking sheet opens it to half, so a keyboard user
-  // never sits in a clipped control. planning#355: a floating top card sits outside the sheet's height, and a peeking
-  // sheet already shows its key content (a result's heading), so focus in either keeps the peek. The rule holds on
-  // every route; only Nearby (the map layout) draws a top card or marks key content today.
+  // Keyboard focus entering the content of a peeking sheet opens it to half, so a keyboard user never sits in a
+  // clipped control. A floating top card sits outside the sheet's height, and a peeking sheet already shows its key
+  // content, so focus in either keeps the peek.
   focus: (event: FocusEvent<HTMLElement>, snap, setSnap) => {
     const kept = event.target.closest(`.top-card,${SHEET_KEY_SELECTOR}`);
-    // The scroller itself is not content. planning#372: Safari does not focus a button that is pressed, it focuses the
-    // scroller round it, so a press on a mode or on Swap would otherwise raise the sheet. The skip link asks for it.
+    // The scroller itself is not content: Safari does not focus a button that is pressed, it focuses the scroller
+    // round it, so a press on a mode or on Swap would otherwise raise the sheet. The skip link asks for it.
     const content = event.target !== event.currentTarget;
     const skipped =
       event.relatedTarget instanceof Element && event.relatedTarget.matches(".skip-link");

@@ -5,7 +5,7 @@ afterEach(() => {
   vi.resetModules();
 });
 
-test("METRO-106 the worker entry binds the build-time config to the worker scope", async () => {
+test("the worker entry binds the build-time config to the worker scope", async () => {
   const added: string[] = [];
   vi.stubGlobal("SW_CONFIG", { version: "t1", precache: ["/"], kill: false });
   vi.stubGlobal("self", {
@@ -20,7 +20,7 @@ test("METRO-106 the worker entry binds the build-time config to the worker scope
   expect(added).toEqual(["install", "activate", "fetch", "message"]);
 });
 
-test("METRO-106 the entry refuses to run outside a service worker", async () => {
+test("the entry refuses to run outside a service worker", async () => {
   vi.stubGlobal("SW_CONFIG", { version: "t1", precache: ["/"], kill: false });
   vi.stubGlobal("self", {});
   await expect(import("./sw")).rejects.toThrow("not a service worker");

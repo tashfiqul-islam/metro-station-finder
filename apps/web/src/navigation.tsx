@@ -2,10 +2,10 @@ import { useSyncExternalStore } from "react";
 import type { ComponentProps, ReactElement } from "react";
 
 /**
- * Client-side navigation on the History API, no library (METRO-159, METRO-169, ADR-0028). The Navigation API is
- * Baseline only since 2026 and the app supports Safari 16.4, so it is not used. The URL is the state: it is read
- * from `location`, changed by `navigate` (and `Link`) or by the browser's Back and Forward (`popstate`). The page
- * also counts its navigations, so a screen can tell the first load from an arrival.
+ * Client-side navigation on the History API, no library. The Navigation API is too new for the browsers the app
+ * supports. The URL is the state: it is read from `location`, changed by `navigate` (and `Link`) or by the browser's
+ * Back and Forward (`popstate`). The page also counts its navigations, so a screen can tell the first load from an
+ * arrival.
  */
 const listeners = new Set<() => void>();
 let navigations = 0;
@@ -39,10 +39,9 @@ function subscribe(listener: () => void): () => void {
 }
 
 /**
- * planning#305: a station's own page, `/station/<id>`, is read as its route's form, `/station?station=<id>`, so the
- * route table, its typed params and the privacy check see one form. A query after it joins the station's, so the
- * route refuses it as it refuses any query it does not take. planning#306: a fare pair's page, `/fare/<from>/<to>`, is
- * read as `/fare?from=<from>&to=<to>` the same way.
+ * A page of its own is read as its route's form, so the route table, its typed params and the privacy check see one
+ * form: `/station/<id>` as `/station?station=<id>`, and `/fare/<from>/<to>` as `/fare?from=<from>&to=<to>`. A query
+ * after the page joins it, so the route refuses it as any query it does not take.
  */
 const PAGE = /^\/(?:station\/([^/]+)|fare\/([^/]+)\/([^/]+))\/?$/u;
 /** A page path as its route's path; any other path as it is. */
@@ -52,7 +51,7 @@ const pathname = (): string => pageRoute(window.location.pathname);
 const search = (): string => {
   const page = PAGE.exec(window.location.pathname);
   if (!page) return window.location.search;
-  // planning#304: each segment is one encoded value, so an `&` or `=` in it adds no parameter.
+  // Each segment is one encoded value, so an `&` or `=` in it adds no parameter.
   const [, station, from = "", to = ""] = page;
   const query = new URLSearchParams(station ? { station } : { from, to });
   for (const [name, value] of new URLSearchParams(window.location.search))
@@ -61,8 +60,7 @@ const search = (): string => {
 };
 const count = (): number => navigations;
 
-// Each hook passes its reader as the server snapshot too (planning#244): the prerender of `/` runs on a document at
-// `/`, and hydration then reads the real URL, which draws the same tree wherever the prerendered page is served.
+// Each hook passes its reader as the server snapshot too: the prerender runs on a document at the page's path.
 
 /** The current pathname; re-renders its component when it changes. */
 export function usePathname(): string {
@@ -103,8 +101,8 @@ export function setRoutePaths(paths: readonly string[]): void {
 export const isRoutePath = (path: string): boolean => routePaths.has(path);
 
 /**
- * A selector inside the arriving screen that takes focus instead of its `h1` (planning#195: the palette's "Use my
- * location" lands on the existing button). Each navigation sets or clears it, so it never outlives its own arrival.
+ * A selector inside the arriving screen that takes focus instead of its `h1` (the palette's "Use my location" lands
+ * on the existing button). Each navigation sets or clears it, so it never outlives its own arrival.
  */
 let arrivalTarget: string | null = null;
 
@@ -117,8 +115,8 @@ export interface NavigateOptions {
 }
 
 /**
- * How `navigate` checks a URL and changes history (`navigate.ts`; ADR-0035 amendment, planning#366): set when the route
- * table module is evaluated, before any route table is registered and so before anything can navigate.
+ * How `navigate` checks a URL and changes history (`navigate.ts`): set when the route table module is evaluated,
+ * before anything can navigate.
  */
 export const historyActions: { go?: (to: string, options?: NavigateOptions) => void } = {};
 
@@ -157,7 +155,7 @@ export function Link({ href, children, ...rest }: LinkProps): ReactElement {
       onClick={(event) => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
           return;
-        // The app's route table loads after first paint (planning#207); until it has, the browser follows the link.
+        // The app's route table loads after first paint; until it has, the browser follows the link.
         if (routePaths.size === 0) return;
         event.preventDefault();
         navigate(href);

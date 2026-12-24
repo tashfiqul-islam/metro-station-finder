@@ -12,18 +12,15 @@ const MODIFIERS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * How long a touch or pen press waits, after its pointer ended, for the mouse events that browsers send after it
- * (mouseup, click) before it lets go on its own. Those events release the hold themselves when they come; this
- * only ends a press that has none. It is longer than a task on purpose: on some touch browsers the compatibility
- * mouse events follow later than the next timer, and letting go before them would bring back the lost click.
- * Real touch ordering is Unverified (no device test runs here).
+ * How long a touch or pen press waits, after its pointer ended, for the mouse events that browsers send after it before
+ * it lets go on its own. Longer than a task on purpose: on some touch browsers those events follow later than the next
+ * timer, and letting go before them would lose the click.
  */
 export const TOUCH_FALLBACK_MS = 500;
 
 /**
- * The longest a hold can last, from the first pointer down. Longer than any real press, short enough that a lost
- * release (a pointer whose up and cancel never came: a detached target, a scrollbar press) cannot freeze the list.
- * When it passes, the hold ends whatever pointers are thought to be down, with the deferred close.
+ * The longest a hold can last. Longer than any real press, short enough that a lost release (a pointer whose up and
+ * cancel never came) cannot freeze the list.
  */
 export const HOLD_MAX_MS = 3000;
 
@@ -41,20 +38,15 @@ export interface PressHold<T> {
 }
 
 /**
- * Keeps `live` still while a pointer press is in progress (METRO-124, METRO-163). Content that arrives between a
- * press on a control and its release would move the control from under the pointer and the release would land
- * elsewhere, so what is drawn stays as it was when the press began and the newest state shows when it ends.
+ * Keeps `live` still while a pointer press is in progress. Content that arrives between a press on a control and its
+ * release would move the control from under the pointer, so what is drawn stays as it was when the press began and the
+ * newest state shows when it ends.
  *
- * What ends a hold: the click (listened to after the click handlers ran, so the list changes only after the press
- * has done its work); a mouse release without a click (a drag off the control) or a pointer that ended with no mouse
- * events at all (touch, pen) after `TOUCH_FALLBACK_MS`; a cancelled pointer; and, whatever else is going on, at once
- * on a context menu, a key that is not a modifier, the window losing focus, the page being hidden and `release()`,
- * and after `HOLD_MAX_MS` as an absolute bound. Every end forgets all pointers, so one whose up and cancel never came
- * cannot hold the list past the click, the fallback or the cap. Only the first pointer down takes the snapshot; a
- * second finger never retakes it, and one finger lifting (with its mouse release) while another is down does not end
- * the hold. Every end runs the deferred close. A press that lasts longer than `HOLD_MAX_MS` is released at the cap by
- * design (the tradeoff for never freezing the list), and a control whose click handler stops propagation is released
- * by the fallback instead of the click.
+ * What ends a hold: the click (after its handlers ran); a mouse release without a click, or a pointer that ended with no
+ * mouse events, after `TOUCH_FALLBACK_MS`; and at once a cancelled pointer, a context menu, a key that is not a
+ * modifier, the window losing focus, the page being hidden and `release()`. `HOLD_MAX_MS` is the absolute bound. A
+ * second finger never retakes the snapshot, and one finger lifting while another is down does not end the hold. Every
+ * end forgets all pointers and runs the deferred close.
  */
 export function usePressHold<T>(live: T, onClose: () => void): PressHold<T> {
   const [held, setHeld] = useState<T | null>(null);

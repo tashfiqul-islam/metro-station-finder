@@ -7,7 +7,7 @@ function counter() {
   return { make: () => ({ id: (made += 1) }), made: () => made };
 }
 
-test("METRO-163 requests in one session share one token, made on first use", () => {
+test("requests in one session share one token, made on first use", () => {
   const { make, made } = counter();
   const session = createSession(make);
   expect(made()).toBe(0);
@@ -17,7 +17,7 @@ test("METRO-163 requests in one session share one token, made on first use", () 
   expect(made()).toBe(1);
 });
 
-test("METRO-163 a finished session is never reused: the next token is new", () => {
+test("a finished session is never reused: the next token is new", () => {
   const { make } = counter();
   const session = createSession(make);
   const first = session.token();
@@ -30,7 +30,7 @@ test("METRO-163 a finished session is never reused: the next token is new", () =
   expect(session.token().id).toBe(3);
 });
 
-test("METRO-163 ending a token that is no longer the open one leaves the open session alone", () => {
+test("ending a token that is no longer the open one leaves the open session alone", () => {
   const { make } = counter();
   const session = createSession(make);
   const first = session.token();
@@ -42,13 +42,13 @@ test("METRO-163 ending a token that is no longer the open one leaves the open se
   expect(session.token()).not.toBe(second);
 });
 
-test("METRO-163 ending with no open session makes no token", () => {
+test("ending with no open session makes no token", () => {
   const { make, made } = counter();
   createSession(make).end();
   expect(made()).toBe(0);
 });
 
-test("METRO-163 peek shows the open token and makes none", () => {
+test("peek shows the open token and makes none", () => {
   const { make, made } = counter();
   const session = createSession(make);
   expect(session.peek()).toBeUndefined();

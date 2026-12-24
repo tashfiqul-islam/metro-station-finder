@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { stubMatchMedia } from "../../test-support/match-media";
 import { THEME_KEY } from "./theme";
@@ -10,9 +10,6 @@ vi.mock("./reveal", () => {
   throw new Error("chunk could not be loaded");
 });
 
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -21,11 +18,8 @@ afterEach(() => {
   document.documentElement.removeAttribute("data-theme");
   Reflect.deleteProperty(document, "startViewTransition");
 });
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-});
 
-test("METRO-105 when the reveal module cannot load the theme still changes once and nothing is rendered about it", async () => {
+test("when the reveal module cannot load the theme still changes once and nothing is rendered about it", async () => {
   stubMatchMedia(() => false);
   Object.defineProperty(document, "startViewTransition", {
     configurable: true,

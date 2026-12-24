@@ -66,8 +66,8 @@ export function zoomBy(view: View, factor: number, anchor?: Point): View {
 const FRAME_MARGIN = 60;
 
 /**
- * The view that shows these points (map units) with a margin, centred (planning#345: a walk and its two ends). As
- * close as `MAX_ZOOM` allows, and never wider than the whole line.
+ * The view that shows these points (map units) with a margin, centred. As close as `MAX_ZOOM` allows, and never wider
+ * than the whole line.
  */
 export function frameView(points: readonly Point[]): View {
   const xs = points.map((p) => p.x);

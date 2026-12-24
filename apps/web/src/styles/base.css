@@ -1,5 +1,5 @@
-/* base.css — reset, typography, focus, selection, scrollbar, user-preference rules.
-   Load order: fonts.css → tokens.css → base.css → components.css */
+/* base.css: reset, typography, focus, selection, scrollbar, user-preference rules. Load order: fonts.css,
+   tokens.css, base.css, components. */
 
 *,
 *::before,
@@ -110,8 +110,8 @@ kbd {
   outline-offset: var(--focus-offset);
 }
 
-/* Only the two error fallbacks (sections) force a ring on script focus (METRO-58); a result heading rings
-   by :focus-visible alone, so a tap leaves none (METRO-118). */
+/* Only the two error fallbacks (sections) force a ring on script focus; a result heading rings by :focus-visible
+   alone, so a tap leaves none. */
 section:focus {
   outline: 3px solid var(--color-focus);
   outline-offset: var(--focus-offset);
@@ -186,7 +186,7 @@ html.vt-theme *::after {
     animation-iteration-count: 1 !important;
     animation-delay: 0ms !important;
     /* No transition at all: a clamped duration would leave every element the default `transition-property: all`,
-       so any change (a map pin's fill, a tick's opacity) would still start a transition (planning#191). */
+       so any change would still start a transition. */
     transition: none !important;
     scroll-behavior: auto !important;
   }

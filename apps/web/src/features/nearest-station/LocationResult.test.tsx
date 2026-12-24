@@ -91,7 +91,7 @@ function must<T>(value: T | null | undefined): T {
   return value;
 }
 
-test("METRO-114 a stored failure followed by a new service object does not ask again for the same result", async () => {
+test("a stored failure followed by a new service object does not ask again for the same result", async () => {
   vi.useFakeTimers();
   try {
     const first = vi.fn<RouteService["walk"]>(() => new Promise<WalkingRoute>(() => {}));
@@ -115,7 +115,7 @@ test("METRO-114 a stored failure followed by a new service object does not ask a
   }
 });
 
-test("METRO-114 a route that never answers ends as the fixed failure after the watchdog, and a late answer is ignored", async () => {
+test("a route that never answers ends as the fixed failure after the watchdog, and a late answer is ignored", async () => {
   vi.useFakeTimers();
   try {
     let answer: ((value: WalkingRoute) => void) | null = null;
@@ -146,7 +146,7 @@ test("METRO-114 a route that never answers ends as the fixed failure after the w
   }
 });
 
-test("METRO-88 a failed route request shows fixed copy and keeps the station and fare", async () => {
+test("a failed route request shows fixed copy with the straight-line distance, and keeps the station and fare", async () => {
   render(
     result(
       maps(() => Promise.reject(new Error("https://x.test?lat=23.8"))),
@@ -157,10 +157,15 @@ test("METRO-88 a failed route request shows fixed copy and keeps the station and
   expect(document.body.textContent).not.toContain("x.test");
   expect(heading("Uttara North")).toBeTruthy();
   expect(document.querySelector(".result__fare")).not.toBeNull();
+  expect(must(document.querySelector(".dir-note")).textContent).toMatch(
+    /^The station is about [\d.]+ (m|km) away in a straight line\.$/u,
+  );
+  // No route is shown, so neither is its warning.
+  expect(screen.queryByText(copy.walkWarning)).toBeNull();
   expect(assertNoUnexpectedConsoleError).not.toThrow();
 });
 
-test("planning#354 a shown walking route carries Google's beta warning in a status of its own, right after the answer", async () => {
+test("a shown walking route carries Google's beta warning in a status of its own, right after the answer", async () => {
   render(
     result(
       maps(() => Promise.resolve(route(1234, 900))),
@@ -177,22 +182,7 @@ test("planning#354 a shown walking route carries Google's beta warning in a stat
   expect(must(document.querySelector(".dir-sheet")).contains(note)).toBe(true);
 });
 
-test("planning#354 a failed route shows no walking-route warning: no route is shown", async () => {
-  render(
-    result(
-      maps(() => Promise.reject(new Error("failed"))),
-      NEAR_UTTARA_NORTH,
-    ),
-  );
-  await screen.findByText(copy.routeUnavailable);
-  expect(screen.queryByText(copy.walkWarning)).toBeNull();
-  // planning#372: with no route distance, the note says how far the station is.
-  expect(must(document.querySelector(".dir-note")).textContent).toMatch(
-    /^The station is about [\d.]+ (m|km) away in a straight line\.$/u,
-  );
-});
-
-test("planning#355 a car route shows no walking-route warning", async () => {
+test("a car route shows no walking-route warning", async () => {
   render(
     result(
       maps(
@@ -209,14 +199,14 @@ test("planning#355 a car route shows no walking-route warning", async () => {
   expect(screen.getByText(copy.driveNote)).toBeTruthy();
 });
 
-test("METRO-113 the result shows the fare range from core, the footnote from the provenance and the Directions link", () => {
+test("the result shows the fare range from core, the footnote from the provenance and the Directions link", () => {
   render(result(maps(null), NEAR_MOTIJHEEL));
   const fare = must(document.querySelector<HTMLElement>(".result__fare"));
   expect(fare.textContent).toContain("Single fare from this station");
   // Motijheel is the end of the line: the cheapest is the next stop, the dearest the far end.
   expect(fare.textContent).toContain("20 taka");
   expect(fare.textContent).toContain("100 taka");
-  // planning#361: the same range with a card, 10% off, as a second line.
+  // The same range with a card, 10% off, as a second line.
   expect(document.querySelector(".fare-card")?.textContent).toBe(
     "With MRT or Rapid Pass ৳18–৳9018 taka to 90 taka",
   );
@@ -227,7 +217,7 @@ test("METRO-113 the result shows the fare range from core, the footnote from the
   ).toBeTruthy();
   expect(document.body.textContent).not.toMatch(/sample data/iu);
   const link = screen.getByRole("link", { name: /Open in Google Maps/u });
-  // planning#371: the station by its Google name and place ID, the device position left out for Google to fill.
+  // The station by its Google name and place ID, the device position left out for Google to fill.
   expect(Array.from(new URL(link.getAttribute("href") ?? "").searchParams)).toEqual([
     ["api", "1"],
     ["destination", "Motijheel Metro Rail Station"],
@@ -237,7 +227,7 @@ test("METRO-113 the result shows the fare range from core, the footnote from the
   expect(link.getAttribute("rel")).toBe("noopener noreferrer");
 });
 
-test("METRO-113 a station without any known fare shows no fare and no footnote, never zero", () => {
+test("a station without any known fare shows no fare and no footnote, never zero", () => {
   override.fare = { kind: "unknown-fare", reason: "no-fare-entry" };
   render(result(maps(null), NEAR_MOTIJHEEL));
   expect(heading("Motijheel")).toBeTruthy();
@@ -247,7 +237,7 @@ test("METRO-113 a station without any known fare shows no fare and no footnote, 
   expect(document.body.textContent).not.toContain("0 taka");
 });
 
-test("planning#355 other stations nearby are destinations: one tap routes there and its name takes focus", async () => {
+test("other stations nearby are destinations: one tap routes there and its name takes focus", async () => {
   const walk = vi.fn<RouteService["walk"]>(() => Promise.resolve(route(1234, 900)));
   render(result(maps(walk), NEAR_MOTIJHEEL));
   const section = must(document.querySelector<HTMLElement>(".also"));
@@ -277,7 +267,7 @@ test("planning#355 other stations nearby are destinations: one tap routes there 
   expect(within(section).getByRole("button", { name: /Route to Motijheel/u })).toBeTruthy();
 });
 
-test("planning#355 Car asks for one car route only when chosen; its time shows on the chip and the link drives", async () => {
+test("Car asks for one car route only when chosen; its time shows on the chip and the link drives", async () => {
   const walk = vi.fn<RouteService["walk"]>(() => Promise.resolve(route(1234, 900)));
   const drive = vi.fn<RouteService["drive"]>(() => Promise.resolve(route(2600, 360)));
   render(result(maps(walk, drive), NEAR_MOTIJHEEL));
@@ -310,7 +300,7 @@ const placeEnd = (end: string) => [
   [`${end}_place_id`, "sample-place-id"],
 ];
 
-test("planning#371 a chosen place is where the rider is going: route, fields and link run station to place", async () => {
+test("a chosen place is where the rider is going: route, fields and link run station to place", async () => {
   const walk = vi.fn<RouteService["walk"]>(() => Promise.resolve(route(1234, 900)));
   const drive = vi.fn<RouteService["drive"]>(() => Promise.resolve(route(2600, 360)));
   render(result(maps(walk, drive), NEAR_MOTIJHEEL, PLACE));
@@ -340,7 +330,7 @@ test("planning#371 a chosen place is where the rider is going: route, fields and
   ]);
 });
 
-test("planning#371 another station keeps the direction, as it starts and after Swap", async () => {
+test("another station keeps the direction, as it starts and after Swap", async () => {
   const walk = vi.fn<RouteService["walk"]>(() => Promise.resolve(route(1234, 900)));
   render(result(maps(walk), NEAR_MOTIJHEEL, PLACE));
   await act(async () =>
@@ -354,12 +344,12 @@ test("planning#371 another station keeps the direction, as it starts and after S
   expect(linkQuery()[3]).toEqual(["destination", "Motijheel Metro Rail Station"]);
 });
 
-test("planning#371 a place with no detail line is named alone in the link", () => {
+test("a place with no detail line is named alone in the link", () => {
   render(result(maps(null), NEAR_MOTIJHEEL, { ...PLACE, detail: "" }));
   expect(linkQuery()).toContainEqual(["destination", PLACE.name]);
 });
 
-test("planning#371 the device position never reaches the link, in either direction or mode", async () => {
+test("the device position never reaches the link, in either direction or mode", async () => {
   render(result(maps(null), NEAR_MOTIJHEEL));
   const seen: string[] = [];
   const read = (): void => {
@@ -383,7 +373,7 @@ test("planning#371 the device position never reaches the link, in either directi
   }
 });
 
-test("planning#355 swap routes from the station to the start; the link starts at the station", async () => {
+test("swap routes from the station to the start; the link starts at the station", async () => {
   const walk = vi.fn<RouteService["walk"]>(() => Promise.resolve(route(1234, 900)));
   render(result(maps(walk), NEAR_MOTIJHEEL));
   const motijheel = must(Core.baselineDataset.stations[15]);
@@ -392,7 +382,7 @@ test("planning#355 swap routes from the station to the start; the link starts at
   expect(linkQuery()).toEqual([["api", "1"], ...STATION_ORIGIN, ["travelmode", "walking"]]);
 });
 
-test("planning#355 the station field changes the destination to any station; a car failure keeps the result", async () => {
+test("the station field changes the destination to any station; a car failure keeps the result", async () => {
   const drive = vi.fn<RouteService["drive"]>(() =>
     Promise.reject(new Error("https://x.test?lat=23.8")),
   );
@@ -416,7 +406,7 @@ test("planning#355 the station field changes the destination to any station; a c
   expect(document.querySelector(".result__fare")).not.toBeNull();
 });
 
-test("METRO-88 an invalid location is the empty state", () => {
+test("an invalid location is the empty state", () => {
   render(result(maps(null), { lat: 200, lng: 0 }));
   const empty = heading(copy.resultHeading);
   expect(document.activeElement).toBe(empty);
@@ -425,7 +415,7 @@ test("METRO-88 an invalid location is the empty state", () => {
   expect(screen.queryByRole("link", { name: /Directions/u })).toBeNull();
 });
 
-test("METRO-88 never renders or logs a provider error or a coordinate from a failure", async () => {
+test("never renders or logs a provider error or a coordinate from a failure", async () => {
   const spies = (["error", "warn", "log", "info", "debug"] as const).map((method) =>
     vi.spyOn(console, method).mockImplementation(() => {}),
   );
@@ -447,7 +437,7 @@ test("METRO-88 never renders or logs a provider error or a coordinate from a fai
   }
 });
 
-test("planning#355 after Car and back to Walk, a swap or another station asks for no car route", async () => {
+test("after Car and back to Walk, a swap or another station asks for no car route", async () => {
   const walk = vi.fn<RouteService["walk"]>(() => Promise.resolve(route(1234, 900)));
   const drive = vi.fn<RouteService["drive"]>(() => Promise.resolve(route(2600, 360)));
   render(result(maps(walk, drive), NEAR_MOTIJHEEL));
@@ -467,7 +457,7 @@ test("planning#355 after Car and back to Walk, a swap or another station asks fo
   expect(drive).toHaveBeenCalledTimes(2);
 });
 
-test("planning#355 after Swap the start field names the place as the end; the station field is the start", async () => {
+test("after Swap the start field names the place as the end; the station field is the start", async () => {
   render(
     result(
       maps(() => Promise.resolve(route(1234, 900))),
@@ -483,7 +473,7 @@ test("planning#355 after Swap the start field names the place as the end; the st
   expect(screen.getByRole("combobox", { name: copy.from })).toBeTruthy();
 });
 
-test("planning#355, planning#359 the station's Bangla name shows under its name, marked as Bangla", () => {
+test("the station's Bangla name shows under its name, marked as Bangla", () => {
   render(result(maps(null), NEAR_MOTIJHEEL));
   const motijheel = must(Core.baselineDataset.stations[15]);
   const bn = must(document.querySelector<HTMLElement>(".result .station-bn"));
@@ -491,7 +481,7 @@ test("planning#355, planning#359 the station's Bangla name shows under its name,
   expect(bn.getAttribute("lang")).toBe("bn");
 });
 
-test("planning#355 on Walk no car route is asked, even after a failed one: Car, Walk, Swap, Swap back", async () => {
+test("on Walk no car route is asked, even after a failed one: Car, Walk, Swap, Swap back", async () => {
   const drive = vi.fn<RouteService["drive"]>(() => Promise.reject(new Error("no car route")));
   render(
     result(
@@ -513,7 +503,7 @@ const marks = (): readonly string[] =>
     mark.className.replace(/.*dir-field__mark--/u, ""),
   );
 
-test("planning#372 the card's marks and the map's direction follow the route: start first, end second", async () => {
+test("the card's marks and the map's direction follow the route: start first, end second", async () => {
   const onRoute = vi.fn<(route: ShownRoute | null) => void>();
   const show = (place: PlaceSuggestion | null): ReactElement => (
     <MapsContext value={maps(() => Promise.resolve(route(1234, 900)))}>

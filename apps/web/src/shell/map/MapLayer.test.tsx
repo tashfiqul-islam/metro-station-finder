@@ -1,42 +1,30 @@
-import { baselineDataset, isKnownStationId } from "@metro/core";
-import type { StationId } from "@metro/core";
+import { baselineDataset } from "@metro/core";
 import { cleanup, render } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
 
+import { knownStation } from "../../../test-support/app-routes";
 import MapLayer from "./MapLayer";
 import { NO_OVERLAY } from "./overlay";
 import { viewBoxOf, FIT } from "./view";
 
-/** A known station id, typed; throws on a typo, so a fixture never names a station the line lacks. */
-const stationId = (raw: string): StationId => {
-  if (!isKnownStationId(raw)) throw new Error(`not a station id: ${raw}`);
-  return raw;
-};
-
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
 afterEach(cleanup);
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-});
 
 const desc = (): string => document.querySelector(".line-map svg desc")?.textContent ?? "";
 
-test("METRO-177 an empty overlay draws the line only", () => {
+test("an empty overlay draws the line only", () => {
   render(<MapLayer overlay={NO_OVERLAY} />);
   expect(desc()).toBe(
     "All 16 stations from Uttara North to Motijheel. The station list after the map names every station as text.",
   );
 });
 
-test("METRO-177 the overlay's highlights, user pin and trip are drawn on the line map", () => {
+test("the overlay's highlights, user pin and trip are drawn on the line map", () => {
   render(
     <MapLayer
       overlay={{
-        highlighted: [stationId("pallabi")],
+        highlighted: [knownStation("pallabi")],
         position: { lat: 12.34, lng: 56.78 },
-        trip: { from: stationId("pallabi"), to: stationId("mirpur-11") },
+        trip: { from: knownStation("pallabi"), to: knownStation("mirpur-11") },
         walk: null,
       }}
     />,
@@ -46,13 +34,13 @@ test("METRO-177 the overlay's highlights, user pin and trip are drawn on the lin
   expect(desc()).toContain("Trip from Pallabi to Mirpur 11.");
 });
 
-test("planning#345 a chosen place's walk is drawn and framed on the schematic; the whole line returns when it goes", () => {
+test("a chosen place's walk is drawn and framed on the schematic; the whole line returns when it goes", () => {
   const pallabi = baselineDataset.stations.find((station) => station.id === "pallabi");
   if (pallabi === undefined) throw new Error("no Pallabi");
   // A synthetic place, never a real address.
   const origin = { lat: 23.8, lng: 90.4 };
   const overlay = {
-    highlighted: [stationId("pallabi")],
+    highlighted: [knownStation("pallabi")],
     position: null,
     trip: null,
     walk: { origin, path: [origin, pallabi.coordinate] },
@@ -74,12 +62,23 @@ test("planning#345 a chosen place's walk is drawn and framed on the schematic; t
   expect(document.querySelector(".map__walk")).toBeNull();
 });
 
-test("planning#345 a device fix's walk marks the position once, with its pulse, and no place", () => {
+test("a car route is drawn solid", () => {
+  const origin = { lat: 23.8, lng: 90.4 };
+  const walk = { origin, path: [origin, { lat: 23.81, lng: 90.41 }], drive: true };
+  render(
+    <MapLayer
+      overlay={{ highlighted: [knownStation("pallabi")], position: null, trip: null, walk }}
+    />,
+  );
+  expect(desc()).toContain("A solid car route is drawn.");
+});
+
+test("a device fix's walk marks the position once, with its pulse, and no place", () => {
   const origin = { lat: 23.8, lng: 90.4 };
   render(
     <MapLayer
       overlay={{
-        highlighted: [stationId("pallabi")],
+        highlighted: [knownStation("pallabi")],
         position: origin,
         trip: null,
         walk: { origin, path: [] },

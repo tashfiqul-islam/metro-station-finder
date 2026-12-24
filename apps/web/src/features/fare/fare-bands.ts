@@ -31,10 +31,7 @@ export function fareRange(cells: readonly FareCell[]): FareRange | null {
   return amounts.length === 0 ? null : { low: Math.min(...amounts), high: Math.max(...amounts) };
 }
 
-/**
- * The band of a fare, spread evenly from the lowest fare (band 1) to the highest (band 9). The real table runs
- * from 20 to 100 taka in steps of 10, so each fare gets a band of its own. One fare alone is band 1.
- */
+/** The band of a fare, spread evenly from the lowest fare (band 1) to the highest (band 9). One fare alone is band 1. */
 export function bandOf(amount: number, { low, high }: FareRange): number {
   if (high === low) return 1;
   return 1 + Math.round(((amount - low) / (high - low)) * (TOP_BAND - 1));

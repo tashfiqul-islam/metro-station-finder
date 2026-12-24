@@ -1,7 +1,7 @@
 /* search.css: Search field (one combobox over stations and places) and its attribution line. Colours only via var(--…). */
 
-/* We draw every pixel, so the field, the listbox and the keyboard model are ours. Its optional locate button is the
-   pointer twin of a screen's own Use my location (Nearby draws its own beside the field, planning#355). */
+/* We draw every pixel, so the field, the listbox and the keyboard model are ours. Its optional locate button is
+   the pointer twin of a screen's own Use my location. */
 .search {
   display: flex;
   align-items: center;
@@ -60,30 +60,6 @@
 }
 .search__clear:hover {
   background: var(--color-muted);
-}
-.search__sep {
-  flex: none;
-  width: 1px;
-  height: 24px;
-  background: var(--color-hair);
-}
-.search__locate {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: var(--target);
-  height: var(--target);
-  border-radius: var(--radius-pill);
-  background: var(--color-accent-soft);
-  color: var(--color-on-soft);
-  transition:
-    background-color var(--dur-fast),
-    color var(--dur-fast);
-}
-.search__locate:hover {
-  background: var(--color-accent);
-  color: var(--color-on-accent);
 }
 .search-block {
   display: flex;

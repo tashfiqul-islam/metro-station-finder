@@ -55,10 +55,10 @@ const fakeLibraries = {
   },
 };
 
-/** The area the caller passes (planning#336); the adapter refuses any other (planning#358). */
+/** The area the caller passes; the adapter refuses any other. */
 const AREA = DHAKA_AREA;
 
-/** A fictional line the caller passes (planning#265). */
+/** A fictional line the caller passes. */
 const line = [
   { lat: 12.34, lng: 56.78 },
   { lat: 12.4, lng: 56.8 },
@@ -68,7 +68,7 @@ beforeEach(() => {
   libraries.loadLibraries.mockReset().mockImplementation(load);
 });
 
-test("METRO-177 loadMaps loads the libraries with the key and wraps them in the adapter's services", async () => {
+test("loadMaps loads the libraries with the key and wraps them in the adapter's services", async () => {
   const { places, routes } = await loadMaps(
     "fake-key-for-tests",
     vi.fn<(makeMap: MakeBaseMap) => void>(),
@@ -79,7 +79,7 @@ test("METRO-177 loadMaps loads the libraries with the key and wraps them in the 
     fakeLibraries.places.AutocompleteSuggestion.fetchAutocompleteSuggestions,
   ).toHaveBeenCalledWith(expect.objectContaining({ input: "Fictional Lane" }));
   await expect(
-    // Synthetic ends inside the Dhaka area: the adapter asks Google for no route outside it (planning#358).
+    // Synthetic ends inside the Dhaka area: the adapter asks Google for no route outside it.
     routes.walk({ lat: 23.8, lng: 90.4 }, { lat: 23.7, lng: 90.41 }),
   ).resolves.toEqual({
     distance: 1234,
@@ -91,7 +91,7 @@ test("METRO-177 loadMaps loads the libraries with the key and wraps them in the 
   });
 });
 
-test("planning#197 loadMaps binds the maps library to the base map maker", async () => {
+test("loadMaps binds the maps library to the base map maker", async () => {
   const offerMap = vi.fn<(makeMap: MakeBaseMap) => void>();
   await loadMaps("fake-key-for-tests", offerMap);
   const makeMap = offerMap.mock.calls[0]?.[0];

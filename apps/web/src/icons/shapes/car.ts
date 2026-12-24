@@ -1,6 +1,6 @@
 import type { IconShapes } from "../Icon";
 
-/** Lucide `car` (ISC): the Car travel mode (planning#355). */
+/** Lucide `car` (ISC): the Car travel mode. */
 export const car: IconShapes = [
   [
     "path",

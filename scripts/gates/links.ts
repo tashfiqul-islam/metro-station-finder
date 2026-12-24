@@ -1,11 +1,10 @@
-import { execFileSync } from "node:child_process";
 import { readFile, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { cleanGitEnv } from "../lib/git-env.ts";
+import { gitFiles } from "../lib/git-files.ts";
 
-export interface LinkProblem {
+interface LinkProblem {
   file: string;
   line: number;
   message: string;
@@ -59,7 +58,7 @@ function findLinks(source: string): FoundLink[] {
   return found;
 }
 
-/** Removes HTML tags, repeating until stable so no removal leaves a new tag behind (CodeQL js/incomplete-multi-character-sanitization). */
+/** Removes HTML tags, repeating until stable so no removal leaves a new tag behind. */
 function stripTags(text: string): string {
   let previous: string;
   let current = text;
@@ -149,14 +148,7 @@ export async function checkLinks(root: string, files: string[]): Promise<LinkPro
 /** Process entry: checks every Markdown file Git knows of in the repository at the first argument, or this one. */
 export async function linkCheckMain(args: readonly string[]): Promise<void> {
   const root = resolve(args[0] ?? fileURLToPath(new URL("../..", import.meta.url)));
-  const files = [];
-  for (const file of execFileSync(
-    "git",
-    ["-C", root, "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-    { encoding: "utf8", env: cleanGitEnv() },
-  ).split("\0"))
-    // A tracked file deleted in the working tree is skipped.
-    if (file.endsWith(".md") && (await stat(join(root, file)).catch(() => {}))) files.push(file);
+  const files = gitFiles(root).filter((file) => file.endsWith(".md"));
   const problems = await checkLinks(root, files);
   for (const { file, line, message } of problems) console.error(`${file}:${line} ${message}`);
   if (problems.length > 0) process.exitCode = 1;

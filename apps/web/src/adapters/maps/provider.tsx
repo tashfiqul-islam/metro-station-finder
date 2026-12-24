@@ -13,8 +13,8 @@ interface ProviderProps extends LoaderFakes {
   /** Tests pass a key or `null`; the app reads the build-time key. */
   readonly apiKey?: string | null;
   /**
-   * planning#353 (owner decision, ADR-0009): the shown route loads Google when the app opens. Asked from here, in the
-   * entry, after hydration, so the adapter chunk is fetched beside the map layer's chunk, not after it.
+   * The shown route loads Google when the app opens. Asked from here, in the entry, so the adapter chunk is fetched
+   * beside the map layer's chunk, not after it.
    */
   readonly loadOnOpen?: boolean;
   /** Tests pass the connection's Data Saver and 2G reading; the app reads the browser's (`leanConnection`). */
@@ -22,13 +22,10 @@ interface ProviderProps extends LoaderFakes {
 }
 
 /**
- * The app's one Maps provider (planning#177, ADR-0030), above every screen, so hiding or showing a screen never
- * asks again. Only this small part is in the entry: the first `load()` (the first focus of the search field, the
- * first route request, or the map layer opening on a route that loads Google, planning#353) fetches the
- * adapter chunk, whose `startMaps` loads the Maps JavaScript API once and reports
- * each state here. Mounting it loads nothing (METRO-114) unless `loadOnOpen` asks (planning#353). With no key nothing ever loads and the status is
- * `unavailable`; a chunk that cannot be fetched reads as unavailable too (visible states, never silent ones), and
- * its cause is dropped, as a failed script's is (it can carry a URL).
+ * The app's one Maps provider, above every screen, so hiding or showing a screen never asks again. The first `load()`
+ * fetches the adapter chunk, whose `startMaps` loads the Maps JavaScript API once and reports each state here.
+ * Mounting it loads nothing unless `loadOnOpen` asks. With no key nothing ever loads and the status is `unavailable`;
+ * a chunk that cannot be fetched reads as unavailable too, and its cause is dropped, because it can carry a URL.
  */
 export function MapsProvider({
   children,

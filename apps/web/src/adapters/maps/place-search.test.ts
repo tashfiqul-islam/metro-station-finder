@@ -5,7 +5,7 @@ import type { Mock } from "vitest";
 import { createPlaceSearch, MAX_PLACES, PLACE_FIELDS, REGION_CODES } from "./place-search";
 import type { PlacesApi, PredictionLike, SuggestionLike, SuggestRequest } from "./place-search";
 
-/** The area the caller passes (planning#336): the adapter holds no area or station data of its own. */
+/** The area the caller passes: the adapter holds no area or station data of its own. */
 const AREA = DHAKA_AREA;
 
 class FakeToken {
@@ -105,7 +105,7 @@ function must<T>(value: T | undefined): T {
   return value;
 }
 
-test("planning#336 the request carries the input, the region, the caller's area as Google's restriction and the session token", async () => {
+test("the request carries the input, the region, the caller's area as Google's restriction and the session token", async () => {
   FakeToken.made = 0;
   const { api, requests } = fakeApi([]);
   const search = createPlaceSearch(api);
@@ -118,7 +118,7 @@ test("planning#336 the request carries the input, the region, the caller's area 
   expect(request?.sessionToken).toBeInstanceOf(FakeToken);
 });
 
-test("planning#358 an area reaching outside Dhaka is refused before any token or request", async () => {
+test("an area reaching outside Dhaka is refused before any token or request", async () => {
   FakeToken.made = 0;
   const { api, fetchAutocompleteSuggestions } = fakeApi([]);
   const search = createPlaceSearch(api);
@@ -133,7 +133,7 @@ test("planning#358 an area reaching outside Dhaka is refused before any token or
   expect(FakeToken.made).toBe(0);
 });
 
-test("METRO-163 requests of one search share a token; the next search after a selection uses a new one", async () => {
+test("requests of one search share a token; the next search after a selection uses a new one", async () => {
   FakeToken.made = 0;
   const { api, requests } = fakeApi([prediction("p1", "Sample Place A", place(23.8, 90.4))]);
   const search = createPlaceSearch(api);
@@ -147,7 +147,7 @@ test("METRO-163 requests of one search share a token; the next search after a se
   expect(FakeToken.made).toBe(2);
 });
 
-test("METRO-163 choosing asks for the location only, once, and returns plain numbers", async () => {
+test("choosing asks for the location only, once, and returns plain numbers", async () => {
   const target = place(23.81, 90.41);
   const { api } = fakeApi([prediction("p1", "Sample Place A", target)]);
   const search = createPlaceSearch(api);
@@ -157,7 +157,7 @@ test("METRO-163 choosing asks for the location only, once, and returns plain num
   expect(PLACE_FIELDS).toEqual(["location"]);
 });
 
-test("METRO-163 a failed or empty fetch still ends the session, and location is read only after the fetch", async () => {
+test("a failed or empty fetch still ends the session, and location is read only after the fetch", async () => {
   FakeToken.made = 0;
   const broken = place(0, 0);
   broken.fetchFields.mockRejectedValueOnce(new Error("secret lat=23.8"));
@@ -176,7 +176,7 @@ test("METRO-163 a failed or empty fetch still ends the session, and location is 
   expect(new Set(requests.map((request) => request.sessionToken)).size).toBe(3);
 });
 
-test("METRO-163 a suggestion that was never listed is refused and leaves the open session alone", async () => {
+test("a suggestion that was never listed is refused and leaves the open session alone", async () => {
   FakeToken.made = 0;
   const { api, requests } = fakeApi([prediction("p1", "Sample Place A", place(1, 1))]);
   const search = createPlaceSearch(api);
@@ -189,7 +189,7 @@ test("METRO-163 a suggestion that was never listed is refused and leaves the ope
   expect(FakeToken.made).toBe(1);
 });
 
-test("METRO-163 abandoning a search ends its session; its suggestions can still be chosen", async () => {
+test("abandoning a search ends its session; its suggestions can still be chosen", async () => {
   FakeToken.made = 0;
   const { api, requests } = fakeApi([prediction("p1", "Sample Place A", place(1, 1))]);
   const search = createPlaceSearch(api);
@@ -201,7 +201,7 @@ test("METRO-163 abandoning a search ends its session; its suggestions can still 
   await expect(search.choose(must(first))).resolves.toEqual({ lat: 1, lng: 1 });
 });
 
-test("METRO-163 choosing a prediction of an earlier session leaves the newer session open", async () => {
+test("choosing a prediction of an earlier session leaves the newer session open", async () => {
   FakeToken.made = 0;
   const { api, requests } = fakeApi([], (request) =>
     Promise.resolve({
@@ -221,7 +221,7 @@ test("METRO-163 choosing a prediction of an earlier session leaves the newer ses
   expect(requests[1]?.sessionToken).not.toBe(requests[0]?.sessionToken);
 });
 
-test("METRO-163 a late answer for older text never removes what a newer answer listed", async () => {
+test("a late answer for older text never removes what a newer answer listed", async () => {
   const first = deferred<{ suggestions: SuggestionLike[] }>();
   const second = deferred<{ suggestions: SuggestionLike[] }>();
   const answers = [first, second];
@@ -238,7 +238,7 @@ test("METRO-163 a late answer for older text never removes what a newer answer l
   expect(listedOld?.id).toBe("old");
 });
 
-test("METRO-163 both answers of one session are choosable whatever order they arrive in, and a choice empties the list", async () => {
+test("both answers of one session are choosable whatever order they arrive in, and a choice empties the list", async () => {
   const first = deferred<{ suggestions: SuggestionLike[] }>();
   const second = deferred<{ suggestions: SuggestionLike[] }>();
   const answers = [first, second];
@@ -254,7 +254,7 @@ test("METRO-163 both answers of one session are choosable whatever order they ar
   await expect(search.choose(must(listedNew))).rejects.toThrow("Unknown suggestion");
 });
 
-test("METRO-163 an answer that arrives after a choice lists nothing again", async () => {
+test("an answer that arrives after a choice lists nothing again", async () => {
   const late = deferred<{ suggestions: SuggestionLike[] }>();
   let calls = 0;
   const { api } = fakeApi([], () => {
@@ -272,7 +272,7 @@ test("METRO-163 an answer that arrives after a choice lists nothing again", asyn
   await expect(search.choose(must(listed))).rejects.toThrow("Unknown suggestion");
 });
 
-test("METRO-163 at most four places, skipping duplicates and entries that are not place predictions", async () => {
+test("at most four places, skipping duplicates and entries that are not place predictions", async () => {
   const many = Array.from({ length: 7 }, (_, index) =>
     prediction(`p${index}`, `Place ${index}`, place(1, 1)),
   );
@@ -283,7 +283,7 @@ test("METRO-163 at most four places, skipping duplicates and entries that are no
   expect(listed).toHaveLength(MAX_PLACES);
 });
 
-test("METRO-163 the name, the detail and the matched range come from Google's own text, with fallbacks", async () => {
+test("the name, the detail and the matched range come from Google's own text, with fallbacks", async () => {
   const { api } = fakeApi([
     prediction("p1", "Sample Place A", place(1, 1)),
     prediction("p2", "Sample Place B", place(1, 1), { mainText: null, secondaryText: null }),
@@ -297,7 +297,7 @@ test("METRO-163 the name, the detail and the matched range come from Google's ow
   ]);
 });
 
-test("METRO-163 a failed request rejects and leaves the session open for the next request", async () => {
+test("a failed request rejects and leaves the session open for the next request", async () => {
   FakeToken.made = 0;
   const { api, fetchAutocompleteSuggestions } = fakeApi([]);
   fetchAutocompleteSuggestions.mockRejectedValueOnce(new Error("quota"));
@@ -307,7 +307,7 @@ test("METRO-163 a failed request rejects and leaves the session open for the nex
   expect(FakeToken.made).toBe(1);
 });
 
-test("METRO-163 an unknown suggestion changes nothing: the listed places stay choosable and the session stays open", async () => {
+test("an unknown suggestion changes nothing: the listed places stay choosable and the session stays open", async () => {
   FakeToken.made = 0;
   const { api, requests } = fakeApi([
     prediction("p1", "Sample Place A", place(1, 1)),
@@ -326,7 +326,7 @@ test("METRO-163 an unknown suggestion changes nothing: the listed places stay ch
   });
 });
 
-test("METRO-163 choosing a prediction of an earlier session keeps the newer session's answer in flight", async () => {
+test("choosing a prediction of an earlier session keeps the newer session's answer in flight", async () => {
   FakeToken.made = 0;
   const inFlight = deferred<{ suggestions: SuggestionLike[] }>();
   const { api, requests } = fakeApi([], (request) =>
@@ -345,7 +345,7 @@ test("METRO-163 choosing a prediction of an earlier session keeps the newer sess
   expect(requests[1]?.sessionToken).not.toBe(requests[0]?.sessionToken);
 });
 
-test("METRO-163 a late answer from an ended session does not replace what the open session stored", async () => {
+test("a late answer from an ended session does not replace what the open session stored", async () => {
   const late = deferred<{ suggestions: SuggestionLike[] }>();
   const older = place(1, 1);
   const newer = place(9, 9);
@@ -367,7 +367,7 @@ test("METRO-163 a late answer from an ended session does not replace what the op
   expect(older.fetchFields).not.toHaveBeenCalled();
 });
 
-test("METRO-163 an answer of an earlier session may fill an id the open session never stored", async () => {
+test("an answer of an earlier session may fill an id the open session never stored", async () => {
   const late = deferred<{ suggestions: SuggestionLike[] }>();
   const { api } = fakeApi([], (request) =>
     request.input === "one"
@@ -386,7 +386,7 @@ test("METRO-163 an answer of an earlier session may fill an id the open session 
   });
 });
 
-test("METRO-163 only the latest predictions are kept, so memory does not grow with every search", async () => {
+test("only the latest predictions are kept, so memory does not grow with every search", async () => {
   let call = 0;
   const { api } = fakeApi([], () => {
     call += 1;

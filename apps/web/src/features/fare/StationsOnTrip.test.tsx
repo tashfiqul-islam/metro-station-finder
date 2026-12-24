@@ -24,7 +24,7 @@ const ends = (): (string | null | undefined)[] =>
     (node) => node.querySelector(".along__name")?.textContent,
   );
 
-test("planning#190 a trip of four stations or fewer lists them all, ends marked", () => {
+test("a trip of four stations or fewer lists them all, ends marked", () => {
   render(<StationsOnTrip trip={stations.slice(0, 4)} />);
   expect(names()).toEqual(["Uttara North", "Uttara Center", "Uttara South", "Pallabi"]);
   expect(ends()).toEqual(["Uttara North", "Pallabi"]);
@@ -32,7 +32,7 @@ test("planning#190 a trip of four stations or fewer lists them all, ends marked"
   expect(screen.getByRole("list").tagName).toBe("OL");
 });
 
-test("planning#190 a longer trip folds to two at each end; Show N more unfolds it and focus moves to the list", () => {
+test("a longer trip folds to two at each end; Show N more unfolds it and focus moves to the list", () => {
   render(<StationsOnTrip trip={stations.slice(0, 7)} />);
   expect(names()).toEqual(["Uttara North", "Uttara Center", "Mirpur 10", "Kazipara"]);
   expect(ends()).toEqual(["Uttara North", "Kazipara"]);
@@ -43,7 +43,7 @@ test("planning#190 a longer trip folds to two at each end; Show N more unfolds i
   expect(document.activeElement).toBe(screen.getByRole("list"));
 });
 
-test("planning#194 AC8 each name on the trip is a link to its Station detail", () => {
+test("each name on the trip is a link to its Station detail", () => {
   setRoutePaths(["/fare", "/station"]);
   window.history.replaceState(null, "", "/fare");
   render(<StationsOnTrip trip={stations.slice(0, 3)} />);

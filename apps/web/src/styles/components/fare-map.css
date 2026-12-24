@@ -134,7 +134,7 @@
   z-index: 2;
 }
 /* Forced colours: the bands become steps from Canvas to CanvasText, the same station a solid border and a gap a
-   dashed one, so a cell never relies on hue (handoff, Things that rely on colour). */
+   dashed one, so a cell never relies on hue. */
 @media (forced-colors: active) {
   .fare-map__cell,
   .fare-map__swatch {

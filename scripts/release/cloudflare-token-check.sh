@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
-# Fails when the Cloudflare API token is rejected, not active, or expires within 14 days (METRO-33, METRO-174,
-# docs/runbooks/maintenance-runbook.md). Cloudflare has no first-party OIDC for Wrangler, so rotation plus this
-# early alarm is the control. Endpoints (Context7-verified 2026-12-23, developers.cloudflare.com/api): GET
-# /accounts/{account_id}/tokens/verify, falling back to /user/tokens/verify on 401 or 403, since which kind of
-# token is stored is not recorded. Both answer { success, result: { status, expires_on? } }.
-# The token goes to curl on stdin, never on the command line, and is never printed. Output is fixed text, the
-# HTTP status, a known status word and the expiry date; never any other response text.
+# Fails when the Cloudflare API token is rejected, not active, or expires within 14 days
+# (docs/runbooks/maintenance-runbook.md). Wrangler has no OIDC login, so rotation plus this early alarm is the control.
+# It asks the account endpoint, then the user one on 401 or 403, since either kind of token may be stored.
+# The token goes to curl on stdin, never on the command line, and no response text is printed.
 set -euo pipefail
 
 : "${CLOUDFLARE_API_TOKEN:?CLOUDFLARE_API_TOKEN is required (set it on the check step)}"

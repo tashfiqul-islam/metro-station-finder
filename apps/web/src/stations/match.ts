@@ -25,7 +25,7 @@ export function normalizeName(text: string): string {
 
 /** The station's other spellings searched without a highlight: its aliases and its Bangla name. */
 export function otherNames(station: Station): readonly string[] {
-  return station.bn === undefined ? station.aliases : [...station.aliases, station.bn];
+  return [...station.aliases, station.bn];
 }
 
 /** The matched part of `name` for a normalized `needle`: indexes into the original text, so the match can be wrapped. */
@@ -47,8 +47,8 @@ function nameRange(name: string, needle: string): readonly [number, number] | nu
 }
 
 /**
- * Case-insensitive substring match over names, aliases and Bangla names, compared by `normalizeName` (handoff
- * `interactions.md`). Dataset order is kept. Empty text matches every station.
+ * Case-insensitive substring match over names, aliases and Bangla names, compared by `normalizeName`. Dataset order
+ * is kept. Empty text matches every station.
  */
 export function matchStations(
   stations: readonly Station[],

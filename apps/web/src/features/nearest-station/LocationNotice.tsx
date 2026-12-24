@@ -3,10 +3,10 @@ import type { ReactElement, ReactNode } from "react";
 
 import { Icon } from "../../icons/Icon";
 import type { IconShapes } from "../../icons/Icon";
+import { SHEET_KEY } from "../../shell/sheet-key";
 
 import "../../styles/tokens-parts.css";
 import "../../styles/components/notice.css";
-import { SHEET_KEY } from "../../shell/sheet-key";
 
 interface LocationNoticeProps {
   /** `bad` for a refusal, `warn` for a position that could not be used. */
@@ -21,14 +21,11 @@ interface LocationNoticeProps {
    * late outcome while the user types elsewhere): then it is `role="alert"` so it is announced.
    */
   readonly takeFocus: boolean;
-  /** How the place was chosen: after a tap or click the action must not inherit the field's ring (METRO-118). */
+  /** How the place was chosen: after a tap or click the action must not inherit the field's ring. */
   readonly source?: "keyboard" | "pointer" | undefined;
 }
 
-/**
- * A location notice of the handoff (denied, unavailable, rough). The parent mounts a new one per outcome.
- * Never given an error object: the text is fixed copy.
- */
+/** A location notice (denied, unavailable, rough, outside). The parent mounts a new one per outcome. */
 export function LocationNotice({
   tone,
   icon,

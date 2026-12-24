@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { baselineDataset } from "../../packages/core/src/stations/dataset.ts";
 import { isRecord } from "../lib/guards";
 
-// planning#348 m5 m6: the Worker sees every spelling of a station's page but the station's own (served by the assets,
-// with no Worker request), and each same-station fare pair. The lists must follow the dataset exactly.
-test("planning#348 run_worker_first excepts each station's own page and sends each same-station pair to the Worker", () => {
+// The assets serve a station's own page with no Worker request; the Worker redirects every other spelling of it and each
+// same-station fare pair. The lists must follow the dataset.
+test("run_worker_first excepts each station's own page and sends each same-station pair to the Worker", () => {
   const config: unknown = Bun.JSONC.parse(
     readFileSync(join(import.meta.dir, "../../apps/api/wrangler.jsonc"), "utf8"),
   );

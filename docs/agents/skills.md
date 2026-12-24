@@ -4,25 +4,23 @@ Read when: choosing a process skill, preparing a specification or tickets, or ch
 
 ## Rules
 
-- Pick the process first (`superpowers:using-superpowers`), then read this repository's instructions and the installed skill files themselves. Passing hashes do not prove a process was followed.
-- Triggers:
-  - Creative feature or design: `brainstorming`. Preparation is not approval.
+- Pick the process first (`superpowers:using-superpowers`), then read this repository's instructions and the skill files themselves:
+  - A new feature or design: `brainstorming`. Preparation is not approval.
   - Isolation: `using-git-worktrees`.
-  - Approved multi-step spec: `writing-plans`, with bounded verification.
-  - Authorized plan execution: `subagent-driven-development`. The controller dispatches; the implementer does not spawn.
-  - Behavior work: `test-driven-development`. Failing check first.
-  - Failure or bug: `systematic-debugging`. Cause before patch.
-  - Completion: `verification-before-completion`, `requesting-code-review`, `receiving-code-review`, `finishing-a-development-branch`.
-  - Unclear requirements: `grill-me`. Domain language or decisions: `grill-with-docs`, against the [glossary](../product/glossary.md), [parity](../product/feature-parity.md) and ADRs; write nothing during read-only discussion.
-  - Specification: `to-prd` with the [specification template](../templates/specification.md). Slicing: `to-issues` with the [ticket template](../templates/ticket.md) and the [tracker](tracker.md); a local draft until publishing is authorized. Readiness: `triage`.
-- Tickets are issues in `metro-station-finder/planning`, never in this repo. A prepared slice still needs implementation authorization and launches no agents by itself.
-- The glossary is canonical: use its terms, report a missing term instead of coining one, create no competing `CONTEXT.md`, and say so when output contradicts an ADR.
-- `docs/agents/skills.lock.json` pins the reviewed skill files by SHA256 for `claude-code`. Installing or updating skills is a separate authorized change: save the current files outside the product tree first, read and review every changed file, update the lock only after review (uppercase SHA256 from `Get-FileHash -Algorithm SHA256`), and never regenerate pins to silence drift or overwrite shared skills to pass. Restore the saved files if adoption fails.
-- Verify by hand: hash each pinned file with `Get-FileHash -Algorithm SHA256` and compare with the lock. No script checks the installed files.
+  - An approved specification of several steps: `writing-plans`, then `subagent-driven-development`. The controller dispatches; the implementer does not spawn.
+  - A behavior change: `test-driven-development`. A failing check first.
+  - A failure or bug: `systematic-debugging`. The cause before the patch.
+  - Finishing: `verification-before-completion`, `requesting-code-review`, `receiving-code-review`, `finishing-a-development-branch`.
+  - Unclear requirements: `grill-me`. Domain language or decisions: `grill-with-docs`, against the [glossary](../product/glossary.md) and the ADRs.
+  - Specification, tickets and readiness: `to-prd`, `to-issues`, `triage`. Drafts stay local until publishing is authorized.
+- A specification says who approved it, the problem and outcome, the scope and exclusions, the contracts and failure behavior, and any open decision. It splits the work into slices by what the user can observe, each with acceptance and failure checks. Settled product rules live in `docs/specifications/`.
+- Write nothing during a read-only discussion. A prepared slice still needs authorization to implement, and launches no agents by itself.
+- The glossary is canonical: use its terms, report a missing one instead of coining it, create no `CONTEXT.md`, and say so when a result contradicts an ADR.
+- `docs/agents/skills.lock.json` pins the reviewed skill files by SHA-256. Changing the installed skills is a separate, authorized change: save the current files outside the repository, read every changed file, then update the lock (uppercase, from `Get-FileHash -Algorithm SHA256`). Never regenerate pins to silence a difference or overwrite shared skills to pass, and restore the saved files if the change fails. No script compares the installed files with the lock; do it by hand.
 
 ## Enforced by
 
-- `scripts/gates/skills-lock.test.ts`: the lock records no home path.
+- `scripts/gates/skills-lock.test.ts`: the lock records a home path.
 
 ## Read more
 

@@ -26,7 +26,7 @@ function choose(location: Coordinate) {
   return onLocation;
 }
 
-test("METRO-113 a searched place highlights its station but draws no user pin", () => {
+test("a searched place highlights its station but draws no user pin", () => {
   expect(choose(NEAR_MOTIJHEEL)).toHaveBeenCalledWith({
     stationId: Core.stationId("motijheel"),
     position: null,
@@ -34,7 +34,7 @@ test("METRO-113 a searched place highlights its station but draws no user pin", 
   });
 });
 
-test("METRO-113 an invalid location reports no station and no pin", () => {
+test("an invalid location reports no station and no pin", () => {
   expect(choose({ lat: 200, lng: 0 })).toHaveBeenCalledWith({
     stationId: null,
     position: null,

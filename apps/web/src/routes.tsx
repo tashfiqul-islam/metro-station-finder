@@ -23,21 +23,20 @@ export type ParamValues<S extends ParamSpec> = {
   readonly [K in keyof S]?: S[K] extends Param<infer T> ? T : never;
 };
 
-/** A station on the line, by its public id. The one kind of place the URL may name (ADR-0028). */
+/** A station on the line, by its public id. The one kind of place the URL may name. */
 export const stationParam: Param<StationId> = (raw) => (isKnownStationId(raw) ? raw : null);
 
 /**
- * A trip end (planning#303, parity R6) or Station detail's station (planning#335): a station id, or "unknown" for an
- * id-shaped slug the line lacks, so the screen says the link named a station the line lacks (and Route and fare keeps
- * the other end). Any other text is refused, as `stationParam` does, and so
- * is a slug with no letter (planning#304): it names no station and could carry a number `looksLikePosition` misses.
+ * A trip end or Station detail's station: a station id, or "unknown" for an id-shaped slug the line lacks, so the
+ * screen can say so (and Route and fare keeps the other end). Any other text is refused, and so is a slug with no
+ * letter: it names no station and could carry a number `looksLikePosition` misses.
  */
 export const stationEndParam: Param<StationId | "unknown"> = (raw) =>
   isKnownStationId(raw) ? raw : isStationId(raw) && /[a-z]/u.test(raw) ? "unknown" : null;
 
 /**
- * What a routed screen receives. A screen shows data on the shell's map with `useMapOverlay` (`shell/map/overlay.ts`,
- * planning#177), not through a prop.
+ * What a routed screen receives. A screen shows data on the shell's map with `useMapOverlay`
+ * (`shell/map/overlay.ts`), not through a prop.
  */
 export interface ScreenProps<V extends object = Readonly<Record<string, never>>> {
   /** The route's typed query values; none when the URL had none or was refused. */
@@ -45,29 +44,26 @@ export interface ScreenProps<V extends object = Readonly<Record<string, never>>>
 }
 
 /**
- * One routed screen (METRO-159, METRO-169): its path, its document title, the query strings it takes and the lazy
- * loader of its chunk. Adding a screen is one `defineRoute` entry in `routes`: `AppRoutes` makes a lazy chunk of
- * the loader, fetched when the route first shows, keeps the screen alive once visited, sets the title and moves
- * focus to the screen's `h1` on arrival. A route with `nav` is a tab of the section nav, which is drawn once two
- * routes have one (planning#160); a route without it (Station detail) is no tab.
+ * One routed screen: its path, its document title, the query strings it takes and the lazy loader of its chunk.
+ * Adding a screen is one `defineRoute` entry in `routes`: `AppRoutes` fetches the chunk when the route first shows,
+ * keeps the screen alive once visited, sets the title and moves focus to the screen's `h1` on arrival.
  */
 export interface AppRoute {
   /** Pathname, with a leading slash and no trailing one (the root is `/`). */
   readonly path: string;
   readonly title: string;
-  /** The route's tab; left out, the route is not in the section nav. */
+  /** The route's tab in the section nav; left out, the route is no tab. */
   readonly nav?: RouteNav;
   /** Whether this route takes the query string; a refused one is dropped from the URL. */
   readonly accepts: (search: string) => boolean;
   /**
-   * True when this screen loads the Google base map, as soon as the map layer opens on it (ADR-0009, owner decision
-   * 2026-12-23, planning#353). Left out, it never does: the Fare page must never load Google.
+   * True when this screen loads the Google base map, as soon as the map layer opens on it (ADR-0009). Left out, it
+   * never does: the Fare page must never load Google.
    */
   readonly mapLoadsGoogle?: true;
   /**
-   * `"map"` (planning#355, ADR-0042): the map owns the screen, the screen floats its own top card over the map and the
-   * sheet is drawn only while it has content (`AppShell` `layout`, ADR-0028). Left out, the screen sits in the panel
-   * over the map.
+   * `"map"`: the map owns the screen, the screen floats its own top card over the map and the sheet is drawn only
+   * while it has content. Left out, the screen sits in the panel over the map.
    */
   readonly layout?: ShellLayout;
   readonly load: FeatureLoader<RouteProps>;
@@ -83,8 +79,8 @@ interface RouteNav {
 export type RouteTable = readonly [AppRoute, ...AppRoute[]];
 
 /**
- * The typed values of a query string, or null when it names a parameter the route does not take, repeats one,
- * holds a value its parameter refuses, or holds anything that looks like a position (ADR-0009).
+ * The typed values of a query string, or null when it names a parameter the route does not take, repeats one, holds a
+ * value its parameter refuses, or holds anything that looks like a position.
  */
 export function parseSearch<S extends ParamSpec>(spec: S, search: string): ParamValues<S> | null {
   const values: Record<string, unknown> = {};
@@ -131,15 +127,11 @@ export function defineRoute<S extends ParamSpec>({
   };
 }
 
-startLazyHooks(); // planning#268: with the route table, before the deferred shell parts load
+startLazyHooks(); // before the deferred shell parts load
 
 /**
- * Nearby is the app at every path the table lacks (only under station/ and fare/ since planning#324; elsewhere such a
- * path is the 404 page). One lazy boundary loads
- * the whole screen: the nearest-station page and the station picker (METRO-112, ADR-0022). Route and fare takes a
- * From and a To station id (planning#190). Line lists the line's stations and takes no query (planning#192). Station
- * detail takes one station id and is no tab (planning#194). The Maps provider and the map layer are the shell's
- * (planning#177, ADR-0030).
+ * Nearby is the app at every path the table lacks (only under station/ and fare/; elsewhere such a path is the 404
+ * page).
  */
 export const routes: RouteTable = [
   defineRoute({
@@ -178,7 +170,7 @@ export const routes: RouteTable = [
     params: { station: stationEndParam },
     load: () => import("./features/station/StationScreen"),
   }),
-  // planning#356: the Google Maps notice and the privacy facts; no tab, reached from Settings; in the panel (planning#368).
+  // The Google Maps notice and the privacy facts; no tab, reached from Settings.
   defineRoute({
     path: "/terms",
     title: "Terms and privacy",
@@ -187,7 +179,7 @@ export const routes: RouteTable = [
   }),
 ];
 
-// The entry matches paths before this lazy module has loaded (planning#207), so the matcher lives with navigation.
+// The entry matches paths before this lazy module has loaded, so the matcher lives with navigation.
 export { matchRoute } from "./navigation";
-// How AppRoutes draws a screen loads with the table, not with the entry (planning#207).
+// How AppRoutes draws a screen loads with the table, not with the entry.
 export { Kept } from "./route-screens";

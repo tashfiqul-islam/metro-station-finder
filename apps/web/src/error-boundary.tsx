@@ -15,9 +15,8 @@ interface State {
 }
 
 /**
- * Class component because React has no hook for error boundaries (Context7-verified, react.dev
- * Component reference). The error itself is deliberately not kept in state or rendered: reporting
- * is done by the root callbacks in `report-error.ts`, which log only a safe error class.
+ * Class component because React has no hook for error boundaries. The error is deliberately not kept in state or
+ * rendered: the root callbacks in `report-error.ts` log only a safe error class.
  */
 export class ErrorBoundary extends Component<Props, State> {
   override state: State = { failed: false };

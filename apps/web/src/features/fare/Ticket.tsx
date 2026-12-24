@@ -49,16 +49,10 @@ function End({
   );
 }
 
-/**
- * The single-journey fare ticket (handoff `screens/route-fare`, Fare ticket): the chip, the stop count, the fare
- * with `Price`, both ends with their roundels, the terminus the train runs towards and the fare-source line on the
- * stub, built from `datasetProvenance.fares`. Under the fare, the MRT or Rapid Pass fare and the senior and
- * disability concession with its price, from core `cardFare` and `concessionFare` (planning#361).
- */
+/** The single-journey fare ticket: the fare, the card fare and the concession, both ends, and the fare source. */
 export function Ticket({ stations, from, to, amount }: TicketProps): ReactElement {
   const a = stations.indexOf(from);
   const b = stations.indexOf(to);
-  // The end of the line the train runs towards; a one-item slice reads its name without an "undefined" case.
   const terminus = (b > a ? stations.slice(-1) : stations.slice(0, 1))
     .map(({ name }) => name)
     .join("");

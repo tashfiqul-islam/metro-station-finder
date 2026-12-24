@@ -3,11 +3,9 @@ import { readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 /**
- * Lints GitHub workflow files with the mise-pinned actionlint (syntax and expressions) and zizmor
- * (unpinned actions, template injection, excessive permissions). zizmor runs offline so the result
- * depends only on the files, never on network state or a token. actionlint runs shellcheck on `run:`
- * scripts only when the binary is on PATH and skips them silently otherwise, so a missing shellcheck
- * fails here instead of weakening the check (METRO-182).
+ * Lints GitHub workflow files with actionlint (syntax and expressions) and zizmor (unpinned actions, template injection,
+ * excessive permissions). zizmor runs offline, so the result depends only on the files. actionlint silently skips
+ * `run:` scripts without shellcheck, so a missing shellcheck fails here.
  */
 export function lintWorkflows(
   directory: string,
@@ -48,7 +46,6 @@ export function lintWorkflows(
     output += `${result.stdout}${result.stderr}`;
     if (result.status !== 0) ok = false;
   }
-  // Tool chatter on success ("No findings to report") is not signal.
   return { ok, output: ok ? "" : output };
 }
 

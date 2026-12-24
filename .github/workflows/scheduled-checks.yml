@@ -1,14 +1,13 @@
 name: Scheduled checks
-# planning#325, planning#330: the Cloudflare token check and the dependency audit, weekly. Never add a pull request
-# trigger: pull request code would then hold the preview token. A failed run is announced by GitHub's workflow-failure
-# notifications. GitHub runs schedules from the default branch, `main`, only.
+# Never add a pull request trigger: pull request code would then hold the preview token. GitHub's workflow-failure
+# notifications announce a failed run.
 on:
   workflow_dispatch:
   schedule:
     - cron: "17 6 * * 1"
 permissions: {}
 env:
-  # METRO-45: install tools only from mise.lock URLs and checksums.
+  # Install tools only from mise.lock URLs and checksums.
   MISE_LOCKED: "1"
 concurrency:
   group: scheduled-checks
@@ -35,8 +34,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
 
   audit:
-    # METRO-175: `bun audit` with no ignore (ADR-0004), so an advisory published after a merge still surfaces.
-    # Advisory: Quality gates already audits every pull request. Holds no secret.
+    # Surfaces an advisory published after a merge; Quality gates already audits every pull request.
     name: Audit dependencies
     runs-on: ubuntu-24.04
     timeout-minutes: 15

@@ -4,10 +4,8 @@ import type { ReactElement } from "react";
 import "../../styles/components/mark-searching.css";
 
 /**
- * The logo mark with the looping ping, for the locating status (handoff `nearby-locating.light.html`). Decorative:
- * the status text beside it is the content. The mark's colours are in `brand.css` (in the entry). The SVG body is
- * built from fixed shapes and one id made of word characters (from `useId`), never from data. Under reduced motion
- * `mark-searching.css` shows the ping without moving.
+ * The logo mark with the looping ping, for the locating status; decorative. The SVG body is built from fixed shapes and
+ * one id made of word characters, never from data.
  */
 export function SearchingMark(): ReactElement {
   const id = `search${useId().replaceAll(/\W/gu, "")}`;

@@ -5,20 +5,19 @@
 
 ## Context
 
-The bundle budget is a proxy for load speed, not a measurement. We want real-user Core Web Vitals at p75 (LCP at most 2.5 s, INP at most 200 ms, CLS at most 0.1). The product has no analytics and no third-party script apart from Google Maps, the CSP lists exact hosts ([ADR-0011](0011-security-headers.md)), and the user's position goes to Google only ([ADR-0009](0009-maps-provider-design.md)).
+We want to know how fast the app is for real riders, with no analytics service, no cookie and no way to send a position.
 
 ## Decision
 
-- Measure LCP, INP and CLS only, with `web-vitals` (exact pin), and report each to our own Worker at `POST /api/vitals`. `web-vitals` and the sender `apps/web/src/vitals-report.ts` load lazily after the page is idle. Adding a metric needs a budget decision.
-- Contract: `webVitalPayloadSchema` in `@metro/contracts` is a strict object of `name`, `value` (finite, bounded), `rating`, `navigationType` and `id`. No URL, path, referrer, user agent, position or free text can be expressed.
-- Client (`apps/web/src/vitals.ts`): copies those five fields by name and sends JSON with `fetch` (`keepalive`, no credentials, `referrerPolicy: "no-referrer"`), never `sendBeacon`. Production builds only; it never reads the location, referrer or a position. Offline or failed sends are dropped.
-- Server (`apps/api/src/vitals.ts`, `apps/api/src/app.ts`), in order: `Origin` must equal the request's own origin, else 403 `forbidden_origin`; then the Workers rate limiting binding `VITALS_RATE_LIMITER` (300 calls per 60 s, keyed by the constant route, never an IP; namespaces 2341 production, 2342 previews), else 429 `rate_limited`; a missing binding is a 500. Then `application/json` only, a 512-byte cap enforced before parsing, and contract validation. Success is 204. Every rejection uses the fixed envelope and never echoes input. Other methods get 405.
-- Logging: an accepted report adds one `vital` object (`name`, `value` rounded to four decimals, `rating`, `navigationType`) to the existing request line; `id`, IP and headers are not logged. Read it in Workers Logs by `path = /api/vitals`.
+- Measure LCP, INP and CLS only, with `web-vitals`, and send each to our own Worker at `POST /api/vitals`. The code loads after the page is idle, in production builds only.
+- The payload is five fields: `name`, `value`, `rating`, `navigationType` and `id`. The schema is strict, so a URL, referrer, user agent, position or free text cannot be sent.
+- The client copies those fields by name and sends JSON with `fetch`, without credentials or referrer. Failed sends are dropped.
+- The server checks, in order: the `Origin` is ours; the rate limit (300 calls a minute per Cloudflare location, keyed by the route, never by an IP); JSON only, at most 512 bytes; and the contract. A rejection never echoes the input. Success is 204.
+- An accepted report is logged as `name`, `value`, `rating` and `navigationType`. The `id`, IP and headers are never logged.
 
 ## Consequences
 
-- p75 vitals with no third-party script, CSP change, cookie, storage or cost. Retention is that of Workers Logs, so this is a diagnosis aid.
-- Anyone can post valid reports, so the data is indicative. The binding caps downstream work, not Worker requests. The per-IP Cloudflare rule is an owner step ([deploy runbook](../runbooks/deploy-runbook.md)) and must also match percent-encoded paths.
-- Revisit when traffic nears 60 reports per minute at one location, when a longer-lived store is wanted, or when the budget changes.
+- No third-party script, CSP change, cookie, storage or cost. Reports last as long as Workers Logs keeps them, a few days.
+- Anyone can post a valid report, so the numbers are a guide, not proof. A per-IP rule in Cloudflare limits abuse ([deploy runbook](../runbooks/deploy-runbook.md#vitals-rate-limit)).
 
-Enforced by: `packages/contracts/src/contracts.test.ts`, `apps/api/src/vitals.test.ts`, `apps/web/src/vitals.test.ts`, `e2e/vitals.e2e.ts`.
+Enforced by: `packages/contracts/src/contracts.test.ts`, `apps/api/src/vitals.test.ts`, `apps/web/src/vitals.test.ts` and `e2e/vitals.e2e.ts`.

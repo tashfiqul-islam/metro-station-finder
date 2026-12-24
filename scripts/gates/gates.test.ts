@@ -5,10 +5,7 @@ import { pathToFileURL } from "node:url";
 
 import { isRecord } from "../lib/guards";
 
-/**
- * The `imports` script from package.json with its repository paths made absolute, so it can run with the
- * fixture as its working directory: dependency-cruiser resolves its argument against the working directory.
- */
+/** The `imports` script from package.json with absolute paths, so it can run with the fixture as its working directory. */
 async function importGate(): Promise<string[]> {
   const manifest: unknown = JSON.parse(await readFile("package.json", "utf8"));
   const scripts = isRecord(manifest) ? manifest["scripts"] : undefined;
@@ -22,7 +19,7 @@ async function importGate(): Promise<string[]> {
 }
 
 test("the import gate rejects a cycle and an unresolved import", async () => {
-  // Outside the repository: editors hold handles on new workspace folders, so removal fails with EBUSY (planning#228).
+  // Outside the repository: editors hold handles on new workspace folders, so removal fails.
   const root = await mkdtemp(join(tmpdir(), "metro-gates-"));
   try {
     await writeFile(join(root, "a.ts"), 'import "./b";\nimport "./absent";');

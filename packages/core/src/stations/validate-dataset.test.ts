@@ -51,7 +51,7 @@ describe("validateDataset", () => {
     expect(byAlias.some((p) => p.includes("duplicate label"))).toBe(true);
   });
 
-  test("planning#362 rejects labels on two stations that differ only in case, spaces, underscores or hyphens", () => {
+  test("rejects labels on two stations that differ only in case, spaces, underscores or hyphens", () => {
     const [first, second, ...rest] = base.stations;
     if (!first || !second) throw new Error("fixture");
     const folded = `${first.name.toUpperCase().replaceAll(" ", "_")}-`;
@@ -63,19 +63,18 @@ describe("validateDataset", () => {
     ).toEqual([]);
   });
 
-  test("planning#363 rejects an alias on one station that folds equal to another station's id", () => {
+  test("rejects an alias on one station that folds equal to another station's id", () => {
     const [first, second, ...rest] = base.stations;
     if (!first || !second) throw new Error("fixture");
     // The first station keeps its id but gets labels that do not fold to it, so only the id can collide.
-    const { bn: _bn, ...plain } = first;
-    const renamed = { ...plain, name: "Renamed", aliases: [] };
+    const renamed = { ...first, name: "Renamed", bn: "নমুনা", aliases: [] };
     const alias = first.id.toUpperCase();
     expect(problems(withStations([renamed, { ...second, aliases: [alias] }, ...rest]))).toEqual([
       `duplicate label: ${alias}`,
     ]);
   });
 
-  test("planning#359 rejects a Bangla name that is not NFC Bangla text, or is shared", () => {
+  test("rejects a Bangla name that is not NFC Bangla text, or is shared", () => {
     const [first, second, ...rest] = base.stations;
     if (!first || !second) throw new Error("fixture");
     const notNfc = "\u0995\u09BE\u099C\u09C0\u09AA\u09BE\u09DC\u09BE"; // precomposed U+09DC
@@ -85,11 +84,7 @@ describe("validateDataset", () => {
     expect(problems(withStations([{ ...first, bn: "Uttara" }, second, ...rest]))).toEqual([
       `Bangla name is not NFC Bangla text: ${first.id}`,
     ]);
-    // A station without a Bangla name is valid.
-    const { bn, ...noBangla } = first;
-    if (bn === undefined) throw new Error("fixture");
-    expect(problems(withStations([noBangla, second, ...rest]))).toEqual([]);
-    const shared = problems(withStations([first, { ...second, bn }, ...rest]));
+    const shared = problems(withStations([first, { ...second, bn: first.bn }, ...rest]));
     expect(shared.some((p) => p.includes("duplicate label"))).toBe(true);
   });
 

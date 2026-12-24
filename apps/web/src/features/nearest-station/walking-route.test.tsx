@@ -26,7 +26,7 @@ function state(service: RouteService | null): MapsState {
   return { status: "ready", routes: service, places: null, load: vi.fn<() => void>() };
 }
 
-test("METRO-126 a new service object for the same result attaches to the one request and never asks twice", async () => {
+test("a new service object for the same result attaches to the one request and never asks twice", async () => {
   const walk = vi.fn<RouteService["walk"]>(() => Promise.resolve(answer));
   const { result, rerender } = renderHook(
     ({ maps }: { maps: MapsState }) => useWalkingRoute(maps, origin, station.coordinate),
@@ -39,7 +39,7 @@ test("METRO-126 a new service object for the same result attaches to the one req
   expect(result.current).toEqual({ phase: "success", route: answer });
 });
 
-test("planning#355 a car route asks drive once per key, and a mode change never re-asks the walk", async () => {
+test("a car route asks drive once per key, and a mode change never re-asks the walk", async () => {
   const walk = vi.fn<RouteService["walk"]>(() => Promise.resolve(answer));
   const drive = vi.fn<RouteService["drive"]>(() => Promise.resolve(answer));
   const maps = state({ walk, drive });

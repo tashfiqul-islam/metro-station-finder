@@ -21,8 +21,7 @@ const GITLINK_MODE = "160000";
 const history = process.argv[2] === "--history";
 const root = resolve((history ? process.argv[3] : process.argv[2]) ?? ".");
 if (history) {
-  // Full Git history, redacted. Needs full clone depth (CI checks out with fetch-depth: 0); a shallow
-  // clone would silently scan only part of the history, so it fails visibly instead.
+  // A shallow clone would silently scan only part of the history, so it fails.
   const shallow = execFileSync("git", gitArgs(root, ["rev-parse", "--is-shallow-repository"]), {
     encoding: "utf8",
     env: cleanGitEnv(),
@@ -51,17 +50,13 @@ const listing = execFileSync("git", gitArgs(root, ["ls-files", "-s", "-z"]), {
     return { mode, object, stage, path: entry.slice(tab + 1) };
   });
 if (!listing.length) throw new Error("Secret scan requires tracked source");
-// An unmerged path has up to three index entries (stages 1-3). Scanning one of them would silently
-// skip the others, so a conflicted index fails visibly until the conflict is resolved.
+// An unmerged path has up to three index entries; scanning one would silently skip the others.
 const unmerged = listing.find((e) => e.stage !== "0");
 if (unmerged) throw new Error(`Unmerged index entries cannot be scanned: ${unmerged.path}`);
 
 /**
- * A tracked symlink is accepted only when it is a plain name (letters, digits, `.`, `_`, `-`, `/`
- * separators; no empty, `.` or `..` segment, no absolute or drive path) that resolves, relative to the
- * link's directory, to another tracked regular file. That file is scanned in its own right, so
- * nothing outside the repository and no other link is ever followed. The target text is read from the
- * git object, never from the working tree.
+ * A tracked symlink is accepted only when it is a plain relative name that resolves to another tracked regular file.
+ * That file is scanned in its own right, so no link is ever followed. The target is read from the git object.
  */
 const regularFiles = new Set(
   listing.filter((e) => e.mode !== SYMLINK_MODE && e.mode !== GITLINK_MODE).map((e) => e.path),

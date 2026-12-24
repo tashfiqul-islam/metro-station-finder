@@ -14,7 +14,7 @@ afterAll(() => {
   onbeforeunload = null;
 });
 
-test("planning#366 the route table's hooks fill the actions of navigate, the sheet and the theme button", async () => {
+test("the route table's hooks fill the actions of navigate, the sheet and the theme button", async () => {
   vi.resetModules();
   const [{ historyActions, navigate }, { sheetActions }, { themeActions }] = await Promise.all([
     import("./navigation"),

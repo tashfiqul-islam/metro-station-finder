@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { cleanGitEnv } from "../lib/git-env.ts";
+import { captureEntry, gitRepository } from "../lib/test-support.ts";
 import { checkLinks, githubSlugs, linkCheckMain } from "./links";
 
 const roots: string[] = [];
@@ -21,28 +21,21 @@ afterEach(async () => {
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
 });
 
-test("METRO-92 the process entry checks the repository given as its first argument", async () => {
+test("the process entry checks the repository given as its first argument", async () => {
   const root = await fixture({ "a.md": "[gone](missing.md)\n", "removed.md": "[x](missing.md)\n" });
-  const git = (...args: string[]) =>
-    Bun.spawnSync(["git", "-C", root, ...args], { env: cleanGitEnv() }).exitCode;
-  expect(git("init", "-q")).toBe(0);
+  const git = gitRepository(root);
   // A file Git tracks but the working tree no longer has is skipped, not reported as unreadable.
-  expect(git("add", "removed.md")).toBe(0);
+  git("add", "removed.md");
   await rm(join(root, "removed.md"));
-  const error = jest.spyOn(console, "error").mockImplementation(() => {});
-  const previous = process.exitCode;
-  process.exitCode = 0;
-  try {
-    await linkCheckMain([root]);
-    expect(process.exitCode).toBe(1);
-    expect(error.mock.calls).toEqual([["a.md:1 missing link target: missing.md"]]);
-  } finally {
-    error.mockRestore();
-    process.exitCode = previous ?? 0;
-  }
+  const failed = await captureEntry(() => linkCheckMain([root]));
+  expect(failed.exitCode).toBe(1);
+  expect(failed.errors).toEqual(["a.md:1 missing link target: missing.md"]);
+  await writeFile(join(root, "missing.md"), "# Found\n");
+  const passed = await captureEntry(() => linkCheckMain([root]));
+  expect(passed).toEqual({ exitCode: 0, errors: [], logs: ["Links ok: 2 Markdown files"] });
 });
 
-test("FND-H1 resolving links pass: files, directories, anchors (duplicates suffixed), source lines, encoded, titled, root-absolute, parentheses; external and code are ignored", async () => {
+test("resolving links pass: files, directories, anchors (duplicates suffixed), source lines, encoded, titled, root-absolute, parentheses; external and code are ignored", async () => {
   const root = await fixture({
     "README.md": [
       "# Title",
@@ -63,7 +56,7 @@ test("FND-H1 resolving links pass: files, directories, anchors (duplicates suffi
   expect(await checkLinks(root, ["README.md", "docs/a.md"])).toEqual([]);
 });
 
-test("FND-H1 a missing target, anchor, reference definition or image, an escape, a malformed escape (METRO-92) and an unbalanced name fail with file:line", async () => {
+test("a missing target, anchor, reference definition or image, an escape, a malformed escape and an unbalanced name fail with file:line", async () => {
   const root = await fixture({
     "docs/b.md": [
       "# B",
@@ -96,7 +89,7 @@ test("GitHub slugs: lowercase, punctuation and HTML tags stripped, spaces to hyp
       "# Hello, World!\n## `code` and *Emphasis*\n## Hello, World!\n## [Link](x.md) text\n```\n# not a heading\n```\n",
     ),
   ).toEqual(["hello-world", "code-and-emphasis", "hello-world-1", "link-text"]);
-  // A nested tag must not leave a new tag behind (CodeQL js/incomplete-multi-character-sanitization).
+  // A nested tag must not leave a new tag behind.
   expect(githubSlugs("# Press <kbd>Ctrl</kbd> and <<b>kbd> twice\n")).toEqual([
     "press-ctrl-and-kbd-twice",
   ]);

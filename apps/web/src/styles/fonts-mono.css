@@ -1,9 +1,7 @@
-/* fonts-mono.css: JetBrains Mono 500 to 600, Latin subset, one variable file. Imported from TypeScript by each module
-   that draws mono text (next to its `typography.css` or `neighbour.css` import), never by a CSS `@import`: an `@import`
-   copies this rule into every chunk that holds the importing file, and Firefox fetches the file again for each copy
-   when the HTTP cache does not answer (planning#236). One module, one chunk, one rule. `base.css`, `map.css`, `line.css`, `header-extras.css`,
-   `palette.css`, `station.css` and the component files not yet imported also set `--font-mono`: they rely on a module
-   of the same screen importing this file. The font is declared, and fetched on use, only once such a module loads. */
+/* fonts-mono.css: JetBrains Mono 500 to 600, Latin subset, one variable file. Imported from TypeScript by each
+   module that draws mono text, never by a CSS `@import`: an `@import` copies this rule into every chunk that holds
+   the importing file, and Firefox can fetch the file again for each copy. Component files that set `--font-mono`
+   rely on a module of the same screen importing this file. */
 @font-face {
   font-family: "JetBrains Mono";
   src: url("./fonts/jetbrains-mono-latin-wght.woff2") format("woff2");

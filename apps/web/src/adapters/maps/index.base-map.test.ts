@@ -4,7 +4,7 @@ import type { MakeBaseMap } from "./base-map";
 import type { BaseMap, MapsState, PlaceSearchService, RouteService } from "./context";
 import { startMaps } from "./index";
 
-/** planning#197: the loader offers the base map, and a refused key or a failed map makes Maps unavailable for good. */
+/** The loader offers the base map, and a refused key or a failed map makes Maps unavailable for good. */
 const services = {
   places: {
     suggest: vi.fn<PlaceSearchService["suggest"]>(),
@@ -30,7 +30,7 @@ const handle: BaseMap = {
 
 const read = (): string => "#000000";
 
-/** A fictional line the caller passes (planning#265). */
+/** A fictional line the caller passes. */
 const line = [
   { lat: 12.34, lng: 56.78 },
   { lat: 12.4, lng: 56.8 },
@@ -56,7 +56,7 @@ afterEach(() => {
   Reflect.deleteProperty(window, "gm_authFailure");
 });
 
-test("planning#197 AC2 ready offers the base map, made with the element, theme and token reader", async () => {
+test("ready offers the base map, made with the element, theme and token reader", async () => {
   const makeMap = vi.fn<MakeBaseMap>(() => handle);
   const { reports, stop } = await started(makeMap);
   const factory = reports.at(-1)?.baseMap;
@@ -90,7 +90,7 @@ test("the base map is offered before search and routes are in, and the same one 
   stop();
 });
 
-test("planning#241 a base map that shows no tiles is reported to the map layer alone; Maps stays ready", async () => {
+test("a base map that shows no tiles is reported to the map layer alone; Maps stays ready", async () => {
   const makeMap = vi.fn<MakeBaseMap>(() => handle);
   const { reports, stop } = await started(makeMap);
   const onFail = vi.fn<() => void>();
@@ -103,7 +103,7 @@ test("planning#241 a base map that shows no tiles is reported to the map layer a
   stop();
 });
 
-test("planning#197 AC6 gm_authFailure makes Maps unavailable after ready, once, with no retry and no base map", async () => {
+test("gm_authFailure makes Maps unavailable after ready, once, with no retry and no base map", async () => {
   const makeMap = vi.fn<MakeBaseMap>(() => handle);
   const { reports, stop } = await started(makeMap);
   const factory = reports.at(-1)?.baseMap;
@@ -127,7 +127,7 @@ test("planning#197 AC6 gm_authFailure makes Maps unavailable after ready, once, 
   stop();
 });
 
-test("planning#197 AC6 gm_authFailure before the libraries answer keeps Maps unavailable", async () => {
+test("gm_authFailure before the libraries answer keeps Maps unavailable", async () => {
   const reports: MapsState[] = [];
   const gate: { answer?: (value: typeof services) => void; offer?: (make: MakeBaseMap) => void } =
     {};
@@ -151,7 +151,7 @@ test("planning#197 AC6 gm_authFailure before the libraries answer keeps Maps una
   stop();
 });
 
-test("planning#197 AC6 a map that cannot be made makes Maps unavailable", async () => {
+test("a map that cannot be made makes Maps unavailable", async () => {
   const { reports, stop } = await started(() => null);
   expect(
     reports
@@ -168,14 +168,14 @@ test("planning#197 AC6 a map that cannot be made makes Maps unavailable", async 
   stop();
 });
 
-test("planning#197 after stop the auth handler is removed and reports nothing", async () => {
+test("after stop the auth handler is removed and reports nothing", async () => {
   const { reports, stop } = await started(() => handle);
   stop();
   expect(window.gm_authFailure).toBeUndefined();
   expect(statuses(reports)).toEqual(["loading", "ready"]);
 });
 
-test("planning#197 AC7 a load that failed offline is not retried once the key was refused", async () => {
+test("a load that failed offline is not retried once the key was refused", async () => {
   Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
   try {
     const reports: MapsState[] = [];

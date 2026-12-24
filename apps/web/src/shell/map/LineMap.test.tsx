@@ -1,9 +1,10 @@
 import { baselineDataset, stationId } from "@metro/core";
 import type { Coordinate } from "@metro/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import type { BaseMap } from "../../adapters/maps/context";
+import { mapCopy } from "./copy";
 import * as labels from "./labels";
 import { LineMap } from "./LineMap";
 
@@ -14,15 +15,9 @@ vi.mock("./labels", async (importOriginal) => {
 });
 const renders = vi.mocked(labels.layoutLabels);
 
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 type Report = (entries: readonly { readonly contentRect: DOMRect }[]) => void;
@@ -47,6 +42,14 @@ function stubResize(): (width: number, height: number) => void {
 }
 const karwan = stationId("karwan-bazar");
 const farmgate = stationId("farmgate");
+const ROUTE_START = { lat: 23.75, lng: 90.39 };
+
+// Station points stand in for the rider's end and for the streets where Google's path stops.
+const at = (name: string): Coordinate => {
+  const found = baselineDataset.stations.find((stop) => stop.name === name);
+  if (found === undefined) throw new Error(name);
+  return found.coordinate;
+};
 
 const svg = (container: HTMLElement): SVGSVGElement => {
   const found = container.querySelector("svg.map");
@@ -54,7 +57,7 @@ const svg = (container: HTMLElement): SVGSVGElement => {
   return found;
 };
 
-test("METRO-111 the map is one named application with a description and the fit view", () => {
+test("the map is one named application with a description and the fit view", () => {
   const { container } = render(<LineMap />);
   // happy-dom does not compute a name from an svg <title>; the real name is asserted in e2e/line-map.e2e.ts.
   const map = screen.getByRole("application");
@@ -71,7 +74,7 @@ test("METRO-111 the map is one named application with a description and the fit 
   expect(svg(container).querySelectorAll("circle.map__pin")).toHaveLength(16);
 });
 
-test("METRO-111 the map is the only tab stop and the station list names all 16 stations", () => {
+test("the map is the only tab stop and the station list names all 16 stations", () => {
   const { container } = render(<LineMap />);
   expect(container.querySelectorAll("[tabindex]")).toHaveLength(1);
   expect(container.querySelectorAll("a[href], input, select")).toHaveLength(0);
@@ -84,7 +87,7 @@ test("METRO-111 the map is the only tab stop and the station list names all 16 s
   expect(items[15]?.textContent).toBe("Motijheel");
 });
 
-test("METRO-115 at the fit view only the two termini are named; one zoom step names every station", () => {
+test("at the fit view only the two termini are named; one zoom step names every station", () => {
   const { container } = render(<LineMap />);
   const pills = [...container.querySelectorAll("text.map__pill-text")].map((n) => n.textContent);
   expect(pills).toEqual(["Uttara North", "Motijheel"]);
@@ -95,7 +98,7 @@ test("METRO-115 at the fit view only the two termini are named; one zoom step na
   expect(container.querySelectorAll("text.map__label")).toHaveLength(0);
 });
 
-test("METRO-111 at rest no station is highlighted and nothing else is drawn", () => {
+test("at rest no station is highlighted and nothing else is drawn", () => {
   const { container } = render(<LineMap />);
   expect(container.querySelector(".map__pin--hl")).toBeNull();
   expect(container.querySelector(".map__me")).toBeNull();
@@ -103,7 +106,7 @@ test("METRO-111 at rest no station is highlighted and nothing else is drawn", ()
   expect(container.querySelectorAll(".map__line--dim")).toHaveLength(0);
 });
 
-test("METRO-111 a highlighted station gets a halo, a larger pin, a pill and a list mark", () => {
+test("a highlighted station gets a halo, a larger pin, a pill and a list mark", () => {
   const { container } = render(<LineMap highlighted={[karwan, stationId("nowhere")]} />);
   expect(container.querySelectorAll(".map__pin--hl")).toHaveLength(1);
   expect(container.querySelector(".map__pin--hl")?.getAttribute("r")).toBe("7.5");
@@ -117,7 +120,7 @@ test("METRO-111 a highlighted station gets a halo, a larger pin, a pill and a li
   expect(screen.getByText("Karwan Bazar, highlighted").tagName).toBe("LI");
 });
 
-test("METRO-115 four grey planes are gone: the background and the dot grid are all that sits behind the line", () => {
+test("only the background and the dot grid sit behind the line", () => {
   const { container } = render(<LineMap />);
   expect(container.querySelectorAll("rect[class*=plane]")).toHaveLength(0);
   expect(
@@ -125,7 +128,7 @@ test("METRO-115 four grey planes are gone: the background and the dot grid are a
   ).toEqual(["map__bg", null]);
 });
 
-test("METRO-115 pins, labels and the position keep a fixed size on screen: the group scale is map units per pixel", () => {
+test("pins, labels and the position keep a fixed size on screen: the group scale is map units per pixel", () => {
   const resize = stubResize();
   const { container } = render(
     <LineMap highlighted={[karwan]} position={{ lat: 23.75, lng: 90.39 }} />,
@@ -153,7 +156,7 @@ test("METRO-115 pins, labels and the position keep a fixed size on screen: the g
   expect(scaleOfGroup(".map__pin")).toBeCloseTo(470 / 200 / 1.5, 3);
 });
 
-test("METRO-111 pill labels at the south end move left and below so they stay on the canvas", () => {
+test("pill labels at the south end move left and below so they stay on the canvas", () => {
   const { container } = render(
     <LineMap highlighted={[stationId("dhaka-university"), stationId("bangladesh-secretariat")]} />,
   );
@@ -172,7 +175,7 @@ test("METRO-111 pill labels at the south end move left and below so they stay on
   }
 });
 
-test("METRO-111 halo labels follow their placement (right, left, below)", () => {
+test("halo labels follow their placement (right, left, below)", () => {
   const { container } = render(<LineMap />);
   fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
   const anchors = Object.fromEntries(
@@ -186,7 +189,7 @@ test("METRO-111 halo labels follow their placement (right, left, below)", () => 
   expect(anchors["Bangladesh Secretariat"]).toBe("middle");
 });
 
-test("METRO-111 a user position and a walk path are drawn and described, from props only", () => {
+test("a user position and a walk path are drawn and described, from props only", () => {
   const { container } = render(
     <LineMap
       highlighted={[karwan]}
@@ -205,12 +208,38 @@ test("METRO-111 a user position and a walk path are drawn and described, from pr
   expect(description).toContain("A dashed walking path is drawn.");
 });
 
-test("METRO-111 a walk of fewer than two points draws no path", () => {
+test("a car route is drawn solid and described as one", () => {
+  const { container } = render(
+    <LineMap
+      highlighted={[karwan]}
+      origin={ROUTE_START}
+      walk={[ROUTE_START, at("Pallabi")]}
+      drive
+    />,
+  );
+  const route = container.querySelector("polyline.map__walk--drive");
+  expect(route?.getAttribute("stroke-width")).toBe("6");
+  expect(
+    container.querySelector("polyline.map__walk-casing--drive")?.getAttribute("stroke-width"),
+  ).toBe("10");
+  expect(container.querySelector("desc")?.textContent).toContain("A solid car route is drawn.");
+});
+
+test("in the directions view the fit button frames the route again after a zoom", () => {
+  const { container } = render(<LineMap highlighted={[karwan]} origin={ROUTE_START} />);
+  const framed = svg(container).getAttribute("viewBox");
+  fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+  expect(svg(container).getAttribute("viewBox")).not.toBe(framed);
+  fireEvent.click(screen.getByRole("button", { name: mapCopy.fitRoute }));
+  expect(svg(container).getAttribute("viewBox")).toBe(framed);
+});
+
+test("a walk of fewer than two points draws no path", () => {
   const { container } = render(<LineMap walk={[{ lat: 23.75, lng: 90.39 }]} />);
   expect(container.querySelector(".map__walk")).toBeNull();
 });
 
-test("METRO-111 a trip dims the line and draws the stretch between two stations, either way round", () => {
+test("a trip dims the line and draws the stretch between two stations, either way round", () => {
   const forward = render(<LineMap trip={{ from: farmgate, to: karwan }} />);
   const first = forward.container.querySelectorAll("polyline.map__line:not(.map__line--dim)");
   expect(forward.container.querySelectorAll(".map__line--dim")).toHaveLength(1);
@@ -227,13 +256,13 @@ test("METRO-111 a trip dims the line and draws the stretch between two stations,
   );
 });
 
-test("METRO-111 a trip with an unknown station is ignored", () => {
+test("a trip with an unknown station is ignored", () => {
   const { container } = render(<LineMap trip={{ from: farmgate, to: stationId("nowhere") }} />);
   expect(container.querySelectorAll(".map__line--dim")).toHaveLength(0);
   expect(container.querySelector("desc")?.textContent).not.toContain("Trip");
 });
 
-test("METRO-111 the map carries no style attribute and makes no network request", () => {
+test("the map carries no style attribute and makes no network request", () => {
   const fetchSpy = vi.spyOn(globalThis, "fetch");
   const { container } = render(
     <LineMap
@@ -247,7 +276,7 @@ test("METRO-111 the map carries no style attribute and makes no network request"
   fetchSpy.mockRestore();
 });
 
-test("METRO-115 the first render already uses the box's size, before any observer report", () => {
+test("the first render already uses the box's size, before any observer report", () => {
   // WebKit reports a first size a frame late: the box is read when the map mounts, so no frame has labels at the
   // wrong size. The stub never reports.
   stubResize();
@@ -260,19 +289,19 @@ test("METRO-115 the first render already uses the box's size, before any observe
   expect(Number(/scale\(([\d.]+)\)/u.exec(transform ?? "")?.[1])).toBeCloseTo(880 / 234, 3);
 });
 
-test("METRO-115 a size that rounds to the same pixels does not render the map again", () => {
+test("a size that rounds to the same pixels does not render the map again", () => {
   const resize = stubResize();
   render(<LineMap />);
   resize(390, 234);
   const settled = renders.mock.calls.length;
-  // A sheet drag reports a size on every frame: the same whole pixels are the same state, so no render.
+  // A sheet drag reports a size on every frame: the same whole pixels are the same state.
   resize(390.2, 233.8);
   resize(390, 234);
   expect(renders.mock.calls.length).toBe(settled);
   resize(390, 235);
   expect(renders.mock.calls.length).toBe(settled + 1);
 });
-test("METRO-115 the reported size decides where the end labels go: a short frame moves or drops what a tall one keeps", () => {
+test("the reported size decides where the end labels go: a short frame moves or drops what a tall one keeps", () => {
   const resize = stubResize();
   const { container } = render(<LineMap highlighted={[stationId("bangladesh-secretariat")]} />);
   const pills = (): Record<string, string | null> =>
@@ -294,7 +323,6 @@ test("METRO-115 the reported size decides where the end labels go: a short frame
   expect(short["Motijheel"]).not.toBe(tall["Motijheel"]);
 });
 
-const ROUTE_START = { lat: 23.75, lng: 90.39 };
 const linkCount = (container: HTMLElement): number =>
   container.querySelectorAll(".map__walk-link").length;
 
@@ -312,19 +340,12 @@ function endMarks(reversed: boolean): readonly string[] {
   return marks;
 }
 
-test("planning#372 the two marks follow the direction the route runs", () => {
+test("the two marks follow the direction the route runs", () => {
   expect(endMarks(false)).toEqual(["start", "end"]);
   expect(endMarks(true)).toEqual(["end", "start"]);
 });
 
-// Station points stand in for the rider's end and for the streets where Google's path stops.
-const at = (name: string): Coordinate => {
-  const found = baselineDataset.stations.find((stop) => stop.name === name);
-  if (found === undefined) throw new Error(name);
-  return found.coordinate;
-};
-
-test("planning#372 a link joins each route end that stops short of its mark, and none that reaches it", () => {
+test("a link joins each route end that stops short of its mark, and none that reaches it", () => {
   const station = at("Karwan Bazar");
   const far = at("Uttara North");
   const draw = (walk: readonly Coordinate[], reversed: boolean): number => {
@@ -343,7 +364,7 @@ test("planning#372 a link joins each route end that stops short of its mark, and
   expect(draw([nearStation, nearPlace], true)).toBe(2);
 });
 
-test("planning#372 on the schematic the station of a route keeps its name when the rider zooms in", () => {
+test("on the schematic the station of a route keeps its name when the rider zooms in", () => {
   const resize = stubResize();
   const { container } = render(
     <LineMap highlighted={[stationId("uttara-north")]} origin={ROUTE_START} />,
@@ -357,12 +378,20 @@ test("planning#372 on the schematic the station of a route keeps its name when t
   expect(name()).toBe("Uttara North");
 });
 
+test("a frame too short for the name of a route's station leaves it out", () => {
+  const resize = stubResize();
+  const { container } = render(<LineMap highlighted={[karwan]} origin={ROUTE_START} />);
+  expect(container.querySelector(".map__end-name")).not.toBeNull();
+  resize(390, 40);
+  expect(container.querySelector(".map__end-name")).toBeNull();
+});
+
 const controlNames = (): (string | null)[] =>
   screen.queryAllByRole("button").map((button) => button.getAttribute("aria-label"));
 
 const none = (): void => {};
 
-test("planning#373 a short map drops the fit button, then the zoom buttons, before they reach Google's terms", () => {
+test("a short map drops the fit button, then the zoom buttons, before they reach Google's terms", () => {
   const resize = stubResize();
   const pane = document.createElement("div");
   const base: BaseMap = {

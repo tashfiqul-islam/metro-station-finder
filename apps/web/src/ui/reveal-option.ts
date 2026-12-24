@@ -1,6 +1,6 @@
 /**
  * Scrolls a combobox's active option into its list, the least needed ("nearest"); a browser without the method just
- * skips it. Shared by the one search field (METRO-163) and Route and fare's station picker (planning#190).
+ * skips it.
  */
 export function revealOption(id: string): void {
   const node = document.getElementById(id);

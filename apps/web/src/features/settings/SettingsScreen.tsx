@@ -31,26 +31,22 @@ import "../../styles/components/settings.css";
 const THEMES: readonly ThemePreference[] = ["system", "light", "dark"];
 const PACES: readonly WalkingPace[] = ["normal", "slower"];
 
-/**
- * A theme chosen here applies at once, with no reveal (the circle reveal belongs to the header button), and is
- * saved; the same-page signal in `theme.ts` moves the header button with it.
- */
+/** A theme chosen here applies at once and is saved; the signal in `theme.ts` moves the header button with it. */
 function chooseTheme(preference: ThemePreference): void {
   applyPreference(preference, document.documentElement);
   savePreference(preference);
 }
 
 /**
- * The Settings screen (planning#193): Theme and Walking pace as native radio groups, then the fare source and the
- * About line. Both groups show what this page applies, so the header button, a hidden-then-shown screen and blocked
- * storage all agree.
+ * Theme and Walking pace, the recent stations, the fare source and the About line. The groups show what this page
+ * applies, so they agree with the header button even when storage is blocked.
  */
 export default function SettingsScreen(): ReactElement {
-  // planning#300: the prerendered page draws System, as the header button does, until React has adopted it.
+  // The prerendered page draws System, as the header button does, until React has adopted it.
   const theme = useSyncExternalStore(subscribePreference, appliedPreference, () => "system");
   const pace = usePace();
   const toast = useToast();
-  /** Clears the recent stations of search (planning#308); Undo, when there was something to clear, puts them back. */
+  /** Clears the recent stations of search; Undo, when there was something to clear, puts them back. */
   function clearRecents(): void {
     const before = readRecents();
     setRecents([]);
@@ -75,8 +71,8 @@ export default function SettingsScreen(): ReactElement {
                   className="theme-card__input"
                   type="radio"
                   name="theme"
-                  // planning#300: Firefox restores a radio's checked state across a reload, and hydration keeps the
-                  // DOM's, so a restored choice would hide the saved one. `off` turns that restore off (MDN).
+                  // Firefox restores a radio's checked state across a reload and hydration keeps it, so a restored
+                  // choice would hide the saved one.
                   autoComplete="off"
                   value={value}
                   checked={theme === value}
@@ -86,8 +82,7 @@ export default function SettingsScreen(): ReactElement {
                   className={`theme-card__preview theme-card__preview--${value}`}
                   aria-hidden="true"
                 />
-                {/* The handoff's foot and label spans are one here, the same layout, so the label's text stays
-                    within the depth the label lint reads. */}
+                {/* One span for foot and label: the label lint reads text only to this depth. */}
                 <span className="theme-card__foot theme-card__label">
                   {shellCopy.themeName[value]}
                   <span className="theme-card__radio" aria-hidden="true" />
@@ -136,7 +131,6 @@ export default function SettingsScreen(): ReactElement {
           </p>
           <p className="footnote">{settingsCopy.about}</p>
         </div>
-        {/* planning#356: the Google Maps notice and the privacy facts live on their own page. */}
         <Link className="btn btn--quiet settings__terms" href="/terms">
           {settingsCopy.terms}
         </Link>

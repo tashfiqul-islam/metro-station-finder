@@ -23,7 +23,7 @@ vi.mock("@googlemaps/js-api-loader", () => loader);
 
 const mapsLibrary = (): Promise<string> => Promise.resolve("maps-library");
 
-test("planning#197 planning#358 the loader sets the key, pinned version and Bangladesh region once and imports the three libraries", async () => {
+test("the loader sets the key, pinned version and Bangladesh region once and imports the three libraries", async () => {
   const setOptions = vi.fn<SetOptions>();
   const places = vi.fn<() => Promise<string>>(() => Promise.resolve("places-library"));
   const routes = vi.fn<() => Promise<string>>(() => Promise.resolve("routes-library"));
@@ -71,7 +71,7 @@ test("the map library is given without waiting for search and routes, all asked 
   expect(await rest).toEqual({ places: "places-library", routes: "routes-library" });
 });
 
-test("METRO-88 a failed load is kept and not retried", async () => {
+test("a failed load is kept and not retried", async () => {
   const places = vi.fn<() => Promise<string>>(() =>
     Promise.reject(new Error("script blocked key=abc")),
   );
@@ -87,7 +87,7 @@ test("METRO-88 a failed load is kept and not retried", async () => {
   expect(places).toHaveBeenCalledTimes(1);
 });
 
-test("planning#197 the real loader is wired to js-api-loader v2 setOptions and importLibrary", async () => {
+test("the real loader is wired to js-api-loader v2 setOptions and importLibrary", async () => {
   const libraries = await whole(loadLibraries("fake-key-for-tests"));
   expect(libraries).toEqual({
     places: "library:places",
@@ -102,7 +102,7 @@ test("planning#197 the real loader is wired to js-api-loader v2 setOptions and i
   expect(loader.importLibrary.mock.calls).toEqual([["maps"], ["places"], ["routes"]]);
 });
 
-test("METRO-114 reset forgets a failure so a later load tries again, with the options set once", async () => {
+test("reset forgets a failure so a later load tries again, with the options set once", async () => {
   const setOptions = vi.fn<SetOptions>();
   const places = vi
     .fn<() => Promise<string>>()
@@ -121,7 +121,7 @@ test("METRO-114 reset forgets a failure so a later load tries again, with the op
   expect(setOptions).toHaveBeenCalledTimes(1);
 });
 
-test("planning#302 offline, a load starts no script request, and after reset it loads once online", async () => {
+test("offline, a load starts no script request, and after reset it loads once online", async () => {
   const setOptions = vi.fn<SetOptions>();
   const places = vi.fn<() => Promise<string>>(() => Promise.resolve("places-library"));
   const routes = vi.fn<() => Promise<string>>(() => Promise.resolve("routes-library"));
@@ -131,7 +131,7 @@ test("planning#302 offline, a load starts no script request, and after reset it 
   try {
     const first = load("fake-key-for-tests");
     await expect(first).rejects.toThrow("no network connection");
-    // planning#304: a second offline load gets the kept rejection, not a new attempt.
+    // A second offline load gets the kept rejection, not a new attempt.
     expect(load("fake-key-for-tests")).toBe(first);
     expect(setOptions).not.toHaveBeenCalled();
     expect(places).not.toHaveBeenCalled();
@@ -150,6 +150,6 @@ test("planning#302 offline, a load starts no script request, and after reset it 
   expect(places).toHaveBeenCalledTimes(1);
 });
 
-test("METRO-114 the real reset is exported for the provider", () => {
+test("the real reset is exported for the provider", () => {
   expect(typeof resetLibraries).toBe("function");
 });

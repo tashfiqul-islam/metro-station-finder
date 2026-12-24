@@ -12,7 +12,7 @@ export type WalkingDistanceMeters = number & { readonly [walkingBrand]: true };
 const EARTH_RADIUS_KM = 6371;
 const toRadians = (degrees: number): number => degrees * (Math.PI / 180);
 
-/** Haversine distance, Earth radius 6371 km (the legacy baseline formula). */
+/** Haversine distance on a sphere of radius 6371 km. */
 export function geographicDistanceKm(from: Coordinate, to: Coordinate): GeographicDistanceKm {
   const dLat = toRadians(to.lat - from.lat);
   const dLng = toRadians(to.lng - from.lng);

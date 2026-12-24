@@ -4,15 +4,14 @@ import { useSheet } from "../../shell/use-sheet";
 
 /** Moves keyboard focus to the map (its one tab stop), where the current station is highlighted. */
 function focusMap(): void {
-  // The keyboard stop, not the marks svg Google's pane holds once the base map is shown (planning#197).
+  // The keyboard stop, not the marks svg that Google's pane holds once the base map is shown.
   const map = document.querySelector<SVGElement>(".line-map svg.map");
   if (typeof map?.focus === "function") map.focus();
 }
 
 /**
- * "Show on map", shared by Nearby and Station detail (planning#194, extracted from Nearby unchanged): the sheet drops
- * to peek and keyboard focus moves to the map. A full sheet hides the map (shell.css), and a hidden element cannot
- * take focus, so focus moves once that snap has committed, not in the click handler.
+ * "Show on map": the sheet drops to peek and keyboard focus moves to the map. A full sheet hides the map and a hidden
+ * element cannot take focus, so focus moves once that snap has committed, not in the click handler.
  */
 export function useShowOnMap(): () => void {
   const { snap, setSnap } = useSheet();

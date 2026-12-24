@@ -50,7 +50,7 @@
   letter-spacing: -0.01em;
   color: var(--color-fg);
 }
-/* The box clips its overflow (its rounded corners), so the input's ring is drawn inside the input (planning#301). */
+/* The box clips its overflow (its rounded corners), so the input's ring is drawn inside the input. */
 .palette__input:focus-visible {
   outline-offset: calc(-1 * var(--focus-width));
 }

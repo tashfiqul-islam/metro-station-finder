@@ -64,8 +64,8 @@ function errorsOf(run: () => void): unknown[] {
   return errors;
 }
 
-test("planning#209 a transient failure of the dependency step is retried until it succeeds", () => {
-  // Exit code 100 is what apt-get update returned in the failed runs.
+test("a transient failure of the dependency step is retried until it succeeds", () => {
+  // Exit code 100 is what a failed apt-get update returns.
   const { deps, events } = harness((argv, call) => (isDeps(argv) && call < 3 ? 100 : 0));
   expect(installPlaywright(deps, "chromium")).toBe(0);
   expect(events).toEqual([
@@ -85,7 +85,7 @@ test("planning#209 a transient failure of the dependency step is retried until i
   ]);
 });
 
-test("planning#209 a persistent dependency failure fails with the last exit code and never reaches the browser download", () => {
+test("a persistent dependency failure fails with the last exit code and never reaches the browser download", () => {
   const { deps, commands, events } = harness((argv) => (isDeps(argv) ? 100 : 0));
   expect(installPlaywright(deps, "webkit")).toBe(100);
   expect(commands).toHaveLength(3);
@@ -103,7 +103,7 @@ test("planning#209 a persistent dependency failure fails with the last exit code
   expect(withRetries(quiet, "x", ["cmd"], [1, 1])).toBe(3);
 });
 
-test("planning#209 the browser download is retried on its own, without the apt recovery", () => {
+test("the browser download is retried on its own, without the apt recovery", () => {
   const { deps, events, commands } = harness((argv, call) => (!isDeps(argv) && call < 3 ? 1 : 0));
   expect(installPlaywright(deps, "firefox")).toBe(0);
   expect(commands.filter((argv) => !isDeps(argv))).toHaveLength(2);
@@ -114,7 +114,7 @@ test("planning#209 the browser download is retried on its own, without the apt r
   expect(never.commands.filter((argv) => !isDeps(argv))).toHaveLength(2);
 });
 
-test("planning#209 a first-try success runs each command once, cut by timeout, for the browser set asked for", () => {
+test("a first-try success runs each command once, cut by timeout, for the browser set asked for", () => {
   const { deps, commands } = harness(() => 0);
   expect(installPlaywright(deps, "webkit")).toBe(0);
   expect(commands).toEqual([
@@ -123,7 +123,7 @@ test("planning#209 a first-try success runs each command once, cut by timeout, f
   ]);
 });
 
-test("planning#209 a failed preparation stops the install with its exit code, and an unknown browser set throws", () => {
+test("a failed preparation stops the install with its exit code, and an unknown browser set throws", () => {
   const { deps, commands } = harness(() => 0, 1);
   expect(installPlaywright(deps, "chromium")).toBe(1);
   expect(commands).toEqual([]);
@@ -131,17 +131,17 @@ test("planning#209 a failed preparation stops the install with its exit code, an
   expect(() => installPlaywright(deps, "")).toThrow("Unknown browser set");
 });
 
-test("planning#209 planning#222 the worst case of a hit or a miss adds up to 575 s, inside the ten minute step limit", () => {
+test("the worst case of a hit or a miss adds up to 575 s, inside the ten minute step limit", () => {
   // prepare 15 + deps 3 x 105 + pauses 40 + recovery 2 x 20 + browsers 2 x 80 + pause 5; a hit is shorter.
   expect(OFFLINE_ATTEMPT_SECONDS + 5).toBeLessThan(ONLINE_DEPS_SECONDS);
   expect(INSTALL_BUDGET_SECONDS).toBe(575);
 });
 
-test("planning#209 runCommand returns the exit code, and 1 for a program that cannot start; sleepSeconds waits", () => {
+test("runCommand returns the exit code, and 1 for a program that cannot start; sleepSeconds waits", () => {
   expect(runCommand(["node", "-e", "process.exit(0)"])).toBe(0);
   expect(runCommand(["node", "-e", "process.exit(100)"])).toBe(100);
   expect(runCommand(["node", "-e", "process.kill(process.pid, 'SIGKILL')"])).not.toBe(0);
-  expect(runCommand(["no-such-program-209"])).toBe(1);
+  expect(runCommand(["no-such-program"])).toBe(1);
   const started = performance.now();
   sleepSeconds(0.05);
   expect(performance.now() - started).toBeGreaterThanOrEqual(45);
@@ -177,7 +177,7 @@ function withSources(
   }
 }
 
-test("planning#209 prepare removes only the files of packages.microsoft.com and returns a failed removal", () => {
+test("prepare removes only the files of packages.microsoft.com and returns a failed removal", () => {
   const files = { "microsoft-prod.list": MICROSOFT, "ubuntu.sources": MIRRORED };
   withSources(files, ({ dir, deps, commands, logs }) => {
     // Subdirectories are skipped, even ones named like a source file.
@@ -198,7 +198,7 @@ test("planning#209 prepare removes only the files of packages.microsoft.com and 
   );
 });
 
-test("planning#209 recover stops apt, repairs dpkg and switches the mirror list once", () => {
+test("recover stops apt, repairs dpkg and switches the mirror list once", () => {
   withSources({ "ubuntu.sources": MIRRORED, "copy.list": MIRRORED }, (fixture) => {
     mkdirSync(join(fixture.dir, "dir.sources"));
     fixture.deps.recover();
@@ -233,7 +233,7 @@ test("planning#209 recover stops apt, repairs dpkg and switches the mirror list 
   );
 });
 
-test("planning#209 main takes exactly one browser set and returns the install exit code", () => {
+test("main takes exactly one browser set and returns the install exit code", () => {
   const { deps } = harness(() => 0);
   expect(main(["chromium"], deps, CI)).toBe(0);
   expect(main(["chromium"], harness((argv) => (isDeps(argv) ? 100 : 0)).deps, CI)).toBe(100);
@@ -241,7 +241,7 @@ test("planning#209 main takes exactly one browser set and returns the install ex
   expect(errorsOf(() => expect(main(["chromium", "firefox"], deps, CI)).toBe(2))).toHaveLength(1);
 });
 
-test("planning#209 main refuses outside GitHub Actions or off Linux, before any command, sudo included", () => {
+test("main refuses outside GitHub Actions or off Linux, before any command, sudo included", () => {
   // The default host is this process: it is accepted only on Linux inside GitHub Actions.
   const hosted = process.env["GITHUB_ACTIONS"] === "true" && process.platform === "linux";
   for (const host of [
@@ -252,7 +252,7 @@ test("planning#209 main refuses outside GitHub Actions or off Linux, before any 
     { env: { GITHUB_ACTIONS: "true" }, platform: "darwin" },
   ] satisfies (Host | undefined)[]) {
     if (host === undefined && hosted) continue;
-    // Real runner dependencies over a sources directory that holds a Microsoft source: refusing means no sudo rm.
+    // Refusing means the Microsoft source is not even removed.
     withSources({ "m.list": MICROSOFT }, ({ deps, commands }) => {
       expect(errorsOf(() => expect(main(["chromium"], deps, host)).toBe(2))).toEqual([REFUSAL]);
       expect(commands).toEqual([]);
@@ -260,7 +260,7 @@ test("planning#209 main refuses outside GitHub Actions or off Linux, before any 
   }
 });
 
-test("planning#222 a system package cache hit installs the cached packages once from disk, never from the mirror", () => {
+test("a system package cache hit installs the cached packages once from disk, never from the mirror", () => {
   const { deps, events, commands } = harness(() => 0);
   expect(installPlaywright(deps, "webkit", ["/c/a.deb", "/c/b.deb"])).toBe(0);
   expect(commands).toEqual([
@@ -293,7 +293,7 @@ test("planning#222 a system package cache hit installs the cached packages once 
   );
 });
 
-test("planning#222 main installs the sorted .deb files of $HOME/apt-archives only when APT_CACHE_HIT is exactly true", () => {
+test("main installs the sorted .deb files of $HOME/apt-archives only when APT_CACHE_HIT is exactly true", () => {
   const home = mkdtempSync(join(tmpdir(), "home-"));
   const archives = join(home, APT_ARCHIVES);
   try {

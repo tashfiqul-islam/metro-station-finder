@@ -5,22 +5,15 @@ import { pickerCopy } from "../station-picker/copy";
 import { copy } from "./copy";
 import type { NoticeVariants } from "./copy";
 
-/**
- * METRO-120 guard. Scope, exactly: every entry of `features/nearest-station/copy.ts`, of
- * `features/place-search/copy.ts` and of `features/station-picker/copy.ts`. Copy written anywhere else (the shell, the error fallback) is not scanned.
- */
+/** Every entry of the three `copy.ts` files imported here; copy written anywhere else is not scanned. */
 const SEARCH_STEP = "Search for a place instead.";
 const PICK_STEP = "Pick a station instead.";
-/**
- * planning#348 c1: a place the user just searched for is outside Dhaka, so its search variant asks for a place in
- * Dhaka instead of telling the user to search for a place. The one pair with another search step.
- */
+/** The one pair with another search step: a place the user just searched for is outside Dhaka. */
 const SEARCH_STEPS: Readonly<Record<string, string>> = { outsidePlace: "Try a place in Dhaka." };
 
 /**
- * Plain strings that may mention search because they are not a suggested next step: the action's own label, the
- * consent line, the two statements that place search is unavailable, and the field's own label, placeholder and
- * clear button (METRO-163). A new key that mentions search must be a `{ search, pick }` pair or be added here on purpose.
+ * Plain strings that may mention search because they suggest no next step. A new key that mentions search must be a
+ * `{ search, pick }` pair or be added here on purpose.
  */
 const MAY_MENTION_SEARCH: Record<string, readonly string[]> = {
   nearest: ["searchLabel", "consent", "privacy", "searchUnavailable", "searchNoConnection"],
@@ -71,15 +64,13 @@ const plain = entries.flatMap((e) =>
   typeof e.value === "string" ? [{ ...e, value: e.value }] : [],
 );
 
-test("METRO-120 guard: every entry is text or a { search, pick } pair, nothing else", () => {
+test("every entry is text or a { search, pick } pair, nothing else", () => {
   const odd = entries.filter((e) => typeof e.value !== "string" && !isVariants(e.value));
   expect(odd.map((e) => `${e.source}.${e.key}`)).toEqual([]);
 });
 
-test("METRO-120 guard: the notices that name a next step each have a search and a pick variant", () => {
-  // The four location notices of METRO-103/113 and the two out-of-area ones of planning#336 and planning#348. A new
-  // notice with a next step must be a pair, so it joins this list and the guards below; a plain string that suggests
-  // a step fails the plain-string guard.
+test("the notices that name a next step each have a search and a pick variant", () => {
+  // A new notice with a next step must be a pair, so it joins this list and the rules below.
   expect(new Set(variants.map((e) => e.key))).toEqual(
     new Set(["denied", "outside", "outsidePlace", "roughKnown", "roughUnknown", "unavailable"]),
   );
@@ -94,13 +85,13 @@ test("METRO-120 guard: the notices that name a next step each have a search and 
   }
 });
 
-test("METRO-120 guard: no pick variant names a search action", () => {
+test("no pick variant names a search action", () => {
   for (const { key, value } of variants) {
     expect(value.pick, key).not.toMatch(/search/iu);
   }
 });
 
-test("METRO-120 guard: a plain string mentions search only where it is not a next step", () => {
+test("a plain string mentions search only where it is not a next step", () => {
   const stray = plain.filter(
     (e) => /search/iu.test(e.value) && !(MAY_MENTION_SEARCH[e.source] ?? []).includes(e.key),
   );
@@ -109,13 +100,11 @@ test("METRO-120 guard: a plain string mentions search only where it is not a nex
   expect(plain.filter((e) => /search for a place/iu.test(e.value)).map((e) => e.key)).toEqual([
     "searchLabel",
   ]);
-  // Since METRO-163 station names keep working in the one field, so no plain string names a step ("instead"):
-  // the next steps live only in the { search, pick } pairs above.
+  // The next steps live only in the { search, pick } pairs above.
   expect(plain.filter((e) => /instead/iu.test(e.value))).toEqual([]);
 });
 
-test("METRO-120 guard: the guard itself fails on a stray notice (a mutation check)", () => {
-  // A new plain notice that names the search, and a pair with an extra key, must both be caught by the rules.
+test("the rules catch a stray notice and a pair with an extra key", () => {
   const fake: Entry[] = [
     { source: "nearest", key: "newNotice", value: "Something failed. Search for a place instead." },
     { source: "nearest", key: "odd", value: { search: "a", pick: "b", extra: "c" } },

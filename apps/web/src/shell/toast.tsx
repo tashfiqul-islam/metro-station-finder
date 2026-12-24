@@ -16,7 +16,7 @@ import type { ToastShown } from "./toast-view";
 // With the shell, not the lazy view: the service-worker update prompt (`sw/register.ts`) uses these classes too.
 import "../styles/components/toast.css";
 
-/** How long a toast stays (handoff, Toast): 4 s, 6 s with Undo; "Change undone" is the view's (`toast-view.tsx`). */
+/** How long a toast stays: 4 s, 6 s with Undo; "Change undone" is the view's (`toast-view.tsx`). */
 const PLAIN_MS = 4000;
 const UNDO_MS = 6000;
 
@@ -57,10 +57,9 @@ export const ApiContext = createContext<ToastApi | null>(null);
 const StateContext = createContext<ToastState | null>(null);
 
 /**
- * The toast provider (METRO-158): one toast at a time, owned by `AppShell`; the region is `ToastRegion`.
- * "Never two at once" covers provider toasts only. The service-worker update prompt (`sw/register.ts`) is KEPT as
- * its own DOM, not moved onto this provider (it has no timer, an "Updating..." state and must outlive a later
- * toast), and shares the `.toast-region` element with it: React owns only its own child there.
+ * The toast provider: one toast at a time, owned by `AppShell`; the region is `ToastRegion`. The service-worker
+ * update prompt (`sw/register.ts`) is its own DOM, because it has no timer, has an "Updating..." state and must
+ * outlive a later toast. It shares the `.toast-region` element: React owns only its own child there.
  */
 export function ToastProvider({ children }: { readonly children: ReactNode }): ReactElement {
   const [current, setCurrent] = useState<ToastShown | null>(null);
@@ -111,12 +110,10 @@ export function ToastProvider({ children }: { readonly children: ReactNode }): R
 }
 
 /**
- * The announcement, in two regions that are always in the page, so assistive technology is already watching when
- * text arrives: an `<output>` (implicit `role="status"`, polite) for a toast and an `aria-live="assertive"` region
- * for an error toast (not `role="alert"`, so the page has no empty alert at rest). Both are here, not in the lazy view (planning#185), so a toast is announced before its view
- * has loaded and also when it cannot load. The text is a new element each time, so the same words shown twice are
- * announced twice. The visible copy is `aria-hidden`, so it is not read a second time (the buttons stay in the
- * accessibility tree).
+ * The announcement, in two regions that are always in the page, so assistive technology is already watching when text
+ * arrives: an `<output>` (implicit `role="status"`, polite) for a toast and an `aria-live="assertive"` region for an
+ * error toast. Both are here, not in the lazy view, so a toast is announced before its view has loaded and also when
+ * it cannot load. The text is a new element each time, so the same words shown twice are announced twice.
  */
 export function ToastLive(): ReactElement {
   const current = useContext(StateContext)?.current;
@@ -132,9 +129,9 @@ export function ToastLive(): ReactElement {
 }
 
 /**
- * The visible toast is a deferred shell chunk (planning#185, ADR-0035), fetched with the first toast: silent while
- * it loads (`ToastLive` has already announced the text), and if it cannot be fetched, the fixed failure text, which
- * takes no focus and is not spoken (each toast would repeat it; its own text is announced), until its time is up.
+ * The visible toast is a deferred shell chunk, fetched with the first toast. It is silent while it loads, and when it
+ * cannot be fetched it shows the fixed failure text, which takes no focus and is not spoken: each toast would repeat
+ * it, and the toast's own text is announced.
  */
 const Toast = lazyFeature(() => import("./toast-view"), undefined, false);
 

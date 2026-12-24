@@ -4,9 +4,8 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 
 /**
- * The real node binary among the lookup results. On Windows an installer may also leave an extensionless shim
- * (a script) that cannot be copied to `gh.exe`, so only `.exe` results qualify there. Throws with everything
- * that was found so a wrong PATH is easy to diagnose.
+ * The real node binary among the lookup results. On Windows only an `.exe` qualifies: an extensionless shim cannot be
+ * copied to `gh.exe`.
  */
 export function pickNode(candidates: readonly string[], platform: string): string {
   const found = candidates.map((line) => line.trim()).filter((line) => line !== "");
@@ -29,12 +28,10 @@ export function assertStandIn(stdout: string | null | undefined, copy: string): 
 }
 
 /**
- * Test helper: runs `run` with a stand-in `gh` first on PATH, so code that spawns the real `gh` is exercised
- * without a network, a token or an installed gh. The stand-in is a copy of node that preloads a script
- * through NODE_OPTIONS, and it is probed once before `run` starts. Behaviour follows `process.env.FAKE_GH`,
- * which `run` may set: unset prints `listing <arguments>` and exits 0, `fail` prints `gh: denied ` on stderr
- * and `by policy` on stdout and exits 4, `silent` exits 5 with no output, and `stdout:<text>` prints `<text>`
- * and exits 0. PATH, NODE_OPTIONS and FAKE_GH are restored in `finally`, and the probe gets its own environment, so nothing outside `run` sees them.
+ * Test helper: runs `run` with a stand-in `gh` first on PATH, so code that spawns `gh` runs without a network or a
+ * token. The stand-in is a copy of node that preloads a script. Behaviour follows `process.env.FAKE_GH`, which `run`
+ * may set: unset prints `listing <arguments>`, `fail` prints to both streams and exits 4, `silent` exits 5 with no
+ * output, and `stdout:<text>` prints `<text>`. The environment is restored afterwards.
  */
 export async function withFakeGh<T>(run: () => Promise<T> | T): Promise<T> {
   const node = pickNode(

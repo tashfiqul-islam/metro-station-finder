@@ -18,7 +18,7 @@ function stubMotion(reduced: boolean): void {
 const settled = { ready: Promise.resolve(), finished: Promise.resolve() };
 const skipped = (): Promise<never> => Promise.reject(new DOMException("skipped", "AbortError"));
 
-test("METRO-105 without View Transitions the theme changes at once", async () => {
+test("without View Transitions the theme changes at once", async () => {
   stubMotion(false);
   const change = vi.fn<() => void>();
   await revealTheme(change, { x: 1, y: 2 }, { documentElement: document.documentElement });
@@ -26,7 +26,7 @@ test("METRO-105 without View Transitions the theme changes at once", async () =>
   expect(document.documentElement.classList.contains("vt-theme")).toBe(false);
 });
 
-test("METRO-105 under reduced motion the theme changes at once even with View Transitions", async () => {
+test("under reduced motion the theme changes at once even with View Transitions", async () => {
   stubMotion(true);
   const startViewTransition = vi.fn<StartViewTransition>();
   const change = vi.fn<() => void>();
@@ -39,7 +39,7 @@ test("METRO-105 under reduced motion the theme changes at once even with View Tr
   expect(startViewTransition).not.toHaveBeenCalled();
 });
 
-test("METRO-105 with View Transitions the change runs inside the transition and a circle reveal is animated", async () => {
+test("with View Transitions the change runs inside the transition and a circle reveal is animated", async () => {
   stubMotion(false);
   const animate = vi.fn<HTMLElement["animate"]>();
   const root = document.documentElement;
@@ -70,7 +70,7 @@ test("METRO-105 with View Transitions the change runs inside the transition and 
   Reflect.deleteProperty(root, "animate");
 });
 
-test("METRO-105 a skipped transition still applies the change once and clears the marker", async () => {
+test("a skipped transition still applies the change once and clears the marker", async () => {
   stubMotion(false);
   const change = vi.fn<() => void>();
   await revealTheme(
@@ -85,7 +85,7 @@ test("METRO-105 a skipped transition still applies the change once and clears th
   expect(document.documentElement.classList.contains("vt-theme")).toBe(false);
 });
 
-test("METRO-105 a skipped transition whose callback did run does not apply the change twice", async () => {
+test("a skipped transition whose callback did run does not apply the change twice", async () => {
   stubMotion(false);
   const change = vi.fn<() => void>();
   await revealTheme(

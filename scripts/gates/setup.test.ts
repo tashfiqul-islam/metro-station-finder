@@ -29,7 +29,7 @@ function harness(results: readonly RunResult[] = []) {
   return { calls, errors, overrides };
 }
 
-test("planning#210 `bun run setup` runs the three steps in order, in the checkout, with the global mise config emptied", async () => {
+test("`bun run setup` runs the three steps in order, in the checkout, with the global mise config emptied", async () => {
   const manifest: unknown = JSON.parse(await readFile(resolve("package.json"), "utf8"));
   const scripts = isRecord(manifest) ? manifest["scripts"] : undefined;
   expect(isRecord(scripts) ? scripts["setup"] : undefined).toBe("bun run scripts/gates/setup.ts");
@@ -65,7 +65,7 @@ test.each([
   ],
   [[{ status: null, signal: "SIGKILL" }], 1, 1, "stopped by SIGKILL"],
 ] as const)(
-  "planning#210 a failing, unstartable or killed step stops setup visibly (%#)",
+  "a failing, unstartable or killed step stops setup visibly (%#)",
   (results, code, steps, message) => {
     const { calls, errors, overrides } = harness(results);
     expect(setupMain({}, overrides, "/repo")).toBe(code);
@@ -75,7 +75,7 @@ test.each([
   },
 );
 
-test("planning#210 the empty mise config is created once inside .local, and emptied if someone fills it", async () => {
+test("the empty mise config is created once inside .local, and emptied if someone fills it", async () => {
   const root = await mkdtemp(join(tmpdir(), "metro-setup-"));
   try {
     const path = emptyMiseConfig(root);
@@ -91,7 +91,7 @@ test("planning#210 the empty mise config is created once inside .local, and empt
   }
 });
 
-test("planning#210 the real runner and console report a program that does not exist", () => {
+test("the real runner and console report a program that does not exist", () => {
   const lines: string[] = [];
   const log = jest
     .spyOn(console, "log")
@@ -115,16 +115,15 @@ test("planning#210 the real runner and console report a program that does not ex
   ]);
 });
 
-test("planning#232 a checkout at a filesystem root gets no ceiling, since it has no parent folder", () => {
+test("a checkout at a filesystem root gets no ceiling, since it has no parent folder", () => {
   const { calls, overrides } = harness();
   expect(setupMain({}, overrides, resolve("/"))).toBe(0);
   for (const call of calls) expect(call.env).not.toHaveProperty("MISE_CEILING_PATHS");
 });
 
-// Real mise in a fake checkout below a fake parent-folder config that pins latest. Every mise directory and config
-// source points into the temporary directory and the search stops below it, so the developer's own config and
-// tool store are never read. `--dry-run` checks the locked resolution without downloading: it passes offline.
-test("planning#232 setup's environment ignores a parent-folder mise config, and the tools check names the fix without it", async () => {
+// Real mise in a fake checkout below a parent-folder config that pins latest. Every mise directory points into the
+// temporary directory, and `--dry-run` checks the locked resolution without downloading.
+test("setup's environment ignores a parent-folder mise config, and the tools check names the fix without it", async () => {
   const dir = await mkdtemp(join(tmpdir(), "metro-mise-ceiling-"));
   try {
     const parent = join(dir, "parent");
@@ -162,8 +161,7 @@ test("planning#232 setup's environment ignores a parent-folder mise config, and 
     expect(problem).toContain("MISE_CEILING_PATHS");
     expect(install(withoutCeiling)).not.toBe(0);
 
-    // A global config file that is also a parent-folder config (~/.config/mise/config.toml for a checkout under
-    // home) gets the ceiling fix on the first run; a global file outside the parent folders does not.
+    // A global config that is also in a parent folder gets the ceiling fix; one elsewhere does not.
     await rm(join(parent, "mise.toml"));
     const homeGlobal = join(parent, ".config", "mise", "config.toml");
     const otherGlobal = join(dir, "global.toml");
@@ -184,9 +182,8 @@ test("planning#232 setup's environment ignores a parent-folder mise config, and 
   }
 });
 
-// Real mise with a fake config in a temporary directory. A system config survives setup's emptied global config and
-// ceiling, so `mise install --locked` would fail on it: setup must stop before step 1 with the fix instead.
-test("planning#239 setup fails with the fix before step 1 when a mise config it does not replace adds a tool", async () => {
+// A system config survives setup's emptied global config, so setup must stop before step 1 with the fix.
+test("setup fails with the fix before step 1 when a mise config it does not replace adds a tool", async () => {
   const dir = await mkdtemp(join(tmpdir(), "metro-setup-mise-"));
   try {
     const system = join(dir, "system.toml");

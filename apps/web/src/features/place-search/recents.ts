@@ -4,12 +4,12 @@ import { useSyncExternalStore } from "react";
 
 import { readStored, stored, writeStored } from "../../storage";
 
-/** At most this many recent stations are kept and listed, newest first (planning#308). */
+/** At most this many recent stations are kept and listed, newest first. */
 export const MAX_RECENTS = 5;
 
 /**
- * The stored form: up to five distinct known station ids split by one space, or "" for none. Station ids only: a
- * place's label is Google content, which ADR-0009 forbids storing, so only stations are remembered (planning#308).
+ * The stored form: up to five distinct known station ids split by one space, or "" for none. Station ids only: a place's
+ * label is Google content, which its terms forbid storing.
  */
 function isRecentList(value: unknown): value is string {
   if (value === "") return true;
@@ -70,7 +70,7 @@ export function subscribeRecents(listener: () => void): () => void {
   };
 }
 
-/** The recent station ids; a prerendered page (planning#300) has none until React has adopted it. */
+/** The recent station ids; a prerendered page has none until React has adopted it. */
 export function useRecents(): readonly StationId[] {
   return split(useSyncExternalStore(subscribeRecents, readRaw, () => ""));
 }

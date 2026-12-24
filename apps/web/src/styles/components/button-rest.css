@@ -1,6 +1,6 @@
-/* button-rest.css: the rest of the buttons (METRO-158). `button.css` keeps only `.btn` and `.btn--primary`, which the
-   entry's lazy failure state draws; every screen chunk that used `button.css` imports this file in its place, so the
-   entry CSS stays small. Colours only via var(--…). Breakpoint 768px. */
+/* button-rest.css: the rest of the buttons. `button.css` keeps only `.btn` and `.btn--primary`, which the entry's
+   lazy failure state draws; every screen chunk imports this file in its place, so the entry CSS stays small.
+   Colours only via var(--…). Breakpoint 768px. */
 
 .btn--quiet {
   background: var(--color-card);

@@ -109,7 +109,7 @@ const action = (): HTMLButtonElement | null | undefined =>
 const close = (): HTMLButtonElement | null | undefined =>
   region()?.querySelector<HTMLButtonElement>("button[aria-label=Dismiss]");
 
-test("METRO-106 registers /sw.js with root scope and no HTTP caching of the worker, and mounts an empty status region", async () => {
+test("registers /sw.js with root scope and no HTTP caching of the worker, and mounts an empty status region", async () => {
   const { container, env } = setup();
   await registerWorker(container, env);
   expect(container.registered).toEqual([["/sw.js", { scope: "/", updateViaCache: "none" }]]);
@@ -117,14 +117,14 @@ test("METRO-106 registers /sw.js with root scope and no HTTP caching of the work
   expect(document.querySelectorAll("[role=status]")).toHaveLength(1);
 });
 
-test("METRO-106 the region falls back to the body when the shell has no toast region", async () => {
+test("the region falls back to the body when the shell has no toast region", async () => {
   document.body.innerHTML = "";
   const { container, env } = setup();
   await registerWorker(container, env);
   expect(document.body.querySelector(":scope > [role=status]")).not.toBeNull();
 });
 
-test("METRO-106 the first install (no active worker when found) offers nothing", async () => {
+test("the first install (no active worker when found) offers nothing", async () => {
   const { container, env, timers } = setup();
   container.registration.active = null;
   await registerWorker(container, env);
@@ -135,7 +135,7 @@ test("METRO-106 the first install (no active worker when found) offers nothing",
   expect(region()?.childElementCount).toBe(0);
 });
 
-test("METRO-106 a first install whose 'installed' event arrives after the page was claimed offers nothing (WebKit order)", async () => {
+test("a first install whose 'installed' event arrives after the page was claimed offers nothing (WebKit order)", async () => {
   const { container, env, timers } = setup();
   container.registration.active = null;
   container.controller = null;
@@ -150,7 +150,7 @@ test("METRO-106 a first install whose 'installed' event arrives after the page w
   expect(region()?.childElementCount).toBe(0);
 });
 
-test("METRO-106 an update that installs while a worker is active fills the prompt after the region was mounted empty", async () => {
+test("an update that installs while a worker is active fills the prompt after the region was mounted empty", async () => {
   const { container, env, timers } = setup();
   await registerWorker(container, env);
   const worker = new FakeWorker();
@@ -167,7 +167,7 @@ test("METRO-106 an update that installs while a worker is active fills the promp
   expect(close()).not.toBeNull();
 });
 
-test("METRO-106 a worker already waiting at registration is offered too", async () => {
+test("a worker already waiting at registration is offered too", async () => {
   const { container, env, timers } = setup();
   container.registration.waiting = new FakeWorker();
   await registerWorker(container, env);
@@ -175,7 +175,7 @@ test("METRO-106 a worker already waiting at registration is offered too", async 
   expect(region()?.textContent).toContain(swCopy.ready);
 });
 
-test("METRO-106 Reload messages the registration's waiting worker, moves focus to Dismiss at once, says Updating, and the page reloads once the worker has taken over", async () => {
+test("Reload messages the registration's waiting worker, moves focus to Dismiss at once, says Updating, and the page reloads once the worker has taken over", async () => {
   const { container, env, timers, reloads } = setup();
   const waiting = new FakeWorker();
   container.registration.waiting = waiting;
@@ -195,7 +195,7 @@ test("METRO-106 Reload messages the registration's waiting worker, moves focus t
   expect(reloads).toEqual([1]);
 });
 
-test("METRO-106 when the new worker never takes over, the status says so in fixed words and focus stays on Dismiss", async () => {
+test("when the new worker never takes over, the status says so in fixed words and focus stays on Dismiss", async () => {
   const { container, env, timers } = setup();
   container.registration.waiting = new FakeWorker();
   await registerWorker(container, env);
@@ -207,7 +207,7 @@ test("METRO-106 when the new worker never takes over, the status says so in fixe
   expect(document.activeElement).toBe(close());
 });
 
-test("METRO-106 Reload tells the waiting worker the registration holds now, not a stale reference to an older one (WebKit)", async () => {
+test("Reload tells the waiting worker the registration holds now, not a stale reference to an older one (WebKit)", async () => {
   const { container, env, timers } = setup();
   const stale = new FakeWorker();
   const current = new FakeWorker();
@@ -220,7 +220,7 @@ test("METRO-106 Reload tells the waiting worker the registration holds now, not 
   expect(stale.messages).toEqual([]);
 });
 
-test("METRO-106 Reload after another tab already applied the update only reloads, and tells no worker", async () => {
+test("Reload after another tab already applied the update only reloads, and tells no worker", async () => {
   const { container, env, timers, reloads } = setup();
   const waiting = new FakeWorker();
   container.registration.waiting = waiting;
@@ -232,7 +232,7 @@ test("METRO-106 Reload after another tab already applied the update only reloads
   expect(waiting.messages).toEqual([]);
 });
 
-test("METRO-106 a tab that did not press Reload hears the takeover and is offered the reload instead of running old pages under a new worker", async () => {
+test("a tab that did not press Reload hears the takeover and is offered the reload instead of running old pages under a new worker", async () => {
   const { container, env, timers, reloads } = setup();
   await registerWorker(container, env);
   container.takeOver(); // another tab applied the update
@@ -247,7 +247,7 @@ test("METRO-106 a tab that did not press Reload hears the takeover and is offere
   expect(region()?.querySelectorAll(".toast")).toHaveLength(1);
 });
 
-test("METRO-106 a page that was uncontrolled when it loaded does not treat its first claim as an update, but a later takeover is one", async () => {
+test("a page that was uncontrolled when it loaded does not treat its first claim as an update, but a later takeover is one", async () => {
   const { container, env, timers } = setup();
   container.controller = null;
   await registerWorker(container, env);
@@ -258,7 +258,7 @@ test("METRO-106 a page that was uncontrolled when it loaded does not treat its f
   expect(timers.map((timer) => timer.ms)).toEqual([100]);
 });
 
-test("METRO-106 Dismiss removes the prompt and returns focus to the panel; the worker still waits", async () => {
+test("Dismiss removes the prompt and returns focus to the panel; the worker still waits", async () => {
   const { container, env, timers } = setup();
   const waiting = new FakeWorker();
   container.registration.waiting = waiting;
@@ -271,7 +271,7 @@ test("METRO-106 Dismiss removes the prompt and returns focus to the panel; the w
   expect(waiting.messages).toEqual([]);
 });
 
-test("METRO-106 Dismiss without focus inside the prompt leaves focus alone", async () => {
+test("Dismiss without focus inside the prompt leaves focus alone", async () => {
   const { container, env, timers } = setup();
   container.registration.waiting = new FakeWorker();
   await registerWorker(container, env);
@@ -283,7 +283,7 @@ test("METRO-106 Dismiss without focus inside the prompt leaves focus alone", asy
   expect(document.activeElement).toBe(outside);
 });
 
-test("METRO-106 a shown page asks for a newer worker only while online", async () => {
+test("a shown page asks for a newer worker only while online", async () => {
   const { container, env, online } = setup();
   await registerWorker(container, env);
   show("hidden");
@@ -300,13 +300,13 @@ test("METRO-106 a shown page asks for a newer worker only while online", async (
   Reflect.deleteProperty(document, "visibilityState");
 });
 
-test("METRO-106 without service worker support nothing happens", async () => {
+test("without service worker support nothing happens", async () => {
   vi.stubGlobal("navigator", {});
   await registerWorker();
   expect(document.querySelector("[role=status]")).toBeNull();
 });
 
-test("METRO-106 with the browser's own container the defaults register, reload and read the connection", async () => {
+test("with the browser's own container the defaults register, reload and read the connection", async () => {
   const container = new FakeContainer();
   vi.stubGlobal("navigator", { serviceWorker: container, onLine: true });
   const waiting = new FakeWorker();
@@ -333,7 +333,7 @@ test("METRO-106 with the browser's own container the defaults register, reload a
   }
 });
 
-test("METRO-106 offline, nothing is registered now; the registration runs once, when the connection returns", async () => {
+test("offline, nothing is registered now; the registration runs once, when the connection returns", async () => {
   const { container, env, online, onlineTasks } = setup();
   online.value = false;
   await registerWorker(container, env);
@@ -348,7 +348,7 @@ test("METRO-106 offline, nothing is registered now; the registration runs once, 
   expect(document.querySelectorAll("[role=status]")).toHaveLength(1);
 });
 
-test("METRO-126 a registration that fails once the connection returns is swallowed and shows no prompt", async () => {
+test("a registration that fails once the connection returns is swallowed and shows no prompt", async () => {
   const { container, env, online, onlineTasks } = setup();
   online.value = false;
   await registerWorker(container, env);
@@ -368,7 +368,7 @@ test("METRO-126 a registration that fails once the connection returns is swallow
   expect(document.querySelector("[role=status]")).toBeNull();
 });
 
-test("METRO-106 the default online hook listens for the window's online event once", async () => {
+test("the default online hook listens for the window's online event once", async () => {
   const container = new FakeContainer();
   vi.stubGlobal("navigator", { serviceWorker: container, onLine: false });
   await registerWorker();

@@ -1,18 +1,17 @@
 /**
- * The offline app shell worker (METRO-106, ADR-0024). All logic is here with the cache, the network and the
- * clock injected, so it is tested without a browser; `sw.ts` binds it to the real worker scope. It caches the
- * app's own static files and nothing else: never `/api/*`, never another origin, and a key is always a path
- * without its query string, so a position or place text can never be stored.
+ * The offline app shell worker. All logic is here with the cache, the network and the clock injected, so it is tested
+ * without a browser; `sw.ts` binds it to the real worker scope. It caches the app's own static files and nothing
+ * else: never `/api/*`, never another origin, and a key is always a path without its query string, so a position or
+ * place text can never be stored.
  */
 
 import { SKIP_WAITING } from "./message";
 
 export const CACHE_PREFIX = "metro-shell-";
 /**
- * The cached page for an offline navigation to a page path the shell has no page for (`pageKey`): `/`, the prerendered
- * home screen (planning#244), which the app draws afresh at a path its route table lacks. Each route's own page (`/fare`
- * is `fare.html`) is precached under its path. Online, such a path is the 404 page or, under `station/` and `fare/`, a
- * copy of that route's page (planning#324, ADR-0040); the 404 pages are never precached.
+ * The cached page for an offline navigation to a page path the shell has no page for (`pageKey`): `/`, the
+ * prerendered home screen, which the app draws afresh at a path its route table lacks. Each route's own page (`/fare`
+ * is `fare.html`) is precached under its path; the 404 pages never are.
  */
 const SHELL_KEY = "/";
 /** Written into every cache: when its install finished, so the newest older cache can be kept. */
@@ -24,7 +23,7 @@ export interface WorkerConfig {
   readonly version: string;
   /** Paths of the shell: "/" first, then every built and public file. */
   readonly precache: readonly string[];
-  /** A worker that deletes its caches and unregisters itself (the kill switch, ADR-0024). */
+  /** A worker that deletes its caches and unregisters itself (the kill switch). */
   readonly kill: boolean;
 }
 
@@ -85,8 +84,8 @@ export type Route = "navigate" | "network-first" | "cache-first" | "pass";
 export const isPagePath = (path: string): boolean => !/\.[A-Za-z0-9]+$/u.test(path);
 
 /**
- * The cached page that answers a navigation offline (planning#244): the page's own when the shell has one (a trailing
- * slash does not matter), else `/fare` for a fare pair's page, which is never precached (planning#306), else `/`. A deep link must not get the prerendered home screen.
+ * The cached page that answers a navigation offline: the page's own when the shell has one (a trailing slash does not
+ * matter), else `/fare` for a fare pair's page, which is never precached, else `/`.
  */
 export function pageKey(path: string, shell: ReadonlySet<string>): string {
   const page = path.replace(/\/+$/u, "");
@@ -246,11 +245,9 @@ export async function cacheFirst(deps: Deps, request: Request): Promise<Response
 
 /**
  * Sends `/api/*` straight to the network, with no fetch event and so no worker start, where the browser has the
- * static routing API. The worker leaves those requests alone anyway (`route`), but each one still woke it: the
- * web-vitals beacon sent on a person's first input reached a worker Chromium was stopping for a takeover, which
- * restarted it, and the waiting worker then stayed waiting (Repo-verified, https://github.com/tashfiqul-islam/metro-station-finder/blob/docs-archive-2026-12/docs/evidence/metro-125.md). A browser
- * without the API, or a refused rule, keeps the old behaviour: the fetch handler passes the request through.
- * `/api/*` does not match `/api` itself; no such endpoint exists, and `route` still passes it through.
+ * static routing API. The worker leaves those requests alone anyway (`route`), but each one still wakes it, and
+ * waking a worker that Chromium is stopping for a takeover leaves the new one waiting. Without the API, or on a
+ * refused rule, the fetch handler passes the request through.
  */
 async function routeApiToNetwork(event: InstallEvent): Promise<void> {
   try {

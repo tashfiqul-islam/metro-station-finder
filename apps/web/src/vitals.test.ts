@@ -1,9 +1,9 @@
 import { isWebVitalPayload, type WebVitalPayload } from "@metro/contracts";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import type { Metric } from "web-vitals";
 
 import { assertNoUnexpectedConsoleError } from "../test-support/console-guard";
-import { afterIdle, type Schedule } from "./idle";
+import type { Schedule } from "./idle";
 import {
   loadObservers,
   loadReport,
@@ -41,7 +41,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("METRO-44 a payload has exactly the five contract keys and parses under the contract", () => {
+test("a payload has exactly the five contract keys and parses under the contract", () => {
   const payload = expectPayload(metric());
   expect(new Set(Object.keys(payload))).toEqual(
     new Set(["id", "name", "navigationType", "rating", "value"]),
@@ -52,7 +52,7 @@ test("METRO-44 a payload has exactly the five contract keys and parses under the
   }
 });
 
-test("METRO-44 a payload built from a metric never carries a URL, query string, lat or lng", () => {
+test("a payload built from a metric never carries a URL, query string, lat or lng", () => {
   const text = JSON.stringify(expectPayload(metric()));
   for (const fragment of [
     "lat",
@@ -69,7 +69,7 @@ test("METRO-44 a payload built from a metric never carries a URL, query string, 
   }
 });
 
-test("METRO-44 a metric the contract does not carry produces no payload", () => {
+test("a metric the contract does not carry produces no payload", () => {
   expect(toPayload(metric({ navigationType: "soft-navigation" }))).toBeUndefined();
   expect(toPayload(metric({ name: "FCP" }))).toBeUndefined();
   expect(toPayload(metric({ name: "TTFB" }))).toBeUndefined();
@@ -82,7 +82,7 @@ const settle = async () => {
   for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
 };
 
-test("METRO-44 startVitals registers every observer and sends each reported metric", async () => {
+test("startVitals registers every observer and sends each reported metric", async () => {
   const sent: WebVitalPayload[] = [];
   const reporters: ((metric: Metric) => void)[] = [];
   const observer: Observer = (report) => reporters.push(report);
@@ -101,7 +101,7 @@ test("METRO-44 startVitals registers every observer and sends each reported metr
   expect(sent[0]?.name).toBe("LCP");
 });
 
-test("METRO-104 startVitals loads nothing until the scheduler runs the task", async () => {
+test("startVitals loads nothing until the scheduler runs the task", async () => {
   const load = vi.fn<LoadObservers>(() => Promise.resolve([]));
   let task: (() => void) | undefined;
   startVitals(
@@ -118,16 +118,15 @@ test("METRO-104 startVitals loads nothing until the scheduler runs the task", as
   expect(load).toHaveBeenCalledTimes(1);
 });
 
-test("METRO-44 startVitals is off by default under test: nothing is scheduled, loaded or sent", () => {
+test("startVitals does nothing when it is off: nothing is scheduled, loaded or sent", () => {
   const load = vi.fn<LoadObservers>(() => Promise.resolve([]));
   const schedule = vi.fn<Schedule>();
-  startVitals(undefined, load, () => Promise.resolve(vi.fn()), schedule);
+  startVitals(false, load, () => Promise.resolve(vi.fn()), schedule);
   expect(schedule).not.toHaveBeenCalled();
   expect(load).not.toHaveBeenCalled();
-  expect(import.meta.env.PROD).toBe(false);
 });
 
-test("METRO-104 a failed chunk load or registration is swallowed: no log, no throw, no unhandled rejection", async () => {
+test("a failed chunk load or registration is swallowed: no log, no throw, no unhandled rejection", async () => {
   const warn = vi.spyOn(console, "warn");
   const unhandled = vi.fn<(reason: unknown) => void>();
   process.on("unhandledRejection", unhandled);
@@ -159,7 +158,7 @@ test("METRO-104 a failed chunk load or registration is swallowed: no log, no thr
   expect(unhandled).not.toHaveBeenCalled();
 });
 
-test("METRO-104 a throwing first observer does not stop the others from registering", async () => {
+test("a throwing first observer does not stop the others from registering", async () => {
   const second = vi.fn<Observer>();
   const third = vi.fn<Observer>();
   startVitals(
@@ -181,7 +180,7 @@ test("METRO-104 a throwing first observer does not stop the others from register
   expect(assertNoUnexpectedConsoleError).not.toThrow();
 });
 
-test("planning#185 the sender chunk starts loading in the idle task after load, beside the library, before any metric", () => {
+test("the sender chunk starts loading in the idle task after load, beside the library, before any metric", () => {
   const order: string[] = [];
   let task: (() => void) | undefined;
   startVitals(
@@ -204,7 +203,7 @@ test("planning#185 the sender chunk starts loading in the idle task after load, 
   expect(order).toEqual(["sender", "library"]);
 });
 
-test("planning#185 loadReport resolves the sender from its dynamic import, which drops what the contract does not carry", async () => {
+test("loadReport resolves the sender from its dynamic import, which drops what the contract does not carry", async () => {
   const fetcher = vi.fn<typeof fetch>(() => Promise.resolve(new Response(null, { status: 204 })));
   vi.stubGlobal("fetch", fetcher);
   const report = await loadReport();
@@ -215,7 +214,7 @@ test("planning#185 loadReport resolves the sender from its dynamic import, which
   vi.unstubAllGlobals();
 });
 
-test("planning#185 the observers register without waiting for the sender, and an early metric is sent once it arrives", async () => {
+test("the observers register without waiting for the sender, and an early metric is sent once it arrives", async () => {
   const sent: WebVitalPayload[] = [];
   const reporters: ((metric: Metric) => void)[] = [];
   let arrive: ((report: (metric: Metric) => void) => void) | undefined;
@@ -244,7 +243,7 @@ const failing = () =>
     new TypeError("Failed to fetch dynamically imported module: https://x.test/?lat=23.81"),
   );
 
-test("planning#185 a sender chunk that fails is swallowed, with or without a metric: no log, no unhandled rejection", async () => {
+test("a sender chunk that fails is swallowed, with or without a metric: no log, no unhandled rejection", async () => {
   const unhandled = vi.fn<(reason: unknown) => void>();
   process.on("unhandledRejection", unhandled);
   const reporters: ((metric: Metric) => void)[] = [];
@@ -265,67 +264,13 @@ test("planning#185 a sender chunk that fails is swallowed, with or without a met
   expect(unhandled).not.toHaveBeenCalled();
 });
 
-test("METRO-104 loadObservers resolves the three web-vitals observers from a dynamic import", async () => {
+test("loadObservers resolves the three web-vitals observers from a dynamic import", async () => {
   const observers = await loadObservers();
   expect(observers).toHaveLength(3);
   for (const observer of observers) expect(observer).toBeTypeOf("function");
 });
 
-describe("METRO-104 afterIdle", () => {
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  test("waits for the load event when the page is still loading, then uses requestIdleCallback", () => {
-    vi.spyOn(document, "readyState", "get").mockReturnValue("loading");
-    const idle = vi.fn<typeof requestIdleCallback>();
-    vi.stubGlobal("requestIdleCallback", idle);
-    const task = vi.fn<() => void>();
-    afterIdle(task);
-    expect(idle).not.toHaveBeenCalled();
-    dispatchEvent(new Event("load"));
-    expect(idle).toHaveBeenCalledWith(expect.any(Function), { timeout: 1000 });
-    idle.mock.calls[0]?.[0]({ didTimeout: false, timeRemaining: () => 0 });
-    expect(task).toHaveBeenCalledTimes(1);
-  });
-
-  test("planning#245 offline when the page is idle, it waits for the connection before it runs the task", () => {
-    vi.spyOn(document, "readyState", "get").mockReturnValue("complete");
-    const idle = vi.fn<typeof requestIdleCallback>();
-    vi.stubGlobal("requestIdleCallback", idle);
-    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
-    const task = vi.fn<() => void>();
-    afterIdle(task);
-    idle.mock.calls[0]?.[0]({ didTimeout: false, timeRemaining: () => 0 });
-    expect(task).not.toHaveBeenCalled();
-    dispatchEvent(new Event("online"));
-    expect(task).toHaveBeenCalledTimes(1);
-    dispatchEvent(new Event("online"));
-    expect(task).toHaveBeenCalledTimes(1);
-  });
-
-  test("with a loaded page and no requestIdleCallback it falls back to a 1 s timer", () => {
-    vi.useFakeTimers();
-    vi.spyOn(document, "readyState", "get").mockReturnValue("complete");
-    vi.stubGlobal("requestIdleCallback", null);
-    const task = vi.fn<() => void>();
-    afterIdle(task);
-    vi.advanceTimersByTime(999);
-    expect(task).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(1);
-    expect(task).toHaveBeenCalledTimes(1);
-  });
-
-  test("with a loaded page it asks for an idle callback at once", () => {
-    vi.spyOn(document, "readyState", "get").mockReturnValue("complete");
-    const idle = vi.fn<typeof requestIdleCallback>();
-    vi.stubGlobal("requestIdleCallback", idle);
-    afterIdle(vi.fn());
-    expect(idle).toHaveBeenCalledTimes(1);
-  });
-});
-
-test("METRO-44 sendVital posts the payload as JSON to the fixed path with keepalive, no credentials and no referrer", () => {
+test("sendVital posts the payload as JSON to the fixed path with keepalive, no credentials and no referrer", () => {
   const fetcher = vi.fn<typeof fetch>(() => Promise.resolve(new Response(null, { status: 204 })));
   vi.stubGlobal("fetch", fetcher);
   const payload = expectPayload(metric());
@@ -341,7 +286,7 @@ test("METRO-44 sendVital posts the payload as JSON to the fixed path with keepal
   });
 });
 
-test("METRO-44 a failed send is swallowed and reports nothing", async () => {
+test("a failed send is swallowed and reports nothing", async () => {
   vi.stubGlobal("fetch", () => Promise.reject(new Error("lat=23.81")));
   sendVital(expectPayload(metric()));
   await Promise.resolve();
@@ -349,7 +294,7 @@ test("METRO-44 a failed send is swallowed and reports nothing", async () => {
   expect(assertNoUnexpectedConsoleError).not.toThrow();
 });
 
-test("METRO-106 sendVital sends nothing while the browser reports no connection, and sends again when it returns", () => {
+test("sendVital sends nothing while the browser reports no connection, and sends again when it returns", () => {
   const fetcher = vi.fn<typeof fetch>(() => Promise.resolve(new Response(null, { status: 204 })));
   vi.stubGlobal("fetch", fetcher);
   vi.stubGlobal("navigator", { onLine: false });

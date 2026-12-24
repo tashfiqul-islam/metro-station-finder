@@ -4,8 +4,8 @@
   display: flex;
   flex-direction: column;
   filter: var(--shadow-ticket);
-  /* planning#309: its own compositing layer. Drawn inside the panel's layer, the shadow over the two masked halves cost
-     about 230 ms of raster on a fare pair page (Lighthouse mobile, headless), which blocked the main thread. */
+  /* Its own compositing layer: drawn inside the panel's layer, the shadow over the two masked halves blocks the
+     main thread for a long raster. */
   will-change: transform;
 }
 .ticket__top,

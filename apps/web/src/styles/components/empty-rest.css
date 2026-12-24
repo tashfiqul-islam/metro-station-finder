@@ -1,6 +1,6 @@
-/* empty-rest.css: the rest of the empty state (METRO-158). `empty.css` keeps only `.empty__icon`, which the entry's
-   lazy failure state draws; every screen chunk that used `empty.css` imports this file in its place, so the entry
-   CSS stays small. Colours only via var(--…). Breakpoint 768px. */
+/* empty-rest.css: the rest of the empty state. `empty.css` keeps only `.empty__icon`, which the entry's lazy
+   failure state draws; every screen chunk imports this file in its place, so the entry CSS stays small. Colours
+   only via var(--…). Breakpoint 768px. */
 
 .empty {
   display: flex;

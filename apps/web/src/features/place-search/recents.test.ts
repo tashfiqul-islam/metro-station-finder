@@ -20,23 +20,23 @@ afterEach(() => {
 
 const [first, second, third, fourth, fifth, sixth] = stationIds;
 
-test("planning#308 recent stations are kept under the versioned key msf:v1:recents", async () => {
+test("recent stations are kept under the versioned key msf:v1:recents", async () => {
   const { RECENTS_KEY } = await fresh();
   expect(RECENTS_KEY).toBe("msf:v1:recents");
 });
 
-test("planning#308 a fresh profile has no recents", async () => {
+test("a fresh profile has no recents", async () => {
   const { readRecents } = await fresh();
   expect(readRecents()).toEqual([]);
 });
 
-test("planning#308 recents are newest first, de-duplicated and at most five", async () => {
+test("recents are newest first, de-duplicated and at most five", async () => {
   const { addRecent, readRecents } = await fresh();
   for (const id of [first, second, third, fourth, fifth, sixth, second]) addRecent(must(id));
   expect(readRecents()).toEqual([second, sixth, fifth, fourth, third]);
 });
 
-test("planning#308 recents survive a reload on the same device", async () => {
+test("recents survive a reload on the same device", async () => {
   const before = await fresh();
   before.addRecent(must(first));
   before.addRecent(must(second));
@@ -44,7 +44,7 @@ test("planning#308 recents survive a reload on the same device", async () => {
   expect(after.readRecents()).toEqual([second, first]);
 });
 
-test("planning#308 clearing empties the list and the store; setting a list back restores it (Undo)", async () => {
+test("clearing empties the list and the store; setting a list back restores it (Undo)", async () => {
   const { addRecent, readRecents, RECENTS_KEY, setRecents } = await fresh();
   addRecent(must(first));
   addRecent(must(second));
@@ -56,7 +56,7 @@ test("planning#308 clearing empties the list and the store; setting a list back 
   expect(readRecents()).toEqual([second, first]);
 });
 
-test("planning#308 a stray stored value (a coordinate, an unknown id, a duplicate, too many) reads as no recents", async () => {
+test("a stray stored value (a coordinate, an unknown id, a duplicate, too many) reads as no recents", async () => {
   const { readRecents, RECENTS_KEY } = await fresh();
   for (const stray of [
     "23.8 90.4",
@@ -71,7 +71,7 @@ test("planning#308 a stray stored value (a coordinate, an unknown id, a duplicat
   }
 });
 
-test("planning#308 privacy: the stored value is station ids only and never holds a coordinate-like number", async () => {
+test("privacy: the stored value is station ids only and never holds a coordinate-like number", async () => {
   const { addRecent, RECENTS_KEY } = await fresh();
   for (const id of stationIds) {
     addRecent(id);
@@ -86,7 +86,7 @@ test("planning#308 privacy: the stored value is station ids only and never holds
   }
 });
 
-test("planning#308 blocked storage: recents still apply for this page", async () => {
+test("blocked storage: recents still apply for this page", async () => {
   vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
     throw new DOMException("blocked", "SecurityError");
   });
@@ -95,7 +95,7 @@ test("planning#308 blocked storage: recents still apply for this page", async ()
   expect(readRecents()).toEqual([first]);
 });
 
-test("planning#308 a change tells every subscriber on this page", async () => {
+test("a change tells every subscriber on this page", async () => {
   const { addRecent, subscribeRecents } = await fresh();
   const listener = vi.fn<() => void>();
   const stop = subscribeRecents(listener);
@@ -117,7 +117,7 @@ function otherTabWrites(key: string, value: string): void {
   window.dispatchEvent(new StorageEvent("storage", { key, newValue: value }));
 }
 
-test("planning#308 a clear in another tab stays cleared: this page's next pick does not bring the old list back", async () => {
+test("a clear in another tab stays cleared: this page's next pick does not bring the old list back", async () => {
   const { addRecent, readRecents, RECENTS_KEY } = await fresh();
   addRecent(must(first));
   addRecent(must(second));
@@ -128,7 +128,7 @@ test("planning#308 a clear in another tab stays cleared: this page's next pick d
   expect(localStorage.getItem(RECENTS_KEY)).toBe(third);
 });
 
-test("planning#308 a change in another tab tells this page's subscribers; another key does not", async () => {
+test("a change in another tab tells this page's subscribers; another key does not", async () => {
   const { RECENTS_KEY, subscribeRecents } = await fresh();
   const listener = vi.fn<() => void>();
   const stop = subscribeRecents(listener);
@@ -143,7 +143,7 @@ test("planning#308 a change in another tab tells this page's subscribers; anothe
   expect(listener).toHaveBeenCalledTimes(2);
 });
 
-test("planning#308 full storage: the list still applies for this page", async () => {
+test("full storage: the list still applies for this page", async () => {
   vi.spyOn(window, "localStorage", "get").mockReturnValue({
     length: 0,
     key: () => null,
