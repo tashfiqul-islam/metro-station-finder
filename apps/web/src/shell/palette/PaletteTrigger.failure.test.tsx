@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { COLD_GRAPH_MS, preloadLazy } from "../../../test-support/lazy";
 import { setRoutePaths } from "../../navigation";
@@ -13,7 +13,6 @@ vi.mock("./PaletteTrigger", () => {
 });
 
 beforeAll(async () => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   await preloadLazy(
     () => import("./CommandPalette"),
     () => import("../OfflineChip"),
@@ -22,9 +21,6 @@ beforeAll(async () => {
 afterEach(() => {
   cleanup();
   setRoutePaths([]);
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 test("a trigger chunk that cannot load draws nothing, and Ctrl+K still opens the palette", async () => {

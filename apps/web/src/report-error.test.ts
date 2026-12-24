@@ -19,14 +19,9 @@ test("describeError never echoes a custom name, a message or a non-error", () =>
   expect(describeError(null)).toBe("NonError");
 });
 
-test("reportError labels a recoverable error as such and still logs only the class", () => {
-  const calls = allowConsoleError("Recoverable error: ");
-  reportError(new Error("https://example.test/?lat=23.81"), "Recoverable error");
-  expect(calls).toEqual([["Recoverable error: Error"]]);
-});
-
-test("reportError logs the safe class and nothing else", () => {
-  const calls = allowConsoleError("Render error: ");
+test("reportError logs its label and the safe class, and nothing else", () => {
+  const calls = allowConsoleError(" error: ");
   reportError(new Error("https://example.test/?lat=23.81&lng=90.41"));
-  expect(calls).toEqual([["Render error: Error"]]);
+  reportError(new Error("https://example.test/?lat=23.81"), "Recoverable error");
+  expect(calls).toEqual([["Render error: Error"], ["Recoverable error: Error"]]);
 });

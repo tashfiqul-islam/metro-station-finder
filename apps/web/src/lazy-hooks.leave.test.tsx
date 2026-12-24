@@ -1,6 +1,6 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { allowConsoleError } from "../test-support/console-guard";
 import { lazyCopy, lazyFeature } from "./lazy-feature";
@@ -22,7 +22,6 @@ let root: ReturnType<typeof createRoot>;
 const failure = () => container.querySelector("section");
 
 beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   startLazyHooks();
 });
 beforeEach(() => {
@@ -35,9 +34,6 @@ afterEach(async () => {
     root.unmount();
   });
   container.remove();
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 /** A lazy feature whose load the test rejects when it chooses. */

@@ -1,7 +1,7 @@
 import type { Coordinate, StationId } from "@metro/core";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
-import type { ReactElement, ReactNode, SVGAttributes } from "react";
-import { createPortal, flushSync } from "react-dom";
+import { useEffect, useEffectEvent, useRef } from "react";
+import type { ReactElement, ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import type { BaseMap } from "../../adapters/maps/context";
 import { Icon } from "../../icons/Icon";
@@ -10,8 +10,10 @@ import { minus } from "../../icons/shapes/minus";
 import { plus } from "../../icons/shapes/plus";
 import { mapCopy } from "./copy";
 import { layoutLabels, routeLabels } from "./labels";
+import { EndMark, HaloText, placeAt, points, scaleText } from "./marks";
 import { lineStops, project, round1 } from "./projection";
 import type { LineStop, Point } from "./projection";
+import { overStops, useFrame } from "./use-frame";
 import { useMapView } from "./use-map-view";
 import { LABELS_ZOOM, viewBoxOf } from "./view";
 
@@ -70,106 +72,8 @@ const controlsFit = (count: number, height: number): boolean =>
 /** The least half-width the labels get (a narrow or not yet measured frame). */
 const LEAST_HALF_PX = 96;
 
-/** The marks pane at one Google draw: a coordinate in the pane's pixels (null without a projection), the zoom. */
-interface Frame {
-  readonly pane: Element | null;
-  readonly place: (coordinate: Coordinate) => Point | null;
-  readonly zoom: number;
-  /** The camera still frames the route: the rider has not moved it. */
-  readonly framed: boolean;
-}
-
-/**
- * Re-reads the pane, projection and zoom on each Google draw, so the marks follow the camera. A draw is committed at
- * once (`flushSync`), inside Google's own `draw()`, so the marks never lag a zoom or a fit by a frame.
- */
-function useFrame(base: BaseMap | null): Frame | null {
-  const [frame, setFrame] = useState<Frame | null>(null);
-  useEffect(() => {
-    if (base === null) return () => {};
-    const read = (): Frame => ({
-      pane: base.pane(),
-      place: (coordinate) => base.place(coordinate),
-      zoom: base.zoom() ?? 0,
-      framed: base.framed(),
-    });
-    const redraw = (): void => setFrame(read());
-    redraw();
-    return base.subscribe(() => flushSync(redraw));
-  }, [base]);
-  return base === null ? null : frame;
-}
-
-/** The stops placed over the base map, or null while one cannot be placed (the schematic is drawn then). */
-function overStops(frame: Frame): readonly LineStop[] | null {
-  const placed: LineStop[] = [];
-  for (const stop of STOPS) {
-    const at = frame.place(stop.coordinate);
-    if (at === null) return null;
-    placed.push({ ...stop, ...at });
-  }
-  return placed;
-}
-
-const points = (list: readonly Point[]): string =>
-  list.map((p) => `${round1(p.x)},${round1(p.y)}`).join(" ");
-
-/** A scale for a transform attribute: three decimals, so the markup stays short. */
-const scaleText = (value: number): string => String(Math.round(value * 1000) / 1000);
-
-/** Where a stop's group sits and how it is scaled: fixed-size parts are drawn in pixels inside it. */
-const placeAt = (stop: Point, unit: number): string =>
-  `translate(${round1(stop.x)} ${round1(stop.y)}) scale(${scaleText(unit)})`;
-
 function nameOf(id: StationId): string {
   return STOPS.find((stop) => stop.id === id)?.name ?? "";
-}
-
-/** An end of the route as the directions card marks it: a ring for the start, a heavier accent one for the end. */
-function EndMark({
-  kind,
-  name,
-}: {
-  readonly kind: "start" | "end";
-  readonly name: string;
-}): ReactElement {
-  return (
-    <>
-      <circle className="map__end-edge" r="10.5" />
-      <circle
-        className={`${name} map__end map__end--${kind}`}
-        r={kind === "start" ? 6.5 : 6}
-        strokeWidth={kind === "start" ? 3.5 : 6}
-      />
-    </>
-  );
-}
-
-/**
- * A name with a halo, as two texts: the halo under, the letters over it. With `paint-order: stroke` WebKit paints
- * letter by letter, so each letter's halo covers the end of the letter before it.
- */
-function HaloText({
-  name,
-  halo,
-  children,
-  ...at
-}: SVGAttributes<SVGTextElement> & {
-  readonly name: string;
-  /** The halo's stroke width: half of it shows around the letters. */
-  readonly halo: number;
-  readonly children: string;
-}): ReactElement {
-  return (
-    <>
-      <text {...at} className={`${name}-halo`} strokeWidth={halo} aria-hidden="true">
-        {children}
-      </text>
-      <text {...at} className={name}>
-        {children}
-      </text>
-    </>
-  );
 }
 
 /** The points a route frames: the rider's end, the highlighted stations and the path; null when there is no walk to frame. */
@@ -244,7 +148,7 @@ export function LineMap({
   });
   useEffect(() => reframe(focusKey, base), [focusKey, base]);
   const frame = useFrame(base);
-  const over = frame === null || frame.pane === null ? null : overStops(frame);
+  const over = frame === null || frame.pane === null ? null : overStops(frame, STOPS);
   const stops = over === null ? STOPS : over;
   const place = (coordinate: Coordinate): Point =>
     (over === null || frame === null ? null : frame.place(coordinate)) ?? project(coordinate);

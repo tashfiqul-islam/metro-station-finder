@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { allowConsoleError } from "../../../test-support/console-guard";
 import { COLD_GRAPH_MS, preloadLazy } from "../../../test-support/lazy";
@@ -14,7 +14,6 @@ vi.mock("./CommandPalette", () => {
 });
 
 beforeAll(async () => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   await preloadLazy(
     () => import("./PaletteTrigger"),
     () => import("../OfflineChip"),
@@ -23,9 +22,6 @@ beforeAll(async () => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 test("a palette chunk that cannot load shows the fixed lazy failure, never the error's message", async () => {

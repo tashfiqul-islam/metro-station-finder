@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useEffect } from "react";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { stubMatchMedia } from "../../test-support/match-media";
 import { AppShell } from "./AppShell";
@@ -10,7 +10,6 @@ import { toastCopy } from "./toast-view";
 import { useToast } from "./use-toast";
 
 beforeAll(async () => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   // The visible toast is a lazy chunk (its first load is `toast.lazy.test.tsx`). React loads it once and caches it,
   // so after this first toast every test below sees its toast in the same commit as `show`.
   const { api } = mount();
@@ -29,9 +28,6 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 /** Renders the shell with a probe that hands the toast API to the test. */

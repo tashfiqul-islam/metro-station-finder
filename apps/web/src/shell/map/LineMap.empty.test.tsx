@@ -1,5 +1,5 @@
 import { cleanup, render } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { LineMap } from "./LineMap";
 import type * as Projection from "./projection";
@@ -10,13 +10,7 @@ vi.mock("./projection", async (importOriginal) => ({
   lineStops: () => [],
 }));
 
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
 afterEach(cleanup);
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-});
 
 test("the map fails visibly, with a fixed message, when the station dataset is empty", () => {
   expect(() => render(<LineMap />)).toThrow("The station dataset is empty");

@@ -1,36 +1,14 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { stubMatchMedia } from "../../test-support/match-media";
+import { fullStorage } from "../../test-support/storage";
 import type { TransitionHost } from "./reveal";
 import { THEME_KEY, applyPreference, savePreference } from "./theme";
 import { ThemeToggle } from "./ThemeToggle";
 
 type StartViewTransition = NonNullable<TransitionHost["startViewTransition"]>;
 
-/**
- * Full storage: reads give `saved`, every write throws. The page reaches it through the `localStorage` getter (a spy
- * on `Storage.prototype.setItem` does not reach happy-dom's store, so it would prove nothing).
- */
-function fullStorage(saved: Record<string, string> = {}) {
-  const setItem = vi.fn<Storage["setItem"]>(() => {
-    throw new DOMException("full", "QuotaExceededError");
-  });
-  const store: Storage = {
-    length: 0,
-    key: () => null,
-    clear: () => {},
-    getItem: (key) => saved[key] ?? null,
-    setItem,
-    removeItem: () => {},
-  };
-  const getter = vi.spyOn(window, "localStorage", "get").mockReturnValue(store);
-  return { setItem, restore: () => getter.mockRestore() };
-}
-
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
 beforeEach(() => {
   localStorage.clear();
   document.documentElement.removeAttribute("data-theme");
@@ -39,9 +17,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 async function press(name: string): Promise<void> {

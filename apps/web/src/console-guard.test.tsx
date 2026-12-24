@@ -1,5 +1,5 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
 
 import {
   allowConsoleError,
@@ -25,13 +25,7 @@ const renderBroken = (): void => {
   );
 };
 
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
 afterEach(cleanup);
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-});
 
 test("an error a boundary caught without the test declaring it fails the test", () => {
   renderBroken();

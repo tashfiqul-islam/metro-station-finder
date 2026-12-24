@@ -1,15 +1,9 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
 
 import { Brand } from "./Brand";
 
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
 afterEach(cleanup);
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-});
 
 test("the brand is one Home link whose name holds the whole visible wordmark", () => {
   const { container } = render(<Brand />);

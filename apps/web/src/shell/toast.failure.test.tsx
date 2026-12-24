@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { useEffect } from "react";
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { allowConsoleError } from "../../test-support/console-guard";
 import { stubMatchMedia } from "../../test-support/match-media";
@@ -13,15 +13,9 @@ vi.mock("./toast-view", () => {
   throw new Error("chunk 404 https://example.invalid/assets/toast-view.js");
 });
 
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 test("a toast whose chunk fails is still spoken, and the region shows the fixed failure, unspoken, taking no focus", async () => {

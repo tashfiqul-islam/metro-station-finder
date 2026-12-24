@@ -1,17 +1,11 @@
 import { cleanup, createEvent, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { LineMap } from "./LineMap";
 
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 /** A 470 x 880 px map: one screen pixel per map unit at the fit view. */

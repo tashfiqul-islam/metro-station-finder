@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { canGoBackInApp } from "./navigate";
 import {
@@ -33,18 +33,12 @@ const goTo = (path: string): void => {
   window.dispatchEvent(new PopStateEvent("popstate"));
 };
 
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
   // The route table AppRoutes registers in the app; these tests have none of their own.
   setRoutePaths(["/", "/x", "/to", "/start"]);
 });
 afterEach(cleanup);
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-});
 
 test("usePathname reads the pathname", () => {
   window.history.replaceState(null, "", "/start");

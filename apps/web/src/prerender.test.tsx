@@ -1,13 +1,12 @@
 import { baselineDataset } from "@metro/core";
 import { act } from "react";
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { COLD_GRAPH_MS, preloadLazy } from "../test-support/lazy";
 
 let mounted: HTMLElement | undefined;
 
 beforeAll(async () => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   await preloadLazy(
     () => import("./features/nearby/Nearby"),
     () => import("./features/settings/SettingsScreen"),
@@ -24,9 +23,6 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
   document.documentElement.removeAttribute("data-theme");
   localStorage.clear();
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 test("the prerender draws the home screen with no Suspense boundary and lists every other route", async () => {

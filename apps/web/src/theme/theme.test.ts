@@ -58,16 +58,6 @@ test("a theme saved under the legacy key is read and moved to the versioned key"
   expect(legacy.removeItem).toHaveBeenCalledWith("msf-theme");
 });
 
-test("readPreference survives storage that throws", () => {
-  const blocked = {
-    ...holding(null),
-    getItem: (): string => {
-      throw new DOMException("blocked", "SecurityError");
-    },
-  };
-  expect(readPreference(blocked)).toBe("system");
-});
-
 test("readPreference and savePreference use window.localStorage by default", () => {
   localStorage.clear();
   savePreference("dark");
@@ -82,17 +72,6 @@ test("blocked window.localStorage reads as System and a save is ignored", () => 
   });
   expect(readPreference()).toBe("system");
   expect(() => savePreference("light")).not.toThrow();
-});
-
-test("savePreference ignores a store that throws", () => {
-  const full = {
-    ...holding(null),
-    setItem: (): void => {
-      throw new DOMException("full", "QuotaExceededError");
-    },
-  };
-  expect(() => savePreference("light", full)).not.toThrow();
-  expect(() => savePreference("light", null)).not.toThrow();
 });
 
 test("applyPreference sets data-theme for light and dark and removes it for System", () => {

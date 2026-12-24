@@ -1,6 +1,6 @@
 import { waitFor } from "@testing-library/react";
 import { act } from "react";
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { COLD_GRAPH_MS, preloadLazy, settleImports } from "../test-support/lazy";
 
@@ -9,7 +9,6 @@ let mounted: HTMLElement | undefined;
 // Loads the lazy chunks first, with a hook timeout sized for a cold module graph. This also warms the transform cache
 // that `vi.resetModules()` in the test leaves in place.
 beforeAll(async () => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   await preloadLazy(
     () => import("./features/nearby/Nearby"),
     () => import("./shell/map/MapLayer"),
@@ -21,9 +20,6 @@ afterEach(async () => {
   // outside act.
   await settleImports();
   mounted?.remove(); // leave no rendered app behind for the next test file
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 test("main.tsx wraps the app in StrictMode and mounts the nearest-station slice", async () => {

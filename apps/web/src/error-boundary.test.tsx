@@ -1,6 +1,6 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test } from "vitest";
 
 import { allowConsoleError } from "../test-support/console-guard";
 import { ErrorBoundary } from "./error-boundary";
@@ -32,9 +32,6 @@ async function mount() {
 const alert = () => container.querySelector<HTMLElement>('[role="alert"]');
 const retryButton = () => container.querySelector("button");
 
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
 beforeEach(() => {
   shouldThrow = true;
   container = document.createElement("div");
@@ -46,9 +43,6 @@ afterEach(async () => {
     root.unmount();
   });
   container.remove();
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 test("renders children when nothing throws", async () => {
@@ -70,23 +64,12 @@ test("shows a named alert with a retry button and focuses the alert", async () =
   expect(container.textContent).not.toContain("Recovered content");
 });
 
-test("the fallback does not echo the error message, coordinates or URL", async () => {
-  allowConsoleError(REPORTED);
-  await mount();
-  const text = container.textContent ?? "";
-  expect(text).not.toContain("23.81");
-  expect(text).not.toContain("example.test");
-  expect(text).not.toContain("lat=");
-});
-
-test("the report logs only the error class, never the message", async () => {
+test("neither the fallback nor the log echoes the error message, coordinates or URL", async () => {
   const errors = allowConsoleError(REPORTED);
   await mount();
   expect(errors).toContainEqual(["Render error: TypeError"]);
-  const logged = JSON.stringify(errors);
-  expect(logged).not.toContain("23.81");
-  expect(logged).not.toContain("example.test");
-  expect(logged).not.toContain("lat=");
+  for (const text of [container.textContent, JSON.stringify(errors)])
+    for (const fragment of ["23.81", "example.test", "lat="]) expect(text).not.toContain(fragment);
 });
 
 test("retry re-renders the children and can recover", async () => {

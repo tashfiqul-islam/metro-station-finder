@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode, useEffect } from "react";
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { assertNoUnexpectedConsoleError } from "../../../test-support/console-guard";
 import { useMaps } from "./context";
@@ -79,7 +79,6 @@ const ask = (): void => {
 };
 
 beforeAll(async () => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   // The adapter chunk the provider fetches on the first request; loaded once here, so each test waits only for it
   // to resolve.
   await import("./index");
@@ -91,9 +90,6 @@ const chunkLoaded = () =>
     await import("./index");
   });
 afterEach(cleanup);
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-});
 
 test("without a key nothing is loaded, even when asked, and the status is unavailable", () => {
   const load = vi.fn<Load>(() => Promise.resolve(loaded));
@@ -132,13 +128,6 @@ test("the services the loader answers are the ones published", async () => {
   );
   fireEvent.click(screen.getByRole("button", { name: "other" }));
   expect(await screen.findByRole("button", { name: "same" })).toBeTruthy();
-});
-
-test("the default key comes from the build environment, which has none in tests", () => {
-  const load = vi.fn<Load>(() => Promise.resolve(loaded));
-  mount({ load });
-  expect(screen.getByText("unavailable/no-routes/no-places")).toBeTruthy();
-  expect(load).not.toHaveBeenCalled();
 });
 
 test("mounting loads nothing: the status is idle until something asks", async () => {

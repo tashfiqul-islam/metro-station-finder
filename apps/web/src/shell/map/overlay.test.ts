@@ -1,17 +1,11 @@
-import { isKnownStationId } from "@metro/core";
-import type { StationId } from "@metro/core";
 import { expect, test } from "vitest";
 
+import { knownStation } from "../../../test-support/app-routes";
 import { NO_OVERLAY, sameOverlay } from "./overlay";
 import type { MapOverlay } from "./overlay";
 
-/** A known station id, typed; throws on a typo, so a fixture never names a station the line lacks. */
-const stationId = (raw: string): StationId => {
-  if (!isKnownStationId(raw)) throw new Error(`not a station id: ${raw}`);
-  return raw;
-};
-const pallabi = stationId("pallabi");
-const mirpur11 = stationId("mirpur-11");
+const pallabi = knownStation("pallabi");
+const mirpur11 = knownStation("mirpur-11");
 
 const full: MapOverlay = {
   highlighted: [pallabi, mirpur11],

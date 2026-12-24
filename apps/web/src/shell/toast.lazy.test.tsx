@@ -1,19 +1,13 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { useEffect } from "react";
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { AppShell } from "./AppShell";
 import type { ToastApi } from "./toast";
 import { useToast } from "./use-toast";
 
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
 afterEach(() => {
   cleanup();
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 test("a first toast, ok or error, is announced at once and drawn when its lazy chunk arrives, announced exactly once", async () => {

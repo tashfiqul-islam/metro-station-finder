@@ -18,12 +18,7 @@ test("digits in any script and the separators / | ~ * count too", () => {
     expect(looksLikePosition(text), text).toBe(true);
 });
 
-test("no station id and no theme value is flagged", () => {
-  for (const text of [...stationIds, "system", "light", "dark"])
-    expect(looksLikePosition(text), text).toBe(false);
-});
-
-test("station ids, theme names and plain words do not", () => {
-  for (const text of ["mirpur-11", "uttara-north", "dark", "", "10", "a.b"])
+test("station ids, theme names and plain words do not look like a position", () => {
+  for (const text of [...stationIds, "system", "light", "dark", "", "10", "a.b"])
     expect(looksLikePosition(text), text).toBe(false);
 });

@@ -1,6 +1,6 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 
 /** Each call of `startAfterIdle`: whether React had already put the shell's toast region in the page. */
 const started = vi.hoisted((): boolean[] => []);
@@ -15,13 +15,6 @@ vi.mock("./AppRoutes", () => ({
 }));
 
 const { app } = await import("./app");
-
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-});
 
 test("the start-up chunk is scheduled once, only after React has committed the shell", async () => {
   // Before the first commit nothing is scheduled: the offline worker's prompt must never write into the shell's

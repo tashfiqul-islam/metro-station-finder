@@ -1,6 +1,6 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 
 import { allowConsoleError } from "../test-support/console-guard";
 import { lazyCopy, lazyFeature } from "./lazy-feature";
@@ -27,7 +27,6 @@ const frames = () =>
 const failure = () => container.querySelector("section");
 
 beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   startLazyHooks();
 });
 beforeEach(() => {
@@ -40,9 +39,6 @@ afterEach(async () => {
     root.unmount();
   });
   container.remove();
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 test("a load that fails while the page is not leaving fails at once", async () => {

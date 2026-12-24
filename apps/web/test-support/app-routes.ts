@@ -1,7 +1,7 @@
 import { isKnownStationId } from "@metro/core";
 import type { StationId } from "@metro/core";
 import { act, cleanup } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll } from "vitest";
+import { afterEach, beforeAll } from "vitest";
 
 import { navigate } from "../src/navigation";
 import { COLD_GRAPH_MS, preloadLazy, settleImports } from "./lazy";
@@ -13,7 +13,7 @@ interface Teardown {
 }
 
 /**
- * The setup every `AppRoutes*.test.tsx` file shares: the act environment, the lazy chunks its tests render loaded in
+ * The setup every `AppRoutes*.test.tsx` file shares: the lazy chunks its tests render loaded in
  * `beforeAll` with a hook timeout sized for a cold module graph, and every import a test started settled inside act
  * before the cleanup. Call it once, at the top of the file.
  */
@@ -22,7 +22,6 @@ export function setupAppRoutes(
   { beforeSettle, afterCleanup }: Teardown = {},
 ): void {
   beforeAll(async () => {
-    Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
     await preloadLazy(...loads);
   }, COLD_GRAPH_MS);
   afterEach(async () => {
@@ -30,9 +29,6 @@ export function setupAppRoutes(
     await settleImports();
     cleanup();
     afterCleanup?.();
-  });
-  afterAll(() => {
-    Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   });
 }
 

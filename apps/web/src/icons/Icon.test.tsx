@@ -1,17 +1,11 @@
 import { cleanup, render } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
 
 import { Icon } from "./Icon";
 import type { IconShapes } from "./Icon";
 import { search } from "./shapes/search";
 
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
 afterEach(cleanup);
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-});
 
 /** Every module in `shapes/`: one icon each, so a new file is checked without editing this test. */
 const modules = import.meta.glob<Record<string, IconShapes>>("./shapes/*.ts", { eager: true });

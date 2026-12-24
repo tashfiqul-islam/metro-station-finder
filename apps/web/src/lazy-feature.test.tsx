@@ -1,6 +1,6 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { allowConsoleError } from "../test-support/console-guard";
 import { ErrorBoundary } from "./error-boundary";
@@ -25,9 +25,6 @@ const status = () => container.querySelector("output");
 const failure = () => container.querySelector<HTMLElement>("section");
 const reloadButton = () => container.querySelector("button");
 
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
 beforeEach(() => {
   container = document.createElement("div");
   document.body.append(container);
@@ -38,9 +35,6 @@ afterEach(async () => {
     root.unmount();
   });
   container.remove();
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 test("a resolved chunk renders the feature with its props", async () => {
@@ -214,8 +208,8 @@ function BrokenWithLookalike(): never {
   throw lookalike;
 }
 
-test("a loaded feature that throws while rendering reaches the parent boundary, not the load-failure region", async () => {
-  allowConsoleError(REPORTED);
+test("a loaded feature that throws while rendering reaches the parent boundary, not the load-failure region, and is reported once by class name", async () => {
+  const errors = allowConsoleError(REPORTED);
   const Lazy = lazyFeature<{ name: string }>(() => Promise.resolve({ default: Broken }));
   await act(async () => {
     root.render(
@@ -229,19 +223,6 @@ test("a loaded feature that throws while rendering reaches the parent boundary, 
   expect(container.querySelector('[role="alert"]')?.textContent).toContain("Something went wrong");
   const shown = container.textContent ?? "";
   for (const fragment of LEAKS) expect(shown).not.toContain(fragment);
-});
-
-test("a feature's render error is reported exactly once, by the root callback, as a safe class name", async () => {
-  const errors = allowConsoleError(REPORTED);
-  const Lazy = lazyFeature<{ name: string }>(() => Promise.resolve({ default: Broken }));
-  await act(async () => {
-    root.render(
-      <ErrorBoundary>
-        <Lazy name="x" />
-      </ErrorBoundary>,
-    );
-  });
-  await settle();
   expect(errors).toEqual([["Render error: TypeError"]]);
 });
 

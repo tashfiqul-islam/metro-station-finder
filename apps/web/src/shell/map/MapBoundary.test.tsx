@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { allowConsoleError } from "../../../test-support/console-guard";
 import { COLD_GRAPH_MS } from "../../../test-support/lazy";
@@ -21,15 +21,11 @@ vi.mock("./LineMap", () => ({
 }));
 
 beforeAll(async () => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   await settleShell();
 }, COLD_GRAPH_MS);
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 function Boom(): never {

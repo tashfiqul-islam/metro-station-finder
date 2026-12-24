@@ -17,6 +17,9 @@ startNavigate();
 startSheetActions();
 startThemeActions();
 
+// Every web test renders with React's act environment on, so an update outside act fails it (console guard).
+Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+
 // Every web test fails on an undeclared console.error. Registered first, so with the default `sequence.hooks:
 // "stack"` the checks run after the test file's own afterEach and afterAll (its unmounts).
 let restoreConsole: () => void;
@@ -40,15 +43,12 @@ type Wrapper = (callback: () => Promise<unknown>) => Promise<unknown>;
  *
  * Testing Library drains after an async query with `setTimeout(0)`, and React runs passive effects (a focus move,
  * say) in a Scheduler macrotask. Which of the two runs first depends on timer resolution and load. An empty `act`
- * flushes the pending effects deterministically; it waits on no clock and changes no assertion. A file that has not
- * turned the act environment on is left as it was.
+ * flushes the pending effects deterministically; it waits on no clock and changes no assertion.
  */
 const previous = getConfig();
 const wrapped: Wrapper = async (callback) => {
   const result: unknown = await previous.asyncWrapper(callback);
-  if (Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT") === true) {
-    await act(async () => null);
-  }
+  await act(async () => null);
   return result;
 };
 configure({ asyncWrapper: wrapped });
