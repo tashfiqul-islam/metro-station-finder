@@ -1,4 +1,5 @@
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFileSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -8,18 +9,19 @@ import { expectRejection } from "../lib/test-support";
 import { validateConfiguration, validateRuntimes } from "./configuration";
 import { gitleaksVersion } from "./tool-pins";
 
+/** Copies synchronously: on a busy machine Bun's async `cp` takes seconds over small files. */
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), "metro-config-"));
   for (const file of ["package.json", "mise.toml", "bunfig.toml"])
-    await cp(resolve(file), join(root, file));
+    copyFileSync(resolve(file), join(root, file));
   await mkdir(join(root, ".github"));
   await mkdir(join(root, "apps/api"), { recursive: true });
   await mkdir(join(root, "apps/web"), { recursive: true });
-  await cp(resolve("vitest.config.ts"), join(root, "vitest.config.ts"));
-  await cp(resolve("vitest.shared.ts"), join(root, "vitest.shared.ts"));
-  await cp(resolve("apps/api/vitest.config.ts"), join(root, "apps/api/vitest.config.ts"));
-  await cp(resolve("apps/web/vitest.config.ts"), join(root, "apps/web/vitest.config.ts"));
-  await cp(resolve(".github/renovate.json5"), join(root, ".github/renovate.json5"));
+  copyFileSync(resolve("vitest.config.ts"), join(root, "vitest.config.ts"));
+  copyFileSync(resolve("vitest.shared.ts"), join(root, "vitest.shared.ts"));
+  copyFileSync(resolve("apps/api/vitest.config.ts"), join(root, "apps/api/vitest.config.ts"));
+  copyFileSync(resolve("apps/web/vitest.config.ts"), join(root, "apps/web/vitest.config.ts"));
+  copyFileSync(resolve(".github/renovate.json5"), join(root, ".github/renovate.json5"));
   return root;
 }
 

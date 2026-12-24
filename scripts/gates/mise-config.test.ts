@@ -79,18 +79,24 @@ test("bootstrap fails with the fix when a global mise config pins latest, and pa
     const shadowed = join(dir, "shadowed.toml");
     await writeFile(latest, '[tools]\njq = "latest"\n');
     await writeFile(empty, "");
+    // A global pin of a tool the repository pins is shadowed by mise.toml, so it is harmless.
+    await writeFile(shadowed, '[tools]\nnode = "latest"\nbun = "latest"\n');
     // `bun run bootstrap` is the manual path after `mise install --locked`; it stops at the tools check.
-    const run = Bun.spawnSync([process.execPath, "run", "bootstrap"], { env: env(dir, latest) });
-    const stderr = run.stderr.toString();
-    expect(run.exitCode).not.toBe(0);
+    // It runs beside the two checks below, since mise starts slowly on a busy machine.
+    const run = Bun.spawn([process.execPath, "run", "bootstrap"], {
+      env: env(dir, latest),
+      stdout: "ignore",
+      stderr: "pipe",
+    });
+    const withEmpty = miseConfigProblem(resolve("."), env(dir, empty));
+    const withShadowed = miseConfigProblem(resolve("."), env(dir, shadowed));
+    const stderr = await new Response(run.stderr).text();
+    expect(await run.exited).not.toBe(0);
     expect(stderr).toContain(`jq (${latest})`);
     expect(stderr).toContain(MISE_GLOBAL_FIX);
 
-    expect(miseConfigProblem(resolve("."), env(dir, latest))).toContain(MISE_GLOBAL_FIX);
-    expect(miseConfigProblem(resolve("."), env(dir, empty))).toBeUndefined();
-    // A global pin of a tool the repository pins is shadowed by mise.toml, so it is harmless.
-    await writeFile(shadowed, '[tools]\nnode = "latest"\nbun = "latest"\n');
-    expect(miseConfigProblem(resolve("."), env(dir, shadowed))).toBeUndefined();
+    expect(withEmpty).toBeUndefined();
+    expect(withShadowed).toBeUndefined();
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
