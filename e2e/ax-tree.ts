@@ -1,12 +1,10 @@
 import type { Locator, Page } from "@playwright/test";
 
 /**
- * planning#242: Chromium exposed listbox options inside a `<fieldset>` as `generic`, so a screen reader heard a
- * listbox with 0 options while Playwright's own role queries, computed from the DOM, still found them.
- *
- * `chromiumOptionTree` reads Chromium's computed accessibility tree through CDP, which is what a screen reader
- * reads, and returns one `[group role, group name, list role]` row per exposed option. Ignored nodes are skipped, as
- * assistive technology skips them. Names are lower-cased because group labels are upper-cased by CSS.
+ * Chromium's own accessibility tree, which a screen reader hears; Playwright's role queries are computed from the
+ * DOM and can differ (Chromium exposes options inside a `<fieldset>` as `generic`). Returns one
+ * `[group role, group name, list role]` row per exposed option, with names in lower case because CSS upper-cases
+ * group labels.
  */
 export async function chromiumOptionTree(page: Page): Promise<string[][]> {
   const { nodes, exposedParent } = await chromiumTree(page);
@@ -23,9 +21,8 @@ export async function chromiumOptionTree(page: Page): Promise<string[][]> {
 }
 
 /**
- * planning#243: a listbox group holds options only. For each group inside a listbox, the roles of its exposed
- * children in Chromium's computed tree (ignored nodes are looked through), leaving out the group's own label: the
- * nodes its `aria-labelledby` name source points to. A notice or an attribution row shows up as a `paragraph`.
+ * A listbox group holds options only. For each group inside a listbox, the roles of its exposed children in
+ * Chromium's tree, without the group's own label. A notice or attribution row shows up as a `paragraph`.
  */
 export async function chromiumGroupChildren(page: Page): Promise<string[][]> {
   const { nodes, byId, exposedParent } = await chromiumTree(page);
@@ -79,8 +76,8 @@ async function chromiumTree(page: Page) {
 }
 
 /**
- * Firefox and WebKit offer Playwright no computed tree, so on every project the role of each option's parent
- * element is read too: the ARIA pattern requires an explicit `group` (or the `listbox` itself) there.
+ * The role of each option's parent element. Playwright offers no computed tree on Firefox and WebKit, so this is
+ * the check there: the parent must be an explicit `group` or the `listbox` itself.
  */
 export function optionContexts(list: Locator): Promise<(string | null | undefined)[]> {
   return list
@@ -89,8 +86,8 @@ export function optionContexts(list: Locator): Promise<(string | null | undefine
 }
 
 /**
- * planning#243, on every project: for each group in the list, the role of each child node other than the label its
- * `aria-labelledby` names. A text node (none is expected) is reported by its node name, `#text`.
+ * For each group in the list, the role of each child node other than its label. A text node, which no group should
+ * have, is reported as `#text`.
  */
 export function groupChildren(list: Locator): Promise<(string | null)[][]> {
   return list.getByRole("group").evaluateAll((groups) =>
