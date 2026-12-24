@@ -1,22 +1,15 @@
 import { readFileSync } from "node:fs";
 
-const quality = readFileSync(".github/workflows/quality.yml", "utf8");
-const cleanup = readFileSync(".github/workflows/preview-cleanup.yml", "utf8");
+import { workflowJob } from "../lib/test-support";
 
-/** The text of one top-level job (from `  name:` to the next job or the end). */
-function job(text: string, name: string): string {
-  const match = new RegExp(`^  ${name}:\\n([\\s\\S]*?)(?=^  [a-z-]+:\\n|(?![\\s\\S]))`, "mu").exec(
-    text,
-  );
-  if (match === null) throw new Error(`No job ${name}`);
-  return match[1] ?? "";
-}
+const cleanup = readFileSync(".github/workflows/preview-cleanup.yml", "utf8");
+/** The preview job as text, its steps in order. */
+const preview = JSON.stringify(workflowJob("quality.yml", "preview").job);
 
 test("the preview deploys the checked commit and exercises rollback", () => {
-  const preview = job(quality, "preview");
-  expect(preview).toContain("PREVIEW_SHA: ${{ github.sha }}");
-  expect(preview).toContain('--var "PREVIEW_SHA:$PREVIEW_SHA"');
-  expect(preview).toContain('smoke "$PREVIEW_URL" "$PREVIEW_SHA"');
+  expect(preview).toContain('"PREVIEW_SHA":"${{ github.sha }}"');
+  expect(preview).toContain(String.raw`--var \"PREVIEW_SHA:$PREVIEW_SHA\"`);
+  expect(preview).toContain(String.raw`smoke \"$PREVIEW_URL\" \"$PREVIEW_SHA\"`);
   expect(preview).toContain("wrangler rollback");
 });
 
@@ -36,8 +29,7 @@ test("the production config stays closed and only the preview env opens workers.
 });
 
 test("the preview refuses to deploy for a pull request that is no longer open", () => {
-  const preview = job(quality, "preview");
-  expect(preview).toContain("pull-requests: read");
+  expect(preview).toContain('"pull-requests":"read"');
   expect(preview).toContain("no longer open");
   expect(preview.indexOf("no longer open")).toBeLessThan(preview.indexOf("wrangler deploy"));
 });

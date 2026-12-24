@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { cleanGitEnv } from "../lib/git-env";
+import { gitRepository } from "../lib/test-support";
 import {
   gitArgs,
   objectSizes,
@@ -247,15 +248,10 @@ test("history scan fails visibly on a shallow clone", async () => {
   try {
     const source = join(base, "source");
     await mkdir(source);
-    expect(
-      Bun.spawnSync(["git", "init", "-b", "main", source], { env: cleanGitEnv() }).exitCode,
-    ).toBe(0);
-    gitOk(source, "config", "user.email", "fixture@example.invalid");
-    gitOk(source, "config", "user.name", "History fixture");
-    gitOk(source, "config", "commit.gpgsign", "false");
+    const sourceGit = gitRepository(source);
     for (const name of ["one", "two"]) {
       await track(source, `${name}.txt`, `${name}\n`);
-      gitOk(source, "commit", "-q", "-m", `chore: ${name}`);
+      sourceGit("commit", "-q", "-m", `chore: ${name}`);
     }
     const shallow = join(base, "shallow");
     gitOk(base, "clone", "-q", "--depth", "1", pathToFileURL(source).href, shallow);

@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { captureEntry } from "../lib/test-support.ts";
 import { DATASET, dataSourceDecision, dataSourceMain } from "./data-source.ts";
 
 const touched = [DATASET, "docs/a.md"];
@@ -50,43 +51,24 @@ test("a PR that changes dataset.ts passes with a Source line holding an http(s) 
     expect(dataSourceDecision(body, touched), body).toMatchObject({ ok: true });
 });
 
-/** Read through a function so TypeScript does not narrow it to the value just assigned. */
-function currentExit(): number | string | null | undefined {
-  return process.exitCode;
-}
-
 const A = "a".repeat(40);
 const B = "b".repeat(40);
 
 /** Runs the process entry on an event payload file; returns what it printed and the exit code it set. */
-async function runMain(
-  event: unknown,
-  paths: string[],
-): Promise<{ errors: string[]; logs: string[]; exitCode: number; asked: string[][] }> {
+async function runMain(event: unknown, paths: string[]) {
   const dir = await mkdtemp(join(tmpdir(), "metro-data-source-"));
   const file = join(dir, "event.json");
-  const errors: string[] = [];
-  const logs: string[] = [];
   const asked: string[][] = [];
-  const error = jest.spyOn(console, "error").mockImplementation((line: string) => {
-    errors.push(line);
-  });
-  const log = jest.spyOn(console, "log").mockImplementation((line: string) => {
-    logs.push(line);
-  });
-  const previous = process.exitCode;
-  process.exitCode = 0;
   try {
     await writeFile(file, typeof event === "string" ? event : JSON.stringify(event));
-    dataSourceMain(file, (base, head) => {
-      asked.push([base, head]);
-      return paths;
-    });
-    return { errors, logs, exitCode: Number(currentExit()), asked };
+    const result = await captureEntry(() =>
+      dataSourceMain(file, (base, head) => {
+        asked.push([base, head]);
+        return paths;
+      }),
+    );
+    return { ...result, asked };
   } finally {
-    error.mockRestore();
-    log.mockRestore();
-    process.exitCode = previous ?? 0;
     await rm(dir, { recursive: true, force: true });
   }
 }
@@ -115,15 +97,7 @@ test("the entry fails on a missing or malformed event payload", async () => {
     expect(result.exitCode).toBe(1);
     expect(result.errors).toHaveLength(1);
   }
-  const absent = jest.spyOn(console, "error").mockImplementation(() => {});
-  const previous = process.exitCode;
-  try {
-    process.exitCode = 0;
-    dataSourceMain(undefined, () => touched);
-    expect(process.exitCode).toBe(1);
-    expect(absent).toHaveBeenCalledTimes(1);
-  } finally {
-    absent.mockRestore();
-    process.exitCode = previous ?? 0;
-  }
+  const absent = await captureEntry(() => dataSourceMain(undefined, () => touched));
+  expect(absent.exitCode).toBe(1);
+  expect(absent.errors).toHaveLength(1);
 });

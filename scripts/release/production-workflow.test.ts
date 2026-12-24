@@ -1,28 +1,16 @@
 import { readFileSync, readdirSync } from "node:fs";
 
 import { isRecord } from "../lib/guards";
+import { record, workflow as parse, workflowJob } from "../lib/test-support";
 import { PRODUCTION_WORKER } from "./production";
 
 type Step = Record<string, unknown>;
 
 const DIR = ".github/workflows";
-const workflow = readFileSync(`${DIR}/production-deploy.yml`, "utf8");
-
-function record(value: unknown, what: string): Record<string, unknown> {
-  if (!isRecord(value)) throw new Error(`${what} is not an object`);
-  return value;
-}
-
-/** A workflow's parsed document, one job of it and that job's steps. */
-function job(name: string, file = "production-deploy.yml") {
-  const doc = record(Bun.YAML.parse(readFileSync(`${DIR}/${file}`, "utf8")), file);
-  const found = record(record(doc["jobs"], "jobs")[name], `jobs.${name}`);
-  const steps = found["steps"];
-  if (!Array.isArray(steps)) throw new Error("steps is not a list");
-  return { doc, job: found, steps: (steps as unknown[]).map((s, i) => record(s, `step ${i}`)) };
-}
-
-const { doc, job: deploy, steps } = job("deploy");
+const FILE = "production-deploy.yml";
+const workflow = readFileSync(`${DIR}/${FILE}`, "utf8");
+const doc = parse(FILE);
+const { job: deploy, steps } = workflowJob(FILE, "deploy");
 const TOKEN_CHECK_STEP = "Verify the Cloudflare token is active and not expiring within 14 days";
 
 const stepNamed = (list: Step[], start: string) => {
@@ -237,7 +225,7 @@ test("each deploy build step reads its environment's Maps key and requires it", 
     ["production-deploy.yml", "deploy", "Build", "VITE_GOOGLE_MAPS_API_KEY"],
     ["quality.yml", "preview", "Build the preview environment", "GOOGLE_MAPS_API_KEY"],
   ] as const) {
-    const build = stepNamed(job(name, file).steps, step);
+    const build = stepNamed(workflowJob(file, name).steps, step);
     expect(build["run"], file).toBe("bun run build");
     expect(build["env"], file).toMatchObject({
       VITE_GOOGLE_MAPS_API_KEY: `\${{ secrets.${secret} }}`,

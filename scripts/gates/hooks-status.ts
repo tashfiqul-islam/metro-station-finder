@@ -6,7 +6,7 @@ export const HOOK_INSTALL_COMMAND = "mise exec -- hk install --mise";
 /** Hooks declared in hk.pkl (a test ties the two); hk registers each as `hook.hk-<name>.event`. */
 export const REQUIRED_HOOKS = ["pre-commit", "commit-msg", "pre-push"] as const;
 
-export type HookStatus =
+type HookStatus =
   | { state: "ok" }
   | { state: "no-repository" }
   | { state: "missing"; hooks: readonly string[] }

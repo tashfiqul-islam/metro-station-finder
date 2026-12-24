@@ -1,6 +1,7 @@
 import { join } from "node:path";
 
 import { baselineDataset } from "../../packages/core/src/stations/dataset.ts";
+import { rejectionText } from "../lib/test-support.ts";
 import {
   pagesOf,
   missingFarePages,
@@ -222,16 +223,6 @@ const chunk = (
   viteMetadata: { importedCss: new Set(css) },
 });
 
-/** The message a promise rejects with; fails the test when it resolves. */
-async function failure(promise: Promise<unknown>): Promise<string> {
-  try {
-    await promise;
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error);
-  }
-  throw new Error("expected a rejection");
-}
-
 const bundle = () => ({
   "index.html": { type: "asset" as const, source: SHELL },
   "assets/index.js": chunk("assets/index.js", "/app/index.html", [], ["assets/index-a.css"], true),
@@ -296,23 +287,23 @@ describe("prerenderPlugin", () => {
     const emitter = { emitFile: () => "" };
     const built = bundle();
     built["index.html"].source = SHELL.replace("/assets/font.woff2", "__VITE_ASSET__x__");
-    expect(await failure(plugin.generateBundle.handler.call(emitter, {}, built))).toContain(
+    expect(await rejectionText(plugin.generateBundle.handler.call(emitter, {}, built))).toContain(
       "__VITE_ASSET__",
     );
     const second = chunk("assets/other.js", "/app/other.html", [], [], true);
     expect(
-      await failure(
+      await rejectionText(
         plugin.generateBundle.handler.call(emitter, {}, { ...bundle(), "assets/other.js": second }),
       ),
     ).toContain("no single entry chunk");
     const { "index.html": _gone, ...noHtml } = bundle();
-    expect(await failure(plugin.generateBundle.handler.call(emitter, {}, noHtml))).toContain(
+    expect(await rejectionText(plugin.generateBundle.handler.call(emitter, {}, noHtml))).toContain(
       "no index.html",
     );
   });
 
   const run = (stations: { id: string }[]) =>
-    failure(
+    rejectionText(
       prerenderPlugin(async () => [HOME], stations).generateBundle.handler.call(
         { emitFile: () => "" },
         {},

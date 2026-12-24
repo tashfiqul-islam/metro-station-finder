@@ -89,7 +89,7 @@ function stylesheets(bundle: Readonly<Record<string, Output>>, start: string): S
   return css;
 }
 
-export interface Preloads {
+interface Preloads {
   /** Chunks to link as module preloads. */
   readonly modules: string[];
   /** Stylesheets to link. */

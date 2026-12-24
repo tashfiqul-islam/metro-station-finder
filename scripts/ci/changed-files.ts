@@ -207,11 +207,12 @@ export function ghLastGreenPush(env: Readonly<Record<string, string | undefined>
   return isRecord(green) && typeof green["head_sha"] === "string" ? green["head_sha"] : "";
 }
 
-export function gitIsAncestor(ancestor: string, head: string): boolean {
+export function gitIsAncestor(ancestor: string, head: string, cwd?: string): boolean {
   const result = spawnSync("git", ["merge-base", "--is-ancestor", ancestor, head], {
     encoding: "utf8",
     shell: false,
     env: gitProcessEnv(),
+    ...(cwd === undefined ? {} : { cwd }),
   });
   if (result.error) throw result.error;
   if (result.status === 0) return true;

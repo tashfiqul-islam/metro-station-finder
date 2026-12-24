@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { isRecord } from "../lib/guards.ts";
+
 /**
  * Build step of the offline shell worker: lists the built shell, checks it against Vite's manifest, derives the version
  * from the content and writes `sw.js`. The caller injects `bundle`, which bundles the worker (`apps/web/src/sw/`).
@@ -48,9 +50,6 @@ const PLACEHOLDER_VERSION = "000000000000";
 /** Fixed message: the file list never goes into it. */
 export const SHELL_MISMATCH =
   "The offline shell list does not match .vite/manifest.json: a built file is missing from the output";
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Every build file as a path relative to `root`, with forward slashes. */
 export async function listFiles(root: string, directory = root): Promise<string[]> {
@@ -133,7 +132,7 @@ export function versionOf(entries: readonly (readonly [string, Uint8Array])[]): 
   return hash.digest("hex").slice(0, 12);
 }
 
-export interface WorkerBuild {
+interface WorkerBuild {
   /** Bundles `apps/web/src/sw/sw.ts` with the config baked in; returns the script text. */
   readonly bundle: (config: WorkerConfig) => Promise<string>;
   /** Build the kill-switch worker, which removes itself, instead of the shell worker. */

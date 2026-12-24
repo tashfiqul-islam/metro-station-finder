@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { withFakeGh } from "../lib/fake-gh";
-import { cleanGitEnv } from "../lib/git-env";
+import { gitRepository } from "../lib/test-support";
 import {
   changedFilesMain,
   type Deps,
@@ -275,12 +275,7 @@ test("a rename lists both paths, so the old path counts; a bad range fails", () 
   expect(() => gitChangedPaths(BASE, BASE)).toThrow("git diff failed");
   const dir = mkdtempSync(join(tmpdir(), "metro-rename-"));
   try {
-    const git = (...args: string[]): string =>
-      execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", env: cleanGitEnv() }).trim();
-    git("init", "-q");
-    git("config", "user.email", "test@example.com");
-    git("config", "user.name", "Test");
-    git("config", "commit.gpgsign", "false");
+    const git = gitRepository(dir);
     mkdirSync(join(dir, "scripts"));
     mkdirSync(join(dir, "docs"));
     writeFileSync(join(dir, "scripts", "x.ts"), "export const answer = 42;\n".repeat(20));

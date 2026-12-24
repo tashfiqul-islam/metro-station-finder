@@ -2,7 +2,12 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 
 import { isRecord } from "../lib/guards.ts";
-import { gitChangedPaths, gitProcessEnv, touchesProductCode } from "./changed-files.ts";
+import {
+  gitChangedPaths,
+  gitIsAncestor,
+  gitProcessEnv,
+  touchesProductCode,
+} from "./changed-files.ts";
 
 /**
  * Decides the required `Reviewer record` status of a pull request (docs/agents/workflow.md#independent-review).
@@ -17,7 +22,7 @@ import { gitChangedPaths, gitProcessEnv, touchesProductCode } from "./changed-fi
 
 export type Decision = "pass" | "pending" | "fail";
 
-export interface ReviewerDecision {
+interface ReviewerDecision {
   readonly decision: Decision;
   readonly reason: string;
 }
@@ -29,7 +34,7 @@ const RENOVATE_PATH =
   /^(?:bun\.lock|(?:(?:apps|packages)\/[\w.-]+\/)?package\.json|mise\.toml|mise\.lock|hk\.pkl|\.github\/workflows\/[\w.-]+\.ya?ml)$/u;
 
 /** A Renovate pull request that changes only files Renovate manages; any other path needs a record. */
-export function isRenovateUpdate(author: string, paths: readonly string[]): boolean {
+function isRenovateUpdate(author: string, paths: readonly string[]): boolean {
   return (
     author === RENOVATE &&
     paths.length > 0 &&
@@ -39,6 +44,7 @@ export function isRenovateUpdate(author: string, paths: readonly string[]): bool
 
 const HEAD_LINE_START = /^Reviewed-head:/u;
 const HEAD_LINE = /^Reviewed-head: ([0-9a-f]{40})$/u;
+const SHA = /^[0-9a-f]{40}$/u;
 const VERDICT_LINE_START = /^Verdict:/u;
 export const APPROVE = "Verdict: approve";
 
@@ -121,14 +127,12 @@ export function gitBinds(base: string, head: string, reviewed: string, cwd?: str
       env: gitProcessEnv(),
       ...(cwd === undefined ? {} : { cwd }),
     });
-  if (!/^[0-9a-f]{40}$/u.test(reviewed)) return false;
+  if (!SHA.test(reviewed)) return false;
   const resolved = git("rev-parse", "--verify", "--quiet", `${reviewed}^{commit}`);
   if (resolved.status !== 0) return false;
   const sha = resolved.stdout.trim();
   if (sha === head) return true;
-  const ancestor = git("merge-base", "--is-ancestor", sha, head);
-  if (ancestor.status === 1) return false;
-  if (ancestor.status !== 0) throw new Error("git merge-base failed");
+  if (!gitIsAncestor(sha, head, cwd)) return false;
   const added = git("rev-list", "--no-merges", head, `^${sha}`, `^${base}`, "--");
   if (added.status !== 0) throw new Error("git rev-list failed");
   return added.stdout.trim() === "";
@@ -149,13 +153,10 @@ export interface Deps {
   readonly changedPaths: (base: string, head: string) => string[];
   readonly reviews: (repository: string, number: string) => unknown;
   readonly binds: (base: string, head: string, reviewed: string) => boolean;
-  readonly log: (message: string) => void;
-  readonly error: (message: string) => void;
   /** Writes one step output (`name=value`) for the workflow job that sets the commit status. */
   readonly output: (name: "decision" | "summary", value: string) => void;
 }
 
-const SHA = /^[0-9a-f]{40}$/u;
 /** Each part starts with a word character, so `.` and `..` can never form a path segment. */
 const REPOSITORY = /^(\w[\w.-]{0,99})\/\w[\w.-]{0,99}$/u;
 const PR_NUMBER = /^[1-9]\d{0,8}$/u;
@@ -169,8 +170,6 @@ export function reviewerRecordMain(
     changedPaths: gitChangedPaths,
     reviews: ghReviews,
     binds: gitBinds,
-    log: console.log,
-    error: console.error,
     output: (name, value) => appendFileSync(env["GITHUB_OUTPUT"] ?? "", `${name}=${value}\n`),
   },
 ): void {
@@ -189,7 +188,7 @@ export function reviewerRecordMain(
     !env["GH_TOKEN"] ||
     !env["GITHUB_OUTPUT"]
   ) {
-    deps.error(
+    console.error(
       "BASE_SHA, HEAD_SHA, REPOSITORY, PR_NUMBER, PR_AUTHOR, GH_TOKEN and GITHUB_OUTPUT must be set and well formed.",
     );
     process.exitCode = 1;
@@ -207,12 +206,12 @@ export function reviewerRecordMain(
     // A commit status description holds at most 140 characters; the full reason is in this job's log.
     deps.output("summary", result.reason.slice(0, 140));
     if (result.decision === "fail") {
-      deps.error(result.reason);
+      console.error(result.reason);
       process.exitCode = 1;
-    } else deps.log(result.reason);
+    } else console.log(result.reason);
   } catch {
     // Fixed text only: a gh or git message can carry a URL or a token scope.
-    deps.error("The Reviewer record could not be evaluated: a git or GitHub read failed.");
+    console.error("The Reviewer record could not be evaluated: a git or GitHub read failed.");
     process.exitCode = 1;
   }
 }

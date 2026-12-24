@@ -2,6 +2,8 @@ import { readdir, readFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 
+import { isRecord } from "../lib/guards.ts";
+
 /** First-visit JS: the entry chunk, the chunks it imports statically and the public head script. */
 export const FIRST_VISIT_JS_BUDGET = { raw: 250_000, gzip: 80_000 } as const;
 
@@ -9,34 +11,34 @@ export const FIRST_VISIT_JS_BUDGET = { raw: 250_000, gzip: 80_000 } as const;
 export const TOTAL_JS_BUDGET = { raw: 475_000, gzip: 169_000 } as const;
 
 /** Printed once after any limit failure: the fix is fewer bytes, not a higher limit. */
-export const CUT_BYTES_FIRST =
+const CUT_BYTES_FIRST =
   "Cut bytes first: move code that the first paint does not need behind a lazy boundary, or delete it. A limit changes only through an ADR that names the performance reason (ADR-0035).";
 
 /**
  * Classic scripts that `index.html` loads from `apps/web/public/`. Vite copies them unhashed and leaves them out of the
  * manifest, but they are part of the first visit.
  */
-export const HEAD_SCRIPTS = ["theme-boot.js"] as const;
+const HEAD_SCRIPTS = ["theme-boot.js"] as const;
 
 /** One fixed message when `index.html` loads a head script that is not in the build (it would go uncounted). */
 export const HEAD_SCRIPT_MISSING =
   "A script that index.html loads from public/ is missing from the build";
 
 /** The offline shell worker, written beside `index.html` by `scripts/build/sw-plugin.ts`. */
-export const WORKER_SCRIPT = "sw.js";
+const WORKER_SCRIPT = "sw.js";
 
 /** One fixed message when the built app registers `/sw.js` but the build has no such file. */
 export const WORKER_MISSING = "The app registers /sw.js but the build has no sw.js";
 
 /** The registration module's manifest key, and the registration call as it appears in a minified chunk. */
-export const WORKER_REGISTRATION_MODULE = '"src/sw/register.ts"';
-export const WORKER_REGISTRATION = /register\(\s*[`"']\/sw\.js[`"']/u;
+const WORKER_REGISTRATION_MODULE = '"src/sw/register.ts"';
+const WORKER_REGISTRATION = /register\(\s*[`"']\/sw\.js[`"']/u;
 
 /** Every build has the 404 page; without it an unknown path would get a bare 404. */
 export const NOT_FOUND_PAGE = "404.html";
 export const NOT_FOUND_PAGE_MISSING = "The build has no 404.html";
 
-export const MANIFEST_PATH = ".vite/manifest.json";
+const MANIFEST_PATH = ".vite/manifest.json";
 /** One fixed message for every way the first-visit set cannot be computed. */
 export const MANIFEST_FAILURE =
   "First-visit set cannot be computed: .vite/manifest.json is missing, unparsable, has no index.html entry, or names a file that is not built";
@@ -49,7 +51,7 @@ export interface Asset {
 }
 
 /** Every built `.js` file under `root`, with its raw and gzip size. */
-export async function collectAssets(root: string): Promise<Asset[]> {
+async function collectAssets(root: string): Promise<Asset[]> {
   const assets: Asset[] = [];
   const walk = async (directory: string): Promise<void> => {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -78,9 +80,6 @@ interface Chunk {
   readonly isEntry: boolean;
 }
 export type Manifest = ReadonlyMap<string, Chunk>;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Absent is an empty list; anything but an array of strings is null. */
 function strings(value: unknown): readonly string[] | null {
@@ -151,7 +150,7 @@ export function htmlPreloads(indexHtml: string | null): string[] {
     .filter((file) => file !== "");
 }
 
-export interface BudgetReport {
+interface BudgetReport {
   readonly lines: string[];
   readonly problems: string[];
 }

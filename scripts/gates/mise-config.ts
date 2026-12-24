@@ -26,7 +26,7 @@ export const MISE_CEILING_FIX =
   "A listed file is a parent-folder config: mise loads it because it sits in a folder above this checkout. Set MISE_CEILING_PATHS to the checkout's parent folder so mise stops searching there: `bun run setup` does it; by hand, set it to that absolute path before running mise or bun.";
 
 /** One loaded config file as `mise config ls --json` reports it. */
-export interface MiseConfigFile {
+interface MiseConfigFile {
   readonly path: string;
   readonly tools: readonly string[];
   readonly override: boolean;

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { withFakeGh } from "../lib/fake-gh";
-import { cleanGitEnv } from "../lib/git-env";
+import { captureEntry, gitRepository } from "../lib/test-support";
 import {
   evaluateReviewer,
   ghReviews,
@@ -160,21 +160,13 @@ test("gh lists every review page of the pull request", async () => {
 test("a reviewed commit binds when it is the head or only base merges follow it", async () => {
   const dir = await mkdtemp(join(tmpdir(), "metro-binds-"));
   try {
-    const git = (...args: string[]): string => {
-      const result = Bun.spawnSync(["git", "-C", dir, ...args], { env: cleanGitEnv() });
-      if (result.exitCode !== 0) throw new Error(result.stderr.toString());
-      return result.stdout.toString().trim();
-    };
+    const git = gitRepository(dir);
     const commit = async (file: string): Promise<string> => {
       await writeFile(join(dir, file), file);
       git("add", file);
       git("commit", "-q", "-m", file);
       return git("rev-parse", "HEAD");
     };
-    git("init", "-q", "-b", "main");
-    git("config", "user.email", "test@example.com");
-    git("config", "user.name", "Test");
-    git("config", "commit.gpgsign", "false");
     await commit("root");
     git("checkout", "-q", "-b", "topic");
     const reviewed = await commit("topic-1");
@@ -200,10 +192,6 @@ test("a reviewed commit binds when it is the head or only base merges follow it"
   }
 }, 30000);
 
-/** Read through a function so TypeScript does not narrow it to the value just assigned. */
-function currentExit(): number | string | null | undefined {
-  return process.exitCode;
-}
 const goodEnv = {
   BASE_SHA: BASE,
   HEAD_SHA: HEAD,
@@ -215,39 +203,33 @@ const goodEnv = {
 };
 const ownerReview = (body: string) => [[{ user: { login: "o", type: "User" }, body }]];
 
-function run(env: Record<string, string | undefined>, patch: Partial<Deps> = {}) {
-  const errors: string[] = [];
-  const logs: string[] = [];
+async function run(env: Record<string, string | undefined>, patch: Partial<Deps> = {}) {
   const calls: string[][] = [];
   const outputs: [string, string][] = [];
-  const previous = process.exitCode;
-  process.exitCode = 0;
-  reviewerRecordMain(env, {
-    output: (name, value) => outputs.push([name, value]),
-    changedPaths: (base, head) => {
-      calls.push([base, head]);
-      return code;
-    },
-    reviews: (repository, number) => {
-      calls.push([repository, number]);
-      return ownerReview(record(HEAD));
-    },
-    binds: (base, head, reviewed) => {
-      calls.push([base, head, reviewed]);
-      return head === reviewed;
-    },
-    log: (m) => logs.push(m),
-    error: (m) => errors.push(m),
-    ...patch,
-  });
-  const exitCode = currentExit();
-  process.exitCode = previous;
-  return { errors, logs, exitCode, calls, outputs };
+  const result = await captureEntry(() =>
+    reviewerRecordMain(env, {
+      output: (name, value) => outputs.push([name, value]),
+      changedPaths: (base, head) => {
+        calls.push([base, head]);
+        return code;
+      },
+      reviews: (repository, number) => {
+        calls.push([repository, number]);
+        return ownerReview(record(HEAD));
+      },
+      binds: (base, head, reviewed) => {
+        calls.push([base, head, reviewed]);
+        return head === reviewed;
+      },
+      ...patch,
+    }),
+  );
+  return { ...result, calls, outputs };
 }
 
-test("the entry point reports pass, pending or fail with the reason; only fail exits 1", () => {
-  const pass = run(goodEnv);
-  expect(pass.exitCode ?? 0).toBe(0);
+test("the entry point reports pass, pending or fail with the reason; only fail exits 1", async () => {
+  const pass = await run(goodEnv);
+  expect(pass.exitCode).toBe(0);
   expect(pass.calls).toEqual([
     [BASE, HEAD],
     ["o/r", "35"],
@@ -257,17 +239,17 @@ test("the entry point reports pass, pending or fail with the reason; only fail e
     ["decision", "pass"],
     ["summary", "Review record bound to the head approves it."],
   ]);
-  const pending = run(goodEnv, { reviews: () => [[]] });
-  expect(pending.exitCode ?? 0).toBe(0);
+  const pending = await run(goodEnv, { reviews: () => [[]] });
+  expect(pending.exitCode).toBe(0);
   expect(pending.errors).toEqual([]);
   expect(pending.outputs[0]).toEqual(["decision", "pending"]);
   expect(pending.outputs[1]?.[1]).toBe((pending.logs[0] ?? "").slice(0, 140));
-  const fail = run(goodEnv, { reviews: () => ownerReview(record(HEAD, "Verdict: no")) });
+  const fail = await run(goodEnv, { reviews: () => ownerReview(record(HEAD, "Verdict: no")) });
   expect(fail.exitCode).toBe(1);
   expect(fail.outputs[0]).toEqual(["decision", "fail"]);
 });
 
-test("the entry point rejects missing or malformed settings before any git or GitHub call", () => {
+test("the entry point rejects missing or malformed settings before any git or GitHub call", async () => {
   for (const patch of [
     { BASE_SHA: "--output=x" },
     { HEAD_SHA: undefined },
@@ -282,14 +264,14 @@ test("the entry point rejects missing or malformed settings before any git or Gi
     { PR_AUTHOR: "a b" },
     { PR_AUTHOR: "renovate[bot]x" },
   ]) {
-    const result = run({ ...goodEnv, ...patch });
+    const result = await run({ ...goodEnv, ...patch });
     expect(result.exitCode, JSON.stringify(patch)).toBe(1);
     expect(result.calls).toEqual([]);
     expect(result.outputs).toEqual([]);
   }
 });
 
-test("a failed read fails closed with fixed text and no decision", () => {
+test("a failed read fails closed with fixed text and no decision", async () => {
   for (const patch of [
     { reviews: () => ({ message: "tok-secret" }) },
     {
@@ -303,7 +285,7 @@ test("a failed read fails closed with fixed text and no decision", () => {
       },
     },
   ]) {
-    const result = run(goodEnv, patch);
+    const result = await run(goodEnv, patch);
     expect(result.exitCode).toBe(1);
     expect(result.outputs).toEqual([]);
     expect(result.errors).toEqual([
@@ -316,25 +298,24 @@ test("the default dependencies use real git, gh and the output file", async () =
   const head = Bun.spawnSync(["git", "rev-parse", "HEAD"]).stdout.toString().trim();
   const dir = await mkdtemp(join(tmpdir(), "metro-output-"));
   const outputFile = join(dir, "output");
-  const previous = process.exitCode;
-  process.exitCode = 0;
   try {
-    await withFakeGh(() => {
-      process.env["FAKE_GH"] = `stdout:${JSON.stringify(ownerReview(record(head)))}`;
-      reviewerRecordMain({
-        ...goodEnv,
-        BASE_SHA: head,
-        HEAD_SHA: head,
-        GITHUB_OUTPUT: outputFile,
-      });
-    });
-    expect(currentExit() ?? 0).toBe(0);
+    const { exitCode } = await captureEntry(() =>
+      withFakeGh(() => {
+        process.env["FAKE_GH"] = `stdout:${JSON.stringify(ownerReview(record(head)))}`;
+        reviewerRecordMain({
+          ...goodEnv,
+          BASE_SHA: head,
+          HEAD_SHA: head,
+          GITHUB_OUTPUT: outputFile,
+        });
+      }),
+    );
+    expect(exitCode).toBe(0);
     // An empty diff counts as product code, so the record decides.
     expect(await readFile(outputFile, "utf8")).toBe(
       "decision=pass\nsummary=Review record bound to the head approves it.\n",
     );
   } finally {
     await rm(dir, { recursive: true, force: true });
-    process.exitCode = previous;
   }
 }, 30000);

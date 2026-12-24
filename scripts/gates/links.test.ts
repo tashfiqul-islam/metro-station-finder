@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { cleanGitEnv } from "../lib/git-env.ts";
+import { captureEntry, gitRepository } from "../lib/test-support.ts";
 import { checkLinks, githubSlugs, linkCheckMain } from "./links";
 
 const roots: string[] = [];
@@ -23,30 +23,16 @@ afterEach(async () => {
 
 test("the process entry checks the repository given as its first argument", async () => {
   const root = await fixture({ "a.md": "[gone](missing.md)\n", "removed.md": "[x](missing.md)\n" });
-  const git = (...args: string[]) =>
-    Bun.spawnSync(["git", "-C", root, ...args], { env: cleanGitEnv() }).exitCode;
-  expect(git("init", "-q")).toBe(0);
+  const git = gitRepository(root);
   // A file Git tracks but the working tree no longer has is skipped, not reported as unreadable.
-  expect(git("add", "removed.md")).toBe(0);
+  git("add", "removed.md");
   await rm(join(root, "removed.md"));
-  const error = jest.spyOn(console, "error").mockImplementation(() => {});
-  const log = jest.spyOn(console, "log").mockImplementation(() => {});
-  const previous = process.exitCode;
-  process.exitCode = 0;
-  try {
-    await linkCheckMain([root]);
-    expect(process.exitCode).toBe(1);
-    expect(error.mock.calls).toEqual([["a.md:1 missing link target: missing.md"]]);
-    process.exitCode = 0;
-    await writeFile(join(root, "missing.md"), "# Found\n");
-    await linkCheckMain([root]);
-    expect(process.exitCode).toBe(0);
-    expect(log.mock.calls).toEqual([["Links ok: 2 Markdown files"]]);
-  } finally {
-    error.mockRestore();
-    log.mockRestore();
-    process.exitCode = previous ?? 0;
-  }
+  const failed = await captureEntry(() => linkCheckMain([root]));
+  expect(failed.exitCode).toBe(1);
+  expect(failed.errors).toEqual(["a.md:1 missing link target: missing.md"]);
+  await writeFile(join(root, "missing.md"), "# Found\n");
+  const passed = await captureEntry(() => linkCheckMain([root]));
+  expect(passed).toEqual({ exitCode: 0, errors: [], logs: ["Links ok: 2 Markdown files"] });
 });
 
 test("resolving links pass: files, directories, anchors (duplicates suffixed), source lines, encoded, titled, root-absolute, parentheses; external and code are ignored", async () => {

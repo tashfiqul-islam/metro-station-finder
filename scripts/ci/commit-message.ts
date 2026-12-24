@@ -48,7 +48,7 @@ function isAgentIdentity(value: string): boolean {
 }
 
 /** Rejects a Signed-off-by in the last paragraph whose email is an AI agent's (docs/agents/workflow.md#attribution). */
-export function validateTrailers(message: string): string | null {
+function validateTrailers(message: string): string | null {
   const agentSigned = lastParagraphLines(message).some((line) => {
     const value = SIGNED_OFF.exec(line)?.[1];
     return value !== undefined && isAgentIdentity(value);

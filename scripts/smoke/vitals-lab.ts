@@ -2,7 +2,7 @@
 
 /** Core Web Vitals "good" thresholds, assessed at the 75th percentile of page loads (web.dev/articles/vitals). */
 export const LCP_LIMIT_MS = 2500;
-export const CLS_LIMIT = 0.1;
+const CLS_LIMIT = 0.1;
 
 /** One `layout-shift` entry as the page records it. */
 export interface LayoutShift {
@@ -42,7 +42,7 @@ export function cumulativeLayoutShift(shifts: readonly LayoutShift[]): number {
   return best;
 }
 
-export interface VitalsVerdict {
+interface VitalsVerdict {
   readonly lcp: number | null;
   readonly cls: number;
   /** Empty when both vitals are within the limits. */
@@ -99,7 +99,7 @@ export interface ThrottledLoad {
   readonly cls: number;
 }
 
-export interface ThrottledVerdict {
+interface ThrottledVerdict {
   /** Null when a load reported no LCP. */
   readonly median: number | null;
   readonly loads: readonly ThrottledLoad[];

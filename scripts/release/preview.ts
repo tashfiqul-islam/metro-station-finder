@@ -45,15 +45,13 @@ interface EnvelopeResponse {
   headers: { get(name: string): string | null };
   json(): Promise<unknown>;
 }
-export type EnvelopeProblem = "status" | "envelope" | "request-id";
+type EnvelopeProblem = "status" | "envelope" | "request-id";
 
 /**
  * What is wrong with an unknown-route response, or undefined when it is a 404 envelope with an x-request-id. The
  * messages built from it never carry the body.
  */
-export async function envelopeProblem(
-  response: EnvelopeResponse,
-): Promise<EnvelopeProblem | undefined> {
+async function envelopeProblem(response: EnvelopeResponse): Promise<EnvelopeProblem | undefined> {
   if (response.status !== 404) return "status";
   try {
     parseErrorEnvelope(await response.json());

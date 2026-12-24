@@ -68,14 +68,10 @@ async function relay(
     response.writeHead(404).end("not found");
     return;
   }
-  const headers = new Headers();
-  for (const name of ["accept"]) {
-    const value = request.headers[name];
-    if (typeof value === "string") headers.set(name, value);
-  }
+  const { accept } = request.headers;
   const answer = await fetch(`${new URL(upstream).origin}${path}`, {
     method,
-    headers,
+    headers: accept === undefined ? {} : { accept },
     redirect: "manual",
   });
   const raw = Buffer.from(await answer.arrayBuffer());

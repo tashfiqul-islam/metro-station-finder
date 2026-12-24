@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { baselineDataset } from "../../packages/core/src/stations/dataset.ts";
-import { cleanGitEnv } from "../lib/git-env.ts";
+import { captureEntry, gitRepository } from "../lib/test-support.ts";
 import {
   coordinateGateMain,
   coordinateHits,
@@ -93,56 +93,29 @@ test("only tests, e2e files and fixtures are scanned", () => {
     expect(isFixtureFile(path)).toBe(false);
 });
 
-/** Read through a function so TypeScript does not narrow it to the value just assigned. */
-function currentExit(): number | string | null | undefined {
-  return process.exitCode;
-}
-
 const root = resolve(import.meta.dir, "..", "..");
 
-/** Runs the process entry in this process and returns what it printed and the exit code it set. */
-function runGate(directory: string): { errors: string[]; logs: string[]; exitCode: number } {
-  const errors: string[] = [];
-  const logs: string[] = [];
-  const error = jest.spyOn(console, "error").mockImplementation((line: string) => {
-    errors.push(line);
-  });
-  const log = jest.spyOn(console, "log").mockImplementation((line: string) => {
-    logs.push(line);
-  });
-  const previous = process.exitCode;
-  process.exitCode = 0;
-  try {
-    coordinateGateMain([directory]);
-    return { errors, logs, exitCode: Number(currentExit()) };
-  } finally {
-    error.mockRestore();
-    log.mockRestore();
-    process.exitCode = previous ?? 0;
-  }
-}
+const runGate = (directory: string) => captureEntry(() => coordinateGateMain([directory]));
 
 test("the gate fails a planted coordinate in a test file and names the line", async () => {
   const dir = await mkdtemp(join(tmpdir(), "metro-coordinates-"));
   try {
-    const git = (...args: string[]) =>
-      Bun.spawnSync(["git", "-C", dir, ...args], { env: cleanGitEnv() }).exitCode;
-    expect(git("init", "-q")).toBe(0);
+    const git = gitRepository(dir);
     await writeFile(join(dir, "clean.test.ts"), "const a = 1;\n");
     await writeFile(join(dir, "gone.test.ts"), "const a = 1;\n");
-    expect(git("add", "gone.test.ts")).toBe(0);
+    git("add", "gone.test.ts");
     await rm(join(dir, "gone.test.ts"));
     await writeFile(
       join(dir, "product.ts"),
       `const p = { lat: ${PLANTED.lat}, lng: ${PLANTED.lng} };\n`,
     );
-    const clean = runGate(dir);
+    const clean = await runGate(dir);
     expect(clean).toEqual({ errors: [], logs: ["Fixture coordinates ok: 1 files"], exitCode: 0 });
     await writeFile(
       join(dir, "planted.test.ts"),
       `const a = 1;\nconst p = { lat: ${PLANTED.lat}, lng: ${PLANTED.lng} };\n`,
     );
-    const failed = runGate(dir);
+    const failed = await runGate(dir);
     expect(failed.exitCode).toBe(1);
     expect(failed.errors).toHaveLength(1);
     expect(failed.errors[0]).toStartWith("planted.test.ts:2:");
@@ -151,9 +124,9 @@ test("the gate fails a planted coordinate in a test file and names the line", as
   }
 }, 30000);
 
-test("the repository holds no fixture coordinate outside the stations and the allowlist", () => {
+test("the repository holds no fixture coordinate outside the stations and the allowlist", async () => {
   const started = performance.now();
-  const result = runGate(root);
+  const result = await runGate(root);
   expect(result.errors).toEqual([]);
   expect(result.exitCode).toBe(0);
   expect(performance.now() - started).toBeLessThan(2000);

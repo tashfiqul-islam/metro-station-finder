@@ -4,7 +4,7 @@
  */
 
 /** Red, green, blue (0 to 255) and alpha (0 to 1). */
-export type Rgba = readonly [number, number, number, number];
+type Rgba = readonly [number, number, number, number];
 export type Tokens = Readonly<Record<string, string>>;
 
 export function parseColor(text: string): Rgba {
@@ -74,7 +74,7 @@ function declarations(body: string | null): Tokens {
   );
 }
 
-export interface ThemeTokens {
+interface ThemeTokens {
   readonly light: Tokens;
   /** Light tokens with the dark overrides applied. */
   readonly dark: Tokens;
@@ -109,7 +109,7 @@ export function extractTokens(css: string, ...more: readonly string[]): ThemeTok
   };
 }
 
-export interface ReducedTransparency {
+interface ReducedTransparency {
   /** The selectors of the `prefers-reduced-transparency` rule, trimmed. */
   readonly selectors: readonly string[];
   readonly overrides: Tokens;

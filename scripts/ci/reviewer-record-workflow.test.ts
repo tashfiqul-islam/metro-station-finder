@@ -1,28 +1,17 @@
 import { readFileSync } from "node:fs";
 
-import { isRecord } from "../lib/guards";
+import { record, workflow, workflowJob } from "../lib/test-support";
 
-const text = readFileSync(".github/workflows/reviewer-record.yml", "utf8");
-
-function record(value: unknown, what: string): Record<string, unknown> {
-  if (!isRecord(value)) throw new Error(`${what} is not an object`);
-  return value;
-}
-
-function parsedJob(id: string) {
-  const doc = record(Bun.YAML.parse(text), "workflow");
-  const jobs = record(doc["jobs"], "jobs");
-  const job = record(jobs[id], `jobs.${id}`);
-  const steps = job["steps"];
-  if (!Array.isArray(steps)) throw new Error("steps is not a list");
-  return { doc, jobs, job, steps: (steps as unknown[]).map((s, i) => record(s, `step ${i}`)) };
-}
+const FILE = "reviewer-record.yml";
+const text = readFileSync(`.github/workflows/${FILE}`, "utf8");
+const doc = workflow(FILE);
+const parsedJob = (id: string) => workflowJob(FILE, id);
 
 /** The evaluate job: the one that checks out code and runs third-party actions. */
 const parsed = () => parsedJob("evaluate");
 
 test("the workflow is named Reviewer record and has the start, evaluate and finish jobs", () => {
-  const { doc, jobs, job } = parsed();
+  const jobs = record(doc["jobs"], "jobs");
   expect(doc["name"]).toBe("Reviewer record");
   expect(Object.keys(jobs)).toEqual(["start", "evaluate", "finish"]);
   // No job is named like the required check, or its own result would compete with the commit status; a skipped or
@@ -32,11 +21,10 @@ test("the workflow is named Reviewer record and has the start, evaluate and fini
     "Evaluate the Reviewer record",
     "Finish the Reviewer record",
   ]);
-  expect(job["if"]).toBeUndefined();
+  expect(parsed().job["if"]).toBeUndefined();
 });
 
 test("it runs on pull_request, including body edits, and when a review is submitted", () => {
-  const { doc } = parsed();
   const on = record(doc["on"], "on");
   expect(Object.keys(on)).toEqual(["pull_request", "pull_request_review"]);
   const pr = record(on["pull_request"], "on.pull_request");
@@ -48,7 +36,6 @@ test("it runs on pull_request, including body edits, and when a review is submit
 });
 
 test("it has its own per-pull-request concurrency group, not the Quality one", () => {
-  const { doc } = parsed();
   expect(doc["concurrency"]).toEqual({
     group: "reviewer-record-${{ github.event.pull_request.number }}",
     // Every run posts its own result, so runs queue instead of cancelling.

@@ -12,7 +12,7 @@ export const PUBLIC_DIR = "apps/web/public";
 export const LOCK_FILE = "assets.lock.json";
 
 /** Every file in public/ that is drawn from a master; the rest is hand-written. */
-export const OUTPUTS = [
+const OUTPUTS = [
   "apple-touch-icon.png",
   "favicon.ico",
   "favicon.svg",

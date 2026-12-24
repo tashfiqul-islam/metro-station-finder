@@ -27,7 +27,7 @@ const HEAD = "<!-- not-found:head -->";
 const SCRIPT = "<!-- not-found:script -->";
 
 /** One file of the page's own build: its name under the client output and its bytes. */
-export interface BuiltFile {
+interface BuiltFile {
   readonly fileName: string;
   readonly source: string | Uint8Array;
 }

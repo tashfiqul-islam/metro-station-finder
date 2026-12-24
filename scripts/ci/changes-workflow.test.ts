@@ -1,30 +1,12 @@
-import { readFileSync } from "node:fs";
+import { record, workflow, workflowJob } from "../lib/test-support";
 
-import { isRecord } from "../lib/guards";
-
-const text = readFileSync(".github/workflows/quality.yml", "utf8");
-
-function record(value: unknown, what: string): Record<string, unknown> {
-  if (!isRecord(value)) throw new Error(`${what} is not an object`);
-  return value;
-}
-
-function job(name: string): Record<string, unknown> {
-  const doc = record(Bun.YAML.parse(text), "workflow");
-  return record(record(doc["jobs"], "jobs")[name], `jobs.${name}`);
-}
-
-function stepsOf(entry: Record<string, unknown>): Record<string, unknown>[] {
-  const steps = entry["steps"];
-  if (!Array.isArray(steps)) throw new Error("steps is not a list");
-  return (steps as unknown[]).map((step, i) => record(step, `step ${i}`));
-}
+const QUALITY = "quality.yml";
+const job = (id: string) => workflowJob(QUALITY, id);
 
 test("the changes job outputs only product and runs only the repo script", () => {
-  const changes = job("changes");
+  const { job: changes, steps } = job("changes");
   expect(changes["outputs"]).toEqual({ product: "${{ steps.docs.outputs.product }}" });
   expect(changes["if"]).toBeUndefined();
-  const steps = stepsOf(changes);
   const run = steps.filter((step) => step["run"] !== undefined).map((step) => step["run"]);
   expect(run).toEqual(["node scripts/ci/changed-files.ts"]);
   // A push is classified from the last green push run, so the script needs the ref, the head, the token and the repository.
@@ -46,10 +28,10 @@ test("the changes job outputs only product and runs only the repo script", () =>
 
 test("build, smoke and preview run only on a product change and stay fail-closed", () => {
   for (const name of ["build", "smoke"]) {
-    expect(job(name)["needs"], name).toEqual(["changes"]);
-    expect(job(name)["if"], name).toBe("${{ needs.changes.outputs.product == 'true' }}");
+    expect(job(name).job["needs"], name).toEqual(["changes"]);
+    expect(job(name).job["if"], name).toBe("${{ needs.changes.outputs.product == 'true' }}");
   }
-  const preview = job("preview");
+  const { job: preview } = job("preview");
   expect(preview["needs"]).toEqual(["changes", "checks", "build"]);
   expect(String(preview["if"])).toContain("needs.changes.outputs.product == 'true'");
   expect(String(preview["if"])).toContain("github.event_name == 'pull_request'");
@@ -57,10 +39,10 @@ test("build, smoke and preview run only on a product change and stay fail-closed
 });
 
 test("15 browser jobs: Chromium 3, Firefox 4, WebKit 5, mobile 3, each project's shards 1/N to N/N", () => {
-  expect(record(job("build")["strategy"], "strategy")["matrix"]).toEqual({
+  expect(record(job("build").job["strategy"], "strategy")["matrix"]).toEqual({
     shard: ["1/3", "2/3", "3/3"],
   });
-  const matrix = record(record(job("smoke")["strategy"], "strategy")["matrix"], "matrix");
+  const matrix = record(record(job("smoke").job["strategy"], "strategy")["matrix"], "matrix");
   const listed = matrix["include"];
   if (!Array.isArray(listed)) throw new Error("matrix.include is not a list");
   const include = listed.map((entry: unknown) => record(entry, "entry"));
@@ -75,11 +57,10 @@ test("15 browser jobs: Chromium 3, Firefox 4, WebKit 5, mobile 3, each project's
 });
 
 test("Quality gates always runs, needs all four jobs and keeps its name", () => {
-  const quality = job("quality");
+  const { job: quality, steps } = job("quality");
   expect(quality["name"]).toBe("Quality gates");
   expect(quality["if"]).toBe("${{ always() }}");
   expect(quality["needs"]).toEqual(["changes", "checks", "build", "smoke"]);
-  const steps = stepsOf(quality);
   const verify = steps.find((step) => step["run"] === "node scripts/ci/ci-results.ts");
   expect(record(verify?.["env"], "env")["REQUIRED_JOB_RESULTS"]).toBe("${{ toJSON(needs) }}");
   // The aggregate allows a skipped `smoke` on a pull request or main push only, so it needs the event and the ref.
@@ -88,11 +69,10 @@ test("Quality gates always runs, needs all four jobs and keeps its name", () => 
 });
 
 test("checks always runs the full check, uploads coverage and runs both scans after it, unconditionally", () => {
-  const entry = job("checks");
+  const { job: entry, steps } = job("checks");
   // No job `if`: a failed `changes` skips it and the gate fails.
   expect(entry["if"]).toBeUndefined();
   expect(entry["needs"]).toEqual(["changes"]);
-  const steps = stepsOf(entry);
   const runs = steps.map((step) => step["run"]);
   const checks = runs.indexOf("bun run check");
   expect(checks).toBeGreaterThan(-1);
@@ -110,7 +90,7 @@ test("checks always runs the full check, uploads coverage and runs both scans af
 });
 
 test("the docs-only decision is not made by a workflow-level path filter", () => {
-  const on = record(record(Bun.YAML.parse(text), "workflow")["on"], "on");
+  const on = record(workflow(QUALITY)["on"], "on");
   // `workflow_dispatch:` has no settings, so its value is null.
   for (const trigger of Object.values(on).filter((value) => value !== null))
     for (const key of ["paths", "paths-ignore"])

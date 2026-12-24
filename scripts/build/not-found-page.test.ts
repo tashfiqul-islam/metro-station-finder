@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { rejectionText } from "../lib/test-support.ts";
 import {
   APP_NOT_FOUND_PAGES,
   NOT_FOUND_ENTRY,
@@ -104,20 +105,15 @@ test("the plugin writes the page, its own files once, and the route pages for st
   ]);
 });
 
-/** The message a run failed with, or "resolved". */
-const failure = (run: Promise<unknown>): Promise<string> =>
-  run.then(
-    () => "resolved",
-    (error: unknown) => (error instanceof Error ? error.message : "not an Error"),
-  );
-
 test("the plugin fails on a missing or unprerendered route page and on a clashing file", async () => {
-  expect(await failure(generate({ "fare.html": routePage("/fare") }))).toContain("no station.html");
-  expect(await failure(generate({ ...ROUTES, "fare.html": routePage("/") }))).toContain(
+  expect(await rejectionText(generate({ "fare.html": routePage("/fare") }))).toContain(
+    "no station.html",
+  );
+  expect(await rejectionText(generate({ ...ROUTES, "fare.html": routePage("/") }))).toContain(
     "fare.html is not prerendered",
   );
   expect(
-    await failure(
+    await rejectionText(
       generate({
         ...ROUTES,
         [FONT]: { type: "asset", source: new Uint8Array([9]) },
@@ -151,7 +147,7 @@ test("a page build of any other shape fails", async () => {
   try {
     mkdirSync(dirname(entry), { recursive: true });
     write("not-found.ts", "console.log(1);");
-    expect(await failure(buildNotFoundAssets(root))).toContain(
+    expect(await rejectionText(buildNotFoundAssets(root))).toContain(
       "no single script, stylesheet and font",
     );
     write("not-found.ts", 'import "./page.css";');
@@ -161,7 +157,9 @@ test("a page build of any other shape fails", async () => {
     );
     write("a.woff2", "font");
     write("b.png", "image");
-    expect(await failure(buildNotFoundAssets(root))).toContain("emitted a file it should not");
+    expect(await rejectionText(buildNotFoundAssets(root))).toContain(
+      "emitted a file it should not",
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

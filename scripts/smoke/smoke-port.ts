@@ -51,7 +51,7 @@ export function previewPort(env: Env): { port: number; strictPort: boolean } {
 export const SMOKE_READY = /Local:\s+http:\/\/127\.0\.0\.1:(?<smoke_port>\d+)\//u;
 
 /** How a smoke child ended: its exit code, and whether a signal (forwarded to it or its own) ended it. */
-export interface SmokeOutcome {
+interface SmokeOutcome {
   readonly code: number;
   readonly interrupted: boolean;
 }
@@ -108,7 +108,7 @@ function spawnSmoke(
 /** The flag that asks for the lab web-vitals run alone (the CI step); it is not passed on to Playwright. */
 const LAB_FLAG = "--vitals-lab";
 
-export interface SmokeRun {
+interface SmokeRun {
   readonly args: readonly string[];
   /** The lab web-vitals project only (`SMOKE_VITALS_LAB=1`), else every other project. */
   readonly lab: boolean;

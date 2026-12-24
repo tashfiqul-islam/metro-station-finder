@@ -8,7 +8,7 @@ import { emptyMiseConfig, miseConfigProblem } from "./mise-config";
  * global mise config and stops mise at the parent folder, because a personal config that pins `latest` makes
  * `mise install --locked` fail.
  */
-export const SETUP_STEPS: readonly (readonly string[])[] = [
+const SETUP_STEPS: readonly (readonly string[])[] = [
   ["mise", "install", "--locked"],
   ["mise", "exec", "--", "bun", "run", "bootstrap"],
   ["mise", "exec", "--", "hk", "install", "--mise"],

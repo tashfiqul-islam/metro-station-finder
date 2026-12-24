@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { rejectionText } from "../lib/test-support.ts";
 import {
   SHELL_MISMATCH,
   listFiles,
@@ -59,12 +60,6 @@ async function fixture(
   }
   return root;
 }
-
-const failureOf = (work: Promise<unknown>): Promise<string> =>
-  work.then(
-    () => "resolved",
-    (error: unknown) => (error instanceof Error ? error.message : "not an error"),
-  );
 
 const changedLogic = (config: WorkerConfig): Promise<string> =>
   Promise.resolve(`// worker v2\nconst SW_CONFIG=${JSON.stringify(config)};`);
@@ -213,7 +208,7 @@ test.each([
 ])("writeWorker fails the build on %s", async (_name, manifest) => {
   const root = await fixture(manifest);
   try {
-    expect(await failureOf(writeWorker(root, { bundle, kill: false }))).toBe(SHELL_MISMATCH);
+    expect(await rejectionText(writeWorker(root, { bundle, kill: false }))).toBe(SHELL_MISMATCH);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -224,7 +219,7 @@ test("the plugin runs for the client environment only and needs an output direct
   expect(plugin.apply).toBe("build");
   expect(plugin.applyToEnvironment({ name: "client" })).toBe(true);
   expect(plugin.applyToEnvironment({ name: "metro_station_finder" })).toBe(false);
-  expect(await failureOf(plugin.writeBundle.handler({}))).toBe(SHELL_MISMATCH);
+  expect(await rejectionText(plugin.writeBundle.handler({}))).toBe(SHELL_MISMATCH);
   const root = await fixture();
   try {
     await plugin.writeBundle.handler({ dir: root });

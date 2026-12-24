@@ -1,11 +1,10 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Not the core entry: it would bring all of core under the coverage threshold of scripts/.
 import { baselineDataset } from "../../packages/core/src/stations/dataset.ts";
-import { cleanGitEnv } from "../lib/git-env.ts";
+import { gitFiles } from "../lib/git-files.ts";
 
 /**
  * Tests, e2e files and fixtures hold no real location (docs/agents/security.md): no coordinate pair inside the Dhaka box
@@ -79,15 +78,7 @@ export function isFixtureFile(path: string): boolean {
 /** Process entry: checks the repository at the first argument, or the one holding this script. */
 export function coordinateGateMain(args: readonly string[]): void {
   const root = resolve(args[0] ?? fileURLToPath(new URL("../..", import.meta.url)));
-  const files = execFileSync(
-    "git",
-    ["-C", root, "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-    { encoding: "utf8", env: cleanGitEnv() },
-  )
-    .split("\0")
-    .filter(isFixtureFile)
-    // A tracked file deleted in the working tree is not a fixture any more.
-    .filter((file) => existsSync(join(root, file)));
+  const files = gitFiles(root).filter(isFixtureFile);
   let found = 0;
   for (const file of files) {
     for (const line of coordinateHits(readFileSync(join(root, file), "utf8"))) {

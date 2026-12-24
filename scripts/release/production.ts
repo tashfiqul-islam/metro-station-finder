@@ -35,7 +35,7 @@ function productionOrigin(value: string | undefined): string {
   return url.origin;
 }
 
-export interface DeployRequest {
+interface DeployRequest {
   kind: "tag" | "branch";
   ref: string;
 }
