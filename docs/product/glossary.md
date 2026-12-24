@@ -9,7 +9,7 @@ The words the app, the code and the documents use. Report a missing term instead
 | Station             | One of the 16 open stations of MRT Line 6: an id, a name, a Bangla name, aliases and one coordinate. The coordinate is not an entrance or a platform. |
 | Station ID          | A permanent lowercase slug, such as `farmgate`. Never a position in a list, never reused.                                                             |
 | Alias               | Another exact label, such as `Farmagate`, that resolves to a Station ID.                                                                              |
-| Bangla name         | `Station.bn`: the name as DMTCL writes it. Station search matches it; no screen shows it.                                                             |
+| Bangla name         | `Station.bn`: the name as DMTCL writes it. Station search matches it, and the search results, the nearest station and Station detail show it.         |
 | Coordinate          | A latitude and longitude in degrees, checked by `parseCoordinate`.                                                                                    |
 | Location            | A point the rider gives: the device position, or a place chosen in search.                                                                            |
 | Dhaka area          | The box `DHAKA_AREA` in core. Every location result stays inside it ([ADR-0041](../adr/0041-dhaka-service-area.md)).                                  |

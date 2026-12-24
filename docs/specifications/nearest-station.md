@@ -9,7 +9,7 @@ The settled rules of `packages/core`. Terms: [glossary](../product/glossary.md).
 
 ## Names and aliases
 
-- `Station.name` is the one name the app shows, in English. `Station.bn` is DMTCL's Bangla name in Unicode NFC. `Station.aliases` holds other labels: the legacy app's spellings and common romanised ones. The reviewed list is in `dataset.test.ts`.
+- `Station.name` is the English name the app shows. `Station.bn` is DMTCL's Bangla name in Unicode NFC, shown beside it on some screens. `Station.aliases` holds other labels: the legacy app's spellings and common romanised ones. The reviewed list is in `dataset.test.ts`.
 - `resolveStation` matches a name or alias exactly and returns `undefined` for anything else. It never guesses.
 - Station search in the app is looser: it compares names, aliases and Bangla names after case folding, with Bangla digits read as ASCII digits and spaces, hyphens and joiners removed.
 - `validateDataset` rejects a label that two stations share and a Bangla name that is not NFC Bangla text.
