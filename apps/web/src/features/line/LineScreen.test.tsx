@@ -1,13 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { syntheticStation } from "../../../test-support/synthetic-line";
 import { setRoutePaths } from "../../navigation";
 import LineScreen from "./LineScreen";
 
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
 beforeEach(() => {
   setRoutePaths(["/", "/line", "/station"]);
   window.history.replaceState(null, "", "/line");
@@ -16,9 +13,6 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   setRoutePaths([]);
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 const NAMES = ["Alder Gate", "Birch Row", "Cedar Cross", "Damson Hill", "Elm Quay"];

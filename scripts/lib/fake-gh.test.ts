@@ -40,7 +40,7 @@ test("the helper's PATH, NODE_OPTIONS and FAKE_GH are visible only inside run", 
       expect(snapshot()).toStrictEqual(before);
       await expectRejection(
         withFakeGh(() => {
-          process.env["FAKE_GH"] = "silent";
+          process.env["FAKE_GH"] = "fail";
           throw new Error("boom");
         }),
         "boom",

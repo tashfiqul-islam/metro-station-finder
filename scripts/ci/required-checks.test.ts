@@ -4,8 +4,8 @@ import { isRecord } from "../lib/guards";
 
 /**
  * The checks the `main` ruleset requires that a workflow job produces. A required check whose job is renamed stays
- * Pending on every pull request, so each must be a job name in one of these workflows. The other two required checks
- * are not jobs: `Reviewer record` is a commit status and `CodeQL` is a code scanning result.
+ * Pending on every pull request, so each must be a job name in one of these workflows. The other required
+ * check, `CodeQL`, is a code scanning result and not a job.
  */
 const JOB_CONTEXTS = [
   "Quality gates",

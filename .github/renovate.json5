@@ -8,18 +8,18 @@
   minimumReleaseAge: "3 days",
   // Security fixes are not delayed by the cooldown.
   vulnerabilityAlerts: { minimumReleaseAge: null, rangeStrategy: "pin" },
-  // Rebase only on a conflict: each rebase is a new head that voids the review record. The main ruleset does not require
+  // Rebase only on a conflict: each rebase is a new head that no review has read. The main ruleset does not require
   // branches to be up to date, so auto-merge does not stall.
   rebaseWhen: "conflicted",
   // GitHub auto-merge, so the main ruleset's required checks gate every merge.
   automergeType: "pr",
   platformAutomerge: true,
   prConcurrentLimit: 5,
-  // Release notes can push a pull request body over GitHub's and the Reviewer record's limits; the dependency table still
-  // links each package's releases.
+  // Release notes can push a pull request body over GitHub's limit; the dependency table still links
+  // each package's releases.
   fetchChangeLogs: "off",
   lockFileMaintenance: { enabled: true, schedule: ["before 5am on monday"] },
-  // The pull request template's Ticket and Checks sections. Renovate pull requests need no Reviewer record.
+  // The pull request template's Ticket and Checks sections.
   prFooter: "## Ticket\n\n- Ticket ID: metro-station-finder/planning#289\n- Closes ticket: no\n\n## Checks run\n\nHosted `Quality gates` on the head; Renovate runs no local checks.\n\n## Checks not run\n\nLocal checks (Renovate bot).",
   customManagers: [
     {

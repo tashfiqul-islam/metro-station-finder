@@ -56,6 +56,7 @@ export function locate(geo: Locator | undefined = readGeolocation()): Promise<Lo
       );
     } catch {
       // Some embedded or policy-restricted contexts throw instead of calling the error callback.
+      // The cause is dropped, because its text can carry position details.
       settle({ kind: "unavailable" });
     }
   });

@@ -5,6 +5,7 @@ import { Icon } from "../icons/Icon";
 import { alert } from "../icons/shapes/alert";
 import { check } from "../icons/shapes/check";
 import { x } from "../icons/shapes/x";
+import { handOffFocus } from "./hand-off-focus";
 
 /** The toast on screen, as the provider (`toast.tsx`) keeps it. */
 export interface ToastShown {
@@ -32,26 +33,6 @@ export const toastCopy = { undo: "Undo", dismiss: "Dismiss", undone: "Change und
 const UNDONE_MS = 2500;
 /** The leaving fade (toast.css `transition: opacity 180ms`); removal waits for it unless motion is reduced. */
 const LEAVE_MS = 180;
-
-/**
- * Keyboard focus was on a toast control that is about to go. The panel's scroll area takes it, except while the sheet
- * peeks: focus entering that content opens a peeking sheet to half, which a toast must not do, so the sheet's grip
- * takes it. From 768 px the handle is not drawn; then the `main` panel takes it, through a programmatic
- * `tabindex="-1"`.
- */
-function handOffFocus(): void {
-  const peeking = document.querySelector(".app")?.getAttribute("data-snap") === "peek";
-  if (!peeking) {
-    document.querySelector<HTMLElement>(".panel__scroll")?.focus();
-    return;
-  }
-  const grip = document.querySelector<HTMLElement>(".panel__grip");
-  grip?.focus();
-  if (document.activeElement === grip) return;
-  const panel = document.querySelector<HTMLElement>("main.panel");
-  panel?.setAttribute("tabindex", "-1");
-  panel?.focus();
-}
 
 /**
  * The visible toast, its own lazy chunk: `ToastRegion` in `toast.tsx` loads it with the first toast. It announces

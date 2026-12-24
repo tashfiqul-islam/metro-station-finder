@@ -1,7 +1,7 @@
 import { stationId } from "@metro/core";
 import type { StationDataset, StationId } from "@metro/core";
 import { cleanup, render } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, beforeEach, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, vi } from "vitest";
 
 import FareScreen from "../src/features/fare/FareScreen";
 import { setRoutePaths } from "../src/navigation";
@@ -15,7 +15,6 @@ import { syntheticStation } from "./synthetic-line";
 /** Registers the hooks of a Route and fare test file: the shell is warm, and each test starts at `/fare`. */
 export function setUpFareScreen(): void {
   beforeAll(async () => {
-    Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
     // The toast view is a lazy shell part: loaded here so a test waits only for what it checks.
     await import("../src/shell/toast-view");
     await settleShell();
@@ -31,9 +30,6 @@ export function setUpFareScreen(): void {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     setRoutePaths([]);
-  });
-  afterAll(() => {
-    Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   });
 }
 

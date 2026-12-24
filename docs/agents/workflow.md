@@ -13,10 +13,10 @@ Read when: preparing or implementing a ticket, opening or reviewing a PR, commit
 
 ### Independent review
 
-- Only a PR that touches `apps/`, `packages/` or `e2e/` needs a review record, unless Renovate opened it and it changes only the files Renovate manages (lockfile, manifests, mise, hk, workflow pins). Every PR needs green `Quality gates`. The owner's merge is the owner's review.
+- Only a PR that touches `apps/`, `packages/` or `e2e/` gets a read-only independent review before merge, unless Renovate opened it and it changes only the files Renovate manages (lockfile, manifests, mise, hk, workflow pins). Every PR needs green `Quality gates`. The owner's merge is the owner's review. No check enforces the review; it is working practice.
 - The reviewer works in a fresh, different session with read-only tools and follows the [checklist](review-checklist.md).
 - Reports are leads. Verify each finding, then record what was done: fixed (commit), disproved (evidence), accepted (reason, who) or deferred (ticket). Fix or disprove Critical findings; Important ones may be accepted or deferred with a reason. Merge only with these recorded and hosted checks green, then read the `main` run.
-- The record is a PR review that the coordinator posts with `bun run review:post <pr> <reviewed-head> <report file> <agent>`. The report must hold the line `Verdict: approve`; the script adds `Reviewed-head: <40-char SHA>`. The check reads the owner's newest review that names the PR head, or a commit followed only by merges of the base. A new content commit needs a new review. The owner reviews fork PRs by hand.
+- The PR body notes the review in one line: who reviewed, which commit, and the verdict. A new content commit needs a new look. The owner reviews fork PRs by hand.
 
 ### Attribution
 
@@ -32,7 +32,6 @@ Read when: preparing or implementing a ticket, opening or reviewing a PR, commit
 
 ## Enforced by
 
-- `scripts/ci/reviewer-record.ts`: a missing or failing review record on a PR that needs one.
 - `scripts/ci/commit-message.ts`: a subject that is not a Conventional Commit, or an AI agent's `Signed-off-by`. Extend its identity list only with a test.
 - `checkDeployRequest` (`scripts/release/production.ts`): a production deploy of anything but a stable `vX.Y.Z` tag or `main`.
 

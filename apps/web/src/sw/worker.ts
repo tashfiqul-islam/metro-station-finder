@@ -85,7 +85,8 @@ export const isPagePath = (path: string): boolean => !/\.[A-Za-z0-9]+$/u.test(pa
 
 /**
  * The cached page that answers a navigation offline: the page's own when the shell has one (a trailing slash does not
- * matter), else `/fare` for a fare pair's page, which is never precached, else `/`.
+ * matter), else `/fare` for a fare pair's page, which is never precached, else `/`. A deep link with a page of its own
+ * must not get `/`, the prerendered home screen.
  */
 export function pageKey(path: string, shell: ReadonlySet<string>): string {
   const page = path.replace(/\/+$/u, "");

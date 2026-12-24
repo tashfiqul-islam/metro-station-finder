@@ -271,6 +271,23 @@ test("Dismiss removes the prompt and returns focus to the panel; the worker stil
   expect(waiting.messages).toEqual([]);
 });
 
+test("Dismiss at a peeking sheet hands focus to the grip, so the sheet stays at peek", async () => {
+  const { container, env, timers } = setup();
+  container.registration.waiting = new FakeWorker();
+  const app = document.createElement("div");
+  app.className = "app";
+  app.dataset["snap"] = "peek";
+  const grip = document.createElement("button");
+  grip.className = "panel__grip";
+  app.append(grip);
+  document.body.append(app);
+  await registerWorker(container, env);
+  fire(timers, 100);
+  close()?.focus();
+  close()?.click();
+  expect(document.activeElement).toBe(grip);
+});
+
 test("Dismiss without focus inside the prompt leaves focus alone", async () => {
   const { container, env, timers } = setup();
   container.registration.waiting = new FakeWorker();
