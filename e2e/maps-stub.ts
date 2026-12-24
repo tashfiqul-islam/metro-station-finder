@@ -213,12 +213,14 @@ const STUB_SCRIPT = `
         ["stub-attribution stub-logo", "Google", "left"],
         ["stub-attribution stub-terms", "Terms", "right"],
       ]) {
+        // The terms are a row 14 px high, as measured on the live map (planning#373); the logo is taller.
         // Text, not links: Google's own logo and terms links add tab stops on the live map, which only a check by
         // hand against real Google can count.
         const mark = document.createElement("span");
         mark.className = name;
         mark.textContent = text;
         place(mark, { position: "absolute", bottom: "0", [side]: "0", padding: "4px", background: "#fff", color: "#000" });
+        if (side === "right") place(mark, { padding: "0 6px", font: "10px/14px sans-serif" });
         frame.append(mark);
       }
       if (state.options.focusableMap) {

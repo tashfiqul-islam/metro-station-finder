@@ -25,6 +25,8 @@ export type Notice =
       readonly focus: boolean;
       /** A searched place, not the device position: the notice does not suggest searching for a place again. */
       readonly place: boolean;
+      /** How that place was chosen: after a pointer the notice takes focus without a ring; undefined for a device fix. */
+      readonly source: "keyboard" | "pointer" | undefined;
     };
 
 /** Where a location result came from: a good device fix or a place the user searched for. Both ask for one walking route. */
@@ -148,11 +150,11 @@ export function useLocationOutcome({ onLocation, onSettle }: Arguments) {
      * chosen place is the user's new current result, so it replaces a picked station with "no station"; a device fix
      * only clears a location result, as a rough fix does (METRO-113).
      */
-    showOutside(focus: boolean, source: LocationSource): void {
+    showOutside(focus: boolean, from: LocationSource, source?: "keyboard" | "pointer"): void {
       setSearchFailed(false);
       setShown(null);
-      onLocation?.(source === "place" ? { stationId: null, position: null, origin: null } : null);
-      showNotice({ kind: "outside", focus, place: source === "place" });
+      onLocation?.(from === "place" ? { stationId: null, position: null, origin: null } : null);
+      showNotice({ kind: "outside", focus, place: from === "place", source });
     },
     /** A rough fix clears the earlier location result, requests no route and keeps no pin. */
     showRough(meters: number | null, focus: boolean): void {

@@ -60,6 +60,13 @@ const ROUTE_ROOM = { x: 76, y: 40 } as const;
 const LINK_LEAST_PX = 12;
 /** How far Google's logo and terms reach into the frame's bottom: their row, less the 8 px the map goes below it. */
 const ATTRIBUTION_PX = 20;
+/**
+ * planning#373: Google's logo and terms are never covered, so over the base map a control is drawn only with the terms' row clear under
+ * it: the controls start 2 px into the frame with 4 px of padding round their 44 px buttons (map.css), and the terms are
+ * 14 px high at the end of the map, 8 px past the frame's.
+ */
+const controlsFit = (count: number, height: number): boolean =>
+  height === 0 || 2 + 4 + count * 44 + 4 + 14 <= height + 8;
 /** The least half-width the labels get (a narrow or not yet measured frame). */
 const LEAST_HALF_PX = 96;
 
@@ -538,7 +545,11 @@ export function LineMap({
             </svg>,
             frame.pane,
           )}
-      <fieldset className="map-controls" aria-label={mapCopy.controls}>
+      <fieldset
+        className="map-controls"
+        aria-label={mapCopy.controls}
+        hidden={over !== null && !controlsFit(2, height)}
+      >
         <button
           type="button"
           className="map-controls__btn"
@@ -555,15 +566,17 @@ export function LineMap({
         >
           <Icon icon={minus} />
         </button>
-        <button
-          type="button"
-          className="map-controls__btn"
-          aria-label={focus === null ? mapCopy.fit : mapCopy.fitRoute}
-          // planning#355: in the directions view the button frames the route again, as Google Maps' recentre does.
-          onClick={focus === null ? fit : () => frameWalk(focus, ROUTE_ROOM)}
-        >
-          <Icon icon={maximize} size={18} />
-        </button>
+        {over === null || controlsFit(3, height) ? (
+          <button
+            type="button"
+            className="map-controls__btn"
+            aria-label={focus === null ? mapCopy.fit : mapCopy.fitRoute}
+            // planning#355: in the directions view the button frames the route again, as Google Maps' recentre does.
+            onClick={focus === null ? fit : () => frameWalk(focus, ROUTE_ROOM)}
+          >
+            <Icon icon={maximize} size={18} />
+          </button>
+        ) : null}
       </fieldset>
       <ol className="line-map__list visually-hidden" aria-label={mapCopy.listLabel}>
         {STOPS.map((stop) => (

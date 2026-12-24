@@ -257,6 +257,9 @@
     top: 84px;
   }
 }
+.map-controls[hidden] {
+  display: none;
+}
 .map-controls__btn {
   display: flex;
   align-items: center;

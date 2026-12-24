@@ -318,6 +318,7 @@ export function NearestStation({
           icon={notice.kind === "denied" ? locateOff : alert}
           text={noticeText(notice, searchAvailable)}
           takeFocus={notice.focus}
+          source={notice.kind === "outside" ? notice.source : undefined}
           actions={
             // Denied and outside offer no Try again: asking the device again gives the same answer.
             notice.kind === "denied" || notice.kind === "outside" ? (

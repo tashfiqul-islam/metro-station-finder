@@ -23,7 +23,7 @@ export function useChosenPlace(outcome: Outcome): ChosenPlace {
   return {
     choose: (location, place, source) => {
       outcome.beginAction();
-      if (isOutside(location)) outcome.showOutside(true, "place");
+      if (isOutside(location)) outcome.showOutside(true, "place", source);
       else outcome.show(location, place, true, source);
     },
     fail: () => outcome.failSearch(),

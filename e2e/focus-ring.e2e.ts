@@ -23,6 +23,12 @@ const combo = (page: Page): Locator =>
 const resultName = (page: Page): Locator =>
   page.locator("h2:is(.result__name, .dir-station__name)");
 
+/** The out-of-area notice's one action, which takes focus. */
+const outsideAction = (page: Page): Locator =>
+  page
+    .getByRole("group", { name: /That place is outside Dhaka/u })
+    .getByRole("button", { name: "Search for a place" });
+
 async function open(page: Page): Promise<void> {
   await installMapsStub(page);
   await page.goto("/");
@@ -185,6 +191,30 @@ test.describe("focus ring after script-moved focus (METRO-118)", () => {
       return under - heading.getBoundingClientRect().bottom - reach;
     });
     expect(gap).toBeGreaterThanOrEqual(0);
+  });
+
+  test("planning#373 the out-of-area notice shows no ring after a tap or click on a place", async ({
+    page,
+  }, info) => {
+    await open(page);
+    const action = outsideAction(page);
+    await press(combo(page), info);
+    await page.keyboard.type(placeQuery("offshore"));
+    await press(placeOptions(page).first(), info);
+    await expect(action).toBeFocused();
+    await animationsEnded(page);
+    expect((await ring(action)).outline).toBe(false);
+  });
+
+  test("planning#373 the out-of-area notice shows a ring after a keyboard choice", async ({
+    page,
+  }) => {
+    await open(page);
+    await searchForPlace(page, "offshore");
+    const action = outsideAction(page);
+    await expect(action).toBeFocused();
+    await animationsEnded(page);
+    expect((await ring(action)).outline).toBe(true);
   });
 
   test("planning#372 the ring on Walk and Car is drawn whole, inside the button", async ({

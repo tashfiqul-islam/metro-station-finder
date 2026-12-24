@@ -13,6 +13,8 @@ import {
 import {
   expectNoCoordinateInApi,
   installMapsStub,
+  placeOptions,
+  placeQuery,
   placeSearch,
   searchForPlace,
   stubGeolocation,
@@ -465,7 +467,6 @@ for (const height of [600, 568]) {
       await open(page, { movingCamera: true });
       await searchForPlace(page, "motijheel");
       await expect(page.locator(".dir-summary__time")).toHaveText("15 min");
-      const labels = page.locator(".gmap").locator(".map__end-name, .map__time");
       for (const station of ["Motijheel", "Bangladesh Secretariat", "Uttara North"]) {
         // The nearest station is chosen already, and its option reads "Motijheel (nearest)".
         if (station !== "Motijheel")
@@ -473,11 +474,62 @@ for (const height of [600, 568]) {
         await expect(page.locator(".dir-summary__time")).toHaveText("15 min");
         await animationsSettled(page);
         const card = await boxOf(page, ".dir-card");
-        const tops = await labels.evaluateAll((nodes) =>
-          nodes.map((node) => node.getBoundingClientRect().top),
+        // Found and measured in one step: a label drawn again in between would be off the page, at 0.
+        const tops = await page.evaluate(() =>
+          [...document.querySelectorAll(".gmap :is(.map__end-name, .map__time)")].map(
+            (node) => node.getBoundingClientRect().top,
+          ),
         );
         for (const top of tops) expect(top, station).toBeGreaterThanOrEqual(card.bottom - 0.5);
       }
+    });
+  });
+}
+
+/** `fit`: whether the map has room for the button that frames the route, over Google's row. */
+const SHORT = [
+  { width: 375, height: 548, text: "100%", fit: 0 },
+  { width: 360, height: 600, text: "100%", fit: 0 },
+  { width: 390, height: 844, text: "100%", fit: 1 },
+  { width: 390, height: 844, text: "200%", fit: 1 },
+  { width: 360, height: 600, text: "200%", fit: 0 },
+] as const;
+
+for (const { width, height, text, fit } of SHORT) {
+  test.describe(`map controls at ${width} x ${height}, text at ${text} (planning#373)`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true });
+
+    test("planning#373 no map control covers Google's logo or terms, zoom stays and the Google Maps button shows whole", async ({
+      page,
+    }) => {
+      await open(page, { movingCamera: true });
+      await page.evaluate(
+        (size) => document.documentElement.style.setProperty("font-size", size),
+        text,
+      );
+      // A tap, as on a phone: the station's name then takes focus once the sheet is up.
+      await placeSearch(page).tap();
+      await placeSearch(page).fill(placeQuery("motijheel"));
+      await placeOptions(page).first().tap();
+      await expect(page.locator(".dir-summary__time")).toHaveText("15 min");
+      await expect(page.locator(".app")).toHaveAttribute("data-snap", "peek");
+      await animationsSettled(page);
+      await expect(page.getByRole("button", { name: "Zoom in" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Zoom out" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Show the route" })).toHaveCount(fit);
+      const controls = await boxOf(page, ".map-controls");
+      for (const mark of [".stub-logo", ".stub-terms"])
+        expect(overlap(controls, await boxOf(page, `.gmap ${mark}`)), mark).toBe(false);
+      const sheet = await boxOf(page, ".panel");
+      expect(controls.bottom).toBeLessThanOrEqual(sheet.top);
+      // With text at 200 % on a short phone the sheet cannot hold the button and leave Google's row clear: it scrolls.
+      if (text === "200%" && height < 844) return;
+      // The focus on the station's name scrolls nothing: the modes show whole too.
+      if (text === "100%")
+        expect(await page.locator(".panel__scroll").evaluate((node) => node.scrollTop)).toBe(0);
+      const button = await boxOf(page, ".dir-open");
+      expect(button.top).toBeGreaterThanOrEqual(sheet.top);
+      expect(button.bottom).toBeLessThanOrEqual(sheet.bottom);
     });
   });
 }

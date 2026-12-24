@@ -3,6 +3,7 @@ import type { Coordinate } from "@metro/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 
+import type { BaseMap } from "../../adapters/maps/context";
 import * as labels from "./labels";
 import { LineMap } from "./LineMap";
 
@@ -354,4 +355,42 @@ test("planning#372 on the schematic the station of a route keeps its name when t
   for (let press = 0; press < 6; press += 1)
     fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
   expect(name()).toBe("Uttara North");
+});
+
+const controlNames = (): (string | null)[] =>
+  screen.queryAllByRole("button").map((button) => button.getAttribute("aria-label"));
+
+const none = (): void => {};
+
+test("planning#373 a short map drops the fit button, then the zoom buttons, before they reach Google's terms", () => {
+  const resize = stubResize();
+  const pane = document.createElement("div");
+  const base: BaseMap = {
+    pane: () => pane,
+    place: ({ lat, lng }) => ({ x: lng, y: -lat }),
+    zoom: () => 12,
+    framed: () => true,
+    subscribe: () => none,
+    setTheme: none,
+    panBy: none,
+    zoomBy: none,
+    fit: none,
+    frame: none,
+    destroy: none,
+  };
+  const { rerender } = render(<LineMap base={base} />);
+  const all = ["Zoom in", "Zoom out", "Show whole line"];
+  // Not measured yet: all of them.
+  expect(controlNames()).toEqual(all);
+  resize(360, 148);
+  expect(controlNames()).toEqual(all);
+  resize(360, 147);
+  expect(controlNames()).toEqual(all.slice(0, 2));
+  resize(360, 104);
+  expect(controlNames()).toEqual(all.slice(0, 2));
+  resize(360, 103);
+  expect(controlNames()).toEqual([]);
+  // The schematic has no Google marks: it keeps all of them at any height.
+  rerender(<LineMap />);
+  expect(controlNames()).toEqual(all);
 });
