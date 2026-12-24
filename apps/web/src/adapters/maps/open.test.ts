@@ -4,8 +4,11 @@ import { openMaps, whenOpen } from "./open";
 
 const adapter = vi.hoisted(() => ({
   loadLibraries: vi.fn<(apiKey: string) => Promise<unknown>>(),
+  resetLibraries: vi.fn<() => void>(),
 }));
 vi.mock("./index", () => adapter);
+
+const yes = (): boolean => true;
 
 const page = (name: "readyState" | "onLine", value: unknown): void => {
   Object.defineProperty(name === "onLine" ? navigator : document, name, {
@@ -16,6 +19,7 @@ const page = (name: "readyState" | "onLine", value: unknown): void => {
 
 beforeEach(() => {
   adapter.loadLibraries.mockReset().mockResolvedValue({});
+  adapter.resetLibraries.mockReset();
 });
 afterEach(() => {
   Reflect.deleteProperty(document, "readyState");
@@ -25,7 +29,7 @@ afterEach(() => {
 
 test("the libraries are asked for once the window has loaded, not before", async () => {
   page("readyState", "interactive");
-  openMaps("fake-key-for-tests");
+  openMaps(yes, "fake-key-for-tests");
   await import("./index");
   expect(adapter.loadLibraries).not.toHaveBeenCalled();
   window.dispatchEvent(new Event("load"));
@@ -35,21 +39,45 @@ test("the libraries are asked for once the window has loaded, not before", async
 });
 
 test("without a key or on Data Saver nothing is asked for", async () => {
-  openMaps(null);
+  openMaps(yes, null);
   Object.defineProperty(navigator, "connection", {
     configurable: true,
     value: { saveData: true },
   });
-  openMaps("fake-key-for-tests");
+  openMaps(yes, "fake-key-for-tests");
   await import("./index");
   await Promise.resolve();
   expect(adapter.loadLibraries).not.toHaveBeenCalled();
 });
 
-test("a failed load is left to the provider, with nothing thrown or logged", async () => {
-  adapter.loadLibraries.mockRejectedValue(new Error("script blocked key=abc"));
-  openMaps("fake-key-for-tests");
+test("the page is checked when the moment comes, not when it is opened", async () => {
+  page("onLine", false);
+  const wanted = vi.fn<() => boolean>(() => false);
+  openMaps(wanted, "fake-key-for-tests");
+  expect(wanted).not.toHaveBeenCalled();
+  window.dispatchEvent(new Event("online"));
+  expect(wanted).toHaveBeenCalledTimes(1);
+  await import("./index");
+  await Promise.resolve();
+  expect(adapter.loadLibraries).not.toHaveBeenCalled();
+});
+
+test.each([
+  ["online is kept for the provider", true, 0],
+  ["while offline is forgotten, so the provider asks again", false, 1],
+] as const)("a load that fails %s", async (_name, onLine, resets) => {
+  const failure: { reject?: (cause: Error) => void } = {};
+  const load = new Promise<never>((_resolve, reject) => {
+    failure.reject = reject;
+  });
+  adapter.loadLibraries.mockReturnValue(load);
+  openMaps(yes, "fake-key-for-tests");
   await vi.waitFor(() => expect(adapter.loadLibraries).toHaveBeenCalledTimes(1));
+  page("onLine", onLine);
+  failure.reject?.(new Error("script blocked key=abc"));
+  await expect(load).rejects.toThrow("script blocked");
+  await Promise.resolve();
+  expect(adapter.resetLibraries).toHaveBeenCalledTimes(resets);
 });
 
 test("opened offline, it waits for the connection, unless cancelled first", () => {

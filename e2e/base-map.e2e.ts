@@ -370,10 +370,9 @@ test("planning#197 AC6 a Map constructor that throws leaves the schematic, with 
   expect((await stub.calls()).maps).toEqual([]);
 });
 
-test("planning#197 AC7 opened offline, nothing loads, not even on an interaction; the connection back loads the map", async ({
-  page,
-}) => {
-  // planning#353: the map loads when the app opens, so the browser reports itself offline from the start. The network
+/** Makes the browser report itself offline from the page's start, until `goOnline`. */
+async function startOffline(page: Page): Promise<void> {
+  // The map loads when the app opens, so the browser reports itself offline from the start. The network
   // itself stays up, so the page's own files load; only `navigator.onLine` and the "online" event are the test's.
   await page.addInitScript(() => {
     let online = false;
@@ -386,6 +385,20 @@ test("planning#197 AC7 opened offline, nothing loads, not even on an interaction
       window.dispatchEvent(new Event("online"));
     });
   });
+}
+
+/** Reports the connection back, as the browser would. */
+async function goOnline(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const report: unknown = Reflect.get(window, "__metroGoOnline");
+    if (typeof report === "function") Reflect.apply(report, undefined, []);
+  });
+}
+
+test("planning#197 AC7 opened offline, nothing loads, not even on an interaction; the connection back loads the map", async ({
+  page,
+}) => {
+  await startOffline(page);
   const loads = watchMapsLoads(page);
   const stub = await open(page);
   await expectSchematic(page);
@@ -396,13 +409,28 @@ test("planning#197 AC7 opened offline, nothing loads, not even on an interaction
   // planning#353 (owner intent: the map loads when the app opens): the connection coming back loads it, with no
   // interaction. Every load from the page's start is checked at the end.
   const control = Date.now();
-  await page.evaluate(() => {
-    const goOnline: unknown = Reflect.get(window, "__metroGoOnline");
-    if (typeof goOnline === "function") Reflect.apply(goOnline, undefined, []);
-  });
+  await goOnline(page);
   await expectOverlay(page);
   expect((await stub.calls()).scriptUrls).toHaveLength(1);
   expect(stub.blocked).toEqual([]);
+  expectNoLoadBefore(loads, control);
+});
+
+test("opened offline, a rider who has moved to Fare when the connection returns loads nothing from Google", async ({
+  page,
+}) => {
+  await startOffline(page);
+  const loads = watchMapsLoads(page);
+  await open(page);
+  await page.getByRole("link", { name: "Fare", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Route and fare" })).toBeVisible();
+  await goOnline(page);
+  await dragMap(page);
+  await expectSchematic(page);
+  // Control: back on Nearby, the map loads.
+  const control = Date.now();
+  await page.getByRole("link", { name: "Nearby", exact: true }).click();
+  await expectOverlay(page);
   expectNoLoadBefore(loads, control);
 });
 
@@ -481,7 +509,7 @@ async function useFare(page: Page): Promise<MapsStub> {
 test("planning#230 a Fare-only visit starts no request towards Google at all, a late one included", async ({
   page,
 }) => {
-  // Recorded from the page's start: the Maps adapter chunk and the Maps script, and any request to a Google host.
+  // Recorded from the page's start: every request to a Google host, by address and by host.
   const loads = watchMapsLoads(page);
   const google: string[] = [];
   let started = 0;

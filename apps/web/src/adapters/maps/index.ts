@@ -5,7 +5,7 @@ import { readRootToken } from "./map-style";
 import type { ReadToken } from "./map-style";
 import { loadMaps } from "./services";
 
-export { loadLibraries } from "./libraries";
+export { loadLibraries, resetLibraries } from "./libraries";
 
 declare global {
   interface Window {

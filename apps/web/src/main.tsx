@@ -12,7 +12,9 @@ import { rootErrorOptions } from "./report-error";
 const first = startRouteTable();
 // So does Google's map, on a page that loads it when the app opens.
 void loadRouteTable().then((table) =>
-  table && matchRoute(table.routes, location.pathname).mapLoadsGoogle ? openMaps() : undefined,
+  table
+    ? openMaps(() => matchRoute(table.routes, location.pathname).mapLoadsGoogle === true)
+    : undefined,
 );
 
 const root = document.getElementById("root");

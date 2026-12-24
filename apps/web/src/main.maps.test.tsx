@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { COLD_GRAPH_MS } from "../test-support/lazy";
 
-const openMaps = vi.hoisted(() => vi.fn<() => void>());
+const openMaps = vi.hoisted(() => vi.fn<(wanted: () => boolean) => void>());
 /** The route table main.tsx gets; null when its chunk could not be fetched. */
 const held = vi.hoisted((): { table: { routes: readonly object[] } | null } => ({ table: null }));
 vi.mock("./adapters/maps/open", () => ({ openMaps }));
@@ -25,16 +25,16 @@ afterEach(() => {
 });
 
 test.each([
-  ["asks for Google's map on a page that loads it", { path: "/", mapLoadsGoogle: true }, 1],
-  ["asks for nothing on any other page", { path: "/" }, 0],
-  ["asks for nothing without a route table", null, 0],
+  ["on a page that loads it", { path: "/", mapLoadsGoogle: true }, [true]],
+  ["on no other page", { path: "/" }, [false]],
+  ["not without a route table", null, []],
 ] as const)(
-  "main.tsx %s",
-  async (_name, route, calls) => {
+  "main.tsx wants Google's map %s",
+  async (_name, route, wanted) => {
     held.table = route && { routes: [route] };
     await import("./main");
     await Promise.resolve();
-    expect(openMaps).toHaveBeenCalledTimes(calls);
+    expect(openMaps.mock.calls.map(([want]) => want())).toEqual(wanted);
   },
   COLD_GRAPH_MS,
 );

@@ -26,13 +26,22 @@ export function whenOpen(ask: () => void, lean: () => boolean = leanConnection):
 
 /**
  * Asks Google for its libraries before React has hydrated the page, which takes a slow phone hundreds of milliseconds.
- * The loader keeps its one load, so `MapsProvider` finds this one, or its failure, and reports it.
+ * The loader keeps its one load, so `MapsProvider` finds this one, or its failure, and reports it. `wanted` is read when
+ * the moment comes: a rider who has moved to a page without Google's map by then loads nothing.
  */
-export function openMaps(apiKey: string | null = readMapsKey()): void {
+export function openMaps(wanted: () => boolean, apiKey: string | null = readMapsKey()): void {
   if (apiKey === null) return;
+  const ask = async (): Promise<void> => {
+    const { loadLibraries, resetLibraries } = await loadAdapter();
+    try {
+      await loadLibraries(apiKey);
+    } catch {
+      // The connection can be back before the provider sees this failure, and it would then wait for no reconnection.
+      if (!navigator.onLine) resetLibraries();
+    }
+  };
   whenOpen(() => {
-    loadAdapter()
-      .then(({ loadLibraries }) => loadLibraries(apiKey))
-      .catch(() => null);
+    // A chunk that cannot be fetched is reported by the provider, which asks for it too.
+    if (wanted()) ask().catch(() => null);
   });
 }

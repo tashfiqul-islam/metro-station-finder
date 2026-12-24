@@ -2,7 +2,10 @@ import { importLibrary, setOptions } from "@googlemaps/js-api-loader";
 
 import { MAPS_VERSION } from "./config";
 
-/** The loader's `region`: map tiles, labels and Places biasing follow Bangladesh, never the browser's IP locale. */
+/**
+ * The loader's `region`: map tiles, labels and Places biasing follow Bangladesh, never the browser's IP locale.
+ * `language` is left out on purpose; setting it is a separate decision.
+ */
 const MAPS_REGION = "BD";
 
 /** The parts of `@googlemaps/js-api-loader` v2 that are used, so a test can supply a fake. */
