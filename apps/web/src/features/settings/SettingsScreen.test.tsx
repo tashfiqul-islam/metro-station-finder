@@ -1,6 +1,6 @@
 import { datasetProvenance, stationId } from "@metro/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { COLD_GRAPH_MS, preloadLazy } from "../../../test-support/lazy";
 import { stubMatchMedia } from "../../../test-support/match-media";
@@ -65,7 +65,6 @@ function fullStorage(saved: Record<string, string> = {}) {
 // `load()` resets the module registry but not the transform cache, so the cold first load of the graph happens here,
 // under a longer time limit than a test has.
 beforeAll(async () => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   await preloadLazy(
     () => import("./SettingsScreen"),
     () => import("../../theme/ThemeToggle"),
@@ -84,9 +83,6 @@ afterEach(() => {
   localStorage.clear();
   document.documentElement.removeAttribute("data-theme");
   for (const tag of document.querySelectorAll("meta[name=theme-color]")) tag.remove();
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 /** The two theme-color tags of `index.html`: each keeps its own colour in `data-system`. */

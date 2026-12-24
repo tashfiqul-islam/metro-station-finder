@@ -225,7 +225,7 @@ test("focus moving while the palette loads drops the held keys, so the palette s
   expect(input().value).toBe("");
 });
 
-test("the shortcut opens the palette with focus on an svg, and closing it gives no element focus back", async () => {
+test("closing the palette returns focus to an svg that had it, as the line map does", async () => {
   await show();
   const drawing = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   drawing.setAttribute("tabindex", "0");
@@ -234,6 +234,18 @@ test("the shortcut opens the palette with focus on an svg, and closing it gives 
   expect(document.activeElement).toBe(drawing);
   await shortcut();
   expect(document.activeElement).toBe(input());
+  await key("Escape");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(drawing);
+});
+
+test("the shortcut opens the palette when nothing on the page has focus", async () => {
+  await show();
+  const nothing = vi.spyOn(document, "activeElement", "get").mockReturnValue(null);
+  await act(async () => {
+    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
+    nothing.mockRestore();
+  });
   await key("Escape");
   expect(screen.queryByRole("dialog")).toBeNull();
 });

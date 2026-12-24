@@ -1,6 +1,6 @@
 import type { Coordinate } from "@metro/core";
 import { act, cleanup, renderHook } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import type { PlaceSearchService, PlaceSuggestion } from "../../adapters/maps/context";
 import { usePlaceChoice } from "./use-place-choice";
@@ -9,13 +9,7 @@ import type { ChoiceSource } from "./use-place-choice";
 const PLACE: PlaceSuggestion = { id: "g1", name: "Sample Place A", detail: "", range: null };
 const SPOT: Coordinate = { lat: 23.8, lng: 90.4 };
 
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
 afterEach(cleanup);
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-});
 
 function service(choose: PlaceSearchService["choose"]): PlaceSearchService {
   return {

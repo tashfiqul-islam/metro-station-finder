@@ -3,7 +3,7 @@ import type { Coordinate, Station } from "@metro/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import type { ReactNode } from "react";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { MapsContext } from "../../adapters/maps/context";
 import type { MapsState, PlaceSearchService, PlaceSuggestion } from "../../adapters/maps/context";
@@ -89,9 +89,6 @@ function setup(options: Setup = {}) {
   };
 }
 
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
 beforeEach(() => {
   setRecents([]);
   vi.useFakeTimers();
@@ -101,9 +98,6 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 function must<T>(node: T | null | undefined): T {
@@ -172,7 +166,7 @@ test("the combobox has its role, hidden label, placeholder and a closed popup at
   expect(screen.queryByRole("button", { name: "Clear search" })).toBeNull();
 });
 
-test("typing opens the list, marks the match, makes the first station active and opens the sheet", () => {
+test("typing opens the list, marks the match, makes the first station active and reports the field as in use", () => {
   setup();
   type("mir");
   expect(box().getAttribute("aria-expanded")).toBe("true");
@@ -1399,7 +1393,7 @@ test("a recent cleared elsewhere on this page leaves the open list", () => {
   expect(box().getAttribute("aria-expanded")).toBe("false");
 });
 
-test("focus that opens the recents opens the sheet as typing does; no recents, no change", () => {
+test("focus that opens the recents reports the field as in use, as typing does; with no recents it does not", () => {
   setup();
   fireEvent.focus(box());
   expect(callbacks.onEngage).not.toHaveBeenCalled();

@@ -1,19 +1,13 @@
 import { baselineDataset } from "@metro/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
 
 import { setRoutePaths } from "../../navigation";
 import { StationsOnTrip } from "./StationsOnTrip";
 
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
 afterEach(() => {
   cleanup();
   setRoutePaths([]);
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 const { stations } = baselineDataset;

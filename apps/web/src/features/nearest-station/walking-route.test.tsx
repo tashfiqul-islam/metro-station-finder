@@ -1,7 +1,7 @@
 import { baselineDataset, walkingDistanceMeters } from "@metro/core";
 import type { Coordinate } from "@metro/core";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import type { MapsState, RouteService, WalkingRoute } from "../../adapters/maps/context";
 import type { TravelMode } from "../../adapters/maps/routes";
@@ -17,9 +17,6 @@ const answer: WalkingRoute = {
   path: [origin, station.coordinate],
 };
 
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
 afterEach(cleanup);
 
 function state(service: RouteService | null): MapsState {

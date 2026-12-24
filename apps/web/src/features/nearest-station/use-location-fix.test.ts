@@ -1,7 +1,7 @@
 import type { Coordinate } from "@metro/core";
 import * as Core from "@metro/core";
 import { act, cleanup, renderHook } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import { fakePosition, fakePositionError } from "./geolocation-fakes";
 import { useLocationFix } from "./use-location-fix";
@@ -25,15 +25,9 @@ const BISECTOR: Coordinate = (() => {
   };
 })();
 
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
 afterEach(() => {
   cleanup();
   Reflect.deleteProperty(navigator, "geolocation");
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 function geolocation(run: (success: PositionCallback, failure: PositionErrorCallback) => void) {
