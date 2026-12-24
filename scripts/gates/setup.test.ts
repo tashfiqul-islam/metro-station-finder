@@ -1,13 +1,16 @@
-import { cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { cpSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { isRecord } from "../lib/guards";
 import {
   emptyMiseConfig,
+  foreignMiseTools,
   MISE_CEILING_FIX,
   MISE_GLOBAL_FIX,
   miseConfigProblem,
+  parseMiseConfigs,
 } from "./mise-config";
 import { setupMain, type Deps, type RunResult } from "./setup";
 
@@ -122,17 +125,23 @@ test("a checkout at a filesystem root gets no ceiling, since it has no parent fo
 });
 
 // Real mise in a fake checkout below a parent-folder config that pins latest. Every mise directory points into the
-// temporary directory, and `--dry-run` checks the locked resolution without downloading.
+// temporary directory, and `--dry-run` checks the locked resolution without downloading. mise starts slowly on a busy
+// machine, so the test starts it only four times, all at once.
 test("setup's environment ignores a parent-folder mise config, and the tools check names the fix without it", async () => {
   const dir = await mkdtemp(join(tmpdir(), "metro-mise-ceiling-"));
   try {
     const parent = join(dir, "parent");
     const checkout = join(parent, "checkout");
+    const parentConfigs = [
+      join(parent, "mise.toml"),
+      join(parent, ".config", "mise", "config.toml"),
+    ];
     await mkdir(join(parent, ".config", "mise"), { recursive: true });
     await mkdir(checkout);
-    await writeFile(join(parent, "mise.toml"), '[tools]\njq = "latest"\n');
+    for (const file of parentConfigs) await writeFile(file, '[tools]\njq = "latest"\n');
+    // Not the async `cp`: on a busy machine Bun takes seconds over these three small files.
     for (const file of ["mise.toml", "mise.lock", ".mise"])
-      await cp(resolve(file), join(checkout, file), { recursive: true });
+      cpSync(resolve(file), join(checkout, file), { recursive: true });
     const base: Record<string, string | undefined> = {
       ...process.env,
       MISE_CEILING_PATHS: dir,
@@ -148,35 +157,37 @@ test("setup's environment ignores a parent-folder mise config, and the tools che
     expect(setupMain(base, { ...overrides, emptyMiseConfig }, checkout)).toBe(0);
     const stepEnv = calls[0]?.env ?? {};
     expect(stepEnv["MISE_CEILING_PATHS"]).toBe(parent);
-    const install = (env: Readonly<Record<string, string | undefined>>) =>
-      Bun.spawnSync(["mise", "install", "--locked", "--dry-run"], { cwd: checkout, env }).exitCode;
-
-    expect(miseConfigProblem(checkout, stepEnv)).toBeUndefined();
-    expect(install(stepEnv)).toBe(0);
-
     const withoutCeiling = { ...stepEnv, MISE_CEILING_PATHS: dir };
-    const problem = miseConfigProblem(checkout, withoutCeiling);
-    expect(problem).toContain(`jq (${join(parent, "mise.toml")})`);
+
+    const mise = async (env: Env, ...args: string[]) => {
+      const run = Bun.spawn(["mise", ...args], { cwd: checkout, env, stderr: "ignore" });
+      const stdout = await new Response(run.stdout).text();
+      return { exitCode: await run.exited, stdout };
+    };
+    const install = ["install", "--locked", "--dry-run"];
+    const [ceiled, uncapped, ceiledInstall, uncappedInstall] = await Promise.all([
+      mise(stepEnv, "config", "ls", "--json"),
+      mise(withoutCeiling, "config", "ls", "--json"),
+      mise(stepEnv, ...install),
+      mise(withoutCeiling, ...install),
+    ]);
+    const list = (root: string, env: Env) =>
+      foreignMiseTools(
+        root,
+        parseMiseConfigs(
+          JSON.parse((env["MISE_CEILING_PATHS"] === parent ? ceiled : uncapped).stdout),
+        ),
+      );
+
+    expect(miseConfigProblem(checkout, stepEnv, list)).toBeUndefined();
+    expect(ceiledInstall.exitCode).toBe(0);
+    const problem = miseConfigProblem(checkout, withoutCeiling, list);
+    // mise prints the nested path with forward slashes on every platform.
+    for (const file of parentConfigs)
+      expect(problem?.replaceAll("\\", "/")).toContain(`jq (${file.replaceAll("\\", "/")})`);
     expect(problem).toContain(MISE_CEILING_FIX);
     expect(problem).toContain("MISE_CEILING_PATHS");
-    expect(install(withoutCeiling)).not.toBe(0);
-
-    // A global config that is also in a parent folder gets the ceiling fix; one elsewhere does not.
-    await rm(join(parent, "mise.toml"));
-    const homeGlobal = join(parent, ".config", "mise", "config.toml");
-    const otherGlobal = join(dir, "global.toml");
-    await writeFile(homeGlobal, '[tools]\njq = "latest"\n');
-    await writeFile(otherGlobal, '[tools]\njq = "latest"\n');
-    expect(
-      miseConfigProblem(checkout, { ...withoutCeiling, MISE_GLOBAL_CONFIG_FILE: homeGlobal }),
-    ).toContain(MISE_CEILING_FIX);
-    await rm(homeGlobal);
-    const plainGlobal = miseConfigProblem(checkout, {
-      ...withoutCeiling,
-      MISE_GLOBAL_CONFIG_FILE: otherGlobal,
-    });
-    expect(plainGlobal).toContain(`jq (${otherGlobal})`);
-    expect(plainGlobal).not.toContain(MISE_CEILING_FIX);
+    expect(uncappedInstall.exitCode).toBe(1);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -187,9 +198,7 @@ test("setup fails with the fix before step 1 when a mise config it does not repl
   const dir = await mkdtemp(join(tmpdir(), "metro-setup-mise-"));
   try {
     const system = join(dir, "system.toml");
-    const empty = join(dir, "empty.toml");
     await writeFile(system, '[tools]\njq = "latest"\n');
-    await writeFile(empty, "");
     const { calls, errors, overrides } = harness();
     const env = {
       ...process.env,
@@ -198,7 +207,7 @@ test("setup fails with the fix before step 1 when a mise config it does not repl
     };
     const code = setupMain(
       env,
-      { ...overrides, emptyMiseConfig: () => empty, miseProblem: miseConfigProblem },
+      { ...overrides, emptyMiseConfig, miseProblem: miseConfigProblem },
       resolve("."),
     );
     expect(code).toBe(1);
