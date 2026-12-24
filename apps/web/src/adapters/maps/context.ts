@@ -91,6 +91,8 @@ export interface BaseMap {
   readonly panBy: (dx: number, dy: number) => void;
   /** Zooms in (+1) or out (-1) one level. */
   readonly zoomBy: (levels: number) => void;
+  /** Whether the last `frame` still holds: false once the rider or a control moves the camera. */
+  readonly framed: () => boolean;
   /** Fits the whole line inside the map frame (the element's parent). */
   readonly fit: () => void;
   /**

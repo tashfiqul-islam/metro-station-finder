@@ -22,6 +22,7 @@ const handle: BaseMap = {
   setTheme: vi.fn<BaseMap["setTheme"]>(),
   panBy: vi.fn<BaseMap["panBy"]>(),
   zoomBy: vi.fn<BaseMap["zoomBy"]>(),
+  framed: () => true,
   fit: vi.fn<BaseMap["fit"]>(),
   frame: vi.fn<BaseMap["frame"]>(),
   destroy: vi.fn<BaseMap["destroy"]>(),

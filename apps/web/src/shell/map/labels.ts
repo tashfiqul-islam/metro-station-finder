@@ -194,8 +194,9 @@ const clamp = (value: number, low: number, high: number): number =>
   Math.min(high, Math.max(low, value));
 
 /**
- * The two labels of the directions view (planning#372), in pixels. The camera centres the route in the frame, so a
- * label kept within `half` a clear width of the route's centre never runs under the map controls or off the edge. The
+ * The two labels of the directions view (planning#372), in pixels. While the camera frames the route, the route is
+ * centred in the frame, so a label kept within `half` a clear width of the route's centre never runs under the map
+ * controls or off the edge; once the rider moves the camera the caller gives no limits (infinite ones). The
  * name goes above or below its station, on the side the route crosses least (the outer side when equal), and shifts
  * along but always stays over its mark; it leaves a side where the start's mark, the top card or Google's logo and terms
  * are. The time sits beside the route, as near its middle as it is clear of the route, the marks and the name. A label

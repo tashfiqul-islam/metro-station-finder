@@ -68,6 +68,8 @@ interface Frame {
   readonly pane: Element | null;
   readonly place: (coordinate: Coordinate) => Point | null;
   readonly zoom: number;
+  /** The camera still frames the route: the rider has not moved it. */
+  readonly framed: boolean;
 }
 
 /**
@@ -82,6 +84,7 @@ function useFrame(base: BaseMap | null): Frame | null {
       pane: base.pane(),
       place: (coordinate) => base.place(coordinate),
       zoom: base.zoom() ?? 0,
+      framed: base.framed(),
     });
     const redraw = (): void => setFrame(read());
     redraw();
@@ -213,6 +216,7 @@ export function LineMap({
     unit: schematicUnit,
     width,
     height,
+    framed: schematicFramed,
     svg,
     handlers,
     zoomIn,
@@ -242,6 +246,8 @@ export function LineMap({
   const place = (coordinate: Coordinate): Point =>
     (over === null || frame === null ? null : frame.place(coordinate)) ?? project(coordinate);
   const unit = over === null ? schematicUnit : 1;
+  // Only while the camera frames the route is its middle the frame's, so only then do the frame's edges limit the labels.
+  const held = over === null || frame === null ? schematicFramed : frame.framed;
   const allLabels =
     over === null || frame === null ? view.zoom >= LABELS_ZOOM : frame.zoom >= BASE_LABELS_ZOOM;
   const drawn = directions ? stops.filter((stop) => highlighted.includes(stop.id)) : stops;
@@ -275,9 +281,9 @@ export function LineMap({
           path: (path ?? []).map(px),
           name: end.name,
           time,
-          half: Math.max(LEAST_HALF_PX, width / 2 - ROUTE_ROOM.x),
-          above: height === 0 ? Number.POSITIVE_INFINITY : height / 2,
-          below: height === 0 ? Number.POSITIVE_INFINITY : height / 2 - ATTRIBUTION_PX,
+          half: held ? Math.max(LEAST_HALF_PX, width / 2 - ROUTE_ROOM.x) : Number.POSITIVE_INFINITY,
+          above: held && height > 0 ? height / 2 : Number.POSITIVE_INFINITY,
+          below: held && height > 0 ? height / 2 - ATTRIBUTION_PX : Number.POSITIVE_INFINITY,
         });
   const all = points(stops);
   const head = place(FIRST.coordinate);

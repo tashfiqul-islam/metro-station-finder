@@ -482,6 +482,53 @@ for (const height of [600, 568]) {
   });
 }
 
+test.describe("directions zoomed in on a phone (planning#372)", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("planning#372 the station keeps its name when the rider zooms in and moves the map to it, and zooms out again", async ({
+    page,
+  }) => {
+    await open(page, { movingCamera: true });
+    await searchForPlace(page, "motijheel");
+    await expect(page.locator(".dir-summary__time")).toHaveText("15 min");
+    await page.locator(".dir-field select").selectOption({ label: "Uttara North" });
+    await expect(page.locator(".dir-summary__time")).toHaveText("15 min");
+    await animationsSettled(page);
+    const name = page.locator(".gmap .map__end-name");
+    await expect(name).toHaveText("Uttara North");
+    const route = page.locator(".gmap .map__walk");
+    const height = async (): Promise<number> => {
+      const box = await boxOf(page, ".gmap .map__walk");
+      return box.bottom - box.top;
+    };
+    const framed = await height();
+    const zoomIn = page.getByRole("button", { name: "Zoom in" });
+    await zoomIn.click();
+    await zoomIn.click();
+    await expect.poll(height).toBeGreaterThan(3 * framed);
+    // The station is the route's top end, now off the screen: the arrow keys bring it into the frame.
+    const frame = await boxOf(page, ".app__map-frame");
+    const mark = async (): Promise<number> => (await boxOf(page, ".gmap .map__pin--hl")).top;
+    const map = page.locator("svg.map--overlay");
+    await expect
+      .poll(async () => {
+        if ((await mark()) < frame.top + 80) await map.press("ArrowUp");
+        return mark();
+      })
+      .toBeGreaterThanOrEqual(frame.top + 80);
+    await expect(route).toHaveCount(1);
+    await expect(name).toHaveText("Uttara North");
+    const label = await boxOf(page, ".gmap .map__end-name");
+    expect(label.top).toBeGreaterThanOrEqual((await boxOf(page, ".dir-card")).bottom);
+    expect(label.bottom).toBeLessThanOrEqual(frame.bottom);
+    const zoomOut = page.getByRole("button", { name: "Zoom out" });
+    await zoomOut.click();
+    await zoomOut.click();
+    await expect.poll(height).toBeLessThan(1.5 * framed);
+    await expect(name).toHaveText("Uttara North");
+  });
+});
+
 /** Pixels near the colour in a screenshot of the box, decoded in a blank page (the app's own page has a strict CSP). */
 async function pixelsNear(page: Page, box: Box, colour: string): Promise<number> {
   const shot = await page.screenshot({

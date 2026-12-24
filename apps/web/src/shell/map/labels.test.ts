@@ -212,6 +212,21 @@ test("planning#372 a name over the highest end moves under it when the top card 
   expect(routeLabels({ ...ROUTE, path: along, above: 120 }).name).toBeNull();
 });
 
+test("planning#372 with no limits (the rider moved the camera) a route of any size keeps its name and time", () => {
+  const none = { half: Infinity, above: Infinity, below: Infinity };
+  // Zoomed in twice: four times the size, far taller and wider than any frame.
+  const zoomed = {
+    ...ROUTE,
+    station: { x: 800, y: 400 },
+    start: { x: 240, y: 1200 },
+    path: ROUTE.path.map(({ x, y }) => ({ x: x * 4, y: y * 4 })),
+  };
+  expect(routeLabels(zoomed).name).toBeNull();
+  const { name, time } = routeLabels({ ...zoomed, ...none });
+  expect(name).toEqual({ x: 800, y: 370 });
+  expect(time).not.toBeNull();
+});
+
 test("planning#372 a time that fits nowhere in the free width is not drawn, never put under the map controls", () => {
   expect(routeLabels({ ...ROUTE, half: 110 }).time).not.toBeNull();
   expect(routeLabels({ ...ROUTE, half: 30 }).time).toBeNull();

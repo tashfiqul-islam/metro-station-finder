@@ -348,6 +348,7 @@ export function createBaseMap<M extends MapLike>(
       place: (coordinate): PanePoint | null =>
         marks.getProjection()?.fromLatLngToDivPixel(coordinate) ?? null,
       zoom: () => map.getZoom() ?? null,
+      framed: () => framed !== null,
       subscribe: (listener) => {
         listeners.add(listener);
         return () => listeners.delete(listener);

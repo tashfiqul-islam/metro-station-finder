@@ -50,6 +50,8 @@ function baseKey(base: BaseMap, key: string): boolean {
  */
 export function useMapView(base: BaseMap | null = null, onInteract?: () => void) {
   const [view, setView] = useState<View>(FIT);
+  /** The view `frame` last gave the schematic: it holds until the view is another one. */
+  const [frameSet, setFrameSet] = useState<View | null>(null);
   /** The latest `onInteract`, read by the wheel listener, which is registered once per base map. */
   const interacted = useRef(onInteract);
   useEffect(() => {
@@ -175,6 +177,8 @@ export function useMapView(base: BaseMap | null = null, onInteract?: () => void)
     /** The map frame's size in pixels; 0 before layout. */
     width: size.width,
     height: size.height,
+    /** The schematic still shows what `frame` last framed. */
+    framed: view === frameSet,
     svg,
     handlers: {
       onPointerDown: down,
@@ -202,7 +206,9 @@ export function useMapView(base: BaseMap | null = null, onInteract?: () => void)
     /** Frames these coordinates (a walk and its ends, planning#345) on the base map or the schematic. Not an interaction. */
     frame: (points: readonly Coordinate[], room: FrameRoom) => {
       if (base !== null) return base.frame(points, room);
-      return setView(frameView(points.map(project)));
+      const next = frameView(points.map(project));
+      setFrameSet(next);
+      return setView(next);
     },
     /** Shows the whole line again without counting as an interaction (a framed walk went away). */
     unframe: () => {

@@ -60,7 +60,7 @@ export interface StubOptions {
   readonly focusableMap?: boolean;
   /**
    * `fitBounds` scales and centres what it frames to fill the room its padding leaves, as close as Google's fit can come
-   * (planning#372). Off, the camera stays and the call is only recorded.
+   * (planning#372), and `setZoom` and `panBy` then scale and move that camera. Off, the camera stays and the call is only recorded.
    */
   readonly movingCamera?: boolean;
 }
@@ -261,14 +261,17 @@ const STUB_SCRIPT = `
         );
         const x = ((bounds.west + bounds.east) / 2 - 90.33) * this.scale + box.width / 4;
         const y = (23.89 - (bounds.north + bounds.south) / 2) * this.scale + box.height / 8;
-        this.pane.style.setProperty(
-          "transform",
-          "translate(" +
-            ((padding.left + box.width - padding.right) / 2 - x) + "px, " +
-            ((padding.top + box.height - padding.bottom) / 2 - y) + "px)",
+        this.slide(
+          (padding.left + box.width - padding.right) / 2 - x,
+          (padding.top + box.height - padding.bottom) / 2 - y,
         );
       }
       this.redraw();
+    }
+    // With movingCamera: where the pane is, in pixels.
+    slide(x, y) {
+      this.at = { x, y };
+      this.pane.style.setProperty("transform", "translate(" + x + "px, " + y + "px)");
     }
     // Both move the pane by the same pixels: panBy as Google's animated pan, moveCamera at once (one projection
     // scale, 5000 px per degree). Each call is recorded, so a test can tell which one the app used.
@@ -290,7 +293,8 @@ const STUB_SCRIPT = `
     }
     panBy(x, y) {
       state.camera.push("panBy");
-      this.shift(x, y);
+      if (this.at) this.slide(this.at.x - x, this.at.y - y);
+      else this.shift(x, y);
     }
     getCenter() {
       const { lat, lng } = this.center;
@@ -309,6 +313,14 @@ const STUB_SCRIPT = `
       return this.zoom;
     }
     setZoom(zoom) {
+      // With movingCamera: a level doubles the scale around the middle of the map, as Google's zoom does.
+      if (this.at) {
+        const box = this.element.getBoundingClientRect();
+        const by = 2 ** (zoom - this.zoom);
+        const move = (size, from, at) => size / 2 - ((size / 2 - at - from) * by + from);
+        this.scale *= by;
+        this.slide(move(box.width, box.width / 4, this.at.x), move(box.height, box.height / 8, this.at.y));
+      }
       this.zoom = zoom;
       this.redraw();
     }

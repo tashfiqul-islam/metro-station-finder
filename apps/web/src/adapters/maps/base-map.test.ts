@@ -911,7 +911,9 @@ test("planning#372 a framed route follows the map's own size until the rider or 
     fake.fitBounds.mockClear();
     resize();
     expect(fake.fitBounds).toHaveBeenCalledTimes(1);
+    expect(map.framed()).toBe(true);
     move(map, host);
+    expect(map.framed()).toBe(false);
     fake.fitBounds.mockClear();
     resize();
     expect(fake.fitBounds).not.toHaveBeenCalled();

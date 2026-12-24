@@ -341,3 +341,17 @@ test("planning#372 a link joins each route end that stops short of its mark, and
   expect(draw([nearPlace, nearStation], false)).toBe(2);
   expect(draw([nearStation, nearPlace], true)).toBe(2);
 });
+
+test("planning#372 on the schematic the station of a route keeps its name when the rider zooms in", () => {
+  const resize = stubResize();
+  const { container } = render(
+    <LineMap highlighted={[stationId("uttara-north")]} origin={ROUTE_START} />,
+  );
+  resize(390, 300);
+  const name = (): string | null | undefined =>
+    container.querySelector(".map__end-name")?.textContent;
+  expect(name()).toBe("Uttara North");
+  for (let press = 0; press < 6; press += 1)
+    fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+  expect(name()).toBe("Uttara North");
+});
