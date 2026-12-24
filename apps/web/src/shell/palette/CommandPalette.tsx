@@ -58,13 +58,11 @@ interface PaletteProps {
    * shares no icon chunk with the route table.
    */
   readonly tabs: readonly PaletteTab[];
-  /** The line's stations; the bundled dataset by default. */
-  readonly stations?: readonly Station[];
   /** The keys typed while the palette's chunk loaded: the query it starts with. Read once. */
-  readonly typed?: () => string;
+  readonly typed: () => string;
 }
 
-const NO_KEYS = (): string => "";
+const { stations } = baselineDataset;
 
 type Row =
   | { readonly kind: "action"; readonly action: PaletteAction }
@@ -82,8 +80,7 @@ export default function CommandPalette({
   returnTo,
   onClose,
   tabs,
-  stations = baselineDataset.stations,
-  typed = NO_KEYS,
+  typed,
 }: PaletteProps): ReactElement {
   const base = useId();
   const scrim = useRef<HTMLDivElement>(null);

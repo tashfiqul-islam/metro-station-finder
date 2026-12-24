@@ -1,6 +1,7 @@
 import { baselineDataset, DHAKA_AREA } from "@metro/core";
 import { afterEach, expect, test, vi } from "vitest";
 
+import { FakePoint } from "../../../test-support/fake-point";
 import { TILES_WATCHDOG_MS, createBaseMap } from "./base-map";
 import type { BaseMapOptions, MapsLibrary } from "./base-map";
 import type { BaseMap } from "./context";
@@ -31,19 +32,6 @@ function tokens() {
   const read = (name: string): string =>
     tokenNames.includes(name) ? colourOf(name, state.dark) : "";
   return { state, read };
-}
-
-/** A div pixel like Google's `Point`: `equals` on the prototype, so a point compares by its x and y. */
-class FakePoint {
-  x: number;
-  y: number;
-  constructor(x: number, y: number) {
-    this.x = x;
-    this.y = y;
-  }
-  equals(other: FakePoint | null): boolean {
-    return other !== null && other.x === this.x && other.y === this.y;
-  }
 }
 
 /** A fake `maps` library recording every map made, its options, `setOptions` calls and its event listeners. */
@@ -360,6 +348,25 @@ test("the watchdog stops when the last handle is let go, and a re-attached handl
   }
 });
 
+test("the watchdog keeps running for the handle still held when another is let go", () => {
+  vi.useFakeTimers();
+  try {
+    const fake = fakeLibrary();
+    const host = sized();
+    const [first, second] = [vi.fn<() => void>(), vi.fn<() => void>()];
+    const attach = (fail: () => void): BaseMap | null =>
+      createBaseMap(fake.library, host, "light", vi.fn<() => void>(), tokens().read, fail, LINE);
+    const letGo = attach(first);
+    attach(second);
+    letGo?.destroy();
+    vi.advanceTimersByTime(TILES_WATCHDOG_MS);
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("a theme switch calls setOptions once with exactly the re-read styles and makes no new map", () => {
   const { state, read } = tokens();
   const fake = fakeLibrary();
@@ -565,21 +572,23 @@ test("under reduced motion a pan moves the camera at once, the same pixels away,
   expect(centre?.lng).toBeCloseTo(62, 6);
 });
 
-test("under reduced motion and before Google has a centre or projection, a pan does nothing", () => {
-  const fake = fakeLibrary({ blank: true });
-  const map = createBaseMap(
-    fake.library,
-    element(),
-    "light",
-    vi.fn<() => void>(),
-    tokens().read,
-    noFail,
-    LINE,
-    still,
-  );
-  map?.panBy(60, 0);
-  expect(fake.panBy).not.toHaveBeenCalled();
-  expect(fake.moveCamera).not.toHaveBeenCalled();
+test("under reduced motion a pan with no centre, projection or coordinate from Google does nothing", () => {
+  for (const missing of [{ blank: true }, { pixelsPerDegree: 5000, noCoordinate: true }]) {
+    const fake = fakeLibrary(missing);
+    const map = createBaseMap(
+      fake.library,
+      element(),
+      "light",
+      vi.fn<() => void>(),
+      tokens().read,
+      noFail,
+      LINE,
+      still,
+    );
+    map?.panBy(60, 0);
+    expect(fake.panBy).not.toHaveBeenCalled();
+    expect(fake.moveCamera).not.toHaveBeenCalled();
+  }
 });
 
 test("under reduced motion Show whole line moves the camera at once, to the fit fitBounds would reach", () => {

@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 import { COLD_GRAPH_MS, preloadLazy } from "../../test-support/lazy";
 import { stubMatchMedia } from "../../test-support/match-media";
@@ -12,7 +12,6 @@ import { useSheet } from "./use-sheet";
 
 // Loads the offline chip's lazy chunk, with a hook timeout sized for a cold module graph.
 beforeAll(async () => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   await preloadLazy(() => import("./OfflineChip"));
   await settleShell();
 }, COLD_GRAPH_MS);
@@ -30,9 +29,6 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(HTMLElement.prototype, "setPointerCapture");
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 function must<T extends Element>(element: T | null): T {
@@ -211,6 +207,19 @@ test("dragging writes --sheet-h through the CSSOM, marks the panel and snaps on 
   expect(app(container).getAttribute("data-snap")).toBe("full");
 });
 
+test("with the tab bar drawn a drag stops above it", () => {
+  const { container } = render(
+    <AppShell
+      nav={<SectionNav items={[{ href: "/", label: "Nearby", icon: locate, current: true }]} />}
+    >
+      x
+    </AppShell>,
+  );
+  pointer("pointerdown", { clientY: 500 });
+  pointer("pointermove", { clientY: -900 }); // 844 - 64 - 84
+  expect(app(container).style.getPropertyValue("--sheet-h")).toBe("696px");
+});
+
 test("a press and release under the drag threshold changes no snap and its click still cycles", () => {
   const { container } = render(<AppShell>x</AppShell>);
   pointer("pointerdown", { clientY: 500 });
@@ -312,12 +321,12 @@ function transitionEnd(target: Element): void {
   });
 }
 
-/** The rider scrolls the content so the element sits above the scroller's box (0 to 490). */
-function scrolledAway(content: HTMLElement, element: HTMLElement): void {
+/** The rider scrolls the content so the 40 px element starts at `top`; the scroller's box is 0 to 490. */
+function scrollTo(content: HTMLElement, element: HTMLElement, top: number): void {
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function rect(
     this: HTMLElement,
   ) {
-    return this === element ? new DOMRect(0, -300, 0, 40) : new DOMRect(0, 0, 0, 490);
+    return this === element ? new DOMRect(0, top, 0, 40) : new DOMRect(0, 0, 0, 490);
   });
   fireEvent.scroll(content);
 }
@@ -341,19 +350,33 @@ test("a child's transition, focus on the scroller or outside the content scroll 
   expect(seen).toEqual([]);
 });
 
-test("a rider who scrolled away from the focused element keeps their place when the sheet resizes", () => {
+test.each([
+  { where: "above", top: -300 },
+  { where: "below", top: 600 },
+])(
+  "a rider who scrolled the focused element out of view $where keeps their place when the sheet resizes",
+  ({ top }) => {
+    const { panel, content, button, seen } = sheetWithButton();
+    act(() => button.focus());
+    scrollTo(content, button, top);
+    transitionEnd(panel);
+    expect(seen).toEqual([]);
+  },
+);
+
+test("a scroll that leaves part of the focused element in view keeps following it", () => {
   const { panel, content, button, seen } = sheetWithButton();
   act(() => button.focus());
-  scrolledAway(content, button);
+  scrollTo(content, button, -20);
   transitionEnd(panel);
-  expect(seen).toEqual([]);
+  expect(seen).toEqual([button]);
 });
 
 test("a scroll while the sheet's height is changing is the resize's, not the rider's", () => {
   const { panel, content, button, seen } = sheetWithButton();
   act(() => button.focus());
   vi.spyOn(panel, "getAnimations").mockReturnValue([new Animation()]);
-  scrolledAway(content, button);
+  scrollTo(content, button, -300);
   transitionEnd(panel);
   expect(seen).toEqual([button]);
 });

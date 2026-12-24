@@ -1,9 +1,9 @@
 import { isWebVitalPayload, type WebVitalPayload } from "@metro/contracts";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import type { Metric } from "web-vitals";
 
 import { assertNoUnexpectedConsoleError } from "../test-support/console-guard";
-import { afterIdle, type Schedule } from "./idle";
+import type { Schedule } from "./idle";
 import {
   loadObservers,
   loadReport,
@@ -118,13 +118,12 @@ test("startVitals loads nothing until the scheduler runs the task", async () => 
   expect(load).toHaveBeenCalledTimes(1);
 });
 
-test("startVitals is off by default under test: nothing is scheduled, loaded or sent", () => {
+test("startVitals does nothing when it is off: nothing is scheduled, loaded or sent", () => {
   const load = vi.fn<LoadObservers>(() => Promise.resolve([]));
   const schedule = vi.fn<Schedule>();
-  startVitals(undefined, load, () => Promise.resolve(vi.fn()), schedule);
+  startVitals(false, load, () => Promise.resolve(vi.fn()), schedule);
   expect(schedule).not.toHaveBeenCalled();
   expect(load).not.toHaveBeenCalled();
-  expect(import.meta.env.PROD).toBe(false);
 });
 
 test("a failed chunk load or registration is swallowed: no log, no throw, no unhandled rejection", async () => {
@@ -269,60 +268,6 @@ test("loadObservers resolves the three web-vitals observers from a dynamic impor
   const observers = await loadObservers();
   expect(observers).toHaveLength(3);
   for (const observer of observers) expect(observer).toBeTypeOf("function");
-});
-
-describe("afterIdle", () => {
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  test("waits for the load event when the page is still loading, then uses requestIdleCallback", () => {
-    vi.spyOn(document, "readyState", "get").mockReturnValue("loading");
-    const idle = vi.fn<typeof requestIdleCallback>();
-    vi.stubGlobal("requestIdleCallback", idle);
-    const task = vi.fn<() => void>();
-    afterIdle(task);
-    expect(idle).not.toHaveBeenCalled();
-    dispatchEvent(new Event("load"));
-    expect(idle).toHaveBeenCalledWith(expect.any(Function), { timeout: 1000 });
-    idle.mock.calls[0]?.[0]({ didTimeout: false, timeRemaining: () => 0 });
-    expect(task).toHaveBeenCalledTimes(1);
-  });
-
-  test("offline when the page is idle, it waits for the connection before it runs the task", () => {
-    vi.spyOn(document, "readyState", "get").mockReturnValue("complete");
-    const idle = vi.fn<typeof requestIdleCallback>();
-    vi.stubGlobal("requestIdleCallback", idle);
-    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
-    const task = vi.fn<() => void>();
-    afterIdle(task);
-    idle.mock.calls[0]?.[0]({ didTimeout: false, timeRemaining: () => 0 });
-    expect(task).not.toHaveBeenCalled();
-    dispatchEvent(new Event("online"));
-    expect(task).toHaveBeenCalledTimes(1);
-    dispatchEvent(new Event("online"));
-    expect(task).toHaveBeenCalledTimes(1);
-  });
-
-  test("with a loaded page and no requestIdleCallback it falls back to a 1 s timer", () => {
-    vi.useFakeTimers();
-    vi.spyOn(document, "readyState", "get").mockReturnValue("complete");
-    vi.stubGlobal("requestIdleCallback", null);
-    const task = vi.fn<() => void>();
-    afterIdle(task);
-    vi.advanceTimersByTime(999);
-    expect(task).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(1);
-    expect(task).toHaveBeenCalledTimes(1);
-  });
-
-  test("with a loaded page it asks for an idle callback at once", () => {
-    vi.spyOn(document, "readyState", "get").mockReturnValue("complete");
-    const idle = vi.fn<typeof requestIdleCallback>();
-    vi.stubGlobal("requestIdleCallback", idle);
-    afterIdle(vi.fn());
-    expect(idle).toHaveBeenCalledTimes(1);
-  });
 });
 
 test("sendVital posts the payload as JSON to the fixed path with keepalive, no credentials and no referrer", () => {

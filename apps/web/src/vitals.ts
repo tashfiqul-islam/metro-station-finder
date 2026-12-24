@@ -1,6 +1,5 @@
 import type { Metric } from "web-vitals";
 
-import { afterIdle } from "./idle";
 import type { Schedule } from "./idle";
 
 /**
@@ -26,16 +25,16 @@ export const loadObservers: LoadObservers = async () => {
 export const loadReport: LoadReport = async () => (await import("./vitals-report")).reporter();
 
 /**
- * Registers the three observers once the page is idle. Off unless `enabled` (production builds only), so unit tests
- * and the dev server send nothing; tests inject the loaders and the scheduler. The observers never wait for the
+ * Registers the three observers when `schedule` runs its task. Off unless `enabled` (production builds only), so unit
+ * tests and the dev server send nothing. The observers never wait for the
  * sender: a metric reported first is passed on once the sender arrives. A failed chunk load or registration is
  * dropped without a log: a lost sample is acceptable, the error text can carry a URL, and the page must never break.
  */
 export function startVitals(
-  enabled: boolean = import.meta.env.PROD,
-  load: LoadObservers = loadObservers,
-  loadSender: LoadReport = loadReport,
-  schedule: Schedule = afterIdle,
+  enabled: boolean,
+  load: LoadObservers,
+  loadSender: LoadReport,
+  schedule: Schedule,
 ): void {
   if (!enabled) return;
   const register = async (): Promise<void> => {

@@ -1,9 +1,10 @@
 import { baselineDataset, stationId } from "@metro/core";
 import type { Coordinate } from "@metro/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 
 import type { BaseMap } from "../../adapters/maps/context";
+import { mapCopy } from "./copy";
 import * as labels from "./labels";
 import { LineMap } from "./LineMap";
 
@@ -14,15 +15,9 @@ vi.mock("./labels", async (importOriginal) => {
 });
 const renders = vi.mocked(labels.layoutLabels);
 
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 type Report = (entries: readonly { readonly contentRect: DOMRect }[]) => void;
@@ -47,6 +42,14 @@ function stubResize(): (width: number, height: number) => void {
 }
 const karwan = stationId("karwan-bazar");
 const farmgate = stationId("farmgate");
+const ROUTE_START = { lat: 23.75, lng: 90.39 };
+
+// Station points stand in for the rider's end and for the streets where Google's path stops.
+const at = (name: string): Coordinate => {
+  const found = baselineDataset.stations.find((stop) => stop.name === name);
+  if (found === undefined) throw new Error(name);
+  return found.coordinate;
+};
 
 const svg = (container: HTMLElement): SVGSVGElement => {
   const found = container.querySelector("svg.map");
@@ -205,6 +208,32 @@ test("a user position and a walk path are drawn and described, from props only",
   expect(description).toContain("A dashed walking path is drawn.");
 });
 
+test("a car route is drawn solid and described as one", () => {
+  const { container } = render(
+    <LineMap
+      highlighted={[karwan]}
+      origin={ROUTE_START}
+      walk={[ROUTE_START, at("Pallabi")]}
+      drive
+    />,
+  );
+  const route = container.querySelector("polyline.map__walk--drive");
+  expect(route?.getAttribute("stroke-width")).toBe("6");
+  expect(
+    container.querySelector("polyline.map__walk-casing--drive")?.getAttribute("stroke-width"),
+  ).toBe("10");
+  expect(container.querySelector("desc")?.textContent).toContain("A solid car route is drawn.");
+});
+
+test("in the directions view the fit button frames the route again after a zoom", () => {
+  const { container } = render(<LineMap highlighted={[karwan]} origin={ROUTE_START} />);
+  const framed = svg(container).getAttribute("viewBox");
+  fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+  expect(svg(container).getAttribute("viewBox")).not.toBe(framed);
+  fireEvent.click(screen.getByRole("button", { name: mapCopy.fitRoute }));
+  expect(svg(container).getAttribute("viewBox")).toBe(framed);
+});
+
 test("a walk of fewer than two points draws no path", () => {
   const { container } = render(<LineMap walk={[{ lat: 23.75, lng: 90.39 }]} />);
   expect(container.querySelector(".map__walk")).toBeNull();
@@ -294,7 +323,6 @@ test("the reported size decides where the end labels go: a short frame moves or 
   expect(short["Motijheel"]).not.toBe(tall["Motijheel"]);
 });
 
-const ROUTE_START = { lat: 23.75, lng: 90.39 };
 const linkCount = (container: HTMLElement): number =>
   container.querySelectorAll(".map__walk-link").length;
 
@@ -316,13 +344,6 @@ test("the two marks follow the direction the route runs", () => {
   expect(endMarks(false)).toEqual(["start", "end"]);
   expect(endMarks(true)).toEqual(["end", "start"]);
 });
-
-// Station points stand in for the rider's end and for the streets where Google's path stops.
-const at = (name: string): Coordinate => {
-  const found = baselineDataset.stations.find((stop) => stop.name === name);
-  if (found === undefined) throw new Error(name);
-  return found.coordinate;
-};
 
 test("a link joins each route end that stops short of its mark, and none that reaches it", () => {
   const station = at("Karwan Bazar");
@@ -355,6 +376,14 @@ test("on the schematic the station of a route keeps its name when the rider zoom
   for (let press = 0; press < 6; press += 1)
     fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
   expect(name()).toBe("Uttara North");
+});
+
+test("a frame too short for the name of a route's station leaves it out", () => {
+  const resize = stubResize();
+  const { container } = render(<LineMap highlighted={[karwan]} origin={ROUTE_START} />);
+  expect(container.querySelector(".map__end-name")).not.toBeNull();
+  resize(390, 40);
+  expect(container.querySelector(".map__end-name")).toBeNull();
 });
 
 const controlNames = (): (string | null)[] =>

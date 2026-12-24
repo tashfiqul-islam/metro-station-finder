@@ -3,9 +3,10 @@ import type { Coordinate } from "@metro/core";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { StrictMode } from "react";
 import type { ReactNode } from "react";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { allowConsoleError } from "../../../test-support/console-guard";
+import { FakePoint } from "../../../test-support/fake-point";
 import { createBaseMap } from "../../adapters/maps/base-map";
 import { MapsContext } from "../../adapters/maps/context";
 import type { BaseMap, BaseMapFactory, MapsState, PanePoint } from "../../adapters/maps/context";
@@ -14,10 +15,6 @@ import { applyPreference } from "../../theme/theme";
 import MapLayer from "./MapLayer";
 import { NO_OVERLAY } from "./overlay";
 
-/** The map layer over the Google base map, with a fake handle in place of Google. */
-beforeAll(() => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-});
 type Report = (entries: readonly { readonly contentRect: DOMRect }[]) => void;
 
 /**
@@ -73,9 +70,6 @@ afterEach(() => {
   for (const pane of document.querySelectorAll(".fake-pane")) pane.remove();
   document.documentElement.removeAttribute("data-theme");
 });
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
-});
 
 function fakeHandle(scale = 100) {
   const listeners = new Set<() => void>();
@@ -127,19 +121,6 @@ const map = (): SVGSVGElement => {
   if (element === null) throw new Error("no map");
   return element;
 };
-
-/** A div pixel like Google's `Point`: `equals` on the prototype, so a point compares by its x and y. */
-class FakePoint {
-  x: number;
-  y: number;
-  constructor(x: number, y: number) {
-    this.x = x;
-    this.y = y;
-  }
-  equals(other: FakePoint | null): boolean {
-    return other !== null && other.x === this.x && other.y === this.y;
-  }
-}
 
 test("the schematic stays until Google reports idle, then the svg is the overlay over .gmap", () => {
   const handle = fakeHandle();
@@ -424,6 +405,23 @@ test("Google answering after the map layer is gone changes nothing", () => {
   view.unmount();
   expect(() => act(() => ready?.())).not.toThrow();
   expect(handle.destroy).toHaveBeenCalledTimes(1);
+});
+
+test("a map already replaced by another cannot drop the new one by failing late", () => {
+  const fails: (() => void)[] = [];
+  const make = () =>
+    vi.fn<BaseMapFactory>((_element, _theme, _onReady, onFail) => {
+      fails.push(onFail);
+      return fakeHandle();
+    });
+  const layer = <MapLayer overlay={NO_OVERLAY} />;
+  const { rerender } = render(withMaps(state({ baseMap: make() }), layer));
+  rerender(withMaps(state({ baseMap: make() }), layer));
+  expect(fails).toHaveLength(2);
+  act(() => fails[0]?.());
+  expect(document.querySelector(".gmap")).not.toBeNull();
+  act(() => fails[1]?.());
+  expect(document.querySelector(".gmap")).toBeNull();
 });
 
 test("under System the OS preference picks the theme the map is made in", () => {

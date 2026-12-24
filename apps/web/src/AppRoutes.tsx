@@ -129,17 +129,13 @@ export function AppRoutes({ routes: given }: AppRoutesProps) {
   // import would wait for it. The first route's screen import starts in the same chain, so one already in is drawn in
   // the table's own commit, without a pending state.
   useEffect(() => {
-    let live = true;
     const start = async () => {
       const loaded = await loadRouteTable();
-      if (live) setTable(loaded ?? "failed");
+      setTable(loaded ?? "failed");
       if (loaded !== null)
         void screens.load(matchRoute(given ?? loaded.routes, window.location.pathname).load);
     };
     void start();
-    return () => {
-      live = false;
-    };
   }, [given, screens]);
   const tabs = useMemo(
     () => (routes ?? []).flatMap(({ path, nav }) => (nav === undefined ? [] : [{ path, nav }])),

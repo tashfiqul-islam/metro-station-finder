@@ -251,7 +251,7 @@ export function routeLabels({
   };
   const side = cost(-outer) < cost(outer) ? -outer : outer;
   const placed = cost(side) <= THROUGH ? { x: round1(x), y: round1(station.y + side) } : null;
-  if (time === null || along.length === 0) return { name: placed, time: null };
+  if (time === null) return { name: placed, time: null };
 
   const size = { width: round1(time.length * 6.8 + 18), height: TIME_HEIGHT };
   const taken = [
@@ -262,20 +262,22 @@ export function routeLabels({
   const across = size.width / 2 + TIME_GAP;
   const down = size.height / 2 + TIME_GAP;
   const beside = ALONG.flatMap((share) => {
-    const on = along[Math.floor(share * (along.length - 1))] ?? station;
-    return [
+    const index = Math.floor(share * (along.length - 1));
+    return along.slice(index, index + 1);
+  })
+    .flatMap((on) => [
       { x: on.x + across, y: on.y },
       { x: on.x - across, y: on.y },
       { x: on.x, y: on.y - down },
       { x: on.x, y: on.y + down },
-    ];
-  }).filter(
-    (at) =>
-      Math.abs(at.x - centre) + size.width / 2 <= half &&
-      at.y - size.height / 2 >= ceiling &&
-      at.y + size.height / 2 <= floor &&
-      !taken.some((other) => overlaps(boxAt(at, size.width, size.height), other)),
-  );
+    ])
+    .filter(
+      (at) =>
+        Math.abs(at.x - centre) + size.width / 2 <= half &&
+        at.y - size.height / 2 >= ceiling &&
+        at.y + size.height / 2 <= floor &&
+        !taken.some((other) => overlaps(boxAt(at, size.width, size.height), other)),
+    );
   // The least of the route under it: none, unless the route winds round every place.
   const over = (point: Point): number =>
     crossed(boxAt(point, size.width + TIME_GAP, size.height + TIME_GAP));

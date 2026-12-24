@@ -1,15 +1,6 @@
 import { baselineDataset } from "@metro/core";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  beforeEach,
-  expect,
-  onTestFinished,
-  test,
-  vi,
-} from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 
 import { COLD_GRAPH_MS, preloadLazy } from "../../../test-support/lazy";
 import { line } from "../../icons/shapes/line";
@@ -33,7 +24,6 @@ const TABS = [
 const NAME = "Search stations and actions";
 
 beforeAll(async () => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   await preloadLazy(
     () => import("./CommandPalette"),
     () => import("./PaletteTrigger"),
@@ -52,9 +42,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   setRoutePaths([]);
-});
-afterAll(() => {
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 });
 
 /** The shell with the launcher in its controls cluster, as `AppRoutes` draws it, and a text field of a screen. */
@@ -227,6 +214,30 @@ test("on an Apple platform an Option-typed character is held, while Option chord
   expect(input().value).toBe("åƒ");
 });
 
+test("focus moving while the palette loads drops the held keys, so the palette starts empty", async () => {
+  await show();
+  themeButton().focus();
+  await act(async () => {
+    fireEvent.keyDown(themeButton(), { key: "k", ctrlKey: true });
+    fireEvent.keyDown(themeButton(), { key: "f" });
+    screen.getByRole("textbox", { name: "Note" }).focus();
+  });
+  expect(input().value).toBe("");
+});
+
+test("the shortcut opens the palette with focus on an svg, and closing it gives no element focus back", async () => {
+  await show();
+  const drawing = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  drawing.setAttribute("tabindex", "0");
+  screen.getByRole("main").append(drawing);
+  drawing.focus();
+  expect(document.activeElement).toBe(drawing);
+  await shortcut();
+  expect(document.activeElement).toBe(input());
+  await key("Escape");
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
 test("Escape before the palette is drawn cancels the opening and drops the keys", async () => {
   await show();
   themeButton().focus();
@@ -369,6 +380,11 @@ test("ArrowDown, ArrowUp and the pointer move the one active option, scroll it i
   await key("ArrowDown");
   expectActive("Use my location");
   const farmgate = options().find((option) => option.textContent.includes("Farmgate"));
+  await act(async () => {
+    fireEvent.pointerMove(farmgate ?? document.body);
+  });
+  expectActive("Farmgate");
+  // Moving on within the row keeps it active.
   await act(async () => {
     fireEvent.pointerMove(farmgate ?? document.body);
   });

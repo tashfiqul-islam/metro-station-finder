@@ -1,6 +1,7 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
+import { COLD_GRAPH_MS } from "../test-support/lazy";
 import { sheetsApplied } from "./route-screens";
 import {
   defineRoute,
@@ -20,24 +21,25 @@ const table: RouteTable = [
   defineRoute({ path: "/line", title: "Line", params: {}, load }),
 ];
 
-test("the app's route table has Nearby at the root, then Route and fare, Line, Settings, Station detail and Terms and privacy, the last two no tab", () => {
-  expect(routes.map(({ path }) => path)).toEqual([
-    "/",
-    "/fare",
-    "/line",
-    "/settings",
-    "/station",
-    "/terms",
-  ]);
-  expect(routes.map(({ nav }) => nav?.label)).toEqual([
-    "Nearby",
-    "Fare",
-    "Line",
-    "Settings",
-    undefined,
-    undefined,
+test("the app's routes, in order, with their tab and title; Station and Terms are no tab", () => {
+  expect(routes.map(({ path, nav, title }) => [path, nav?.label, title])).toEqual([
+    ["/", "Nearby", "Nearest Metro station"],
+    ["/fare", "Fare", "Route and fare"],
+    ["/line", "Line", "Line 6"],
+    ["/settings", "Settings", "Settings"],
+    ["/station", undefined, "Station"],
+    ["/terms", undefined, "Terms and privacy"],
   ]);
 });
+
+test(
+  "every route's screen chunk loads and gives a component",
+  async () => {
+    for (const { path, load: loadScreen } of routes)
+      expect((await loadScreen()).default, path).toBeTypeOf("function");
+  },
+  COLD_GRAPH_MS,
+);
 
 test("a path picks its own route, with or without a trailing slash", () => {
   expect(matchRoute(table, "/line")).toBe(table[1]);
@@ -100,19 +102,6 @@ test("a defined route accepts only its own query and hands its screen typed para
   expect(seen).toEqual([{ from: "pallabi" }, {}]);
 });
 
-test("the app's routes each have a title; Nearby's is the page's first title", () => {
-  expect(routes.map(({ title }) => title)).toEqual([
-    "Nearest Metro station",
-    "Route and fare",
-    "Line 6",
-    "Settings",
-    "Station",
-    "Terms and privacy",
-  ]);
-  expect(routes[0].accepts("")).toBe(true);
-  expect(routes[0].accepts("?from=pallabi")).toBe(false);
-});
-
 test("only Nearby lets a map interaction load Google; a route that leaves the flag out never does", () => {
   expect(routes.filter((route) => route.mapLoadsGoogle === true).map(({ path }) => path)).toEqual([
     "/",
@@ -126,9 +115,16 @@ test("only Nearby lets a map interaction load Google; a route that leaves the fl
   expect(plain).not.toHaveProperty("mapLoadsGoogle");
 });
 
-test("Route and fare is the Fare tab and takes only station ids", () => {
+test("Nearby and Line take no query", () => {
+  for (const route of [routes[0], routes[2]]) {
+    expect(route?.accepts("")).toBe(true);
+    expect(route?.accepts("?from=pallabi")).toBe(false);
+    expect(route?.accepts("?station=farmgate")).toBe(false);
+  }
+});
+
+test("Route and fare takes only station ids", () => {
   const fare = routes[1];
-  expect(fare?.nav?.label).toBe("Fare");
   expect(fare?.accepts("?from=pallabi&to=farmgate")).toBe(true);
   expect(fare?.accepts("?from=pallabi")).toBe(true);
   expect(fare?.accepts("?to=12.3%2C45.6")).toBe(false);
@@ -160,7 +156,6 @@ test("a digit-only slug is id-shaped but names no station and may carry a number
 
 test("Station detail takes one station id and nothing else; an id-shaped slug the line lacks is 'unknown'", () => {
   const station = routes.find(({ path }) => path === "/station");
-  expect(station?.nav).toBeUndefined();
   expect(station?.accepts("")).toBe(true);
   expect(station?.accepts("?station=farmgate")).toBe(true);
   expect(station?.accepts("?station=nowhere")).toBe(true);
@@ -248,11 +243,4 @@ test("the wait still ends once every loaded sheet applies when the page draws no
     loaded.remove();
     style.remove();
   }
-});
-
-test("Line is a tab and takes no query", () => {
-  const line = routes.find(({ path }) => path === "/line");
-  expect(line?.nav?.label).toBe("Line");
-  expect(line?.accepts("")).toBe(true);
-  expect(line?.accepts("?station=farmgate")).toBe(false);
 });
