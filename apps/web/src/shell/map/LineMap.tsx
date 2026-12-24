@@ -52,12 +52,14 @@ const LAST = STOPS[STOPS.length - 1];
 /** Google zoom from which every station name is drawn: one level past the fit of the whole line. */
 const BASE_LABELS_ZOOM = 13;
 /**
- * planning#372: the room a framed route leaves on each side: the map controls' column (a 44 px button, its 12 px edge
- * and a gap) on both, so the route stays centred, and a station name above or below an end.
+ * planning#372: the room a framed route leaves on each side: the map controls' column (a 44 px button, its 12 px edge,
+ * the half of a mark at the route's end and a gap) on both, so the route stays centred, and a station name above or below an end.
  */
-const ROUTE_ROOM = { x: 64, y: 40 } as const;
+const ROUTE_ROOM = { x: 76, y: 40 } as const;
 /** A route end this close to its mark's centre is under the mark and needs no link. */
 const LINK_LEAST_PX = 12;
+/** How far Google's logo and terms reach into the frame's bottom: their row, less the 8 px the map goes below it. */
+const ATTRIBUTION_PX = 20;
 /** The least half-width the labels get (a narrow or not yet measured frame). */
 const LEAST_HALF_PX = 96;
 
@@ -183,6 +185,7 @@ export function LineMap({
     view,
     unit: schematicUnit,
     width,
+    height,
     svg,
     handlers,
     zoomIn,
@@ -246,6 +249,7 @@ export function LineMap({
           name: end.name,
           time,
           half: Math.max(LEAST_HALF_PX, width / 2 - ROUTE_ROOM.x),
+          below: height === 0 ? Number.POSITIVE_INFINITY : height / 2 - ATTRIBUTION_PX,
         });
   const all = points(stops);
   const head = place(FIRST.coordinate);

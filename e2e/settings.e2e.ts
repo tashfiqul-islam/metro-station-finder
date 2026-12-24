@@ -9,7 +9,6 @@ import type { MapsStub } from "./maps-stub";
  * theme button on the same page; Walking pace (Normal, Slower) is saved as `msf:v1:pace` and changes the walking
  * time Nearby already shows, in place, with no new Maps request (the stub counts every one). Synthetic places only.
  */
-/** planning#354: the walking route's output carries Google's required warning after the estimate. */
 const toggle = (page: Page) => page.getByRole("button", { name: /^Theme: /u });
 const tab = (page: Page, name: string) =>
   page.getByRole("navigation").getByRole("link", { name, exact: true });

@@ -1,7 +1,15 @@
 import type { Page } from "@playwright/test";
 
 import { isRecord } from "../scripts/lib/guards";
-import { animationsSettled, expect, mapReady, screenReady, test } from "./fixtures";
+import {
+  animationsSettled,
+  emulateMedia,
+  expect,
+  mapReady,
+  mediaMatches,
+  screenReady,
+  test,
+} from "./fixtures";
 import {
   expectNoCoordinateInApi,
   installMapsStub,
@@ -299,6 +307,23 @@ test.describe("directions view on a phone (planning#355)", () => {
   });
 });
 
+test("planning#372 in forced colours the chosen mode keeps a visible underline", async ({
+  page,
+}) => {
+  await emulateMedia(page, { forcedColors: "active" });
+  await open(page);
+  test.skip(
+    !(await mediaMatches(page, "(forced-colors: active)")),
+    "this browser does not emulate forced colours",
+  );
+  await searchForPlace(page, "motijheel");
+  const colours = await page.getByRole("button", { name: /^Walk/u }).evaluate((node) => ({
+    line: getComputedStyle(node, "::after").backgroundColor,
+    page: getComputedStyle(document.body).backgroundColor,
+  }));
+  expect(colours.line).not.toBe(colours.page);
+});
+
 /** Where the element is, in CSS pixels from the top left of the viewport. */
 interface Box {
   readonly left: number;
@@ -317,8 +342,10 @@ async function boxOf(page: Page, selector: string): Promise<Box> {
     });
 }
 
+/** Boxes that share an edge do not overlap; Firefox rounds each to 1/60 px, so less than half a pixel is a shared edge. */
 const overlap = (a: Box, b: Box): boolean =>
-  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 &&
+  Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
 
 /** The common Android sizes in Dhaka, the smallest supported width, and the owner's reference phone. */
 const PHONES = [
@@ -345,10 +372,9 @@ for (const size of PHONES) {
         expect(box.top, part).toBeGreaterThanOrEqual(sheet.top);
         expect(box.bottom, part).toBeLessThanOrEqual(sheet.bottom);
       }
-      // The grip's 44 px target starts above the sheet's edge by design; its bar is on the sheet and nothing covers it.
+      // The grip keeps its 44 px target, and nothing covers it.
       const grip = await boxOf(page, ".panel__grip");
       expect(grip.bottom - grip.top).toBeGreaterThanOrEqual(44);
-      expect(grip.bottom).toBeGreaterThan(sheet.top + 20);
       expect(
         await page.evaluate(
           ([x, top, bottom]) =>
@@ -361,6 +387,25 @@ for (const size of PHONES) {
       ).toBe(true);
       const card = await boxOf(page, ".dir-card");
       expect(card.bottom - card.top).toBeLessThanOrEqual(112);
+    });
+
+    test("planning#372 the grip and a focused snap button never reach over the map, where Google's logo and terms are", async ({
+      page,
+    }) => {
+      await open(page);
+      await searchForPlace(page, "motijheel");
+      await expect(page.locator(".app")).toHaveAttribute("data-snap", "peek");
+      for (const control of [".panel__grip", ".panel__snap--down", ".panel__snap--up"]) {
+        await page.locator(control).focus();
+        await animationsSettled(page);
+        const box = await boxOf(page, control);
+        for (const mark of [".stub-logo", ".stub-terms"])
+          expect(overlap(box, await boxOf(page, `.gmap ${mark}`)), `${control} ${mark}`).toBe(
+            false,
+          );
+        // Google's terms can be wider than the stub's: no part of the control is over the map at all.
+        expect(box.top, control).toBeGreaterThanOrEqual((await boxOf(page, ".gmap")).bottom);
+      }
     });
 
     test("planning#372 a mode change and a swap move nothing in the sheet, while the route loads or once it answers", async ({

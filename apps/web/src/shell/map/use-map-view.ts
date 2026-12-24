@@ -172,8 +172,9 @@ export function useMapView(base: BaseMap | null = null, onInteract?: () => void)
     view,
     /** Map units per screen pixel: a size in px times this is the size in the view box. */
     unit: unitsPerPixel(view, size),
-    /** The map frame's width in pixels; 0 before layout. */
+    /** The map frame's size in pixels; 0 before layout. */
     width: size.width,
+    height: size.height,
     svg,
     handlers: {
       onPointerDown: down,

@@ -136,9 +136,11 @@ const actions: SheetActions = {
   focus: (event: FocusEvent<HTMLElement>, snap, setSnap) => {
     const kept = event.target.closest(`.top-card,${SHEET_KEY_SELECTOR}`);
     // The scroller itself is not content. planning#372: Safari does not focus a button that is pressed, it focuses the
-    // scroller round it, so a press on a mode or on Swap would otherwise raise the sheet.
+    // scroller round it, so a press on a mode or on Swap would otherwise raise the sheet. The skip link asks for it.
     const content = event.target !== event.currentTarget;
-    if (snap === "peek" && content && !kept) setSnap("half");
+    const skipped =
+      event.relatedTarget instanceof Element && event.relatedTarget.matches(".skip-link");
+    if (snap === "peek" && (content || skipped) && !kept) setSnap("half");
     // Focus scrolls its element into view.
     seen = content ? event.target : null;
     if (seen !== null) keepInView(event.currentTarget, seen);

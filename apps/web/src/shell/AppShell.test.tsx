@@ -466,6 +466,15 @@ test("planning#372 focus on the sheet's own scroller, as Safari gives it on a bu
   expect(app(container).getAttribute("data-snap")).toBe("peek");
 });
 
+test("planning#372 Skip to content raises a peeking sheet to half", () => {
+  const { container } = render(<AppShell initialSnap="peek">x</AppShell>);
+  const skip = screen.getByRole("link", { name: "Skip to content" });
+  act(() => skip.focus());
+  expect(app(container).getAttribute("data-snap")).toBe("peek");
+  fireEvent.click(skip);
+  expect(app(container).getAttribute("data-snap")).toBe("half");
+});
+
 test("METRO-105 keyboard focus entering the content of a peeking sheet opens it to half", () => {
   const { container } = render(
     <AppShell initialSnap="peek">

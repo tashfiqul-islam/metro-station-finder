@@ -56,12 +56,13 @@ We will draw the Nearby screen as Google Maps draws directions.
   scrolls to its top edge: the directions view's whole result card, or a notice, so no card edge or control is cut
   there; the shell finds it with `SHEET_KEY_SELECTOR` (`shell/sheet.ts`).
 - **Resting sheet (planning#372).** At peek the directions sheet shows the modes, the time, the station and the whole
-  "Open in Google Maps" button. `--sheet-peek` is 17.75rem there, capped so that the map controls and Google's terms
-  stay clear on a short phone, and never under 262px. The handle row is 28px high and the grip keeps its 44px target by
-  reaching 16px above the sheet's edge.
+  "Open in Google Maps" button. `--sheet-peek` is 18rem there, capped so that the map controls and Google's terms
+  stay clear on a short phone, and never under 262px. The grip's 44px row lies wholly on the sheet, never over Google's
+  logo and terms, and the modes start right under it.
 - **Sheet rules (Nearby).** A result, a status, a notice or a pick settles the sheet at peek; typing opens nothing (the
   list is in the card); in the map layout focus on the card or on a peeking sheet's key content keeps the peek.
   Focus on the sheet's own scroller keeps it on every route: Safari focuses the scroller, not the button, on a press.
+  "Skip to content" still raises it.
 - **Compute Routes cap stays 32 a day** (ADR-0039's floor of 1,000 Enterprise events / 31). Walk and Car share it: a
   result asks for one walk, and one car route only if Car is chosen, so a day serves at least 16 results that use both.
 

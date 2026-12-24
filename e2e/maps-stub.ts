@@ -59,8 +59,8 @@ export interface StubOptions {
   /** The map's frame holds a tab stop, as Google's map div and attribution links do on the live map (planning#238). */
   readonly focusableMap?: boolean;
   /**
-   * `fitBounds` centres what it frames in the room its padding leaves, as Google does (planning#372), at the stub's one
-   * scale. Off, the camera stays and the call is only recorded.
+   * `fitBounds` scales and centres what it frames to fill the room its padding leaves, as close as Google's fit can come
+   * (planning#372). Off, the camera stays and the call is only recorded.
    */
   readonly movingCamera?: boolean;
 }
@@ -183,6 +183,7 @@ const STUB_SCRIPT = `
       this.handlers = [];
       this.overlays = [];
       this.offset = { x: 0, y: 0 };
+      this.scale = 5000;
       // A synthetic point from the coordinate gate's list, never a real place.
       this.center = { lat: 23.8, lng: 90.4 };
       this.record = { options: JSON.parse(JSON.stringify(options)), setOptions: [] };
@@ -254,8 +255,12 @@ const STUB_SCRIPT = `
         room: Math.min(box.width - padding.left - padding.right, box.height - padding.top - padding.bottom),
       });
       if (state.options.movingCamera) {
-        const x = ((bounds.west + bounds.east) / 2 - 90.33) * 5000 + box.width / 4;
-        const y = (23.89 - (bounds.north + bounds.south) / 2) * 5000 + box.height / 8;
+        this.scale = Math.min(
+          (box.width - padding.left - padding.right) / (bounds.east - bounds.west),
+          (box.height - padding.top - padding.bottom) / (bounds.north - bounds.south),
+        );
+        const x = ((bounds.west + bounds.east) / 2 - 90.33) * this.scale + box.width / 4;
+        const y = (23.89 - (bounds.north + bounds.south) / 2) * this.scale + box.height / 8;
         this.pane.style.setProperty(
           "transform",
           "translate(" +
@@ -335,12 +340,12 @@ const STUB_SCRIPT = `
       const box = this.map.element.getBoundingClientRect();
       return {
         fromLatLngToDivPixel: ({ lat, lng }) => ({
-          x: (lng - 90.33) * 5000 + box.width / 4,
-          y: (23.89 - lat) * 5000 + box.height / 8,
+          x: (lng - 90.33) * this.map.scale + box.width / 4,
+          y: (23.89 - lat) * this.map.scale + box.height / 8,
         }),
         fromDivPixelToLatLng: ({ x, y }) => ({
-          lat: () => 23.89 - (y - box.height / 8) / 5000,
-          lng: () => 90.33 + (x - box.width / 4) / 5000,
+          lat: () => 23.89 - (y - box.height / 8) / this.map.scale,
+          lng: () => 90.33 + (x - box.width / 4) / this.map.scale,
         }),
       };
     }

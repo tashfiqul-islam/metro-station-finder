@@ -68,24 +68,9 @@
   font-size: var(--fs-13);
   line-height: 1.45;
 }
-/* planning#354: Google's walking-route warning, small and quiet under the estimate. */
-.result__walk-note {
-  display: block;
-  font-size: var(--fs-12);
-  color: var(--color-muted-fg);
-}
 .result .result__links {
   padding-top: var(--space-3);
   border-top: 1px solid var(--color-hair);
-}
-.also__list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-/* The cards only report; they are not controls, so they do not react to the pointer. */
-.also__list .also__card:hover {
-  background: var(--color-raised);
 }
 .ns-locate {
   display: inline-flex;

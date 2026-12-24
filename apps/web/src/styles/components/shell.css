@@ -353,7 +353,7 @@
     --sheet-peek: max(
       262px,
       min(
-        17.75rem,
+        18rem,
         calc(100dvh - var(--top-h) - env(safe-area-inset-top) - var(--sheet-reserve) - 180px)
       )
     );
@@ -386,26 +386,18 @@
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  /* The grip follows the content in the DOM (focus order) and is drawn at the sheet's top. planning#372: a 28px row,
-     so the content starts close under it; the grip keeps its 44px target by reaching 16px above the sheet's edge, over
-     the map. The panel clips nothing, and the scroller keeps the content inside the round bottom corners. */
-  .app[data-layout="map"]:not([data-sheet="none"]) .panel {
-    overflow: visible;
-  }
-  .app[data-layout="map"]:not([data-sheet="none"]) .panel__scroll {
-    border-radius: 0 0 var(--radius-sheet) var(--radius-sheet);
-  }
+  /* The grip follows the content in the DOM (focus order) and is drawn at the sheet's top. planning#372: its bar sits
+     at the top of its 44px row and the content starts right under the row. The whole target stays on the sheet: above
+     the edge are Google's logo and terms. */
   .app[data-layout="map"] .panel__handle {
     order: -1;
-    align-items: flex-end;
-    height: 28px;
   }
   .app[data-layout="map"] .panel__grip {
     align-items: flex-start;
-    padding-top: 25px;
+    padding-top: 9px;
   }
-  .app[data-layout="map"] .panel__snap {
-    top: -16px;
+  .app[data-layout="map"] .panel__scroll {
+    padding-top: 0;
   }
   /* No sheet: the panel sits under the floating card, only as tall as what is in its flow (nothing at rest; a
      screen's failure region if its chunk could not load), so `main` keeps a box and the map takes every other touch. */
