@@ -21,7 +21,7 @@ actionlint = "1.7.12"
 shellcheck = "0.12.0"
 zizmor = "1.33.1"
 # The only trust-policy exception, approved by the owner: this exact transitive version has no provenance.
-"npm:renovate" = { version = "45.49.5", trust_policy_excludes = ["@yarnpkg/libzip@3.2.2"] }
+"npm:renovate" = { version = "45.49.6", trust_policy_excludes = ["@yarnpkg/libzip@3.2.2"] }
 
 [tasks.bootstrap]
 description = "Verify tools and install the frozen dependency graph"
