@@ -39,7 +39,7 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@babel/core": "7.29.21",
-    "@cloudflare/vite-plugin": "1.72.3",
+    "@cloudflare/vite-plugin": "1.72.4",
     "@cloudflare/vitest-plugin": "1.13.2",
     "@metro/contracts": "workspace:*",
     "@playwright/test": "1.66.1",
