@@ -10,6 +10,6 @@
   "dependencies": {
     "@metro/contracts": "workspace:*",
     "@metro/core": "workspace:*",
-    "hono": "5.0.4"
+    "hono": "5.0.5"
   }
 }
