@@ -37,7 +37,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Install pinned tools with mise
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           version: 2026.12.16
           install_args: node
@@ -67,7 +67,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Install pinned tools with mise
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           version: 2026.12.16
       - name: Install dependencies
@@ -114,7 +114,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install pinned tools with mise
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           version: 2026.12.16
       - name: Resolve Playwright version and runner image
@@ -235,7 +235,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install pinned tools with mise
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           version: 2026.12.16
       - name: Resolve Playwright version and runner image
@@ -327,7 +327,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install pinned tools with mise
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           version: 2026.12.16
           install_args: node
@@ -370,7 +370,7 @@ jobs:
         id: mise1
         continue-on-error: true
         timeout-minutes: 4
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           version: 2026.12.16
           cache: false # this job holds the Cloudflare token; never restore a cache into it
@@ -382,7 +382,7 @@ jobs:
         if: ${{ steps.mise1.outcome == 'failure' }}
         continue-on-error: true
         timeout-minutes: 4
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           version: 2026.12.16
           cache: false # this job holds the Cloudflare token; never restore a cache into it
@@ -393,7 +393,7 @@ jobs:
         id: mise3
         if: ${{ steps.mise2.outcome == 'failure' }}
         timeout-minutes: 4
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           version: 2026.12.16
           cache: false # this job holds the Cloudflare token; never restore a cache into it
