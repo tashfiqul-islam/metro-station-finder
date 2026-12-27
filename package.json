@@ -59,7 +59,7 @@
     "bun-types": "1.5.0",
     "dependency-cruiser": "18.9.1",
     "happy-dom": "21.0.4",
-    "knip": "6.57.0",
+    "knip": "6.58.0",
     "oxfmt": "0.84.0",
     "oxlint": "1.99.0",
     "oxlint-tsgolint": "7.1.2000",
