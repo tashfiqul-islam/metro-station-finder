@@ -1,6 +1,6 @@
 # mise.lock records per-platform URLs and checksums; locked mode fails when a download differs from it or a tool is
 # missing from it. min_version is the version the workflows install.
-min_version = "2026.12.16"
+min_version = "2026.12.17"
 
 [settings]
 lockfile = true
