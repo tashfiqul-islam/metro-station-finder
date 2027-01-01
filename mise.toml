@@ -19,7 +19,7 @@ hk = "2.19.0"
 pkl = "0.33.2"
 actionlint = "1.7.12"
 shellcheck = "0.12.0"
-zizmor = "1.33.1"
+zizmor = "1.34.0"
 # The only trust-policy exception, approved by the owner: this exact transitive version has no provenance.
 "npm:renovate" = { version = "45.57.3", trust_policy_excludes = ["@yarnpkg/libzip@3.2.2"] }
 
